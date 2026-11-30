@@ -17,7 +17,7 @@ export type SetupProps = {
 
 export type SharedProps = {
     auth: { user: { id: number; name: string; email: string; initials: string; isAdmin: boolean } | null };
-    flash: { success?: string | null; error?: string | null; id?: string | null; startedThreadId?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
+    flash: { success?: string | null; error?: string | null; link?: { label: string; href: string } | null; id?: string | null; startedThreadId?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
     /** Set while the phone's web view shows the page: the shell around the content is left out. */
     embed: { bridge: number } | null;
     nav: { activeTaskCount: number; needsYouCount: number } | null;

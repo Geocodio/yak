@@ -233,3 +233,63 @@ test('the server decides when the page polls', function () {
     setupRun(['status' => TaskStatus::Running, 'created_at' => now()->subMinutes(10)]);
     $this->get(route('repos.runs.show', [$this->repository, $done]))->assertInertia(fn (Assert $page) => $page->where('shouldPoll', true));
 });
+
+function reviewRun(array $attributes = [], array $context = []): YakTask
+{
+    return YakTask::factory()->create([
+        'repo' => 'acme/site',
+        'mode' => TaskMode::Review,
+        'source' => 'github',
+        'external_id' => 'https://github.com/acme/site/pull/35',
+        'pr_url' => 'https://github.com/acme/site/pull/35',
+        'context' => json_encode(['pr_number' => 35, 'title' => 'Add score card', 'review_scope' => 'full', 'head_sha' => 'ab20d17fe9c1', ...$context]),
+        'status' => TaskStatus::Success,
+        ...$attributes,
+    ]);
+}
+
+test('the tab lists review runs and filters by the review kind', function () {
+    $review = reviewRun(['created_at' => now()]);
+    $setup = setupRun(['status' => TaskStatus::Success, 'created_at' => now()->subDay()]);
+
+    $this->get(route('repos.runs.index', $this->repository))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('runs', 2)
+            ->where('runs.0.id', $review->public_id)
+            ->where('runs.0.kind', 'review')
+            ->where('runs.0.prNumber', 35)
+            ->where('runs.0.prTitle', 'Add score card')
+            ->where('runs.0.status', 'done'));
+
+    $this->get(route('repos.runs.index', [$this->repository, 'kind' => 'review']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('runs', 1)
+            ->where('runs.0.id', $review->public_id)
+            ->where('selected.kind', 'review'));
+
+    $this->get(route('repos.runs.index', [$this->repository, 'kind' => 'setup']))
+        ->assertInertia(fn (Assert $page) => $page->has('runs', 1)->where('runs.0.id', $setup->public_id));
+});
+
+test('a review run opens with its scope, head, review page link, no retry, and polls while it runs', function () {
+    $run = reviewRun(['status' => TaskStatus::Running, 'num_turns' => 23]);
+
+    $this->get(route('repos.runs.show', [$this->repository, $run]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('selected.kind', 'review')
+            ->where('selected.status', 'running')
+            ->where('selected.isLive', true)
+            ->where('selected.prNumber', 35)
+            ->where('selected.reviewScope', 'full')
+            ->where('selected.headSha', 'ab20d17')
+            ->where('selected.stepCount', 23)
+            ->where('selected.canRetry', false)
+            ->where('selected.retryUrl', null)
+            ->where('selected.riskProfileUrl', null)
+            ->where('selected.reviewUrl', route('pr-reviews.for-pr', ['acme/site', 35]))
+            ->where('selected.logUrl', route('repos.runs.log', [$this->repository, $run]))
+            ->where('shouldPoll', true));
+
+    $this->getJson(route('repos.runs.log', [$this->repository, $run]))->assertOk();
+});

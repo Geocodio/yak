@@ -80,9 +80,28 @@ class RepositoryActionController extends Controller
 
     public function reviewOpenPrs(Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview): RedirectResponse
     {
-        $count = $applyPrReview($repository);
+        ['queued' => $queued, 'alreadyReviewing' => $already, 'skipped' => $skipped, 'totalOpen' => $totalOpen] = $applyPrReview($repository);
 
-        return back()->with('success', "Enqueued review for {$count} open PRs.");
+        $queuedSentence = $queued === 1 ? 'Queued a review for 1 open PR.' : "Queued reviews for {$queued} open PRs.";
+
+        $redirect = back()->with('success', match (true) {
+            $totalOpen === 0 => "{$repository->github_full_name} has no open pull requests.",
+            $queued > 0 && $already > 0 => "{$queuedSentence} {$already} more " . ($already === 1 ? 'is' : 'are') . ' already being reviewed.',
+            $queued > 0 => $queuedSentence,
+            $already > 0 => self::openPrs($already) . ($already === 1 ? ' is' : ' are') . ' already being reviewed. Nothing new to queue.',
+            default => 'No PRs to review. ' . self::openPrs($skipped) . ($skipped === 1 ? ' is a draft or opened by Yak.' : ' are drafts or opened by Yak.'),
+        });
+
+        if ($queued + $already > 0) {
+            $redirect->with('flashLink', ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => $repository->slug])]);
+        }
+
+        return $redirect;
+    }
+
+    private static function openPrs(int $count): string
+    {
+        return $count === 1 ? '1 open PR' : "{$count} open PRs";
     }
 
     public function rebuildDeployments(Repository $repository): RedirectResponse

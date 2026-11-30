@@ -17,14 +17,14 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * The setup runs and repository research runs of one repository, for the Runs tab. A run is a task of this
- * repository with mode setup, or a research task that is the repository research (its thread has the source
+ * The setup runs, PR review runs and repository research runs of one repository, for the Runs tab. A run is a task of this
+ * repository with mode setup or review, or a research task that is the repository research (its thread has the source
  * `repository_research`, or its external id carries the risk profile marker). Tasks of private threads of
  * someone else are hidden by the task visibility scope, so such a run is neither listed nor opened.
  *
- * @phpstan-type Row array{id: string, kind: 'setup'|'repository_research', status: string, resultLine: string, startedBy: string, costUsd: float, startedAt: string, url: string, isLive: bool}
+ * @phpstan-type Row array{id: string, kind: 'setup'|'repository_research'|'review', status: string, resultLine: string, prNumber: ?int, prTitle: ?string, startedBy: string, costUsd: float, startedAt: string, url: string, isLive: bool}
  * @phpstan-type Remembered array{testCommand: ?string, previewPort: ?int, startCommand: ?string, snapshot: ?string}
- * @phpstan-type Detail array{id: string, kind: 'setup'|'repository_research', status: string, isLive: bool, startedAt: string, startedBy: string, model: ?string, stepCount: int, durationSeconds: int, costUsd: float, resultLine: string, answerHtml: ?string, remembered: ?Remembered, waitingThreads: list<array{id: string, title: string, url: string}>, error: ?string, errorIsTruncated: bool, errorDetails: ?string, canRetry: bool, logUrl: string, retryUrl: ?string, threadUrl: ?string, riskProfileUrl: ?string}
+ * @phpstan-type Detail array{id: string, kind: 'setup'|'repository_research'|'review', status: string, isLive: bool, startedAt: string, startedBy: string, model: ?string, stepCount: int, durationSeconds: int, costUsd: float, resultLine: string, answerHtml: ?string, remembered: ?Remembered, waitingThreads: list<array{id: string, title: string, url: string}>, error: ?string, errorIsTruncated: bool, errorDetails: ?string, canRetry: bool, logUrl: string, retryUrl: ?string, threadUrl: ?string, riskProfileUrl: ?string, prNumber: ?int, prTitle: ?string, reviewScope: ?string, headSha: ?string, reviewUrl: ?string}
  */
 final class RepositoryRunData
 {
@@ -50,7 +50,7 @@ final class RepositoryRunData
         return YakTask::query()
             ->where('repo', $repository->slug)
             ->where(fn (Builder $query) => $query
-                ->where('mode', TaskMode::Setup)
+                ->whereIn('mode', [TaskMode::Setup, TaskMode::Review])
                 ->orWhere(fn (Builder $research) => $research
                     ->where('mode', TaskMode::Research)
                     ->where(fn (Builder $marker) => $marker
@@ -64,11 +64,11 @@ final class RepositoryRunData
     }
 
     /**
-     * A setup run or a repository research run, whichever repository it belongs to.
+     * A setup run, a PR review run or a repository research run, whichever repository it belongs to.
      */
     public static function isRepositoryRun(YakTask $task): bool
     {
-        if ($task->mode === TaskMode::Setup) {
+        if (in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true)) {
             return true;
         }
 
@@ -84,8 +84,10 @@ final class RepositoryRunData
     {
         $query = self::query($repository);
 
-        if (in_array($filters['kind'] ?? null, ['setup', 'repository_research'], true)) {
-            $query->where('mode', $filters['kind'] === 'setup' ? TaskMode::Setup : TaskMode::Research);
+        $kindModes = ['setup' => TaskMode::Setup, 'review' => TaskMode::Review, 'repository_research' => TaskMode::Research];
+
+        if (isset($kindModes[$filters['kind'] ?? ''])) {
+            $query->where('mode', $kindModes[$filters['kind']]);
         }
 
         if (isset(self::STATUS_FILTERS[$filters['status'] ?? ''])) {
@@ -131,6 +133,8 @@ final class RepositoryRunData
             'kind' => self::kind($task),
             'status' => $status,
             'resultLine' => self::resultLine($task, $status),
+            'prNumber' => $task->mode === TaskMode::Review ? $task->pullRequestNumber() : null,
+            'prTitle' => $task->mode === TaskMode::Review ? PrReviewInProgressData::title($task) : null,
             'startedBy' => self::startedBy($task, $names),
             'costUsd' => (float) $task->cost_usd,
             'startedAt' => ($task->started_at ?? $task->created_at ?? now())->toIso8601String(),
@@ -149,7 +153,10 @@ final class RepositoryRunData
         /** @var TaskStatus $taskStatus */
         $taskStatus = $run->status;
         $isSetup = $kind === 'setup';
-        $thread = $isSetup || $run->thread_id === null ? null : Thread::query()->find($run->thread_id);
+        $isReview = $kind === 'review';
+        $prNumber = $isReview ? $run->pullRequestNumber() : null;
+        $reviewContext = $isReview ? PrReviewInProgressData::context($run) : [];
+        $thread = $isSetup || $isReview || $run->thread_id === null ? null : Thread::query()->find($run->thread_id);
         $summary = trim((string) $run->result_summary);
 
         return [
@@ -172,7 +179,12 @@ final class RepositoryRunData
             'logUrl' => route('repos.runs.log', ['repository' => $repository, 'task' => $run]),
             'retryUrl' => $isSetup ? route('repos.runs.retry', ['repository' => $repository, 'task' => $run]) : null,
             'threadUrl' => $thread === null ? null : route('threads.show', $thread),
-            'riskProfileUrl' => $isSetup ? null : route('repos.risk-profile.show', $repository),
+            'riskProfileUrl' => $isSetup || $isReview ? null : route('repos.risk-profile.show', $repository),
+            'prNumber' => $prNumber,
+            'prTitle' => $isReview ? PrReviewInProgressData::title($run) : null,
+            'reviewScope' => $isReview ? (string) ($reviewContext['review_scope'] ?? '') ?: null : null,
+            'headSha' => $isReview ? substr((string) ($reviewContext['head_sha'] ?? ''), 0, 7) ?: null : null,
+            'reviewUrl' => $prNumber === null ? null : route('pr-reviews.for-pr', [$run->repo, $prNumber]),
         ];
     }
 
@@ -195,11 +207,15 @@ final class RepositoryRunData
     }
 
     /**
-     * @return 'repository_research'|'setup'
+     * @return 'repository_research'|'review'|'setup'
      */
     public static function kind(YakTask $task): string
     {
-        return $task->mode === TaskMode::Setup ? 'setup' : 'repository_research';
+        return match ($task->mode) {
+            TaskMode::Setup => 'setup',
+            TaskMode::Review => 'review',
+            default => 'repository_research',
+        };
     }
 
     /**

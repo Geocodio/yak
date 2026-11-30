@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
+    config()->set('yak.pr_review.self_review_enabled', false);
     $this->actingAs(User::factory()->create());
 });
 
@@ -76,3 +77,53 @@ test('rebuild deployments dispatches the bulk rebuild job', function () {
         fn (RebuildRepositoryDeploymentsJob $job): bool => $job->repositoryId === $repo->id,
     );
 });
+
+function fakeOpenPulls(array $pulls): void
+{
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
+    $github->shouldReceive('listOpenPullRequests')->andReturn(array_map(fn (array $pull): array => [
+        'number' => $pull['number'],
+        'html_url' => "u{$pull['number']}",
+        'title' => '',
+        'body' => '',
+        'draft' => $pull['draft'] ?? false,
+        'user' => ['login' => $pull['author'] ?? 'maria'],
+        'head' => ['ref' => 'h', 'sha' => "s{$pull['number']}"],
+        'base' => ['ref' => 'main', 'sha' => 'b'],
+    ], $pulls));
+    app()->instance(GitHubAppService::class, $github);
+}
+
+function alreadyReviewing(int $number): void
+{
+    YakTask::factory()->create([
+        'mode' => TaskMode::Review,
+        'external_id' => "u{$number}",
+        'status' => 'pending',
+        'context' => json_encode(['head_sha' => "s{$number}"]),
+    ]);
+}
+
+test('review open prs says what happened for each case', function (array $pulls, array $alreadyReviewing, string $message, bool $hasLink) {
+    Bus::fake();
+    $repo = Repository::factory()->create(['slug' => 'geocodio/bullpen', 'github_full_name' => 'Geocodio/bullpen']);
+    fakeOpenPulls($pulls);
+    array_map(alreadyReviewing(...), $alreadyReviewing);
+
+    $response = $this->post(route('repos.review-open-prs', $repo))->assertSessionHas('success', $message);
+
+    if ($hasLink) {
+        $response->assertSessionHas('flashLink', ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => 'geocodio/bullpen'])]);
+    } else {
+        $response->assertSessionMissing('flashLink');
+    }
+})->with([
+    'only already reviewing' => [[['number' => 1]], [1], '1 open PR is already being reviewed. Nothing new to queue.', true],
+    'several already reviewing' => [[['number' => 1], ['number' => 2]], [1, 2], '2 open PRs are already being reviewed. Nothing new to queue.', true],
+    'queued and already reviewing' => [[['number' => 1], ['number' => 2], ['number' => 3], ['number' => 4]], [4], 'Queued reviews for 3 open PRs. 1 more is already being reviewed.', true],
+    'queued only' => [[['number' => 1], ['number' => 2], ['number' => 3]], [], 'Queued reviews for 3 open PRs.', true],
+    'one queued' => [[['number' => 1]], [], 'Queued a review for 1 open PR.', true],
+    'nothing reviewable' => [[['number' => 1, 'draft' => true], ['number' => 2, 'author' => 'yak-bot[bot]']], [], 'No PRs to review. 2 open PRs are drafts or opened by Yak.', false],
+    'no open prs' => [[], [], 'Geocodio/bullpen has no open pull requests.', false],
+]);
