@@ -37,7 +37,7 @@ class PromptDefinitions
             'personality' => [
                 'view' => 'prompts.personality',
                 'label' => 'Personality (notifications)',
-                'description' => "Used by the PersonalityAgent to write short, in-character Slack, Linear, or GitHub notification messages for a task's lifecycle events (acknowledgment, progress, clarification, result, etc.).",
+                'description' => "Used by the PersonalityAgent to write short, plain Slack, Linear, or GitHub notification messages for a task's lifecycle events (acknowledgment, progress, clarification, result, etc.).",
                 'category' => 'high_touch',
                 'type' => 'personality',
                 'variables' => ['type', 'context'],
