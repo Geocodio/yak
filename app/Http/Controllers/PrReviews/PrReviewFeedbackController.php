@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\PrReviews;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PrReviewInProgressData;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewCommentReaction;
@@ -35,6 +36,7 @@ class PrReviewFeedbackController extends Controller
 
         return Inertia::render('PrReviews/Index', [
             'comments' => fn () => $this->paginatedComments($repo, $severity, $category, $scope, $reviewer, $reactions, $sortColumn, $dir),
+            'inProgress' => fn () => PrReviewInProgressData::list($repo),
             'stats' => fn () => $this->stats(),
             'reviewerStats' => fn () => $this->reviewerStats(),
             'filters' => [

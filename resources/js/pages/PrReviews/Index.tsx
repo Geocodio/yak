@@ -5,15 +5,17 @@ import type { ReactNode } from 'react';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRowEntrance } from '@/lib/useRowEntrance';
+import { InProgressStrip } from '@/components/prReviews/InProgressStrip';
 import { StatTile } from '@/components/costs/StatTile';
 import { forPr } from '@/routes/pr-reviews';
 import { repos, prReviews as prReviewsIndex } from '@/routes';
 import embedPrReviews from '@/routes/app/embed/pr-reviews';
 import type { PageProps } from '@/types/shared';
-import type { PrReviewCommentPage, PrReviewFilters, PrReviewStats, PrReviewerStat } from '@/types/prReviews';
+import type { PrReviewCommentPage, PrReviewFilters, PrReviewInProgressRow, PrReviewStats, PrReviewerStat } from '@/types/prReviews';
 
 type Props = PageProps<{
     comments: PrReviewCommentPage;
+    inProgress: PrReviewInProgressRow[];
     stats: PrReviewStats;
     reviewerStats: PrReviewerStat[];
     filters: PrReviewFilters;
@@ -52,7 +54,7 @@ function FilterMenu({
     );
 }
 
-export default function Index({ comments, stats, reviewerStats, filters }: Props) {
+export default function Index({ comments, inProgress, stats, reviewerStats, filters }: Props) {
     const isEmbed = useEmbed() !== null;
     const entranceClass = useRowEntrance(comments.data.map((row) => row.id));
     const navigate = (next: Partial<Pick<PrReviewFilters, 'repo' | 'severity' | 'category' | 'scope' | 'reviewer' | 'reactions' | 'sort' | 'dir' | 'tab'>>) => {
@@ -98,6 +100,7 @@ export default function Index({ comments, stats, reviewerStats, filters }: Props
             <>
                 <Head title="PR Reviews" />
                 {!isEmbed && <PageHeader crumbs={['PR Reviews']} />}
+                <InProgressStrip rows={inProgress} />
                 <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted">
                     <MessageCircle size={32} className="text-faint" />
                     <p>No Yak reviews yet. Enable PR review on a repository to get started.</p>
@@ -139,6 +142,8 @@ export default function Index({ comments, stats, reviewerStats, filters }: Props
         <>
             <Head title="PR Reviews" />
             {isEmbed ? <div className="border-b border-hair px-4 py-2" data-testid="embed-toolbar">{tabs}</div> : <PageHeader crumbs={['PR Reviews']}>{tabs}</PageHeader>}
+
+            <InProgressStrip rows={inProgress} />
 
             <div className="grid grid-cols-2 gap-3 px-4 sm:px-5 py-3 md:grid-cols-4">
                 <StatTile label="Reviews" value={String(stats.reviews)} sub="total" />

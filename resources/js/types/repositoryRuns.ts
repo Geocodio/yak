@@ -1,5 +1,5 @@
 /** Mirrors the shapes documented on RepositoryRunData. */
-export type RepositoryRunKind = 'setup' | 'repository_research';
+export type RepositoryRunKind = 'setup' | 'repository_research' | 'review';
 
 export type RepositoryRunStatus = 'queued' | 'running' | 'ready' | 'done' | 'failed' | 'cancelled';
 
@@ -8,6 +8,8 @@ export type RepositoryRunRow = {
     kind: RepositoryRunKind;
     status: RepositoryRunStatus;
     resultLine: string;
+    prNumber: number | null;
+    prTitle: string | null;
     startedBy: string;
     costUsd: number;
     startedAt: string;
@@ -45,4 +47,9 @@ export type RepositoryRunDetail = {
     retryUrl: string | null;
     threadUrl: string | null;
     riskProfileUrl: string | null;
+    prNumber: number | null;
+    prTitle: string | null;
+    reviewScope: string | null;
+    headSha: string | null;
+    reviewUrl: string | null;
 };

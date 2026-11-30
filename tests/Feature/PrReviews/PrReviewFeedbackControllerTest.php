@@ -1,9 +1,12 @@
 <?php
 
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewCommentReaction;
 use App\Models\User;
+use App\Models\YakTask;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -166,4 +169,64 @@ test('comments is served as a scroll/merge prop for infinite scroll', function (
             'currentPage' => 2,
         ])
         ->and($response['props']['comments']['data'])->toHaveCount(1);
+});
+
+function reviewTask(array $attributes = [], array $context = []): YakTask
+{
+    $number = $attributes['pr_number'] ?? fake()->unique()->numberBetween(1, 9999);
+    unset($attributes['pr_number']);
+
+    return YakTask::factory()->create([
+        'mode' => TaskMode::Review,
+        'repo' => 'geocodio/api',
+        'external_id' => "https://github.com/geocodio/api/pull/{$number}",
+        'pr_url' => "https://github.com/geocodio/api/pull/{$number}",
+        'context' => json_encode(['pr_number' => $number, 'title' => "Title {$number}", ...$context]),
+        'status' => TaskStatus::Pending,
+        ...$attributes,
+    ]);
+}
+
+test('index lists running then queued reviews and leaves finished ones out', function () {
+    $queued = reviewTask(['pr_number' => 11, 'created_at' => now()->subMinutes(10)]);
+    $running = reviewTask(['pr_number' => 12, 'status' => TaskStatus::Running, 'created_at' => now()->subMinutes(5), 'started_at' => now()->subMinutes(2)]);
+    reviewTask(['pr_number' => 13, 'status' => TaskStatus::Success]);
+    reviewTask(['pr_number' => 14, 'status' => TaskStatus::Failed]);
+    YakTask::factory()->create(['mode' => TaskMode::Fix, 'status' => TaskStatus::Running]);
+
+    $this->get(route('pr-reviews'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('inProgress', 2)
+            ->where('inProgress.0.id', $running->public_id)
+            ->where('inProgress.0.status', 'running')
+            ->where('inProgress.0.prNumber', 12)
+            ->where('inProgress.0.title', 'Title 12')
+            ->where('inProgress.0.repoSlug', 'geocodio/api')
+            ->where('inProgress.0.url', route('pr-reviews.for-pr', ['geocodio/api', 12]))
+            ->whereType('inProgress.0.startedAt', 'string')
+            ->where('inProgress.1.id', $queued->public_id)
+            ->where('inProgress.1.status', 'queued')
+            ->where('inProgress.1.startedAt', null));
+});
+
+test('index limits the in-progress reviews to the repo filter', function () {
+    reviewTask(['pr_number' => 21]);
+    reviewTask(['pr_number' => 22, 'repo' => 'geocodio/bullpen']);
+
+    $this->get(route('pr-reviews', ['repo' => 'geocodio/bullpen']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('inProgress', 1)
+            ->where('inProgress.0.prNumber', 22));
+});
+
+test('index has no in-progress reviews when none are queued or running', function () {
+    reviewTask(['status' => TaskStatus::Success]);
+
+    $this->get(route('pr-reviews'))->assertInertia(fn (Assert $page) => $page->has('inProgress', 0));
+});
+
+test('an in-progress review falls back to the description when the context has no title', function () {
+    reviewTask(['pr_number' => 31, 'description' => 'Review PR #31'], ['title' => '']);
+
+    $this->get(route('pr-reviews'))->assertInertia(fn (Assert $page) => $page->where('inProgress.0.title', 'Review PR #31'));
 });

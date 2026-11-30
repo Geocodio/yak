@@ -44,7 +44,11 @@ const STATUS: Record<RepositoryRunStatus, { label: string; tone: 'ok' | 'fail' |
     cancelled: { label: 'Cancelled', tone: 'idle' },
 };
 
-const KIND_LABEL: Record<RepositoryRunKind, string> = { setup: 'Setup', repository_research: 'Repository research' };
+const KIND_LABEL: Record<RepositoryRunKind, string> = { setup: 'Setup', repository_research: 'Repository research', review: 'PR review' };
+function runLabel(run: { kind: RepositoryRunKind; prNumber: number | null }): string {
+    return run.kind === 'review' && run.prNumber !== null ? `PR review #${run.prNumber}` : KIND_LABEL[run.kind];
+}
+
 const DOT: Record<string, string> = { ok: 'bg-ok', fail: 'bg-fail', info: 'bg-info', idle: 'bg-faint' };
 const selectClass = 'h-8 rounded-control border border-hair bg-panel px-2 text-[13px] text-body';
 const linkButtonClass = 'inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2';
@@ -60,6 +64,7 @@ function RunList({ onPick, runs, selectedId, filters, totalCount }: { onPick: ()
                 <select aria-label="Kind" value={filters.kind ?? ''} onChange={(event) => setFilter('kind', event.target.value)} className={selectClass} data-testid="run-filter-kind">
                     <option value="">All kinds</option>
                     <option value="setup">Setup</option>
+                    <option value="review">Review</option>
                     <option value="repository_research">Repository research</option>
                 </select>
                 <select aria-label="Status" value={filters.status ?? ''} onChange={(event) => setFilter('status', event.target.value)} className={selectClass} data-testid="run-filter-status">
@@ -106,8 +111,8 @@ function RunList({ onPick, runs, selectedId, filters, totalCount }: { onPick: ()
                                         </StackedTd>
                                         <StackedTd label="Run" className="min-w-0 md:w-full md:max-w-0">
                                             <Link href={run.url} preserveScroll preserveState onClick={(event) => !(event.metaKey || event.ctrlKey || event.shiftKey) && onPick()} className="block min-w-0">
-                                                <span className="block text-[13px] font-semibold text-body">{KIND_LABEL[run.kind]}</span>
-                                                <span className="block truncate text-[12px] text-muted" title={run.resultLine}>{run.resultLine}</span>
+                                                <span className="block text-[13px] font-semibold text-body">{runLabel(run)}</span>
+                                                <span className="block truncate text-[12px] text-muted" title={run.prTitle ?? run.resultLine}>{run.prTitle ?? run.resultLine}</span>
                                             </Link>
                                         </StackedTd>
                                         <StackedTd label="Started by" className="max-w-[140px] truncate text-[12px] text-muted" title={run.startedBy}>{run.startedBy}</StackedTd>
@@ -127,7 +132,7 @@ function RunList({ onPick, runs, selectedId, filters, totalCount }: { onPick: ()
 function FailedCard({ run, settingsUrl }: { run: RepositoryRunDetail; settingsUrl: string }) {
     const action = useRouterAction();
     const [showDetails, setShowDetails] = useState(false);
-    const title = run.kind === 'setup' ? 'Setup could not finish' : 'The research could not finish';
+    const title = run.kind === 'setup' ? 'Setup could not finish' : run.kind === 'review' ? 'The review could not finish' : 'The research could not finish';
 
     return (
         <div className="rounded-card border border-hair bg-fail-soft p-4" data-testid="run-failed-card">
@@ -236,13 +241,38 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
         <div className="space-y-4" data-testid="run-detail" data-run-id={run.id} data-status={run.status}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <StatusPill tone={status.tone} label={status.label} pulse={status.live} />
-                <b className="text-[16px] text-body">{run.kind === 'setup' ? 'Setup run' : 'Repository research'}</b>
+                <b className="text-[16px] text-body">{run.kind === 'setup' ? 'Setup run' : run.kind === 'review' ? runLabel(run) : 'Repository research'}</b>
                 <span className="min-w-0 text-[12px] text-muted">{meta.join(' · ')}</span>
                 <span className="flex-1" />
                 <Button variant="secondary" onClick={() => onOpenLog()} data-testid="run-full-log">
                     Full log
                 </Button>
             </div>
+
+            {run.kind === 'review' && (
+                <div className="space-y-2" data-testid="run-review">
+                    {run.prTitle !== null && <p className="text-[13px] text-body">{run.prTitle}</p>}
+                    <dl className="space-y-1.5 rounded-card border border-hair bg-panel p-4 text-[13px] shadow-card">
+                        <div className="flex items-baseline justify-between gap-3">
+                            <dt className="text-muted">Scope</dt>
+                            <dd className="text-body" data-testid="run-review-scope">{run.reviewScope === null ? '–' : run.reviewScope === 'full' ? 'Full review' : run.reviewScope === 'incremental' ? 'Incremental review' : run.reviewScope}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-3">
+                            <dt className="text-muted">Head</dt>
+                            <dd className="font-mono text-[12px] text-body" data-testid="run-review-head">{run.headSha ?? '–'}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-3">
+                            <dt className="text-muted">Steps</dt>
+                            <dd className="tnum text-body">{run.stepCount > 0 ? run.stepCount : '–'}</dd>
+                        </div>
+                    </dl>
+                    {run.reviewUrl !== null && (
+                        <Link href={run.reviewUrl} className={linkButtonClass} data-testid="run-open-review">
+                            Open PR review page
+                        </Link>
+                    )}
+                </div>
+            )}
 
             {run.status === 'queued' && (
                 <p className="text-[13px] text-muted" data-testid="run-live">
@@ -362,7 +392,7 @@ export default function Runs({ header, runs, totalCount, selected, selectedUrl, 
                                 run={selected}
                                 modelLabels={modelLabels}
                                 settingsUrl={settingsUrl}
-                                onOpenLog={(entryId) => setLogTarget({ kind: 'url', id: selected.logUrl, entryId: entryId ?? null, headline: `${selected.kind === 'setup' ? 'Setup' : 'Repository research'} at ${formatWhen(selected.startedAt)}` })}
+                                onOpenLog={(entryId) => setLogTarget({ kind: 'url', id: selected.logUrl, entryId: entryId ?? null, headline: `${selected.kind === 'setup' ? 'Setup' : selected.kind === 'review' ? runLabel(selected) : 'Repository research'} at ${formatWhen(selected.startedAt)}` })}
                             />
                         ) : (
                             <p className="text-[13px] text-muted">Pick a run to see it in full.</p>

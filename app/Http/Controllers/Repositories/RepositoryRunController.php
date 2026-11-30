@@ -20,7 +20,7 @@ use Inertia\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
- * The Runs tab: the setup runs and repository research runs of a repository, with one run open in full.
+ * The Runs tab: the setup runs, PR review runs and repository research runs of a repository, with one run open in full.
  */
 class RepositoryRunController extends Controller
 {

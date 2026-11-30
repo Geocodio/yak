@@ -100,3 +100,15 @@ export type PrReviewPullRequest = {
     thread: { id: string; title: string } | null;
     source: { key: string; label: string; reference: string | null; url: string } | null;
 };
+
+/** Mirrors the shape documented on PrReviewInProgressData. */
+export type PrReviewInProgressRow = {
+    id: string;
+    status: 'queued' | 'running';
+    prNumber: number;
+    title: string;
+    repoSlug: string;
+    startedAt: string | null;
+    createdAt: string;
+    url: string;
+};

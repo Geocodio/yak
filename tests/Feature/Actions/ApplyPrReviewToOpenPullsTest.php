@@ -31,9 +31,10 @@ it('enqueues review tasks for each open non-draft non-Yak PR when self review is
     ]);
     app()->instance(GitHubAppService::class, $github);
 
-    app(ApplyPrReviewToOpenPulls::class)($repo);
+    $outcome = app(ApplyPrReviewToOpenPulls::class)($repo);
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
+    expect($outcome)->toBe(['queued' => 1, 'alreadyReviewing' => 0, 'skipped' => 2, 'totalOpen' => 3]);
 });
 
 it('includes Yak-authored PRs when self review is enabled', function () {
