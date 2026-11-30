@@ -10,11 +10,11 @@ beforeEach(function () {
 });
 
 it('generates a personality message via the personality agent', function () {
-    Ai::fakeAgent(PersonalityAgent::class, ['Horns down, hooves moving — on it! 🐃']);
+    Ai::fakeAgent(PersonalityAgent::class, ['Looking into the login timeout. 🐃']);
 
     $result = YakPersonality::generate(NotificationType::Acknowledgment, 'Fix the login bug');
 
-    expect($result)->toBe('Horns down, hooves moving — on it! 🐃');
+    expect($result)->toBe('Looking into the login timeout. 🐃');
 });
 
 it('falls back gracefully when API key is missing', function () {
@@ -60,11 +60,11 @@ it('generateWithTimeout falls back when the API key is missing', function () {
 });
 
 it('generateWithTimeout returns the agent response when available', function () {
-    Ai::fakeAgent(PersonalityAgent::class, ['Horns down, chewing through! 🐃']);
+    Ai::fakeAgent(PersonalityAgent::class, ['Looking into the login timeout. 🐃']);
 
     $result = YakPersonality::generateWithTimeout(NotificationType::Acknowledgment, 'Quick ack', timeoutSeconds: 2);
 
-    expect($result)->toBe('Horns down, chewing through! 🐃');
+    expect($result)->toBe('Looking into the login timeout. 🐃');
 });
 
 it('provides correct fallbacks for all notification types', function () {
