@@ -96,7 +96,9 @@ class ThreadEventProjector
     {
         $text = ClaudeCodeOutputParser::extractClarificationQuestions($text) === [] ? $text : ClaudeCodeOutputParser::stripClarificationBlock($text);
 
-        return (string) CiFailureOutcome::withoutLine(ClaudeCodeOutputParser::formatCiDiagnosisBlock($text));
+        $text = ClaudeCodeOutputParser::formatCiDiagnosisBlock($text);
+
+        return str_contains($text, 'CI-FAILURE-OUTCOME:') ? (string) CiFailureOutcome::withoutLine($text) : $text;
     }
 
     /**

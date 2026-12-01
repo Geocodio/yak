@@ -136,6 +136,12 @@ it('shows a ci_diagnosis block as readable text and hides the CI failure outcome
     }
 });
 
+it('leaves text without a CI failure outcome line untouched, trailing whitespace included', function () {
+    $text = "Checking the upload queue. \n";
+
+    expect((new ThreadEventProjector)->project(['type' => 'result', 'result' => $text])[0]['data']['text'])->toBe($text);
+});
+
 it('leaves a ci_diagnosis block that is not valid json as it is', function () {
     $text = "```ci_diagnosis\nnot json\n```";
 
