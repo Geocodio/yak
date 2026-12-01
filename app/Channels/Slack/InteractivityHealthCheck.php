@@ -12,11 +12,16 @@ use App\Services\HealthCheck\HealthResult;
  * Slack doesn't expose an API for an app to read its own request URL
  * configuration, so we infer it from runtime traffic. If we've sent
  * button-bearing clarification messages but no interactive payloads
- * have ever come back, the URL almost certainly isn't configured —
- * clicks are going nowhere. Tell the user where to fix it.
+ * have ever come back, the URL may not be configured. People often
+ * answer a clarification by typing in the thread instead of clicking,
+ * so a handful of unclicked messages proves nothing; the check only
+ * fails once enough have gone unclicked that a missing URL is the
+ * likely explanation.
  */
 class InteractivityHealthCheck extends ChannelCheck
 {
+    private const UNCLICKED_THRESHOLD = 10;
+
     public function id(): string
     {
         return 'slack-interactivity';
@@ -33,9 +38,11 @@ class InteractivityHealthCheck extends ChannelCheck
         $received = InteractivityTracker::receivedCount();
 
         if ($sent === 0 && $received === 0) {
-            return HealthResult::warn(
-                'No clarification buttons sent yet — interactivity URL not exercised.',
-            );
+            return HealthResult::ok('No clarification buttons sent yet, so the interactivity URL is untested.');
+        }
+
+        if ($received === 0 && $sent < self::UNCLICKED_THRESHOLD) {
+            return HealthResult::ok("No clicks yet on {$sent} clarification(s); answers may have come in as thread replies.");
         }
 
         if ($received === 0) {
