@@ -1,6 +1,6 @@
 import { usePoll } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
-import { Check, CheckCircle2, ChevronDown, CircleAlert, Clock, ExternalLink, MinusCircle, RefreshCw, Sparkles, TriangleAlert, Wrench, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Clock, ExternalLink, MinusCircle, RefreshCw, Sparkles, TriangleAlert, Wrench, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { formatSeconds } from '@/lib/formatSeconds';
@@ -56,11 +56,11 @@ function SplitBar({ counts }: { counts: ThreadCiChecks['counts'] }) {
     ];
 
     return (
-        <div className="mx-3.5 mb-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        <span className="mx-3.5 mb-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
             {parts.filter((part) => part.count > 0).map((part) => (
-                <div key={part.className} className={part.className} style={{ flex: part.count }} />
+                <span key={part.className} className={part.className} style={{ flex: part.count }} />
             ))}
-        </div>
+        </span>
     );
 }
 
@@ -103,8 +103,35 @@ function RunningRow({ check, now }: { check: ThreadCiCheck; now: number }) {
     );
 }
 
+const COLLAPSED_KEY = 'yak.ci-checks.collapsed';
+
+/** Whether the viewer folded the running checks list last time; storage is a convenience, so it falls back to open. */
+function useRunningChecksCollapsed(): [boolean, () => void] {
+    const [isCollapsed, setIsCollapsed] = useState(() => {
+        try {
+            return window.localStorage.getItem(COLLAPSED_KEY) === '1';
+        } catch {
+            return false;
+        }
+    });
+
+    const toggle = () => setIsCollapsed((collapsed) => {
+        try {
+            window.localStorage.setItem(COLLAPSED_KEY, collapsed ? '0' : '1');
+        } catch {
+            // The card still toggles without storage; it just opens again next time.
+        }
+
+        return !collapsed;
+    });
+
+    return [isCollapsed, toggle];
+}
+
 function RunningCard({ ciChecks }: { ciChecks: ThreadCiChecks }) {
     const now = useNow(true);
+    const [isCollapsed, toggleCollapsed] = useRunningChecksCollapsed();
+    const running = ciChecks.checks.filter((check) => check.status === 'running');
     const { counts } = ciChecks;
     const startedAt = ciChecks.checks.map((check) => check.startedAt).filter((value): value is string => value !== null).sort()[0] ?? null;
     const summary = [`${counts.running} running`, counts.failing > 0 ? `${counts.failing} failing` : null, `${counts.passed} passed`, counts.skipped > 0 ? `${counts.skipped} skipped` : null, startedAt !== null ? `started ${elapsed(secondsSince(startedAt, now))} ago` : null].filter(Boolean).join(' · ');
@@ -112,18 +139,35 @@ function RunningCard({ ciChecks }: { ciChecks: ThreadCiChecks }) {
 
     return (
         <section className="overflow-hidden rounded-card border border-border bg-panel" aria-labelledby="ci-title" data-testid="card-ci-checks" data-state="running">
-            <div className="flex items-center justify-between gap-3 px-3.5 pb-2.5 pt-3">
-                <h2 id="ci-title" className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-semibold">
-                    Checks
-                    <span className="text-[13px] font-normal tabular-nums text-muted" data-testid="ci-summary">{summary}</span>
+            <div className="relative">
+                <h2 className="text-[14px]">
+                    <button type="button" className="group flex w-full flex-col text-left transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" aria-expanded={!isCollapsed} aria-controls="ci-checks-list" onClick={toggleCollapsed} data-testid="ci-checks-toggle">
+                        <span className={`flex items-baseline gap-x-2 px-3.5 pb-2.5 pt-3 ${link !== null ? 'pr-36' : ''}`}>
+                            <ChevronRight className={`size-3.5 shrink-0 self-center text-muted transition-transform group-hover:text-text ${isCollapsed ? '' : 'rotate-90'}`} aria-hidden />
+                            <span className="flex flex-wrap items-baseline gap-x-2">
+                                <span id="ci-title" className="font-semibold">Checks</span>
+                                <span className="text-[13px] tabular-nums text-muted" data-testid="ci-summary">{summary}</span>
+                            </span>
+                        </span>
+                        <SplitBar counts={counts} />
+                    </button>
                 </h2>
-                {link !== null && <a href={link} target="_blank" rel="noreferrer" className="flex items-center gap-1 whitespace-nowrap text-[12.5px] text-accent-text hover:underline">#{pullRequestNumber(ciChecks.pullRequestUrl)} on GitHub<ExternalLink className="size-3" aria-hidden /></a>}
+                {link !== null && <a href={link} target="_blank" rel="noreferrer" className="absolute right-3.5 top-3 flex items-center gap-1 whitespace-nowrap text-[12.5px] text-accent-text hover:underline">#{pullRequestNumber(ciChecks.pullRequestUrl)} on GitHub<ExternalLink className="size-3" aria-hidden /></a>}
             </div>
-            <SplitBar counts={counts} />
-            <div className="flex flex-col gap-2.5 border-t border-border px-3.5 py-3">
-                {ciChecks.checks.map((check) => (check.status === 'running' ? <RunningRow key={check.name} check={check} now={now} /> : <FinishedRow key={check.name} check={check} />))}
-            </div>
-            <p className="border-t border-border bg-panel-2 px-3.5 py-2.5 text-[12.5px] text-muted">Yak opens the pull request for review when these pass, and reads the logs of any that fail.</p>
+            {isCollapsed ? (
+                <button type="button" className="flex w-full items-center gap-2.5 border-t border-border px-3.5 py-2.5 text-left text-[12.5px] text-muted transition-colors hover:bg-panel-2" onClick={toggleCollapsed} data-testid="ci-checks-peek">
+                    {running.length > 0 && <span className="size-2.5 shrink-0 rounded-full bg-warn" aria-hidden />}
+                    <span className="min-w-0 flex-1 truncate">{running.length > 0 ? `Waiting on ${running.map((check) => check.name).join(', ')}` : 'All checks finished'}</span>
+                    <span className="whitespace-nowrap text-accent-text">Show all {ciChecks.checks.length}</span>
+                </button>
+            ) : (
+                <>
+                    <div id="ci-checks-list" className="flex flex-col gap-2.5 border-t border-border px-3.5 py-3">
+                        {ciChecks.checks.map((check) => (check.status === 'running' ? <RunningRow key={check.name} check={check} now={now} /> : <FinishedRow key={check.name} check={check} />))}
+                    </div>
+                    <p className="border-t border-border bg-panel-2 px-3.5 py-2.5 text-[12.5px] text-muted">Yak opens the pull request for review when these pass, and reads the logs of any that fail.</p>
+                </>
+            )}
         </section>
     );
 }
