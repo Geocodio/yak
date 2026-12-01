@@ -121,3 +121,31 @@ it('tags an agent line with its agent and leaves the lines of Claude itself unta
         ->and($projector->project([...$assistant, 'parent_tool_use_id' => 'toolu_parent'])[0]['data']['agentId'])->toBe('toolu_parent')
         ->and($projector->project(['type' => 'result', 'subtype' => 'success', 'agent_id' => 'a1'])[0]['data'])->not->toHaveKey('agentId');
 });
+
+it('shows a ci_diagnosis block as readable text and hides the CI failure outcome line', function () {
+    $text = "Waiting on your answer.\n\n```ci_diagnosis\n{\"why\": \"Two npm advisories fail the audit.\", \"next\": \"Approve a lockfile bump.\"}\n```\n\nCI-FAILURE-OUTCOME: fixed";
+    $projector = new ThreadEventProjector;
+
+    $assistant = $projector->project(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => $text]]]])[0]['data']['blocks'][0];
+    $result = $projector->project(['type' => 'result', 'result' => $text])[0]['data'];
+
+    foreach ([$assistant, $result] as $entry) {
+        expect($entry['text'])->toBe("Waiting on your answer.\n\n**Why the check fails:** Two npm advisories fail the audit.\n\n**What to do:** Approve a lockfile bump.")
+            ->and($entry['html'])->toContain('<strong>Why the check fails:</strong>')
+            ->not->toContain('ci_diagnosis', 'CI-FAILURE-OUTCOME');
+    }
+});
+
+it('leaves a ci_diagnosis block that is not valid json as it is', function () {
+    $text = "```ci_diagnosis\nnot json\n```";
+
+    expect((new ThreadEventProjector)->project(['type' => 'result', 'result' => $text])[0]['data']['text'])->toBe($text);
+});
+
+it('re-renders stored assistant entries whose html still holds a ci_diagnosis block or outcome line', function () {
+    $data = (new ThreadEventProjector)->withHtml(['role' => 'assistant', 'blocks' => [
+        ['type' => 'text', 'text' => "Done.\n\nCI-FAILURE-OUTCOME: fixed", 'html' => "<p>Done.</p>\n<p>CI-FAILURE-OUTCOME: fixed</p>\n"],
+    ]]);
+
+    expect($data['blocks'][0]['html'])->toBe("<p>Done.</p>\n");
+});

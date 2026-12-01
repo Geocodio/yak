@@ -17,21 +17,33 @@ it('is a channel section check with slack-interactivity identity', function () {
     expect($check->section())->toBe(HealthSection::Channels);
 });
 
-it('warns when no clarification buttons have been sent yet', function () {
+it('passes when no clarification buttons have been sent yet', function () {
     $result = (new InteractivityHealthCheck)->run();
 
-    expect($result->status)->toBe(HealthStatus::Warn);
-    expect($result->detail)->toContain('not exercised');
+    expect($result->status)->toBe(HealthStatus::Ok);
+    expect($result->detail)->toContain('untested');
 });
 
-it('errors when clarifications were sent but no clicks were received', function () {
-    InteractivityTracker::recordSent();
-    InteractivityTracker::recordSent();
+it('passes when only a few clarifications went unclicked', function () {
+    foreach (range(1, 9) as $ignored) {
+        InteractivityTracker::recordSent();
+    }
+
+    $result = (new InteractivityHealthCheck)->run();
+
+    expect($result->status)->toBe(HealthStatus::Ok);
+    expect($result->detail)->toContain('thread replies');
+});
+
+it('errors when many clarifications were sent but no clicks were received', function () {
+    foreach (range(1, 10) as $ignored) {
+        InteractivityTracker::recordSent();
+    }
 
     $result = (new InteractivityHealthCheck)->run();
 
     expect($result->status)->toBe(HealthStatus::Error);
-    expect($result->detail)->toContain('2 button-bearing clarification');
+    expect($result->detail)->toContain('10 button-bearing clarification');
     expect($result->detail)->toContain('Interactivity');
     expect($result->detail)->toContain('/webhooks/slack/interactive');
     expect($result->action)->not->toBeNull();
