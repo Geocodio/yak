@@ -222,6 +222,8 @@ test('weekly period groups chart data into weekly buckets', function () {
 });
 
 test('monthly period groups breakdown rows into monthly buckets', function () {
+    $this->travelTo(now()->startOfMonth()->addDays(14));
+
     YakTask::factory()->create([
         'source' => 'slack',
         'cost_usd' => 2.0000,
@@ -301,6 +303,8 @@ test('api spend breakdown groups by date with four decimal totals', function () 
 });
 
 test('monthly period groups api spend breakdown into monthly buckets', function () {
+    $this->travelTo(now()->startOfMonth()->addDays(14));
+
     AiUsage::factory()->create([
         'cost_usd' => 0.0010,
         'created_at' => now()->startOfMonth(),

@@ -55,11 +55,14 @@ Omit the `Reply:` line for UNTOUCHED entries. The pipeline lowercases the status
 @endif
 
 @if ($linearTicket !== null)
-**Linear ticket ({{ $linearTicket['identifier'] }}):**
+**Possibly related Linear ticket ({{ $linearTicket['identifier'] }}):**
 Title: {{ $linearTicket['title'] }}
 {{ $linearTicket['description'] }}
 
-Evaluate whether this PR accomplishes what this ticket describes. Flag drift, out-of-scope changes, or unaddressed requirements as a `should_fix` finding in the **Ticket Alignment** category. A change can be flawless and still be the wrong change.
+This ticket was picked up only because its identifier appears somewhere in the PR title or description. That does not make it the PR's ticket. Identifiers often show up as examples, sample input, test data, or passing references. First decide whether the PR is actually meant to deliver this ticket: the title, branch, or description presents the work as this ticket (for example "Fixes {{ $linearTicket['identifier'] }}" or a ticket link in a related-issue line), and the ticket's subject overlaps with what the diff touches.
+
+- **Related:** evaluate whether this PR accomplishes what the ticket describes. Flag drift, out-of-scope changes, or unaddressed requirements as a `should_fix` finding in the **Ticket Alignment** category. A change can be flawless and still be the wrong change.
+- **Unrelated or doubtful:** ignore the ticket completely. Emit no **Ticket Alignment** findings, and do not mention the ticket anywhere in the review. A PR is never wrong for not doing a ticket it only mentions in passing.
 @endif
 
 **PR description:**
@@ -96,7 +99,7 @@ For an incremental review, substitute the last-reviewed SHA for the base in thes
 
 ## Step 2: Context Before Code
 
-Read the PR description and the linked ticket for *intent* — what was this supposed to do? Hold every later finding against that.
+Read the PR description, and the ticket if it is related, for *intent* — what was this supposed to do? Hold every later finding against that.
 
 Note the author's language. A Danish PR gets Danish comments.
 
@@ -137,7 +140,7 @@ Work down this list. Stop nitting once you find something serious — don't poli
 3. **Data** — migrations that are not reversible or not safe on a live table (locking rewrites, destructive drops without a backfill), missing index for a new query, backfills without batching, nullable columns that code assumes are filled, encrypted fields written in the clear.
 4. **Compatibility** — public API or contract changes, event or payload shape changes, config keys renamed without a fallback, anything that forces a dependent repo, client library, or job in flight to move.
 @if ($linearTicket !== null)
-5. **Ticket Alignment** — does the PR do what the ticket asks, and only that? Explicit requirements left unaddressed; scope drift.
+5. **Ticket Alignment** — only when the ticket above is really this PR's ticket: does the PR do what the ticket asks, and only that? Explicit requirements left unaddressed; scope drift.
 @endif
 6. **Tests** — does a test actually fail if you revert the fix? Assertions that can't fail, happy path only, mocked to the point of proving nothing, missing coverage for the failure path the change introduces.
 7. **Performance & infrastructure** — external calls without timeouts, slow work outside a queue, new single points of failure.
@@ -227,7 +230,7 @@ The pipeline turns this into GitHub review comments. The author sees the finding
 ## For the reviewer
 - What the PR does, in one or two sentences.
 @if ($linearTicket !== null)
-- Ticket coverage: each explicit requirement in {{ $linearTicket['identifier'] }} → where it is satisfied, or "not addressed".
+- Ticket coverage (only when {{ $linearTicket['identifier'] }} is really this PR's ticket; otherwise leave this line out): each explicit requirement → where it is satisfied, or "not addressed".
 @endif
 - Risk areas worth a human question (payments, auth, migrations, infra, external calls, deletion, anything that needs production state to confirm), each with one suggested question.
 - Verified: what you ran and what passed, one line. Not verified: what you could not check from the sandbox.

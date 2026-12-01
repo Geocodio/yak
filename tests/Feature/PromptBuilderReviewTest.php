@@ -33,3 +33,18 @@ it('renders the prior-findings section only when priorFindings is non-empty', fu
         ->and($promptWith)->toContain('File changed in this push: yes')
         ->and($promptWith)->toContain('Bug here.');
 });
+
+it('tells the reviewer to ignore a ticket the PR only mentions in passing', function () {
+    $task = YakTask::factory()->create(['mode' => TaskMode::Review]);
+
+    $prompt = YakPromptBuilder::taskPrompt($task, [
+        'prNumber' => 50, 'prTitle' => 't', 'prBody' => 'Takes ENG-123 or a Linear URL', 'prAuthor' => 'm',
+        'baseBranch' => 'main', 'headBranch' => 'feat/x', 'diffSummary' => '',
+        'reviewScope' => 'full', 'changedFiles' => ['app/Foo.php'],
+        'repoAgentInstructions' => '', 'pathExcludes' => [], 'priorFindings' => [],
+        'linearTicket' => ['identifier' => 'ENG-123', 'title' => 'Support dashes', 'description' => 'd', 'url' => 'u'],
+    ]);
+
+    expect($prompt)->toContain('Possibly related Linear ticket (ENG-123)')
+        ->and($prompt)->toContain('Emit no **Ticket Alignment** findings');
+});
