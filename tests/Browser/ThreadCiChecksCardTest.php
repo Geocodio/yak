@@ -100,3 +100,31 @@ it('animates the checks while CI runs', function () {
 
     $page->screenshot(filename: 'ci-card-running');
 });
+
+it('folds the running checks to one line and remembers it', function () {
+    Queue::fake();
+    $thread = ciCardThread('awaitingCi');
+    Http::fake([
+        'api.github.com/repos/org/app/commits/yak*' => Http::response(['check_runs' => [
+            ciCardRun('browser / browser (1)', 'in_progress', null),
+            ciCardRun('linter / linter'),
+        ]]),
+    ]);
+    $this->actingAs(User::factory()->create());
+
+    $page = visit("/threads/{$thread->public_id}")
+        ->assertAttribute('[data-testid="ci-checks-toggle"]', 'aria-expanded', 'true')
+        ->assertVisible('#ci-checks-list')
+        ->click('[data-testid="ci-checks-toggle"]')
+        ->assertMissing('#ci-checks-list')
+        ->assertSeeIn('[data-testid="ci-checks-peek"]', 'Waiting on browser / browser (1)')
+        ->assertSeeIn('[data-testid="ci-checks-peek"]', 'Show all 2');
+
+    $page->screenshot(filename: 'ci-card-running-collapsed');
+
+    $page->refresh()
+        ->assertAttribute('[data-testid="ci-checks-toggle"]', 'aria-expanded', 'false')
+        ->click('[data-testid="ci-checks-peek"]')
+        ->assertVisible('#ci-checks-list')
+        ->assertNoJavaScriptErrors();
+});
