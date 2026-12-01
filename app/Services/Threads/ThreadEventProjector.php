@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Agents\ClaudeCodeOutputParser;
+use App\Services\CiFailure\CiFailureOutcome;
 use App\Support\Markdown;
 
 /**
@@ -71,13 +72,13 @@ class ThreadEventProjector
     public function withHtml(array $data): array
     {
         if (($data['role'] ?? null) === 'result' && is_string($data['text'] ?? null)) {
-            $data['text'] = self::withoutQuestionsBlock($data['text']);
+            $data['text'] = self::forReading($data['text']);
             $data['html'] = Markdown::toHtml($data['text']);
         }
 
         if (($data['role'] ?? null) === 'assistant') {
             $data['blocks'] = array_map(
-                fn (mixed $block): mixed => is_array($block) && ($block['type'] ?? null) === 'text' && ! isset($block['html'])
+                fn (mixed $block): mixed => is_array($block) && ($block['type'] ?? null) === 'text' && (! isset($block['html']) || self::holdsMachineMarkup((string) ($block['text'] ?? '')))
                     ? self::withHtmlBlock($block)
                     : $block,
                 (array) ($data['blocks'] ?? []),
@@ -88,11 +89,22 @@ class ThreadEventProjector
     }
 
     /**
-     * The text without its clarification block when the block parses as questions, which the page shows as a form.
+     * The text as people read it: without a clarification block that parses as questions (the page shows those as a form),
+     * with a ci_diagnosis block written out as Markdown, and without the CI failure outcome line.
      */
-    private static function withoutQuestionsBlock(string $text): string
+    private static function forReading(string $text): string
     {
-        return ClaudeCodeOutputParser::extractClarificationQuestions($text) === [] ? $text : ClaudeCodeOutputParser::stripClarificationBlock($text);
+        $text = ClaudeCodeOutputParser::extractClarificationQuestions($text) === [] ? $text : ClaudeCodeOutputParser::stripClarificationBlock($text);
+
+        return (string) CiFailureOutcome::withoutLine(ClaudeCodeOutputParser::formatCiDiagnosisBlock($text));
+    }
+
+    /**
+     * Whether stored text still holds a block or line that forReading() rewrites, so its stored html is out of date.
+     */
+    private static function holdsMachineMarkup(string $text): bool
+    {
+        return str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:');
     }
 
     /**
@@ -101,7 +113,7 @@ class ThreadEventProjector
      */
     private static function withHtmlBlock(array $block): array
     {
-        $text = self::withoutQuestionsBlock((string) ($block['text'] ?? ''));
+        $text = self::forReading((string) ($block['text'] ?? ''));
 
         return array_merge($block, ['text' => $text, 'html' => Markdown::toHtml($text)]);
     }

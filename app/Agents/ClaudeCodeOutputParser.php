@@ -201,6 +201,23 @@ class ClaudeCodeOutputParser
         return trim((string) preg_replace('/```ci_diagnosis\s*\n.+?\n```/s', '', $resultText));
     }
 
+    /**
+     * The result text with a valid `ci_diagnosis` block written out as readable Markdown, for the thread page.
+     * A block that does not parse stays as it is.
+     */
+    public static function formatCiDiagnosisBlock(string $resultText): string
+    {
+        return (string) preg_replace_callback('/```ci_diagnosis\s*\n.+?\n```/s', function (array $match): string {
+            $diagnosis = self::extractCiDiagnosis($match[0]);
+
+            if ($diagnosis === null) {
+                return $match[0];
+            }
+
+            return "**Why the check fails:** {$diagnosis['why']}" . ($diagnosis['next'] !== '' ? "\n\n**What to do:** {$diagnosis['next']}" : '');
+        }, $resultText);
+    }
+
     public const MAX_QUESTIONS = 6;
 
     /**
