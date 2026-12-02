@@ -45,3 +45,34 @@ it('shows each walkthrough version where it was recorded', function () {
         ->assertVisible('[data-testid="earlier-walkthrough-media"] video')
         ->assertNoJavaScriptErrors();
 });
+
+it('links the latest walkthrough from the overview sidebar', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'branch' => 'yak/junk']);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/junk', 'pr_url' => 'https://github.com/acme/app/pull/9']);
+
+    foreach (range(1, 40) as $sequence) {
+        walkthroughReply($thread, $sequence, "Reply {$sequence}.");
+    }
+
+    $earlier = ThreadWalkthrough::factory()->archived()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'number' => 1, 'anchor_sequence' => 1]);
+    Artifact::create(['yak_task_id' => $task->id, 'thread_walkthrough_id' => $earlier->id, 'type' => 'file', 'role' => 'archived_cut', 'filename' => 'walkthrough-1-walkthrough.mp4', 'disk_path' => "{$task->id}/walkthroughs/1/walkthrough.mp4", 'size_bytes' => 1]);
+    ThreadWalkthrough::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'number' => 2, 'anchor_sequence' => 2]);
+    Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 1]);
+
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}")
+        ->assertVisible('[data-testid="environment-walkthrough-play"]')
+        ->assertSeeIn('[data-testid="environment-walkthrough"]', 'Version 2')
+        ->assertSeeIn('[data-testid="environment-walkthrough-earlier"]', '1 earlier');
+
+    $page->click('[data-testid="environment-walkthrough-show"]')
+        ->wait(1)
+        ->assertScript("(() => {
+            const rect = document.querySelector('[data-testid=\"thread-walkthrough\"]').getBoundingClientRect();
+
+            return rect.top >= 0 && rect.bottom <= window.innerHeight;
+        })()", true)
+        ->assertNoJavaScriptErrors();
+});
