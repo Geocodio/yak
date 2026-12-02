@@ -249,7 +249,8 @@ import Testing
         #expect(
             feature.scenarios == [
                 "embed-basic", "embed-expired-once", "embed-slow", "embed-unsupported", "embed-failed", "embed-working",
-                "pages-basic", "pages-quiet", "pages-none", "pages-slow", "pages-failed", "pages-signed-out", "pages-refused",
+                "pages-basic", "pages-quiet", "pages-none", "pages-slow", "pages-failed", "pages-signed-out",
+                "pages-refused",
                 "pages-unknown",
             ])
     }
