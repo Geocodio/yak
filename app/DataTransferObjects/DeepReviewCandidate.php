@@ -74,6 +74,11 @@ final readonly class DeepReviewCandidate
             throw new InvalidDeepReviewResult("Candidate {$index}: file must be a non-empty string.");
         }
 
+        $segments = explode('/', str_replace('\\', '/', $file));
+        if (preg_match('/[\x00-\x1F\x7F`]/', $file) === 1 || str_starts_with($file, '/') || in_array('..', $segments, true)) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: file must be a plain relative path.");
+        }
+
         $line = self::integer($raw['line'] ?? null);
         if ($line === null || $line < 0) {
             throw new InvalidDeepReviewResult("Candidate {$index}: line must be an integer of 0 or more.");

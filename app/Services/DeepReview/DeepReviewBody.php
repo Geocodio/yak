@@ -44,13 +44,13 @@ final class DeepReviewBody
     {
         $runsRaised = [];
         foreach ($candidate->raisedBy as $entry) {
-            $name = explode('#', $entry)[0];
+            $name = self::plain(explode('#', $entry)[0]);
             $runsRaised[$name] = ($runsRaised[$name] ?? 0) + 1;
         }
 
         $plannedRuns = [];
         foreach ($plan->specialists ?? [] as $specialist) {
-            $plannedRuns[$specialist['name']] = $specialist['runs'];
+            $plannedRuns[self::plain($specialist['name'])] = $specialist['runs'];
         }
 
         $names = [];
@@ -108,7 +108,7 @@ final class DeepReviewBody
 
         if ($bodyFindings !== []) {
             $parts[] = "#### Findings\n\n" . implode("\n\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => '**[' . self::label($candidate) . "]** `{$candidate->file}:{$candidate->line}`\n\n"
+                fn (DeepReviewCandidate $candidate): string => '**[' . self::label($candidate) . ']** ' . self::span("{$candidate->file}:{$candidate->line}") . "\n\n"
                     . self::comment($candidate, $plan, withSuggestion: false),
                 $bodyFindings,
             ));
@@ -116,14 +116,14 @@ final class DeepReviewBody
 
         if ($questions !== []) {
             $parts[] = "#### Questions\n\n" . implode("\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => "- `{$candidate->file}:{$candidate->line}`: " . self::safe((string) $candidate->question),
+                fn (DeepReviewCandidate $candidate): string => '- ' . self::span("{$candidate->file}:{$candidate->line}") . ': ' . self::safe((string) $candidate->question),
                 $questions,
             ));
         }
 
         if ($fastOutcomesWithoutComment !== []) {
             $parts[] = "#### Earlier findings\n\n" . implode("\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => "- `{$candidate->file}:{$candidate->line}` " . self::safe($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
+                fn (DeepReviewCandidate $candidate): string => '- ' . self::span("{$candidate->file}:{$candidate->line}") . ' ' . self::safe($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
                 $fastOutcomesWithoutComment,
             ));
         }
@@ -178,7 +178,8 @@ final class DeepReviewBody
     {
         $runs = [];
         foreach ($result->specialists as $specialist) {
-            $runs[$specialist['name']] = ($runs[$specialist['name']] ?? 0) + 1;
+            $name = self::plain($specialist['name']);
+            $runs[$name] = ($runs[$name] ?? 0) + 1;
         }
 
         $names = [];
@@ -211,29 +212,33 @@ final class DeepReviewBody
     }
 
     /**
-     * Model-written prose made safe to post: no mention pings, no HTML that
-     * closes or opens a details block, and no code fence left open.
+     * Model-written prose made safe to post without parsing Markdown: no
+     * mention pings, no `<` that starts an HTML tag, comment or declaration, and
+     * no line that can open a code fence. Code belongs in fenced() blocks.
      */
     private static function safe(string $text): string
     {
         $text = trim($text);
         $text = (string) preg_replace('/(?<![\w])@(?=\w)/', "@\u{200B}", $text);
-        $text = (string) preg_replace('/<(\/?)(details|summary)/i', '&lt;$1$2', $text);
+        $text = (string) preg_replace('/<(?=[A-Za-z\/!?])/', '&lt;', $text);
 
-        $openFence = null;
-        foreach (explode("\n", $text) as $line) {
-            if (preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $match) !== 1) {
-                continue;
-            }
+        return (string) preg_replace('/^((?:[ \t]*(?:>|[-*+]|\d+[.)]))*[ \t]*)(?=`{3,}|~{3,})/m', "$1\u{200B}", $text);
+    }
 
-            if ($openFence === null) {
-                $openFence = $match[1];
-            } elseif ($match[1][0] === $openFence[0] && strlen($match[1]) >= strlen($openFence)) {
-                $openFence = null;
-            }
-        }
+    /**
+     * A model-supplied value in an inline code span: no backticks, no line breaks.
+     */
+    private static function span(string $value): string
+    {
+        return '`' . trim((string) preg_replace('/\s+/', ' ', str_replace('`', '', $value))) . '`';
+    }
 
-        return $openFence === null ? $text : "{$text}\n{$openFence}";
+    /**
+     * A model-supplied name in running text, kept to one harmless line.
+     */
+    private static function plain(string $value): string
+    {
+        return self::safe((string) preg_replace('/\s+/', ' ', str_replace('`', '', $value)));
     }
 
     /**

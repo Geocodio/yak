@@ -157,10 +157,38 @@ it('neutralizes mentions but leaves email addresses alone', function () {
     expect($comment)->toContain("@\u{200B}someone")->toContain('dev@example.com');
 });
 
-it('closes an unclosed fence in model text so Found by is not swallowed', function () {
-    $comment = DeepReviewBody::comment(bodyCandidate(['outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => "Look:\n```php\n\$x = 1;"]), bodyPlan());
+it('keeps hostile evidence from opening a fence, an HTML tag or a comment', function (string $evidence) {
+    $comment = DeepReviewBody::comment(bodyCandidate(['outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => $evidence]), bodyPlan());
 
-    expect($comment)->toContain("\$x = 1;\n```\n\nFound by:");
+    expect($comment)->toEndWith("\n\nFound by: logic (3 of 3 runs), security.\n</details>")
+        ->and(substr_count($comment, '</details>'))->toBe(1)
+        ->and($comment)->not->toMatch('/<(?!\/?details>|summary>|\/summary>)[A-Za-z\/!?]/')
+        ->and($comment)->not->toMatch("/^[ \t>*+-]*(`{3,}|~{3,})/m");
+})->with([
+    'closer with info string' => ["```\n```x\n</details>"],
+    'opener with a backtick in the info string' => ["```a`b\ntext\n</details>"],
+    'unclosed comment' => ['<!-- hidden'],
+    'tilde fences' => ["~~~\ncode\n</details>"],
+    'details open' => ['<details open> and <script>x</script>'],
+    'indented fence' => ["   ```\n</details>"],
+    'quoted fence' => ["> ```\n- ```\n1. ~~~"],
+]);
+
+it('keeps a hostile question and claim from opening a fence', function () {
+    $result = new DeepReviewResult('Fine.', [], [bodyCandidate(['outcome' => 'unproven', 'question' => "  ```\n</details>"])]);
+    $body = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '');
+
+    expect($body)->not->toMatch("/^[ \t>*+-]*(`{3,}|~{3,})/m")->and(substr_count($body, '</details>'))->toBe(1);
+});
+
+it('renders model-supplied names and paths without breaking out of their spans', function () {
+    $candidate = bodyCandidate(['raised_by' => ['lo`gic <b>#1', "@bob\nx#1"]]);
+    $result = new DeepReviewResult('Fine.', [['name' => "sec`urity\n<i>", 'run' => 1, 'candidates' => 1, 'note' => '```']], [$candidate]);
+    $body = DeepReviewBody::review(bodyPlan(), $result, [], [$candidate], 0, [], null, null, '');
+
+    expect($body)->toContain('Specialists: security &lt;i>.')->toContain('Found by: logic &lt;b>, @' . "\u{200B}" . 'bob x.')
+        ->not->toContain('<i>')->not->toContain('<b>')
+        ->and(DeepReviewBody::raisedBy($candidate))->toBe("logic &lt;b>, @\u{200B}bob x");
 });
 
 it('leaves a suggestion fence pair byte for byte', function () {

@@ -98,12 +98,13 @@ class DeepReviewPublisher
         $storedCandidates = $this->storeCandidates($review, $task, $result, $placements, $fast['rows']);
 
         $previousStatuses = [];
-        foreach ($fast['withdraw'] as $row) {
-            $previousStatuses[$row->id] = $row->resolution_status;
-            $row->update(['resolution_status' => ParsedPriorFinding::STATUS_WITHDRAWN]);
-        }
 
         try {
+            foreach ($fast['withdraw'] as $row) {
+                $previousStatuses[$row->id] = $row->resolution_status;
+                $row->update(['resolution_status' => ParsedPriorFinding::STATUS_WITHDRAWN]);
+            }
+
             $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale, $this->withdrewMustFix($deepReview, $fast['refutedNumbers']));
             $policyNote = $this->policyNote($task, $decision, $metadata);
 
@@ -143,7 +144,9 @@ class DeepReviewPublisher
         } catch (\Throwable $exception) {
             // The first review must stay as it was when the deep review cannot be posted.
             foreach ($fast['withdraw'] as $row) {
-                $row->update(['resolution_status' => $previousStatuses[$row->id]]);
+                if (array_key_exists($row->id, $previousStatuses)) {
+                    $row->update(['resolution_status' => $previousStatuses[$row->id]]);
+                }
             }
 
             throw $exception;

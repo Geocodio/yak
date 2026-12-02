@@ -94,6 +94,17 @@ it('rejects an unproven candidate without a question', function () {
     DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'unproven', 'question' => null])]));
 })->throws(InvalidDeepReviewResult::class, 'question');
 
+it('rejects an unsafe file path', function (string $file) {
+    DeepReviewResult::fromJson(deepResultJson([deepCandidate(), deepCandidate(['file' => $file])]));
+})->with([
+    'newline' => ["app/a.php\nb"],
+    'backtick' => ['app/`id`.php'],
+    'control character' => ["app/a\x07.php"],
+    'absolute' => ['/etc/passwd'],
+    'parent segment' => ['app/../../x.php'],
+    'backslash parent segment' => ['app\\..\\x.php'],
+])->throws(InvalidDeepReviewResult::class, 'Candidate 1: file must be a plain relative path');
+
 it('rejects a fast candidate without fast_finding', function () {
     DeepReviewResult::fromJson(deepResultJson([deepCandidate(['source' => 'fast', 'fast_finding' => null])]));
 })->throws(InvalidDeepReviewResult::class, 'fast_finding');
