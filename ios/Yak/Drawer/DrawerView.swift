@@ -224,40 +224,56 @@ struct DrawerView: View {
     // MARK: Tiles
 
     /// The entry tiles above the list: Observations, and the embedded pages the server offers. Each is an icon over a
-    /// label, in one row of equal tiles; at accessibility sizes the row becomes a column so every label keeps the width.
-    private var tiles: some View {
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Design.Space.compact))
-            : AnyLayout(HStackLayout(spacing: Design.Space.compact))
-        return layout {
-            tile(
-                "drawer.tile.observations", systemImage: "eye", identifier: "drawer.tile.observations"
-            ) { setObservationsOpen(true) }
-            ForEach(webPages, id: \.rawValue) { area in
-                tile(
-                    LocalizedStringKey(area == .deployments ? "webPage.area.deployments" : "webPage.area.prReviews"),
-                    systemImage: area == .deployments ? "paperplane" : "text.bubble",
-                    identifier: "drawer.tile.\(area.rawValue)"
-                ) { openWebPage(area) }
-            }
+    /// label, in one row of equal tiles. At accessibility sizes the tiles become a column of rows with the icon beside the
+    /// label, which keeps their height down so the thread rows stay near the top.
+    @ViewBuilder private var tiles: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: Design.Space.compact) { tileButtons }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+        } else {
+            HStack(spacing: Design.Space.compact) { tileButtons }
+                .padding(.horizontal, 16).padding(.vertical, 6)
         }
-        .padding(.horizontal, 16).padding(.vertical, 6)
+    }
+
+    @ViewBuilder private var tileButtons: some View {
+        tile(
+            "drawer.tile.observations", systemImage: "eye", identifier: "drawer.tile.observations"
+        ) { setObservationsOpen(true) }
+        ForEach(webPages, id: \.rawValue) { area in
+            tile(
+                LocalizedStringKey(area == .deployments ? "webPage.area.deployments" : "webPage.area.prReviews"),
+                systemImage: area == .deployments ? "paperplane" : "text.bubble",
+                identifier: "drawer.tile.\(area.rawValue)"
+            ) { openWebPage(area) }
+        }
     }
 
     private func tile(
         _ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(spacing: Design.Space.tight) {
-                Image(systemName: systemImage).font(.system(.body, weight: .light))
-                    .frame(minHeight: Design.Size.tileIcon).accessibilityHidden(true)
-                Text(title).font(.yak(.footnote, .medium)).multilineTextAlignment(.center)
+        let isAccessibility = dynamicTypeSize.isAccessibilitySize
+        return Button(action: action) {
+            let layout =
+                isAccessibility
+                ? AnyLayout(HStackLayout(spacing: Design.Space.medium))
+                : AnyLayout(VStackLayout(spacing: Design.Space.tight))
+            layout {
+                // The icon keeps its size at accessibility sizes: the label is what has to grow.
+                Image(systemName: systemImage).font(.system(size: Design.Size.tileIcon, weight: .light))
+                    .frame(width: Design.Size.tileIcon, height: Design.Size.tileIcon).accessibilityHidden(true)
+                Text(title).font(.yak(.footnote, .medium))
+                    .multilineTextAlignment(isAccessibility ? .leading : .center)
                     .fixedSize(horizontal: false, vertical: true)
+                if isAccessibility { Spacer(minLength: 0) }
             }
-            .padding(.vertical, Design.Space.compact).padding(.horizontal, Design.Space.nudge)
+            .padding(.vertical, Design.Space.compact)
+            .padding(.horizontal, isAccessibility ? Design.Space.large : Design.Space.nudge)
             .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, minHeight: Design.Size.drawerTile, alignment: .center)
+            .frame(
+                maxWidth: .infinity, minHeight: isAccessibility ? Design.Size.control : Design.Size.drawerTile,
+                alignment: .center
+            )
             .fixedSize(horizontal: false, vertical: true)
             .yakCardSurface(in: .rect(cornerRadius: Design.Radius.card))
             .contentShape(.rect(cornerRadius: Design.Radius.card))
