@@ -10,7 +10,6 @@ use App\Services\Teleport\RepositoryWip;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
-use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -98,49 +97,14 @@ class WipPreserver
 
     private function push(Thread $thread): void
     {
-        $branch = (string) $thread->branch;
-        $target = "HEAD:refs/heads/{$branch}";
-
-        $first = $this->git($thread, ['push', 'origin', $target]);
-
-        if ($first->successful()) {
-            return;
-        }
-
-        // No remote branch to rebase onto means the rejection is not a divergence.
-        if ($this->git($thread, ['fetch', 'origin', $branch])->failed()) {
-            throw $this->failure($thread, 'push', $first);
-        }
-
-        $rebase = $this->git($thread, [...$this->identityArguments($thread), 'rebase', 'FETCH_HEAD']);
-
-        if ($rebase->failed()) {
-            $this->git($thread, ['rebase', '--abort']);
-
-            $this->pushRescueBranch($thread, $rebase);
-
-            return;
-        }
-
-        $this->mustGit($thread, ['push', 'origin', $target], 'push');
-    }
-
-    /**
-     * Someone else's commits conflict with the sandbox work, so the thread branch is left alone and the work goes
-     * to a sibling branch instead. The push is never forced, and a failure here still fails the preserve.
-     */
-    private function pushRescueBranch(Thread $thread, ProcessResult $rebase): void
-    {
-        $rescueBranch = "{$thread->branch}-yak-wip";
-
-        $this->mustGit($thread, ['push', 'origin', "HEAD:refs/heads/{$rescueBranch}"], 'rescue push');
-
-        Log::warning('Sandbox work conflicts with the thread branch, so it was pushed to a rescue branch', [
-            'thread' => $thread->id,
-            'branch' => $thread->branch,
-            'rescue_branch' => $rescueBranch,
-            'exit' => $rebase->exitCode(),
-        ]);
+        app(WipPush::class)->push(
+            $thread,
+            $thread->repo,
+            (string) $thread->branch,
+            fn (array $arguments): ProcessResult => $this->git($thread, $arguments),
+            fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $operation, $result),
+            $this->identityArguments($thread),
+        );
     }
 
     /**

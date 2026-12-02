@@ -9,12 +9,13 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\WipPush;
 use App\Support\LocalLinkFiles;
 use Illuminate\Contracts\Process\ProcessResult;
 
 /**
  * Commits and pushes the work of one repository checkout in the sandbox for a teleport down.
- * A rejected push is a failure of that repository; there is no rebase fallback.
+ * A rejected push is rebased onto the remote branch, or saved on a rescue branch when that conflicts.
  */
 class RepositoryWip
 {
@@ -49,7 +50,14 @@ class RepositoryWip
             }
         }
 
-        $this->mustGit($thread, $repository, ['push', 'origin', "HEAD:refs/heads/{$repository->branch}"], 'push');
+        app(WipPush::class)->push(
+            $thread,
+            $repository->repo,
+            (string) $repository->branch,
+            fn (array $arguments): ProcessResult => $this->git($thread, $repository, $arguments),
+            fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $repository, $operation, $result),
+            $this->identityArguments($thread),
+        );
 
         $sha = trim($this->mustGit($thread, $repository, ['rev-parse', 'HEAD'], 'rev-parse')->output());
 

@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\Models\Thread;
+use Closure;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Pushes a sandbox checkout to its thread branch without ever forcing. A rejected push is rebased onto the
+ * remote branch; when that conflicts with someone else's commits, the work goes to a sibling rescue branch
+ * and the thread records it so the person sees where it went.
+ */
+class WipPush
+{
+    public static function rescueBranch(string $branch): string
+    {
+        return "{$branch}-yak-wip";
+    }
+
+    /**
+     * @param  Closure(list<string>): ProcessResult  $git  Runs git in the checkout being pushed.
+     * @param  Closure(string, ProcessResult): \Throwable  $failure  Builds the error for a failed operation.
+     * @param  list<string>  $identity  The `-c user.name=... -c user.email=...` arguments for the rebase.
+     */
+    public function push(Thread $thread, string $repo, string $branch, Closure $git, Closure $failure, array $identity): void
+    {
+        $target = "HEAD:refs/heads/{$branch}";
+        $first = $git(['push', 'origin', $target]);
+
+        if ($first->successful()) {
+            return;
+        }
+
+        // No remote branch to rebase onto means the rejection is not a divergence.
+        if ($git(['fetch', 'origin', $branch])->failed()) {
+            throw $failure('push', $first);
+        }
+
+        $remoteHead = trim($git(['rev-parse', '--short', 'FETCH_HEAD'])->output());
+        $rebase = $git([...$identity, 'rebase', 'FETCH_HEAD']);
+
+        if ($rebase->successful()) {
+            $this->must($git, $failure, ['push', 'origin', $target], 'push');
+
+            return;
+        }
+
+        $git(['rebase', '--abort']);
+
+        $rescueBranch = self::rescueBranch($branch);
+        $this->must($git, $failure, ['push', 'origin', "HEAD:refs/heads/{$rescueBranch}"], 'rescue push');
+
+        $thread->forceFill(['wip_rescue' => [
+            'repo' => $repo,
+            'branch' => $branch,
+            'rescue_branch' => $rescueBranch,
+            'remote_commit' => $remoteHead,
+            'at' => now()->toIso8601String(),
+        ]])->save();
+
+        Log::warning('Sandbox work conflicts with the thread branch, so it was pushed to a rescue branch', [
+            'thread' => $thread->id,
+            'branch' => $branch,
+            'rescue_branch' => $rescueBranch,
+            'remote_commit' => $remoteHead,
+        ]);
+    }
+
+    /**
+     * @param  Closure(list<string>): ProcessResult  $git
+     * @param  Closure(string, ProcessResult): \Throwable  $failure
+     * @param  list<string>  $arguments
+     */
+    private function must(Closure $git, Closure $failure, array $arguments, string $operation): void
+    {
+        $result = $git($arguments);
+
+        if ($result->failed()) {
+            throw $failure($operation, $result);
+        }
+    }
+}
