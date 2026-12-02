@@ -87,6 +87,17 @@ it('video-render is Error and names the task when a render failed in the last 24
         ->and($result->detail)->toContain('boom');
 });
 
+it('video-render ignores a failed render that a later render of the same task superseded', function () {
+    $task = YakTask::factory()->success()->create();
+    VideoMetric::factory()->for($task, 'task')->failed()->create(['created_at' => now()->subHours(3)]);
+    VideoMetric::factory()->for($task, 'task')->create(['created_at' => now()->subHours(2)]);
+
+    $result = (new RenderHealthCheck)->run();
+
+    expect($result->status)->toBe(HealthStatus::Ok);
+    expect($result->detail)->toBe('1 rendered, 0 failed (24h)');
+});
+
 it('registry includes the video-render check in the system section', function () {
     $ids = array_map(fn ($c) => $c->id(), app(Registry::class)->forSection(HealthSection::System));
 
