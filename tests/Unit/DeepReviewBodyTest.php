@@ -1,0 +1,139 @@
+<?php
+
+use App\DataTransferObjects\DeepReviewCandidate;
+use App\DataTransferObjects\DeepReviewPlan;
+use App\DataTransferObjects\DeepReviewResult;
+use App\Services\DeepReview\DeepReviewBody;
+
+/**
+ * @param  array<string, mixed>  $overrides
+ */
+function bodyCandidate(array $overrides = []): DeepReviewCandidate
+{
+    return DeepReviewCandidate::fromArray(array_merge([
+        'source' => 'specialist',
+        'raised_by' => ['logic#1', 'logic#2', 'logic#3', 'security#1'],
+        'file' => 'app/Billing/Refunds.php',
+        'line' => 88,
+        'severity' => 'must_fix',
+        'category' => 'Correctness',
+        'claim' => 'A second refund request pays out twice.',
+        'outcome' => 'reproduced',
+        'evidence' => 'A test ends with two payout rows.',
+        'proof_command' => 'php artisan test --filter=RefundTwiceTest',
+        'proof_output' => 'FAILED: expected 1 payout, got 2',
+    ], $overrides), 0);
+}
+
+function bodyPlan(): DeepReviewPlan
+{
+    return new DeepReviewPlan(true, [['code' => 'billing', 'text' => 'the change touches billing code']], true, [
+        ['name' => 'logic', 'model' => 'fable', 'runs' => 3, 'file_orders' => []],
+        ['name' => 'security', 'model' => 'fable', 'runs' => 1, 'file_orders' => []],
+    ], []);
+}
+
+it('renders a reproduced proof with the command, the output and who found it', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(), bodyPlan());
+
+    expect($comment)->toStartWith('A second refund request pays out twice.')
+        ->toContain("<details><summary>Proof</summary>\n\n`php artisan test --filter=RefundTwiceTest`")
+        ->toContain("```\nFAILED: expected 1 payout, got 2\n```")
+        ->toContain('Found by: logic (3 of 3 runs), security.')
+        ->and(DeepReviewBody::label(bodyCandidate()))->toBe('Correctness · MUST_FIX · reproduced');
+});
+
+it('renders a traced proof without a command', function () {
+    $candidate = bodyCandidate(['outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => 'refund() never reads refunded_at.']);
+
+    expect(DeepReviewBody::comment($candidate, bodyPlan()))
+        ->toContain('refund() never reads refunded_at.')
+        ->not->toContain('`php artisan');
+});
+
+it('renders raised-by with run counts', function () {
+    expect(DeepReviewBody::raisedBy(bodyCandidate(), bodyPlan()))->toBe('logic (3 of 3 runs), security')
+        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['security#1']])))->toBe('security');
+});
+
+it('labels a consider finding as a nitpick', function () {
+    expect(DeepReviewBody::label(bodyCandidate(['severity' => 'consider', 'category' => 'Tests'])))->toBe('Tests · NITPICK · reproduced');
+});
+
+it('fences proof output with a longer fence than any backtick run inside it', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['proof_output' => "before\n```\nbreak out\n```\nafter"]));
+
+    expect($comment)->toContain("````\nbefore\n```\nbreak out\n```\nafter\n````");
+});
+
+it('appends the suggestion fences after the claim', function () {
+    $suggestion = "```original\nfoo();\n```\n```suggestion\nbar();\n```";
+
+    expect(DeepReviewBody::comment(bodyCandidate(['suggestion' => $suggestion])))
+        ->toContain("pays out twice.\n\n{$suggestion}\n\n<details>");
+});
+
+it('builds fast replies for each outcome', function () {
+    $fast = ['source' => 'fast', 'fast_finding' => 1];
+
+    expect(DeepReviewBody::fastReply(bodyCandidate($fast)))->toStartWith('**Reproduced.**')
+        ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'traced', 'proof_command' => null])))->toStartWith('**Confirmed by tracing.**')
+        ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'refuted', 'evidence' => 'The guard sits two lines up.'])))
+        ->toStartWith('**Withdrawn.** The guard sits two lines up.')->toContain('Please resolve this thread.')
+        ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'unproven', 'question' => 'Is it called twice?'])))->toBeNull();
+});
+
+it('words the failure comment', function () {
+    expect(DeepReviewBody::failureComment('The result file was invalid.'))
+        ->toBe('**The deep review did not finish.** The result file was invalid. The first review above stands. Request a re-review to try again.');
+});
+
+it('renders the review body parts', function () {
+    $result = new DeepReviewResult('Looked at billing.', [
+        ['name' => 'logic', 'run' => 1, 'candidates' => 2, 'note' => ''],
+        ['name' => 'logic', 'run' => 2, 'candidates' => 1, 'note' => ''],
+        ['name' => 'security', 'run' => 1, 'candidates' => 0, 'note' => ''],
+    ], [bodyCandidate(), bodyCandidate(['outcome' => 'unproven', 'question' => 'Is the webhook retried?', 'line' => 12])]);
+
+    $body = DeepReviewBody::review(
+        bodyPlan(), $result, [bodyCandidate()], [bodyCandidate(['file' => 'app/Other.php', 'line' => 0])], 2,
+        [bodyCandidate(['source' => 'fast', 'fast_finding' => 3, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.'])],
+        "<details><summary>Yak review policy</summary>\n\nMode: shadow.\n</details>", null, "---\n\n_Made an update?_",
+    );
+
+    expect($body)->toStartWith('**Deep review.** It ran because the change touches billing code.')
+        ->toContain('Specialists: logic (2 runs), security.')
+        ->toContain('#### Questions')->toContain('- `app/Billing/Refunds.php:12`: Is the webhook retried?')
+        ->toContain('#### Findings')->toContain('`app/Other.php:0`')
+        ->toContain('2 more findings were left out')
+        ->toContain('withdrew this: Guarded earlier.')->toContain("<summary>For the reviewer</summary>\n\nLooked at billing.")
+        ->toContain('Yak review policy')->toEndWith('_Made an update?_')
+        ->not->toContain('No further findings.');
+});
+
+it('says so when the deep pass has nothing to add', function () {
+    $body = DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Clean.', [], []), [], [], 0, [], null, null, '');
+
+    expect($body)->toStartWith("**Deep review.** It ran because the change touches billing code.\n\nNo further findings.");
+});
+
+it('mentions the commit when the head moved', function () {
+    $body = DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Clean.', [], []), [], [], 0, [], null, 'abc1234', '');
+
+    expect($body)->toContain('comment on `abc1234`');
+});
+
+it('never puts an em dash in its own text', function () {
+    $result = new DeepReviewResult('Looked.', [['name' => 'logic', 'run' => 1, 'candidates' => 1, 'note' => '']], [bodyCandidate(), bodyCandidate(['outcome' => 'unproven', 'question' => 'Why?'])]);
+    $outputs = [
+        DeepReviewBody::comment(bodyCandidate(), bodyPlan()),
+        DeepReviewBody::fastReply(bodyCandidate(['outcome' => 'refuted'])),
+        DeepReviewBody::failureComment('Timed out.'),
+        DeepReviewBody::review(bodyPlan(), $result, [bodyCandidate()], [bodyCandidate()], 1, [bodyCandidate(['outcome' => 'refuted'])], null, 'abc1234', 'footer'),
+        DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Clean.', [], []), [], [], 0, [], null, null, ''),
+    ];
+
+    foreach ($outputs as $output) {
+        expect($output)->not->toContain('—');
+    }
+});

@@ -1,0 +1,537 @@
+<?php
+
+namespace App\Services\DeepReview;
+
+use App\Channels\GitHub\AppService as GitHubAppService;
+use App\DataTransferObjects\DeepReviewCandidate;
+use App\DataTransferObjects\DeepReviewPlan;
+use App\DataTransferObjects\DeepReviewResult;
+use App\DataTransferObjects\ParsedPriorFinding;
+use App\DataTransferObjects\ParsedReview;
+use App\DataTransferObjects\PlacedReviewComments;
+use App\DataTransferObjects\ReviewFinding;
+use App\Facades\Telemetry;
+use App\Models\PrReview;
+use App\Models\PrReviewCandidate;
+use App\Models\PrReviewComment;
+use App\Models\Repository;
+use App\Models\YakTask;
+use App\Services\ReviewApprovalPolicy;
+use App\Services\TaskLogger;
+use App\Support\GitHubDiffLines;
+use App\Support\PathMatcher;
+use App\Support\ReviewLineComments;
+
+/**
+ * Turns a valid deep review result into the second GitHub review of a pull
+ * request, the replies on the first review's threads, and the stored rows.
+ */
+class DeepReviewPublisher
+{
+    private const OPEN_QUESTION_REASON = 'A question about a possible defect is open.';
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     * @param  \Closure(string): ?string  $readFileAtHead
+     */
+    public function publish(
+        PrReview $review,
+        Repository $repository,
+        YakTask $task,
+        DeepReviewPlan $plan,
+        DeepReviewResult $result,
+        array $metadata,
+        \Closure $readFileAtHead,
+        string $footer,
+    ): void {
+        $github = app(GitHubAppService::class);
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $repositoryName = $repository->github_full_name;
+        $prNumber = (int) $metadata['pr_number'];
+        $headSha = (string) $metadata['head_sha'];
+        $metadata['pr_url'] = $task->pr_url;
+        $excludes = $repository->settings()->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
+        $deepReview = $review->deep_review ?? [];
+        $previousReviewId = $review->github_review_id;
+
+        $isStale = $this->headMoved($github, $installationId, $repositoryName, $prNumber, $headSha);
+
+        $placements = array_fill(0, count($result->candidates), 'none');
+        $leftOut = 0;
+        $posting = $this->rankAndCap($result, $excludes, $placements, $leftOut);
+
+        $fast = $this->fastOutcomes($review, $result, $deepReview, $isStale, $placements);
+        $combined = $this->combinedFindings($deepReview, $result, $fast['refutedNumbers']);
+        $verdict = $this->verdict($combined);
+
+        $postingFindings = array_map(fn (int $index): ReviewFinding => $this->findingFor($result->candidates[$index], $plan), $posting);
+
+        try {
+            $files = $github->listPullRequestFilesOrFail($installationId, $repositoryName, $prNumber);
+        } catch (\Throwable $exception) {
+            TaskLogger::warning($task, 'Could not list pull request files; approval is held', ['error' => $exception->getMessage()]);
+            $files = [];
+        }
+
+        $placed = $isStale ? new PlacedReviewComments : ReviewLineComments::place(
+            $postingFindings,
+            GitHubDiffLines::buildMap($files),
+            $readFileAtHead,
+            implode("\n", array_filter(array_map(fn (int $index): ?string => $result->candidates[$index]->suggestion, $posting))),
+            fn (ReviewFinding $finding, int $position): string => DeepReviewBody::label($result->candidates[$posting[$position]]),
+            $task,
+        );
+        $inlineIndexes = array_map(fn (int $position): int => $posting[$position], $placed->indexes);
+        $bodyIndexes = array_values(array_diff($posting, $inlineIndexes));
+
+        $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale);
+        $policyNote = $this->policyNote($task, $decision, $metadata);
+
+        $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
+            $plan,
+            $result,
+            $this->candidatesAt($result, $inline),
+            $this->candidatesAt($result, $folded),
+            $leftOut,
+            $fast['withoutComment'],
+            $policyNote,
+            $isStale ? substr($headSha, 0, 7) : null,
+            $footer,
+        );
+
+        try {
+            $response = $github->createPullRequestReview(
+                $installationId, $repositoryName, $prNumber,
+                $renderBody($inlineIndexes, $bodyIndexes), $decision['event'], $placed->lineComments, $headSha,
+            );
+        } catch (\RuntimeException $exception) {
+            TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep review', [
+                'error' => $exception->getMessage(),
+                'line_comment_count' => count($placed->lineComments),
+            ]);
+
+            $placed = new PlacedReviewComments;
+            $inlineIndexes = [];
+            $bodyIndexes = $posting;
+            // A rejected submission is never retried as an approval.
+            $decision['event'] = 'COMMENT';
+            $response = $github->createPullRequestReview(
+                $installationId, $repositoryName, $prNumber,
+                $renderBody([], $posting) . "\n\nGitHub rejected the original review; posted as a comment only.", 'COMMENT', [], $headSha,
+            );
+        }
+
+        foreach ($inlineIndexes as $index) {
+            $placements[$index] = 'inline';
+        }
+        foreach ($bodyIndexes as $index) {
+            $placements[$index] = 'body';
+        }
+
+        $commentRows = $this->recordComments($github, $review, $task, $placed, $result, $posting, $response, $installationId, $repositoryName, $prNumber);
+        $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber);
+
+        $this->storeCandidates($review, $task, $result, $placements, $commentRows, $fast['rows']);
+
+        $deepReviewId = isset($response['id']) ? (int) $response['id'] : null;
+        $review->update([
+            'github_review_id' => $deepReviewId ?? $previousReviewId,
+            'verdict' => $verdict,
+            'risk_assessment' => $decision + [
+                'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
+                'findings_count' => count($combined),
+            ],
+            'deep_review' => [
+                ...$deepReview,
+                'status' => 'done',
+                'github_review_id' => $deepReviewId,
+                'fast_github_review_id' => $previousReviewId,
+                'summary' => $result->summary,
+                'specialists_run' => $result->specialists,
+                'counts' => $result->counts(),
+                'left_out' => $leftOut,
+                'stale' => $isStale,
+            ],
+        ]);
+
+        Telemetry::record('review.deep_submitted', [
+            'reasons' => array_column($plan->reasons, 'code'),
+            'is_critical' => $plan->isCritical,
+            'counts' => $result->counts(),
+            'findings' => count($result->findings()),
+            'inline' => count($placed->lineComments),
+            'left_out' => $leftOut,
+            'github_event' => $decision['event'],
+            'approval_candidate' => $decision['candidate'],
+            'approval_mode' => $decision['mode'],
+            'stale' => $isStale,
+            'pr_number' => $prNumber,
+        ], task: $task, subject: $review);
+    }
+
+    private function headMoved(GitHubAppService $github, int $installationId, string $repositoryName, int $prNumber, string $headSha): bool
+    {
+        try {
+            $liveHead = $github->getPullRequestOrFail($installationId, $repositoryName, $prNumber)['head']['sha'] ?? null;
+        } catch (\Throwable) {
+            return true;
+        }
+
+        return $liveHead !== $headSha;
+    }
+
+    /**
+     * Picks the candidates that get posted: every must_fix, then the rest by
+     * severity, proof strength and how many specialist runs raised them, up to
+     * the cap. Candidates on excluded paths are never posted; unproven
+     * specialist candidates become questions.
+     *
+     * @param  array<int, string>  $excludes
+     * @param  array<int, string>  $placements
+     * @return list<int> candidate indexes in posting order
+     */
+    private function rankAndCap(DeepReviewResult $result, array $excludes, array &$placements, int &$leftOut): array
+    {
+        $mustFix = [];
+        $others = [];
+
+        foreach ($result->candidates as $index => $candidate) {
+            if ($candidate->source !== 'specialist') {
+                continue;
+            }
+
+            if ($candidate->outcome === 'unproven') {
+                $placements[$index] = 'question';
+
+                continue;
+            }
+
+            if (! in_array($candidate->outcome, ['reproduced', 'traced'], true) || PathMatcher::matches($candidate->file, $excludes)) {
+                continue;
+            }
+
+            if ($candidate->severity === 'must_fix') {
+                $mustFix[] = $index;
+            } else {
+                $others[] = $index;
+            }
+        }
+
+        $severityRank = ['should_fix' => 0, 'consider' => 1];
+        $outcomeRank = ['reproduced' => 0, 'traced' => 1];
+        usort($others, function (int $a, int $b) use ($result, $severityRank, $outcomeRank): int {
+            $first = $result->candidates[$a];
+            $second = $result->candidates[$b];
+
+            return [$severityRank[$first->severity], $outcomeRank[$first->outcome], -$first->raisedCount()]
+                <=> [$severityRank[$second->severity], $outcomeRank[$second->outcome], -$second->raisedCount()];
+        });
+
+        $limit = max(0, (int) config('yak.pr_review.max_findings_per_review', 10));
+        $cut = array_slice($others, $limit);
+        foreach ($cut as $index) {
+            $placements[$index] = 'capped';
+        }
+        $leftOut = count($cut);
+
+        return [...$mustFix, ...array_slice($others, 0, $limit)];
+    }
+
+    /**
+     * Resolves each fast candidate against the first review's stored findings.
+     * A refuted finding's comment is marked withdrawn here, before the approval
+     * policy reads the earlier comments of the pull request.
+     *
+     * @param  array<string, mixed>  $deepReview
+     * @param  array<int, string>  $placements
+     * @return array{
+     *     refutedNumbers: array<int, true>,
+     *     withoutComment: list<DeepReviewCandidate>,
+     *     replies: array<int, PrReviewComment>,
+     *     rows: array<int, PrReviewComment>,
+     * }
+     */
+    private function fastOutcomes(PrReview $review, DeepReviewResult $result, array $deepReview, bool $isStale, array &$placements): array
+    {
+        $fastFindings = [];
+        foreach ($deepReview['fast']['findings'] ?? [] as $finding) {
+            $fastFindings[(int) $finding['number']] = $finding;
+        }
+
+        $refutedNumbers = [];
+        $withoutComment = [];
+        $replies = [];
+        $rows = [];
+
+        foreach ($result->candidates as $index => $candidate) {
+            $finding = $candidate->fastFinding === null ? null : ($fastFindings[$candidate->fastFinding] ?? null);
+            if ($candidate->source !== 'fast' || $finding === null) {
+                continue;
+            }
+
+            if ($candidate->outcome === 'refuted') {
+                $refutedNumbers[(int) $candidate->fastFinding] = true;
+            }
+
+            $commentId = $finding['comment_id'] ?? null;
+            $row = $commentId === null ? null : PrReviewComment::query()
+                ->where('pr_review_id', $review->id)
+                ->where('github_comment_id', $commentId)
+                ->first();
+
+            if ($row !== null) {
+                $rows[$index] = $row;
+            }
+
+            if ($candidate->outcome === 'unproven') {
+                continue;
+            }
+
+            if ($row === null) {
+                $withoutComment[] = $candidate;
+                $placements[$index] = 'body';
+
+                continue;
+            }
+
+            if ($isStale) {
+                continue;
+            }
+
+            if ($candidate->outcome === 'refuted') {
+                $row->update(['resolution_status' => ParsedPriorFinding::STATUS_WITHDRAWN]);
+            }
+            $replies[$index] = $row;
+        }
+
+        return ['refutedNumbers' => $refutedNumbers, 'withoutComment' => $withoutComment, 'replies' => $replies, 'rows' => $rows];
+    }
+
+    /**
+     * The first review's findings that still stand, plus every deep finding.
+     *
+     * @param  array<string, mixed>  $deepReview
+     * @param  array<int, true>  $refutedNumbers
+     * @return list<ReviewFinding>
+     */
+    private function combinedFindings(array $deepReview, DeepReviewResult $result, array $refutedNumbers): array
+    {
+        $combined = [];
+
+        foreach ($deepReview['fast']['findings'] ?? [] as $finding) {
+            if (isset($refutedNumbers[(int) $finding['number']])) {
+                continue;
+            }
+
+            $combined[] = new ReviewFinding(
+                (string) $finding['file'], (int) $finding['line'], (string) $finding['severity'],
+                (string) $finding['category'], (string) $finding['body'],
+            );
+        }
+
+        foreach ($result->findings() as $candidate) {
+            $combined[] = new ReviewFinding($candidate->file, $candidate->line, $candidate->severity, $candidate->category, $candidate->claim);
+        }
+
+        return $combined;
+    }
+
+    /**
+     * @param  list<ReviewFinding>  $findings
+     */
+    private function verdict(array $findings): string
+    {
+        $severities = array_column($findings, 'severity');
+
+        return match (true) {
+            in_array('must_fix', $severities, true) => 'Request changes',
+            in_array('should_fix', $severities, true) => 'Approve with suggestions',
+            default => 'Approve',
+        };
+    }
+
+    private function findingFor(DeepReviewCandidate $candidate, DeepReviewPlan $plan): ReviewFinding
+    {
+        return new ReviewFinding($candidate->file, $candidate->line, $candidate->severity, $candidate->category, DeepReviewBody::comment($candidate, $plan));
+    }
+
+    /**
+     * @param  list<ReviewFinding>  $combined
+     * @param  array<string, mixed>  $metadata
+     * @param  array<int, array<string, mixed>>  $files
+     * @return array<string, mixed>
+     */
+    private function decide(Repository $repository, DeepReviewResult $result, array $combined, string $verdict, array $metadata, array $files, bool $isStale): array
+    {
+        $decision = app(ReviewApprovalPolicy::class)->evaluate(
+            $repository,
+            new ParsedReview($result->summary, $verdict, '', $combined),
+            $metadata,
+            $files,
+        );
+
+        $hasSeriousQuestion = array_filter($result->questions(), fn (DeepReviewCandidate $candidate): bool => $candidate->isSerious()) !== [];
+        if ($hasSeriousQuestion && $decision['candidate'] === 'APPROVE') {
+            $decision['candidate'] = 'COMMENT';
+            $decision['event'] = 'COMMENT';
+            $decision['reasons'][] = self::OPEN_QUESTION_REASON;
+        }
+
+        if ($isStale) {
+            $decision['event'] = 'COMMENT';
+        }
+
+        return $decision;
+    }
+
+    /**
+     * @param  array<string, mixed>  $decision
+     * @param  array<string, mixed>  $metadata
+     */
+    private function policyNote(YakTask $task, array $decision, array $metadata): ?string
+    {
+        if ($decision['mode'] === 'off') {
+            return null;
+        }
+
+        TaskLogger::info($task, 'Deep review approval policy evaluated', $decision + [
+            'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
+        ]);
+
+        return "<details><summary>Yak review policy</summary>\n\n"
+            . "Mode: {$decision['mode']}. DEFCON {$decision['level']}. Decision: {$decision['candidate']}.\n\n"
+            . implode("\n", array_map(fn (string $reason): string => '- ' . $reason, $decision['reasons']))
+            . "\n\nApproval is not merge authorization. A human still merges.\n</details>";
+    }
+
+    /**
+     * @param  array<int, int>  $indexes
+     * @return list<DeepReviewCandidate>
+     */
+    private function candidatesAt(DeepReviewResult $result, array $indexes): array
+    {
+        return array_values(array_map(fn (int $index): DeepReviewCandidate => $result->candidates[$index], $indexes));
+    }
+
+    /**
+     * GitHub's create-review response holds only the review, so the inline
+     * comments (and the ids reaction polling needs) are fetched separately.
+     *
+     * @param  list<int>  $posting
+     * @param  array<string, mixed>  $response
+     * @return array<int, PrReviewComment> the stored comment of each inline candidate, by candidate index
+     */
+    private function recordComments(
+        GitHubAppService $github,
+        PrReview $review,
+        YakTask $task,
+        PlacedReviewComments $placed,
+        DeepReviewResult $result,
+        array $posting,
+        array $response,
+        int $installationId,
+        string $repositoryName,
+        int $prNumber,
+    ): array {
+        if ($placed->lineComments === [] || ! isset($response['id'])) {
+            return [];
+        }
+
+        try {
+            $returned = $github->listReviewComments($installationId, $repositoryName, $prNumber, (int) $response['id']);
+        } catch (\Throwable $exception) {
+            TaskLogger::warning($task, 'Failed to fetch deep review comments after posting; reaction tracking will miss this review', [
+                'error' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+
+        $candidateIndexes = array_map(fn (int $position): int => $posting[$position], $placed->indexes);
+        $records = ReviewLineComments::record(
+            $review,
+            $placed,
+            $returned,
+            fn (int $i): array => ['proof_status' => $result->candidates[$candidateIndexes[$i]]->outcome],
+        );
+
+        $rows = [];
+        foreach ($records as $i => $record) {
+            $rows[$candidateIndexes[$i]] = $record;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<int, PrReviewComment>  $replies  the first review's comment to answer, by fast candidate index
+     * @param  array<int, string>  $placements
+     */
+    private function replyOnFastThreads(
+        GitHubAppService $github,
+        YakTask $task,
+        DeepReviewResult $result,
+        array $replies,
+        array &$placements,
+        int $installationId,
+        string $repositoryName,
+        int $prNumber,
+    ): void {
+        foreach ($replies as $index => $row) {
+            $candidate = $result->candidates[$index];
+            $replyBody = DeepReviewBody::fastReply($candidate);
+            if ($replyBody === null) {
+                continue;
+            }
+
+            try {
+                $reply = $github->replyToReviewComment($installationId, $repositoryName, $prNumber, (int) $row->github_comment_id, $replyBody);
+            } catch (\Throwable $exception) {
+                TaskLogger::warning($task, 'Failed to post deep review reply', [
+                    'comment_id' => $row->github_comment_id,
+                    'error' => $exception->getMessage(),
+                ]);
+
+                continue;
+            }
+
+            $placements[$index] = 'reply';
+            if ($candidate->outcome === 'refuted') {
+                $row->update(['resolution_reply_github_id' => isset($reply['id']) ? (int) $reply['id'] : null]);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $placements
+     * @param  array<int, PrReviewComment>  $inlineRows  stored inline comments, by candidate index
+     * @param  array<int, PrReviewComment>  $fastRows  the first review's comments, by candidate index
+     */
+    private function storeCandidates(PrReview $review, YakTask $task, DeepReviewResult $result, array $placements, array $inlineRows, array $fastRows): void
+    {
+        foreach ($result->candidates as $index => $candidate) {
+            PrReviewCandidate::create([
+                'pr_review_id' => $review->id,
+                'yak_task_id' => $task->id,
+                'pr_review_comment_id' => ($inlineRows[$index] ?? $fastRows[$index] ?? null)?->id,
+                'source' => $candidate->source,
+                'raised_by' => $candidate->raisedBy,
+                'file_path' => $candidate->file,
+                'line_number' => $candidate->line,
+                'severity' => $candidate->severity,
+                'category' => $candidate->category,
+                'claim' => $candidate->claim,
+                'failure_scenario' => $candidate->failureScenario,
+                'outcome' => $candidate->outcome,
+                'evidence' => $candidate->evidence,
+                'proof_command' => $candidate->proofCommand,
+                'proof_output' => $candidate->proofOutput,
+                'proof_script_path' => $candidate->proofScriptPath,
+                'proof_script' => $candidate->proofScript,
+                'suggestion' => $candidate->suggestion,
+                'question' => $candidate->question,
+                'placement' => $placements[$index],
+            ]);
+        }
+    }
+}
