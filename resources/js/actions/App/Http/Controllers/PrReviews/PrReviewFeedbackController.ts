@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/app/embed/pr-reviews'
 */
 const PrReviewFeedbackController7955e80820529f1447a6f68d808ec475 = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/app/embed/pr-reviews'
 */
 PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.url = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/app/embed/pr-reviews'
 */
 PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.get = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/app/embed/pr-reviews'
 */
 PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ PrReviewFeedbackController7955e80820529f1447a6f68d808ec475.head = (options?: Rou
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/pr-reviews'
 */
 const PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5 = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -60,7 +60,7 @@ PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/pr-reviews'
 */
 PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5.url = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/pr-reviews'
 */
 PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -79,7 +79,7 @@ PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5.get = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:22
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
 * @route '/pr-reviews'
 */
 PrReviewFeedbackControllerd386bb3fdb6980c2076ee05a0d1f99d5.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

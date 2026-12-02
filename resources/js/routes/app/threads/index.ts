@@ -2,6 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 import messages from './messages'
 import clarificationAnswers from './clarification-answers'
 import share from './share'
+import draft from './draft'
 import restore from './restore'
 import queuedMessages from './queued-messages'
 import events from './events'
@@ -1073,6 +1074,7 @@ const threads = {
     clarificationAnswers: Object.assign(clarificationAnswers, clarificationAnswers),
     share: Object.assign(share, share),
     seen: Object.assign(seen, seen),
+    draft: Object.assign(draft, draft),
     stop: Object.assign(stop, stop),
     continue: Object.assign(continueMethod, continueMethod),
     restore: Object.assign(restore, restore),

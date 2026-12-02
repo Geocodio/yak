@@ -15,6 +15,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadDraft;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -47,16 +48,31 @@ class ThreadMessageSender
     public function send(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
         if ($input->sendKey === null) {
-            return $this->sendOnce($thread, $user, $input);
+            return $this->sendAndClearDraft($thread, $user, $input);
         }
 
         // The stored result is looked up before any check: after /clear the old thread has no tasks, and a repeat must still get the first answer.
+        // A repeat never clears the draft again, so a reply typed after the first send stays.
         $stored = $this->sendKeys->once(
             "thread-send-result:{$thread->id}:{$user->id}:{$input->sendKey}",
-            fn (): array => $this->sendOnce($thread, $user, $input)->toArray(),
+            fn (): array => $this->sendAndClearDraft($thread, $user, $input)->toArray(),
         );
 
         return ThreadMessageResult::fromArray($stored);
+    }
+
+    /**
+     * A message typed in the composer is the draft it replaces. A button's message (an intent) leaves the draft alone.
+     */
+    private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
+    {
+        $result = $this->sendOnce($thread, $user, $input);
+
+        if ($input->intent === null) {
+            ThreadDraft::forget($user, $thread);
+        }
+
+        return $result;
     }
 
     private function sendOnce(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
