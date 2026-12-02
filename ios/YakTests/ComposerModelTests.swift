@@ -99,6 +99,20 @@ private final class FakeComposerBackend: ComposerBackend, @unchecked Sendable {
         get { lock.withLock { limitsDelay } }
         set { lock.withLock { limitsDelay = newValue } }
     }
+    private var serverPuts: [String] = []
+    private var serverPutsFail = false
+    /// The texts sent to the server, in order.
+    var putTexts: [String] { lock.withLock { serverPuts } }
+    var putsFail: Bool {
+        get { lock.withLock { serverPutsFail } }
+        set { lock.withLock { serverPutsFail = newValue } }
+    }
+    func saveServerDraft(_ text: String, threadID: String) async -> Bool {
+        lock.withLock {
+            serverPuts.append(text)
+            return !serverPutsFail
+        }
+    }
     private var held: [UUID: OutboxItem] = [:]
     /// The outbox could not save the list, so an edit gives nothing up.
     var takeFailsToSave = false
@@ -287,7 +301,7 @@ private func imageData() -> Data {
 
 private func snapshot(
     state: String, nextAttachmentNumber: Int = 1, models: String = "[]", canDrive: Bool = true,
-    effort: String = "null", slashCommands: String? = nil
+    effort: String = "null", slashCommands: String? = nil, draft: String = ""
 ) throws
     -> ConversationSnapshot
 {
@@ -296,7 +310,7 @@ private func snapshot(
         "kind":"root","status":"open","visibility":"team","branch":null,"sandboxState":"running","runnerState":"idle",
         "blockedReason":null,"parentThreadId":null,"rootThreadId":null,"lastActivityAt":"2026-11-15T09:30:00Z",
         "pullRequestCount":0,"isOwner":true,"isStarred":false},"canDrive":\(canDrive),"messages":[],
-        "composer":{"state":"\(state)","model":"sonnet","effort":\(effort),"accountName":"Test account","nextAttachmentNumber":\(nextAttachmentNumber),"models":\(models)},
+        "composer":{"state":"\(state)","model":"sonnet","effort":\(effort),"accountName":"Test account","nextAttachmentNumber":\(nextAttachmentNumber),"draft":"\(draft)","models":\(models)},
         "notice":null,"panes":{"chat":true,"preview":false,"terminal":true,"changes":true,"files":true},
         "question":null,"latestSequence":14\(slashCommands.map { ",\"slashCommands\":" + $0 } ?? "")}
         """
@@ -310,7 +324,107 @@ private func snapshot(
     ComposerModel(key: .thread(id), backend: backend, clock: clock)
 }
 
+/// Lets a server save that was started without being awaited run to its end.
+private func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
+
 @MainActor struct ComposerModelTests {
+    @Test func typingSavesTheReplyOnTheServerAfterTheDebounce() async throws {
+        let backend = FakeComposerBackend()
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.text = "Half a rep"
+        composer.text = "Half a reply"
+        await clock.advance(by: .milliseconds(500))
+        #expect(backend.putTexts.isEmpty)
+        await clock.advance(by: .milliseconds(200))
+        #expect(backend.putTexts == ["Half a reply"])
+    }
+
+    @Test func flushSavesTheReplyAtOnceAndOnlyWhenItChanged() async throws {
+        let backend = FakeComposerBackend()
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.text = "Finish on the desktop"
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["Finish on the desktop"])
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["Finish on the desktop"])
+    }
+
+    @Test func aFailedPutIsRetriedByTheNextFlush() async throws {
+        let backend = FakeComposerBackend()
+        backend.putsFail = true
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.text = "Offline words"
+        await composer.flush()
+        await settle()
+        backend.putsFail = false
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["Offline words", "Offline words"])
+        #expect(composer.text == "Offline words")
+    }
+
+    @Test func theServerReplyFillsAFieldNothingWasTypedIn() async throws {
+        let backend = FakeComposerBackend()
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Started on the desktop"))
+        #expect(composer.text == "Started on the desktop")
+        #expect(composer.canSend)
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts.isEmpty)
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Desktop kept typing"))
+        #expect(composer.text == "Desktop kept typing")
+    }
+
+    @Test func textTypedHereAndNotSyncedYetIsNotOverwritten() async throws {
+        let backend = FakeComposerBackend()
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.text = "My phone words"
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Desktop words"))
+        #expect(composer.text == "My phone words")
+    }
+
+    @Test func aStaleServerReplyDoesNotRefillTheFieldAfterASend() async throws {
+        let backend = FakeComposerBackend()
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Ship it"))
+        await composer.send(delivery: .steer)
+        #expect(composer.text == "")
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Ship it"))
+        #expect(composer.text == "")
+        composer.update(snapshot: try snapshot(state: "idle", draft: ""))
+        composer.text = "Next reply"
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["Next reply"])
+    }
+
+    @Test func aNewThreadDraftNeverGoesToTheServer() async throws {
+        let backend = FakeComposerBackend()
+        let clock = StepClock()
+        let composer = ComposerModel(key: .newThread, backend: backend, clock: clock)
+        await composer.load()
+        composer.text = "A brand new idea"
+        await clock.advance(by: .milliseconds(700))
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts.isEmpty)
+    }
+
     @Test func typedTextIsNeverLost() async throws {
         let backend = FakeComposerBackend()
         let clock = StepClock()

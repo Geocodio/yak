@@ -5,6 +5,8 @@ public struct Composer: Codable, Equatable, Sendable {
     public let models: [ModelFamily]
     public let accountName: String?
     public let nextAttachmentNumber: Int
+    /// The signed-in person's own saved reply for this thread, empty when there is none.
+    public let draft: String
 
     public init(
         state: ComposerState,
@@ -12,7 +14,8 @@ public struct Composer: Codable, Equatable, Sendable {
         effort: EffortLevel? = nil,
         models: [ModelFamily],
         accountName: String? = nil,
-        nextAttachmentNumber: Int
+        nextAttachmentNumber: Int,
+        draft: String = ""
     ) {
         self.state = state
         self.model = model
@@ -20,6 +23,7 @@ public struct Composer: Codable, Equatable, Sendable {
         self.models = models
         self.accountName = accountName
         self.nextAttachmentNumber = nextAttachmentNumber
+        self.draft = draft
     }
 
     /// An effort level this build does not know decodes as nil, so a newer server never breaks the composer.
@@ -31,6 +35,7 @@ public struct Composer: Codable, Equatable, Sendable {
         models = try container.decode([ModelFamily].self, forKey: .models)
         accountName = try container.decodeIfPresent(String.self, forKey: .accountName)
         nextAttachmentNumber = try container.decode(Int.self, forKey: .nextAttachmentNumber)
+        draft = try container.decodeIfPresent(String.self, forKey: .draft) ?? ""
     }
 }
 
