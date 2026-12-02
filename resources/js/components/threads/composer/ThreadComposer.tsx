@@ -11,7 +11,7 @@ import { QueuedMessages, latestEditable, type QueuedRow } from '@/components/sha
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
-import { useServerDraft } from './useServerDraft';
+import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
@@ -59,7 +59,7 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
     const placeholder = waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Claude' ? 'Message Claude to take over this thread' : copy.placeholder;
-    useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
+    const draftStatus = useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
     const draft = useAttachmentDraft({
         enabled: !disabled,
         firstNumber: composer.nextAttachmentNumber,
@@ -278,14 +278,34 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                             {!disabled && <AttachButton draft={draft} disabled={form.processing} />}
                             <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />
                             <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />
-                            <span className="text-[11px] text-faint sm:truncate max-sm:basis-full" data-testid="thread-composer-hint">
-                                {isQueuedCommand ? 'Sent as the next turn while Claude is working' : hint}
-                            </span>
+                            {draftStatus === 'idle' ? (
+                                <span className="text-[11px] text-faint sm:truncate max-sm:basis-full" data-testid="thread-composer-hint">
+                                    {isQueuedCommand ? 'Sent as the next turn while Claude is working' : hint}
+                                </span>
+                            ) : (
+                                <DraftStatusLine status={draftStatus} />
+                            )}
                         </div>
                         {!isPhone && sendControls}
                     </div>
                 </div>
             </div>
         </div>
+    );
+}
+
+const DRAFT_STATUS_COPY: Record<Exclude<DraftSaveStatus, 'idle'>, string> = {
+    offline: 'Offline. Your draft is kept on this device and saves when you reconnect.',
+    retrying: 'Draft not saved yet. Retrying…',
+    saved: 'Draft saved',
+};
+
+/** Replaces the hint while saving the draft is in trouble, and for a moment once it recovers. */
+function DraftStatusLine({ status }: { status: Exclude<DraftSaveStatus, 'idle'> }) {
+    return (
+        <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-muted max-sm:basis-full" data-testid="thread-composer-draft-status" data-status={status}>
+            <span aria-hidden className={cn('size-[7px] shrink-0 rounded-pill', status === 'saved' ? 'bg-ok' : 'bg-warn motion-safe:animate-pulse')} />
+            {DRAFT_STATUS_COPY[status]}
+        </span>
     );
 }

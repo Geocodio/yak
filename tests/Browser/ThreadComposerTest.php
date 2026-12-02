@@ -214,3 +214,53 @@ it('brings back a reply the server never got after a reload, and saves it then',
 
     expect(ThreadDraft::query()->where('user_id', $user->id)->value('body'))->toBe('Not saved yet');
 });
+
+it('says so when the draft has not saved for a while, and when it saves again', function () {
+    [$user, $thread] = composerThread();
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}")->wait(1);
+    $page->script(FAIL_DRAFT_SAVES);
+    $page->fill('[data-testid="thread-composer-input"]', 'Written while the server is down')->wait(2);
+    $page->assertMissing('[data-testid="thread-composer-draft-status"]')
+        ->assertPresent('[data-testid="thread-composer-hint"]');
+
+    $page->wait(5)
+        ->assertSeeIn('[data-testid="thread-composer-draft-status"]', 'Draft not saved yet. Retrying…')
+        ->assertMissing('[data-testid="thread-composer-hint"]');
+
+    // Coming back online retries at once.
+    $page->script("window.allowDraftSaves(); window.dispatchEvent(new Event('online'))");
+    $page->wait(0.8)->assertSeeIn('[data-testid="thread-composer-draft-status"]', 'Draft saved');
+
+    expect(ThreadDraft::query()->where('user_id', $user->id)->value('body'))->toBe('Written while the server is down');
+
+    $page->wait(2.5)
+        ->assertMissing('[data-testid="thread-composer-draft-status"]')
+        ->assertPresent('[data-testid="thread-composer-hint"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says the draft is kept on this device while the browser is offline', function () {
+    [$user, $thread] = composerThread();
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}")->wait(1);
+    $page->script(FAIL_DRAFT_SAVES);
+    $page->script("Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); window.dispatchEvent(new Event('offline'))");
+    $page->fill('[data-testid="thread-composer-input"]', 'On the train')->wait(7)
+        ->assertSeeIn('[data-testid="thread-composer-draft-status"]', 'Offline. Your draft is kept on this device and saves when you reconnect.');
+});
+
+it('drops the warning when the unsaved text is deleted', function () {
+    [$user, $thread] = composerThread();
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}")->wait(1);
+    $page->script(FAIL_DRAFT_SAVES);
+    $page->fill('[data-testid="thread-composer-input"]', 'Never mind')->wait(7)
+        ->assertPresent('[data-testid="thread-composer-draft-status"]');
+
+    $page->fill('[data-testid="thread-composer-input"]', '')->wait(0.5)
+        ->assertMissing('[data-testid="thread-composer-draft-status"]');
+});

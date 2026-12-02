@@ -1,11 +1,16 @@
 import { router, usePage } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
 import { update as updateDraft } from '@/routes/threads/draft';
 import type { SharedProps } from '@/types/shared';
 
 const SAVE_AFTER_MS = 700;
 const MAX_RETRY_MS = 30_000;
+const TROUBLE_AFTER_MS = 5_000;
+const SAVED_SHOWN_MS = 2_000;
+
+/** What the composer says about saving: nothing while saves work, a line once they have failed for a while. */
+export type DraftSaveStatus = 'idle' | 'offline' | 'retrying' | 'saved';
 
 /** Whether the server took the text. A network error, a 4xx or a 5xx is a miss. */
 async function save(threadId: string, body: string, isLeaving = false): Promise<boolean> {
@@ -54,14 +59,34 @@ const localCopy = {
  * is shown. Until then the browser keeps its own copy, which wins over the server's older draft after a reload. A
  * draft saved elsewhere replaces the field only while the field holds nothing unsaved; when the page comes back into
  * view, the composer is read again so a reply started on another device shows up.
+ *
+ * The status stays `idle` while saves work. Once saves have failed for a few seconds it is `offline` or `retrying`,
+ * and the first save that lands after that is `saved` for a moment before `idle` again.
  */
-export function useServerDraft(threadId: string, serverDraft: string, message: string, setMessage: (message: string) => void, isEnabled: boolean): void {
+export function useServerDraft(threadId: string, serverDraft: string, message: string, setMessage: (message: string) => void, isEnabled: boolean): DraftSaveStatus {
     const userId = usePage<SharedProps>().props.auth.user?.id ?? 'guest';
     const keyFor = (id: string): string => `yak:thread-draft:${userId}:${id}`;
     const synced = useRef({ threadId, body: serverDraft });
     const latest = useRef({ threadId, message, isEnabled });
     latest.current = { threadId, message, isEnabled };
-    const saving = useRef({ isRunning: false, failures: 0, retryTimer: 0 });
+    const saving = useRef({ isRunning: false, failures: 0, retryTimer: 0, troubleTimer: 0, savedTimer: 0, isInTrouble: false });
+    const [status, setStatus] = useState<DraftSaveStatus>('idle');
+    const troubleStatus = (): DraftSaveStatus => (navigator.onLine ? 'retrying' : 'offline');
+    const clearTrouble = (wasSaved: boolean): void => {
+        const run = saving.current;
+        window.clearTimeout(run.troubleTimer);
+        window.clearTimeout(run.savedTimer);
+        run.troubleTimer = 0;
+
+        if (run.isInTrouble && wasSaved) {
+            setStatus('saved');
+            run.savedTimer = window.setTimeout(() => setStatus('idle'), SAVED_SHOWN_MS);
+        } else {
+            setStatus('idle');
+        }
+
+        run.isInTrouble = false;
+    };
 
     const sync = (): void => {
         const { threadId: current, message: body, isEnabled: canSave } = latest.current;
@@ -83,6 +108,7 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
 
             if (isSaved) {
                 run.failures = 0;
+                clearTrouble(true);
                 synced.current = { threadId: current, body };
 
                 if (localCopy.read(keyFor(current)) === body) {
@@ -96,6 +122,15 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
             }
 
             run.failures += 1;
+
+            if (run.troubleTimer === 0 && !run.isInTrouble) {
+                run.troubleTimer = window.setTimeout(() => {
+                    run.troubleTimer = 0;
+                    run.isInTrouble = true;
+                    setStatus(troubleStatus());
+                }, TROUBLE_AFTER_MS);
+            }
+
             run.retryTimer = window.setTimeout(sync, Math.min(MAX_RETRY_MS, 1000 * 2 ** run.failures));
         });
     };
@@ -118,6 +153,11 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
 
         window.clearTimeout(saving.current.retryTimer);
         saving.current.failures = 0;
+
+        if (isOtherThread) {
+            clearTrouble(false);
+        }
+
         synced.current = { threadId, body: serverDraft };
         const kept = localCopy.read(keyFor(threadId));
         const next = kept !== null && kept !== serverDraft ? kept : serverDraft;
@@ -136,6 +176,12 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
         localCopy.write(keyFor(threadId), message === synced.current.body ? '' : message);
 
         if (message === synced.current.body) {
+            // Nothing is left to save, so a warning about earlier text no longer applies.
+            if (saving.current.isInTrouble || saving.current.troubleTimer !== 0) {
+                window.clearTimeout(saving.current.retryTimer);
+                clearTrouble(false);
+            }
+
             return;
         }
 
@@ -165,18 +211,31 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
             router.reload({ only: ['composer'], showProgress: false });
         };
         const onOnline = (): void => syncRef.current();
+        const onConnectionChange = (): void => {
+            if (saving.current.isInTrouble) {
+                setStatus(navigator.onLine ? 'retrying' : 'offline');
+            }
+        };
         const run = saving.current;
 
         document.addEventListener('visibilitychange', onVisibility);
         window.addEventListener('pagehide', flush);
         window.addEventListener('online', onOnline);
+        window.addEventListener('online', onConnectionChange);
+        window.addEventListener('offline', onConnectionChange);
 
         return () => {
             flush();
             window.clearTimeout(run.retryTimer);
+            window.clearTimeout(run.troubleTimer);
+            window.clearTimeout(run.savedTimer);
+            window.removeEventListener('online', onConnectionChange);
+            window.removeEventListener('offline', onConnectionChange);
             document.removeEventListener('visibilitychange', onVisibility);
             window.removeEventListener('pagehide', flush);
             window.removeEventListener('online', onOnline);
         };
     }, []);
+
+    return status;
 }
