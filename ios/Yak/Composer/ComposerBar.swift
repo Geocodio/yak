@@ -39,8 +39,16 @@ struct ComposerBar: View {
             AttachmentStrip(composer: composer)
             PasteImageButton(composer: composer)
             if let reason = composer.bar.unavailable {
-                UnavailableRow(reason: reason, repo: thread.snapshot?.show?.thread.shownRepo) {
-                    scene.openNewThread(repo: thread.snapshot?.show?.thread.shownRepo, text: nil)
+                HStack(alignment: .center, spacing: Design.Space.compact) {
+                    UnavailableRow(reason: reason, repo: thread.snapshot?.show?.thread.shownRepo) {
+                        scene.openNewThread(repo: thread.snapshot?.show?.thread.shownRepo, text: nil)
+                    }
+                    // A person who may only read still sees what fills the context.
+                    if reason == .readOnly,
+                        let ring = thread.snapshot?.show.flatMap({ ContextRing.make(composer: $0.composer) })
+                    {
+                        ContextRingView(thread: thread, ring: ring)
+                    }
                 }
             } else {
                 HStack(alignment: .bottom, spacing: 8) {

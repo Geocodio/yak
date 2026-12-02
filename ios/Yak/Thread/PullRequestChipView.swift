@@ -75,7 +75,7 @@ struct PullRequestChipView: View {
 
     /// "Pull request 2301, open, checks failing", and "plus 2 more" when there are several.
     private var spokenLabel: Text {
-        var parts = [String(localized: "pr.chip.spoken \(chip.number)")]
+        var parts = [String(localized: "pr.chip.spoken \(String(chip.number))")]
         switch chip.stateKind {
         case .open: parts.append(String(localized: "pr.chip.spoken.open"))
         case .draft: parts.append(String(localized: "pr.chip.spoken.draft"))

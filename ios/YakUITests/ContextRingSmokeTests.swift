@@ -41,10 +41,10 @@ import XCTest
     private func openSheet(large: Bool = false) {
         XCTAssertTrue(ring.waitForExistence(timeout: Wait.firstLoad))
         ring.tap()
-        XCTAssertTrue(element("context.sheet").waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(element("context.sheet").firstMatch.waitForExistence(timeout: Wait.appear))
         if large {
             let top = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
-            element("context.sheet").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
+            element("context.sheet").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
                 .press(forDuration: 0.1, thenDragTo: top)
         }
     }
@@ -121,7 +121,7 @@ import XCTest
         try open("pr-open")
         XCTAssertTrue(chip.waitForExistence(timeout: Wait.firstLoad))
         element("thread.title").tap()
-        XCTAssertTrue(element("overview.pullRequest").waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(element("overview").waitForExistence(timeout: Wait.appear))
     }
 
     // MARK: The ring
@@ -141,8 +141,8 @@ import XCTest
         XCTAssertEqual(element("context.input").label, "New input, 1,906")
         XCTAssertFalse(element("context.steps").exists, "no turn runs")
         try auditSheet()
-        element("context.close").tap()
-        waitFor("exists == false", element("context.sheet"))
+        app.buttons["Close"].firstMatch.tap()
+        waitFor("exists == false", element("context.sheet").firstMatch)
     }
 
     func testAHighContextShowsThePercentInAmber() throws {

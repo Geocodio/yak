@@ -49,11 +49,17 @@ struct ThreadTitle: View {
     @ViewBuilder private var chipped: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let action {
-                Button(action: action) { titleLine.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
-                    .buttonStyle(.ghost)
-                    .accessibilityLabel(Text("overview.title.label \(spokenTitle)"))
-                    .accessibilityHint(Text("overview.title.hint"))
-                    .accessibilityIdentifier("thread.title")
+                Button(action: action) {
+                    titleLine.frame(maxWidth: .infinity, alignment: .leading)
+                        // The tap area is as tall as a control and reaches into the line below; the chip, drawn after
+                        // it, takes the taps that land on it.
+                        .padding(.vertical, Design.Space.medium).contentShape(.rect)
+                        .padding(.vertical, -Design.Space.medium)
+                }
+                .buttonStyle(.ghost)
+                .accessibilityLabel(Text("overview.title.label \(spokenTitle)"))
+                .accessibilityHint(Text("overview.title.hint"))
+                .accessibilityIdentifier("thread.title")
             } else {
                 titleLine.accessibilityIdentifier("thread.title")
             }

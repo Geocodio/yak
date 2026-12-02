@@ -14620,16 +14620,6 @@
         }
       }
     },
-    "pr.chip.spoken %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pull request %lld"
-          }
-        }
-      }
-    },
     "pr.chip.spoken.open" : {
       "localizations" : {
         "en" : {
@@ -15038,6 +15028,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "pr.chip.spoken %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull request %@"
+          }
+        }
+      }
+    },
+    "overview.links.pullRequestRow %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%1$@ %2$@"
           }
         }
       }

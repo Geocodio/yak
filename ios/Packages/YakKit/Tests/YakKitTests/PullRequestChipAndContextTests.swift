@@ -313,3 +313,20 @@ private let route = "POST threads/d0e515ef/step-limit"
         #expect(StepLimitFailure(result.outcome) == expected && result.turn == nil, "\(expected)")
     }
 }
+
+// MARK: The Overview's list
+
+@Test func theOverviewLinksListEveryPullRequestOnlyWhenThereAreSeveral() throws {
+    func links(_ rows: [[String: Any]]) throws -> LinksGroup {
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: Scenarios.data("scenario-overview-thread-show")) as? [String: Any])
+        object["pullRequests"] = rows
+        let show = try JSONDecoder().decode(ThreadShow.self, from: JSONSerialization.data(withJSONObject: object))
+        return try #require(OverviewContent.make(OverviewInputs(show: show))).links
+    }
+    let first: [String: Any] = ["number": 1, "url": "https://github.com/example/web/pull/1"]
+    let second: [String: Any] = ["number": 2, "url": "https://github.com/example/api/pull/2", "state": "merged"]
+    #expect(try links([]).pullRequests.isEmpty)
+    #expect(try links([first]).pullRequests.isEmpty)
+    #expect(try links([first, second]).pullRequests.map(\.number) == [1, 2])
+}

@@ -189,7 +189,7 @@ struct ContextSheetView: View {
             Text(label).font(.yak(.footnote)).foregroundStyle(Color.yakMuted)
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Design.Space.compact) }
             Text(verbatim: value).font(.yak(.footnote, tone == .warn ? .semibold : .medium))
-                .foregroundStyle(tone == .warn ? Color.yakWarning : Color.yakText)
+                .foregroundStyle(tone == .warn ? Color.yakPillWarnText : Color.yakText)
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine).accessibilityIdentifier(identifier)

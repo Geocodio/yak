@@ -181,7 +181,10 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
         case "limited": return failure(429, "rate_limited", "Too many requests.", headers: ["Retry-After": "120"])
         case "notfound": return failure(404, "not_found", "This thread does not exist.")
         case "unauthorized": return failure(401, "invalid_token", "This device is not signed in.")
-        case "nolimit": return noStepLimit()
+        case "nolimit":
+            // The turn has no limit now, so the next page says so too.
+            state.mutate { $0.turn?.limit = nil }
+            return noStepLimit()
         default: break
         }
         guard let turn = current.turn, let limit = turn.limit else { return noStepLimit() }

@@ -36,10 +36,11 @@ struct ContextRingView: View {
     }
 
     @ViewBuilder private var caption: some View {
-        let color = ring.tone == .normal ? Color.yakMuted : Color.yakWarning
+        let color = ring.tone == .normal ? Color.yakMuted : Color.yakPillWarnText
         Group {
             switch ring.caption {
-            case .percent(let percent): Text(verbatim: "\(percent)%").font(.yak(.caption2, .medium))
+            case .percent(let percent):
+                Text(verbatim: "\(percent)%").font(.yak(.caption2, ring.tone == .normal ? .medium : .semibold))
             case .nearlyFull: Text("context.ring.nearlyFull").font(.yak(.caption2, .semibold))
             case .full: Text("context.ring.full").font(.yak(.caption2, .semibold))
             }

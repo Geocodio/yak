@@ -139,18 +139,27 @@ import Testing
         let (feature, context) = try started("ring-turn")
         for (mode, status, code) in [
             ("fail", 500, "server_error"), ("limited", 429, "rate_limited"), ("notfound", 404, "not_found"),
-            ("unauthorized", 401, "invalid_token"), ("nolimit", 409, "no_step_limit"),
+            ("unauthorized", 401, "invalid_token"),
         ] {
             _ = control(feature, "POST", "mode", mode)
             let answer = try call(feature, "POST", "threads/\(thread)/step-limit", context)
             #expect(answer.status == status && answer.object["error"] as? String == code, "\(mode)")
         }
-        #expect(try call(feature, "POST", "threads/\(thread)/step-limit", context).headers.isEmpty)
         _ = control(feature, "POST", "mode", "limited")
         #expect(try call(feature, "POST", "threads/\(thread)/step-limit", context).headers["Retry-After"] == "120")
         let shown = try #require(
             composer(try call(feature, "GET", "threads/\(thread)", context).object)["turn"] as? [String: Any])
         #expect(shown["limit"] as? Int == 200)
+    }
+
+    @Test func nothingToRaiseAnswers409AndTheNextShowHasNoLimit() throws {
+        let (feature, context) = try started("ring-turn")
+        _ = control(feature, "POST", "mode", "nolimit")
+        let answer = try call(feature, "POST", "threads/\(thread)/step-limit", context)
+        #expect(answer.status == 409 && answer.object["error"] as? String == "no_step_limit")
+        let shown = try #require(
+            composer(try call(feature, "GET", "threads/\(thread)", context).object)["turn"] as? [String: Any])
+        #expect(shown["limit"] is NSNull && shown["canAddSteps"] as? Bool == false)
     }
 
     @Test func otherScenariosAreLeftAlone() throws {
