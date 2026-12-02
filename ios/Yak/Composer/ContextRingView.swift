@@ -22,7 +22,7 @@ struct ContextRingView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenLabel)
         .accessibilityHint(Text("context.ring.hint"))
         .accessibilityAddTraits(.isButton)
@@ -36,7 +36,7 @@ struct ContextRingView: View {
     }
 
     @ViewBuilder private var caption: some View {
-        let color = ring.tone == .normal ? Color.yakText : Color.yakPillWarnText
+        let color = ring.tone == .normal ? Color.yakMuted : Color.yakPillWarnText
         Group {
             switch ring.caption {
             case .percent(let percent):

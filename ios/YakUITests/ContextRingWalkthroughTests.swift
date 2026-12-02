@@ -11,6 +11,8 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: Wait.firstLoad))
         row.tap()
         XCTAssertTrue(element(identifier).waitForExistence(timeout: Wait.firstLoad))
+        // The conversation loads behind the bar; the audit reads the screen once it is still.
+        AuditRules.waitUntilStill(app)
     }
 
     private func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
