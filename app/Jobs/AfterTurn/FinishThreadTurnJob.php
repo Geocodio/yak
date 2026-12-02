@@ -14,7 +14,6 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Telemetry\RunRecorder;
-use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
@@ -25,6 +24,7 @@ use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\TurnResult;
+use App\Services\Threads\UnpushedCommits;
 use App\Support\TaskContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -202,11 +202,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
      */
     private function pushUnpushedCommits(Thread $thread): void
     {
-        try {
-            app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread);
-        } catch (\Throwable $e) {
-            Log::channel('yak')->warning('Could not push the thread branch after the turn', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
-        }
+        app(UnpushedCommits::class)->push($thread);
     }
 
     private function captureDiff(Thread $thread): void

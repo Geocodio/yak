@@ -24,7 +24,7 @@ export function ThreadNotice({ notice, threadId, repo, branch, readonly = false 
         return <WaitingCard notice={notice} threadId={threadId} readonly={readonly} />;
     }
 
-    if (notice.kind === 'account_invalid' || notice.kind === 'account_expired' || notice.kind === 'credential_exposure') {
+    if (notice.kind === 'account_invalid' || notice.kind === 'account_expired' || notice.kind === 'credential_exposure' || notice.kind === 'push_failed') {
         return <AccountProblemCard notice={notice} />;
     }
 

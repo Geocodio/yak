@@ -338,3 +338,14 @@ it('redacts before splitting the output tail', function () {
 
     expect($tail)->toBe(['[redacted]', 'a', 'b', 'c', 'd']);
 });
+
+it('shows a push notice while commits are unpushed and drops it once they are', function () {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed (exit 128): Instance is frozen', 'unpushed_commits_attempts' => 1]);
+
+    expect(ThreadNoticeData::for($thread))->toMatchArray(['kind' => 'push_failed'])
+        ->and(ThreadNoticeData::for($thread)['body'])->toContain('could not push the latest commits to GitHub')->toContain('will try again')->toContain('Instance is frozen');
+
+    $thread->update(['unpushed_commits_error' => null]);
+
+    expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
+});

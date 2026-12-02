@@ -16,6 +16,7 @@ use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use Closure;
+use App\Services\Threads\UnpushedCommits;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -30,6 +31,7 @@ class ThreadSandboxesCommand extends Command
     public function handle(ThreadSandbox $sandboxes, SandboxCapacity $capacity, SandboxManager $manager): int
     {
         $this->reconcile($manager);
+        app(UnpushedCommits::class)->retryDue();
         $this->pauseWokenWithoutTurn($sandboxes);
         $this->stopIdlePaused($sandboxes);
         $this->destroyOldStopped($sandboxes);
