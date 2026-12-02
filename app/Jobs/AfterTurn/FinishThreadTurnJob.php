@@ -4,6 +4,7 @@ namespace App\Jobs\AfterTurn;
 
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\AgentRunResult;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
@@ -101,6 +102,12 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 $this->reportFailure("Repository '{$this->task->repo}' not found or not configured in Yak.");
 
                 return;
+            }
+
+            // A turn that waited for the thread (or a sandbox) leaves its task pending; the turn has run,
+            // so the task is running before any step moves it on to CI.
+            if ($this->task->status === TaskStatus::Pending) {
+                $this->task->update(['status' => TaskStatus::Running]);
             }
 
             $result = TurnResult::toAgentRunResult($run);

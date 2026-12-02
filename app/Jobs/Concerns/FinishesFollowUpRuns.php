@@ -126,7 +126,8 @@ trait FinishesFollowUpRuns
 
         $ciSystem = $repository->settings()->ciSystem();
 
-        if ($ciSystem !== 'none') {
+        // A change held for a co-owner stays held: its CI results are ignored, so it cannot wait on CI.
+        if ($ciSystem !== 'none' && $this->task->status->canTransitionTo(TaskStatus::AwaitingCi)) {
             $update['status'] = TaskStatus::AwaitingCi;
         }
 
