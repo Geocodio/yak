@@ -172,7 +172,8 @@ struct ThreadScreen: View {
                             action: thread.panes.contains(.overview) ? { scene.toggleOverview() } : nil,
                             isStarred: isStarred(thread), isClosed: thread.snapshot?.show?.thread.status == .closed,
                             pullRequestChip: PullRequestChip.make(thread.snapshot?.show?.pullRequests),
-                            openPullRequest: { openPullRequest(thread) }
+                            openPullRequest: { openPullRequest(thread) },
+                            repository: thread.snapshot?.show?.thread.shownRepo
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

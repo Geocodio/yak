@@ -24,6 +24,8 @@ struct ThreadTitle: View {
     var pullRequestChip: PullRequestChip?
     /// A tap on the chip.
     var openPullRequest: (() -> Void)?
+    /// The repository alone: with a chip the branch leaves the line when the whole does not fit beside it.
+    var repository: String?
 
     /// The title as VoiceOver reads it.
     private var spokenTitle: String { isStarred ? String(localized: "thread.title.starred \(title)") : title }
@@ -63,22 +65,31 @@ struct ThreadTitle: View {
             } else {
                 titleLine.accessibilityIdentifier("thread.title")
             }
-            HStack(spacing: Design.Space.small) {
-                if let action {
-                    Button(action: action) { metaLine.contentShape(.rect) }
-                        .buttonStyle(.plain).accessibilityHidden(true)
-                } else {
-                    metaLine
-                }
-                if let pullRequestChip, let openPullRequest {
-                    PullRequestChipView(chip: pullRequestChip, action: openPullRequest).layoutPriority(2)
-                }
-                Spacer(minLength: 0)
+            // The whole line when it fits; else the repository without the branch; else the repository cut short.
+            ViewThatFits(in: .horizontal) {
+                chipLine(meta: meta)
+                if repository != nil, repository != meta { chipLine(meta: repository) }
+                chipLine(meta: repository ?? meta)
             }
             .padding(.leading, markSize + 8)
         }
         .frame(maxWidth: .infinity, minHeight: Design.Size.control, alignment: .leading)
         .padding(.horizontal, Design.Space.compact)
+    }
+
+    private func chipLine(meta: String?) -> some View {
+        HStack(spacing: Design.Space.small) {
+            if let action {
+                Button(action: action) { metaLine(meta).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityHidden(true)
+            } else {
+                metaLine(meta)
+            }
+            if let pullRequestChip, let openPullRequest {
+                PullRequestChipView(chip: pullRequestChip, action: openPullRequest).layoutPriority(2)
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private var titleLine: some View {
@@ -97,7 +108,7 @@ struct ThreadTitle: View {
     }
 
     /// The closed pill and the repository and branch; the repository gives way first when the chip needs the room.
-    private var metaLine: some View {
+    private func metaLine(_ meta: String?) -> some View {
         HStack(spacing: Design.Space.small) {
             if isClosed {
                 Text("thread.closed").font(.yakBadge).foregroundStyle(Color.yakText).lineLimit(1)
@@ -123,7 +134,7 @@ struct ThreadTitle: View {
                     .padding(.leading, markSize + 8)
                     .accessibilityIdentifier("thread.connection")
             } else if isClosed || meta != nil {
-                metaLine.padding(.leading, markSize + 8)
+                metaLine(meta).padding(.leading, markSize + 8)
             }
         }
         .frame(maxWidth: .infinity, minHeight: Design.Size.control, alignment: .leading)
