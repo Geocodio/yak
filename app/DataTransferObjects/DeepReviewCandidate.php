@@ -1,0 +1,150 @@
+<?php
+
+namespace App\DataTransferObjects;
+
+use App\Exceptions\InvalidDeepReviewResult;
+
+final readonly class DeepReviewCandidate
+{
+    /**
+     * @param  list<string>  $raisedBy
+     */
+    public function __construct(
+        public string $source,
+        public ?int $fastFinding,
+        public array $raisedBy,
+        public string $file,
+        public int $line,
+        public string $severity,
+        public string $category,
+        public string $claim,
+        public string $failureScenario,
+        public string $outcome,
+        public string $evidence,
+        public ?string $proofCommand,
+        public ?string $proofOutput,
+        public ?string $proofScriptPath,
+        public ?string $proofScript,
+        public ?string $suggestion,
+        public ?string $question,
+    ) {}
+
+    public const array OUTCOMES = ['reproduced', 'traced', 'refuted', 'unproven'];
+
+    private const array SEVERITIES = ['must_fix', 'should_fix', 'consider'];
+
+    private const array CATEGORIES = ['Correctness', 'Security', 'Data', 'Compatibility', 'Tests', 'Performance', 'Conventions'];
+
+    private const int MAX_PROOF_OUTPUT = 4000;
+
+    private const int MAX_PROOF_SCRIPT = 20000;
+
+    /**
+     * @param  array<string, mixed>  $raw
+     *
+     * @throws InvalidDeepReviewResult
+     */
+    public static function fromArray(array $raw, int $index): self
+    {
+        $source = $raw['source'] ?? null;
+        if (! in_array($source, ['specialist', 'fast'], true)) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: unknown source.");
+        }
+
+        $fastFinding = null;
+        if ($source === 'fast') {
+            $fastFinding = self::integer($raw['fast_finding'] ?? null);
+            if ($fastFinding === null) {
+                throw new InvalidDeepReviewResult("Candidate {$index}: a fast candidate needs an integer fast_finding.");
+            }
+        }
+
+        $severity = $raw['severity'] ?? null;
+        if (! in_array($severity, self::SEVERITIES, true)) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: unknown severity.");
+        }
+
+        $outcome = $raw['outcome'] ?? null;
+        if (! in_array($outcome, self::OUTCOMES, true)) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: unknown outcome.");
+        }
+
+        $file = self::text($raw['file'] ?? null);
+        if ($file === null) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: file must be a non-empty string.");
+        }
+
+        $line = self::integer($raw['line'] ?? null);
+        if ($line === null || $line < 0) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: line must be an integer of 0 or more.");
+        }
+
+        $claim = self::text($raw['claim'] ?? null);
+        if ($claim === null) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: claim must be a non-empty string.");
+        }
+
+        $evidence = self::text($raw['evidence'] ?? null);
+        if ($outcome === 'refuted' && $evidence === null) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: a refuted candidate needs evidence.");
+        }
+
+        $question = self::text($raw['question'] ?? null);
+        if ($outcome === 'unproven' && $question === null) {
+            throw new InvalidDeepReviewResult("Candidate {$index}: an unproven candidate needs a question.");
+        }
+
+        $category = $raw['category'] ?? null;
+        $proofScript = is_array($raw['proof_script'] ?? null) ? $raw['proof_script'] : [];
+        $raisedBy = is_array($raw['raised_by'] ?? null) ? $raw['raised_by'] : [];
+
+        return new self(
+            source: $source,
+            fastFinding: $fastFinding,
+            raisedBy: array_values(array_filter($raisedBy, is_string(...))),
+            file: $file,
+            line: $line,
+            severity: $severity,
+            category: in_array($category, self::CATEGORIES, true) ? $category : 'Correctness',
+            claim: $claim,
+            failureScenario: self::text($raw['failure_scenario'] ?? null) ?? '',
+            outcome: $outcome,
+            evidence: $evidence ?? '',
+            proofCommand: self::text($raw['proof_command'] ?? null),
+            proofOutput: self::cut(self::text($raw['proof_output'] ?? null), self::MAX_PROOF_OUTPUT),
+            proofScriptPath: self::text($proofScript['path'] ?? null),
+            proofScript: self::cut(self::text($proofScript['content'] ?? null), self::MAX_PROOF_SCRIPT),
+            suggestion: self::text($raw['suggestion'] ?? null),
+            question: $question,
+        );
+    }
+
+    private static function integer(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        return is_string($value) && preg_match('/^\s*-?\d+\s*$/', $value) === 1 ? (int) $value : null;
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? $value : null;
+    }
+
+    private static function cut(?string $value, int $limit): ?string
+    {
+        return $value === null ? null : mb_substr($value, 0, $limit);
+    }
+
+    public function isSerious(): bool
+    {
+        return in_array($this->severity, ['must_fix', 'should_fix'], true);
+    }
+
+    public function raisedCount(): int
+    {
+        return count($this->raisedBy);
+    }
+}
