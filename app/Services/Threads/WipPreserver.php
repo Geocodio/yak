@@ -10,6 +10,7 @@ use App\Services\Teleport\RepositoryWip;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -116,10 +117,30 @@ class WipPreserver
         if ($rebase->failed()) {
             $this->git($thread, ['rebase', '--abort']);
 
-            throw $this->failure($thread, 'rebase', $rebase);
+            $this->pushRescueBranch($thread, $rebase);
+
+            return;
         }
 
         $this->mustGit($thread, ['push', 'origin', $target], 'push');
+    }
+
+    /**
+     * Someone else's commits conflict with the sandbox work, so the thread branch is left alone and the work goes
+     * to a sibling branch instead. The push is never forced, and a failure here still fails the preserve.
+     */
+    private function pushRescueBranch(Thread $thread, ProcessResult $rebase): void
+    {
+        $rescueBranch = "{$thread->branch}-yak-wip";
+
+        $this->mustGit($thread, ['push', 'origin', "HEAD:refs/heads/{$rescueBranch}"], 'rescue push');
+
+        Log::warning('Sandbox work conflicts with the thread branch, so it was pushed to a rescue branch', [
+            'thread' => $thread->id,
+            'branch' => $thread->branch,
+            'rescue_branch' => $rescueBranch,
+            'exit' => $rebase->exitCode(),
+        ]);
     }
 
     /**
