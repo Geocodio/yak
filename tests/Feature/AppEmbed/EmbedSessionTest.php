@@ -1,15 +1,19 @@
 <?php
 
 use App\Enums\ThreadShareMode;
+use App\Models\Artifact;
 use App\Models\Device;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\ThreadSharing;
 use App\Support\AppEmbedRoutes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 
 /**
@@ -26,6 +30,7 @@ function embedWorld(): array
 beforeEach(fn () => $this->withoutVite());
 
 it('opens the thread page, events and broadcasting auth', function (string $name, string $template, bool $isOk) {
+    Http::fake();
     ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
     $uri = str_replace('{thread}', $thread->public_id, $template);
 
@@ -104,6 +109,7 @@ it('refuses a thread hidden from the embed user on its channels', function (stri
 })->with(['private-thread.', 'presence-thread-presence.']);
 
 it('runs card actions with drive rights', function (string $name, string $method, string $template, array $payload) {
+    Http::fake();
     ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
     $uri = str_replace('{thread}', $thread->public_id, $template);
 
@@ -131,7 +137,25 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.continue', 'POST', '/threads/{thread}/continue', []],
     ['threads.restore.retry', 'POST', '/threads/{thread}/restore/retry', []],
     ['threads.seen', 'POST', '/threads/{thread}/seen', []],
+    ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
+    ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
+
+it('serves the walkthrough videos, screenshots and thumbnails of a thread to an embed session', function () {
+    Storage::fake('artifacts');
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $video = Artifact::factory()->video()->create(['yak_task_id' => $task->id]);
+    $thumbnail = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id, 'role' => 'thumbnail']);
+
+    foreach ([$video, $thumbnail] as $artifact) {
+        Storage::disk('artifacts')->put($artifact->disk_path, 'bytes');
+    }
+
+    actingAsEmbed($session);
+    $this->get($video->signedUrl())->assertOk();
+    $this->get((string) $thumbnail->publicUrl())->assertOk();
+});
 
 it('refuses a card action to a share recipient who may only read', function () {
     ['thread' => $thread] = embedWorld();

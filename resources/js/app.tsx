@@ -32,6 +32,14 @@ router.on('httpException', (event) => {
 
         return false;
     }
+
+    // The phone's web view has no way to close Inertia's error page, so the embed never shows it. An ended session
+    // (401, 419) is the bridge's to report to the app.
+    if (isEmbedActive() && status !== 401 && status !== 419) {
+        toast.error('That did not work. Try again.');
+
+        return false;
+    }
 });
 
 router.on('networkError', () => {
