@@ -7,12 +7,17 @@ import Foundation
 /// turn runs is saved as a waiting (queued) message that the thread's show lists until it is changed or withdrawn,
 /// `embed-failed` refuses every mint with a 503, and `embed-unsupported` has a `me` without `web` and no
 /// mint.
+/// The `pages-` scenarios play `embed-basic` with the Deployments and PR reviews pages: `pages-basic` works,
+/// `pages-none` has a `me` without the pages, `pages-slow` holds every page load until `POST /__stub/embed/release`,
+/// `pages-failed` answers a page with 500, `pages-signed-out` with 401 every time, `pages-refused` with 403 and
+/// `pages-unknown` refuses to mint a code for a page, as a server that does not know the page does.
 /// Every scenario serves the routes and puts `web` in `me`, so the thread of every test shows this page; only
 /// `embed-unsupported` leaves `web` out.
 final class StubEmbed: StubFeature, @unchecked Sendable {
     let name = "embed"
     let scenarios = [
         "embed-basic", "embed-expired-once", "embed-slow", "embed-unsupported", "embed-failed", "embed-working",
+        "pages-basic", "pages-none", "pages-slow", "pages-failed", "pages-signed-out", "pages-refused", "pages-unknown",
     ]
 
     /// How long `embed-slow` waits before the page posts `ready`.
@@ -21,17 +26,19 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
     static let threadPrefix = "/app/embed/threads/"
     static let redeemPath = "/app/embed/session"
 
-    private let lock = NSLock()
+    let lock = NSLock()
     /// Minted codes and the path each is bound to; a code is removed when it is redeemed.
-    private var codes: [String: String] = [:]
-    private var sessions: Set<String> = []
-    private var mints = 0
-    private var redeems = 0
-    private var pageLoads = 0
+    var codes: [String: String] = [:]
+    var sessions: Set<String> = []
+    var mints = 0
+    var redeems = 0
+    var pageLoads = 0
     /// How many times the app asked for a thread's show (`GET threads/<id>`), which a card answered on the page makes it do.
     private var shows = 0
-    private var expiresNextLoad = false
+    var expiresNextLoad = false
     private var isOnline = true
+    /// Whether `pages-slow` lets its held page loads answer.
+    var isReleased = false
     /// How the shared file pages answer: `ok`, `missing` (404), `forbidden` (403), `broken` (500), `attachment` (the page is sent as a download) or `slow` (the page
     /// waits 12 seconds). `POST /__stub/embed/file/<mode>` sets it.
     var fileMode = "ok"
@@ -52,6 +59,7 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
             shows = 0
             expiresNextLoad = false
             fileMode = "ok"
+            isReleased = false
         }
     }
 
@@ -95,17 +103,39 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
     /// The answer to `GET me` as the scenario plays it. Another feature may answer `me` before this one is asked, so the
     /// server passes every `me` answer through here.
     static func meReply(_ reply: StubReply, scenario: String) -> StubReply {
-        guard !offersEmbeddedThread(scenario), case .reply(200, let contentType, let body) = reply.answer,
-            let edited = removingWeb(from: body)
-        else { return reply }
+        guard case .reply(200, let contentType, let body) = reply.answer else { return reply }
+        let edited: Data?
+        if scenario == "pages-none" {
+            edited = removingPages(from: body)
+        } else {
+            edited = offersEmbeddedThread(scenario) ? nil : removingWeb(from: body)
+        }
+        guard let edited else { return reply }
         var result = reply
         result.answer = .reply(status: 200, contentType: contentType, body: edited)
         return result
     }
 
+    /// `me` with the pages taken out of its `web` member.
+    static func removingPages(from body: Data) -> Data? {
+        guard var me = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+            var web = me["web"] as? [String: Any]
+        else { return nil }
+        web["pages"] = nil
+        me["web"] = web
+        return try? JSONSerialization.data(withJSONObject: me)
+    }
+
+    private static func mintedPath(_ request: StubRequest) -> String? {
+        ((try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any])?["path"] as? String
+    }
+
     private func mint(request: StubRequest, context: StubContext) -> StubReply {
         guard context.scenario != "embed-unsupported" else {
             return StubReply(answer: Scenario.error(404, "not_found", "Not found."))
+        }
+        if context.scenario == "pages-unknown", Self.mintedPath(request).map(Self.isAdminPage) == true {
+            return StubReply(answer: Scenario.error(422, "validation_failed", "The path is not an embed page."))
         }
         guard context.scenario != "embed-failed" else {
             return StubReply(answer: Scenario.error(503, "unavailable", "The server is busy."))
@@ -114,7 +144,7 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
             return StubReply(answer: Scenario.error(401, "invalid_token", "This device is not signed in."))
         }
         guard let object = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any],
-            let path = object["path"] as? String, Self.threadID(inPath: path) != nil
+            let path = object["path"] as? String, Self.threadID(inPath: path) != nil || Self.isAdminPage(path)
         else {
             return StubReply(answer: Scenario.error(422, "validation_failed", "The path is not an embed thread page."))
         }
@@ -139,6 +169,9 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
         case "/__stub/embed/state":
             let text = lock.withLock { "mints=\(mints) redeems=\(redeems) loads=\(pageLoads) shows=\(shows)" }
             return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data(text.utf8)))
+        case "/__stub/embed/release" where request.method == "POST":
+            lock.withLock { isReleased = true }
+            return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data("released".utf8)))
         case "/__stub/embed/expire" where request.method == "POST":
             lock.withLock { expiresNextLoad = true }
             return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data("expired".utf8)))
@@ -158,6 +191,7 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
         guard lock.withLock({ isOnline }) else { return StubReply(answer: .drop) }
         if request.path == Self.redeemPath, request.method == "POST" { return redeem(request) }
         if request.path.hasPrefix(Self.threadPrefix), request.method == "GET" { return page(request, context: context) }
+        if Self.isAdminPage(request.path), request.method == "GET" { return adminPage(request, context: context) }
         if request.path.hasPrefix("/files/") { return sharedFile(request) }
         if request.path == Self.loginPath, request.method == "GET" { return loginPage() }
         return nil
@@ -240,7 +274,7 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
         return isValid ? id : nil
     }
 
-    private static func sessionToken(in request: StubRequest) -> String? {
+    static func sessionToken(in request: StubRequest) -> String? {
         for pair in (request.headers["cookie"] ?? "").split(separator: ";") {
             let parts = pair.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1)
             if parts.count == 2, parts[0] == cookieName { return String(parts[1]) }
