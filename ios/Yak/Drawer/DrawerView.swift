@@ -249,19 +249,13 @@ struct DrawerView: View {
         _ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            // At accessibility sizes the icon sits beside the name, which then keeps the width the tile has left.
-            let layout =
-                dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(HStackLayout(spacing: Design.Space.medium))
-                : AnyLayout(VStackLayout(spacing: Design.Space.tight))
-            layout {
+            VStack(spacing: Design.Space.tight) {
                 Image(systemName: systemImage).font(.system(.body, weight: .light))
                     .frame(minHeight: Design.Size.tileIcon).accessibilityHidden(true)
-                Text(title).font(.yak(.footnote, .medium))
-                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .center)
+                Text(title).font(.yak(.footnote, .medium)).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, Design.Space.compact).padding(.horizontal, Design.Space.compact)
+            .padding(.vertical, Design.Space.compact).padding(.horizontal, Design.Space.nudge)
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, minHeight: Design.Size.drawerTile, alignment: .center)
             .fixedSize(horizontal: false, vertical: true)

@@ -7,7 +7,9 @@ import XCTest
 
     private func launch(_ scenario: String) throws {
         try start(scenario, paired: true)
-        if !app.otherElements["drawer"].waitForExistence(timeout: 10), app.buttons["threads.button"].exists {
+        // A cold start with no thread shows the new thread screen, the drawer being one tap away.
+        _ = app.otherElements["drawer"].waitForExistence(timeout: 10)
+        if !app.buttons["drawer.account"].isHittable, app.buttons["threads.button"].exists {
             app.buttons["threads.button"].tap()
         }
         XCTAssertTrue(element("drawer.tile.observations").waitForExistence(timeout: Wait.firstLoad))
@@ -28,8 +30,6 @@ import XCTest
         let isLargest = environment["YAK_TEXT_SIZE"] == "largest"
         try launch(isLargest ? "pages-quiet" : "pages-basic")
         if isLargest {
-            // With no thread the app opens the new thread screen; the drawer is one tap away.
-            if !app.otherElements["drawer"].isHittable { app.buttons["threads.button"].tap() }
             XCTAssertTrue(element("drawer.tile.pr-reviews").isHittable)
         } else {
             XCTAssertTrue(element("drawer.row.thread:d0e515ef").waitForExistence(timeout: Wait.firstLoad))
