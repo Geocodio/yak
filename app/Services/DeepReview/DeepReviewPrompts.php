@@ -34,8 +34,13 @@ class DeepReviewPrompts
      * @param  array<string, mixed>  $promptContext  The array RunYakReviewJob::buildPromptContext returns
      * @param  list<array{number: int, file: string, line: int, severity: string, category: string, body: string}>  $fastFindings
      */
-    public static function leadPrompt(DeepReviewPlan $plan, array $promptContext, array $fastFindings, string $fastSummary): string
+    public static function leadPrompt(DeepReviewPlan $plan, array $promptContext, array $fastFindings, string $fastSummary, int $timeBudgetMinutes, int $stepLimit): string
     {
+        $optionalWhen = [];
+        foreach ($plan->optionalSpecialists as $optional) {
+            $optionalWhen[$optional['name']] = (string) config("yak.pr_review.deep.specialists.{$optional['name']}.optional_when", '');
+        }
+
         return Prompts::render('tasks-review-deep', array_merge([
             'reviewBase' => null,
             'linearTicket' => null,
@@ -46,14 +51,20 @@ class DeepReviewPrompts
             'fastFindings' => $fastFindings,
             'fastSummary' => $fastSummary,
             'diffPath' => self::DIFF_PATH,
+            'optionalWhen' => array_filter($optionalWhen),
+            'timeBudgetMinutes' => $timeBudgetMinutes,
+            'stepLimit' => $stepLimit,
         ]));
     }
 
     /**
+     * Each definition holds the pull request brief, so the lead's call only names the run.
+     *
      * @param  array<string, mixed>  $promptContext
+     * @param  list<array{number: int, file: string, line: int, severity: string, category: string, body: string}>  $fastFindings
      * @return array<string, array{description: string, prompt: string, model: string, tools: list<string>, maxTurns: int}>
      */
-    public static function agents(DeepReviewPlan $plan, array $promptContext): array
+    public static function agents(DeepReviewPlan $plan, array $promptContext, array $fastFindings): array
     {
         $agents = [];
 
@@ -64,6 +75,10 @@ class DeepReviewPrompts
                 'description' => self::DESCRIPTIONS[$name] ?? "Reviews the pull request for {$name} defects.",
                 'prompt' => trim(View::make("prompts.review-deep.specialists.{$name}", [
                     'diffPath' => self::DIFF_PATH,
+                    'prTitle' => $promptContext['prTitle'] ?? '',
+                    'prBody' => $promptContext['prBody'] ?? '',
+                    'changedFiles' => $promptContext['changedFiles'] ?? [],
+                    'fastFindings' => $fastFindings,
                     'pathExcludes' => $promptContext['pathExcludes'] ?? [],
                     'repoAgentInstructions' => $promptContext['repoAgentInstructions'] ?? '',
                 ])->render()),

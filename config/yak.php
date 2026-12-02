@@ -648,6 +648,7 @@ return [
                 'conventions' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_CONVENTIONS', 'sonnet'), 'always' => true],
                 'data' => [
                     'model' => env('YAK_PR_REVIEW_DEEP_MODEL_DATA', 'opus'),
+                    'optional_when' => 'the diff touches what this specialist covers even though no path matched.',
                     'paths' => [
                         'database/migrations/**', 'migrations/**', '**/migrations/**', 'db/migrate/**',
                         'database/seeders/**', 'app/Models/**', '*.sql', 'prisma/schema.prisma',
@@ -655,6 +656,7 @@ return [
                 ],
                 'deployment' => [
                     'model' => env('YAK_PR_REVIEW_DEEP_MODEL_DEPLOYMENT', 'opus'),
+                    'optional_when' => 'the diff touches what this specialist covers even though no path matched.',
                     'paths' => [
                         'config/**', '.env*', 'Dockerfile*', '**/Dockerfile*', 'docker/**', 'docker-compose*',
                         'compose.y*ml', '.github/**', '.gitlab-ci.yml', 'ansible/**', '*.tf', 'Procfile',
@@ -664,12 +666,16 @@ return [
                 ],
                 'compatibility' => [
                     'model' => env('YAK_PR_REVIEW_DEEP_MODEL_COMPATIBILITY', 'opus'),
+                    'optional_when' => 'the diff touches what this specialist covers even though no path matched.',
                     'paths' => [
                         'routes/**', 'app/Http/Resources/**', 'app/Events/**', 'app/Http/Controllers/Api/**',
                         'openapi*', '**/*.proto', 'schemas/**',
                     ],
                 ],
-                'performance' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_PERFORMANCE', 'opus')],
+                'performance' => [
+                    'model' => env('YAK_PR_REVIEW_DEEP_MODEL_PERFORMANCE', 'opus'),
+                    'optional_when' => 'the diff touches database queries, loops over collections, request handlers, or calls to other services.',
+                ],
             ],
         ],
     ],

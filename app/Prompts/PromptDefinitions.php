@@ -188,6 +188,7 @@ class PromptDefinitions
                     'reviewScope', 'changedFiles', 'reviewBase',
                     'repoAgentInstructions', 'pathExcludes', 'linearTicket',
                     'plan', 'fastFindings', 'fastSummary', 'diffPath',
+                    'optionalWhen', 'timeBudgetMinutes', 'stepLimit',
                 ],
             ],
             'channels-sentry' => [

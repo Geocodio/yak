@@ -61,21 +61,23 @@ it('asks for the deep review section when it is available', function () {
 });
 
 it('lists every required specialist with its run count and file orders in the lead prompt', function () {
-    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.');
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.', 25, 300);
 
     expect($prompt)
         ->toContain('Required calls (3 in total)')
         ->toContain('`review-logic`, run 1 of 2')
         ->toContain('`review-logic`, run 2 of 2')
-        ->toContain('`review-tests`, run 1 of 1')
+        ->toContain('`review-tests`, run 1 of 1.')
+        ->not->toContain('`review-tests`, run 1 of 1. Read the changed files')
         ->toContain("    - tests/Feature/RefundsTest.php\n    - app/Billing/Refunds.php")
-        ->toContain('`review-performance`, one run')
+        ->toContain('`review-performance`: dispatch when the diff touches database queries')
+        ->toContain('When you are unsure, dispatch it')
         ->toContain('Dispatch every required specialist in one message')
         ->toContain('the change is large');
 });
 
 it('numbers the fast findings in the lead prompt', function () {
-    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.');
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.', 25, 300);
 
     expect($prompt)
         ->toContain('1. [must_fix] [Correctness] `app/Billing/Refunds.php:88`')
@@ -84,7 +86,7 @@ it('numbers the fast findings in the lead prompt', function () {
 });
 
 it('names the diff path, the reply rule and the schema keys in the lead prompt', function () {
-    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.');
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
 
     expect($prompt)
         ->toContain(DeepReviewPrompts::DIFF_PATH)
@@ -105,12 +107,12 @@ it('renders the lead prompt through a database override', function () {
         'content' => 'Custom lead: {{ $diffPath }}', 'is_customized' => true,
     ]);
 
-    expect(DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.'))
+    expect(DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300))
         ->toBe('Custom lead: ' . DeepReviewPrompts::DIFF_PATH);
 });
 
 it('returns read-only agent definitions with the configured models', function () {
-    $agents = DeepReviewPrompts::agents(deepPlan(), deepPromptContext());
+    $agents = DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), deepFastFindings());
 
     expect(array_keys($agents))->toBe(['review-logic', 'review-tests', 'review-performance'])
         ->and($agents['review-logic']['model'])->toBe('fable')
@@ -125,10 +127,65 @@ it('returns read-only agent definitions with the configured models', function ()
         ->toContain('NO CANDIDATES');
 });
 
+it('puts the whole pull request brief into each specialist definition', function () {
+    $prompt = DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), deepFastFindings())['review-logic']['prompt'];
+
+    expect($prompt)
+        ->toContain('**Title:** Refund once')
+        ->toContain('Locks the refund payout.')
+        ->toContain('`' . DeepReviewPrompts::DIFF_PATH . '`')
+        ->toContain("- app/Billing/Refunds.php\n- tests/Feature/RefundsTest.php")
+        ->toContain('1. [must_fix] [Correctness] `app/Billing/Refunds.php:88`')
+        ->toContain('Reads the balance before the lock.')
+        ->toContain('["vendor\/**"]')
+        ->toContain('Use Pest for tests.')
+        ->toContain('`OUT OF LANE`')
+        ->not->toContain('Other specialists are looking at it');
+});
+
+it('tells the specialist there are no fast findings when there are none', function () {
+    expect(DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), [])['review-logic']['prompt'])->toContain("(already posted, do not repeat them):**\nThere are none.");
+});
+
+it('does not tell the lead to pass the brief in each call', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain('Do not retype any of it.')
+        ->toContain('The prompt of each call is only:')
+        ->toContain('Agent(subagent_type: "review-logic", prompt: "Run 3 of 3.')
+        ->not->toContain('The prompt you pass in each call carries the pull request itself')
+        ->not->toContain('The PR title and the PR description, as written above')
+        ->not->toContain('Pass the same text in every call');
+});
+
+it('tells the lead its time and step limits', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 41, 275);
+
+    expect($prompt)
+        ->toContain('about 41 minutes and 275 steps of your own')
+        ->toContain('do not count against yours')
+        ->toContain('two thirds')
+        ->toContain('`unproven` with a question');
+});
+
+it('words the result as the final reply and the proof script as at most 80 lines', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain('prove, reply.')
+        ->not->toContain('prove, write')
+        ->not->toContain('into the file')
+        ->not->toContain('full content')
+        ->toContain('at most 80 lines')
+        ->toContain('`reproduced` needs both the command and its output')
+        ->toContain('`traced` needs that text in `evidence`');
+});
+
 it('renders every specialist view with the shared rules', function (string $name) {
     $plan = new DeepReviewPlan(true, [], false, [['name' => $name, 'model' => 'sonnet', 'runs' => 1, 'file_orders' => [[]]]], []);
 
-    $prompt = DeepReviewPrompts::agents($plan, deepPromptContext())["review-{$name}"]['prompt'];
+    $prompt = DeepReviewPrompts::agents($plan, deepPromptContext(), deepFastFindings())["review-{$name}"]['prompt'];
 
     expect($prompt)->toContain('## Rules every specialist follows')->toContain('## What you return')->toContain('You are the');
 })->with(['logic', 'security', 'performance', 'deployment', 'data', 'compatibility', 'tests', 'conventions']);

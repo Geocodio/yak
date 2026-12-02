@@ -58,8 +58,9 @@ class DeepReviewRunner
 
             $this->prepareWorkspace($containerName, $metadata, $promptContext);
 
+            $fastFindings = $this->fastFindings($review);
             $request = new AgentRunRequest(
-                prompt: DeepReviewPrompts::leadPrompt($plan, $promptContext, $this->fastFindings($review), (string) ($review->deep_review['fast']['summary'] ?? '')),
+                prompt: DeepReviewPrompts::leadPrompt($plan, $promptContext, $fastFindings, (string) ($review->deep_review['fast']['summary'] ?? ''), max(5, intdiv($timeoutSeconds, 60) - 5), (int) config('yak.max_turns')),
                 systemPrompt: YakPromptBuilder::systemPrompt($task),
                 containerName: $containerName,
                 timeoutSeconds: $timeoutSeconds,
@@ -69,7 +70,7 @@ class DeepReviewRunner
                 resumeSessionId: null,
                 mcpConfigPath: config('yak.mcp_config_path'),
                 task: $task,
-                agents: DeepReviewPrompts::agents($plan, $promptContext),
+                agents: DeepReviewPrompts::agents($plan, $promptContext, $fastFindings),
             );
 
             $recorder->agentStarted($request);

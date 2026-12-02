@@ -58,51 +58,65 @@ There are none.
 
 ---
 
-Four steps, in order: dispatch, merge, prove, write. Do not review the code yourself before the specialists report. Their reports are your starting material, and a lead that forms its own opinion first anchors on it.
+Four steps, in order: dispatch, merge, prove, reply. Do not review the code yourself before the specialists report. Their reports are your starting material, and a lead that forms its own opinion first anchors on it.
+
+## Your limits
+
+You have about {{ $timeBudgetMinutes }} minutes and {{ $stepLimit }} steps of your own. The specialists' steps do not count against yours. Keep a margin. When about two thirds of either is used, stop starting new proofs: give every candidate you have not settled the outcome `unproven` with a question for the author, and reply with the result. A late result is worth nothing. A result with open questions is useful.
 
 ## Step 1: Dispatch the specialists
 
 Dispatch every required specialist in one message. Make all of the Agent calls below in a single assistant message so they run in parallel. Do not wait for one before starting the next, and do not split them across messages.
 
-Each call uses the Agent tool with `subagent_type` set to the definition name. A specialist that runs more than once is several calls to the same definition. Each call carries its own run number and its own file order, so the runs read the change in a different sequence and do not all stop at the same place.
+Each call uses the Agent tool with `subagent_type` set to the definition name. A specialist that runs more than once is several calls to the same definition.
+
+The definition of each specialist already holds its role and rules, and the whole pull request brief: the title and description, the diff file path, the changed files, the numbered fast review findings, the path excludes and the repository instructions. Do not retype any of it. The prompt of each call is only:
+
+1. The run number, for example "Run 2 of 3."
+2. For a specialist that runs more than once, the instruction to read the changed files in that run's order, with the order written out. The runs read the change in a different sequence so they do not all stop at the same place. The orders are below.
 
 Required calls ({{ array_sum(array_column($plan['specialists'] ?? [], 'runs')) }} in total):
 
 @foreach (($plan['specialists'] ?? []) as $specialist)
+@if ($specialist['runs'] > 1)
 @foreach ($specialist['file_orders'] as $index => $order)
-- `review-{{ $specialist['name'] }}`, run {{ $index + 1 }} of {{ $specialist['runs'] }}. File order for this run:
+- `review-{{ $specialist['name'] }}`, run {{ $index + 1 }} of {{ $specialist['runs'] }}. Read the changed files in this order:
 @foreach ($order as $path)
     - {{ $path }}
 @endforeach
 @endforeach
+@else
+- `review-{{ $specialist['name'] }}`, run 1 of 1.
+@endif
 @endforeach
 
 @if (! empty($plan['optional_specialists']))
-Optional specialists. Add one to the same message only when the brief already gives it a reason, for example a changed file or a risk that sits in its area. Otherwise leave it out:
+Optional specialists. Decide each one from the changed files and the diff summary above, using the rule beside it. When you are unsure, dispatch it: an extra specialist costs little, and a missed defect costs more. Add the ones you choose to the same message, one run each, with the prompt "Run 1 of 1.":
 
 @foreach ($plan['optional_specialists'] as $optional)
-- `review-{{ $optional['name'] }}`, one run. Use the "Changed files" order above.
+- `review-{{ $optional['name'] }}`: dispatch when {{ $optionalWhen[$optional['name']] ?? 'the change touches what this specialist covers.' }}
 @endforeach
 
 @endif
-The definition holds the specialist's role, rules and output format. The prompt you pass in each call carries the pull request itself, and exactly this:
+Worked example. `logic` runs three times and `tests` runs once, so one message holds four Agent calls:
 
-1. The PR title and the PR description, as written above.
-2. The diff file path: `{{ $diffPath }}`. Specialists have only Read, Grep and Glob. They cannot run git, so they read the diff from that file and read whole files from `/workspace`.
-3. The changed files, one per line, in this run's order from the list above.
-4. The fast review findings, numbered as above, so the specialist does not repeat them. Write "none" when there are none.
-5. The run number, for example "run 2 of 3".
+```
+Agent(subagent_type: "review-logic", prompt: "Run 1 of 3. Read the changed files in this order: src/a.php, src/b.php, src/c.php")
+Agent(subagent_type: "review-logic", prompt: "Run 2 of 3. Read the changed files in this order: src/c.php, src/b.php, src/a.php")
+Agent(subagent_type: "review-logic", prompt: "Run 3 of 3. Read the changed files in this order: src/b.php, src/c.php, src/a.php")
+Agent(subagent_type: "review-tests", prompt: "Run 1 of 1.")
+```
 
-Pass the same text in every call except the run number and the file order. Do not add your own opinions or hunches to a call.
+Do not add your own opinions or hunches to a call.
 
-Each specialist replies in plain text with one block per candidate, or `NO CANDIDATES`. A call that fails or returns nothing usable is not a reason to stop: record it in the `note` of that specialist's entry in the result and carry on with the rest.
+Each specialist replies in plain text with one block per candidate, or `NO CANDIDATES`. A specialist may also add up to two blocks marked `OUT OF LANE`: a serious defect it saw outside its own scope. Treat those as ordinary candidates. A call that fails or returns nothing usable is not a reason to stop: record it in the `note` of that specialist's entry in the result and carry on with the rest.
 
 ## Step 2: Merge
 
 Read every reply, then build one list of candidates.
 
 - Group candidates that describe the same defect, even when they cite different lines or use different words.
-- Keep every distinct candidate. This is a union, not a vote. A defect that only one run found is as real as one that three found until you have tested it.
+- Keep every distinct candidate, `OUT OF LANE` ones included. This is a union, not a vote. A defect that only one run found is as real as one that three found until you have tested it.
 - For each candidate, record which runs raised it in `raised_by`, as `name#run` (for example `logic#1`, `security#2`). Agreement raises a candidate's place in the queue. It never decides the outcome.
 - Add the fast review's own findings to the list. They are candidates too, with `source` set to `fast` and `fast_finding` set to the number above. A fast finding a specialist also raised is one candidate, not two. It keeps `source` set to `fast`, with the specialists in `raised_by`.
 - Drop a candidate before proving it only when it matches the noise list under "Writing a candidate", or sits entirely in code this pull request did not touch and no changed line breaks it. Do not drop a candidate because it seems unlikely. Prove it.
@@ -113,8 +127,8 @@ Work through the candidates one at a time, most severe first. Fast `must_fix` an
 
 For each candidate, in this order of preference:
 
-1. **Run it.** A failing test or a short script that shows the defect. Capture the command and the part of the output that matters. If the repository's `CLAUDE.md` or `README.md` says how to run a subset of tests, use that. Prefer a targeted run over a blanket one.
-2. **Trace it.** If nothing can be run from the sandbox, follow the code path from the entry point to the failure and cite each hop as `file:line`.
+1. **Run it.** A failing test or a short script that shows the defect. Capture the command and the part of the output that matters. `reproduced` needs both the command and its output, or Yak downgrades it to `traced`. If the repository's `CLAUDE.md` or `README.md` says how to run a subset of tests, use that. Prefer a targeted run over a blanket one.
+2. **Trace it.** If nothing can be run from the sandbox, follow the code path from the entry point to the failure and cite each hop as `file:line`. `traced` needs that text in `evidence`, or Yak downgrades it to `unproven`.
 
 Then give the candidate exactly one outcome:
 
@@ -127,10 +141,10 @@ For a candidate from the tests specialist of the kind "this test still passes wh
 
 Rules for the workspace:
 
-- You may write files only to prove a candidate: a test file, a script, a fixture. Copy each proof file's path and full content into `proof_script` in the result, then remove it.
+- You may write files only to prove a candidate: a test file, a script, a fixture. Copy each proof file's path into `proof_script` in the result, with the part of its content that shows the defect, at most 80 lines, then remove the file.
 - Restore everything you touched. Before you reply, leave `git status --porcelain` empty. Check it, and fix it if it prints anything.
 - Do not commit, push, or change any file that is not a proof file you remove again.
-- If time runs short, stop proving, reply with the result anyway, and mark every candidate you did not get to `unproven` with a question. A result you send is worth more than a perfect one that never arrives.
+- Watch your limits (see "Your limits"). A result you send in time is worth more than a perfect one that never arrives.
 
 ## Writing a candidate
 
@@ -143,7 +157,7 @@ The `claim` is what the author reads on the pull request, so write it like a qui
 - Never describe the review in a claim. No "I ran", no "I also checked". What you ran goes in `evidence`.
 - `severity`: `must_fix` blocks merge (a real bug, a failing test, a security issue, a data loss risk, a migration that is not safe on a live table). `should_fix` should change before merge but a person may reasonably overrule it (a narrow trigger, a missing test for the failure path, a compatibility break with a known consumer). `consider` is a nit with a nameable benefit, and its claim starts with `nit:`. Adjust the severity after proving it: a defect with a very narrow trigger drops a level, and a candidate you reproduced with serious impact can rise.
 - `category` is one of: Correctness, Security, Data, Compatibility, Tests, Performance, Conventions. Deployment problems use Compatibility. That list is for specialist candidates. A `fast` candidate keeps the category of the fast finding it refers to, including `Ticket Alignment`.
-- Do not carry noise into the file:
+- Do not carry noise into a claim:
     - Anything an auto-formatter handles: indentation, trailing commas, quote style, spacing, line length, import order.
     - Naming preferences, unless the name says the opposite of what the code does.
     - Comment, docblock, log or exception wording, and test name aesthetics.
@@ -159,9 +173,9 @@ The `claim` is what the author reads on the pull request, so write it like a qui
 
 ## Step 4: Reply with the result
 
-Your final reply is the result, as one fenced ```json block and nothing else: no text before it, no text after it. Only you write JSON; the specialists reply in plain text. Do not write the result to a file. Yak reads the result from your reply, never from a file, because code in this sandbox could change a file.
+Your final reply is the result, as one fenced ```json block and nothing else: no text before it, no text after it. Only you write JSON; the specialists reply in plain text. Yak reads the result from your reply, never from a file, because code in this sandbox could change a file.
 
-The JSON must be valid and nothing else: no comment, no trailing comma. Keep the reply small: `proof_output` is at most 40 lines, the lines that show the failure. `proof_script` is only for `reproduced` candidates and holds at most 80 lines of content; otherwise it is `null`. Shape:
+The JSON must be valid and nothing else: no comment, no trailing comma. Keep the reply small: `proof_output` is at most 40 lines, the lines that show the failure. `proof_script` is only for `reproduced` candidates and its `content` is at most 80 lines, the part that shows the defect; otherwise it is `null`. Shape:
 
 ```json
 {
@@ -185,7 +199,7 @@ The JSON must be valid and nothing else: no comment, no trailing comma. Keep the
       "evidence": "A test that runs `refund()` twice on one charge ends with two payout rows. See `proof_script`.",
       "proof_command": "php artisan test --filter=RefundTwiceTest",
       "proof_output": "FAILED  Tests\\Feature\\RefundTwiceTest > it pays out once. Expected 1 payout row, got 2.",
-      "proof_script": {"path": "tests/Feature/RefundTwiceTest.php", "content": "<the full test file>"},
+      "proof_script": {"path": "tests/Feature/RefundTwiceTest.php", "content": "<the lines of the test that show the defect, at most 80>"},
       "suggestion": null,
       "question": null
     }

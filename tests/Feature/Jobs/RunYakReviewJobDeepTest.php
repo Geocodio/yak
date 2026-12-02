@@ -579,6 +579,23 @@ it('keeps the deep run inside the time left in the job', function () {
         ->and($setup['agent']->calls[1]->timeoutSeconds)->toBeGreaterThanOrEqual(60);
 });
 
+it('tells the lead its minutes and steps and hands each specialist the brief', function () {
+    config()->set('yak.max_turns', 123);
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $request = $setup['agent']->calls[1];
+    $minutes = max(5, intdiv($request->timeoutSeconds, 60) - 5);
+
+    expect($request->prompt)->toContain("about {$minutes} minutes and 123 steps of your own")
+        ->and($request->agents['review-logic']['prompt'])->toContain('**Title:** Retry')->toContain('Null check missing.');
+});
+
+it('names an optional-when rule for every specialist that can be optional', function (string $name) {
+    expect(config("yak.pr_review.deep.specialists.{$name}.optional_when"))->toBeString()->not->toBeEmpty();
+})->with(['performance', 'data', 'deployment', 'compatibility']);
+
 it("keeps the fast run's teardown timing when no deep pass runs", function () {
     $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
 
