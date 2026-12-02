@@ -17,7 +17,7 @@ import XCTest
 
     private func openSheet() {
         element("composer.context").tap()
-        XCTAssertTrue(element("context.sheet").firstMatch.waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(element("context.title").firstMatch.waitForExistence(timeout: Wait.appear))
     }
 
     private func wait(_ predicate: String, _ element: XCUIElement) {

@@ -46,7 +46,6 @@ struct ContextRingView: View {
             }
         }
         .foregroundStyle(color).lineLimit(1).fixedSize(horizontal: true, vertical: true)
-        .accessibilityIdentifier("composer.context.caption")
     }
 
     private var spokenLabel: Text {
@@ -66,7 +65,7 @@ private struct RingShape: View {
     let tone: ContextRing.Tone
 
     var body: some View {
-        let color = tone == .normal ? Color.yakMuted : Color.yakWarningDot
+        let color = tone == .normal ? Color.yakMuted : Color.yakPillWarnText
         ZStack {
             Circle().stroke(color.opacity(Design.ringTrackOpacity), lineWidth: Design.Size.contextRingLine)
             Circle().trim(from: 0, to: fraction)

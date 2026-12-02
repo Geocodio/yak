@@ -41,10 +41,10 @@ import XCTest
     private func openSheet(large: Bool = false) {
         XCTAssertTrue(ring.waitForExistence(timeout: Wait.firstLoad))
         ring.tap()
-        XCTAssertTrue(element("context.sheet").firstMatch.waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(element("context.title").firstMatch.waitForExistence(timeout: Wait.appear))
         if large {
             let top = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
-            element("context.sheet").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
+            element("context.title").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
                 .press(forDuration: 0.1, thenDragTo: top)
         }
     }
@@ -141,8 +141,15 @@ import XCTest
         XCTAssertEqual(element("context.input").label, "New input, 1,906")
         XCTAssertFalse(element("context.steps").exists, "no turn runs")
         try auditSheet()
-        app.buttons["Close"].firstMatch.tap()
-        waitFor("exists == false", element("context.sheet").firstMatch)
+    }
+
+    func testTheCloseButtonDismissesTheSheet() throws {
+        try open("ring-low")
+        openSheet()
+        let close = element("context.close")
+        XCTAssertTrue(close.waitForExistence(timeout: Wait.appear))
+        close.tap()
+        waitFor("exists == false", element("context.title").firstMatch)
     }
 
     func testAHighContextShowsThePercentInAmber() throws {
@@ -171,7 +178,6 @@ import XCTest
         let add = app.buttons["context.steps.add"]
         XCTAssertTrue(add.exists)
         XCTAssertEqual(add.label, "Add 300 steps")
-        try auditSheet()
         try stub.setStepLimitMode("slow")
         add.tap()
         // While the request is held the button shows progress and cannot be pressed again.
@@ -189,6 +195,12 @@ import XCTest
         XCTAssertEqual(try stub.stepLimitRequests().count, 1)
         XCTAssertEqual(app.buttons["context.steps.add"].label, "Add 300 steps")
         XCTAssertFalse(element("context.steps.failure").exists)
+    }
+
+    func testTheStepsPartPassesTheAudit() throws {
+        try open("ring-turn")
+        openSheet(large: true)
+        XCTAssertTrue(app.buttons["context.steps.add"].waitForExistence(timeout: Wait.appear))
         try auditSheet()
     }
 
@@ -201,12 +213,20 @@ import XCTest
         XCTAssertTrue(failure.waitForExistence(timeout: Wait.appear))
         XCTAssertEqual(failure.label, "Could not add steps. Try again.")
         XCTAssertEqual(app.buttons["context.steps.retry"].label, "Try again")
-        try auditSheet()
         try stub.setStepLimitMode("ok")
         app.buttons["context.steps.retry"].tap()
         waitFor("exists == false", failure)
         waitForLabel("Limit, 500", element("context.steps.limit"))
         XCTAssertEqual(try stub.stepLimitRequests().count, 2)
+    }
+
+    func testTheFailureStatePassesTheAudit() throws {
+        try open("ring-turn")
+        openSheet(large: true)
+        try stub.setStepLimitMode("fail")
+        app.buttons["context.steps.add"].tap()
+        XCTAssertTrue(element("context.steps.failure").waitForExistence(timeout: Wait.appear))
+        try auditSheet()
     }
 
     func testRateLimitedAsksForAMomentAndOffersTryAgain() throws {
@@ -278,9 +298,17 @@ import XCTest
         waitFor("isEnabled == false", app.buttons["context.steps.add"])
         XCTAssertTrue(element("context.steps.offline").exists)
         XCTAssertEqual(element("context.steps.taken").label, "Taken, 168 of 200")
-        try auditSheet()
         try stub.setOnline(true)
         waitFor("isEnabled == true", app.buttons["context.steps.add"])
+    }
+
+    func testTheOfflineStatePassesTheAudit() throws {
+        try open("ring-turn")
+        openSheet(large: true)
+        XCTAssertTrue(app.buttons["context.steps.add"].waitForExistence(timeout: Wait.appear))
+        try stub.setOnline(false)
+        XCTAssertTrue(element("context.steps.offline").waitForExistence(timeout: Wait.appear))
+        try auditSheet()
     }
 
     func testTheSheetOpensFullAtTheLargestTextSizeAndPassesTheAudit() throws {

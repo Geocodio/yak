@@ -32,13 +32,12 @@ struct ContextSheetView: View {
             let sentence = String(localized: "context.steps.added \(thread.contextSheet.lastAdded)")
             AccessibilityNotification.Announcement(sentence).post()
         }
-        .accessibilityIdentifier("context.sheet")
     }
 
     private var header: some View {
         HStack {
             Text("context.title").font(.yak(.headline)).foregroundStyle(Color.yakText)
-                .accessibilityAddTraits(.isHeader)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("context.title")
             Spacer(minLength: Design.Space.compact)
             Button {
                 dismiss()
