@@ -2,6 +2,7 @@ import { Tooltip, cn } from '@geocodio/console-ui';
 import { CircleStop, Info } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Prose } from '@/components/Prose';
+import { RunSummaryCard } from '@/components/threads/conversation/RunSummaryCard';
 import type { ConversationItem } from './conversationItem';
 import { pickHtml } from './streamedHtml';
 
@@ -31,7 +32,9 @@ export function ClaudeMessage({ item, modelLabels = {} }: { item: ConversationIt
                     )}
                 </div>
                 {/* A streaming text block always renders as Prose, so it never shows raw Markdown at a smaller size first. */}
-                {html || streamedHtml !== null ? (
+                {item.summary && streamedHtml === null ? (
+                    <RunSummaryCard summary={item.summary} />
+                ) : html || streamedHtml !== null ? (
                     <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic')} />
                 ) : (
                     <p className={cn('mt-1 text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word', item.kind === 'thinking' && 'text-muted italic')}>{item.text}</p>

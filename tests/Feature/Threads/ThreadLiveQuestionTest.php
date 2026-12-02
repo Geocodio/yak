@@ -622,3 +622,74 @@ it('collects shared files after the question is recorded and the thread lock is 
     expect($levels)->toBe([[$baseLevel, true]])
         ->and(liveQuestionEvents($thread))->toBe([['open' => true], ['open' => true]]);
 });
+
+it('shows the answers of a live question as a card with every option and the picked ones marked', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [colourQuestion(), widthQuestion()]);
+
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => [
+        'q1' => ['choices' => ['Deals'], 'other' => null],
+        'q2' => ['choices' => [], 'other' => 'Both, desktop first'],
+    ]]);
+
+    expect(answerMessages($thread, $user)[0]['answeredQuestions'])->toBe([
+        'questions' => [
+            [
+                'header' => 'Screens',
+                'question' => 'Which screens first?',
+                'options' => [
+                    ['label' => 'Contacts', 'description' => 'List and detail', 'chosen' => false],
+                    ['label' => 'Deals', 'description' => null, 'chosen' => true],
+                ],
+                'other' => null,
+                'skipped' => false,
+            ],
+            [
+                'header' => 'Width',
+                'question' => 'Which width?',
+                'options' => [
+                    ['label' => 'Desktop', 'description' => null, 'chosen' => false],
+                    ['label' => 'Laptop', 'description' => null, 'chosen' => false],
+                ],
+                'other' => 'Both, desktop first',
+                'skipped' => false,
+            ],
+        ],
+        'note' => null,
+        'leftToClaude' => false,
+    ]);
+});
+
+it('shows a question handed back to Claude as left to Claude', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['decide' => true]);
+
+    $answered = answerMessages($thread, $user)[0]['answeredQuestions'];
+
+    expect($answered['leftToClaude'])->toBeTrue()
+        ->and($answered['questions'][0]['skipped'])->toBeFalse()
+        ->and(collect($answered['questions'][0]['options'])->pluck('chosen')->all())->toBe([false, false]);
+});
+
+it('keeps a composer reply that answers no option as a plain message', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [colourQuestion(), widthQuestion()]);
+    app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Do contacts first', null, null, null, MessageDelivery::Steer, null));
+
+    expect(answerMessages($thread, $user)[0]['answeredQuestions'])->toBeNull();
+});
+
+it('keeps the answer card on an answer queued for the next prompt', function () {
+    [$thread, $run, , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->travel(31)->minutes();
+    app(ThreadDriver::class)->tick();
+    app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('laptop', null, null, null, MessageDelivery::Steer, null));
+
+    app(ThreadLiveQuestions::class)->settleAtTurnEnd($run, TurnState::Failed);
+
+    expect(PendingSteeringMessage::query()->sole()->answered_questions['questions'][0]['options'][1])->toBe(['label' => 'Laptop', 'description' => null, 'chosen' => true]);
+});

@@ -39,6 +39,7 @@ it('shows a review follow-up as a review instead of its prompt text', function (
         ->and($message['review']['state'])->toBe('commented')
         ->and($message['review']['avatarUrl'])->toBe('https://github.com/alice.png?size=48')
         ->and($message['review']['comments'][0])->toMatchArray([
+            'id' => 4683388661,
             'file' => 'app/Billing.php',
             'line' => 205,
             'diff' => [' ', '-old', '+// note', '+new'],

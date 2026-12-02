@@ -1,5 +1,5 @@
 import type { StepView } from '@/components/activity/types';
-import type { ChildCardData, CutReason, ChildResultData, RepositoryCardData } from '@/types/thread-events';
+import type { ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
     kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent';
@@ -9,6 +9,8 @@ export type ConversationItem = {
     text?: string;
     /** Rendered markdown for `text`: the server's for a final item, the streaming render while it streams; plain `text` is shown when absent. */
     html?: string;
+    /** Set when the text is a follow-up run's summary; shown as the run summary card. */
+    summary?: RunSummary;
     detail?: string;
     /** The tool calls of a `tools` item, drawn by the shared step rows. */
     steps?: StepView[];

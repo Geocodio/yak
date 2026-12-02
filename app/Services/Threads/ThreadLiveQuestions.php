@@ -137,7 +137,7 @@ class ThreadLiveQuestions
             $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], self::answerTexts($round, $answers));
         }
 
-        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy);
+        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, ThreadBuilder::answeredQuestions(self::latestRound($task)));
         $this->closeQuestion($task);
 
         return true;
@@ -247,7 +247,7 @@ class ThreadLiveQuestions
         if ($to !== TurnState::Completed && self::hasParkMark($task) && $task->clarificationAnswersAwaitingResume() !== null) {
             $answered = (array) $task->clarificationAnswersAwaitingResume();
             $text = self::shownAnswers($task);
-            PendingSteeringMessage::queueFor($task, trim($text) !== '' ? $text : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by']);
+            PendingSteeringMessage::queueFor($task, trim($text) !== '' ? $text : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: ThreadBuilder::answeredQuestions($answered));
             $task->markClarificationAnswersConsumed();
             self::clearParkPending($task);
         }
@@ -325,7 +325,8 @@ class ThreadLiveQuestions
             $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $message);
         }
 
-        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy);
+        // Handing the choice to Claude keeps the question card; a reply in words stays a plain message.
+        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: true));
         $this->closeQuestion($task);
 
         return true;
@@ -343,7 +344,7 @@ class ThreadLiveQuestions
      */
     private static function shownAnswers(YakTask $task): string
     {
-        $round = $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
+        $round = self::latestRound($task);
 
         return collect(ThreadBuilder::answerItems($round))->map(function (array $item): string {
             $answer = collect([$item['answer'], $item['other']])->filter(fn (?string $part): bool => $part !== null && trim($part) !== '')->implode('; ');
@@ -356,7 +357,20 @@ class ThreadLiveQuestions
      * Records the answer as a message the person sent while the turn runs, taken in at once, so the conversation
      * shows it where it was given.
      */
-    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy): void
+    /**
+     * The task's newest round of questions, which holds the answers just recorded.
+     *
+     * @return array<string, mixed>
+     */
+    private static function latestRound(YakTask $task): array
+    {
+        return $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $answeredQuestions
+     */
+    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?array $answeredQuestions = null): void
     {
         $run = $task->thread === null ? null : ThreadTurns::runningTurn($task->thread);
 
@@ -371,6 +385,7 @@ class ThreadLiveQuestions
             'state' => TurnMessageState::Started,
             'text' => $text,
             'author_name' => $answeredBy,
+            'answered_questions' => $answeredQuestions,
         ]);
         $threadId = (int) $run->thread_id;
 

@@ -165,3 +165,18 @@ it('attaches every reference in an option preview, in order', function () {
         ->where('question.questions.0.options.0.attachments.1.alt', 'Phone')
         ->where('question.questions.0.options.0.previewHtml', null));
 });
+
+it('builds the answer card of a parked question from its round, with the note', function () {
+    Queue::fake();
+    [, $task] = awaitingQuestionThread();
+    app(ClarificationAnswerSubmitter::class)->submit($task, ['on_failure' => ['choices' => ['Mark failed'], 'other' => null]], 'Keep an eye on it', 'Ana', 'dashboard');
+
+    $answered = ThreadBuilder::answeredQuestions($task->fresh()->clarificationAnswersAwaitingResume());
+
+    expect($answered['questions'][0]['options'])->toBe([
+        ['label' => 'Mark failed', 'description' => 'Keep going.', 'chosen' => true],
+        ['label' => 'Fail the batch', 'description' => 'Stop.', 'chosen' => false],
+    ])
+        ->and($answered['note'])->toBe('Keep an eye on it')
+        ->and($answered['leftToClaude'])->toBeFalse();
+});

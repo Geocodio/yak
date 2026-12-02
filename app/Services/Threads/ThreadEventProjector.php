@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Agents\ClaudeCodeOutputParser;
 use App\Services\CiFailure\CiFailureOutcome;
+use App\Services\FollowUpSummaryParser;
 use App\Support\Markdown;
 
 /**
@@ -74,6 +75,7 @@ class ThreadEventProjector
         if (($data['role'] ?? null) === 'result' && is_string($data['text'] ?? null)) {
             $data['text'] = self::forReading($data['text']);
             $data['html'] = Markdown::toHtml($data['text']);
+            $data = array_merge($data, self::summary($data['text']));
         }
 
         if (($data['role'] ?? null) === 'assistant') {
@@ -106,7 +108,7 @@ class ThreadEventProjector
      */
     private static function holdsMachineMarkup(string $text): bool
     {
-        return str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:');
+        return str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:') || FollowUpSummaryParser::isSummary($text);
     }
 
     /**
@@ -117,7 +119,35 @@ class ThreadEventProjector
     {
         $text = self::forReading((string) ($block['text'] ?? ''));
 
-        return array_merge($block, ['text' => $text, 'html' => Markdown::toHtml($text)]);
+        return array_merge($block, ['text' => $text, 'html' => Markdown::toHtml($text)], self::summary($text));
+    }
+
+    /**
+     * A follow-up run's summary split for the run summary card: each change, each reply to a review comment
+     * by the comment's id, and the rewritten PR description, under a `summary` key. Empty for any other text.
+     *
+     * @return array{summary?: array{changes: list<string>, introHtml: string, replies: list<array{commentId: int, html: string}>, descriptionHtml: string|null}}
+     */
+    private static function summary(string $text): array
+    {
+        if (! FollowUpSummaryParser::isSummary($text)) {
+            return [];
+        }
+
+        $parsed = (new FollowUpSummaryParser)->parse($text);
+        $changes = FollowUpSummaryParser::listItems($parsed->changes);
+        $replies = [];
+
+        foreach ($parsed->replies as $commentId => $reply) {
+            $replies[] = ['commentId' => $commentId, 'html' => Markdown::toHtml($reply)];
+        }
+
+        return ['summary' => [
+            'changes' => array_map(fn (string $item): string => Markdown::toHtml($item), $changes['items']),
+            'introHtml' => $changes['rest'] === '' ? '' : Markdown::toHtml($changes['rest']),
+            'replies' => $replies,
+            'descriptionHtml' => $parsed->description === null ? null : Markdown::toHtml($parsed->description),
+        ]];
     }
 
     /**
