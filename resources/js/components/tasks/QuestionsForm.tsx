@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Button, Textarea, cn } from '@geocodio/console-ui';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { store as storeThreadAnswers } from '@/routes/threads/clarification-answers';
 import { Prose } from '@/components/Prose';
@@ -8,12 +8,12 @@ import { QuestionAttachment } from '@/components/tasks/questions/QuestionAttachm
 import { firstQuestionWithError, visibleStep } from '@/components/tasks/questions/steps';
 import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@/types/tasks';
 
-type Answer = { choices: string[]; other: string | null; otherOpen: boolean };
+type Answer = { choices: string[]; other: string | null; otherOpen: boolean; note: string; noteOpen: boolean };
 
 export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak continues the task with your answers. Skipped questions are left to its judgment.', isLive = false }: { threadId: string; questions: QuestionData[]; who?: string; footer?: string; isLive?: boolean }) {
     const form = useForm<{ answers: Record<string, { choices: string[]; other: string | null }>; note: string }>({ answers: {}, note: '' });
     const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
-        Object.fromEntries(questions.map((question) => [question.id, { choices: [], other: null, otherOpen: false }])),
+        Object.fromEntries(questions.map((question) => [question.id, { choices: [], other: null, otherOpen: false, note: '', noteOpen: false }])),
     );
     const [isDeciding, setIsDeciding] = useState(false);
     const errors = form.errors as Record<string, string | undefined>;
@@ -60,12 +60,27 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
         setAnswers({ ...answers, [question.id]: { ...current, otherOpen, choices: question.multiSelect || !otherOpen ? current.choices : [] } });
     };
 
+    const updateAnswer = (question: QuestionData, change: Partial<Answer>) => setAnswers({ ...answers, [question.id]: { ...answers[question.id], ...change } });
+
+    // The note sits on the last picked option and travels with the selection; it only counts while an option is picked.
+    const noteAnchor = (question: QuestionData): string | null => {
+        const choices = answers[question.id].choices;
+
+        return [...question.options].reverse().find((option) => choices.includes(option.label))?.label ?? null;
+    };
+
+    const otherText = (question: QuestionData): string | null => {
+        const answer = answers[question.id];
+        const parts = [answer.otherOpen ? answer.other : null, answer.noteOpen && noteAnchor(question) !== null ? answer.note : null].filter((part): part is string => part !== null && part.trim() !== '');
+
+        return parts.length > 0 ? parts.join('\n\n') : null;
+    };
+
     const submit = () => {
         form.transform((data) => ({
             answers: Object.fromEntries(
                 questions.map((question) => {
-                    const answer = answers[question.id];
-                    return [question.id, { choices: answer.choices, other: answer.otherOpen ? answer.other : null }];
+                    return [question.id, { choices: answers[question.id].choices, other: otherText(question) }];
                 }),
             ),
             note: data.note,
@@ -140,23 +155,38 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
                     <div className="grid grid-cols-1 gap-2 @min-[620px]:grid-cols-2">
                         {question.options.map((option) => {
                             const selected = answers[question.id].choices.includes(option.label);
-                            const row = <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => toggle(question, option.label)} isCardHeader={hasAttachment(option)} />;
+                            const isCard = hasAttachment(option);
+                            const answer = answers[question.id];
 
-                            return hasAttachment(option) ? (
+                            return (
                                 <div
                                     key={option.label}
-                                    className={cn('flex min-w-0 flex-col gap-2.5 rounded-control border p-2', selected ? 'border-accent bg-accent-soft' : 'border-hair-strong bg-panel')}
-                                    data-testid="question-option-card"
+                                    className={cn(
+                                        'flex min-w-0 flex-col rounded-control border',
+                                        isCard ? 'gap-2.5 p-2' : 'col-span-full',
+                                        selected ? 'border-accent bg-accent-soft' : 'border-hair-strong bg-panel hover:border-accent',
+                                    )}
+                                    data-testid={isCard ? 'question-option-card' : undefined}
                                 >
-                                    {row}
-                                    {option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
-                                    {option.previewHtml !== null && <Prose html={option.previewHtml} className="px-1 text-[12.5px]" />}
+                                    <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => toggle(question, option.label)} isCardHeader={isCard} />
+                                    {isCard && option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
+                                    {isCard && option.previewHtml !== null && <Prose html={option.previewHtml} className="px-1 text-[12.5px]" />}
+                                    {noteAnchor(question) === option.label && (
+                                        <AnswerNote
+                                            questionId={question.id}
+                                            who={who}
+                                            isOpen={answer.noteOpen}
+                                            value={answer.note}
+                                            className={isCard ? 'pl-[34px] pr-1.5 pb-1' : 'pl-10 pr-3 pb-2.5'}
+                                            onOpen={() => updateAnswer(question, { noteOpen: true })}
+                                            onChange={(note) => updateAnswer(question, { note })}
+                                            onRemove={() => updateAnswer(question, { note: '', noteOpen: false })}
+                                        />
+                                    )}
                                 </div>
-                            ) : (
-                                <div key={option.label} className="col-span-full">{row}</div>
                             );
                         })}
-                        <div className="col-span-full">
+                        <div className={cn('col-span-full rounded-control border', answers[question.id].otherOpen ? 'border-accent bg-accent-soft' : 'border-hair-strong bg-panel hover:border-accent')}>
                             <OptionRow label="Other" description="Write your own answer." selected={answers[question.id].otherOpen} multiSelect={question.multiSelect} onClick={() => toggleOther(question)} />
                         </div>
                         {answers[question.id].otherOpen && (
@@ -249,8 +279,8 @@ function OptionRow({ label, description, selected, multiSelect, onClick, isCardH
             aria-checked={selected}
             onClick={onClick}
             className={cn(
-                'flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-control px-3 py-2.5 text-left',
-                isCardHeader ? 'border-0 bg-transparent px-1.5 py-1' : selected ? 'border border-accent bg-accent-soft' : 'border border-hair-strong bg-panel hover:border-accent',
+                'flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-control text-left',
+                isCardHeader ? 'px-1.5 py-1' : 'px-3 py-2.5',
             )}
         >
             <span
@@ -268,5 +298,43 @@ function OptionRow({ label, description, selected, multiSelect, onClick, isCardH
                 {description !== '' && <span className="text-[12px] leading-snug text-muted">{description}</span>}
             </span>
         </button>
+    );
+}
+
+/** An optional note on a picked answer: a quiet link until the person opens it, then a text box inside the picked option. */
+function AnswerNote({ questionId, who, isOpen, value, className, onOpen, onChange, onRemove }: { questionId: string; who: string; isOpen: boolean; value: string; className: string; onOpen: () => void; onChange: (note: string) => void; onRemove: () => void }) {
+    if (!isOpen) {
+        return (
+            <div className={className}>
+                <button type="button" onClick={onOpen} className="-ml-1.5 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-control px-1.5 text-[12px] font-medium text-accent-text hover:underline" data-testid={`question-${questionId}-add-note`}>
+                    <Plus className="size-3.5" aria-hidden />
+                    Add a note for {who}
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <div className={cn('flex flex-col gap-1.5', className)}>
+            <label htmlFor={`question-${questionId}-note`} className="text-[12px] font-semibold text-body">
+                Note for {who} <span className="font-normal text-muted">(optional)</span>
+            </label>
+            <Textarea
+                id={`question-${questionId}-note`}
+                rows={2}
+                maxLength={2000}
+                autoFocus
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                placeholder="Add context, a condition, or a tweak to this choice…"
+                data-testid={`question-${questionId}-note`}
+            />
+            <div className="flex items-center justify-between gap-3">
+                <span className="text-[12px] text-muted">Sent together with your answer.</span>
+                <button type="button" onClick={onRemove} className="min-h-8 cursor-pointer px-1.5 text-[12px] text-muted underline hover:text-body" data-testid={`question-${questionId}-remove-note`}>
+                    Remove note
+                </button>
+            </div>
+        </div>
     );
 }
