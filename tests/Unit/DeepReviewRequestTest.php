@@ -1,0 +1,33 @@
+<?php
+
+use App\DataTransferObjects\DeepReviewRequest;
+
+it('reads a yes with its reason', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Summary\nFine.\n\n## Deep review\n\nyes\n\nMoney logic with retries.\n\n## Verdict\nApprove");
+
+    expect($request->requested)->toBeTrue()->and($request->reason)->toBe('Money logic with retries.');
+});
+
+it('reads a bold yes and a case-insensitive heading', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## deep REVIEW\n**Yes**\nTouches the queue worker.");
+
+    expect($request->requested)->toBeTrue()->and($request->reason)->toBe('Touches the queue worker.');
+});
+
+it('reads a no', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Deep review\nno\nSmall rename.");
+
+    expect($request->requested)->toBeFalse()->and($request->reason)->toBe('Small rename.');
+});
+
+it('treats a missing section as no request', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Summary\nFine.");
+
+    expect($request->requested)->toBeFalse()->and($request->reason)->toBe('');
+});
+
+it('treats an unreadable section as no request', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Deep review\nmaybe, hard to say\nSomething.");
+
+    expect($request->requested)->toBeFalse()->and($request->reason)->toBe('');
+});
