@@ -2,6 +2,8 @@
 
 namespace App\DataTransferObjects;
 
+use App\Support\ModelText;
+
 /**
  * Whether the fast pass asked for a deep review in its `## Deep review` section.
  */
@@ -18,6 +20,6 @@ final readonly class DeepReviewRequest
             return new self(false, '');
         }
 
-        return new self(strtolower($matches[1]) === 'yes', trim($matches[2] ?? ''));
+        return new self(strtolower($matches[1]) === 'yes', mb_substr(ModelText::plain($matches[2] ?? ''), 0, 200));
     }
 }

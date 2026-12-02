@@ -5,6 +5,7 @@ namespace App\Services\DeepReview;
 use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
+use App\Support\ModelText;
 
 /**
  * Every piece of text the deep review puts on GitHub, so the look of a
@@ -18,7 +19,7 @@ final class DeepReviewBody
      */
     public static function comment(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan = null, bool $withSuggestion = true): string
     {
-        $parts = [self::safe($candidate->claim)];
+        $parts = [ModelText::prose($candidate->claim)];
 
         if ($withSuggestion && $candidate->suggestion !== null) {
             $parts[] = trim($candidate->suggestion);
@@ -44,13 +45,13 @@ final class DeepReviewBody
     {
         $runsRaised = [];
         foreach ($candidate->raisedBy as $entry) {
-            $name = self::plain(explode('#', $entry)[0]);
+            $name = ModelText::plain(explode('#', $entry)[0]);
             $runsRaised[$name] = ($runsRaised[$name] ?? 0) + 1;
         }
 
         $plannedRuns = [];
         foreach ($plan->specialists ?? [] as $specialist) {
-            $plannedRuns[self::plain($specialist['name'])] = $specialist['runs'];
+            $plannedRuns[ModelText::plain($specialist['name'])] = $specialist['runs'];
         }
 
         $names = [];
@@ -108,7 +109,7 @@ final class DeepReviewBody
 
         if ($bodyFindings !== []) {
             $parts[] = "#### Findings\n\n" . implode("\n\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => '**[' . self::label($candidate) . ']** ' . self::span("{$candidate->file}:{$candidate->line}") . "\n\n"
+                fn (DeepReviewCandidate $candidate): string => '**[' . self::label($candidate) . ']** ' . ModelText::span("{$candidate->file}:{$candidate->line}") . "\n\n"
                     . self::comment($candidate, $plan, withSuggestion: false),
                 $bodyFindings,
             ));
@@ -116,14 +117,14 @@ final class DeepReviewBody
 
         if ($questions !== []) {
             $parts[] = "#### Questions\n\n" . implode("\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => '- ' . self::span("{$candidate->file}:{$candidate->line}") . ': ' . self::safe((string) $candidate->question),
+                fn (DeepReviewCandidate $candidate): string => '- ' . ModelText::span("{$candidate->file}:{$candidate->line}") . ': ' . ModelText::prose((string) $candidate->question),
                 $questions,
             ));
         }
 
         if ($fastOutcomesWithoutComment !== []) {
             $parts[] = "#### Earlier findings\n\n" . implode("\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => '- ' . self::span("{$candidate->file}:{$candidate->line}") . ' ' . self::safe($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
+                fn (DeepReviewCandidate $candidate): string => '- ' . ModelText::span("{$candidate->file}:{$candidate->line}") . ' ' . ModelText::prose($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
                 $fastOutcomesWithoutComment,
             ));
         }
@@ -134,7 +135,7 @@ final class DeepReviewBody
                 : "{$leftOut} more findings were left out to keep this review short. They are stored with the review.";
         }
 
-        $parts[] = "<details>\n<summary>For the reviewer</summary>\n\n" . self::safe($result->summary) . "\n</details>";
+        $parts[] = "<details>\n<summary>For the reviewer</summary>\n\n" . ModelText::prose($result->summary) . "\n</details>";
 
         if ($policyNote !== null && $policyNote !== '') {
             $parts[] = $policyNote;
@@ -155,7 +156,7 @@ final class DeepReviewBody
         return match ($candidate->outcome) {
             'reproduced' => "**Reproduced.** The deep review confirmed this finding by running it.\n\n" . self::proofBlock($candidate),
             'traced' => "**Confirmed by tracing.** The deep review followed the code path and this finding holds.\n\n" . self::proofBlock($candidate),
-            'refuted' => '**Withdrawn.** ' . self::safe($candidate->evidence) . "\n\nThis finding does not hold, so Yak is withdrawing it. Please resolve this thread.",
+            'refuted' => '**Withdrawn.** ' . ModelText::prose($candidate->evidence) . "\n\nThis finding does not hold, so Yak is withdrawing it. Please resolve this thread.",
             default => null,
         };
     }
@@ -170,7 +171,7 @@ final class DeepReviewBody
         return match ($candidate->outcome) {
             'reproduced' => 'The deep review reproduced this.',
             'traced' => 'The deep review confirmed this by tracing.',
-            default => 'The deep review withdrew this: ' . self::safe($candidate->evidence),
+            default => 'The deep review withdrew this: ' . ModelText::prose($candidate->evidence),
         };
     }
 
@@ -178,7 +179,7 @@ final class DeepReviewBody
     {
         $runs = [];
         foreach ($result->specialists as $specialist) {
-            $name = self::plain($specialist['name']);
+            $name = ModelText::plain($specialist['name']);
             $runs[$name] = ($runs[$name] ?? 0) + 1;
         }
 
@@ -195,13 +196,13 @@ final class DeepReviewBody
         $lines = [];
 
         if ($candidate->proofCommand !== null) {
-            $lines[] = self::fenced(trim($candidate->proofCommand));
+            $lines[] = ModelText::fenced(trim($candidate->proofCommand));
         } elseif (trim($candidate->evidence) !== '') {
-            $lines[] = self::safe($candidate->evidence);
+            $lines[] = ModelText::prose($candidate->evidence);
         }
 
         if ($candidate->proofOutput !== null) {
-            $lines[] = self::fenced(trim($candidate->proofOutput));
+            $lines[] = ModelText::fenced(trim($candidate->proofOutput));
         }
 
         if ($foundBy !== '') {
@@ -209,47 +210,5 @@ final class DeepReviewBody
         }
 
         return "<details><summary>Proof</summary>\n\n" . implode("\n\n", $lines) . "\n</details>";
-    }
-
-    /**
-     * Model-written prose made safe to post without parsing Markdown: no
-     * mention pings, no `<` that starts an HTML tag, comment or declaration, and
-     * no line that can open a code fence. Code belongs in fenced() blocks.
-     */
-    private static function safe(string $text): string
-    {
-        $text = trim($text);
-        $text = (string) preg_replace('/(?<![\w])@(?=\w)/', "@\u{200B}", $text);
-        $text = (string) preg_replace('/<(?=[A-Za-z\/!?])/', '&lt;', $text);
-
-        return (string) preg_replace('/^((?:[ \t]*(?:>|[-*+]|\d+[.)]))*[ \t]*)(?=`{3,}|~{3,})/m', "$1\u{200B}", $text);
-    }
-
-    /**
-     * A model-supplied value in an inline code span: no backticks, no line breaks.
-     */
-    private static function span(string $value): string
-    {
-        return '`' . trim((string) preg_replace('/\s+/', ' ', str_replace('`', '', $value))) . '`';
-    }
-
-    /**
-     * A model-supplied name in running text, kept to one harmless line.
-     */
-    private static function plain(string $value): string
-    {
-        return self::safe((string) preg_replace('/\s+/', ' ', str_replace('`', '', $value)));
-    }
-
-    /**
-     * A fence longer than any backtick run in the text, so the text cannot close it.
-     */
-    private static function fenced(string $text): string
-    {
-        preg_match_all('/`+/', $text, $runs);
-        $longest = max(array_map('strlen', $runs[0] ?: ['']));
-        $fence = str_repeat('`', max(3, $longest + 1));
-
-        return "{$fence}\n{$text}\n{$fence}";
     }
 }

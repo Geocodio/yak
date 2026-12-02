@@ -61,6 +61,28 @@ it('parses a valid result', function () {
         ->and($candidate->raisedCount())->toBe(2);
 });
 
+it('keeps a clean original and suggestion pair byte for byte', function () {
+    $pair = "```original\nfoo(\$a);\n```\n\n```suggestion\nbar(\$a);\n```";
+
+    expect(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['suggestion' => "\n{$pair}\n"])]))->candidates[0]->suggestion)->toBe($pair)
+        ->and(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['suggestion' => "```original\nx\n```\n```suggestion\n```"])]))->candidates[0]->suggestion)->toBe("```original\nx\n```\n```suggestion\n```");
+});
+
+it('drops a suggestion that is not exactly one original and one suggestion block', function (string $suggestion) {
+    $candidate = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['suggestion' => $suggestion])]))->candidates[0];
+
+    expect($candidate->suggestion)->toBeNull()->and($candidate->claim)->not->toBe('');
+})->with([
+    'the reported repro' => ["@org/team\n```js\n```suggestion\nx\n```\n<details open>"],
+    'prose before' => ["Try this:\n```original\na\n```\n```suggestion\nb\n```"],
+    'prose after' => ["```original\na\n```\n```suggestion\nb\n```\n<details open>"],
+    'prose between' => ["```original\na\n```\nand then\n```suggestion\nb\n```"],
+    'third fence' => ["```original\na\n```\n```suggestion\nb\n```\n```js\nc\n```"],
+    'wrong order' => ["```suggestion\nb\n```\n```original\na\n```"],
+    'fence inside content' => ["```original\na\n```x\n```\n```suggestion\nb\n```"],
+    'longer fences' => ["````original\na\n````\n````suggestion\nb\n````"],
+]);
+
 it('tolerates missing optional keys, a null proof script and a numeric string line', function () {
     $candidate = deepCandidate(['line' => '12', 'proof_script' => null]);
     unset($candidate['suggestion'], $candidate['proof_command'], $candidate['raised_by']);

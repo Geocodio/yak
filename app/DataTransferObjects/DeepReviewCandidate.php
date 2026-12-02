@@ -3,6 +3,7 @@
 namespace App\DataTransferObjects;
 
 use App\Exceptions\InvalidDeepReviewResult;
+use App\Support\ModelText;
 
 final readonly class DeepReviewCandidate
 {
@@ -119,7 +120,7 @@ final readonly class DeepReviewCandidate
             proofOutput: self::cut(self::text($raw['proof_output'] ?? null), self::MAX_PROOF_OUTPUT),
             proofScriptPath: self::text($proofScript['path'] ?? null),
             proofScript: self::cut(self::text($proofScript['content'] ?? null), self::MAX_PROOF_SCRIPT),
-            suggestion: self::text($raw['suggestion'] ?? null),
+            suggestion: self::suggestion($raw['suggestion'] ?? null),
             question: $question,
         );
     }
@@ -136,6 +137,24 @@ final readonly class DeepReviewCandidate
     private static function text(mixed $value): ?string
     {
         return is_string($value) && trim($value) !== '' ? $value : null;
+    }
+
+    /**
+     * A suggestion is kept only as exactly one ```original block followed by
+     * one ```suggestion block, the form `ReviewSuggestion` resolves. Anything
+     * else, including prose around the fences, becomes null.
+     */
+    private static function suggestion(mixed $value): ?string
+    {
+        $text = self::text($value);
+        if ($text === null) {
+            return null;
+        }
+
+        $text = trim(ModelText::clean($text));
+        $isPair = preg_match('/\A```original[ \t]*\n(?:(?!```)[^\n]*\n)*```[ \t]*\n(?:[ \t]*\n)*```suggestion[ \t]*\n(?:(?!```)[^\n]*\n)*```\z/', $text) === 1;
+
+        return $isPair ? $text : null;
     }
 
     private static function cut(?string $value, int $limit): ?string

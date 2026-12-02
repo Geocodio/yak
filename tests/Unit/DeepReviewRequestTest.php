@@ -38,6 +38,15 @@ it('does not read the next heading as the reason', function () {
     expect($request->requested)->toBeTrue()->and($request->reason)->toBe('');
 });
 
+it('turns a hostile reason into one short line of inert text', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Deep review\nyes\n@org/team <details> <img src=x> `code` &#64;bob " . str_repeat('long ', 80));
+
+    expect($request->reason)->not->toContain('@org')->not->toContain('<details')->not->toContain('<img')->not->toContain('`')
+        ->not->toContain('&#64;')->not->toContain("\n")
+        ->and(mb_strlen($request->reason))->toBeLessThanOrEqual(200)
+        ->and($request->reason)->toStartWith("@\u{200B}org/team &lt;details> &lt;img");
+});
+
 it('reads a bare yes at the end of the output as a request with no reason', function () {
     $request = DeepReviewRequest::fromAgentOutput("## Summary\nFine.\n\n## Deep review\nyes");
 

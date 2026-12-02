@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
+use App\DataTransferObjects\DeepReviewRequest;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Services\DeepReview\DeepReviewBody;
 
@@ -173,6 +174,15 @@ it('keeps hostile evidence from opening a fence, an HTML tag or a comment', func
     'indented fence' => ["   ```\n</details>"],
     'quoted fence' => ["> ```\n- ```\n1. ~~~"],
 ]);
+
+it('does not carry a hostile fast-pass reason into the review body raw', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Deep review\nyes\n@org/team <details> <img src=x>");
+    $plan = new DeepReviewPlan(true, [['code' => 'fast_pass_asked', 'text' => trim('the fast review asked for a deeper look. ' . $request->reason)]], false, [], []);
+
+    $body = DeepReviewBody::review($plan, new DeepReviewResult('Fine.', [], []), [], [], 0, [], null, null, '');
+
+    expect($body)->not->toContain('<img')->not->toContain('@org')->and(substr_count($body, '<details'))->toBe(1);
+});
 
 it('keeps a hostile question and claim from opening a fence', function () {
     $result = new DeepReviewResult('Fine.', [], [bodyCandidate(['outcome' => 'unproven', 'question' => "  ```\n</details>"])]);
