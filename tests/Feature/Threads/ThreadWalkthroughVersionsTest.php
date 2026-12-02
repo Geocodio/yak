@@ -123,3 +123,10 @@ it('gives the thread page its earlier versions', function () {
         ->where('earlierWalkthroughs.0.number', 1)
         ->where('walkthrough.number', 2));
 });
+
+it('fits every archived role in the artifacts role column', function () {
+    // SQLite ignores varchar lengths, so this guards the 32-character column MariaDB enforces.
+    foreach (ThreadWalkthroughs::ARCHIVED_ROLES as $archivedRole) {
+        expect(strlen($archivedRole))->toBeLessThanOrEqual(32);
+    }
+});
