@@ -173,3 +173,44 @@ it('opens with the reply started on another device', function () {
         ->assertValue('[data-testid="thread-composer-input"]', 'Typed on the phone')
         ->assertNoJavaScriptErrors();
 });
+
+/** Makes every draft save from the page fail, as when the network is down, until `window.allowDraftSaves()` runs. */
+const FAIL_DRAFT_SAVES = <<<'JS'
+(() => {
+    const realFetch = window.fetch;
+    let isBlocked = true;
+    window.allowDraftSaves = () => { isBlocked = false; };
+    window.fetch = (input, init) => isBlocked && String(input).endsWith('/draft') ? Promise.reject(new TypeError('Failed to fetch')) : realFetch(input, init);
+})()
+JS;
+
+it('retries a draft save that failed until the server takes it', function () {
+    [$user, $thread] = composerThread();
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}")->wait(1);
+    $page->script(FAIL_DRAFT_SAVES);
+    $page->fill('[data-testid="thread-composer-input"]', 'Written offline')->wait(1.5);
+
+    expect(ThreadDraft::query()->exists())->toBeFalse();
+
+    $page->script('window.allowDraftSaves()');
+    $page->wait(5);
+
+    expect(ThreadDraft::query()->where('user_id', $user->id)->value('body'))->toBe('Written offline');
+});
+
+it('brings back a reply the server never got after a reload, and saves it then', function () {
+    [$user, $thread] = composerThread();
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}")->wait(1);
+    $page->script(FAIL_DRAFT_SAVES);
+    $page->fill('[data-testid="thread-composer-input"]', 'Not saved yet')->wait(1.5);
+    $page->script('location.reload()');
+    $page->wait(2.5)
+        ->assertValue('[data-testid="thread-composer-input"]', 'Not saved yet')
+        ->assertNoJavaScriptErrors();
+
+    expect(ThreadDraft::query()->where('user_id', $user->id)->value('body'))->toBe('Not saved yet');
+});
