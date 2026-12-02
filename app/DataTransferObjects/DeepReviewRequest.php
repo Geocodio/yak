@@ -14,7 +14,7 @@ final readonly class DeepReviewRequest
 
     public static function fromAgentOutput(string $agentOutput): self
     {
-        if (! preg_match('/^#{1,6}[ \t]*deep review[ \t]*$\R+[ \t]*(?:\*\*)?(yes|no)(?:\*\*)?[ \t]*\R+[ \t]*(\S[^\r\n]*)?/im', $agentOutput, $matches)) {
+        if (! preg_match('/^#{1,6}[ \t]*deep review[ \t]*$\R+[ \t]*(?:\*\*)?(yes|no)\b(?:\*\*)?[ \t]*(?:\R+[ \t]*((?!#)\S[^\r\n]*)?)?/im', $agentOutput, $matches)) {
             return new self(false, '');
         }
 

@@ -18,10 +18,13 @@ use App\Models\YakTask;
  */
 class TaskMetricsAccumulator
 {
-    public static function record(YakTask $task, AgentRunResult $result): void
+    /**
+     * @param  bool  $keepSession  Add the run's cost and turns without replacing the task's session id, for a run that starts its own session beside the task's.
+     */
+    public static function record(YakTask $task, AgentRunResult $result, bool $keepSession = false): void
     {
         $task->update([
-            'session_id' => $result->sessionId !== '' ? $result->sessionId : $task->session_id,
+            'session_id' => $keepSession || $result->sessionId === '' ? $task->session_id : $result->sessionId,
             'cost_usd' => (float) $task->cost_usd + self::newCost($task, $result),
             'num_turns' => (int) $task->num_turns + $result->numTurns,
             'duration_ms' => (int) $task->duration_ms + $result->durationMs,

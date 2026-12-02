@@ -433,3 +433,24 @@ it('leaves a waiting row without a review at its head alone', function () {
     expect(ApprovalSettingsPageData::openPullRequests($this->repo)['rows'][0]['status'])->toBe('done');
     Queue::assertNothingPushed();
 });
+
+it('holds while a deep review is pending or running, without calling the classifier', function (string $status) {
+    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
+    $review = previewReview(['deep_review' => ['status' => $status]]);
+
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review, null);
+
+    expect($outcome['holds'])->toBe(['A deep review is still running.'])
+        ->and($outcome['waiting'])->toBeFalse()
+        ->and($outcome['changeKind'])->toBeNull();
+    ConcernClassifier::assertNeverPrompted();
+})->with(['pending', 'running']);
+
+it('does not hold for a finished deep review', function () {
+    Ai::fakeAgent(ConcernClassifier::class, [previewClassification(), previewClassification()]);
+    $review = previewReview(['deep_review' => ['status' => 'done']]);
+
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review, null);
+
+    expect($outcome['holds'])->not->toContain('A deep review is still running.');
+});

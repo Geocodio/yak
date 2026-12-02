@@ -1,0 +1,507 @@
+<?php
+
+use App\Channels\GitHub\AppService as GitHubAppService;
+use App\DataTransferObjects\AgentRunResult;
+use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
+use App\Exceptions\AccountSlotUnavailable;
+use App\Exceptions\ClaudeAuthException;
+use App\Jobs\RunYakReviewJob;
+use App\Models\PrReview;
+use App\Models\PrReviewCandidate;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\YakTask;
+use App\Services\DeepReview\DeepReviewPrompts;
+use App\Services\IncusSandboxManager;
+use App\Services\ReviewOutputParser;
+use Illuminate\Support\Facades\Process;
+use Tests\Support\FakeAgentRunner;
+
+const DEEP_JOB_PATCH = "@@ -10,5 +10,5 @@\n ctx10\n ctx11\n+added 12\n ctx13\n ctx14";
+
+/**
+ * A valid result file with one specialist finding that the fast review did not have.
+ */
+function deepJobResultJson(): string
+{
+    return json_encode([
+        'version' => 1,
+        'summary' => 'Checked the retry path.',
+        'specialists' => [['name' => 'logic', 'run' => 1, 'candidates' => 1, 'note' => '']],
+        'candidates' => [[
+            'source' => 'specialist',
+            'fast_finding' => null,
+            'raised_by' => ['logic#1'],
+            'file' => 'app/Foo.php',
+            'line' => 12,
+            'severity' => 'must_fix',
+            'category' => 'Correctness',
+            'claim' => 'A retry runs the charge twice.',
+            'failure_scenario' => 'Two workers pick up the same job.',
+            'outcome' => 'reproduced',
+            'evidence' => 'A test shows two charges.',
+            'proof_command' => 'php artisan test --filter=ChargeTwiceTest',
+            'proof_output' => 'FAILED',
+            'suggestion' => null,
+            'question' => null,
+        ]],
+    ], JSON_THROW_ON_ERROR);
+}
+
+function deepJobAgentResult(string $session, bool $isError = false, string $summary = 'Prose review.'): AgentRunResult
+{
+    return new AgentRunResult(
+        sessionId: $session,
+        resultSummary: $summary,
+        costUsd: 0.25,
+        numTurns: 4,
+        durationMs: 1000,
+        isError: $isError,
+        rawOutput: '',
+    );
+}
+
+/**
+ * Builds a deep-enabled repository, a review task, a sandbox that answers by command, and a
+ * GitHub double that records what is posted.
+ *
+ * @param  array<string, mixed>  $options
+ * @return array{task: YakTask, repository: Repository, agent: FakeAgentRunner, state: stdClass}
+ */
+function deepJobSetup(array $options = []): array
+{
+    $options += [
+        'deepEnabled' => true,
+        'enforce' => false,
+        'numstat' => "3\t1\tapp/Foo.php\n",
+        'resultFile' => deepJobResultJson(),
+        'findings' => [['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.']],
+        'deepAgent' => deepJobAgentResult('s-deep', summary: 'Done.'),
+        'queueDeep' => true,
+        'metadata' => [],
+    ];
+
+    config()->set('yak.channels.github.installation_id', 12345);
+    config()->set('yak.sandbox.workspace_path', '/workspace');
+    fakeYakFiles([]);
+
+    $repository = Repository::factory()->create([
+        'slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'pr_review_enabled' => true,
+        'default_branch' => 'main', 'ci_system' => 'none', 'is_active' => true,
+        'pr_review_deep_enabled' => $options['deepEnabled'],
+    ]);
+    if ($options['enforce']) {
+        $repository->setApproval(2, 'enforce', null);
+    }
+
+    $task = YakTask::factory()->create([
+        'mode' => TaskMode::Review,
+        'repo' => $repository->slug,
+        'pr_url' => 'https://github.com/acme/widgets/pull/42',
+        'external_id' => 'https://github.com/acme/widgets/pull/42',
+
+        'context' => json_encode($options['metadata'] + [
+            'pr_number' => 42, 'head_sha' => 'abc123', 'base_sha' => 'def456', 'base_ref' => 'main',
+            'author' => 'alice', 'title' => 'Retry', 'body' => 'Adds retry.', 'review_scope' => 'full', 'incremental_base_sha' => null,
+        ]),
+    ]);
+
+    $state = new stdClass;
+    $state->commands = [];
+    $state->reviews = [];
+    $state->comments = [];
+    $state->replies = [];
+    $state->dismissed = [];
+
+    $sandbox = mock(IncusSandboxManager::class)->shouldIgnoreMissing();
+    $sandbox->shouldReceive('create')->andReturn('yak-task-' . $task->id);
+    $sandbox->shouldReceive('run')->andReturnUsing(function (string $container, string $command) use ($state, $options) {
+        $state->commands[] = $command;
+
+        return match (true) {
+            str_contains($command, '--numstat') => Process::result(output: $options['numstat']),
+            str_contains($command, 'cat ' . escapeshellarg(DeepReviewPrompts::RESULT_PATH)) => $options['resultFile'] === null
+                ? Process::result(output: '', exitCode: 1)
+                : Process::result(output: $options['resultFile']),
+            default => Process::result(output: "app/Foo.php\n"),
+        };
+    });
+    $sandbox->shouldReceive('destroy')->andReturnUsing(function () use ($state) {
+        $state->destroyed = true;
+    });
+    app()->instance(IncusSandboxManager::class, $sandbox);
+
+    $agent = (new FakeAgentRunner)->queueResult(deepJobAgentResult('s-fast'));
+    if ($options['queueDeep']) {
+        $options['deepAgent'] instanceof Throwable
+            ? $agent->queueException($options['deepAgent'])
+            : $agent->queueResult($options['deepAgent']);
+    }
+
+    fakeReviewParser(findings: $options['findings'], summary: 'Adds retry.', verdict: 'Approve with suggestions');
+
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('getInstallationToken')->andReturn('tok');
+    $github->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'app/Foo.php', 'status' => 'modified', 'additions' => 1, 'deletions' => 0, 'patch' => DEEP_JOB_PATCH]]);
+    $github->shouldReceive('listPullRequestCommits')->andReturn([]);
+    $github->shouldReceive('appBotLogin')->andReturn('yak[bot]');
+    $github->shouldReceive('hasRequiredStatusChecks')->andReturn(true);
+    $github->shouldReceive('getPullRequestOrFail')->andReturn([
+        'state' => 'open', 'draft' => false, 'changed_files' => 1, 'commits' => 0, 'user' => ['login' => 'alice'],
+        'head' => ['sha' => 'abc123', 'repo' => ['full_name' => 'acme/widgets']],
+        'base' => ['sha' => 'def456', 'ref' => 'main', 'repo' => ['full_name' => 'acme/widgets']],
+    ]);
+    $github->shouldReceive('createPullRequestReview')->andReturnUsing(function (...$arguments) use ($state) {
+        $state->reviews[] = $arguments;
+
+        return ['id' => 7000 + count($state->reviews)];
+    });
+    $github->shouldReceive('listReviewComments')->andReturnUsing(fn (int $installationId, string $repo, int $pr, int $reviewId) => [
+        ['id' => $reviewId + 100, 'path' => 'app/Foo.php', 'line' => 12, 'body' => 'comment'],
+    ]);
+    $github->shouldReceive('commentOnPullRequest')->andReturnUsing(function (int $installationId, string $repo, int $pr, string $body) use ($state) {
+        $state->comments[] = $body;
+
+        return true;
+    });
+    $github->shouldReceive('replyToReviewComment')->andReturnUsing(function (...$arguments) use ($state) {
+        $state->replies[] = $arguments;
+
+        return ['id' => 5000];
+    });
+    $github->shouldReceive('dismissPullRequestReviewOrFail')->andReturnUsing(function (int $installationId, string $repo, int $pr, int $reviewId) use ($state) {
+        $state->dismissed[] = $reviewId;
+    });
+    app()->instance(GitHubAppService::class, $github);
+
+    return ['task' => $task, 'repository' => $repository, 'agent' => $agent, 'state' => $state];
+}
+
+function deepJobRun(array $setup): void
+{
+    (new RunYakReviewJob($setup['task']))->handle($setup['agent']);
+}
+
+it('runs the deep pass after the fast review on a deep-enabled repository with a must_fix', function () {
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $task = $setup['task']->fresh();
+    $review = PrReview::where('yak_task_id', $task->id)->sole();
+
+    expect($setup['agent']->calls)->toHaveCount(2)
+        ->and($setup['agent']->calls[0]->agents)->toBe([])
+        ->and($setup['agent']->calls[1]->agents)->not->toBe([])
+        ->and($setup['agent']->calls[1]->model)->toBe(config('yak.pr_review.deep.lead_model'))
+        ->and($setup['agent']->calls[1]->resumeSessionId)->toBeNull()
+        ->and($setup['state']->reviews)->toHaveCount(2)
+        ->and($review->deep_review['status'])->toBe('done')
+        ->and($review->github_review_id)->toBe(7002)
+        ->and($review->deep_review['fast_github_review_id'])->toBe(7001)
+        ->and(PrReview::where('yak_task_id', $task->id)->count())->toBe(1)
+        ->and(PrReviewCandidate::where('pr_review_id', $review->id)->count())->toBe(1)
+        ->and(TaskRun::where('yak_task_id', $task->id)->where('kind', TaskRunKind::ReviewDeep)->count())->toBe(1)
+        ->and(TaskRun::where('yak_task_id', $task->id)->where('kind', TaskRunKind::Review)->count())->toBe(1)
+        ->and($task->status)->toBe(TaskStatus::Success)
+        ->and($task->result_summary)->toEndWith(', deep review done')
+        ->and($task->session_id)->toBe('s-fast')
+        ->and((float) $task->cost_usd)->toBe(0.5);
+});
+
+it('records the diff size on the fast run when deep review is available', function () {
+    $setup = deepJobSetup(['numstat' => "10\t2\tapp/Foo.php\n-\t-\tpublic/logo.png\n5\t5\tvendor/lib.php\n"]);
+    config()->set('yak.pr_review.default_path_excludes', ['vendor/**']);
+
+    deepJobRun($setup);
+
+    $run = TaskRun::where('yak_task_id', $setup['task']->id)->where('kind', TaskRunKind::Review)->sole();
+
+    expect($run->lines_added)->toBe(10)
+        ->and($run->lines_removed)->toBe(2)
+        ->and($run->files_changed)->toBe(2)
+        ->and($run->commits)->toBe(0);
+});
+
+it('forces the fast review to COMMENT and says a deep review is running', function () {
+    $setup = deepJobSetup(['enforce' => true]);
+
+    deepJobRun($setup);
+
+    [, , , $body, $event] = $setup['state']->reviews[0];
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($event)->toBe('COMMENT')
+        ->and($body)->toStartWith('**A deep review is running.** It runs because the fast review found a must-fix problem.')
+        ->and($body)->toContain('Yak will add a second review with sandbox-checked findings.')
+        ->and($body)->toContain('Decision: COMMENT.')
+        ->and($body)->toContain('A deep review is still running.')
+        ->and($review->deep_review['fast']['decision']['candidate'])->toBe('COMMENT');
+});
+
+it('stores the plan, the numbered fast findings and their comment ids before the deep run', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $setup['agent']->queueException(new RuntimeException('stop here'));
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($review->deep_review['fast']['findings'])->toBe([[
+        'number' => 1, 'file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix',
+        'category' => 'Correctness', 'body' => 'Null check missing.', 'comment_id' => 7101,
+    ]])
+        ->and($review->deep_review['fast']['summary'])->toBe('Adds retry.')
+        ->and($review->deep_review['reasons'][0]['code'])->toBe('must_fix');
+});
+
+it('does not plan or run a deep pass when the repository has it off', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($setup['agent']->calls)->toHaveCount(1)
+        ->and(array_filter($setup['state']->commands, fn (string $command): bool => str_contains($command, 'numstat')))->toBe([])
+        ->and($setup['state']->reviews)->toHaveCount(1)
+        ->and($setup['state']->reviews[0][3])->not->toContain('deep review')
+        ->and($review->deep_review)->toBeNull()
+        ->and($setup['task']->fresh()->result_summary)->not->toContain('deep review')
+        ->and(TaskRun::where('kind', TaskRunKind::ReviewDeep)->count())->toBe(0);
+});
+
+it('does not run a deep pass when no trigger fires', function () {
+    $setup = deepJobSetup(['findings' => [], 'queueDeep' => false]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($setup['agent']->calls)->toHaveCount(1)
+        ->and($setup['state']->reviews)->toHaveCount(1)
+        ->and($review->deep_review)->toBeNull()
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('runs the deep pass when the fast agent output ends with a bare yes', function () {
+    $setup = deepJobSetup(['findings' => []]);
+    $setup['agent'] = (new FakeAgentRunner)
+        ->queueResult(deepJobAgentResult('s-fast', summary: "Looks fine.\n\n## Deep review\nyes"))
+        ->queueResult(deepJobAgentResult('s-deep', summary: 'Done.'));
+
+    deepJobRun($setup);
+
+    expect($setup['agent']->calls)->toHaveCount(2)
+        ->and(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['reasons'][0]['code'])->toBe('fast_pass_asked');
+});
+
+it('resets the workspace and writes the diff before the deep run', function () {
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $commands = array_values($setup['state']->commands);
+    $reset = array_search(true, array_map(fn (string $command): bool => str_contains($command, 'git reset --hard') && str_contains($command, 'git clean -fd'), $commands), true);
+    $diff = array_search(true, array_map(fn (string $command): bool => str_contains($command, DeepReviewPrompts::DIFF_PATH), $commands), true);
+    $read = array_search(true, array_map(fn (string $command): bool => str_contains($command, 'cat ' . escapeshellarg(DeepReviewPrompts::RESULT_PATH)), $commands), true);
+
+    expect($reset)->not->toBeFalse()
+        ->and($diff)->toBeGreaterThan($reset)
+        ->and($read)->toBeGreaterThan($diff)
+        ->and($commands[$reset])->toContain("git reset --hard 'abc123'")
+        ->and($commands[$diff])->toContain('mkdir -p')
+        ->and($commands[$diff])->toContain("rm -f '" . DeepReviewPrompts::RESULT_PATH . "'")
+        ->and($commands[$diff])->toContain("git diff 'def456'...'abc123' > '" . DeepReviewPrompts::DIFF_PATH . "'");
+});
+
+it('a failed deep agent run leaves the fast review, marks the plan failed, comments on the PR and the task succeeds', function () {
+    $setup = deepJobSetup(['deepAgent' => AgentRunResult::failure('boom: internal detail', '')]);
+
+    deepJobRun($setup);
+
+    $task = $setup['task']->fresh();
+    $review = PrReview::where('yak_task_id', $task->id)->sole();
+
+    expect($task->status)->toBe(TaskStatus::Success)
+        ->and($task->result_summary)->toEndWith(', deep review failed')
+        ->and($setup['state']->reviews)->toHaveCount(1)
+        ->and($review->github_review_id)->toBe(7001)
+        ->and($review->deep_review['status'])->toBe('failed')
+        ->and($review->deep_review['failure'])->toBe('The agent run failed.')
+        ->and($setup['state']->comments)->toHaveCount(1)
+        ->and($setup['state']->comments[0])->toContain('The deep review did not finish.')
+        ->and($setup['state']->comments[0])->not->toContain('internal detail')
+        ->and(TaskRun::where('kind', TaskRunKind::ReviewDeep)->sole()->finished_at)->not->toBeNull();
+});
+
+it('names a timed out deep run in the failure reason', function () {
+    $setup = deepJobSetup(['deepAgent' => AgentRunResult::failure('The agent run timed out after 600 seconds', '{}')]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('The agent run timed out.');
+});
+
+it('marks the plan failed when the deep run wrote no result file', function () {
+    $setup = deepJobSetup(['resultFile' => null]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($review->deep_review['status'])->toBe('failed')
+        ->and($review->deep_review['failure'])->toBe('The deep review did not write its result file.')
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('an invalid result file marks the plan failed', function () {
+    $setup = deepJobSetup(['resultFile' => '{"version": 9}']);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($review->deep_review['status'])->toBe('failed')
+        ->and($review->deep_review['failure'])->toBe('The result file was not valid.')
+        ->and($setup['state']->comments)->toHaveCount(1)
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('a failure to post the failure comment does not fail the task', function () {
+    $setup = deepJobSetup(['resultFile' => null]);
+    app(GitHubAppService::class)->shouldReceive('commentOnPullRequest')->andThrow(new RuntimeException('github down'));
+
+    deepJobRun($setup);
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Success)
+        ->and(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('failed');
+});
+
+it('a Claude auth error in the deep run does not fail the task', function () {
+    $setup = deepJobSetup(['deepAgent' => new ClaudeAuthException('token expired')]);
+
+    deepJobRun($setup);
+
+    $task = $setup['task']->fresh();
+    $review = PrReview::where('yak_task_id', $task->id)->sole();
+
+    expect($task->status)->toBe(TaskStatus::Success)
+        ->and($task->error_log)->toBeNull()
+        ->and($review->deep_review['status'])->toBe('failed')
+        ->and($review->deep_review['failure'])->toBe('Claude could not sign in.');
+});
+
+it('releases the job and keeps the plan pending when no account slot is free for the deep run', function () {
+    $setup = deepJobSetup(['deepAgent' => new AccountSlotUnavailable('busy')]);
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+
+    $job->handle($setup['agent']);
+
+    $task = $setup['task']->fresh();
+    $review = PrReview::where('yak_task_id', $task->id)->sole();
+
+    expect($task->status)->toBe(TaskStatus::Pending)
+        ->and($review->deep_review['status'])->toBe('pending')
+        ->and($setup['state']->comments)->toBe([])
+        ->and($setup['state']->destroyed ?? false)->toBeTrue();
+    $job->assertReleased(30);
+});
+
+it('a retried job with a pending plan runs only the deep pass', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $setup['agent'] = (new FakeAgentRunner)->queueResult(deepJobAgentResult('s-deep', summary: 'Done.'));
+    $parser = mock(ReviewOutputParser::class);
+    $parser->shouldNotReceive('parse');
+    app()->instance(ReviewOutputParser::class, $parser);
+
+    $review = PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'pr_url' => $setup['task']->pr_url, 'commit_sha_reviewed' => 'abc123', 'github_review_id' => 7001,
+        'deep_review' => [
+            'status' => 'pending', 'should_run' => true, 'is_critical' => false,
+            'reasons' => [['code' => 'must_fix', 'text' => 'the fast review found a must-fix problem']],
+            'specialists' => [['name' => 'logic', 'model' => 'fable', 'runs' => 1, 'file_orders' => [['app/Foo.php']]]],
+            'optional_specialists' => [],
+            'fast' => ['findings' => [], 'summary' => 'Adds retry.', 'decision' => ['event' => 'COMMENT']],
+        ],
+    ]);
+
+    deepJobRun($setup);
+
+    $review->refresh();
+
+    expect($setup['agent']->calls)->toHaveCount(1)
+        ->and($setup['agent']->calls[0]->agents)->toHaveKey('review-logic')
+        ->and($setup['state']->reviews)->toHaveCount(1)
+        ->and($review->deep_review['status'])->toBe('done')
+        ->and($review->github_review_id)->toBe(7001)
+        ->and($review->deep_review['fast_github_review_id'])->toBe(7001)
+        ->and(PrReview::where('yak_task_id', $setup['task']->id)->count())->toBe(1)
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('a retried job with a done plan posts nothing and succeeds', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $setup['agent'] = new FakeAgentRunner;
+
+    PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'pr_url' => $setup['task']->pr_url, 'commit_sha_reviewed' => 'abc123',
+        'deep_review' => ['status' => 'done', 'should_run' => true],
+    ]);
+
+    deepJobRun($setup);
+
+    expect($setup['agent']->calls)->toBe([])
+        ->and($setup['state']->reviews)->toBe([])
+        ->and($setup['state']->comments)->toBe([])
+        ->and(PrReview::where('yak_task_id', $setup['task']->id)->count())->toBe(1)
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('a retried job with a review that had no deep plan posts nothing and succeeds', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+    $setup['agent'] = new FakeAgentRunner;
+
+    PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'pr_url' => $setup['task']->pr_url, 'commit_sha_reviewed' => 'abc123',
+    ]);
+
+    deepJobRun($setup);
+
+    expect($setup['agent']->calls)->toBe([])
+        ->and($setup['state']->reviews)->toBe([])
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('a later full review dismisses both GitHub reviews of an earlier deep-reviewed row', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false, 'findings' => []]);
+
+    $earlierTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/widgets', 'pr_url' => $setup['task']->pr_url]);
+    $earlier = PrReview::factory()->create([
+        'yak_task_id' => $earlierTask->id, 'repo' => 'acme/widgets', 'pr_number' => 42, 'pr_url' => $setup['task']->pr_url,
+        'commit_sha_reviewed' => 'older', 'github_review_id' => 8002,
+        'deep_review' => ['status' => 'done', 'fast_github_review_id' => 8001],
+    ]);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->dismissed)->toBe([8002, 8001])
+        ->and($earlier->fresh()->dismissed_at)->not->toBeNull();
+});
+
+it('keeps the deep run inside the time left in the job', function () {
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $job = new RunYakReviewJob(YakTask::factory()->make());
+
+    expect($setup['agent']->calls[1]->timeoutSeconds)->toBeLessThanOrEqual($job->timeout - 180)
+        ->and($setup['agent']->calls[1]->timeoutSeconds)->toBeGreaterThanOrEqual(60);
+});

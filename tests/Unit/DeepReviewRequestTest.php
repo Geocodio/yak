@@ -31,3 +31,15 @@ it('treats an unreadable section as no request', function () {
 
     expect($request->requested)->toBeFalse()->and($request->reason)->toBe('');
 });
+
+it('does not read the next heading as the reason', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Deep review\nyes\n\n## Verdict\nApprove");
+
+    expect($request->requested)->toBeTrue()->and($request->reason)->toBe('');
+});
+
+it('reads a bare yes at the end of the output as a request with no reason', function () {
+    $request = DeepReviewRequest::fromAgentOutput("## Summary\nFine.\n\n## Deep review\nyes");
+
+    expect($request->requested)->toBeTrue()->and($request->reason)->toBe('');
+});

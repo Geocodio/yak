@@ -7,6 +7,7 @@ use App\Channels\Linear\IdentifierExtractor as LinearIdentifierExtractor;
 use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
@@ -28,6 +29,8 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\DeepReview\DeepReviewPlanner;
+use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\IncusSandboxManager;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
@@ -64,6 +67,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
     /** @var array<int, int> */
     public array $backoff = [1, 5, 10];
+
+    /**
+     * Size of the reviewed diff, filled when the deep review is available.
+     *
+     * @var array{lines_added: int, lines_removed: int, files_changed: int}
+     */
+    private array $diffStats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0];
 
     /**
      * Releases from PausesDuringDrain and from a busy Claude account
@@ -160,6 +170,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $startedAt = time();
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
         $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt);
@@ -172,8 +183,34 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             TaskLogger::info($this->task, 'Sandbox created', ['container' => $containerName]);
 
             $this->checkoutPrHead($sandbox, $containerName, $repository, $metadata);
-            $promptContext = $this->buildPromptContext($sandbox, $containerName, $repository, $metadata);
+            $promptContext = $this->buildPromptContext($sandbox, $containerName, $repository, $metadata, $recorder);
             $recorder->mark('git_prepare');
+
+            $readFileAtHead = fn (string $path): ?string => $this->readFileAtHead($sandbox, $containerName, $path, $metadata);
+
+            // A retry (a released job, or a resume after a deploy) starts with a new sandbox but
+            // must not post the fast review again; it only finishes a deep review left unfinished.
+            $postedReview = PrReview::where('yak_task_id', $this->task->id)
+                ->where('commit_sha_reviewed', (string) $metadata['head_sha'])
+                ->first();
+            if ($postedReview !== null) {
+                $recorder->noChanges();
+                $recorder->finish();
+                $plan = in_array($postedReview->deep_review['status'] ?? null, ['pending', 'running'], true)
+                    ? DeepReviewPlan::fromArray($postedReview->deep_review ?? [])
+                    : DeepReviewPlan::none();
+                $deepSummary = $this->runDeepReview($agent, $repository, $postedReview, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
+
+                $this->task->update([
+                    'status' => TaskStatus::Success,
+                    'completed_at' => now(),
+                    'result_summary' => "Reviewed PR #{$metadata['pr_number']}, review already posted{$deepSummary}",
+                    'model_used' => config('yak.default_model'),
+                ]);
+                TaskLogger::info($this->task, 'Review already posted for this commit; skipped the fast review');
+
+                return;
+            }
 
             $prompt = YakPromptBuilder::taskPrompt($this->task, $promptContext);
 
@@ -217,19 +254,24 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 throw $e;
             }
 
-            $this->postReview(
+            [$review, $plan] = $this->postReview(
                 $repository,
                 $parsed,
                 $metadata,
                 $result->resultSummary,
-                fn (string $path): ?string => $this->readFileAtHead($sandbox, $containerName, $path, $metadata),
+                $readFileAtHead,
+                $promptContext,
             );
             $recorder->mark('post_agent');
+
+            // The deep run records its own task run, so the fast run closes first.
+            $recorder->finish();
+            $deepSummary = $this->runDeepReview($agent, $repository, $review, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
 
             $this->task->update([
                 'status' => TaskStatus::Success,
                 'completed_at' => now(),
-                'result_summary' => "Reviewed PR #{$metadata['pr_number']} — " . count($parsed->findings) . ' findings',
+                'result_summary' => "Reviewed PR #{$metadata['pr_number']} — " . count($parsed->findings) . ' findings' . $deepSummary,
                 'model_used' => config('yak.default_model'),
             ]);
 
@@ -256,6 +298,46 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             $recorder->finish();
         }
+    }
+
+    /**
+     * Runs the deep pass when the plan calls for it, with the time left in this job.
+     *
+     * @param  array<string, mixed>  $metadata
+     * @param  array<string, mixed>  $promptContext
+     * @param  \Closure(string): ?string  $readFileAtHead
+     * @return string the suffix for the task's result summary
+     */
+    private function runDeepReview(
+        AgentRunner $agent,
+        Repository $repository,
+        PrReview $review,
+        DeepReviewPlan $plan,
+        string $containerName,
+        array $metadata,
+        array $promptContext,
+        int $startedAt,
+        \Closure $readFileAtHead,
+    ): string {
+        if (! $plan->shouldRun) {
+            return '';
+        }
+
+        app(DeepReviewRunner::class)->run(
+            $this->task,
+            $repository,
+            $review,
+            $plan,
+            $containerName,
+            $metadata,
+            $promptContext,
+            $agent,
+            max(60, $this->timeout - (time() - $startedAt) - self::AGENT_SHUTDOWN_BUFFER_SECONDS),
+            $readFileAtHead,
+            $this->reReviewFooter(),
+        );
+
+        return ', deep review ' . ($review->deep_review['status'] ?? 'failed');
     }
 
     /**
@@ -323,6 +405,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         string $containerName,
         Repository $repository,
         array &$metadata,
+        RunRecorder $recorder,
     ): array {
         $workspace = IncusSandboxManager::workspacePath();
         $head = (string) $metadata['head_sha'];
@@ -381,6 +464,17 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             fn (string $f): bool => ! PathMatcher::matches($f, $pathExcludes),
         ));
 
+        $isDeepReviewAvailable = $repository->settings()->deepReviewEnabled();
+        if ($isDeepReviewAvailable) {
+            $this->diffStats = $this->diffStats($sandbox, $containerName, $effectiveBase, $head, $pathExcludes);
+            $recorder->gitStats([
+                'commits' => 0,
+                'files' => $this->diffStats['files_changed'],
+                'insertions' => $this->diffStats['lines_added'],
+                'deletions' => $this->diffStats['lines_removed'],
+            ]);
+        }
+
         $needsPriorFindings = $scope === 'incremental' || $repository->approvalLevel() >= 2;
         $priorFindings = $needsPriorFindings && $this->task->pr_url !== null
             ? app(PriorFindingsHydrator::class)->hydrate(
@@ -407,7 +501,38 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'pathExcludes' => $pathExcludes,
             'linearTicket' => $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
+            'deepReviewAvailable' => $isDeepReviewAvailable,
         ];
+    }
+
+    /**
+     * Counts added and removed lines of the reviewed diff, leaving excluded paths out.
+     * A binary file shows `-` for both counts: it adds no lines and counts as one file.
+     *
+     * @param  array<int, string>  $pathExcludes
+     * @return array{lines_added: int, lines_removed: int, files_changed: int}
+     */
+    private function diffStats(IncusSandboxManager $sandbox, string $containerName, string $base, string $head, array $pathExcludes): array
+    {
+        $output = $sandbox->run(
+            $containerName,
+            'cd ' . IncusSandboxManager::workspacePath() . ' && git diff --numstat ' . escapeshellarg($base) . '...' . escapeshellarg($head),
+            timeout: 30,
+        )->output();
+
+        $stats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0];
+        foreach (array_filter(explode("\n", $output)) as $line) {
+            [$added, $removed, $path] = array_pad(explode("\t", $line, 3), 3, '');
+            if ($path === '' || PathMatcher::matches($path, $pathExcludes)) {
+                continue;
+            }
+
+            $stats['lines_added'] += (int) $added;
+            $stats['lines_removed'] += (int) $removed;
+            $stats['files_changed']++;
+        }
+
+        return $stats;
     }
 
     /**
@@ -487,6 +612,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /**
      * @param  array<string, mixed>  $metadata
      * @param  \Closure(string): ?string  $readFileAtHead
+     * @param  array<string, mixed>  $promptContext
+     * @return array{0: PrReview, 1: DeepReviewPlan} the stored review and the plan for the deep pass
      */
     private function postReview(
         Repository $repository,
@@ -494,7 +621,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         array $metadata,
         string $agentOutput,
         \Closure $readFileAtHead,
-    ): void {
+        array $promptContext,
+    ): array {
         $unfiltered = $parsed;
         $parsed = $this->filterFindings($parsed, $repository->settings()->reviewPathExcludes()
             ?? (array) config('yak.pr_review.default_path_excludes', []));
@@ -584,6 +712,29 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $metadata['pr_url'] = $this->task->pr_url;
         $decision = app(ReviewApprovalPolicy::class)->evaluate($repository, $unfiltered, $metadata, $prFiles);
+
+        $plan = DeepReviewPlan::none();
+        $deepLine = '';
+        if ($repository->settings()->deepReviewEnabled()) {
+            $plan = app(DeepReviewPlanner::class)->plan(
+                $repository,
+                $unfiltered,
+                $agentOutput,
+                array_values(array_map('strval', (array) ($promptContext['changedFiles'] ?? []))),
+                $this->diffStats,
+                $prFiles,
+                $decision['classification'],
+                ['base' => ['sha' => $metadata['base_sha']], 'head' => ['sha' => $metadata['head_sha']]],
+            );
+        }
+        if ($plan->shouldRun) {
+            // Yak never approves before the deep pass has run.
+            $decision['event'] = $decision['candidate'] = 'COMMENT';
+            $decision['reasons'][] = 'A deep review is still running.';
+            $deepLine = "**A deep review is running.** It runs because {$plan->reasonSentence()}. Yak will add a second review with sandbox-checked findings.";
+            $body = $deepLine . "\n\n" . $body;
+        }
+
         $policyNote = '';
         if ($decision['mode'] !== 'off') {
             $policyNote = "\n\n<details><summary>Yak review policy</summary>\n\n"
@@ -626,6 +777,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             if ($rollupLine !== '') {
                 $body = $rollupLine . "\n\n" . $body;
             }
+            if ($deepLine !== '') {
+                $body = $deepLine . "\n\n" . $body;
+            }
             // A rejected submission is never retried as an approval.
             $decision['event'] = 'COMMENT';
             $body .= $policyNote . "\n\nGitHub rejected the original review; posted as a comment only.";
@@ -658,6 +812,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 'findings_count' => count($parsed->findings),
             ],
             'submitted_at' => now(),
+            'deep_review' => $plan->shouldRun ? [
+                ...$plan->toArray(),
+                'status' => 'pending',
+                'fast' => [
+                    'findings' => $this->numberedFindings($findings),
+                    'summary' => $parsed->summary,
+                    'decision' => $decision,
+                ],
+            ] : null,
         ]);
 
         $severities = ['must_fix' => 0, 'should_fix' => 0, 'consider' => 0];
@@ -723,13 +886,16 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->get();
 
             foreach ($priorReviews as $prior) {
-                if ($prior->github_review_id !== null) {
+                // A deep-reviewed row holds two GitHub reviews: the one that carries the final
+                // event and the fast review it follows.
+                $githubReviewIds = array_filter([$prior->github_review_id, $prior->deep_review['fast_github_review_id'] ?? null]);
+                foreach ($githubReviewIds as $githubReviewId) {
                     try {
                         app(GitHubAppService::class)->dismissPullRequestReviewOrFail(
                             $installationId,
                             $repository->github_full_name,
                             (int) $metadata['pr_number'],
-                            (int) $prior->github_review_id,
+                            (int) $githubReviewId,
                             'Superseded by newer commits',
                         );
                     } catch (\Throwable $e) {
@@ -738,7 +904,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                             'error' => $e->getMessage(),
                         ]);
 
-                        continue;
+                        continue 2;
                     }
                 }
 
@@ -766,7 +932,56 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             }
         }
 
-        ReviewLineComments::record($review, $placed, $returnedComments);
+        $records = ReviewLineComments::record($review, $placed, $returnedComments);
+
+        if ($plan->shouldRun) {
+            $this->storeFastCommentIds($review, $placed, $records);
+        }
+
+        return [$review, $plan];
+    }
+
+    /**
+     * The findings the author can see, numbered from 1 in the order of the review.
+     *
+     * @param  array<int, ReviewFinding>  $findings
+     * @return list<array{number: int, file: string, line: int, severity: string, category: string, body: string, comment_id: null}>
+     */
+    private function numberedFindings(array $findings): array
+    {
+        $numbered = [];
+        foreach (array_values($findings) as $index => $finding) {
+            $numbered[] = [
+                'number' => $index + 1,
+                'file' => $finding->file,
+                'line' => $finding->line,
+                'severity' => $finding->severity,
+                'category' => $finding->category,
+                'body' => $finding->body,
+                'comment_id' => null,
+            ];
+        }
+
+        return $numbered;
+    }
+
+    /**
+     * Fills in the GitHub comment id of each finding that became a line comment, so the
+     * deep review can reply on its thread. A finding folded into the body keeps null.
+     *
+     * @param  list<PrReviewComment>  $records
+     */
+    private function storeFastCommentIds(PrReview $review, PlacedReviewComments $placed, array $records): void
+    {
+        $deepReview = $review->deep_review ?? [];
+        foreach ($records as $position => $record) {
+            $findingIndex = $placed->indexes[$position] ?? null;
+            if ($findingIndex !== null && isset($deepReview['fast']['findings'][$findingIndex])) {
+                $deepReview['fast']['findings'][$findingIndex]['comment_id'] = $record->github_comment_id;
+            }
+        }
+
+        $review->update(['deep_review' => $deepReview]);
     }
 
     /**
