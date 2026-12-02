@@ -116,6 +116,9 @@ final class ComposerModel {
     /// The text of the last accepted send, which the server keeps until the outbox delivers it; a snapshot that
     /// still carries it is not a reply to restore.
     private var sentText: String?
+    /// The text of a draft file written before the reply was synced: it counts as unsynced only while the server
+    /// holds no reply.
+    private var legacyText: String?
     private var syncTask: Task<Void, Never>?
     private var syncChain: Task<Void, Never>?
     @ObservationIgnored private var backend: any ComposerBackend
@@ -217,10 +220,13 @@ final class ComposerModel {
         hasLoaded = true
         defer {
             applyServerDraft()
-            if typedText != syncedText { scheduleSync() }
+            if typedText != syncedText, legacyText == nil { scheduleSync() }
         }
         guard let saved else { return }
-        if !hasEdited { typedText = saved.text }
+        if !hasEdited {
+            typedText = saved.text
+            if let savedSyncedText = saved.syncedText { syncedText = savedSyncedText } else { legacyText = saved.text }
+        }
         var kept: [OutboxAttachment] = []
         for attachment in saved.attachments where await backend.attachmentExists(attachment) {
             kept.append(attachment)
@@ -253,6 +259,10 @@ final class ComposerModel {
         }
         if serverDraft == sentText { return }
         sentText = nil
+        if let legacyText, typedText == legacyText {
+            if !serverDraft.isEmpty { syncedText = legacyText }
+            self.legacyText = nil
+        }
         guard serverDraft != typedText, typedText == syncedText else { return }
         typedText = serverDraft
         syncedText = serverDraft
@@ -636,16 +646,19 @@ final class ComposerModel {
         let previous = syncChain
         syncChain = Task { [weak self] in
             await previous?.value
-            guard let self, self.hasLoaded, self.inFlight == nil else { return }
+            guard let self, self.hasLoaded, self.inFlight == nil, self.legacyText == nil else { return }
             let text = self.typedText
             guard text != self.syncedText else { return }
-            if await self.backend.saveServerDraft(text, threadID: threadID) { self.syncedText = text }
+            guard await self.backend.saveServerDraft(text, threadID: threadID) else { return }
+            self.syncedText = text
+            await self.enqueueSave().value
         }
     }
 
     /// What is on disk if the app stops now: a draft the outbox has not accepted yet is still part of it.
     private var currentDraft: ComposerDraft? {
-        let draft = inFlight.map { merge(front: $0, with: field) } ?? field
+        var draft = inFlight.map { merge(front: $0, with: field) } ?? field
+        if case .thread = key { draft.syncedText = syncedText }
         return draft.isEmpty ? nil : draft
     }
 

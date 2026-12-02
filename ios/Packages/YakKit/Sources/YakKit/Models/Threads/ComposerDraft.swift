@@ -15,10 +15,14 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
     public var sendKey: UUID?
     public var attachments: [OutboxAttachment]
     public var newThread: NewThreadDraft?
+    /// The text the server held for this thread's reply when this draft was written; nil in a file from before the
+    /// reply was synced and for a new-thread draft. A text equal to it has nothing unsynced.
+    public var syncedText: String?
 
     public init(
         text: String = "", model: String? = nil, effort: EffortLevel? = nil, sendKey: UUID? = nil,
-        attachments: [OutboxAttachment] = [], newThread: NewThreadDraft? = nil
+        attachments: [OutboxAttachment] = [], newThread: NewThreadDraft? = nil,
+        syncedText: String? = nil
     ) {
         self.text = text
         self.model = model
@@ -26,6 +30,7 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
         self.sendKey = sendKey
         self.attachments = attachments
         self.newThread = newThread
+        self.syncedText = syncedText
     }
 
     /// True when nothing is worth keeping: blank text, no attachments, no model and no new-thread choices.

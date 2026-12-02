@@ -413,6 +413,58 @@ private func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
         #expect(backend.putTexts == ["Next reply"])
     }
 
+    @Test func aSyncedLocalDraftGivesWayToANewerServerReply() async throws {
+        let backend = FakeComposerBackend()
+        backend.seed(ComposerDraft(text: "A", syncedText: "A"), for: .thread("d0e515ef"))
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.update(snapshot: try snapshot(state: "idle", draft: "AB"))
+        #expect(composer.text == "AB")
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts.isEmpty)
+        #expect(backend.savedDraft(.thread("d0e515ef"))?.syncedText == "AB")
+    }
+
+    @Test func localTextEditedAfterTheLastSyncWinsAndIsSaved() async throws {
+        let backend = FakeComposerBackend()
+        backend.seed(ComposerDraft(text: "A and more", syncedText: "A"), for: .thread("d0e515ef"))
+        let clock = StepClock()
+        let composer = makeModel(backend: backend, clock: clock)
+        await composer.load()
+        composer.update(snapshot: try snapshot(state: "idle", draft: "AB"))
+        #expect(composer.text == "A and more")
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["A and more"])
+        #expect(backend.savedDraft(.thread("d0e515ef"))?.syncedText == "A and more")
+    }
+
+    @Test func aDraftFileFromBeforeSyncingLosesToANonEmptyServerReply() async throws {
+        let backend = FakeComposerBackend()
+        backend.seed(ComposerDraft(text: "Old local"), for: .thread("d0e515ef"))
+        let composer = makeModel(backend: backend, clock: StepClock())
+        await composer.load()
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Server reply"))
+        #expect(composer.text == "Server reply")
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts.isEmpty)
+    }
+
+    @Test func aDraftFileFromBeforeSyncingIsSavedWhenTheServerHasNoReply() async throws {
+        let backend = FakeComposerBackend()
+        backend.seed(ComposerDraft(text: "Old local"), for: .thread("d0e515ef"))
+        let composer = makeModel(backend: backend, clock: StepClock())
+        await composer.load()
+        composer.update(snapshot: try snapshot(state: "idle", draft: ""))
+        #expect(composer.text == "Old local")
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["Old local"])
+    }
+
     @Test func aNewThreadDraftNeverGoesToTheServer() async throws {
         let backend = FakeComposerBackend()
         let clock = StepClock()
