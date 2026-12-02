@@ -18,7 +18,10 @@ test('gives the reason when the opening fails', () => {
 
 test('stays quiet while opening and for states it did not watch begin', () => {
     assert.equal(pullRequestToast('opening', 'opening', null, null), null);
-    assert.equal(pullRequestToast(null, 'failed', null, 'old failure'), null);
     assert.equal(pullRequestToast(null, null, pr, null), null);
     assert.equal(pullRequestToast('failed', null, null, null), null);
+});
+
+test('gives the reason when the page first sees the opening already failed', () => {
+    assert.deepEqual(pullRequestToast(null, 'failed', null, 'GitHub said: nope'), { kind: 'failed', reason: 'GitHub said: nope' });
 });

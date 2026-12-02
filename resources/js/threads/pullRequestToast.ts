@@ -6,8 +6,15 @@ export type PullRequestToast =
     | { kind: 'failed'; reason: string | null }
     | null;
 
-/** Which toast, if any, ends an Open PR: only the step out of `opening` says how it went. */
+/**
+ * Which toast, if any, ends an Open PR: only the step out of `opening` says how it went. A failure can arrive in a
+ * page that never saw `opening` (the live reload landed after the job had already failed), so a step from nothing
+ * straight to `failed` still says it.
+ */
 export function pullRequestToast(was: OpeningState, now: OpeningState, pullRequest: { number: number; url: string } | null, error: string | null): PullRequestToast {
+    if (was === null && now === 'failed' && pullRequest === null) {
+        return { kind: 'failed', reason: error };
+    }
     if (was !== 'opening' || now === 'opening') {
         return null;
     }
