@@ -78,6 +78,7 @@ final class DeepReviewBody
         ?string $policyNote,
         ?string $staleCommit,
         string $footer,
+        bool $withdrewBlockingReview = false,
     ): string {
         $questions = array_values(array_filter(
             $result->questions(),
@@ -86,6 +87,10 @@ final class DeepReviewBody
         $hasNothingToSay = $postedFindings === [] && $bodyFindings === [] && $questions === [];
 
         $parts = ["**Deep review.** It ran because {$plan->reasonSentence()}."];
+
+        if ($withdrewBlockingReview) {
+            $parts[] = 'The first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.';
+        }
 
         if ($staleCommit !== null) {
             $parts[] = "New commits arrived while this review ran, so Yak posted it as a comment on `{$staleCommit}`. Request a re-review for the latest changes.";

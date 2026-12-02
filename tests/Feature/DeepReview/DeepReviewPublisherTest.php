@@ -346,42 +346,50 @@ it('leaves a deep approval alone when the head did not move', function () {
     expect($this->posted[0][4])->toBe('APPROVE')->and($review->fresh()->dismissed_at)->toBeNull();
 });
 
-it('dismisses the first review when it requested changes and the deep review withdrew the blocking finding', function () {
-    $review = publisherReview($this->task);
-    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
-    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
-    $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()
-        ->with(12345, 'acme/widgets', 42, 1111, 'The deep review withdrew the blocking finding.');
+const BLOCKING_SENTENCE = 'The first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.';
 
-    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])]));
+/**
+ * A review whose first pass requested changes for fast finding 1 (a must_fix) and 2 (a should_fix).
+ */
+function publisherBlockedReview(): PrReview
+{
+    $review = publisherReview(test()->task);
+    $fast = [publisherFastFinding($review, 1, 900, 'must_fix'), publisherFastFinding($review, 2, 901, 'should_fix')];
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => $fast, 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
 
-    expect(PrReview::sole()->deep_review['status'])->toBe('done');
-});
+    return $review->fresh();
+}
 
-it('keeps the first review when the deep review still requests changes', function () {
-    publisherApprovalSetup();
-    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(publisherPullRequest());
-    $review = publisherReview($this->task);
-    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
+function publisherRefutation(int $number): array
+{
+    return publisherCandidate(['source' => 'fast', 'fast_finding' => $number, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]);
+}
+
+it('says a person should dismiss the first review when every fast must_fix was withdrawn, and never dismisses it', function () {
     $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
     $this->github->shouldNotReceive('dismissPullRequestReviewOrFail');
 
-    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['severity' => 'must_fix'])]), ['pr_url' => $this->task->pr_url]);
+    ($this->publish)(publisherBlockedReview(), publisherResult([publisherRefutation(1)]));
 
-    expect($this->posted[0][4])->toBe('REQUEST_CHANGES')->and(PrReview::sole()->deep_review['status'])->toBe('done');
+    expect($this->posted[0][3])->toContain(BLOCKING_SENTENCE)
+        ->and(PrReview::sole()->deep_review['status'])->toBe('done');
 });
 
-it('does not fail the publish when dismissing the first review fails', function () {
-    $review = publisherReview($this->task);
-    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
+it('leaves the sentence out when a fast must_fix still stands or the first review did not request changes', function (string $case) {
     $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
-    $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()->andThrow(new RuntimeException('GitHub is down'));
+    $this->github->shouldNotReceive('dismissPullRequestReviewOrFail');
+    $review = publisherBlockedReview();
+    $candidates = [publisherRefutation(2)];
 
-    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])]));
+    if ($case === 'comment review') {
+        $review->update(['deep_review' => [...$review->deep_review, 'fast' => [...$review->deep_review['fast'], 'decision' => ['event' => 'COMMENT']]]]);
+        $candidates = [publisherRefutation(1)];
+    }
 
-    expect(PrReview::sole()->deep_review['status'])->toBe('done')
-        ->and($this->task->logs()->where('message', 'like', 'Could not dismiss the first review%')->exists())->toBeTrue();
-});
+    ($this->publish)($review->fresh(), publisherResult($candidates));
+
+    expect($this->posted[0][3])->not->toContain(BLOCKING_SENTENCE);
+})->with(['the must_fix stands' => ['must_fix stands'], 'the first review only commented' => ['comment review']]);
 
 it('marks the plan done as soon as the review posts, whatever fails afterwards', function () {
     $this->github->shouldReceive('listReviewComments')->andThrow(new RuntimeException('GitHub is down'));

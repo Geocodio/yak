@@ -123,6 +123,7 @@ class DeepReviewPublisher
                 $policyNote,
                 $isStale ? substr($headSha, 0, 7) : null,
                 $footer,
+                $this->withdrewBlockingReview($deepReview, $fast['refutedNumbers']),
             );
 
             try {
@@ -185,7 +186,6 @@ class DeepReviewPublisher
         // The review is on GitHub and recorded as done. Everything below is best effort: a
         // failure is logged and never changes the status, so a retry cannot post a second review.
         $this->guardApproval($github, $review, $task, $decision, $deepReviewId, $installationId, $repositoryName, $prNumber, $headSha);
-        $this->withdrawBlockingReview($github, $task, $deepReview, $decision, $isStale, $previousReviewId, $installationId, $repositoryName, $prNumber);
 
         $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $posting, $response, $installationId, $repositoryName, $prNumber)) ?? [];
         $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber): void {
@@ -257,23 +257,26 @@ class DeepReviewPublisher
     }
 
     /**
-     * When the first review requested changes and the deep review withdrew the blocking finding,
-     * the first review's request no longer stands. A failure to dismiss it is logged.
+     * Whether the first review requested changes and the deep review withdrew every must-fix finding
+     * behind that request. Yak leaves the dismissal to a person.
      *
      * @param  array<string, mixed>  $deepReview
-     * @param  array<string, mixed>  $decision
+     * @param  array<int, true>  $refutedNumbers
      */
-    private function withdrawBlockingReview(GitHubAppService $github, YakTask $task, array $deepReview, array $decision, bool $isStale, mixed $fastReviewId, int $installationId, string $repositoryName, int $prNumber): void
+    private function withdrewBlockingReview(array $deepReview, array $refutedNumbers): bool
     {
-        if ($fastReviewId === null || $isStale || ($deepReview['fast']['decision']['event'] ?? null) !== 'REQUEST_CHANGES' || $decision['candidate'] === 'REQUEST_CHANGES') {
-            return;
+        if (($deepReview['fast']['decision']['event'] ?? null) !== 'REQUEST_CHANGES') {
+            return false;
         }
 
-        try {
-            $github->dismissPullRequestReviewOrFail($installationId, $repositoryName, $prNumber, (int) $fastReviewId, 'The deep review withdrew the blocking finding.');
-        } catch (\Throwable $exception) {
-            TaskLogger::warning($task, 'Could not dismiss the first review after the deep review withdrew its blocking finding', ['error' => $exception->getMessage()]);
+        $mustFixNumbers = [];
+        foreach ($deepReview['fast']['findings'] ?? [] as $finding) {
+            if (($finding['severity'] ?? null) === 'must_fix') {
+                $mustFixNumbers[] = (int) $finding['number'];
+            }
         }
+
+        return $mustFixNumbers !== [] && array_diff_key(array_flip($mustFixNumbers), $refutedNumbers) === [];
     }
 
     /**

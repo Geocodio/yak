@@ -140,6 +140,15 @@ it('leaves out the count when the first review findings were not checked or when
         ->and(DeepReviewBody::review(bodyPlan(), new DeepReviewResult('x', [], [$confirmed, bodyCandidate()]), [bodyCandidate()], [], 0, [], null, null, ''))->not->toContain('It confirmed');
 });
 
+it('adds the sentence about a withdrawn blocking review right after the first line only when asked', function () {
+    $result = new DeepReviewResult('Clean.', [], []);
+    $withSentence = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', true);
+    $without = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '');
+
+    expect($withSentence)->toStartWith("**Deep review.** It ran because the change touches billing code.\n\nThe first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.\n\nNo further findings.")
+        ->and($without)->not->toContain('A person should confirm and dismiss');
+});
+
 it('mentions the commit when the head moved', function () {
     $body = DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Clean.', [], []), [], [], 0, [], null, 'abc1234', '');
 
