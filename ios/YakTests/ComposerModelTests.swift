@@ -465,6 +465,19 @@ private func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
         #expect(backend.putTexts == ["Old local"])
     }
 
+    @Test func textTypedOverADraftFileFromBeforeSyncingIsSavedOnceTheServerReplyIsKnown() async throws {
+        let backend = FakeComposerBackend()
+        backend.seed(ComposerDraft(text: "Old local"), for: .thread("d0e515ef"))
+        let composer = makeModel(backend: backend, clock: StepClock())
+        await composer.load()
+        composer.text = "Old local, edited"
+        composer.update(snapshot: try snapshot(state: "idle", draft: "Server reply"))
+        #expect(composer.text == "Old local, edited")
+        await composer.flush()
+        await settle()
+        #expect(backend.putTexts == ["Old local, edited"])
+    }
+
     @Test func aNewThreadDraftNeverGoesToTheServer() async throws {
         let backend = FakeComposerBackend()
         let clock = StepClock()

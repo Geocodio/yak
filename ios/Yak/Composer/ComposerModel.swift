@@ -259,9 +259,12 @@ final class ComposerModel {
         }
         if serverDraft == sentText { return }
         sentText = nil
-        if let legacyText, typedText == legacyText {
-            if !serverDraft.isEmpty { syncedText = legacyText }
+        // A draft file from before syncing is settled once the server's reply is known: unchanged, it gives way to a
+        // reply the server holds; edited since, it is the newest text and goes to the server.
+        if let legacyText {
             self.legacyText = nil
+            if typedText == legacyText, !serverDraft.isEmpty { syncedText = legacyText }
+            if typedText != syncedText { scheduleSync() }
         }
         guard serverDraft != typedText, typedText == syncedText else { return }
         typedText = serverDraft
