@@ -54,8 +54,8 @@ class FilesystemSandboxManager extends FakeSandboxManager
             return $this->result(hash('sha256', $files[$matches[1]] ?? '') . "  {$matches[1]}\n");
         }
 
-        if (preg_match("/&& cat > '(.+)'$/", $shell, $matches) === 1) {
-            $files[$matches[1]] = (string) $stdin;
+        if (preg_match("/&& cat (>>?) '(.+)'$/", $shell, $matches) === 1) {
+            $files[$matches[2]] = ($matches[1] === '>>' ? ($files[$matches[2]] ?? '') : '') . (string) $stdin;
         }
 
         return $this->result();

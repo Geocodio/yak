@@ -173,14 +173,24 @@ it('reports a checkpoint mismatch instead of passing silently', function () {
     expect(app(SessionSync::class)->checkpointMatches($this->thread, $this->sid, $this->rel))->toBeTrue();
 });
 
-it('leaves a whole-file session file over the size cap in the sandbox', function () {
-    $this->sandboxes->disks[$this->thread->id] = [
-        "{$this->dir}/{$this->rel}" => "a\n",
-        "{$this->dir}/{$this->sid}/tool-results/big.txt" => str_repeat('x', 8388609),
-    ];
+it('stores a large whole-file session file completely without holding it in memory', function () {
+    $content = random_bytes(20 * 1048576);
+    $this->sandboxes->disks[$this->thread->id] = ["{$this->dir}/{$this->sid}/tool-results/big.txt" => $content];
+    $path = "{$this->sid}/tool-results/big.txt";
 
+    memory_reset_peak_usage();
+    $before = memory_get_peak_usage();
     app(SessionSync::class)->syncFromSandbox($this->thread);
+    $growth = memory_get_peak_usage() - $before;
 
-    expect(SessionFile::query()->where('rel_path', 'like', '%big.txt')->exists())->toBeFalse()
-        ->and($this->store->read($this->thread, $this->sid, $this->rel))->toBe("a\n");
+    $file = SessionFile::query()->where('rel_path', $path)->firstOrFail();
+
+    expect($growth)->toBeLessThan(12 * 1048576)
+        ->and($file->length)->toBe(strlen($content))
+        ->and($file->sha256)->toBe(hash('sha256', $content));
+
+    $this->sandboxes->disks[$this->thread->id] = [];
+    app(SessionSync::class)->restoreIntoSandbox($this->thread);
+
+    expect($this->sandboxes->disks[$this->thread->id]["{$this->dir}/{$path}"] === $content)->toBeTrue();
 });
