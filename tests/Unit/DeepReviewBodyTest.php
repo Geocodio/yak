@@ -37,7 +37,7 @@ it('renders a reproduced proof with the command, the output and who found it', f
     $comment = DeepReviewBody::comment(bodyCandidate(), bodyPlan());
 
     expect($comment)->toStartWith('A second refund request pays out twice.')
-        ->toContain("<details><summary>Proof</summary>\n\n`php artisan test --filter=RefundTwiceTest`")
+        ->toContain("<details><summary>Proof</summary>\n\n```\nphp artisan test --filter=RefundTwiceTest\n```")
         ->toContain("```\nFAILED: expected 1 payout, got 2\n```")
         ->toContain('Found by: logic (3 of 3 runs), security.')
         ->and(DeepReviewBody::label(bodyCandidate()))->toBe('Correctness · MUST_FIX · reproduced');
@@ -136,4 +136,43 @@ it('never puts an em dash in its own text', function () {
     foreach ($outputs as $output) {
         expect($output)->not->toContain('—');
     }
+});
+
+it('fences a command that holds a backtick and a newline', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['proof_command' => "php -r 'echo `id`;'\nphp artisan test"]));
+
+    expect($comment)->toContain("<details><summary>Proof</summary>\n\n```\nphp -r 'echo `id`;'\nphp artisan test\n```");
+});
+
+it('does not let model text close the proof block', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => 'See </details> and <details open> here.']), bodyPlan());
+
+    expect(substr_count($comment, '</details>'))->toBe(1)->and(substr_count($comment, '<details'))->toBe(1)
+        ->and($comment)->toEndWith("Found by: logic (3 of 3 runs), security.\n</details>");
+});
+
+it('neutralizes mentions but leaves email addresses alone', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['claim' => 'Ask @someone or mail dev@example.com.']));
+
+    expect($comment)->toContain("@\u{200B}someone")->toContain('dev@example.com');
+});
+
+it('closes an unclosed fence in model text so Found by is not swallowed', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => "Look:\n```php\n\$x = 1;"]), bodyPlan());
+
+    expect($comment)->toContain("\$x = 1;\n```\n\nFound by:");
+});
+
+it('leaves a suggestion fence pair byte for byte', function () {
+    $suggestion = "```original\n\$a = @foo();\n```\n```suggestion\n\$a = bar();\n```";
+
+    expect(DeepReviewBody::comment(bodyCandidate(['suggestion' => $suggestion])))->toContain($suggestion);
+});
+
+it('neutralizes the summary, questions and a withdrawal reply', function () {
+    $result = new DeepReviewResult('Ping @team </details>', [], [bodyCandidate(['outcome' => 'unproven', 'question' => 'Does @alice know?'])]);
+    $body = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '');
+
+    expect($body)->toContain("@\u{200B}team")->toContain("@\u{200B}alice")->and(substr_count($body, '</details>'))->toBe(1)
+        ->and(DeepReviewBody::fastReply(bodyCandidate(['outcome' => 'refuted', 'evidence' => 'Ping @bob'])))->toContain("@\u{200B}bob");
 });

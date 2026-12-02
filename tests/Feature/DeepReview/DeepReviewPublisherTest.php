@@ -158,7 +158,7 @@ it('posts a reproduced finding inline with its proof block and stores proof_stat
         ->and($comments[0]['body'])->toStartWith('**[Correctness · MUST_FIX · reproduced]**')
         ->toContain('A second refund request pays out twice.')
         ->toContain('<details><summary>Proof</summary>')
-        ->toContain('`php artisan test --filter=RefundTwiceTest`')
+        ->toContain('php artisan test --filter=RefundTwiceTest')
         ->toContain('Found by: logic, security.')
         ->and($body)->toStartWith('**Deep review.** It ran because the change touches billing code.');
 
@@ -242,7 +242,7 @@ it('replies on a fast finding with the proof', function () {
     $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1)], 'summary' => 'x', 'decision' => []]]]);
     $this->github->shouldReceive('replyToReviewComment')->once()
         ->withArgs(fn ($installationId, $repo, $prNumber, $commentId, $body) => $installationId === 12345 && $repo === 'acme/widgets' && $prNumber === 42
-            && $commentId === 900 && str_starts_with($body, '**Reproduced.**') && str_contains($body, '`php artisan test --filter=RefundTwiceTest`'))
+            && $commentId === 900 && str_starts_with($body, '**Reproduced.**') && str_contains($body, 'php artisan test --filter=RefundTwiceTest'))
         ->andReturn(['id' => 777]);
 
     ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1])]));
@@ -265,6 +265,54 @@ it('withdraws a refuted fast finding', function () {
     $row = PrReviewComment::where('github_comment_id', 900)->sole();
     expect($row->resolution_status)->toBe('withdrawn')->and($row->resolution_reply_github_id)->toBe(778)
         ->and(PrReview::sole()->candidates()->sole()->placement)->toBe('reply');
+});
+
+/**
+ * A review with one refuted fast finding and one deep finding, ready to publish.
+ *
+ * @return array{0: PrReview, 1: DeepReviewResult}
+ */
+function publisherRefutedScenario(): array
+{
+    $review = publisherReview(test()->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1)], 'summary' => 'x', 'decision' => []]]]);
+    $result = publisherResult([
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]),
+        publisherCandidate(['severity' => 'must_fix']),
+    ]);
+
+    return [$review->fresh(), $result];
+}
+
+it('restores a withdrawn fast comment when the review cannot be posted', function () {
+    [$review, $result] = publisherRefutedScenario();
+    $this->github->shouldReceive('createPullRequestReview')->andThrow(new RuntimeException('GitHub is down'));
+
+    expect(fn () => ($this->publish)($review, $result))->toThrow(RuntimeException::class);
+
+    $row = PrReviewComment::where('github_comment_id', 900)->sole();
+    expect($row->resolution_status)->toBeNull()->and($row->resolution_reply_github_id)->toBeNull()
+        ->and($review->fresh()->deep_review['status'])->toBe('running');
+});
+
+it('keeps the candidate rows when the review cannot be posted', function () {
+    [$review, $result] = publisherRefutedScenario();
+    $this->github->shouldReceive('createPullRequestReview')->andThrow(new RuntimeException('GitHub is down'));
+
+    expect(fn () => ($this->publish)($review, $result))->toThrow(RuntimeException::class);
+
+    expect($review->candidates()->count())->toBe(2);
+});
+
+it('does not duplicate candidate rows on a second publish', function () {
+    [$review, $result] = publisherRefutedScenario();
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+    $this->github->shouldReceive('createPullRequestReview')->andThrow(new RuntimeException('GitHub is down'));
+
+    expect(fn () => ($this->publish)($review, $result))->toThrow(RuntimeException::class);
+    expect(fn () => ($this->publish)($review->fresh(), $result))->toThrow(RuntimeException::class);
+
+    expect($review->candidates()->count())->toBe(2);
 });
 
 it('keeps publishing when a fast reply fails', function () {

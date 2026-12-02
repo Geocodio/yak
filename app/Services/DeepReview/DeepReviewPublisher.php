@@ -84,46 +84,69 @@ class DeepReviewPublisher
         $inlineIndexes = array_map(fn (int $position): int => $posting[$position], $placed->indexes);
         $bodyIndexes = array_values(array_diff($posting, $inlineIndexes));
 
-        $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale);
-        $policyNote = $this->policyNote($task, $decision, $metadata);
-
-        $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
-            $plan,
-            $result,
-            $this->candidatesAt($result, $inline),
-            $this->candidatesAt($result, $folded),
-            $leftOut,
-            $fast['withoutComment'],
-            $policyNote,
-            $isStale ? substr($headSha, 0, 7) : null,
-            $footer,
-        );
-
-        try {
-            $response = $github->createPullRequestReview(
-                $installationId, $repositoryName, $prNumber,
-                $renderBody($inlineIndexes, $bodyIndexes), $decision['event'], $placed->lineComments, $headSha,
-            );
-        } catch (\RuntimeException $exception) {
-            TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep review', [
-                'error' => $exception->getMessage(),
-                'line_comment_count' => count($placed->lineComments),
-            ]);
-
-            $placed = new PlacedReviewComments;
-            $inlineIndexes = [];
-            $bodyIndexes = $posting;
-            // A rejected submission is never retried as an approval.
-            $decision['event'] = 'COMMENT';
-            $response = $github->createPullRequestReview(
-                $installationId, $repositoryName, $prNumber,
-                $renderBody([], $posting) . "\n\nGitHub rejected the original review; posted as a comment only.", 'COMMENT', [], $headSha,
-            );
-        }
-
         foreach ($inlineIndexes as $index) {
             $placements[$index] = 'inline';
         }
+        foreach ($bodyIndexes as $index) {
+            $placements[$index] = 'body';
+        }
+        foreach (array_keys($fast['replies']) as $index) {
+            $placements[$index] = 'reply';
+        }
+        $storedCandidates = $this->storeCandidates($review, $task, $result, $placements, $fast['rows']);
+
+        $previousStatuses = [];
+        foreach ($fast['withdraw'] as $row) {
+            $previousStatuses[$row->id] = $row->resolution_status;
+            $row->update(['resolution_status' => ParsedPriorFinding::STATUS_WITHDRAWN]);
+        }
+
+        try {
+            $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale);
+            $policyNote = $this->policyNote($task, $decision, $metadata);
+
+            $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
+                $plan,
+                $result,
+                $this->candidatesAt($result, $inline),
+                $this->candidatesAt($result, $folded),
+                $leftOut,
+                $fast['withoutComment'],
+                $policyNote,
+                $isStale ? substr($headSha, 0, 7) : null,
+                $footer,
+            );
+
+            try {
+                $response = $github->createPullRequestReview(
+                    $installationId, $repositoryName, $prNumber,
+                    $renderBody($inlineIndexes, $bodyIndexes), $decision['event'], $placed->lineComments, $headSha,
+                );
+            } catch (\RuntimeException $exception) {
+                TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep review', [
+                    'error' => $exception->getMessage(),
+                    'line_comment_count' => count($placed->lineComments),
+                ]);
+
+                $placed = new PlacedReviewComments;
+                $inlineIndexes = [];
+                $bodyIndexes = $posting;
+                // A rejected submission is never retried as an approval.
+                $decision['event'] = 'COMMENT';
+                $response = $github->createPullRequestReview(
+                    $installationId, $repositoryName, $prNumber,
+                    $renderBody([], $posting) . "\n\nGitHub rejected the original review; posted as a comment only.", 'COMMENT', [], $headSha,
+                );
+            }
+        } catch (\Throwable $exception) {
+            // The first review must stay as it was when the deep review cannot be posted.
+            foreach ($fast['withdraw'] as $row) {
+                $row->update(['resolution_status' => $previousStatuses[$row->id]]);
+            }
+
+            throw $exception;
+        }
+
         foreach ($bodyIndexes as $index) {
             $placements[$index] = 'body';
         }
@@ -131,7 +154,9 @@ class DeepReviewPublisher
         $commentRows = $this->recordComments($github, $review, $task, $placed, $result, $posting, $response, $installationId, $repositoryName, $prNumber);
         $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber);
 
-        $this->storeCandidates($review, $task, $result, $placements, $commentRows, $fast['rows']);
+        foreach ($storedCandidates as $index => $stored) {
+            $stored->fill(['placement' => $placements[$index], 'pr_review_comment_id' => isset($commentRows[$index]) ? $commentRows[$index]->id : $stored->pr_review_comment_id])->save();
+        }
 
         $deepReviewId = isset($response['id']) ? (int) $response['id'] : null;
         $review->update([
@@ -248,6 +273,7 @@ class DeepReviewPublisher
      *     refutedNumbers: array<int, true>,
      *     withoutComment: list<DeepReviewCandidate>,
      *     replies: array<int, PrReviewComment>,
+     *     withdraw: array<int, PrReviewComment>,
      *     rows: array<int, PrReviewComment>,
      * }
      */
@@ -261,6 +287,7 @@ class DeepReviewPublisher
         $refutedNumbers = [];
         $withoutComment = [];
         $replies = [];
+        $withdraw = [];
         $rows = [];
 
         foreach ($result->candidates as $index => $candidate) {
@@ -299,12 +326,12 @@ class DeepReviewPublisher
             }
 
             if ($candidate->outcome === 'refuted') {
-                $row->update(['resolution_status' => ParsedPriorFinding::STATUS_WITHDRAWN]);
+                $withdraw[$index] = $row;
             }
             $replies[$index] = $row;
         }
 
-        return ['refutedNumbers' => $refutedNumbers, 'withoutComment' => $withoutComment, 'replies' => $replies, 'rows' => $rows];
+        return ['refutedNumbers' => $refutedNumbers, 'withoutComment' => $withoutComment, 'replies' => $replies, 'withdraw' => $withdraw, 'rows' => $rows];
     }
 
     /**
@@ -491,6 +518,7 @@ class DeepReviewPublisher
                     'comment_id' => $row->github_comment_id,
                     'error' => $exception->getMessage(),
                 ]);
+                $placements[$index] = 'none';
 
                 continue;
             }
@@ -504,16 +532,20 @@ class DeepReviewPublisher
 
     /**
      * @param  array<int, string>  $placements
-     * @param  array<int, PrReviewComment>  $inlineRows  stored inline comments, by candidate index
      * @param  array<int, PrReviewComment>  $fastRows  the first review's comments, by candidate index
+     * @return array<int, PrReviewCandidate> the stored rows, by candidate index
      */
-    private function storeCandidates(PrReview $review, YakTask $task, DeepReviewResult $result, array $placements, array $inlineRows, array $fastRows): void
+    private function storeCandidates(PrReview $review, YakTask $task, DeepReviewResult $result, array $placements, array $fastRows): array
     {
+        // A second attempt replaces the rows of the first.
+        $review->candidates()->delete();
+
+        $stored = [];
         foreach ($result->candidates as $index => $candidate) {
-            PrReviewCandidate::create([
+            $stored[$index] = PrReviewCandidate::create([
                 'pr_review_id' => $review->id,
                 'yak_task_id' => $task->id,
-                'pr_review_comment_id' => ($inlineRows[$index] ?? $fastRows[$index] ?? null)?->id,
+                'pr_review_comment_id' => ($fastRows[$index] ?? null)?->id,
                 'source' => $candidate->source,
                 'raised_by' => $candidate->raisedBy,
                 'file_path' => $candidate->file,
@@ -533,5 +565,7 @@ class DeepReviewPublisher
                 'placement' => $placements[$index],
             ]);
         }
+
+        return $stored;
     }
 }

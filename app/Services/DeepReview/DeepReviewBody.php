@@ -18,7 +18,7 @@ final class DeepReviewBody
      */
     public static function comment(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan = null, bool $withSuggestion = true): string
     {
-        $parts = [trim($candidate->claim)];
+        $parts = [self::safe($candidate->claim)];
 
         if ($withSuggestion && $candidate->suggestion !== null) {
             $parts[] = trim($candidate->suggestion);
@@ -116,14 +116,14 @@ final class DeepReviewBody
 
         if ($questions !== []) {
             $parts[] = "#### Questions\n\n" . implode("\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => "- `{$candidate->file}:{$candidate->line}`: " . trim((string) $candidate->question),
+                fn (DeepReviewCandidate $candidate): string => "- `{$candidate->file}:{$candidate->line}`: " . self::safe((string) $candidate->question),
                 $questions,
             ));
         }
 
         if ($fastOutcomesWithoutComment !== []) {
             $parts[] = "#### Earlier findings\n\n" . implode("\n", array_map(
-                fn (DeepReviewCandidate $candidate): string => "- `{$candidate->file}:{$candidate->line}` " . trim($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
+                fn (DeepReviewCandidate $candidate): string => "- `{$candidate->file}:{$candidate->line}` " . self::safe($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
                 $fastOutcomesWithoutComment,
             ));
         }
@@ -134,7 +134,7 @@ final class DeepReviewBody
                 : "{$leftOut} more findings were left out to keep this review short. They are stored with the review.";
         }
 
-        $parts[] = "<details>\n<summary>For the reviewer</summary>\n\n" . trim($result->summary) . "\n</details>";
+        $parts[] = "<details>\n<summary>For the reviewer</summary>\n\n" . self::safe($result->summary) . "\n</details>";
 
         if ($policyNote !== null && $policyNote !== '') {
             $parts[] = $policyNote;
@@ -155,7 +155,7 @@ final class DeepReviewBody
         return match ($candidate->outcome) {
             'reproduced' => "**Reproduced.** The deep review confirmed this finding by running it.\n\n" . self::proofBlock($candidate),
             'traced' => "**Confirmed by tracing.** The deep review followed the code path and this finding holds.\n\n" . self::proofBlock($candidate),
-            'refuted' => '**Withdrawn.** ' . trim($candidate->evidence) . "\n\nThis finding does not hold, so Yak is withdrawing it. Please resolve this thread.",
+            'refuted' => '**Withdrawn.** ' . self::safe($candidate->evidence) . "\n\nThis finding does not hold, so Yak is withdrawing it. Please resolve this thread.",
             default => null,
         };
     }
@@ -170,7 +170,7 @@ final class DeepReviewBody
         return match ($candidate->outcome) {
             'reproduced' => 'The deep review reproduced this.',
             'traced' => 'The deep review confirmed this by tracing.',
-            default => 'The deep review withdrew this: ' . trim($candidate->evidence),
+            default => 'The deep review withdrew this: ' . self::safe($candidate->evidence),
         };
     }
 
@@ -194,9 +194,9 @@ final class DeepReviewBody
         $lines = [];
 
         if ($candidate->proofCommand !== null) {
-            $lines[] = '`' . trim($candidate->proofCommand) . '`';
+            $lines[] = self::fenced(trim($candidate->proofCommand));
         } elseif (trim($candidate->evidence) !== '') {
-            $lines[] = trim($candidate->evidence);
+            $lines[] = self::safe($candidate->evidence);
         }
 
         if ($candidate->proofOutput !== null) {
@@ -208,6 +208,32 @@ final class DeepReviewBody
         }
 
         return "<details><summary>Proof</summary>\n\n" . implode("\n\n", $lines) . "\n</details>";
+    }
+
+    /**
+     * Model-written prose made safe to post: no mention pings, no HTML that
+     * closes or opens a details block, and no code fence left open.
+     */
+    private static function safe(string $text): string
+    {
+        $text = trim($text);
+        $text = (string) preg_replace('/(?<![\w])@(?=\w)/', "@\u{200B}", $text);
+        $text = (string) preg_replace('/<(\/?)(details|summary)/i', '&lt;$1$2', $text);
+
+        $openFence = null;
+        foreach (explode("\n", $text) as $line) {
+            if (preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $match) !== 1) {
+                continue;
+            }
+
+            if ($openFence === null) {
+                $openFence = $match[1];
+            } elseif ($match[1][0] === $openFence[0] && strlen($match[1]) >= strlen($openFence)) {
+                $openFence = null;
+            }
+        }
+
+        return $openFence === null ? $text : "{$text}\n{$openFence}";
     }
 
     /**
