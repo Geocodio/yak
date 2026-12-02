@@ -30,7 +30,7 @@ class SentryBeforeSend
 
         $event->setExtra(SecretRedactor::redactArray($event->getExtra()));
         $event->setTags(SecretRedactor::redactArray($event->getTags()));
-        $event->setRequest(SecretRedactor::redactArray($event->getRequest()));
+        $event->setRequest(self::scrubRequest($event->getRequest()));
 
         $contexts = SecretRedactor::redactArray($event->getContexts());
         foreach ($contexts as $name => $context) {
@@ -50,5 +50,54 @@ class SentryBeforeSend
         ));
 
         return $event;
+    }
+
+    private const SENSITIVE_NAME = '/secret|code|password|token|key|signature/i';
+
+    /**
+     * Drops credential-bearing headers and cookies and masks sensitive query and body fields.
+     *
+     * @param  array<string, mixed>  $request
+     * @return array<string, mixed>
+     */
+    private static function scrubRequest(array $request): array
+    {
+        unset($request['cookies']);
+
+        if (isset($request['headers']) && is_array($request['headers'])) {
+            $request['headers'] = array_filter(
+                $request['headers'],
+                fn (string|int $name): bool => ! preg_match('/^(authorization|cookie|proxy-authorization)$|secret|code|password|token|key|signature/i', (string) $name),
+                ARRAY_FILTER_USE_KEY,
+            );
+        }
+
+        if (isset($request['query_string']) && is_string($request['query_string'])) {
+            parse_str($request['query_string'], $query);
+            $request['query_string'] = http_build_query(self::maskFields($query));
+        }
+
+        if (isset($request['data']) && is_array($request['data'])) {
+            $request['data'] = self::maskFields($request['data']);
+        }
+
+        return SecretRedactor::redactArray($request);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $fields
+     * @return array<array-key, mixed>
+     */
+    private static function maskFields(array $fields): array
+    {
+        foreach ($fields as $name => $value) {
+            if (preg_match(self::SENSITIVE_NAME, (string) $name)) {
+                $fields[$name] = SecretRedactor::REPLACEMENT;
+            } elseif (is_array($value)) {
+                $fields[$name] = self::maskFields($value);
+            }
+        }
+
+        return $fields;
     }
 }

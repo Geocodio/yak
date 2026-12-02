@@ -12,6 +12,9 @@ return [
 
     'send_default_pii' => false,
 
+    // Webhook and internal request bodies carry secrets and signatures.
+    'max_request_body_size' => 'never',
+
     // Warning lines on the yak log channel (a failed git push, for example) become Sentry events too.
     'yak_log_warnings' => (bool) env('SENTRY_YAK_LOG_WARNINGS', true),
 

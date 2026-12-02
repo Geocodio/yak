@@ -84,6 +84,17 @@ it('redacts tokens in frame arguments, the message and breadcrumbs of the event 
 
     $hub->addBreadcrumb(new Breadcrumb(Breadcrumb::LEVEL_INFO, Breadcrumb::TYPE_DEFAULT, 'git', "cloning https://x:{$token}@github.com/a/b.git", ['remote' => "https://x:{$token}@github.com/a/b.git"]));
 
+    $hub->configureScope(fn ($scope) => $scope->addEventProcessor(function (Event $event): Event {
+        $event->setRequest([
+            'url' => 'https://yak.test/webhooks/github',
+            'headers' => ['X-Hub-Signature-256' => ['sha256=abc123sig'], 'Authorization' => ['Bearer abc'], 'Cookie' => ['s=cookiesecret'], 'X-Api-Key' => ['apikeyvalue'], 'User-Agent' => ['GitHub-Hookshot']],
+            'query_string' => 'code=oauthcode123&page=2',
+            'data' => ['password' => 'hunter2', 'nested' => ['client_secret' => 'nestedsecret'], 'action' => 'opened'],
+        ]);
+
+        return $event;
+    }));
+
     try {
         $pushTo("https://x-access-token:{$token}@github.com/a/b.git");
     } catch (RuntimeException $exception) {
@@ -104,4 +115,10 @@ it('redacts tokens in frame arguments, the message and breadcrumbs of the event 
     expect($frameVars)->toContain('[redacted]')->not->toContain($token)
         ->and($event->getExceptions()[0]->getValue())->not->toContain($token)
         ->and($breadcrumbs)->toContain('[redacted]')->not->toContain($token);
+
+    $request = json_encode($event->getRequest());
+    expect($request)->not->toContain('abc123sig')->not->toContain('cookiesecret')->not->toContain('apikeyvalue')
+        ->not->toContain('oauthcode123')->not->toContain('hunter2')->not->toContain('nestedsecret')
+        ->toContain('GitHub-Hookshot')->toContain('page=2')->toContain('opened');
+    expect(config('sentry.max_request_body_size'))->toBe('never');
 });
