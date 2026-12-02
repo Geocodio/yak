@@ -172,3 +172,15 @@ it('reports a checkpoint mismatch instead of passing silently', function () {
 
     expect(app(SessionSync::class)->checkpointMatches($this->thread, $this->sid, $this->rel))->toBeTrue();
 });
+
+it('leaves a whole-file session file over the size cap in the sandbox', function () {
+    $this->sandboxes->disks[$this->thread->id] = [
+        "{$this->dir}/{$this->rel}" => "a\n",
+        "{$this->dir}/{$this->sid}/tool-results/big.txt" => str_repeat('x', 8388609),
+    ];
+
+    app(SessionSync::class)->syncFromSandbox($this->thread);
+
+    expect(SessionFile::query()->where('rel_path', 'like', '%big.txt')->exists())->toBeFalse()
+        ->and($this->store->read($this->thread, $this->sid, $this->rel))->toBe("a\n");
+});

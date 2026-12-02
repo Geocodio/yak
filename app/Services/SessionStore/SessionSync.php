@@ -26,6 +26,9 @@ class SessionSync
 
     private const MAX_CHUNK_BYTES = 67108864;
 
+    /** Whole-file reads hold several copies in memory, so larger files stay in the sandbox. */
+    private const MAX_WHOLE_FILE_BYTES = 8388608;
+
     private const WORKSPACE_PATH = '/workspace';
 
     public function __construct(
@@ -51,7 +54,15 @@ class SessionSync
                 continue;
             }
 
-            switch ($this->store->modeFor($relativePath)) {
+            $mode = $this->store->modeFor($relativePath);
+
+            if (($mode === 'whole' || $mode === 'immutable') && $size > self::MAX_WHOLE_FILE_BYTES) {
+                Log::channel('yak')->warning('Session file too large to store, left in the sandbox', ['thread_id' => $thread->id, 'rel_path' => $relativePath, 'size' => $size]);
+
+                continue;
+            }
+
+            switch ($mode) {
                 case 'append':
                     $this->uploadAppended($thread, $directory, $sessionId, $relativePath, $size);
                     $appended[$relativePath] = $sessionId;
