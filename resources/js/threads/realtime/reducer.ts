@@ -161,7 +161,8 @@ export function reduceEvents(state: ThreadEventState, action: EventAction): Thre
         case 'viewers':
             return { ...state, viewers: action.viewers };
         case 'connection':
-            return { ...state, connection: action.connection };
+            // The same state when nothing changed, so a poll's status updates never re-render the conversation.
+            return state.connection === action.connection ? state : { ...state, connection: action.connection };
         case 'reset':
             return { ...initialEventState(), ...action.state };
     }
