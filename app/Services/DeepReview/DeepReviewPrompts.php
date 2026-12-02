@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\View;
  */
 class DeepReviewPrompts
 {
-    public const RESULT_PATH = '/tmp/yak-deep-review/result.json';
-
     public const DIFF_PATH = '/tmp/yak-deep-review/diff.patch';
 
     /**
@@ -47,7 +45,6 @@ class DeepReviewPrompts
             'plan' => $plan->toArray(),
             'fastFindings' => $fastFindings,
             'fastSummary' => $fastSummary,
-            'resultPath' => self::RESULT_PATH,
             'diffPath' => self::DIFF_PATH,
         ]));
     }

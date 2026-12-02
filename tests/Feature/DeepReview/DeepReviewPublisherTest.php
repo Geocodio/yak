@@ -237,6 +237,36 @@ it('a serious open question holds an approval', function (bool $hasOpenQuestion)
     'without one' => [false],
 ]);
 
+it('holds approval when the deep review withdraws a fast must_fix', function () {
+    config(['ai.providers.anthropic.key' => 'sk-ant-test']);
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    $answer = ['touched_concerns' => [], 'change_kind' => 'presentation_or_internal', 'is_uncertain' => false];
+    Ai::fakeAgent(ConcernClassifier::class, [$answer, $answer]);
+    $this->repository->setApproval(3, 'enforce', null);
+
+    $this->github->shouldReceive('appBotLogin')->andReturn('yak[bot]');
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn([
+        'state' => 'open', 'draft' => false, 'auto_merge' => null, 'changed_files' => 1, 'commits' => 1,
+        'head' => ['sha' => DEEP_HEAD, 'repo' => ['full_name' => 'acme/widgets']],
+        'base' => ['ref' => 'main', 'repo' => ['full_name' => 'acme/widgets']], 'user' => ['login' => 'alice'],
+    ]);
+    $this->github->shouldReceive('hasRequiredStatusChecks')->andReturn(true);
+    $this->github->shouldReceive('listPullRequestCommits')->andReturn([['author' => ['login' => 'alice'], 'commit' => ['author' => ['email' => 'alice@example.com'], 'committer' => ['email' => 'noreply@github.com'], 'message' => 'Split warnings']]]);
+
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => []]]]);
+    $candidates = [publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])];
+    $this->github->shouldReceive('replyToReviewComment')->once()->andReturn(['id' => 777]);
+
+    ($this->publish)($review->fresh(), publisherResult($candidates), ['pr_url' => $this->task->pr_url]);
+
+    $risk = PrReview::sole()->risk_assessment;
+    expect($this->posted[0][4])->toBe('COMMENT')
+        ->and($risk['candidate'])->toBe('COMMENT')
+        ->and($risk['reasons'])->toContain('The deep review withdrew a must-fix finding. A person should confirm.')
+        ->and(PrReviewComment::where('github_comment_id', 900)->value('resolution_status'))->toBe('withdrawn');
+});
+
 it('replies on a fast finding with the proof', function () {
     $review = publisherReview($this->task);
     $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1)], 'summary' => 'x', 'decision' => []]]]);

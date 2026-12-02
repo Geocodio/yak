@@ -179,7 +179,7 @@ class PromptDefinitions
             'tasks-review-deep' => [
                 'view' => 'prompts.tasks.review-deep',
                 'label' => 'PR Deep Review',
-                'description' => 'Sent to the lead agent of the second, deeper pull request review. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and write a JSON result file.',
+                'description' => 'Sent to the lead agent of the second, deeper pull request review. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and return a JSON result as its final reply.',
                 'category' => 'high_touch',
                 'type' => 'task',
                 'variables' => [
@@ -187,7 +187,7 @@ class PromptDefinitions
                     'baseBranch', 'headBranch', 'diffSummary',
                     'reviewScope', 'changedFiles', 'reviewBase',
                     'repoAgentInstructions', 'pathExcludes', 'linearTicket',
-                    'plan', 'fastFindings', 'fastSummary', 'resultPath', 'diffPath',
+                    'plan', 'fastFindings', 'fastSummary', 'diffPath',
                 ],
             ],
             'channels-sentry' => [

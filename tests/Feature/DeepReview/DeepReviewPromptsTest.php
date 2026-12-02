@@ -83,12 +83,13 @@ it('numbers the fast findings in the lead prompt', function () {
         ->toContain('Reads the balance before the lock.');
 });
 
-it('names the result path, the diff path and the schema keys in the lead prompt', function () {
+it('names the diff path, the reply rule and the schema keys in the lead prompt', function () {
     $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.');
 
     expect($prompt)
-        ->toContain(DeepReviewPrompts::RESULT_PATH)
         ->toContain(DeepReviewPrompts::DIFF_PATH)
+        ->toContain('Yak reads the result from your reply, never from a file')
+        ->not->toContain('result.json')
         ->toContain('"raised_by"')
         ->toContain('"proof_command"')
         ->toContain('"outcome"')
@@ -101,11 +102,11 @@ it('names the result path, the diff path and the schema keys in the lead prompt'
 
 it('renders the lead prompt through a database override', function () {
     Prompt::updateOrCreate(['slug' => 'tasks-review-deep'], [
-        'content' => 'Custom lead: {{ $resultPath }}', 'is_customized' => true,
+        'content' => 'Custom lead: {{ $diffPath }}', 'is_customized' => true,
     ]);
 
     expect(DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.'))
-        ->toBe('Custom lead: ' . DeepReviewPrompts::RESULT_PATH);
+        ->toBe('Custom lead: ' . DeepReviewPrompts::DIFF_PATH);
 });
 
 it('returns read-only agent definitions with the configured models', function () {

@@ -347,7 +347,6 @@ class PromptFixtures
                             ['number' => 1, 'file' => 'app/Billing/Refunds.php', 'line' => 88, 'severity' => 'should_fix', 'category' => 'Correctness', 'body' => 'The balance is read before the lock is taken.'],
                         ],
                         'fastSummary' => '- Moves the refund payout behind a lock.',
-                        'resultPath' => '/tmp/yak-deep-review/result.json',
                         'diffPath' => '/tmp/yak-deep-review/diff.patch',
                     ],
                 ],

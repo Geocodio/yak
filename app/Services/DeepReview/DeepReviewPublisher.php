@@ -30,6 +30,8 @@ class DeepReviewPublisher
 {
     private const OPEN_QUESTION_REASON = 'A question about a possible defect is open.';
 
+    private const WITHDRAWN_MUST_FIX_REASON = 'The deep review withdrew a must-fix finding. A person should confirm.';
+
     /**
      * @param  array<string, mixed>  $metadata
      * @param  \Closure(string): ?string  $readFileAtHead
@@ -102,7 +104,7 @@ class DeepReviewPublisher
         }
 
         try {
-            $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale);
+            $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale, $this->withdrewMustFix($deepReview, $fast['refutedNumbers']));
             $policyNote = $this->policyNote($task, $decision, $metadata);
 
             $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
@@ -388,7 +390,7 @@ class DeepReviewPublisher
      * @param  array<int, array<string, mixed>>  $files
      * @return array<string, mixed>
      */
-    private function decide(Repository $repository, DeepReviewResult $result, array $combined, string $verdict, array $metadata, array $files, bool $isStale): array
+    private function decide(Repository $repository, DeepReviewResult $result, array $combined, string $verdict, array $metadata, array $files, bool $isStale, bool $withdrewMustFix): array
     {
         $decision = app(ReviewApprovalPolicy::class)->evaluate(
             $repository,
@@ -404,11 +406,34 @@ class DeepReviewPublisher
             $decision['reasons'][] = self::OPEN_QUESTION_REASON;
         }
 
+        if ($withdrewMustFix && $decision['candidate'] === 'APPROVE') {
+            $decision['candidate'] = 'COMMENT';
+            $decision['event'] = 'COMMENT';
+            $decision['reasons'][] = self::WITHDRAWN_MUST_FIX_REASON;
+        }
+
         if ($isStale) {
             $decision['event'] = 'COMMENT';
         }
 
         return $decision;
+    }
+
+    /**
+     * Whether the deep result refutes a first-pass finding that asked for changes.
+     *
+     * @param  array<string, mixed>  $deepReview
+     * @param  array<int, true>  $refutedNumbers
+     */
+    private function withdrewMustFix(array $deepReview, array $refutedNumbers): bool
+    {
+        foreach ($deepReview['fast']['findings'] ?? [] as $finding) {
+            if (isset($refutedNumbers[(int) $finding['number']]) && ($finding['severity'] ?? null) === 'must_fix') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

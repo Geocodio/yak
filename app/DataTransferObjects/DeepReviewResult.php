@@ -20,22 +20,68 @@ final readonly class DeepReviewResult
     ) {}
 
     /**
+     * Reads the result from the lead agent's final reply: the last fenced
+     * json block, else everything between the first `{` and the last `}`.
+     * Proof output inside the JSON often holds triple backticks, so a fenced
+     * block is tried from its start up to each later fence, longest first.
+     *
+     * @throws InvalidDeepReviewResult
+     */
+    public static function fromAgentReply(string $reply): self
+    {
+        $candidates = [];
+
+        if (preg_match_all('/```(?:json)?[ \t]*\R(?=\s*\{)/i', $reply, $fences, PREG_OFFSET_CAPTURE) > 0) {
+            [$fence, $offset] = $fences[0][array_key_last($fences[0])];
+            $start = $offset + strlen($fence);
+            $ends = [strlen($reply)];
+            $position = $start;
+            while (($found = strpos($reply, '```', $position)) !== false) {
+                $ends[] = $found;
+                $position = $found + 3;
+            }
+            rsort($ends);
+            foreach ($ends as $end) {
+                $candidates[] = trim(substr($reply, $start, $end - $start));
+            }
+        }
+
+        $first = strpos($reply, '{');
+        $last = strrpos($reply, '}');
+        if ($first !== false && $last !== false && $last > $first) {
+            $candidates[] = substr($reply, $first, $last - $first + 1);
+        }
+
+        if ($candidates === []) {
+            throw new InvalidDeepReviewResult('The deep review reply did not contain a result.');
+        }
+
+        foreach ($candidates as $candidate) {
+            if (is_array(json_decode($candidate, true))) {
+                return self::fromJson($candidate);
+            }
+        }
+
+        return self::fromJson($candidates[0]);
+    }
+
+    /**
      * @throws InvalidDeepReviewResult
      */
     public static function fromJson(string $json): self
     {
         if (strlen($json) > self::MAX_BYTES) {
-            throw new InvalidDeepReviewResult('Deep review result file is too large (limit 2 MB).');
+            throw new InvalidDeepReviewResult('Deep review result is too large (limit 2 MB).');
         }
 
         try {
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidDeepReviewResult('Deep review result file is not valid JSON: ' . $exception->getMessage(), 0, $exception);
+            throw new InvalidDeepReviewResult('Deep review result is not valid JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($data)) {
-            throw new InvalidDeepReviewResult('Deep review result file must be a JSON object.');
+            throw new InvalidDeepReviewResult('Deep review result must be a JSON object.');
         }
 
         if (($data['version'] ?? null) !== 1) {

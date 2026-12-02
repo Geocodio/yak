@@ -25,7 +25,7 @@ use App\YakPromptBuilder;
 
 /**
  * Runs the second review pass in the sandbox the fast pass used: the lead
- * agent with its specialists, then reads the result file and posts it. Every
+ * agent with its specialists, then reads the result from the agent's reply and posts it. Every
  * failure except a busy Claude account is contained here, so the fast review
  * and the task are never affected.
  */
@@ -85,7 +85,7 @@ class DeepReviewRunner
                 throw new DeepReviewFailed(str_contains($result->resultSummary, 'timed out') ? 'The agent run timed out.' : 'The agent run failed.');
             }
 
-            $deepResult = $this->readResult($containerName, $task);
+            $deepResult = $this->readResult($result->resultSummary, $task);
 
             app(DeepReviewPublisher::class)->publish($review, $repository, $task, $plan, $deepResult, $metadata, $readFileAtHead, $footer);
             $recorder->mark('post_agent');
@@ -120,7 +120,7 @@ class DeepReviewRunner
         $reset = $sandbox->run($containerName, "cd {$workspace} && git reset --hard {$head} && git clean -fd", timeout: 60);
         $diff = $sandbox->run(
             $containerName,
-            'mkdir -p ' . $directory . ' && rm -f ' . escapeshellarg(DeepReviewPrompts::RESULT_PATH)
+            'mkdir -p ' . $directory
                 . " && cd {$workspace} && git diff {$base}...{$head} > " . escapeshellarg(DeepReviewPrompts::DIFF_PATH),
             timeout: 60,
         );
@@ -130,20 +130,17 @@ class DeepReviewRunner
         }
     }
 
-    private function readResult(string $containerName, YakTask $task): DeepReviewResult
+    /**
+     * The result comes from the agent's reply, which code in the sandbox cannot write.
+     */
+    private function readResult(string $reply, YakTask $task): DeepReviewResult
     {
-        $file = app(IncusSandboxManager::class)->run($containerName, 'cat ' . escapeshellarg(DeepReviewPrompts::RESULT_PATH), timeout: 30);
-
-        if ($file->exitCode() !== 0 || trim($file->output()) === '') {
-            throw new DeepReviewFailed('The deep review did not write its result file.');
-        }
-
         try {
-            return DeepReviewResult::fromJson($file->output());
+            return DeepReviewResult::fromAgentReply($reply);
         } catch (InvalidDeepReviewResult $exception) {
-            TaskLogger::error($task, 'Deep review result file is invalid', ['error' => $exception->getMessage()]);
+            TaskLogger::error($task, 'Deep review result is invalid', ['error' => $exception->getMessage()]);
 
-            throw new DeepReviewFailed('The result file was not valid.', previous: $exception);
+            throw new DeepReviewFailed('The deep review did not return a valid result.', previous: $exception);
         }
     }
 
@@ -174,7 +171,12 @@ class DeepReviewRunner
         };
 
         TaskLogger::error($task, 'Deep review failed', ['reason' => $reason, 'error' => $exception->getMessage()]);
-        $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);
+
+        try {
+            $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);
+        } catch (\Throwable $stateException) {
+            TaskLogger::warning($task, 'Could not store the deep review failure', ['error' => $stateException->getMessage()]);
+        }
 
         try {
             app(GitHubAppService::class)->commentOnPullRequest(

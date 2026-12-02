@@ -22,7 +22,7 @@ use Tests\Support\FakeAgentRunner;
 const DEEP_JOB_PATCH = "@@ -10,5 +10,5 @@\n ctx10\n ctx11\n+added 12\n ctx13\n ctx14";
 
 /**
- * A valid result file with one specialist finding that the fast review did not have.
+ * A valid deep result with one specialist finding that the fast review did not have.
  */
 function deepJobResultJson(): string
 {
@@ -76,9 +76,9 @@ function deepJobSetup(array $options = []): array
         'deepEnabled' => true,
         'enforce' => false,
         'numstat' => "3\t1\tapp/Foo.php\n",
-        'resultFile' => deepJobResultJson(),
+        'reply' => deepJobResultJson(),
         'findings' => [['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.']],
-        'deepAgent' => deepJobAgentResult('s-deep', summary: 'Done.'),
+        'deepAgent' => null,
         'queueDeep' => true,
         'metadata' => [],
     ];
@@ -122,9 +122,6 @@ function deepJobSetup(array $options = []): array
 
         return match (true) {
             str_contains($command, '--numstat') => Process::result(output: $options['numstat']),
-            str_contains($command, 'cat ' . escapeshellarg(DeepReviewPrompts::RESULT_PATH)) => $options['resultFile'] === null
-                ? Process::result(output: '', exitCode: 1)
-                : Process::result(output: $options['resultFile']),
             default => Process::result(output: "app/Foo.php\n"),
         };
     });
@@ -134,6 +131,7 @@ function deepJobSetup(array $options = []): array
     app()->instance(IncusSandboxManager::class, $sandbox);
 
     $agent = (new FakeAgentRunner)->queueResult(deepJobAgentResult('s-fast'));
+    $options['deepAgent'] ??= deepJobAgentResult('s-deep', summary: $options['reply']);
     if ($options['queueDeep']) {
         $options['deepAgent'] instanceof Throwable
             ? $agent->queueException($options['deepAgent'])
@@ -290,7 +288,7 @@ it('runs the deep pass when the fast agent output ends with a bare yes', functio
     $setup = deepJobSetup(['findings' => []]);
     $setup['agent'] = (new FakeAgentRunner)
         ->queueResult(deepJobAgentResult('s-fast', summary: "Looks fine.\n\n## Deep review\nyes"))
-        ->queueResult(deepJobAgentResult('s-deep', summary: 'Done.'));
+        ->queueResult(deepJobAgentResult('s-deep', summary: deepJobResultJson()));
 
     deepJobRun($setup);
 
@@ -306,14 +304,11 @@ it('resets the workspace and writes the diff before the deep run', function () {
     $commands = array_values($setup['state']->commands);
     $reset = array_search(true, array_map(fn (string $command): bool => str_contains($command, 'git reset --hard') && str_contains($command, 'git clean -fd'), $commands), true);
     $diff = array_search(true, array_map(fn (string $command): bool => str_contains($command, DeepReviewPrompts::DIFF_PATH), $commands), true);
-    $read = array_search(true, array_map(fn (string $command): bool => str_contains($command, 'cat ' . escapeshellarg(DeepReviewPrompts::RESULT_PATH)), $commands), true);
 
     expect($reset)->not->toBeFalse()
         ->and($diff)->toBeGreaterThan($reset)
-        ->and($read)->toBeGreaterThan($diff)
         ->and($commands[$reset])->toContain("git reset --hard 'abc123'")
         ->and($commands[$diff])->toContain('mkdir -p')
-        ->and($commands[$diff])->toContain("rm -f '" . DeepReviewPrompts::RESULT_PATH . "'")
         ->and($commands[$diff])->toContain("git diff 'def456'...'abc123' > '" . DeepReviewPrompts::DIFF_PATH . "'");
 });
 
@@ -345,33 +340,33 @@ it('names a timed out deep run in the failure reason', function () {
     expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('The agent run timed out.');
 });
 
-it('marks the plan failed when the deep run wrote no result file', function () {
-    $setup = deepJobSetup(['resultFile' => null]);
+it('marks the plan failed when the deep reply holds no result', function () {
+    $setup = deepJobSetup(['reply' => 'I could not finish.']);
 
     deepJobRun($setup);
 
     $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
 
     expect($review->deep_review['status'])->toBe('failed')
-        ->and($review->deep_review['failure'])->toBe('The deep review did not write its result file.')
+        ->and($review->deep_review['failure'])->toBe('The deep review did not return a valid result.')
         ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
 });
 
-it('an invalid result file marks the plan failed', function () {
-    $setup = deepJobSetup(['resultFile' => '{"version": 9}']);
+it('an invalid result marks the plan failed', function () {
+    $setup = deepJobSetup(['reply' => '{"version": 9}']);
 
     deepJobRun($setup);
 
     $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
 
     expect($review->deep_review['status'])->toBe('failed')
-        ->and($review->deep_review['failure'])->toBe('The result file was not valid.')
+        ->and($review->deep_review['failure'])->toBe('The deep review did not return a valid result.')
         ->and($setup['state']->comments)->toHaveCount(1)
         ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
 });
 
 it('a failure to post the failure comment does not fail the task', function () {
-    $setup = deepJobSetup(['resultFile' => null]);
+    $setup = deepJobSetup(['reply' => 'nothing']);
     app(GitHubAppService::class)->shouldReceive('commentOnPullRequest')->andThrow(new RuntimeException('github down'));
 
     deepJobRun($setup);
@@ -413,7 +408,7 @@ it('releases the job and keeps the plan pending when no account slot is free for
 
 it('a retried job with a pending plan runs only the deep pass', function () {
     $setup = deepJobSetup(['queueDeep' => false]);
-    $setup['agent'] = (new FakeAgentRunner)->queueResult(deepJobAgentResult('s-deep', summary: 'Done.'));
+    $setup['agent'] = (new FakeAgentRunner)->queueResult(deepJobAgentResult('s-deep', summary: deepJobResultJson()));
     $parser = mock(ReviewOutputParser::class);
     $parser->shouldNotReceive('parse');
     app()->instance(ReviewOutputParser::class, $parser);
@@ -516,4 +511,13 @@ it("keeps the fast run's teardown timing when no deep pass runs", function () {
     expect($run->kind)->toBe(TaskRunKind::Review)
         ->and($run->teardown_ms)->not->toBeNull()
         ->and($run->finished_at)->not->toBeNull();
+});
+
+it('reads the result from the reply, wrapped in prose and a fence, and never from a sandbox file', function () {
+    $setup = deepJobSetup(['reply' => "Here is the result.\n\n```json\n" . deepJobResultJson() . "\n```\n"]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done')
+        ->and(array_filter($setup['state']->commands, fn (string $command): bool => str_contains($command, 'cat ')))->toBe([]);
 });

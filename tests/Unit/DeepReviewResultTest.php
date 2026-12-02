@@ -145,3 +145,30 @@ it('splits the candidates into findings, questions, fast outcomes and counts', f
         ->and($result->fastOutcomes()[0]->isSerious())->toBeFalse()
         ->and($result->counts())->toBe(['reproduced' => 1, 'traced' => 2, 'refuted' => 1, 'unproven' => 1]);
 });
+
+it('reads a bare JSON reply', function () {
+    expect(DeepReviewResult::fromAgentReply(deepResultJson([deepCandidate()]))->candidates)->toHaveCount(1);
+});
+
+it('reads a fenced reply with prose around it', function () {
+    $reply = "Done.\n\n```json\n" . deepResultJson([deepCandidate()]) . "\n```\n\nThat is all.";
+
+    expect(DeepReviewResult::fromAgentReply($reply)->candidates)->toHaveCount(1);
+});
+
+it('reads a reply whose JSON strings contain triple backticks', function () {
+    $candidate = deepCandidate(['proof_output' => "output:\n```\nFAILED\n```\nend"]);
+    $reply = "```json\n" . deepResultJson([$candidate]) . "\n```";
+
+    expect(DeepReviewResult::fromAgentReply($reply)->candidates[0]->proofOutput)->toBe("output:\n```\nFAILED\n```\nend");
+});
+
+it('rejects an empty reply', function () {
+    DeepReviewResult::fromAgentReply('   ');
+})->throws(InvalidDeepReviewResult::class, 'The deep review reply did not contain a result.');
+
+it('rejects a truncated reply', function () {
+    $json = deepResultJson([deepCandidate()]);
+
+    DeepReviewResult::fromAgentReply("```json\n" . substr($json, 0, 120));
+})->throws(InvalidDeepReviewResult::class);
