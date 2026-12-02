@@ -205,3 +205,11 @@ it('keeps a change held for a co-owner held when a follow-up turn pushes commits
     expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCoOwner)
         ->and($this->shell->commandsMatching('git push'))->not->toBe([]);
 });
+
+it('keeps a change held for a co-owner held when a follow-up turn fails', function () {
+    [$task, $run] = endedTurn(false, ['status' => TaskStatus::AwaitingCoOwner], kind: TaskRunKind::FollowUp);
+
+    runFinisher($run, FinishFollowUpTurnJob::class);
+
+    expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCoOwner);
+});
