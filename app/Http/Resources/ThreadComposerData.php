@@ -6,6 +6,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
+use App\Models\ThreadDraft;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Tasks\StoppedTaskReplies;
@@ -15,7 +16,8 @@ use App\Services\Threads\ThreadTurns;
 
 /**
  * What the composer needs: whether it can send, the model in use, the models
- * to pick from and the number the next attachment label gets.
+ * to pick from, the number the next attachment label gets and the viewer's
+ * own unsent reply.
  */
 final class ThreadComposerData
 {
@@ -30,7 +32,7 @@ final class ThreadComposerData
     ];
 
     /**
-     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int}}
+     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int}, draft: string}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -61,6 +63,7 @@ final class ThreadComposerData
             'context' => self::context($thread),
             'contextWindows' => self::contextWindows(),
             'turn' => $state === 'working' ? self::turn($thread) : null,
+            'draft' => ThreadDraft::bodyFor($viewer, $thread),
         ];
     }
 

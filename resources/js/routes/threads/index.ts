@@ -8,6 +8,7 @@ import clarificationAnswers from './clarification-answers'
 import coOwner from './co-owner'
 import queuedMessages from './queued-messages'
 import restore from './restore'
+import draft from './draft'
 import title from './title'
 import sharedFiles from './shared-files'
 import diff from './diff'
@@ -1135,6 +1136,7 @@ const threads = {
     list: Object.assign(list, list),
     seen: Object.assign(seen, seen),
     star: Object.assign(star, star),
+    draft: Object.assign(draft, draft),
     title: Object.assign(title, title),
     close: Object.assign(close, close),
     destroy: Object.assign(destroy, destroy),

@@ -403,6 +403,8 @@ export type ThreadComposer = {
     models: ModelFamily[];
     accountName: string | null;
     nextAttachmentNumber: number;
+    /** The viewer's own unsent reply, kept on the server; empty when there is none. */
+    draft: string;
     /** What the current session holds as of its latest assistant message; null until measured. */
     context: { tokens: number; input: number; cacheRead: number; cacheCreation: number } | null;
     /** Window size by model id and family alias, plus `default`. */

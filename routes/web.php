@@ -109,6 +109,7 @@ use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
 use App\Http\Controllers\Threads\ThreadDestroyController;
 use App\Http\Controllers\Threads\ThreadDiffController;
+use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
@@ -397,6 +398,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.seen');
     Route::post('threads/{thread}/star', ThreadStarController::class)
         ->name('threads.star');
+    Route::put('threads/{thread}/draft', ThreadDraftController::class)
+        ->middleware('throttle:120,1')
+        ->name('threads.draft.update');
     Route::patch('threads/{thread}/title', ThreadTitleController::class)
         ->name('threads.title.update');
     Route::post('threads/{thread}/close', ThreadCloseController::class)
@@ -564,6 +568,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
         Route::get('threads/{thread}/share', [AppThreadShareController::class, 'show'])->name('app.threads.share.show');
         Route::put('threads/{thread}/share', [AppThreadShareController::class, 'update'])->name('app.threads.share.update');
         Route::post('threads/{thread}/seen', AppThreadSeenController::class)->name('app.threads.seen');
+        Route::put('threads/{thread}/draft', ThreadDraftController::class)->middleware('throttle:120,1')->name('app.threads.draft.update');
         Route::post('threads/{thread}/stop', [AppThreadActionController::class, 'stop'])->middleware('thread.drive')->name('app.threads.stop');
         Route::post('threads/{thread}/continue', [AppThreadActionController::class, 'continueTurn'])->middleware('thread.drive')->name('app.threads.continue');
         Route::post('threads/{thread}/restore/retry', [AppThreadActionController::class, 'retryRestore'])->middleware('thread.drive')->name('app.threads.restore.retry');

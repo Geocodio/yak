@@ -4,6 +4,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadDraft;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -146,5 +147,29 @@ it('shows a refused message with its reason and puts the text back on Edit', fun
     $page->wait(1)
         ->assertMissing('[data-testid="thread-message-unsent"]')
         ->assertScript("document.querySelector('[data-testid=\"thread-composer-input\"]').value", 'Hello')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps a half-written reply through a reload', function () {
+    [$user, $thread] = composerThread();
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}");
+    $page->fill('[data-testid="thread-composer-input"]', 'Half a thought')->wait(1.5);
+
+    expect(ThreadDraft::query()->where('user_id', $user->id)->value('body'))->toBe('Half a thought');
+
+    visit("/threads/{$thread->public_id}")
+        ->assertValue('[data-testid="thread-composer-input"]', 'Half a thought')
+        ->assertNoJavaScriptErrors();
+});
+
+it('opens with the reply started on another device', function () {
+    [$user, $thread] = composerThread();
+    ThreadDraft::factory()->create(['user_id' => $user->id, 'thread_id' => $thread->id, 'body' => 'Typed on the phone']);
+    $this->actingAs($user);
+
+    visit("/threads/{$thread->public_id}")
+        ->assertValue('[data-testid="thread-composer-input"]', 'Typed on the phone')
         ->assertNoJavaScriptErrors();
 });
