@@ -115,6 +115,7 @@
     "localTurns": null,
     "messages": [
         {
+            "answeredQuestions": null,
             "attachmentIds": [],
             "attachments": [],
             "authorInitials": "A",
@@ -143,6 +144,7 @@
                             "+new"
                         ],
                         "file": "app/Billing.php",
+                        "id": 4683388661,
                         "line": 205,
                         "url": "https://github.com/example/api/pull/9#discussion_r4683388661"
                     },
@@ -151,6 +153,7 @@
                         "bodyHtml": "<p>Also update the docs.</p>\n",
                         "diff": [],
                         "file": null,
+                        "id": null,
                         "line": null,
                         "url": null
                     }
