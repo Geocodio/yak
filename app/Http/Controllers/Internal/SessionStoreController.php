@@ -7,8 +7,8 @@ use App\Models\Thread;
 use App\Services\SessionStore\SessionStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Internal session store protocol for the broker and the Go CLI. The thread is
@@ -112,7 +112,7 @@ class SessionStoreController extends Controller
         return response()->json(['files' => $this->store->files($this->thread($thread), $data['session_id'])]);
     }
 
-    public function read(Request $request, int $thread): Response
+    public function read(Request $request, int $thread): StreamedResponse
     {
         $data = $this->validatedPath($request) + $request->validate(['offset' => ['nullable', 'integer', 'min:0']]);
         $thread = $this->thread($thread);
@@ -123,13 +123,20 @@ class SessionStoreController extends Controller
         );
         abort_unless($exists, 404);
 
-        $bytes = $this->store->read($thread, $data['session_id'], $data['rel_path']);
-        $body = substr($bytes, (int) ($data['offset'] ?? 0));
+        $offset = (int) ($data['offset'] ?? 0);
 
-        return response($body, 200, [
-            'Content-Type' => 'application/octet-stream',
-            'Content-Length' => (string) strlen($body),
-        ]);
+        return response()->stream(
+            function () use ($thread, $data, $offset): void {
+                foreach ($this->store->readChunks($thread, $data['session_id'], $data['rel_path'], $offset) as $chunk) {
+                    echo $chunk;
+                }
+            },
+            200,
+            [
+                'Content-Type' => 'application/octet-stream',
+                'Content-Length' => (string) max(0, $this->store->length($thread, $data['session_id'], $data['rel_path']) - $offset),
+            ],
+        );
     }
 
     public function tree(Request $request, int $thread): JsonResponse
