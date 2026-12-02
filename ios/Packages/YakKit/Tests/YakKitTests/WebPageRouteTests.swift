@@ -1,0 +1,102 @@
+import Foundation
+import Testing
+
+@testable import YakKit
+
+private let instance = URL(string: "https://yak.example.com")!
+private let policy = EmbedNavigationPolicy(instanceURL: instance)
+
+@Test(arguments: [
+    ("/app/embed/deployments", WebPageRoute.deployments),
+    ("/app/embed/deployments/a1B2c3D4", .deployment(id: "a1B2c3D4")),
+    ("/app/embed/pr-reviews", .prReviews),
+    ("/app/embed/pr-reviews/web/2301", .prReview(repository: "web", number: 2301)),
+    ("/app/embed/pr-reviews/example/web/2301", .prReview(repository: "example/web", number: 2301)),
+    ("/deployments", .deployments),
+    ("/pr-reviews/example/api/417", .prReview(repository: "example/api", number: 417)),
+    ("/app/embed/deployments?status=running", .deployments),
+    ("/app/embed/deployments#top", .deployments),
+])
+func aKnownPathIsARoute(path: String, route: WebPageRoute) {
+    #expect(WebPageRoute(path: path) == route)
+    #expect(WebPageRoute(path: route.path) == route)
+    #expect(WebPageRoute(path: route.webPath) == route)
+}
+
+@Test(arguments: [
+    "", "/", "//app/embed/deployments", "/app/embed//deployments", "/app/embed/deployments/", "\\app\\embed\\deployments",
+    "/app/embed/deployments/short", "/app/embed/deployments/toolongid", "/app/embed/deployments/a1B2c3D4/extra",
+    "/app/embed/deployments/a1B2%2F3D4", "/app/embed/threads/a1b2c3d4", "/threads/a1b2c3d4", "/app/embed/settings",
+    "/app/embed/pr-reviews/web", "/app/embed/pr-reviews/web/abc", "/app/embed/pr-reviews/../2301",
+    "/app/embed/pr-reviews/./web/2301", "/app/embed/pr-reviews/a/b/c/2301", "/app/embed/pr-reviews/web/12345678901",
+    "/app/embed/pr-reviews/we b/2301", "/app/embed/pr-reviews/%2e%2e/web/2301", "https://evil.example.com/deployments",
+    "javascript:alert(1)", "/app/session", "/app/embed", "deployments", "/repos",
+])
+func anythingElseIsNotARoute(path: String) {
+    #expect(WebPageRoute(path: path) == nil, "\(path)")
+}
+
+@Test func aRouteOnlyComesFromTheInstancesOwnOrigin() {
+    let good = URL(string: "https://yak.example.com/app/embed/deployments")!
+    #expect(WebPageRoute.route(for: good, policy: policy) == .deployments)
+    for text in [
+        "https://other.example.com/app/embed/deployments", "http://yak.example.com/app/embed/deployments",
+        "https://yak.example.com.evil.example/app/embed/deployments",
+        "https://user:pass@yak.example.com/app/embed/deployments", "https://yak.example.com:8443/deployments",
+        "ftp://yak.example.com/deployments",
+    ] {
+        #expect(WebPageRoute.route(for: URL(string: text)!, policy: policy) == nil, "\(text)")
+    }
+}
+
+@Test func theOfferedAreasFollowMeAndSkipNamesTheAppDoesNotKnow() throws {
+    func areas(_ web: String) throws -> [WebPageArea] {
+        try JSONDecoder().decode(Me.self, from: Fixtures.data("me", setting: ["web"], toJSON: web)).offeredPageAreas
+    }
+    #expect(try areas(#"{"embed": 1, "pages": ["pr-reviews", "deployments"]}"#) == [.deployments, .prReviews])
+    #expect(try areas(#"{"embed": 1, "pages": ["deployments", "insights", 7]}"#) == [.deployments])
+    #expect(try areas(#"{"embed": 1}"#) == [])
+    #expect(try areas(#"{"embed": 1, "pages": "deployments"}"#) == [])
+    #expect(try areas(#"{"embed": 0, "pages": ["deployments"]}"#) == [])
+}
+
+@Test(arguments: [
+    ("https://yak.example.com/threads/a1b2c3d4", WebPageLink.Decision.openThread("a1b2c3d4")),
+    ("https://yak.example.com/app/embed/deployments/a1B2c3D4", .samePage(.deployment(id: "a1B2c3D4"))),
+    ("https://yak.example.com/pr-reviews/example/web/2301", .samePage(.prReview(repository: "example/web", number: 2301))),
+    ("https://example.com/docs", .openBrowser(URL(string: "https://example.com/docs")!)),
+    ("https://yak.example.com/repos", .openBrowser(URL(string: "https://yak.example.com/repos")!)),
+    ("http://example.com/docs", .refuse),
+    ("javascript:alert(1)", .refuse),
+    ("file:///etc/passwd", .refuse),
+    ("https://user:pass@example.com/docs", .refuse),
+    ("https://yak.example.com.evil.example/threads/a1b2c3d4", .openBrowser(URL(string: "https://yak.example.com.evil.example/threads/a1b2c3d4")!)),
+])
+func aLinkIsDecidedByWhereItPoints(text: String, decision: WebPageLink.Decision) {
+    #expect(WebPageLink.decide(URL(string: text)!, policy: policy) == decision)
+}
+
+@Test func theFramesNavigationAllowsOnlyItsOwnPagesAndTheRedeem() {
+    func decide(_ text: String, method: String? = nil, main: Bool = true, tap: Bool = false)
+        -> EmbedNavigationPolicy.Decision
+    {
+        WebPageLink.navigation(
+            url: URL(string: text), method: method, isMainFrame: main, isUserInitiated: tap, policy: policy)
+    }
+    #expect(decide("https://yak.example.com/app/embed/session", method: "POST") == .allow)
+    #expect(decide("https://yak.example.com/app/embed/session") == .cancel)
+    #expect(decide("https://yak.example.com/app/embed/deployments") == .allow)
+    #expect(decide("https://yak.example.com/app/embed/deployments", method: "POST") == .cancel)
+    // The thread page and unknown embedded pages are not this frame's.
+    #expect(decide("https://yak.example.com/app/embed/threads/a1b2c3d4") == .cancel)
+    #expect(decide("https://yak.example.com/app/embed/settings", tap: true) == .cancel)
+    // Links need a tap.
+    #expect(decide("https://example.com/docs") == .cancel)
+    #expect(decide("https://example.com/docs", tap: true) == .openLink(URL(string: "https://example.com/docs")!))
+    #expect(decide("https://yak.example.com/threads/a1b2c3d4", tap: true) == .openThread("a1b2c3d4"))
+    #expect(decide("https://yak.example.com/deployments/a1B2c3D4", tap: true) == .allow)
+    #expect(decide("javascript:alert(1)", tap: true) == .cancel)
+    #expect(decide("https://example.com/", main: false) == .cancel)
+    #expect(decide("about:blank", main: false) == .allow)
+    #expect(WebPageLink.navigation(url: nil, method: nil, isMainFrame: true, isUserInitiated: true, policy: policy) == .cancel)
+}

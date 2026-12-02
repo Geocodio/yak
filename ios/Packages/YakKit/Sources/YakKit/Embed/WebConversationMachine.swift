@@ -120,6 +120,8 @@ public struct WebConversationMachine: Equatable, Sendable {
     public let timing: Timing
     /// The thread whose `ready` ends the load; a `ready` for another thread is ignored. Nil accepts any thread.
     public private(set) var threadID: String?
+    /// Whether the machine loads one of the two admin pages, whose `ready` names no thread, instead of a thread.
+    public let isPage: Bool
     private var hasOfflineCopy: Bool
     private var isOnline = true
     private var waitingSince: WebConversationInstant?
@@ -130,8 +132,20 @@ public struct WebConversationMachine: Equatable, Sendable {
         timing: Timing = Timing()
     ) {
         self.threadID = threadID
+        isPage = false
         phase = supportsEmbeddedThread ? .loading(.minting) : .unsupported
         self.hasOfflineCopy = hasOfflineCopy
+        self.timing = timing
+    }
+
+    /// A machine for a Deployments or PR reviews page: the same load, timing and recovery, ended by the page's own
+    /// `ready` (`pageReady`) instead of a thread's. A page has no saved copy, so a lost network is a failure the person
+    /// can retry, and the machine loads again by itself when the connection returns.
+    public init(page isOffered: Bool, timing: Timing = Timing()) {
+        threadID = nil
+        isPage = true
+        phase = isOffered ? .loading(.minting) : .unsupported
+        hasOfflineCopy = false
         self.timing = timing
     }
 
@@ -210,6 +224,7 @@ public struct WebConversationMachine: Equatable, Sendable {
             waitingSince = nil
             return []
         case .opened(let newThreadID):
+            guard !isPage else { return [] }
             switch phase {
             case .ready, .slow, .loading(.waitingForReady):
                 threadID = newThreadID
@@ -280,22 +295,30 @@ public struct WebConversationMachine: Equatable, Sendable {
         }
     }
 
+    private mutating func becameReady() -> [Effect] {
+        // While a code is minted or redeemed, the page that is still shown is the old one.
+        switch phase {
+        case .loading(.waitingForReady), .slow, .failed(.timeout), .failed(.network), .failed(.server), .offline,
+            .ready:
+            phase = .ready
+            waitingSince = nil
+        default: break
+        }
+        return []
+    }
+
     /// `auth` can arrive at any time (a background fetch or a live reload that got 401 or 419); it is ignored while a
     /// new code is being minted or redeemed and while nothing is shown. `error` is acted on only before the page
     /// is ready, because a ready page shows its own errors.
     private mutating func received(_ message: EmbedPageMessage, at now: WebConversationInstant) -> [Effect] {
         switch message {
         case .ready(let readyThreadID, _, _, _):
-            guard threadID == nil || threadID == readyThreadID else { return [] }
-            // While a code is minted or redeemed, the page that is still shown is the old one.
-            switch phase {
-            case .loading(.waitingForReady), .slow, .failed(.timeout), .failed(.network), .failed(.server), .offline,
-                .ready:
-                phase = .ready
-                waitingSince = nil
-            default: break
-            }
-            return []
+            guard !isPage, threadID == nil || threadID == readyThreadID else { return [] }
+            return becameReady()
+        case .pageReady:
+            // A thread's machine ignores the admin pages' `ready`, which can only come from a page it did not load.
+            guard isPage else { return [] }
+            return becameReady()
         case .authExpired:
             // While the redeem request loads, the page that is still shown is the old one: its message is stale.
             guard phase == .loading(.waitingForReady) || phase == .slow || phase == .ready else { return [] }

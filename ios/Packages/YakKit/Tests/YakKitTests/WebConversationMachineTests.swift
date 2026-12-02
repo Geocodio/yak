@@ -442,3 +442,59 @@ private func waitingFor(_ id: String) -> Machine {
     var unsupported = Machine(supportsEmbeddedThread: false)
     #expect(unsupported.handle(.pageCrashLoop, at: later(1)) == [] && unsupported.phase == .unsupported)
 }
+
+// MARK: A page of the two admin areas
+
+private let pageReady = EmbedPageMessage.pageReady(path: "/app/embed/deployments", title: "Deployments")
+
+private func waitingPage() -> Machine {
+    var machine = Machine(page: true)
+    _ = machine.handle(.begin, at: start)
+    _ = machine.handle(.mintSucceeded, at: start)
+    _ = machine.handle(.navigation(.committed), at: start)
+    return machine
+}
+
+@Test func aPageMachineIsReadyOnThePagesOwnReadyAndNotOnAThreads() {
+    var machine = waitingPage()
+    #expect(machine.isPage && machine.threadID == nil)
+    #expect(machine.handle(.page(ready), at: later(1)) == [])
+    #expect(machine.phase == .loading(.waitingForReady))
+    #expect(machine.handle(.page(pageReady), at: later(1)) == [])
+    #expect(machine.phase == .ready && machine.nextDeadline == nil)
+}
+
+@Test func aPageMachineIgnoresAThreadSwitch() {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    _ = machine.handle(.opened(threadID: "d0e515ef"), at: later(2))
+    #expect(machine.phase == .ready)
+}
+
+@Test func aPageMachineNotOfferedIsUnsupported() {
+    var machine = Machine(page: false)
+    #expect(machine.phase == .unsupported)
+    #expect(machine.handle(.begin, at: start) == [])
+}
+
+@Test func aLostNetworkFailsAPageAndTheReturnOfTheConnectionLoadsItAgain() {
+    var machine = waitingPage()
+    _ = machine.handle(.navigation(.networkError), at: later(1))
+    #expect(machine.phase == .failed(.network))
+    _ = machine.handle(.connectivity(isOnline: false), at: later(2))
+    #expect(machine.handle(.connectivity(isOnline: true), at: later(3)) == [.mint])
+    #expect(machine.phase == .loading(.minting))
+}
+
+@Test func aPageRecoversFromAnExpiredSessionOnceThenSaysItIsSignedOut() {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    #expect(machine.handle(.page(.authExpired), at: later(2)) == [.mint])
+    #expect(machine.phase == .signedOut)
+    _ = machine.handle(.mintSucceeded, at: later(3))
+    _ = machine.handle(.navigation(.committed), at: later(3))
+    _ = machine.handle(.page(pageReady), at: later(4))
+    #expect(machine.phase == .ready)
+    #expect(machine.handle(.page(.authExpired), at: later(5)) == [])
+    #expect(machine.phase == .failed(.sessionExpired))
+}

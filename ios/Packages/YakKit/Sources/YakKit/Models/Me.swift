@@ -70,16 +70,28 @@ public struct Me: Decodable, Sendable, Equatable {
     public struct WebSupport: Decodable, Sendable, Equatable {
         /// The version of the embedded thread page; 1 is the first.
         public let embed: Int
+        /// The names of the embedded pages beyond the thread, such as `deployments`; empty on an older server.
+        public let pages: [String]
 
-        public init(embed: Int) { self.embed = embed }
+        public init(embed: Int, pages: [String] = []) {
+            self.embed = embed
+            self.pages = pages
+        }
 
         /// A `web` object without a whole-number `embed` offers nothing, and must not fail the whole `me` decode.
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             embed = (try? container.decodeIfPresent(Int.self, forKey: .embed)) ?? 0
+            let names = (try? container.decodeIfPresent([LossyName].self, forKey: .pages)) ?? []
+            pages = names.compactMap(\.value)
         }
 
-        private enum CodingKeys: String, CodingKey { case embed }
+        private struct LossyName: Decodable {
+            let value: String?
+            init(from decoder: any Decoder) throws { value = try? String(from: decoder) }
+        }
+
+        private enum CodingKeys: String, CodingKey { case embed, pages }
     }
 
     public let user: UserInfo
@@ -100,4 +112,11 @@ public struct Me: Decodable, Sendable, Equatable {
 
     /// True when the instance serves the embedded thread page.
     public var supportsEmbeddedThread: Bool { (web?.embed ?? 0) >= 1 }
+
+    /// The embedded pages this instance offers and the app knows, in the order the drawer shows them. A name the app does
+    /// not know is left out, and an instance without the embedded page offers none.
+    public var offeredPageAreas: [WebPageArea] {
+        guard supportsEmbeddedThread, let pages = web?.pages else { return [] }
+        return WebPageArea.allCases.filter { pages.contains($0.rawValue) }
+    }
 }
