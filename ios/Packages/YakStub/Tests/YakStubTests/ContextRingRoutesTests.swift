@@ -162,6 +162,24 @@ import Testing
         #expect(shown["limit"] is NSNull && shown["canAddSteps"] as? Bool == false)
     }
 
+    @Test func theClosedScenarioIsClosedWithContext() throws {
+        let (feature, context) = try started("ring-closed")
+        let page = try call(feature, "GET", "threads/\(thread)", context).object
+        #expect((page["thread"] as? [String: Any])?["status"] as? String == "closed")
+        #expect(composer(page)["state"] as? String == "disabled_closed" && composer(page)["turn"] is NSNull)
+        #expect((composer(page)["context"] as? [String: Any])?["tokens"] as? Int == 168_420)
+    }
+
+    @Test func anUnsafeLinkScenarioAndEndingTheTurn() throws {
+        let (feature, context) = try started("pr-unsafe")
+        let rows = try #require(
+            try call(feature, "GET", "threads/\(thread)", context).object["pullRequests"] as? [[String: Any]])
+        #expect(rows.first?["url"] as? String == "ftp://example.test/pull/2301")
+        let (other, otherContext) = try started("ring-turn")
+        #expect(control(other, "POST", "end-turn") == "ok")
+        #expect(composer(try call(other, "GET", "threads/\(thread)", otherContext).object)["turn"] is NSNull)
+    }
+
     @Test func otherScenariosAreLeftAlone() throws {
         let feature = StubContextRing()
         feature.played(scenario: "paired")

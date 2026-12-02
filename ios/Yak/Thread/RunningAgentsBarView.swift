@@ -205,7 +205,7 @@ private struct PulsingDot: View {
 
 /// A pressed button that stays as readable when it is disabled: the bar's disabled controls change their text colour,
 /// because a dimmed label fails the contrast audit.
-private struct UndimmedButtonStyle: ButtonStyle {
+struct UndimmedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.pressFeedback(configuration.isPressed)
     }

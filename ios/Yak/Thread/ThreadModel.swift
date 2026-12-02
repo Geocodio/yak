@@ -32,6 +32,8 @@ final class ThreadModel {
     /// The agents bar above the message field: how many agents run and what "Stop all" is doing.
     @ObservationIgnored private(set) lazy var agents = RunningAgentsModel(
         threadID: threadID, engine: { [weak self] in self?.engine })
+    /// The context sheet is open. It lives here, not in the ring, so it stays when the ring goes.
+    var isContextSheetOpen = false
     /// The steps part of the context sheet and its "Add steps" request.
     @ObservationIgnored private(set) lazy var contextSheet = ContextSheetModel(engine: { [weak self] in self?.engine })
     /// A file another pane wants open in Files; the Files pane takes it and clears it.

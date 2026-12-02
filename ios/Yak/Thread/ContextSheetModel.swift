@@ -27,12 +27,11 @@ final class ContextSheetModel {
 
     /// Sends "Add steps" once; a tap while the request runs sends nothing.
     func addSteps() async {
-        let toAdd = steps.turn?.stepsToAdd ?? 0
         guard steps.begin() else { return }
         let result = await engine()?.addSteps() ?? StepLimitResult(outcome: .failed(.offline))
         steps.finish(result)
         if result.outcome == .done {
-            lastAdded = toAdd
+            lastAdded = result.added
             raisedCount += 1
         }
     }

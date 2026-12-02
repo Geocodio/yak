@@ -82,6 +82,13 @@ private func composer(
     }
 }
 
+@Test func anUnknownStateKeepsTheServersWordInTheChip() {
+    #expect(PullRequestChip.make([pullRequest(state: "auto_merge")])?.unknownStateWord == "Auto merge")
+    #expect(PullRequestChip.make([pullRequest(state: "queued")])?.unknownStateWord == "Queued")
+    #expect(PullRequestChip.make([pullRequest(state: "")])?.unknownStateWord == nil)
+    #expect(PullRequestChip.make([pullRequest(state: "open")])?.unknownStateWord == nil)
+}
+
 @Test func noListOrAnEmptyListHidesTheChip() {
     #expect(PullRequestChip.make(nil) == nil)
     #expect(PullRequestChip.make([]) == nil)
@@ -288,7 +295,7 @@ private let route = "POST threads/d0e515ef/step-limit"
     for _ in 0..<50 { await Task.yield() }
     await rig.transport.release(route)
     let firstResult = await first
-    #expect(firstResult.outcome == .done && firstResult.turn?.limit == 600)
+    #expect(firstResult.outcome == .done && firstResult.turn?.limit == 600 && firstResult.added == 300)
     #expect(await second == firstResult)
     #expect(await rig.transport.requests(on: route).count == 1)
 }
@@ -329,4 +336,30 @@ private let route = "POST threads/d0e515ef/step-limit"
     #expect(try links([]).pullRequests.isEmpty)
     #expect(try links([first]).pullRequests.isEmpty)
     #expect(try links([first, second]).pullRequests.map(\.number) == [1, 2])
+}
+
+@Test func aStepsNearTheirLimitColourTheRingEvenWhenTheContextIsLow() {
+    let ring = ContextRing.make(
+        composer: composer(tokens: 62_000, turn: ComposerTurn(steps: 168, limit: 200, canAddSteps: true)))
+    #expect(ring?.tone == .near && ring?.contextTone == .normal && ring?.caption == .percent(31))
+    let calm = ContextRing.make(composer: composer(tokens: 62_000, turn: ComposerTurn(steps: 20, limit: 200)))
+    #expect(calm?.tone == .normal)
+    let user = ContextRing.make(composer: composer(tokens: 62_000, turn: ComposerTurn(steps: 900)))
+    #expect(user?.tone == .normal)
+}
+
+@Test func aRingThatFollowsTheStepsNeverSaysFull() {
+    for steps in [190, 200, 250] {
+        let ring = ContextRing.make(composer: composer(turn: ComposerTurn(steps: steps, limit: 200)))
+        #expect(ring?.isFromSteps == true && ring?.caption == .percent(min(100, Int((Double(steps) / 2).rounded()))))
+    }
+}
+
+@Test func aPullRequestWithoutALinkTheBrowserMayOpenOpensTheListInstead() {
+    let unsafe = ShownPullRequest(number: 5, url: "ftp://example.test/pull/5")
+    #expect(PullRequestChip.make([unsafe])?.opensList == true)
+    #expect(
+        PullRequestChip.make([ShownPullRequest(number: 5, url: "https://github.com/example/web/pull/5")])?.opensList
+            == false)
+    #expect(PullRequestChip.make([ShownPullRequest(number: 5, url: "")])?.opensList == true)
 }

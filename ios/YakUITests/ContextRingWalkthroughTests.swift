@@ -37,17 +37,17 @@ import XCTest
 
     func testChipDraft() throws {
         try open("pr-draft", waiting: "thread.pullRequestChip")
-        try shoot("pr-chip-draft", audits: false)
+        try shootThread("pr-chip-draft")
     }
 
     func testChipMerged() throws {
         try open("pr-merged", waiting: "thread.pullRequestChip")
-        try shoot("pr-chip-merged", audits: false)
+        try shootThread("pr-chip-merged")
     }
 
     func testChipClosed() throws {
         try open("pr-closed", waiting: "thread.pullRequestChip")
-        try shoot("pr-chip-closed", audits: false)
+        try shootThread("pr-chip-closed")
     }
 
     func testChipFailing() throws {
@@ -57,7 +57,7 @@ import XCTest
 
     func testChipUnknownState() throws {
         try open("pr-unknown", waiting: "thread.pullRequestChip")
-        try shoot("pr-chip-unknown", audits: false)
+        try shootThread("pr-chip-unknown")
     }
 
     func testChipSeveral() throws {
@@ -69,7 +69,7 @@ import XCTest
         try open("pr-several", waiting: "thread.pullRequestChip")
         element("thread.pullRequestChip").tap()
         XCTAssertTrue(element("overview.pullRequest.0").waitForExistence(timeout: Wait.appear))
-        try shoot("pr-chip-several-overview", audits: false)
+        try shootThread("pr-chip-several-overview")
     }
 
     func testChipLongNames() throws {
@@ -84,7 +84,7 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: Wait.firstLoad))
         row.tap()
         XCTAssertTrue(app.textFields["composer.field"].waitForExistence(timeout: Wait.firstLoad))
-        try shoot("pr-chip-none", audits: false)
+        try shootThread("pr-chip-none")
     }
 
     // MARK: Ring

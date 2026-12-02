@@ -12,7 +12,7 @@ import Foundation
 /// The step limit route mirrors the server: it answers `raised` with the numbers now, 409 `no_step_limit` when no turn
 /// runs or the turn has no limit, 403 for a person who may not drive. A test changes what it answers with
 /// `/__stub/context/`: `mode` (`ok`, `fail`, `slow`, `nolimit`, `limited`, `notfound`, `unauthorized`), `release` (lets a
-/// held answer go; the limit changes only then), `log` (one line per request, and `answered` when a held answer left).
+/// held answer go; the limit changes only then), `end-turn` (the running turn ends), `log` (one line per request, and `answered` when a held answer left).
 final class StubContextRing: StubFeature, @unchecked Sendable {
     /// The longest a held answer waits for the release, so a test that never releases it cannot hang the stub.
     static let longestHold = Duration.seconds(120)
@@ -22,8 +22,9 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
     let name = "context"
     let scenarios = [
         "pr-open", "pr-draft", "pr-merged", "pr-closed", "pr-failing", "pr-several", "pr-unknown", "pr-long",
+        "pr-unsafe",
         "ring-low", "ring-high", "ring-nearly", "ring-turn", "ring-turn-user", "ring-steps-only", "ring-viewer",
-        "ring-viewer-turn",
+        "ring-viewer-turn", "ring-closed",
     ]
 
     private struct Turn {
@@ -67,6 +68,9 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
             }
             state.mutate { $0.mode = body }
             return text("ok")
+        case ("POST", "/__stub/context/end-turn"):
+            state.mutate { $0.turn = nil }
+            return text("ok")
         case ("POST", "/__stub/context/release"):
             state.mutate { $0.isReleased = true }
             return text("ok")
@@ -108,6 +112,13 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
         case "pr-closed": return [Self.pullRequest(2301, "example/web", "closed", none)]
         case "pr-failing": return [Self.pullRequest(2301, "example/web", "open", "failing")]
         case "pr-unknown": return [Self.pullRequest(2301, "example/web", "queued", "failing")]
+        case "pr-unsafe":
+            return [
+                [
+                    "number": 2301, "url": "ftp://example.test/pull/2301", "repository": "example/web",
+                    "state": "open", "checks": none,
+                ]
+            ]
         case "pr-long": return [Self.pullRequest(2301, "example/web", "open", "failing")]
         case "pr-several":
             return [
@@ -123,7 +134,7 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
     private func usage(for scenario: String) -> [String: Any]? {
         switch scenario {
         case "ring-low": return ["tokens": 62_000, "input": 1_906, "cacheRead": 50_000, "cacheCreation": 10_094]
-        case "ring-high", "ring-turn", "ring-viewer", "ring-viewer-turn":
+        case "ring-high", "ring-turn", "ring-viewer", "ring-viewer-turn", "ring-closed":
             return ["tokens": 168_420, "input": 1_906, "cacheRead": 142_310, "cacheCreation": 9_204]
         case "ring-nearly": return ["tokens": 194_000, "input": 2_000, "cacheRead": 170_000, "cacheCreation": 22_000]
         case "ring-turn-user": return ["tokens": 62_000, "input": 1_906, "cacheRead": 50_000, "cacheCreation": 10_094]
@@ -155,6 +166,13 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
             composer["model"] = "sonnet"
             composer["contextWindows"] = ["default": 200_000, "sonnet": 200_000]
             composer["context"] = usage(for: scenario) ?? NSNull()
+            if scenario == "ring-closed" {
+                composer["state"] = "disabled_closed"
+                if var thread = page["thread"] as? [String: Any] {
+                    thread["status"] = "closed"
+                    page["thread"] = thread
+                }
+            }
             let isViewer = scenario.hasPrefix("ring-viewer")
             if isViewer {
                 page["canDrive"] = false

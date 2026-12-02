@@ -60,6 +60,7 @@ public actor ThreadEngine {
     var lastAgentsStop: RunningAgents?
     /// The numbers the last successful "Add steps" said hold now.
     var lastStepLimitTurn: ComposerTurn?
+    var lastStepLimitAdded = 0
     /// Actions that are waiting out a `rate_limited` answer for longer than five seconds.
     var slowWaits: Set<UUID> = []
     private var lastDiffUpdateSequence: Int?

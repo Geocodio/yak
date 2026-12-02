@@ -65,11 +65,12 @@ struct ThreadTitle: View {
             } else {
                 titleLine.accessibilityIdentifier("thread.title")
             }
-            // The whole line when it fits; else the repository without the branch; else the repository cut short.
+            // The whole line when it fits; else the repository without the branch; else the chip alone (with the Closed
+            // pill). A candidate that would cut a word short never wins.
             ViewThatFits(in: .horizontal) {
                 chipLine(meta: meta)
                 if repository != nil, repository != meta { chipLine(meta: repository) }
-                chipLine(meta: repository ?? meta)
+                chipLine(meta: nil)
             }
             .padding(.leading, markSize + 8)
         }
@@ -79,11 +80,13 @@ struct ThreadTitle: View {
 
     private func chipLine(meta: String?) -> some View {
         HStack(spacing: Design.Space.small) {
-            if let action {
-                Button(action: action) { metaLine(meta).contentShape(.rect) }
-                    .buttonStyle(.plain).accessibilityHidden(true)
-            } else {
-                metaLine(meta)
+            if meta != nil || isClosed {
+                if let action {
+                    Button(action: action) { metaLine(meta).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityHidden(true)
+                } else {
+                    metaLine(meta)
+                }
             }
             if let pullRequestChip, let openPullRequest {
                 PullRequestChipView(chip: pullRequestChip, action: openPullRequest).layoutPriority(2)

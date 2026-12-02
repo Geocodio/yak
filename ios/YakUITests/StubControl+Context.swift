@@ -8,6 +8,9 @@ extension StubControl {
     /// Lets the answer the stub holds in `slow` mode go.
     func releaseStepLimit() throws { try post("context/release", "go") }
 
+    /// The running turn ends: the next page carries no turn.
+    func endStepLimitTurn() throws { try post("context/end-turn", "go") }
+
     /// One line per "Add steps" request the stub took.
     func stepLimitRequests() throws -> [String] {
         try get("context/log").split(separator: "\n").map(String.init).filter { $0.hasPrefix("POST") }

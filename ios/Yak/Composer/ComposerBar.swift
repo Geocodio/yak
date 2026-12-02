@@ -18,6 +18,9 @@ struct ComposerBar: View {
 
     private var composer: ComposerModel { thread.composer }
 
+    /// The context ring, when the server sent anything to draw it from, whatever the thread's state.
+    private var ring: ContextRing? { thread.snapshot?.show.flatMap { ContextRing.make(composer: $0.composer) } }
+
     private func takeFocusIfOpen() {
         guard !inputBlocked, scene.takeComposerFocus() else { return }
         isFocused = true
@@ -43,12 +46,8 @@ struct ComposerBar: View {
                     UnavailableRow(reason: reason, repo: thread.snapshot?.show?.thread.shownRepo) {
                         scene.openNewThread(repo: thread.snapshot?.show?.thread.shownRepo, text: nil)
                     }
-                    // A person who may only read still sees what fills the context.
-                    if reason == .readOnly,
-                        let ring = thread.snapshot?.show.flatMap({ ContextRing.make(composer: $0.composer) })
-                    {
-                        ContextRingView(thread: thread, ring: ring)
-                    }
+                    // A thread that cannot be written to still shows what fills the context.
+                    if let ring { ContextRingView(thread: thread, ring: ring).transition(.opacity) }
                 }
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -58,8 +57,13 @@ struct ComposerBar: View {
                             onAddSubThread: thread.snapshot?.show?.canDrive == true ? openAddSubThread : nil)
                     }
                     field($composer.text)
-                    if let ring = thread.snapshot?.show.flatMap({ ContextRing.make(composer: $0.composer) }) {
+                    if let ring {
                         ContextRingView(thread: thread, ring: ring)
+                            // The last control keeps clear of the card's trailing edge.
+                            .padding(
+                                .trailing, composer.bar.showsStop || composer.bar.showsSend ? 0 : Design.Space.compact
+                            )
+                            .transition(.opacity)
                     }
                     if composer.bar.showsStop { stopButton }
                     if composer.bar.showsSend { sendControl }
@@ -91,6 +95,7 @@ struct ComposerBar: View {
         .sensoryFeedback(.error, trigger: composer.refusalCount)
         .haptic(.sent, trigger: composer.acceptedSendCount)
         .motion(Motion.content, value: composer.bar)
+        .motion(Motion.content, value: ring != nil)
         .motion(Motion.content, value: composer.attachments.count)
         .motion(Motion.content, value: isCollapsed)
     }

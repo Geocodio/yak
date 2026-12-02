@@ -15,11 +15,15 @@ public struct PullRequestChip: Equatable, Sendable {
     public let stateKind: Kind
     /// How many more pull requests the thread has.
     public let extraCount: Int
+    /// The server's own word for a state this build does not know ("Auto merge" for `auto_merge`); nil for a known
+    /// state or an empty one.
+    public let unknownStateWord: String?
 
     /// "+1", "+2": nil when the thread has one pull request.
     public var extraLabel: String? { extraCount > 0 ? "+\(extraCount)" : nil }
-    /// A tap opens the Overview's list when there are several, and the pull request itself when there is one.
-    public var opensList: Bool { extraCount > 0 }
+    /// A tap opens the Overview's list when there are several, and also when the one pull request has no link the
+    /// browser may open; otherwise it opens the pull request itself.
+    public var opensList: Bool { extraCount > 0 || WebLinkRule.safeURL(url) == nil }
 
     /// Nil hides the chip: an older server sent no list, or the thread has no pull request.
     public static func make(_ pullRequests: [ShownPullRequest]?) -> PullRequestChip? {
@@ -27,7 +31,15 @@ public struct PullRequestChip: Equatable, Sendable {
         return PullRequestChip(
             number: first.number, url: first.url, repository: first.repository,
             kind: kind(state: first.state, checks: first.checks), stateKind: kind(state: first.state, checks: nil),
-            extraCount: (pullRequests?.count ?? 1) - 1)
+            extraCount: (pullRequests?.count ?? 1) - 1,
+            unknownStateWord: kind(state: first.state, checks: nil) == .neutral ? word(first.state) : nil)
+    }
+
+    /// "auto_merge" reads "Auto merge"; an empty state has no word.
+    static func word(_ state: String) -> String? {
+        let words = state.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
+        guard let first = words.first else { return nil }
+        return first.uppercased() + words.dropFirst()
     }
 
     /// Failing checks only matter while the pull request can still change; a merged or closed one keeps its state.
@@ -61,36 +73,49 @@ public struct ContextRing: Equatable, Sendable {
     public let fraction: Double
     /// Whole percent, 0...100.
     public let percent: Int
+    /// What colours the ring: the context's tone, or near when the turn's steps are near their limit.
     public let tone: Tone
+    /// The context's own tone, which alone decides the words.
+    public let contextTone: Tone
     public let usage: ContextUsage?
     public let window: Int
     /// The step meter when no context was measured yet: the ring then follows the steps of a limited turn.
     public let isFromSteps: Bool
 
+    /// "Nearly full" and "Full" are about the context; a ring that follows the steps always says its percent.
     public var caption: Caption {
+        guard !isFromSteps else { return .percent(percent) }
         if percent >= 100 { return .full }
-        return tone == .full ? .nearlyFull : .percent(percent)
+        return contextTone == .full ? .nearlyFull : .percent(percent)
     }
 
     /// Nil hides the ring: nothing measured, and no limited turn to follow.
     public static func make(composer: Composer) -> ContextRing? {
         let window = windowFor(composer)
+        let stepsAreNear = composer.turn.map(isNearLimit) ?? false
         if let usage = composer.context, usage.tokens > 0, window > 0 {
             let exact = Double(usage.tokens) / Double(window) * 100
-            let tone: Tone = exact >= Double(fullPercent) ? .full : exact >= Double(nearPercent) ? .near : .normal
+            let contextTone: Tone =
+                exact >= Double(fullPercent) ? .full : exact >= Double(nearPercent) ? .near : .normal
             let percent = min(100, Int(exact.rounded()))
             return ContextRing(
-                fraction: Double(percent) / 100, percent: percent, tone: tone, usage: usage, window: window,
-                isFromSteps: false)
+                fraction: Double(percent) / 100, percent: percent,
+                tone: contextTone == .normal && stepsAreNear ? .near : contextTone, contextTone: contextTone,
+                usage: usage, window: window, isFromSteps: false)
         }
         if let turn = composer.turn, let limit = turn.limit, limit > 0 {
-            let exact = Double(turn.steps) / Double(limit) * 100
-            let percent = min(100, Int(exact.rounded()))
+            let percent = min(100, Int((Double(turn.steps) / Double(limit) * 100).rounded()))
+            let tone: Tone = stepsAreNear ? .near : .normal
             return ContextRing(
-                fraction: Double(percent) / 100, percent: percent, tone: exact >= Double(nearPercent) ? .near : .normal,
-                usage: nil, window: 0, isFromSteps: true)
+                fraction: Double(percent) / 100, percent: percent, tone: tone, contextTone: tone, usage: nil, window: 0,
+                isFromSteps: true)
         }
         return nil
+    }
+
+    private static func isNearLimit(_ turn: ComposerTurn) -> Bool {
+        guard let limit = turn.limit, limit > 0 else { return false }
+        return Double(turn.steps) / Double(limit) * 100 >= Double(nearPercent)
     }
 
     /// The window of the model in use; a model the page does not know falls back to the default.

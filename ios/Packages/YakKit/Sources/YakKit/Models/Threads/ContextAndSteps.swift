@@ -71,10 +71,13 @@ public struct StepLimitAnswer: Decodable, Equatable, Sendable {
 public struct StepLimitResult: Equatable, Sendable {
     public let outcome: ThreadActionOutcome
     public let turn: ComposerTurn?
+    /// How many steps the answer says it added; 0 without a success.
+    public let added: Int
 
-    public init(outcome: ThreadActionOutcome, turn: ComposerTurn? = nil) {
+    public init(outcome: ThreadActionOutcome, turn: ComposerTurn? = nil, added: Int = 0) {
         self.outcome = outcome
         self.turn = turn
+        self.added = added
     }
 }
 

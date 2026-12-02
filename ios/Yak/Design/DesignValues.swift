@@ -15,7 +15,7 @@ enum Design {
     /// How much of the ring's line the track keeps.
     static let ringTrackOpacity: Double = 0.25
     /// The tint of the merged pull request chip: the accent over the page.
-    static let mergedChipTintOpacity: Double = 0.16
+    static let mergedChipTintOpacity: Double = 0.08
     /// How dim the agents bar's dot gets at the low point of its pulse.
     static let agentDotDimOpacity: Double = 0.4
 

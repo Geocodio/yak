@@ -14770,16 +14770,6 @@
         }
       }
     },
-    "context.meter.label" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Context window used"
-          }
-        }
-      }
-    },
     "context.row.cacheRead" : {
       "localizations" : {
         "en" : {
@@ -14866,16 +14856,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None"
-          }
-        }
-      }
-    },
-    "context.steps.meter.label" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Steps used"
           }
         }
       }
@@ -15048,6 +15028,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "#%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "context.empty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is measured yet. The context fills as the thread runs."
           }
         }
       }

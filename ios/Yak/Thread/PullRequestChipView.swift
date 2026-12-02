@@ -10,17 +10,17 @@ struct PullRequestChipView: View {
     var body: some View {
         Button(action: action) {
             label
-                // The tap area is as tall as a control and reaches into the line above and below; the layout keeps the
-                // chip's own height.
-                .padding(.vertical, (Design.Size.control - Design.Size.pullRequestChip) / 2)
+                // The tap area is as tall as a control and reaches down from the chip, never up into the title; the layout
+                // keeps the chip's own height.
+                .padding(.bottom, Design.Size.control - Design.Size.pullRequestChip)
                 .contentShape(.rect)
-                .padding(.vertical, -(Design.Size.control - Design.Size.pullRequestChip) / 2)
+                .padding(.bottom, -(Design.Size.control - Design.Size.pullRequestChip))
+                // The number and the words are part of the one spoken label, not elements of their own.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenLabel)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenLabel)
         .accessibilityHint(Text(chip.opensList ? "pr.chip.hint.list" : "pr.chip.hint.one"))
-        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("thread.pullRequestChip")
     }
 
@@ -30,6 +30,7 @@ struct PullRequestChipView: View {
                 Image(systemName: "arrow.triangle.pull").font(.yak(.caption2, .semibold)).accessibilityHidden(true)
                 Text(verbatim: "#\(chip.number)").font(.yakBadge)
                 if let word = stateWord { Text(word).font(.yakBadge) }
+                if let word = chip.unknownStateWord { Text(verbatim: word).font(.yakBadge) }
             }
             .lineLimit(1).fixedSize(horizontal: true, vertical: true)
             .foregroundStyle(textColor)
@@ -60,7 +61,8 @@ struct PullRequestChipView: View {
         case .open: Tone.ok.pillBackground
         case .checksFailing: Tone.bad.pillBackground
         case .merged: Color.yakAccent.opacity(Design.mergedChipTintOpacity)
-        case .draft, .closed, .neutral: Tone.neutral.pillBackground
+        case .draft, .closed: Tone.neutral.pillBackground
+        case .neutral: Tone.neutral.pillBackground
         }
     }
 
@@ -69,7 +71,8 @@ struct PullRequestChipView: View {
         case .open: Tone.ok.pillText
         case .checksFailing: Tone.bad.pillText
         case .merged: Color.yakAction
-        case .draft, .closed, .neutral: Tone.neutral.pillText
+        case .draft, .closed: Tone.neutral.pillText
+        case .neutral: Tone.neutral.pillText
         }
     }
 
@@ -83,6 +86,7 @@ struct PullRequestChipView: View {
         case .closed: parts.append(String(localized: "pr.chip.spoken.closed"))
         case .checksFailing, .neutral: break
         }
+        if let word = chip.unknownStateWord { parts.append(word.lowercased()) }
         if chip.kind == .checksFailing { parts.append(String(localized: "pr.chip.spoken.checksFailing")) }
         if chip.extraCount > 0 { parts.append(String(localized: "pr.chip.spoken.more \(chip.extraCount)")) }
         return Text(verbatim: parts.joined(separator: ", "))

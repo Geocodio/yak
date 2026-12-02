@@ -46,6 +46,7 @@ import XCTest
             let top = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
             element("context.title").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
                 .press(forDuration: 0.1, thenDragTo: top)
+            AuditRules.waitUntilStill(app)
         }
     }
 
@@ -68,7 +69,7 @@ import XCTest
         for (scenario, label) in [
             ("pr-draft", "Pull request 2301, draft"), ("pr-merged", "Pull request 2301, merged"),
             ("pr-closed", "Pull request 2301, closed"), ("pr-failing", "Pull request 2301, open, checks failing"),
-            ("pr-unknown", "Pull request 2301"),
+            ("pr-unknown", "Pull request 2301, queued"),
         ] {
             try open(scenario)
             XCTAssertTrue(chip.waitForExistence(timeout: Wait.firstLoad), scenario)
@@ -93,6 +94,16 @@ import XCTest
         XCTAssertTrue(app.staticTexts["#2301"].exists, "the number is never cut")
         XCTAssertTrue(app.staticTexts["Checks failing"].exists)
         try auditThreadScreen(app)
+    }
+
+    /// A link the browser may not open is not a dead tap: the chip shows the Overview's list instead.
+    func testAPullRequestWithAnUnsafeLinkOpensTheOverviewInstead() throws {
+        try open("pr-unsafe")
+        XCTAssertTrue(chip.waitForExistence(timeout: Wait.firstLoad))
+        chip.tap()
+        let sheet = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        XCTAssertFalse(sheet.wait(for: .runningForeground, timeout: 3))
+        XCTAssertTrue(element("overview").waitForExistence(timeout: Wait.appear))
     }
 
     func testOnePullRequestOpensTheBrowserSheet() throws {
@@ -132,7 +143,6 @@ import XCTest
         XCTAssertEqual(ring.label, "Context 31 percent full")
         XCTAssertTrue(ring.isEnabled)
         XCTAssertGreaterThanOrEqual(ring.frame.height, 44)
-        XCTAssertTrue(app.staticTexts["31%"].exists)
         try auditThreadScreen(app)
         openSheet(large: true)
         XCTAssertEqual(element("context.used").label, "Used, 62,000 of 200,000 (31%)")
@@ -156,7 +166,6 @@ import XCTest
         try open("ring-high")
         XCTAssertTrue(ring.waitForExistence(timeout: Wait.firstLoad))
         XCTAssertEqual(ring.label, "Context 84 percent full")
-        XCTAssertTrue(app.staticTexts["84%"].exists)
         try auditThreadScreen(app)
     }
 
@@ -164,7 +173,6 @@ import XCTest
         try open("ring-nearly")
         XCTAssertTrue(ring.waitForExistence(timeout: Wait.firstLoad))
         XCTAssertEqual(ring.label, "Context nearly full")
-        XCTAssertTrue(app.staticTexts["Nearly full"].exists)
         try auditThreadScreen(app)
     }
 
@@ -183,7 +191,10 @@ import XCTest
         // While the request is held the button shows progress and cannot be pressed again.
         let adding = app.buttons["context.steps.add"]
         waitFor("label == 'Adding steps' AND isEnabled == false", adding)
-        XCTAssertEqual(try stub.stepLimitRequests().count, 1)
+        let requested = NSPredicate { _, _ in (try? self.stub.stepLimitRequests().count) == 1 }
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: requested, object: nil)], timeout: Wait.appear),
+            .completed)
         XCTAssertEqual(element("context.steps.limit").label, "Limit, 200", "the numbers wait for the answer")
         try stub.releaseStepLimit()
         let answered = NSPredicate { _, _ in self.stub.stepLimitAnswersSent() >= 1 }
@@ -195,6 +206,40 @@ import XCTest
         XCTAssertEqual(try stub.stepLimitRequests().count, 1)
         XCTAssertEqual(app.buttons["context.steps.add"].label, "Add 300 steps")
         XCTAssertFalse(element("context.steps.failure").exists)
+    }
+
+    /// A closed thread still shows what filled its context; the sheet has the numbers and no button.
+    func testAClosedThreadShowsTheRingAndASheetWithoutAButton() throws {
+        try open("ring-closed")
+        XCTAssertTrue(ring.waitForExistence(timeout: Wait.firstLoad))
+        XCTAssertEqual(ring.label, "Context 84 percent full")
+        openSheet(large: true)
+        XCTAssertEqual(element("context.used").label, "Used, 168,420 of 200,000 (84%)")
+        XCTAssertFalse(app.buttons["context.steps.add"].exists)
+        try auditSheet()
+    }
+
+    /// The ring goes when its turn ends and nothing else was measured; the sheet stays and says so.
+    func testTheSheetStaysWhenTheRingGoes() throws {
+        try open("ring-steps-only")
+        openSheet()
+        XCTAssertTrue(app.buttons["context.steps.add"].waitForExistence(timeout: Wait.appear))
+        try stub.endStepLimitTurn()
+        // The next answer from the server carries no turn: the press is refused and the page is read again.
+        app.buttons["context.steps.add"].tap()
+        XCTAssertTrue(element("context.empty").waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(element("context.title").firstMatch.exists)
+        waitFor("exists == false", ring)
+    }
+
+    func testTheAddingStatePassesTheAudit() throws {
+        try open("ring-turn")
+        openSheet(large: true)
+        try stub.setStepLimitMode("slow")
+        app.buttons["context.steps.add"].tap()
+        waitFor("label == 'Adding steps'", app.buttons["context.steps.add"])
+        try auditSheet()
+        try stub.releaseStepLimit()
     }
 
     func testTheStepsPartPassesTheAudit() throws {

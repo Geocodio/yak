@@ -192,6 +192,17 @@ struct ThreadScreen: View {
                     scene.open(thread: $0, isCompactWidth: isCompactWidth)
                 }
             }
+            .sheet(
+                isPresented: Binding(
+                    get: { model?.isContextSheetOpen ?? false }, set: { model?.isContextSheetOpen = $0 })
+            ) {
+                if let model {
+                    ContextSheetView(thread: model)
+                        .shortSheetDetents()
+                        .presentationDragIndicator(.visible)
+                        .presentationBackground(Color.yakBackground)
+                }
+            }
             .sheet(isPresented: $isShareOpen) {
                 ShareSheet(session: session, threadID: threadID) { await model?.engine?.refreshShow() }
             }

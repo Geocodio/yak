@@ -22,6 +22,10 @@ struct ContextSheetView: View {
                     if let ring, let usage = ring.usage { contextSection(ring, usage) }
                     if ring?.usage != nil, steps != nil { Divider() }
                     if let steps { stepsSection(steps) }
+                    if ring?.usage == nil, steps == nil {
+                        Text("context.empty").font(.yak(.footnote)).foregroundStyle(Color.yakMuted)
+                            .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("context.empty")
+                    }
                 }
                 .padding(.horizontal, Design.Space.pageInset).padding(.bottom, Design.Space.section)
             }
@@ -63,7 +67,8 @@ struct ContextSheetView: View {
                 tone: ring.tone == .normal ? .normal : .warn, identifier: "context.used")
             ProgressView(value: ring.fraction).progressViewStyle(.linear)
                 .tint(ring.tone == .normal ? Color.yakMuted : Color.yakWarningDot)
-                .accessibilityLabel(Text("context.meter.label")).accessibilityValue(Text(verbatim: "\(ring.percent)%"))
+                // The row above says the same in words.
+                .accessibilityHidden(true)
             Divider()
             row("context.row.cacheRead", value: usage.cacheRead.formatted(), identifier: "context.cacheRead")
             Divider()
@@ -97,8 +102,7 @@ struct ContextSheetView: View {
             if let fraction = part.fraction {
                 ProgressView(value: fraction).progressViewStyle(.linear)
                     .tint(part.isNearLimit ? Color.yakWarningDot : Color.yakAccent)
-                    .accessibilityLabel(Text("context.steps.meter.label"))
-                    .accessibilityValue(Text(verbatim: "\(Int((fraction * 100).rounded()))%"))
+                    .accessibilityHidden(true)
             }
             Group {
                 switch part.explanation {
@@ -146,7 +150,7 @@ struct ContextSheetView: View {
             )
             .contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(!part.buttonIsEnabled)
+        .buttonStyle(UndimmedButtonStyle()).disabled(!part.buttonIsEnabled)
         .accessibilityIdentifier(part.showsRetry ? "context.steps.retry" : "context.steps.add")
     }
 

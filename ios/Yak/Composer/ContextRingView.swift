@@ -7,11 +7,10 @@ import YakKit
 struct ContextRingView: View {
     let thread: ThreadModel
     let ring: ContextRing
-    @State private var isSheetOpen = false
 
     var body: some View {
         Button {
-            isSheetOpen = true
+            thread.isContextSheetOpen = true
         } label: {
             HStack(spacing: Design.Space.tight) {
                 RingShape(fraction: ring.fraction, tone: ring.tone)
@@ -20,23 +19,17 @@ struct ContextRingView: View {
             .padding(.horizontal, Design.Space.small)
             .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
             .contentShape(.rect)
+            // The words beside the ring are part of the button's one spoken label, not a second element.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenLabel)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(spokenLabel)
         .accessibilityHint(Text("context.ring.hint"))
-        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("composer.context")
-        .sheet(isPresented: $isSheetOpen) {
-            ContextSheetView(thread: thread)
-                .shortSheetDetents()
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Color.yakBackground)
-        }
     }
 
     @ViewBuilder private var caption: some View {
-        let color = ring.tone == .normal ? Color.yakMuted : Color.yakPillWarnText
+        let color = ring.tone == .normal ? Color.yakMuted : Color.yakWarning
         Group {
             switch ring.caption {
             case .percent(let percent):
@@ -65,7 +58,8 @@ private struct RingShape: View {
     let tone: ContextRing.Tone
 
     var body: some View {
-        let color = tone == .normal ? Color.yakMuted : Color.yakPillWarnText
+        // The arc takes the caption's colour: the audit measures the button's whole frame, which holds both.
+        let color = tone == .normal ? Color.yakMuted : Color.yakWarning
         ZStack {
             Circle().stroke(color.opacity(Design.ringTrackOpacity), lineWidth: Design.Size.contextRingLine)
             Circle().trim(from: 0, to: fraction)
