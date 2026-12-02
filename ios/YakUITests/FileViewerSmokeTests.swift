@@ -35,6 +35,13 @@ import XCTest
         link.tap()
     }
 
+    /// What a failure needs to say about the viewer: what the screen shows and what the stub saw of the file pages.
+    private func viewerState() -> String {
+        let log = (try? stub.get("embed/file-log")) ?? "no stub log"
+        let counts = (try? stub.get("embed/state")) ?? "no stub counts"
+        return "\(app.screenSummary())\nstub \(counts)\n\(log)"
+    }
+
     private func vanishes(_ element: XCUIElement) {
         wait(
             for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)],
@@ -71,7 +78,7 @@ import XCTest
         XCTAssertTrue(link.waitForExistence(timeout: Wait.appear))
         link.tap()
         let sheet = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
-        XCTAssertTrue(sheet.wait(for: .runningForeground, timeout: Wait.appear))
+        XCTAssertTrue(sheet.wait(for: .runningForeground, timeout: Wait.appear), viewerState())
     }
 
     /// Script in a report clicks a link on a timer, which WebKit reports as a tap on a link. Without a touch of the
@@ -147,10 +154,14 @@ import XCTest
     func testASlowFileShowsTheSlowLineThenTheReport() throws {
         try launch()
         openThread()
-        try stub.post("embed/file/slow", "")
+        try stub.post("embed/file/held", "")
         openReport()
-        XCTAssertTrue(app.descendants(matching: .any)["thread.slow"].waitForExistence(timeout: Wait.appear))
-        XCTAssertTrue(reportText.waitForExistence(timeout: Wait.appear))
+        // The stub holds the file page until the test lets it go, so the slow line stays up for as long as the test
+        // needs to see it.
+        XCTAssertTrue(
+            app.descendants(matching: .any)["thread.slow"].waitForExistence(timeout: Wait.appear), viewerState())
+        try stub.post("embed/file/release", "")
+        XCTAssertTrue(reportText.waitForExistence(timeout: Wait.appear), viewerState())
     }
 
     /// The stub answers a request without a session with a redirect to its login page, like the real server.
@@ -172,7 +183,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["You are offline"].waitForExistence(timeout: Wait.appear))
         try auditThreadScreen(app)
         try stub.setOnline(true)
-        XCTAssertTrue(reportText.waitForExistence(timeout: Wait.firstLoad))
+        XCTAssertTrue(reportText.waitForExistence(timeout: Wait.firstLoad), viewerState())
     }
 
     /// The thread page's own "Copy link" button writes to the clipboard from a tap.

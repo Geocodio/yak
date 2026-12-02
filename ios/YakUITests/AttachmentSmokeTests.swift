@@ -49,10 +49,22 @@ import XCTest
         return nil
     }
 
+    /// The send key of every upload the stub took, once there are `count` of them or the wait is over.
+    private func sendKeys(waitingForCount count: Int, timeout: TimeInterval) -> [String] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var keys = stub.uploadSendKeys()
+        while keys.count < count, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            keys = stub.uploadSendKeys()
+        }
+        return keys
+    }
+
     func testAPhotoIsSentInTheBackground() throws {
         try launch(scenario: "chat-attachments")
         openThreadAndSend("Here is the screenshot")
-        let upload = try XCTUnwrap(upload(waitingFor: Wait.firstLoad), "the stub never took the upload")
+        let upload = try XCTUnwrap(
+            upload(waitingFor: Wait.firstLoad), "the stub never took the upload\n\(app.screenSummary())")
         XCTAssertEqual(upload.files.count, 1)
         XCTAssertEqual(upload.fields["send_key"]?.count, 1)
         // The unsent message the page lists leaves once the server took it.
@@ -68,7 +80,8 @@ import XCTest
         try launch(scenario: "chat-attachments", arguments: keep + ["-yakTestUploadFailure", "YES"])
         openThreadAndSend("This one fails first")
         // The app reports the first upload as failed in transport; the stub has taken it all the same.
-        _ = try XCTUnwrap(upload(waitingFor: Wait.firstLoad), "the stub never took the upload")
+        _ = try XCTUnwrap(
+            upload(waitingFor: Wait.firstLoad), "the stub never took the upload\n\(app.screenSummary())")
         // The chip above the composer says it plainly and offers Retry.
         XCTAssertTrue(
             app.staticTexts["Not sent. Tap Retry, or it tries again later."].waitForExistence(timeout: Wait.firstLoad))
@@ -86,11 +99,11 @@ import XCTest
         let sameInstance = app.descendants(matching: .any)["testMode.instanceID"]
         XCTAssertTrue(sameInstance.waitForExistence(timeout: Wait.appear))
         XCTAssertEqual(sameInstance.value as? String, instanceID)
-        let unsent = unsentRow("This one fails first")
-        _ = unsent.waitForExistence(timeout: Wait.appear)
-        let gone = NSPredicate(format: "exists == false")
-        wait(for: [XCTNSPredicateExpectation(predicate: gone, object: unsent)], timeout: Wait.firstLoad)
-        XCTAssertEqual(stub.lastUpload()?.fields["send_key"]?.first, sendKey)
+        // The launch lands on the thread list, so the message is sent again by the app itself, which is what the stub
+        // sees: a second upload with the same send key.
+        let keys = sendKeys(waitingForCount: 2, timeout: Wait.firstLoad)
+        XCTAssertEqual(
+            keys, [sendKey, sendKey], "the upload did not go again after the launch\n\(app.screenSummary())")
     }
 
     func testTheShareSheetShowsItsChipsAndSend() throws {
