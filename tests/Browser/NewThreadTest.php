@@ -287,3 +287,29 @@ it('opens a pasted screenshot from its draft tile in the lightbox on the new-thr
         ->assertMissing('[data-testid="media-lightbox"]')
         ->assertNoJavaScriptErrors();
 });
+
+it('keeps a selection made right after an @ pick, so replacing the text does not double it', function () {
+    $user = User::factory()->create();
+    Repository::factory()->create(['slug' => 'acme/gadgets', 'is_default' => true]);
+    ClaudeAccount::factory()->default()->create(['owner_user_id' => $user->id, 'validated_at' => now()]);
+    $this->actingAs($user);
+
+    // Pick, let React commit, select everything, wait a frame, then type over the selection: the steps of a paste over the whole text, or of Playwright's fill.
+    $pickThenReplace = <<<'JS'
+    (async () => {
+        const field = document.querySelector('[data-testid="start-thread-description"]');
+        document.querySelector('[data-testid="at-repo-option"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        field.focus();
+        field.setSelectionRange(0, field.value.length);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        document.execCommand('insertText', false, field.value + 'into it');
+    })()
+    JS;
+
+    $page = visit(route('home'))->type('[data-testid="start-thread-description"]', 'Move @gad');
+    $page->script($pickThenReplace);
+    $page->wait(0.5)
+        ->assertValue('[data-testid="start-thread-description"]', 'Move @acme/gadgets into it')
+        ->assertNoJavaScriptErrors();
+});

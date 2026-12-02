@@ -1,7 +1,7 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUp, ExternalLink, Info, Loader2, Search, Wrench } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { useStartField, type StartExample } from '@/components/start/StartFieldContext';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
@@ -79,6 +79,12 @@ export function StartThreadForm({
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const lastLength = useRef(0);
+    /**
+     * Where the caret goes once the description a pick or an example wrote is on screen. It is placed in the same commit,
+     * before the browser handles more input: a caret moved a frame later would collapse a selection the person made
+     * meanwhile, and text typed over it would land after the old text instead of replacing it.
+     */
+    const pendingCaret = useRef<number | null>(null);
     const draft = useAttachmentDraft({ enabled: true, onAdd: (added) => editorRef.current?.insertTokens(added) });
     const errors = form.errors as Record<string, string | undefined>;
 
@@ -108,16 +114,25 @@ export function StartThreadForm({
         if (example === undefined) {
             return;
         }
+        pendingCaret.current = example.text.length;
         form.setData((data) => ({ ...data, description: example.text, mode: example.mode }));
         lastLength.current = example.text.length;
         field?.wave();
-        requestAnimationFrame(() => {
-            textareaRef.current?.focus();
-            textareaRef.current?.setSelectionRange(example.text.length, example.text.length);
-        });
         // Only a new example id should replace the description.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [example?.id]);
+
+    useLayoutEffect(() => {
+        const caret = pendingCaret.current;
+
+        if (caret === null) {
+            return;
+        }
+
+        pendingCaret.current = null;
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(caret, caret);
+    }, [form.data.description]);
 
     const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
     const [activeIndex, setActiveIndex] = useState(0);
@@ -153,11 +168,8 @@ export function StartThreadForm({
                 .catch(() => undefined);
         }
         lastLength.current = next.length;
+        pendingCaret.current = caret;
         setMention(null);
-        requestAnimationFrame(() => {
-            textareaRef.current?.focus();
-            textareaRef.current?.setSelectionRange(caret, caret);
-        });
     };
 
     const changeDescription = (value: string) => {
