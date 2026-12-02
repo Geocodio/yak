@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findGap, initialEventState, reduceEvents } from './reducer.ts';
+import { initialFeed, reduceFeed } from './feedReducer.ts';
 
 const at = '2026-11-11T00:00:00Z';
 const user = (sequence, text = 'hi') => ({ sequence, type: 'entry', createdAt: at, data: { role: 'user', kind: 'prompt', text } });
@@ -204,4 +205,16 @@ test('a turn that stops running clears the streaming blocks', () => {
 
     assert.equal(apply(running, turn(3, 'running')).streamingBlocks['m1:0'].text, 'half a sent');
     assert.deepEqual(apply(running, turn(3, 'failed')).streamingBlocks, {});
+});
+
+test('a poll that changes nothing keeps the same state and feed, so the conversation does not re-render', () => {
+    const live = reduceEvents(initialEventState(), { kind: 'connection', connection: 'live' });
+    assert.equal(reduceEvents(live, { kind: 'connection', connection: 'live' }), live);
+    assert.notEqual(reduceEvents(live, { kind: 'connection', connection: 'offline' }), live);
+
+    const feed = reduceFeed(reduceFeed(initialFeed(), { kind: 'connection', connection: 'live' }), { kind: 'events', events: [user(1)] });
+    assert.equal(reduceFeed(feed, { kind: 'connection', connection: 'live' }), feed);
+    assert.equal(reduceFeed(feed, { kind: 'events', events: [] }), feed);
+    assert.equal(reduceFeed(feed, { kind: 'events', events: [user(1)], latestSequence: 1 }), feed);
+    assert.notEqual(reduceFeed(feed, { kind: 'events', events: [user(2)] }), feed);
 });

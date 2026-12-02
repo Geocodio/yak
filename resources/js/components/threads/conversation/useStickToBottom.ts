@@ -158,7 +158,9 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 }
 
                 isAtBottom.current = false;
-            } else if (wasAtBottom) {
+            } else if (wasAtBottom && !isDetached) {
+                // A wheel handler can already see the scroll it started, so a short scroll up reads as no movement
+                // here; the scroll events of the input saw it move up, and that keeps the reader where they went.
                 isAtBottom.current = true;
                 catchUp();
             }

@@ -253,3 +253,34 @@ it('keeps following when content keeps growing between frames', function () {
         ->assertScript("(() => { const box = document.querySelector('[data-testid=\"thread-conversation-scroller\"]'); return box.scrollHeight - box.scrollTop - box.clientHeight < 80; })()", true)
         ->assertMissing('[data-testid="thread-jump-to-newest"]');
 });
+
+it('lets a reader scroll up a little from the bottom without snapping back', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'A long talk']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed']);
+
+    foreach (range(1, 30) as $number) {
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'state' => TurnMessageState::Completed, 'text' => "Message {$number}\n\n" . str_repeat("A line of text.\n\n", 3)]);
+    }
+
+    $this->actingAs($user);
+
+    // A trackpad scroll: the browser has already moved the view when the wheel handler runs, and the scroll event follows.
+    $nudgeUp = <<<'JS'
+    (() => {
+        const box = document.querySelector('[data-testid="thread-conversation-scroller"]');
+        box.scrollTop -= 30;
+        box.dispatchEvent(new WheelEvent('wheel', { deltaY: -30 }));
+    })()
+    JS;
+    $distance = "(() => { const box = document.querySelector('[data-testid=\"thread-conversation-scroller\"]'); return Math.round(box.scrollHeight - box.scrollTop - box.clientHeight); })()";
+
+    $page = visit("/threads/{$thread->public_id}")->wait(2);
+    expect($page->script($distance))->toBeLessThan(2);
+
+    $page->script($nudgeUp);
+    $page->wait(0.5);
+
+    expect($page->script($distance))->toBeGreaterThanOrEqual(28);
+});
