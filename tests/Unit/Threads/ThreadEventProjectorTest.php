@@ -155,3 +155,39 @@ it('re-renders stored assistant entries whose html still holds a ci_diagnosis bl
 
     expect($data['blocks'][0]['html'])->toBe("<p>Done.</p>\n");
 });
+
+it('splits a follow-up summary into changes, replies and the PR description', function () {
+    $text = <<<'MD'
+    ## What changed in this run
+
+    - **New log kind:** added `prompted_draft`.
+      Drafts log under it.
+    - **Tests:** one new test.
+
+    ## Replies
+
+    - [c:4766923880] Fixed in e16a046b.
+
+    ## PR description
+
+    ## Summary
+
+    Agents can draft from their own words.
+    MD;
+
+    $block = (new ThreadEventProjector)->withHtml(['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => $text, 'html' => '<p>stored</p>']]])['blocks'][0];
+
+    expect($block['summary']['changes'])->toHaveCount(2)
+        ->and($block['summary']['changes'][0])->toContain('<strong>New log kind:</strong>', 'Drafts log under it.')
+        ->and($block['summary']['introHtml'])->toBe('')
+        ->and($block['summary']['replies'])->toHaveCount(1)
+        ->and($block['summary']['replies'][0]['commentId'])->toBe(4766923880)
+        ->and($block['summary']['replies'][0]['html'])->toContain('Fixed in e16a046b.')->not->toContain('[c:')
+        ->and($block['summary']['descriptionHtml'])->toContain('Agents can draft from their own words.');
+});
+
+it('gives other text no summary', function () {
+    $block = (new ThreadEventProjector)->withHtml(['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => "## Notes\n\n- one"]]])['blocks'][0];
+
+    expect($block)->not->toHaveKey('summary');
+});

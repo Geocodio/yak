@@ -208,6 +208,11 @@ private func jsonBody<R>(_ endpoint: Endpoint<R>) throws -> [String: Any] {
     #expect(try jsonBody(endpoint) as NSDictionary == ["socket_id": "1.2", "channel_name": "private-thread.t"])
 }
 
+@Test func savesAThreadDraftWithItsBody() throws {
+    let endpoint = Endpoint<EmptyResponse>.saveThreadDraft("t", body: "half a reply")
+    #expect(try jsonBody(endpoint) as NSDictionary == ["body": "half a reply"])
+}
+
 private struct Row: Sendable, CustomTestStringConvertible {
     let name: String
     let method: Endpoint<EmptyResponse>.Method
@@ -227,6 +232,7 @@ private let rows: [Row] = [
     Row("threads", Endpoint<ThreadList>.threads(filter: .mine)),
     Row("thread", Endpoint<ThreadShow>.thread("t")),
     Row("markSeen", Endpoint<EmptyResponse>.markSeen("t")),
+    Row("saveThreadDraft", Endpoint<EmptyResponse>.saveThreadDraft("t", body: "x")),
     Row("newThreadOptions", Endpoint<NewThreadOptions>.newThreadOptions()),
     Row(
         "startThread",
@@ -250,6 +256,7 @@ private let expected: [String: (Endpoint<EmptyResponse>.Method, String)] = [
     "threads": (.get, "threads"),
     "thread": (.get, "threads/t"),
     "markSeen": (.post, "threads/t/seen"),
+    "saveThreadDraft": (.put, "threads/t/draft"),
     "newThreadOptions": (.get, "threads/new"),
     "startThread": (.post, "threads"),
     "repositoryAccess": (.get, "threads/new/repository-access"),

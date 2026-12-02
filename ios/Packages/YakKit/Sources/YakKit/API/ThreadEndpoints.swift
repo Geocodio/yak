@@ -31,6 +31,10 @@ private struct SendMessageBody: Encodable, Sendable {
     }
 }
 
+private struct ThreadDraftBody: Encodable, Sendable {
+    let body: String
+}
+
 private struct UpdateQueuedMessageBody: Encodable, Sendable {
     let mode: MessageMode?
     let text: String?
@@ -81,6 +85,11 @@ extension Endpoint where Response == ThreadShow {
 extension Endpoint where Response == EmptyResponse {
     public static func markSeen(_ id: String) -> Endpoint<EmptyResponse> {
         Endpoint(method: .post, path: "threads/\(segment(id))/seen")
+    }
+
+    /// Saves the reply being written; an empty text removes it.
+    public static func saveThreadDraft(_ id: String, body: String) -> Endpoint<EmptyResponse> {
+        Endpoint(method: .put, path: "threads/\(segment(id))/draft", body: ThreadDraftBody(body: body))
     }
 
     public static func withdrawQueuedMessage(_ id: String, uuid: String) -> Endpoint<EmptyResponse> {

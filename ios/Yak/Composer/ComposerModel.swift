@@ -7,6 +7,8 @@ import YakKit
 protocol ComposerBackend: Sendable {
     func draft(_ key: ComposerDraftKey) async -> ComposerDraft?
     func saveDraft(_ draft: ComposerDraft?, for key: ComposerDraftKey) async
+    /// Saves a thread's reply text on the server; false when it did not arrive, so the caller tries again later.
+    func saveServerDraft(_ text: String, threadID: String) async -> Bool
     func send(_ draft: OutboxDraft) async throws(SendProblem) -> OutboxItem
     func stop() async -> ThreadActionOutcome
     func storeAttachment(_ prepared: PreparedAttachment, reference: String, sendKey: UUID) async throws(FileStoreError)
@@ -19,6 +21,10 @@ protocol ComposerBackend: Sendable {
     func takeOutboxItem(_ id: UUID) async -> OutboxTakeOutcome
 }
 
+extension ComposerBackend {
+    func saveServerDraft(_ text: String, threadID: String) async -> Bool { true }
+}
+
 struct LiveComposerBackend: ComposerBackend {
     let session: InstanceSession
     let engine: ThreadEngine?
@@ -28,6 +34,10 @@ struct LiveComposerBackend: ComposerBackend {
 
     func saveDraft(_ draft: ComposerDraft?, for key: ComposerDraftKey) async {
         await session.saveComposerDraft(draft, for: key)
+    }
+
+    func saveServerDraft(_ text: String, threadID: String) async -> Bool {
+        await session.saveThreadDraft(text, threadID: threadID)
     }
 
     func send(_ draft: OutboxDraft) async throws(SendProblem) -> OutboxItem { try await session.send(draft) }
@@ -100,9 +110,21 @@ final class ComposerModel {
     private var highestReservedNumber = 0
     private var saveTask: Task<Void, Never>?
     private var saveChain: Task<Void, Never>?
+    /// The reply text the server holds for this person, as far as this model knows. A thread's field shows
+    /// something the server has not seen yet exactly when `typedText` differs from it.
+    private var syncedText = ""
+    /// The text of the last accepted send, which the server keeps until the outbox delivers it; a snapshot that
+    /// still carries it is not a reply to restore.
+    private var sentText: String?
+    /// The text of a draft file written before the reply was synced: it counts as unsynced only while the server
+    /// holds no reply.
+    private var legacyText: String?
+    private var syncTask: Task<Void, Never>?
+    private var syncChain: Task<Void, Never>?
     @ObservationIgnored private var backend: any ComposerBackend
     @ObservationIgnored private let clock: any YakClock
     @ObservationIgnored private static let saveDelay = Duration.milliseconds(500)
+    @ObservationIgnored private static let syncDelay = Duration.milliseconds(700)
     private static func message(for problem: AttachmentProblem) -> String {
         switch problem {
         case .tooMany(let maximum): String(localized: "composer.problem.tooMany \(maximum)")
@@ -134,6 +156,7 @@ final class ComposerModel {
             highlightedCommand = nil
             refreshSendKey()
             scheduleSave()
+            scheduleSync()
         }
     }
 
@@ -195,8 +218,15 @@ final class ComposerModel {
         let saved = await backend.draft(key)
         guard !hasLoaded else { return }
         hasLoaded = true
+        defer {
+            applyServerDraft()
+            if typedText != syncedText, legacyText == nil { scheduleSync() }
+        }
         guard let saved else { return }
-        if !hasEdited { typedText = saved.text }
+        if !hasEdited {
+            typedText = saved.text
+            if let savedSyncedText = saved.syncedText { syncedText = savedSyncedText } else { legacyText = saved.text }
+        }
         var kept: [OutboxAttachment] = []
         for attachment in saved.attachments where await backend.attachmentExists(attachment) {
             kept.append(attachment)
@@ -216,7 +246,32 @@ final class ComposerModel {
         await fillMissingThumbnails()
     }
 
-    func update(snapshot: ConversationSnapshot?) { self.snapshot = snapshot }
+    func update(snapshot: ConversationSnapshot?) {
+        self.snapshot = snapshot
+        applyServerDraft()
+    }
+
+    /// Shows the reply the server holds when the field has nothing the server has not seen. Text typed here and not
+    /// yet synced always wins, and a send in flight keeps the field as it is.
+    private func applyServerDraft() {
+        guard hasLoaded, inFlight == nil, case .thread = key, let serverDraft = snapshot?.show?.composer.draft else {
+            return
+        }
+        if serverDraft == sentText { return }
+        sentText = nil
+        // A draft file from before syncing is settled once the server's reply is known: unchanged, it gives way to a
+        // reply the server holds; edited since, it is the newest text and goes to the server.
+        if let legacyText {
+            self.legacyText = nil
+            if typedText == legacyText, !serverDraft.isEmpty { syncedText = legacyText }
+            if typedText != syncedText { scheduleSync() }
+        }
+        guard serverDraft != typedText, typedText == syncedText else { return }
+        typedText = serverDraft
+        syncedText = serverDraft
+        refreshSendKey()
+        scheduleSave()
+    }
 
     /// A thread that opened a new engine hands the composer a backend that stops that engine.
     func use(backend: any ComposerBackend) { self.backend = backend }
@@ -243,7 +298,9 @@ final class ComposerModel {
             await saveNow()
             return
         }
-        // The outbox owns the sent draft's files now.
+        // The outbox owns the sent draft's files now, and the server drops the reply with the send.
+        syncedText = ""
+        sentText = taken.text
         inFlight = nil
         inFlightThumbnails = [:]
         problem = nil
@@ -256,6 +313,7 @@ final class ComposerModel {
         let taken = ComposerDraft(
             text: typedText, model: model, effort: effort, sendKey: sendKey ?? UUID(), attachments: attachments)
         saveTask?.cancel()
+        syncTask?.cancel()
         hasEdited = true
         inFlight = taken
         inFlightThumbnails = thumbnails
@@ -280,6 +338,7 @@ final class ComposerModel {
         thumbnails.merge(inFlightThumbnails) { current, _ in current }
         inFlight = nil
         inFlightThumbnails = [:]
+        scheduleSync()
     }
 
     private var field: ComposerDraft {
@@ -568,12 +627,41 @@ final class ComposerModel {
     func flush() async {
         // Before the saved draft is read and before any edit, the field only looks empty; writing it would delete the draft.
         guard hasLoaded || hasEdited else { return }
+        syncTask?.cancel()
+        enqueueSync()
         await saveNow()
+    }
+
+    private func scheduleSync() {
+        guard case .thread = key else { return }
+        syncTask?.cancel()
+        syncTask = Task { [weak self, clock] in
+            do { try await clock.sleep(for: Self.syncDelay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.enqueueSync()
+        }
+    }
+
+    /// Puts the field's text on the server unless the server already holds it. Requests run one after another and
+    /// nothing waits for them: a failed one is dropped, and the next edit or flush sends the text again.
+    private func enqueueSync() {
+        guard case .thread(let threadID) = key else { return }
+        let previous = syncChain
+        syncChain = Task { [weak self] in
+            await previous?.value
+            guard let self, self.hasLoaded, self.inFlight == nil, self.legacyText == nil else { return }
+            let text = self.typedText
+            guard text != self.syncedText else { return }
+            guard await self.backend.saveServerDraft(text, threadID: threadID) else { return }
+            self.syncedText = text
+            await self.enqueueSave().value
+        }
     }
 
     /// What is on disk if the app stops now: a draft the outbox has not accepted yet is still part of it.
     private var currentDraft: ComposerDraft? {
-        let draft = inFlight.map { merge(front: $0, with: field) } ?? field
+        var draft = inFlight.map { merge(front: $0, with: field) } ?? field
+        if case .thread = key { draft.syncedText = syncedText }
         return draft.isEmpty ? nil : draft
     }
 

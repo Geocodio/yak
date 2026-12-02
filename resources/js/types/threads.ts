@@ -332,6 +332,14 @@ export type ThreadQueuedMessage = {
     attachments: AttachmentData[];
 };
 
+/** Claude's questions with every option and the ones the person picked; mirrors ThreadBuilder::answeredQuestions(). */
+export type ThreadAnsweredQuestions = {
+    questions: { header: string; question: string; options: { label: string; description: string | null; chosen: boolean }[]; other: string | null; skipped: boolean }[];
+    note: string | null;
+    /** The person handed the choice back to Claude. */
+    leftToClaude: boolean;
+};
+
 /** A GitHub review shown the way GitHub shows it. */
 export type ThreadReview = {
     reviewer: string | null;
@@ -340,7 +348,7 @@ export type ThreadReview = {
     state: string;
     summaryHtml: string;
     url: string | null;
-    comments: { author: string | null; bodyHtml: string; file: string | null; line: number | null; diff: string[]; url: string | null }[];
+    comments: { id: number | null; author: string | null; bodyHtml: string; file: string | null; line: number | null; diff: string[]; url: string | null }[];
 };
 
 /** Where a message from Slack, Linear or email came from, shown as a card around it. */
@@ -362,6 +370,8 @@ export type ThreadMessage = {
     channelCard?: ThreadChannelCard | null;
     /** Set when the message is a GitHub review; shown in place of its text. */
     review?: ThreadReview | null;
+    /** Set when the message answers Claude's questions; shown as a card in place of its text. */
+    answeredQuestions?: ThreadAnsweredQuestions | null;
     uuid: string | null;
     text: string;
     authorName: string;
@@ -393,6 +403,8 @@ export type ThreadComposer = {
     models: ModelFamily[];
     accountName: string | null;
     nextAttachmentNumber: number;
+    /** The viewer's own unsent reply, kept on the server; empty when there is none. */
+    draft: string;
     /** What the current session holds as of its latest assistant message; null until measured. */
     context: { tokens: number; input: number; cacheRead: number; cacheCreation: number } | null;
     /** Window size by model id and family alias, plus `default`. */

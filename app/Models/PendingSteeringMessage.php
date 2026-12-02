@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
  * @property string|null $send_key
  * @property string|null $effort
  * @property array<string, mixed>|null $review_feedback
+ * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card
  */
 class PendingSteeringMessage extends Model
@@ -29,7 +30,7 @@ class PendingSteeringMessage extends Model
     /** Sources whose text belongs to the channel it came from. */
     public const array CHANNEL_SOURCES = ['slack', 'linear', 'github_review'];
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -59,6 +60,7 @@ class PendingSteeringMessage extends Model
             'absorbed_at' => 'datetime',
             'review_feedback' => 'array',
             'channel_card' => 'array',
+            'answered_questions' => 'array',
         ];
     }
 
@@ -80,6 +82,7 @@ class PendingSteeringMessage extends Model
      *
      * @param  array<string, mixed>|null  $reviewFeedback
      * @param  array<string, mixed>|null  $channelCard  where a Slack or Linear message came from, which the thread shows as a card
+     * @param  array<string, mixed>|null  $answeredQuestions  the questions Claude asked and the answers, which the thread shows as a card
      */
     public static function queueFor(
         YakTask $task,
@@ -91,6 +94,7 @@ class PendingSteeringMessage extends Model
         ?int $authorUserId = null,
         ?array $reviewFeedback = null,
         ?array $channelCard = null,
+        ?array $answeredQuestions = null,
     ): self {
         $root = $task->rootTask();
 
@@ -106,6 +110,7 @@ class PendingSteeringMessage extends Model
             'author_user_id' => $authorUserId,
             'review_feedback' => $reviewFeedback,
             'channel_card' => $channelCard,
+            'answered_questions' => $answeredQuestions,
         ]);
     }
 
@@ -281,7 +286,7 @@ class PendingSteeringMessage extends Model
             foreach ($messages->where('source', '!=', 'system') as $message) {
                 $row = ThreadTurnMessage::query()->updateOrCreate(
                     ['pending_steering_message_id' => $message->id],
-                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, ...$message->conversationAuthor()],
+                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, ...$message->conversationAuthor()],
                 );
                 $row->forceFill(['created_at' => $message->created_at])->save();
 

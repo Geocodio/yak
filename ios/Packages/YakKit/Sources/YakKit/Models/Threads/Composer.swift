@@ -11,6 +11,8 @@ public struct Composer: Codable, Equatable, Sendable {
     public let contextWindows: [String: Int]
     /// The running turn's steps and limit; nil when no turn runs and from an older server.
     public let turn: ComposerTurn?
+    /// The signed-in person's own saved reply for this thread, empty when there is none.
+    public let draft: String
 
     public init(
         state: ComposerState,
@@ -21,7 +23,8 @@ public struct Composer: Codable, Equatable, Sendable {
         nextAttachmentNumber: Int,
         context: ContextUsage? = nil,
         contextWindows: [String: Int] = [:],
-        turn: ComposerTurn? = nil
+        turn: ComposerTurn? = nil,
+        draft: String = ""
     ) {
         self.state = state
         self.model = model
@@ -32,6 +35,7 @@ public struct Composer: Codable, Equatable, Sendable {
         self.context = context
         self.contextWindows = contextWindows
         self.turn = turn
+        self.draft = draft
     }
 
     /// An effort level this build does not know decodes as nil, so a newer server never breaks the composer.
@@ -46,6 +50,7 @@ public struct Composer: Codable, Equatable, Sendable {
         context = (try? container.decodeIfPresent(ContextUsage.self, forKey: .context)) ?? nil
         contextWindows = (try? container.decodeIfPresent([String: Int].self, forKey: .contextWindows)) ?? [:]
         turn = (try? container.decodeIfPresent(ComposerTurn.self, forKey: .turn)) ?? nil
+        draft = try container.decodeIfPresent(String.self, forKey: .draft) ?? ""
     }
 }
 

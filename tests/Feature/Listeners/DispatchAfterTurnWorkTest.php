@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Listeners\DispatchAfterTurnWork;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\Factory;
 use Illuminate\Support\Facades\Queue;
 
@@ -75,4 +77,29 @@ it('gives the claim back and rethrows when the dispatch fails', function () {
 
     expect(fn () => (new DispatchAfterTurnWork)->handle(new TurnCompleted($run)))->toThrow(RuntimeException::class)
         ->and($run->fresh()->completion_dispatched_at)->toBeNull();
+});
+
+it('holds the sandbox awake from dispatch so the turn-end pause leaves it for the finisher', function () {
+    [, $run, $thread] = endedTurn();
+
+    (new DispatchAfterTurnWork)->handle(new TurnCompleted($run));
+    app(ThreadSandbox::class)->pauseIfIdle($thread->refresh());
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});
+
+it('releases the hold when the dispatch fails', function () {
+    $queue = Mockery::mock(Illuminate\Contracts\Queue\Queue::class);
+    $queue->shouldReceive('push', 'later')->andThrow(new RuntimeException('queue down'));
+    $factory = Mockery::mock(Factory::class);
+    $factory->shouldReceive('connection')->andReturn($queue);
+    Queue::clearResolvedInstances();
+    app()->instance(Factory::class, $factory);
+    app()->instance('queue', $factory);
+    [, $run, $thread] = endedTurn();
+
+    expect(fn () => (new DispatchAfterTurnWork)->handle(new TurnCompleted($run)))->toThrow(RuntimeException::class);
+    app(ThreadSandbox::class)->pauseIfIdle($thread->refresh());
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
 });

@@ -1,6 +1,6 @@
 import { router, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QuestionsForm } from '@/components/tasks/QuestionsForm';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import type { MediaItem } from '@/types/tasks';
@@ -19,6 +19,7 @@ import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
 import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
+import { ReviewCommentsContext } from './RunSummaryCard';
 import { PendingStep } from '@/components/activity/CurrentStep';
 import { DayDivider } from './DayDivider';
 import { EditsBlock } from './EditsBlock';
@@ -255,9 +256,10 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     });
     const movedAts = new Set(environmentSwitches.map((switched) => switched.at));
     const openingStints = localTurns.filter((stint) => stint.movedAt === null || !movedAts.has(stint.movedAt));
+    const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
 
     return (
-        <>
+        <ReviewCommentsContext.Provider value={reviewComments}>
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
             <div ref={content} className="mx-auto flex max-w-[760px] flex-col gap-4">
                 {openingStints.map((stint) => (
@@ -350,6 +352,6 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
             <MediaLightbox media={lightboxMedia} index={lightboxIndex} onOpenChange={(open) => !open && setLightboxMedia(null)} onIndexChange={setLightboxIndex} />
         </div>
         <ConnectionStrip link={link} />
-        </>
+        </ReviewCommentsContext.Provider>
     );
 }

@@ -17,6 +17,7 @@ use App\Models\TaskRun;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAgents;
+use App\Services\Threads\ThreadSandbox;
 
 /**
  * Queues the after-turn job for a turn that ended. A turn the runaway guard
@@ -87,11 +88,22 @@ class DispatchAfterTurnWork
             return;
         }
 
+        $job = new $finisher($run->id);
+
+        // The turn-end pause runs right after this listener, before a worker picks the job up; the hold keeps it off the sandbox the job pushes from.
+        if ($run->thread !== null) {
+            app(ThreadSandbox::class)->holdAwake($run->thread, $job->timeout);
+        }
+
         try {
-            $finisher::dispatch($run->id);
+            dispatch($job);
         } catch (\Throwable $exception) {
             // The claim is given back so a later event queues the work instead of it being lost.
             TaskRun::query()->whereKey($run->id)->update(['completion_dispatched_at' => null]);
+
+            if ($run->thread !== null) {
+                app(ThreadSandbox::class)->releaseHold($run->thread);
+            }
 
             throw $exception;
         }

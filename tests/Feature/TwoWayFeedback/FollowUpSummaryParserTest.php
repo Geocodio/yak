@@ -219,3 +219,17 @@ it('drops a reply tag with a non-numeric id and keeps its text', function () {
     expect($parsed->changes)->toBe('- It adds a few minutes to the build.')
         ->and($parsed->replies)->toBe([]);
 });
+
+it('splits a change list into its top-level items and the text around them', function () {
+    $markdown = "Two things changed.\n\n- First line\n  wraps on\n- Second\n\n  - nested\n\nClosing words.";
+
+    expect(FollowUpSummaryParser::listItems($markdown))->toBe([
+        'items' => ["First line\nwraps on", "Second\n\n- nested"],
+        'rest' => "Two things changed.\n\nClosing words.",
+    ]);
+});
+
+it('recognises a follow-up summary by its heading', function () {
+    expect(FollowUpSummaryParser::isSummary("## What changed in this run\n\n- x"))->toBeTrue()
+        ->and(FollowUpSummaryParser::isSummary('What changed in this run'))->toBeFalse();
+});

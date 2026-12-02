@@ -19,6 +19,72 @@ class FollowUpSummaryParser
 
     private const string REPLIES_HEADING = 'replies';
 
+    /**
+     * Whether the text is a follow-up summary: it has the "What changed in this run" heading.
+     */
+    public static function isSummary(string $text): bool
+    {
+        return preg_match('/^##[ \t]+' . preg_quote(self::CHANGES_HEADING, '/') . '[ \t]*\r?$/im', $text) === 1;
+    }
+
+    /**
+     * Splits Markdown into its top-level list items and the text around them. An item runs on through its
+     * indented or wrapped lines and ends at a blank line followed by text that is not indented.
+     *
+     * @return array{items: list<string>, rest: string}
+     */
+    public static function listItems(string $markdown): array
+    {
+        $items = [];
+        $rest = [];
+        $current = null;
+        $afterBlank = false;
+
+        foreach (preg_split('/\r?\n/', $markdown) ?: [] as $line) {
+            if (preg_match('/^[-*+]\s+(.*)$/', $line, $match) === 1) {
+                if ($current !== null) {
+                    $items[] = rtrim($current);
+                }
+
+                $current = $match[1];
+                $afterBlank = false;
+
+                continue;
+            }
+
+            if (trim($line) === '') {
+                $afterBlank = true;
+
+                if ($current === null) {
+                    $rest[] = $line;
+                }
+
+                continue;
+            }
+
+            if ($current !== null && (! $afterBlank || preg_match('/^\s/', $line) === 1)) {
+                $current .= "\n" . ($afterBlank ? "\n" : '') . trim($line);
+                $afterBlank = false;
+
+                continue;
+            }
+
+            if ($current !== null) {
+                $items[] = rtrim($current);
+                $current = null;
+            }
+
+            $rest[] = $line;
+            $afterBlank = false;
+        }
+
+        if ($current !== null) {
+            $items[] = rtrim($current);
+        }
+
+        return ['items' => $items, 'rest' => trim(implode("\n", $rest))];
+    }
+
     public function parse(string $agentOutput): ParsedFollowUpSummary
     {
         $descriptionOffset = $this->headingOffset($agentOutput, self::DESCRIPTION_HEADING);

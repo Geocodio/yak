@@ -54,6 +54,10 @@ final class AppEmbedRoutes
         'tasks.pr-images.show',
         'task-attachments.show',
         'artifacts.viewer',
+        // Walkthrough videos, screenshots and their thumbnails: the signed file and the public image of an artifact.
+        'artifacts.show',
+        'artifacts.public',
+        'threads.pull-requests.show',
 
         'threads.clarification-answers.store',
         'threads.repository-answer.store',
@@ -75,6 +79,7 @@ final class AppEmbedRoutes
         'threads.seen',
         'threads.shared-files.team-share',
         'threads.pull-requests.fix',
+        'threads.ci.rerun',
     ];
 
     /** The one allowed route without a name: the framework's channel authorization endpoint. */

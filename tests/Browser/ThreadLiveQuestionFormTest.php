@@ -44,6 +44,47 @@ it('shows Claude\'s question mid-turn and sends the answer to the runner', funct
         ->and($task->fresh()->liveClarificationRound())->toBeNull();
 });
 
+it('sends an optional note with the picked answer, and the note follows a changed pick', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    $this->actingAs($user);
+    questionLineFor($thread, [widthQuestion()]);
+
+    $page = visit("/threads/{$thread->public_id}");
+    waitUntilPresent($page, '[data-testid="questions-form"]');
+
+    $page->assertMissing('[data-testid="question-q1-add-note"]')
+        ->click('[data-testid="question-q1"] [role="radio"] >> nth=0')
+        ->click('[data-testid="question-q1-add-note"]')
+        ->fill('[data-testid="question-q1-note"]', 'But keep it narrow on phones')
+        ->click('[data-testid="question-q1"] [role="radio"] >> nth=1')
+        ->assertValue('[data-testid="question-q1-note"]', 'But keep it narrow on phones')
+        ->click('[data-testid="questions-submit"]')
+        ->assertMissing('[data-testid="questions-form"]');
+
+    $command = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->firstWhere('type', 'answer_question');
+    expect((array) $command['answers'])->toBe(['Which width?' => 'Laptop, But keep it narrow on phones']);
+});
+
+it('drops a removed note from the answer', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    $this->actingAs($user);
+    questionLineFor($thread, [widthQuestion()]);
+
+    $page = visit("/threads/{$thread->public_id}");
+    waitUntilPresent($page, '[data-testid="questions-form"]');
+
+    $page->click('[data-testid="question-q1"] [role="radio"] >> nth=0')
+        ->click('[data-testid="question-q1-add-note"]')
+        ->fill('[data-testid="question-q1-note"]', 'Never mind')
+        ->click('[data-testid="question-q1-remove-note"]')
+        ->assertMissing('[data-testid="question-q1-note"]')
+        ->click('[data-testid="questions-submit"]')
+        ->assertMissing('[data-testid="questions-form"]');
+
+    $command = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->firstWhere('type', 'answer_question');
+    expect((array) $command['answers'])->toBe(['Which width?' => 'Desktop']);
+});
+
 it('lets Claude decide from the live question form', function () {
     [$thread, , , $user] = threadWithRunningTurn();
     $this->actingAs($user);

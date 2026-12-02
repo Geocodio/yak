@@ -26,11 +26,12 @@ use Illuminate\Support\Str;
  * The person's messages in a thread, in send order, with whether the model has
  * taken each one in. State follows `thread_turn_messages`.
  *
- * @phpstan-type ReviewRow array{reviewer: ?string, avatarUrl: ?string, state: string, summaryHtml: string, url: ?string, comments: list<array{author: ?string, bodyHtml: string, file: ?string, line: ?int, diff: list<string>, url: ?string}>}
+ * @phpstan-type ReviewRow array{reviewer: ?string, avatarUrl: ?string, state: string, summaryHtml: string, url: ?string, comments: list<array{id: ?int, author: ?string, bodyHtml: string, file: ?string, line: ?int, diff: list<string>, url: ?string}>}
  *
  * @phpstan-import-type Card from ChannelCard
  *
- * @phpstan-type MessageRow array{review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>}
+ * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool}
+ * @phpstan-type MessageRow array{answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>}
  */
 final class ThreadMessagesData
 {
@@ -130,10 +131,13 @@ final class ThreadMessagesData
                 $author['via']['url'] = is_string($channelCard['url'] ?? null) ? $channelCard['url'] : null;
             }
 
+            $answeredQuestions = $isRetry ? null : ($steer !== null ? $steer->answered_questions : $row->answered_questions);
+
             $messages[] = [
                 'id' => 'turn-message-' . $row->id,
                 'channelCard' => $channelCard === null ? null : self::channelCard($channelCard),
                 'review' => $reviewFeedback === null ? null : self::review($reviewFeedback),
+                'answeredQuestions' => $answeredQuestions === null ? null : self::answeredQuestions($answeredQuestions),
                 'uuid' => $row->uuid,
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
@@ -255,6 +259,7 @@ final class ThreadMessagesData
             'summaryHtml' => Markdown::toHtml((string) ($feedback['summary'] ?? '')),
             'url' => is_string($feedback['url'] ?? null) ? $feedback['url'] : null,
             'comments' => array_values(array_map(fn (array $comment): array => [
+                'id' => is_int($comment['id'] ?? null) ? $comment['id'] : null,
                 'author' => is_string($comment['author'] ?? null) ? $comment['author'] : null,
                 'bodyHtml' => Markdown::toHtml((string) ($comment['body'] ?? '')),
                 'file' => is_string($comment['file'] ?? null) ? $comment['file'] : null,
@@ -265,6 +270,31 @@ final class ThreadMessagesData
                 )), -self::DIFF_CONTEXT_LINES),
                 'url' => is_string($comment['url'] ?? null) ? $comment['url'] : null,
             ], array_filter((array) ($feedback['comments'] ?? []), 'is_array'))),
+        ];
+    }
+
+    /**
+     * Stored answers to Claude's questions in the shape the thread reads, with every field checked.
+     *
+     * @param  array<string, mixed>  $stored
+     * @return AnsweredQuestions
+     */
+    private static function answeredQuestions(array $stored): array
+    {
+        return [
+            'questions' => array_values(array_map(fn (array $question): array => [
+                'header' => (string) ($question['header'] ?? ''),
+                'question' => (string) ($question['question'] ?? ''),
+                'options' => array_values(array_map(fn (array $option): array => [
+                    'label' => (string) ($option['label'] ?? ''),
+                    'description' => is_string($option['description'] ?? null) ? $option['description'] : null,
+                    'chosen' => ($option['chosen'] ?? false) === true,
+                ], array_filter((array) ($question['options'] ?? []), 'is_array'))),
+                'other' => is_string($question['other'] ?? null) ? $question['other'] : null,
+                'skipped' => ($question['skipped'] ?? false) === true,
+            ], array_filter((array) ($stored['questions'] ?? []), 'is_array'))),
+            'note' => is_string($stored['note'] ?? null) ? $stored['note'] : null,
+            'leftToClaude' => ($stored['leftToClaude'] ?? false) === true,
         ];
     }
 
