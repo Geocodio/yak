@@ -100,6 +100,9 @@ class SessionStore
         return true;
     }
 
+    /**
+     * @param  string|iterable<string>  $content  The whole file, or its bytes in order as chunks.
+     */
     public function putWhole(Thread $thread, string $sessionId, string $relativePath, string|iterable $content): void
     {
         $this->assertValidPath($sessionId, $relativePath);
@@ -116,6 +119,8 @@ class SessionStore
 
     /**
      * First write wins. Returns false when the file already exists.
+     *
+     * @param  string|iterable<string>  $content  The whole file, or its bytes in order as chunks.
      */
     public function putImmutable(Thread $thread, string $sessionId, string $relativePath, string|iterable $content): bool
     {
