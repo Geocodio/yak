@@ -295,7 +295,7 @@ it('omits the agents key when the request has none', function () {
     expect(array_key_exists('agents', ($this->sentTo)($this->channel)[0]['start']))->toBeFalse();
 });
 
-it("does not count a specialist's own steps towards the turn limit", function () {
+it("does not count a specialist's own steps towards the turn limit when the run has agents", function () {
     config(['yak.max_turns' => 3]);
     $assistant = fn (array $extra = []): array => ['type' => 'assistant', 'message' => ['role' => 'assistant', 'content' => [['type' => 'text', 'text' => 'step']]], ...$extra];
     $lines = [
@@ -310,10 +310,25 @@ it("does not count a specialist's own steps towards the turn limit", function ()
         $this->streams->pushOut($this->channel, 1, $index + 1, $line);
     }
 
-    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'agents' => ['a' => ['description' => 'd', 'prompt' => 'p', 'model' => 'fable', 'tools' => [], 'maxTurns' => 1]]]);
+    $result = app(BrokerAgentRunner::class)->run($request);
 
     expect($result->isError)->toBeFalse()
         ->and(array_column(($this->sentTo)($this->channel), 'type'))->toBe(['start_runner', 'turn', 'end']);
+});
+
+it('counts every assistant step towards the turn limit when the run has no agents', function () {
+    config(['yak.max_turns' => 3]);
+    $assistant = fn (array $extra = []): array => ['type' => 'assistant', 'message' => ['role' => 'assistant', 'content' => [['type' => 'text', 'text' => 'step']]], ...$extra];
+
+    foreach ([$assistant(['parent_tool_use_id' => 'toolu_1']), $assistant(['agent_id' => 'agent_1']), $assistant()] as $index => $line) {
+        $this->streams->pushOut($this->channel, 1, $index + 1, $line);
+    }
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->resultSummary)->toContain('3 steps');
 });
 
 it('keeps the agents through withoutResume and withStagedAttachments', function () {

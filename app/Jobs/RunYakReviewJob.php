@@ -721,21 +721,28 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $plan = DeepReviewPlan::none();
         $deepLine = '';
         if ($repository->settings()->deepReviewEnabled()) {
-            $plan = app(DeepReviewPlanner::class)->plan(
-                $repository,
-                $unfiltered,
-                $agentOutput,
-                array_values(array_map('strval', (array) ($promptContext['changedFiles'] ?? []))),
-                $this->diffStats,
-                $prFiles,
-                $decision['classification'],
-                ['base' => ['sha' => $metadata['base_sha']], 'head' => ['sha' => $metadata['head_sha']]],
-            );
+            try {
+                $plan = app(DeepReviewPlanner::class)->plan(
+                    $repository,
+                    $unfiltered,
+                    $agentOutput,
+                    array_values(array_map('strval', (array) ($promptContext['changedFiles'] ?? []))),
+                    $this->diffStats,
+                    $prFiles,
+                    $decision['classification'],
+                    ['base' => ['sha' => $metadata['base_sha']], 'head' => ['sha' => $metadata['head_sha']]],
+                );
+            } catch (\Throwable $e) {
+                TaskLogger::warning($this->task, 'Could not plan a deep review; posting the fast review alone', ['error' => $e->getMessage()]);
+                $plan = DeepReviewPlan::none();
+            }
         }
         if ($plan->shouldRun) {
-            // Yak never approves before the deep pass has run.
-            $decision['event'] = $decision['candidate'] = 'COMMENT';
-            $decision['reasons'][] = 'A deep review is still running.';
+            // Yak never approves before the deep pass has run. A request for changes stands.
+            if ($decision['candidate'] === 'APPROVE') {
+                $decision['event'] = $decision['candidate'] = 'COMMENT';
+                $decision['reasons'][] = 'A deep review is still running.';
+            }
             $deepLine = "**A deep review is running.** It runs because {$plan->reasonSentence()}. Yak will add a second review with sandbox-checked findings.";
             $body = $deepLine . "\n\n" . $body;
         }
@@ -891,16 +898,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->get();
 
             foreach ($priorReviews as $prior) {
-                // A deep-reviewed row holds two GitHub reviews: the one that carries the final
-                // event and the fast review it follows.
-                $githubReviewIds = array_filter([$prior->github_review_id, $prior->deep_review['fast_github_review_id'] ?? null]);
-                foreach ($githubReviewIds as $githubReviewId) {
+                if ($prior->github_review_id !== null) {
                     try {
                         app(GitHubAppService::class)->dismissPullRequestReviewOrFail(
                             $installationId,
                             $repository->github_full_name,
                             (int) $metadata['pr_number'],
-                            (int) $githubReviewId,
+                            (int) $prior->github_review_id,
                             'Superseded by newer commits',
                         );
                     } catch (\Throwable $e) {
@@ -909,7 +913,28 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                             'error' => $e->getMessage(),
                         ]);
 
-                        continue 2;
+                        continue;
+                    }
+                }
+
+                // A deep-reviewed row also holds the fast review it follows. GitHub refuses to
+                // dismiss a review that only commented, so only a fast review that approved or
+                // requested changes is dismissed; a failure here leaves the row handled.
+                $fastGithubReviewId = $prior->deep_review['fast_github_review_id'] ?? null;
+                if ($fastGithubReviewId !== null && ($prior->deep_review['fast']['decision']['event'] ?? 'COMMENT') !== 'COMMENT') {
+                    try {
+                        app(GitHubAppService::class)->dismissPullRequestReviewOrFail(
+                            $installationId,
+                            $repository->github_full_name,
+                            (int) $metadata['pr_number'],
+                            (int) $fastGithubReviewId,
+                            'Superseded by newer commits',
+                        );
+                    } catch (\Throwable $e) {
+                        Log::warning('Failed to dismiss the fast review of a prior deep review', [
+                            'prior_id' => $prior->id,
+                            'error' => $e->getMessage(),
+                        ]);
                     }
                 }
 

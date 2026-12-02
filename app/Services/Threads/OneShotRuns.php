@@ -101,6 +101,7 @@ class OneShotRuns
         $handler = new StreamEventHandler($request->task ?? throw new RuntimeException('A one-shot run needs a task to log to'));
         $failure = $resultEvent = $exitCode = $runnerError = null;
         $assistantMessages = 0;
+        $countsEveryAssistantLine = $request->agents === [];
         $ended = false;
         $lastHeartbeat = $startedAt;
 
@@ -127,7 +128,7 @@ class OneShotRuns
                     } else {
                         $handler->handle($line);
                         $runnerError ??= StreamEventHandler::runnerError($line);
-                        $assistantMessages += ($line['type'] ?? null) === 'assistant' && ! isset($line['parent_tool_use_id']) && ! isset($line['agent_id']) ? 1 : 0;
+                        $assistantMessages += ($line['type'] ?? null) === 'assistant' && ($countsEveryAssistantLine || (! isset($line['parent_tool_use_id']) && ! isset($line['agent_id']))) ? 1 : 0;
                         $resultEvent = ($line['type'] ?? null) === 'result' ? $line : $resultEvent;
                     }
 
