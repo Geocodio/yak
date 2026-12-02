@@ -67,6 +67,9 @@ data:
 review:
   # Yak reviews every open, non-draft PR on this repository.
   enabled: true
+  # Opt in to a second, deeper pass on risky or large PRs.
+  deep:
+    enabled: false
   # Findings on these paths are not posted. Up to 100 globs.
   exclude_paths:
     - "public/build/**"
@@ -97,6 +100,7 @@ co_owner_gate:
 | `data.mount_path` | Where the dataset is mounted in the sandbox. Absolute, no `..`, up to 200 characters, and not `/`, `/workspace` or `/results`. Required when `data` is set. |
 | `data.size_gb` | An optional size hint in GB, at least 1, shown to admins. An admin sets the enforced cap. |
 | `review.enabled` | Whether Yak reviews pull requests in this repository. |
+| `review.deep.enabled` | Whether Yak runs a second, deep review pass on pull requests that warrant one. Off unless set here or on the repository in Yak. |
 | `review.exclude_paths` | Path globs Yak leaves out of reviews. Up to 100, each up to 500 characters. When the key is present it replaces the dashboard list and the host defaults. |
 | `review.approval` | Ignored. Yak still accepts the block so older files stay valid, but the approval level and mode are set on the repository's Auto-approval settings in Yak. |
 

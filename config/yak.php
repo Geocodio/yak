@@ -631,6 +631,47 @@ return [
             'storage/**', '*.min.js', '*.min.css',
             '.idea/**', '.vscode/**',
         ],
+
+        // The deep review pass: a lead agent and specialists, switched on per
+        // repository with `review.deep.enabled`. A specialist with `paths` runs
+        // only when the diff touches a matching path; `always` ones run on every
+        // deep review. `YAK_PR_REVIEW_DEEP_MODEL_<NAME>` overrides a model.
+        'deep' => [
+            'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 400),
+            'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
+            'repeat_runs' => (int) env('YAK_PR_REVIEW_DEEP_REPEAT_RUNS', 3),
+            'specialist_max_turns' => 80,
+            'specialists' => [
+                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'repeat_on_critical' => true],
+                'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'fable'), 'always' => true, 'repeat_on_critical' => true],
+                'tests' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_TESTS', 'sonnet'), 'always' => true],
+                'conventions' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_CONVENTIONS', 'sonnet'), 'always' => true],
+                'data' => [
+                    'model' => env('YAK_PR_REVIEW_DEEP_MODEL_DATA', 'opus'),
+                    'paths' => [
+                        'database/migrations/**', 'migrations/**', '**/migrations/**', 'db/migrate/**',
+                        'database/seeders/**', 'app/Models/**', '*.sql', 'prisma/schema.prisma',
+                    ],
+                ],
+                'deployment' => [
+                    'model' => env('YAK_PR_REVIEW_DEEP_MODEL_DEPLOYMENT', 'opus'),
+                    'paths' => [
+                        'config/**', '.env*', 'Dockerfile*', '**/Dockerfile*', 'docker/**', 'docker-compose*',
+                        'compose.y*ml', '.github/**', '.gitlab-ci.yml', 'ansible/**', '*.tf', 'Procfile',
+                        'app/Jobs/**', 'app/Console/**', 'routes/console.php',
+                        'composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'go.mod', 'requirements*.txt',
+                    ],
+                ],
+                'compatibility' => [
+                    'model' => env('YAK_PR_REVIEW_DEEP_MODEL_COMPATIBILITY', 'opus'),
+                    'paths' => [
+                        'routes/**', 'app/Http/Resources/**', 'app/Events/**', 'app/Http/Controllers/Api/**',
+                        'openapi*', '**/*.proto', 'schemas/**',
+                    ],
+                ],
+                'performance' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_PERFORMANCE', 'opus')],
+            ],
+        ],
     ],
 
     /*

@@ -20,4 +20,6 @@ enum TaskRunKind: string
     case RepositoryEvent = 'repository_event';
     /** Claude's own reply after a background agent or workflow finished; nobody sent a prompt. */
     case AgentFollowUp = 'agent_follow_up';
+    /** The second, deep pass of a pull request review: a lead agent and its specialists. */
+    case ReviewDeep = 'review_deep';
 }

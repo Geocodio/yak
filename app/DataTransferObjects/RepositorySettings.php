@@ -37,6 +37,11 @@ final readonly class RepositorySettings
         return (bool) ($this->config()['review']['enabled'] ?? $this->repository->pr_review_enabled);
     }
 
+    public function deepReviewEnabled(): bool
+    {
+        return (bool) ($this->config()['review']['deep']['enabled'] ?? $this->repository->pr_review_deep_enabled);
+    }
+
     /** @return array<int, string>|null */
     public function reviewPathExcludes(): ?array
     {

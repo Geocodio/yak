@@ -37,6 +37,28 @@ it('falls back per key to the database', function () {
         ->and($settings->largeChangeLines())->toBe((int) config('yak.large_change_threshold'));
 });
 
+it('has deep review off by default', function () {
+    expect(yakSettingsWith(Repository::factory()->make(), [])->deepReviewEnabled())->toBeFalse();
+});
+
+it('the config file key turns deep review on over the column', function () {
+    $repository = Repository::factory()->make(['pr_review_deep_enabled' => false]);
+
+    expect(yakSettingsWith($repository, ['config.yml' => "version: 1\nreview:\n  deep:\n    enabled: true\n"])->deepReviewEnabled())->toBeTrue();
+});
+
+it('the file key can turn deep review off over the column', function () {
+    $repository = Repository::factory()->make(['pr_review_deep_enabled' => true]);
+
+    expect(yakSettingsWith($repository, ['config.yml' => "version: 1\nreview:\n  deep:\n    enabled: false\n"])->deepReviewEnabled())->toBeFalse();
+});
+
+it('the column turns deep review on when the file has no key', function () {
+    $repository = Repository::factory()->make(['pr_review_deep_enabled' => true]);
+
+    expect(yakSettingsWith($repository, ['config.yml' => "version: 1\n"])->deepReviewEnabled())->toBeTrue();
+});
+
 it('builds a stable risk profile version from the file content', function () {
     $content = "version: 1\nareas:\n  - name: Billing\n    risk: critical\n    paths: [ \"app/Billing/**\" ]\n    symbols: []\n    rationale: Charges cards.\n    evidence: [ \"x\" ]\n";
     $profile = yakSettingsWith(Repository::factory()->make(['slug' => 'acme/api']), ['risk-profile.yml' => $content])->riskProfile();
