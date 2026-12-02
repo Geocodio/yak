@@ -6,6 +6,7 @@ import { PullRequestsPanel } from '@/threads/panels/pull-requests/PullRequestsPa
 import type { ThreadEnvironment } from '@/types/thread-changes';
 import { OverviewGroup, OverviewList, OverviewRow, RowNote } from './OverviewRow';
 import { RepositoryRows } from './RepositoryRows';
+import { WalkthroughRow } from './WalkthroughRow';
 
 const PULL_REQUEST_TONE: Record<string, 'ok' | 'accent' | 'neutral'> = { open: 'ok', merged: 'accent', closed: 'neutral' };
 
@@ -24,7 +25,7 @@ function hostOf(url: string): string {
 const LINK_CLASS = 'inline-flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 -ml-1.5 text-accent-text no-underline hover:bg-panel-2 hover:underline';
 
 /** Preview, branch, pull request and deployment, each with copy and open where they apply. */
-export function LinksGroup({ thread, canDrive, environment, milestones = [], runDetails, onChanged, onOpenChanges }: PanelProps & { environment: ThreadEnvironment; onChanged: () => void }) {
+export function LinksGroup({ thread, canDrive, environment, milestones = [], runDetails, walkthrough = null, earlierWalkthroughCount = 0, onShowConversation, onChanged, onOpenChanges }: PanelProps & { environment: ThreadEnvironment; onChanged: () => void }) {
     const { branch, pullRequest, deployment, repositories } = environment;
     const previewUrl = thread.preview.host === null ? null : `https://${thread.preview.host}`;
     const hasSeveralPullRequests = thread.repositories.length > 1 || thread.pullRequestCount > 1;
@@ -87,6 +88,8 @@ export function LinksGroup({ thread, canDrive, environment, milestones = [], run
                         </>
                     )}
                 </OverviewRow>
+
+                {walkthrough !== null && <WalkthroughRow walkthrough={walkthrough} earlierCount={earlierWalkthroughCount} onShowConversation={onShowConversation} />}
 
                 {ciResult !== undefined && (
                     <OverviewRow label="CI" testId="environment-ci">

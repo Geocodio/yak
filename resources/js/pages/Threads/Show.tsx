@@ -199,6 +199,8 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         canDrive,
         notice,
         sharedFiles,
+        walkthrough,
+        earlierWalkthroughCount: earlierWalkthroughs.length,
         request,
         coOwner,
         runDetails,
