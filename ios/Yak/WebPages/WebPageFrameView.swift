@@ -22,7 +22,8 @@ struct WebPageFrameView: View {
     var body: some View {
         VStack(spacing: 0) {
             WebPageFrameHeader(
-                title: model.detailTitle ?? areaName, instanceName: instanceName, canGoBack: model.canGoBack,
+                title: model.detailTitle ?? areaName, areaName: areaName, instanceName: instanceName,
+                canGoBack: model.canGoBack,
                 isLoading: presentation == .loading || presentation == .slow,
                 back: { model.canGoBack ? model.goBack() : close() }, refresh: { model.refresh() },
                 openBrowser: model.webURL.map { url in { openBrowser(url) } })
@@ -41,6 +42,7 @@ struct WebPageFrameView: View {
             }
         }
         .background(Color.yakBackground)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("webPage.frame")
         .task { model.begin() }
         .onChange(of: isOffline, initial: true) { model.connectivityChanged(isOnline: !isOffline) }
@@ -115,6 +117,8 @@ struct WebPageFrameView: View {
 /// The frame's header, as board H1 draws it: Back, the page's name over the instance's, and the two actions.
 private struct WebPageFrameHeader: View {
     let title: String
+    /// VoiceOver names the area, then the page's own title (a deployment's address reads as a value, not a label).
+    let areaName: String
     let instanceName: String
     let canGoBack: Bool
     let isLoading: Bool
@@ -139,8 +143,8 @@ private struct WebPageFrameHeader: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: title))
-            .accessibilityValue(Text(verbatim: instanceName))
+            .accessibilityLabel(Text(verbatim: areaName))
+            .accessibilityValue(Text(verbatim: title == areaName ? instanceName : "\(title), \(instanceName)"))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("webPage.title")
             Button(action: refresh) {

@@ -29,7 +29,7 @@ import XCTest
     }
 
     private func waitForTitle(_ text: String) {
-        let shown = NSPredicate(format: "label == %@", text)
+        let shown = NSPredicate(format: "label == %@ OR value BEGINSWITH %@", text, text)
         wait(
             for: [XCTNSPredicateExpectation(predicate: shown, object: element("webPage.title"))],
             timeout: Wait.firstLoad)
@@ -228,7 +228,10 @@ import XCTest
     private func audit() throws {
         try auditTwice(app) { [app] in
             let auditBars = AuditRules.Bars(app)
+            // What the web page itself draws is the page's, not ours to restyle.
+            let page = AuditRules.Page(app)
             return { issue in
+                if AuditRules.isInsidePage(issue, page: page) { return true }
                 if AuditRules.isContrastOfAnElementOffScreen(issue, bars: auditBars) { return true }
                 if AuditRules.isContrastOfTextBehindABar(issue, bars: auditBars) { return true }
                 return false
