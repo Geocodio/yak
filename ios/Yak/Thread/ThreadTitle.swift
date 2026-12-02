@@ -20,12 +20,18 @@ struct ThreadTitle: View {
     var isStarred = false
     /// A neutral "Closed" pill starts the second line.
     var isClosed = false
+    /// The thread's pull request, after the repository on the second line.
+    var pullRequestChip: PullRequestChip?
+    /// A tap on the chip.
+    var openPullRequest: (() -> Void)?
 
     /// The title as VoiceOver reads it.
     private var spokenTitle: String { isStarred ? String(localized: "thread.title.starred \(title)") : title }
 
     var body: some View {
-        if let action {
+        if pullRequestChip != nil, !hasConnectionLine {
+            chipped
+        } else if let action {
             Button(action: action) { content }
                 .buttonStyle(.ghost)
                 .accessibilityLabel(Text("overview.title.label \(spokenTitle)"))
@@ -36,41 +42,82 @@ struct ThreadTitle: View {
         }
     }
 
+    private var hasConnectionLine: Bool { connectionLine != nil }
+
+    /// With a chip the title and the chip are separate targets, so the chip's tap never opens the Overview: the first
+    /// line is the title's button, the rest of the second line is a quiet button of its own, and the chip stands beside it.
+    @ViewBuilder private var chipped: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let action {
+                Button(action: action) { titleLine.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                    .buttonStyle(.ghost)
+                    .accessibilityLabel(Text("overview.title.label \(spokenTitle)"))
+                    .accessibilityHint(Text("overview.title.hint"))
+                    .accessibilityIdentifier("thread.title")
+            } else {
+                titleLine.accessibilityIdentifier("thread.title")
+            }
+            HStack(spacing: Design.Space.small) {
+                if let action {
+                    Button(action: action) { metaLine.contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityHidden(true)
+                } else {
+                    metaLine
+                }
+                if let pullRequestChip, let openPullRequest {
+                    PullRequestChipView(chip: pullRequestChip, action: openPullRequest).layoutPriority(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, markSize + 8)
+        }
+        .frame(maxWidth: .infinity, minHeight: Design.Size.control, alignment: .leading)
+        .padding(.horizontal, Design.Space.compact)
+    }
+
+    private var titleLine: some View {
+        HStack(spacing: 8) {
+            statusMark.accessibilityHidden(true)
+            Text(title).font(.yakBarTitle).foregroundStyle(Color.yakText)
+                .lineLimit(1).truncationMode(.tail)
+                .accessibilityLabel(spokenTitle)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(statusText)
+            if isStarred {
+                Image(systemName: "star.fill").font(.yak(.caption)).foregroundStyle(Color.yakWarningDot)
+                    .accessibilityHidden(true).accessibilityIdentifier("thread.starMark")
+            }
+        }
+    }
+
+    /// The closed pill and the repository and branch; the repository gives way first when the chip needs the room.
+    private var metaLine: some View {
+        HStack(spacing: Design.Space.small) {
+            if isClosed {
+                Text("thread.closed").font(.yakBadge).foregroundStyle(Color.yakText).lineLimit(1)
+                    .padding(.horizontal, Design.Space.small).padding(.vertical, Design.Space.line)
+                    .background(Color.yakBubble, in: .rect(cornerRadius: Design.Radius.badge))
+                    .layoutPriority(1)
+                    .accessibilityIdentifier("thread.closedMark")
+            }
+            if let meta {
+                Text(verbatim: meta).font(.yak(.caption)).foregroundStyle(Color.yakMuted)
+                    .lineLimit(1).truncationMode(.middle)
+                    .accessibilityIdentifier("thread.meta")
+            }
+        }
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                statusMark.accessibilityHidden(true)
-                Text(title).font(.yakBarTitle).foregroundStyle(Color.yakText)
-                    .lineLimit(1).truncationMode(.tail)
-                    .accessibilityLabel(spokenTitle)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityValue(statusText)
-                if isStarred {
-                    Image(systemName: "star.fill").font(.yak(.caption)).foregroundStyle(Color.yakWarningDot)
-                        .accessibilityHidden(true).accessibilityIdentifier("thread.starMark")
-                }
-            }
+            titleLine
             if let connectionLine {
                 Text(verbatim: connectionLine.text).font(.yak(.caption, .medium)).foregroundStyle(Color.yakWarning)
                     .lineLimit(1)
                     .padding(.leading, markSize + 8)
                     .accessibilityIdentifier("thread.connection")
             } else if isClosed || meta != nil {
-                HStack(spacing: Design.Space.small) {
-                    if isClosed {
-                        Text("thread.closed").font(.yakBadge).foregroundStyle(Color.yakText).lineLimit(1)
-                            .padding(.horizontal, Design.Space.small).padding(.vertical, Design.Space.line)
-                            .background(Color.yakBubble, in: .rect(cornerRadius: Design.Radius.badge))
-                            .layoutPriority(1)
-                            .accessibilityIdentifier("thread.closedMark")
-                    }
-                    if let meta {
-                        Text(verbatim: meta).font(.yak(.caption)).foregroundStyle(Color.yakMuted)
-                            .lineLimit(1).truncationMode(.middle)
-                            .accessibilityIdentifier("thread.meta")
-                    }
-                }
-                .padding(.leading, markSize + 8)
+                metaLine.padding(.leading, markSize + 8)
             }
         }
         .frame(maxWidth: .infinity, minHeight: Design.Size.control, alignment: .leading)

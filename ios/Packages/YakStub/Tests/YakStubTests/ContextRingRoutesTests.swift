@@ -60,7 +60,8 @@ import Testing
 
     @Test func aLongThreadScenarioLengthensTheRepositoryAndTheBranch() throws {
         let (feature, context) = try started("pr-long")
-        let thread = try #require(try call(feature, "GET", "threads/\(thread)", context).object["thread"] as? [String: Any])
+        let thread = try #require(
+            try call(feature, "GET", "threads/\(thread)", context).object["thread"] as? [String: Any])
         #expect((thread["repo"] as? String)?.count ?? 0 > 40 && (thread["branch"] as? String)?.count ?? 0 > 40)
     }
 

@@ -11,6 +11,8 @@ public struct PullRequestChip: Equatable, Sendable {
     public let url: String
     public let repository: String
     public let kind: Kind
+    /// The state alone, whatever the checks say: what VoiceOver reads before "checks failing".
+    public let stateKind: Kind
     /// How many more pull requests the thread has.
     public let extraCount: Int
 
@@ -24,7 +26,8 @@ public struct PullRequestChip: Equatable, Sendable {
         guard let first = pullRequests?.first else { return nil }
         return PullRequestChip(
             number: first.number, url: first.url, repository: first.repository,
-            kind: kind(state: first.state, checks: first.checks), extraCount: (pullRequests?.count ?? 1) - 1)
+            kind: kind(state: first.state, checks: first.checks), stateKind: kind(state: first.state, checks: nil),
+            extraCount: (pullRequests?.count ?? 1) - 1)
     }
 
     /// Failing checks only matter while the pull request can still change; a merged or closed one keeps its state.

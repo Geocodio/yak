@@ -50,6 +50,9 @@ struct ComposerBar: View {
                             onAddSubThread: thread.snapshot?.show?.canDrive == true ? openAddSubThread : nil)
                     }
                     field($composer.text)
+                    if let ring = thread.snapshot?.show.flatMap({ ContextRing.make(composer: $0.composer) }) {
+                        ContextRingView(thread: thread, ring: ring)
+                    }
                     if composer.bar.showsStop { stopButton }
                     if composer.bar.showsSend { sendControl }
                 }

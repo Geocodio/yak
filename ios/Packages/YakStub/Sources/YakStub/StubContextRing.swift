@@ -90,7 +90,9 @@ final class StubContextRing: StubFeature, @unchecked Sendable {
         }
     }
 
-    private static func pullRequest(_ number: Int, _ repository: String, _ state: String, _ checks: Any) -> [String: Any] {
+    private static func pullRequest(_ number: Int, _ repository: String, _ state: String, _ checks: Any) -> [String:
+        Any]
+    {
         [
             "number": number, "url": "https://github.com/\(repository)/pull/\(number)", "repository": repository,
             "state": state, "checks": checks,

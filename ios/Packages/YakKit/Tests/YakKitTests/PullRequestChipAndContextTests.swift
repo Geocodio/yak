@@ -57,7 +57,8 @@ private func composer(
 
 @Test func theChipFollowsTheStateOfTheFirstPullRequest() {
     let cases: [(String, String?, PullRequestChip.Kind)] = [
-        ("open", nil, .open), ("open", "passing", .open), ("open", "pending", .open), ("open", "failing", .checksFailing),
+        ("open", nil, .open), ("open", "passing", .open), ("open", "pending", .open),
+        ("open", "failing", .checksFailing),
         ("draft", nil, .draft), ("draft", "failing", .checksFailing), ("merged", "failing", .merged),
         ("closed", "failing", .closed), ("merged", nil, .merged), ("closed", nil, .closed),
     ]
@@ -66,6 +67,12 @@ private func composer(
             PullRequestChip.make([pullRequest(state: state, checks: checks)])?.kind == kind,
             "\(state) \(checks ?? "none")")
     }
+}
+
+@Test func theStateAloneSurvivesFailingChecks() {
+    #expect(PullRequestChip.make([pullRequest(state: "open", checks: "failing")])?.stateKind == .open)
+    #expect(PullRequestChip.make([pullRequest(state: "draft", checks: "failing")])?.stateKind == .draft)
+    #expect(PullRequestChip.make([pullRequest(state: "merged", checks: "failing")])?.stateKind == .merged)
 }
 
 @Test func aStateFromTheFutureIsANeutralChipWithTheNumber() {
@@ -293,7 +300,10 @@ private let route = "POST threads/d0e515ef/step-limit"
         (.json(403, #"{"error":"forbidden","message":"No."}"#), .forbidden),
         (.json(404, #"{"error":"not_found","message":"No."}"#), .unavailable),
         (.json(409, #"{"error":"no_step_limit","message":"Nothing to raise."}"#), .noStepLimit),
-        (.json(429, #"{"error":"rate_limited","message":"Slow down."}"#, headers: ["Retry-After": "3600"]), .tooManyRequests),
+        (
+            .json(429, #"{"error":"rate_limited","message":"Slow down."}"#, headers: ["Retry-After": "3600"]),
+            .tooManyRequests
+        ),
         (.json(500, #"{"error":"server_error","message":"Oops"}"#), .serverProblem),
         (.failure(.timedOut), .offline),
     ]
