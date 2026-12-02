@@ -292,6 +292,7 @@ class PromptFixtures
                         'reviewBase' => 'abc123',
                         'changedFiles' => ['app/Services/GeocodeClient.php', 'tests/Unit/GeocodeClientTest.php'],
                         'repoAgentInstructions' => 'Use Laravel 13 conventions. Pest for tests.',
+                        'deepReviewAvailable' => false,
                         'pathExcludes' => ['vendor/**', 'node_modules/**'],
                         'linearTicket' => [
                             'identifier' => 'GEO-1234',

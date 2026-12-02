@@ -104,12 +104,12 @@ Read every reply, then build one list of candidates.
 - Group candidates that describe the same defect, even when they cite different lines or use different words.
 - Keep every distinct candidate. This is a union, not a vote. A defect that only one run found is as real as one that three found until you have tested it.
 - For each candidate, record which runs raised it in `raised_by`, as `name#run` (for example `logic#1`, `security#2`). Agreement raises a candidate's place in the queue. It never decides the outcome.
-- Add the fast review's own findings to the list. They are candidates too, with `source` set to `fast` and `fast_finding` set to the number above. A fast finding a specialist also raised is one candidate, not two.
+- Add the fast review's own findings to the list. They are candidates too, with `source` set to `fast` and `fast_finding` set to the number above. A fast finding a specialist also raised is one candidate, not two. It keeps `source` set to `fast`, with the specialists in `raised_by`.
 - Drop a candidate before proving it only when it matches the noise list under "Writing a candidate", or sits entirely in code this pull request did not touch and no changed line breaks it. Do not drop a candidate because it seems unlikely. Prove it.
 
 ## Step 3: Prove, one candidate at a time
 
-Work through the candidates one at a time, most severe first. Fast `must_fix` and `should_fix` findings are proved like the rest. Running proofs in parallel shares one database, one set of ports and one working tree, so the results would not be trustworthy. One at a time.
+Work through the candidates one at a time, most severe first. Fast `must_fix` and `should_fix` findings are proved like the rest. A fast `consider` finding gets a cheap trace, not a run. Running proofs in parallel shares one database, one set of ports and one working tree, so the results would not be trustworthy. One at a time.
 
 For each candidate, in this order of preference:
 
@@ -123,7 +123,7 @@ Then give the candidate exactly one outcome:
 - `refuted`: you showed the candidate is wrong. **Refuted needs evidence you can cite**: the code that already handles the case, or the output that contradicts the claim. "I could not make it fail" is not a refutation, and neither is "this looks fine". If you only failed to reproduce it and could not trace the path either, it is not refuted.
 - `unproven`: you could not reproduce it and could not trace it either way. **Unproven needs a question for the author** in `question`: the one thing a person who knows the code or the production state could answer. Do not invent certainty in either direction. An honest `unproven` with a good question is worth more to the author than a guess stated as fact.
 
-For a candidate from the tests specialist of the kind "this test still passes when the change is reverted": revert the change under test, run the new test, then restore the change. Revert one file with `git show <base>:<path> > <path>` (or delete it when the pull request added it), and restore it with `git checkout HEAD -- <path>`. A test that still passes with the change reverted is `reproduced`.
+For a candidate from the tests specialist of the kind "this test still passes when the change is reverted": revert the change under test, run the new test, then restore the change. Compute the merge base once with `git merge-base {{ $reviewBase ?? ($baseBranch ?: 'origin/main') }} HEAD`, since the diff is three-dot. Revert the files under test with `git checkout <merge-base> -- <files under test>` (delete a file the pull request added), and restore them with `git checkout HEAD -- <files>`. A test that still passes with the change reverted is `reproduced`.
 
 Rules for the workspace:
 
@@ -142,7 +142,7 @@ The `claim` is what the author reads on the pull request, so write it like a qui
 - Anchor every candidate to a line that was added or modified in this pull request, or to an adjacent context line in the same hunk. A bug caused by an untouched call site is anchored to the changed line that breaks it, and the claim names the call site.
 - Never describe the review in a claim. No "I ran", no "I also checked". What you ran goes in `evidence`.
 - `severity`: `must_fix` blocks merge (a real bug, a failing test, a security issue, a data loss risk, a migration that is not safe on a live table). `should_fix` should change before merge but a person may reasonably overrule it (a narrow trigger, a missing test for the failure path, a compatibility break with a known consumer). `consider` is a nit with a nameable benefit, and its claim starts with `nit:`. Adjust the severity after proving it: a defect with a very narrow trigger drops a level, and a candidate you reproduced with serious impact can rise.
-- `category` is one of: Correctness, Security, Data, Compatibility, Tests, Performance, Conventions. Deployment problems use Compatibility.
+- `category` is one of: Correctness, Security, Data, Compatibility, Tests, Performance, Conventions. Deployment problems use Compatibility. That list is for specialist candidates. A `fast` candidate keeps the category of the fast finding it refers to, including `Ticket Alignment`.
 - Do not carry noise into the file:
     - Anything an auto-formatter handles: indentation, trailing commas, quote style, spacing, line length, import order.
     - Naming preferences, unless the name says the opposite of what the code does.

@@ -116,6 +116,12 @@ it('cuts long proof output and scripts', function () {
         ->and(mb_strlen((string) $parsed->proofScript))->toBe(20000);
 });
 
+it('keeps Ticket Alignment as a category', function () {
+    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['category' => 'Ticket Alignment'])]))->candidates[0];
+
+    expect($parsed->category)->toBe('Ticket Alignment');
+});
+
 it('maps an unknown category to Correctness', function () {
     $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['category' => 'Deployment'])]))->candidates[0];
 

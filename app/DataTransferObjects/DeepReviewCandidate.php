@@ -33,7 +33,7 @@ final readonly class DeepReviewCandidate
 
     private const array SEVERITIES = ['must_fix', 'should_fix', 'consider'];
 
-    private const array CATEGORIES = ['Correctness', 'Security', 'Data', 'Compatibility', 'Tests', 'Performance', 'Conventions'];
+    private const array CATEGORIES = ['Correctness', 'Security', 'Data', 'Compatibility', 'Tests', 'Performance', 'Conventions', 'Ticket Alignment'];
 
     private const int MAX_PROOF_OUTPUT = 4000;
 

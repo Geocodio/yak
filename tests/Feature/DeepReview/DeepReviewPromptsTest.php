@@ -55,7 +55,7 @@ it('leaves the fast prompt unchanged when deep review is not available', functio
 });
 
 it('asks for the deep review section when it is available', function () {
-    $rendered = app(PromptResolver::class)->render('tasks-review', PromptFixtures::firstData('tasks-review') + ['deepReviewAvailable' => true]);
+    $rendered = app(PromptResolver::class)->render('tasks-review', array_merge(PromptFixtures::firstData('tasks-review'), ['deepReviewAvailable' => true]));
 
     expect($rendered)->toContain("## Deep review\nyes / no\nOne sentence.");
 });
