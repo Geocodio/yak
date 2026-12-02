@@ -735,6 +735,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             } catch (\Throwable $e) {
                 TaskLogger::warning($this->task, 'Could not plan a deep review; posting the fast review alone', ['error' => $e->getMessage()]);
                 $plan = DeepReviewPlan::none();
+                // A repository with the deep pass on never approves without it.
+                if ($decision['candidate'] === 'APPROVE') {
+                    $decision['event'] = $decision['candidate'] = 'COMMENT';
+                    $decision['reasons'][] = 'The deep review could not be planned. Approval is held.';
+                }
             }
         }
         if ($plan->shouldRun) {

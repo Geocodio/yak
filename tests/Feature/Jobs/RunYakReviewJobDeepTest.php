@@ -269,6 +269,36 @@ it('keeps a fast request for changes and says a deep review is running', functio
         ->and($review->deep_review['fast']['decision']['event'])->toBe('REQUEST_CHANGES');
 });
 
+it('holds an approval when the deep review cannot be planned', function () {
+    $setup = deepJobSetup(['enforce' => true, 'concerns' => true, 'verdict' => 'Approve', 'findings' => [], 'queueDeep' => false]);
+    $planner = mock(DeepReviewPlanner::class);
+    $planner->shouldReceive('plan')->andThrow(new RuntimeException('classifier down'));
+    app()->instance(DeepReviewPlanner::class, $planner);
+
+    deepJobRun($setup);
+
+    [, , , $body, $event] = $setup['state']->reviews[0];
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($event)->toBe('COMMENT')
+        ->and($body)->toContain('Decision: COMMENT.')->toContain('The deep review could not be planned. Approval is held.')
+        ->and($body)->not->toContain('deep review is running')
+        ->and($review->risk_assessment['candidate'])->toBe('COMMENT')
+        ->and($review->risk_assessment['reasons'])->toContain('The deep review could not be planned. Approval is held.')
+        ->and($review->deep_review)->toBeNull();
+});
+
+it('keeps a request for changes when the deep review cannot be planned', function () {
+    $setup = deepJobSetup(['enforce' => true, 'queueDeep' => false]);
+    $planner = mock(DeepReviewPlanner::class);
+    $planner->shouldReceive('plan')->andThrow(new RuntimeException('classifier down'));
+    app()->instance(DeepReviewPlanner::class, $planner);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->reviews[0][4])->toBe('REQUEST_CHANGES');
+});
+
 it('posts the normal fast review when the planner throws', function () {
     $setup = deepJobSetup(['queueDeep' => false]);
     $planner = mock(DeepReviewPlanner::class);
