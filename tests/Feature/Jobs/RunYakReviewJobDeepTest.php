@@ -505,3 +505,15 @@ it('keeps the deep run inside the time left in the job', function () {
     expect($setup['agent']->calls[1]->timeoutSeconds)->toBeLessThanOrEqual($job->timeout - 180)
         ->and($setup['agent']->calls[1]->timeoutSeconds)->toBeGreaterThanOrEqual(60);
 });
+
+it("keeps the fast run's teardown timing when no deep pass runs", function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+
+    deepJobRun($setup);
+
+    $run = TaskRun::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($run->kind)->toBe(TaskRunKind::Review)
+        ->and($run->teardown_ms)->not->toBeNull()
+        ->and($run->finished_at)->not->toBeNull();
+});

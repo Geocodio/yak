@@ -195,10 +195,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->first();
             if ($postedReview !== null) {
                 $recorder->noChanges();
-                $recorder->finish();
                 $plan = in_array($postedReview->deep_review['status'] ?? null, ['pending', 'running'], true)
                     ? DeepReviewPlan::fromArray($postedReview->deep_review ?? [])
                     : DeepReviewPlan::none();
+                if ($plan->shouldRun) {
+                    // The deep run records its own task run, so the fast run closes first.
+                    $recorder->finish();
+                }
                 $deepSummary = $this->runDeepReview($agent, $repository, $postedReview, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
 
                 $this->task->update([
@@ -264,8 +267,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             );
             $recorder->mark('post_agent');
 
-            // The deep run records its own task run, so the fast run closes first.
-            $recorder->finish();
+            if ($plan->shouldRun) {
+                // The deep run records its own task run, so the fast run closes first.
+                $recorder->finish();
+            }
             $deepSummary = $this->runDeepReview($agent, $repository, $review, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
 
             $this->task->update([
