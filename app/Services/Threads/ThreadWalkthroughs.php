@@ -9,6 +9,7 @@ use App\Models\ThreadWalkthrough;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\WalkthroughPrSection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -24,14 +25,17 @@ class ThreadWalkthroughs
 
     public function beginRecording(Thread $thread, YakTask $task): ThreadWalkthrough
     {
-        $this->archiveCurrent($thread, $task);
+        // All or nothing: a half-done archive would be archived again by the next recording.
+        return DB::transaction(function () use ($thread, $task): ThreadWalkthrough {
+            $this->archiveCurrent($thread, $task);
 
-        return ThreadWalkthrough::query()->create([
-            'thread_id' => $thread->id,
-            'yak_task_id' => $task->id,
-            'number' => $this->nextNumber($thread),
-            'anchor_sequence' => ThreadEvent::query()->where('thread_id', $thread->id)->max('sequence'),
-        ]);
+            return ThreadWalkthrough::query()->create([
+                'thread_id' => $thread->id,
+                'yak_task_id' => $task->id,
+                'number' => $this->nextNumber($thread),
+                'anchor_sequence' => ThreadEvent::query()->where('thread_id', $thread->id)->max('sequence'),
+            ]);
+        });
     }
 
     public function current(Thread $thread): ?ThreadWalkthrough
