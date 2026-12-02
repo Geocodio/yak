@@ -137,6 +137,38 @@ class ThreadBuilder
     }
 
     /**
+     * A round of questions as the thread's answer card shows it: every option of each question, with the
+     * ones the person picked marked. A round the person handed back to Claude is marked as left to Claude.
+     *
+     * @param  array<string, mixed>  $round
+     * @return array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool}
+     */
+    public static function answeredQuestions(array $round, bool $leftToClaude = false): array
+    {
+        $questions = array_values(collect((array) ($round['questions'] ?? []))->map(function (array $question) use ($round, $leftToClaude): array {
+            $answer = $round['answers'][$question['id']] ?? null;
+            $choices = array_values((array) ($answer['choices'] ?? []));
+            $other = is_string($answer['other'] ?? null) && trim($answer['other']) !== '' ? $answer['other'] : null;
+
+            return [
+                'header' => (string) $question['header'],
+                'question' => QuestionAttachments::strip((string) ($question['question'] ?? $question['header'])),
+                'options' => array_values(collect((array) ($question['options'] ?? []))->map(fn (array $option): array => [
+                    'label' => (string) ($option['label'] ?? ''),
+                    'description' => is_string($option['description'] ?? null) && $option['description'] !== '' ? $option['description'] : null,
+                    'chosen' => in_array($option['label'] ?? null, $choices, true),
+                ])->all()),
+                'other' => $other,
+                'skipped' => ! $leftToClaude && $choices === [] && $other === null,
+            ];
+        })->all());
+
+        $note = is_string($round['note'] ?? null) && trim($round['note']) !== '' ? $round['note'] : null;
+
+        return ['questions' => $questions, 'note' => $note, 'leftToClaude' => $leftToClaude];
+    }
+
+    /**
      * @param  array<string, mixed>  $round
      * @return list<array{header: string, question: string, answer: string|null, choices: list<array{label: string, description: string|null}>, other: string|null, skipped: bool}>
      */

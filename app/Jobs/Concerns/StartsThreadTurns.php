@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\TaskAttachmentStager;
+use App\Services\ThreadBuilder;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadBusy;
@@ -88,8 +89,9 @@ trait StartsThreadTurns
 
             $driverId = $this->task->author_user_id ?? $this->task->started_by_user_id;
             $driver = $driverId === null ? null : User::query()->find($driverId);
-            $shownText = $this->task->clarificationAnswersAwaitingResume() === null ? null : YakPromptBuilder::clarificationAnswersShownText($this->task);
-            $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText);
+            $answeredRound = $this->task->clarificationAnswersAwaitingResume();
+            $shownText = $answeredRound === null ? null : YakPromptBuilder::clarificationAnswersShownText($this->task);
+            $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound));
 
             // The turn starter names a run by whether the thread has run before; the job knows which kind of turn it wrote.
             if ($run->kind !== $kind) {

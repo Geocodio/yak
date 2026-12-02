@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $text What the person typed, when it differs from the prompt sent to the runner.
  * @property array<string, mixed>|null $review_feedback A GitHub review as structured data, shown in place of its text.
  * @property array<string, mixed>|null $channel_card Where a Slack, Linear or email message came from, shown as a card around its text.
+ * @property array<string, mixed>|null $answered_questions The questions Claude asked and the person's answers, shown as a card in place of its text.
  */
 class ThreadTurnMessage extends Model
 {
@@ -44,6 +45,7 @@ class ThreadTurnMessage extends Model
             'state' => TurnMessageState::class,
             'review_feedback' => 'array',
             'channel_card' => 'array',
+            'answered_questions' => 'array',
         ];
     }
 

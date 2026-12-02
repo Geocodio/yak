@@ -3,6 +3,7 @@
 use App\Enums\TaskRunKind;
 use App\Http\Resources\ThreadMessagesData;
 use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -57,4 +58,14 @@ it('places each message at the point Claude took it in, not with earlier history
     $messages = ThreadMessagesData::for($thread);
 
     expect($messages[0]['readAfterSequence'])->toBe(4);
+});
+
+it('stores the answered questions on the prompt row so the timeline shows them as a card', function () {
+    fakeTurnCommands();
+    [$thread, $task] = threadWithTask();
+    $answered = ['questions' => [], 'note' => 'Keep an eye on it', 'leftToClaude' => false];
+
+    $run = app(ThreadTurns::class)->start($task, 'p', null, null, shownText: 'Keep an eye on it', answeredQuestions: $answered);
+
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole()->answered_questions)->toBe($answered);
 });
