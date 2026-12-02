@@ -19,6 +19,13 @@ class SentryBeforeSend
 
         foreach ($event->getExceptions() as $exception) {
             $exception->setValue(SecretRedactor::redact($exception->getValue()));
+
+            foreach ($exception->getStacktrace()?->getFrames() ?? [] as $frame) {
+                $frame->setVars(SecretRedactor::redactArray($frame->getVars()));
+                $frame->setPreContext(SecretRedactor::redactArray($frame->getPreContext()));
+                $frame->setPostContext(SecretRedactor::redactArray($frame->getPostContext()));
+                $frame->setContextLine($frame->getContextLine() === null ? null : SecretRedactor::redact($frame->getContextLine()));
+            }
         }
 
         $event->setExtra(SecretRedactor::redactArray($event->getExtra()));
@@ -31,9 +38,14 @@ class SentryBeforeSend
         }
 
         $event->setBreadcrumb(array_map(
-            fn (Breadcrumb $breadcrumb): Breadcrumb => $breadcrumb
-                ->withMessage(SecretRedactor::redact((string) $breadcrumb->getMessage()))
-                ->withMetadata(SecretRedactor::redactArray($breadcrumb->getMetadata())),
+            fn (Breadcrumb $breadcrumb): Breadcrumb => new Breadcrumb(
+                $breadcrumb->getLevel(),
+                $breadcrumb->getType(),
+                $breadcrumb->getCategory(),
+                $breadcrumb->getMessage() === null ? null : SecretRedactor::redact($breadcrumb->getMessage()),
+                SecretRedactor::redactArray($breadcrumb->getMetadata()),
+                $breadcrumb->getTimestamp(),
+            ),
             $event->getBreadcrumbs(),
         ));
 

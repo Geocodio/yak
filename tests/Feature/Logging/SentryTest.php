@@ -3,10 +3,16 @@
 use App\Logging\SentryBeforeSend;
 use Illuminate\Support\Facades\Log;
 use Monolog\Handler\HandlerInterface;
+use Sentry\Breadcrumb;
+use Sentry\ClientBuilder;
 use Sentry\Event;
 use Sentry\ExceptionDataBag;
 use Sentry\Laravel\SentryHandler;
+use Sentry\State\Hub;
 use Sentry\State\HubInterface;
+use Sentry\Transport\Result;
+use Sentry\Transport\ResultStatus;
+use Sentry\Transport\TransportInterface;
 
 it('stays off without a dsn', function () {
     expect(config('sentry.dsn'))->toBeEmpty()
@@ -44,4 +50,58 @@ it('sends warnings from the yak channel and errors from the default channel', fu
     Log::forgetChannel('yak');
 
     expect($levelsOf('yak'))->toBe(['ERROR']);
+});
+
+it('redacts tokens in frame arguments, the message and breadcrumbs of the event a transport receives', function () {
+    $transport = new class implements TransportInterface
+    {
+        public array $sent = [];
+
+        public function send(Event $event): Result
+        {
+            $this->sent[] = $event;
+
+            return new Result(ResultStatus::success(), $event);
+        }
+
+        public function close(?int $timeout = null): Result
+        {
+            return new Result(ResultStatus::success());
+        }
+    };
+
+    $client = ClientBuilder::create([
+        'dsn' => 'https://key@o0.ingest.sentry.io/1',
+        'before_send' => config('sentry.before_send'),
+    ])->setTransport($transport)->getClient();
+    $hub = new Hub($client);
+
+    $token = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+    $pushTo = function (string $remote): void {
+        throw new RuntimeException('push failed for ' . $remote);
+    };
+    ini_set('zend.exception_ignore_args', '0');
+
+    $hub->addBreadcrumb(new Breadcrumb(Breadcrumb::LEVEL_INFO, Breadcrumb::TYPE_DEFAULT, 'git', "cloning https://x:{$token}@github.com/a/b.git", ['remote' => "https://x:{$token}@github.com/a/b.git"]));
+
+    try {
+        $pushTo("https://x-access-token:{$token}@github.com/a/b.git");
+    } catch (RuntimeException $exception) {
+        $hub->captureException($exception);
+    }
+
+    expect($transport->sent)->toHaveCount(1);
+
+    $event = $transport->sent[0];
+    $frameVars = collect($event->getExceptions())
+        ->flatMap(fn ($bag) => $bag->getStacktrace()?->getFrames() ?? [])
+        ->map(fn ($frame) => json_encode($frame->getVars()))
+        ->implode(' ');
+    $breadcrumbs = collect($event->getBreadcrumbs())
+        ->map(fn (Breadcrumb $breadcrumb) => $breadcrumb->getMessage() . json_encode($breadcrumb->getMetadata()))
+        ->implode(' ');
+
+    expect($frameVars)->toContain('[redacted]')->not->toContain($token)
+        ->and($event->getExceptions()[0]->getValue())->not->toContain($token)
+        ->and($breadcrumbs)->toContain('[redacted]')->not->toContain($token);
 });
