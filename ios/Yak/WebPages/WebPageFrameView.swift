@@ -126,44 +126,26 @@ private struct WebPageFrameHeader: View {
     let refresh: () -> Void
     let openBrowser: (() -> Void)?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// At accessibility sizes the name gets a row of its own, so it keeps the whole width and never breaks inside a word.
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: back) {
-                Image(systemName: "chevron.left").font(.yak(.body, .semibold))
-                    .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
-                    .contentShape(.rect)
-            }
-            .foregroundStyle(.primary)
-            .accessibilityLabel(canGoBack ? "webPage.back" : "shell.threads")
-            .accessibilityIdentifier("webPage.back")
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: title).font(.yak(.subheadline, .semibold))
-                Text(verbatim: instanceName).font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: areaName))
-            .accessibilityValue(Text(verbatim: title == areaName ? instanceName : "\(title), \(instanceName)"))
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("webPage.title")
-            Button(action: refresh) {
-                Image(systemName: "arrow.clockwise").font(.yak(.body))
-                    .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
-                    .contentShape(.rect)
-            }
-            .foregroundStyle(.primary)
-            .accessibilityLabel("webPage.refresh")
-            .accessibilityIdentifier("webPage.refresh")
-            if let openBrowser {
-                Button(action: openBrowser) {
-                    Image(systemName: "arrow.up.right.square").font(.yak(.body))
-                        .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
-                        .contentShape(.rect)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 0) {
+                        backButton
+                        Spacer(minLength: 0)
+                        actionButtons
+                    }
+                    titleBlock.padding(.horizontal, Design.Space.large).padding(.bottom, Design.Space.compact)
                 }
-                .foregroundStyle(.primary)
-                .accessibilityLabel("webPage.openInBrowser")
-                .accessibilityIdentifier("webPage.openInBrowser")
+            } else {
+                HStack(spacing: 0) {
+                    backButton
+                    titleBlock.padding(.horizontal, Design.Space.compact)
+                    actionButtons
+                }
             }
         }
         .padding(.horizontal, 4)
@@ -177,6 +159,52 @@ private struct WebPageFrameHeader: View {
                         .containerRelativeFrame(.horizontal) { width, _ in width / 3 }
                 }
             }
+        }
+    }
+
+    private var backButton: some View {
+        Button(action: back) {
+            Image(systemName: "chevron.left").font(.yak(.body, .semibold))
+                .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
+                .contentShape(.rect)
+        }
+        .foregroundStyle(.primary)
+        .accessibilityLabel(canGoBack ? "webPage.back" : "shell.threads")
+        .accessibilityIdentifier("webPage.back")
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: title).font(.yak(.subheadline, .semibold))
+            Text(verbatim: instanceName).font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: areaName))
+        .accessibilityValue(Text(verbatim: title == areaName ? instanceName : "\(title), \(instanceName)"))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("webPage.title")
+    }
+
+    @ViewBuilder private var actionButtons: some View {
+        Button(action: refresh) {
+            Image(systemName: "arrow.clockwise").font(.yak(.body))
+                .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
+                .contentShape(.rect)
+        }
+        .foregroundStyle(.primary)
+        .accessibilityLabel("webPage.refresh")
+        .accessibilityIdentifier("webPage.refresh")
+        if let openBrowser {
+            Button(action: openBrowser) {
+                Image(systemName: "arrow.up.right.square").font(.yak(.body))
+                    .frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
+                    .contentShape(.rect)
+            }
+            .foregroundStyle(.primary)
+            .accessibilityLabel("webPage.openInBrowser")
+            .accessibilityIdentifier("webPage.openInBrowser")
         }
     }
 }

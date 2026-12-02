@@ -120,6 +120,8 @@ enum Design {
         /// The height of one entry tile at the top of the drawer, and the line under a page frame's header while it loads.
         static let drawerTile: CGFloat = 60
         static let loadingBar: CGFloat = 2
+        /// The room an entry tile's icon keeps at the default size, so the labels of the tiles in a row share a baseline.
+        static let tileIcon: CGFloat = 24
         /// A status pill's smallest height.
         static let pill: CGFloat = 24
         /// The rows of shapes shown while a search waits for its answer.

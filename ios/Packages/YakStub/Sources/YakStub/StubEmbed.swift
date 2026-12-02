@@ -7,7 +7,7 @@ import Foundation
 /// turn runs is saved as a waiting (queued) message that the thread's show lists until it is changed or withdrawn,
 /// `embed-failed` refuses every mint with a 503, and `embed-unsupported` has a `me` without `web` and no
 /// mint.
-/// The `pages-` scenarios play `embed-basic` with the Deployments and PR reviews pages: `pages-basic` works,
+/// The `pages-` scenarios play `embed-basic` with the Deployments and PR reviews pages: `pages-basic` works, `pages-quiet` is `pages-basic` over an empty thread list (so the whole drawer is on screen),
 /// `pages-none` has a `me` without the pages, `pages-slow` holds every page load until `POST /__stub/embed/release`,
 /// `pages-failed` answers a page with 500, `pages-signed-out` with 401 every time, `pages-refused` with 403 and
 /// `pages-unknown` refuses to mint a code for a page, as a server that does not know the page does.
@@ -17,7 +17,8 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
     let name = "embed"
     let scenarios = [
         "embed-basic", "embed-expired-once", "embed-slow", "embed-unsupported", "embed-failed", "embed-working",
-        "pages-basic", "pages-none", "pages-slow", "pages-failed", "pages-signed-out", "pages-refused", "pages-unknown",
+        "pages-basic", "pages-quiet", "pages-none", "pages-slow", "pages-failed", "pages-signed-out", "pages-refused",
+        "pages-unknown",
     ]
 
     /// How long `embed-slow` waits before the page posts `ready`.
@@ -44,7 +45,11 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
     var fileMode = "ok"
 
     func coreScenario(for scenario: String) -> String? {
-        scenario == Self.workingScenario ? Scenario.oneThreadHeld.rawValue : Scenario.paired.rawValue
+        switch scenario {
+        case Self.workingScenario: Scenario.oneThreadHeld.rawValue
+        case "pages-quiet": Scenario.empty.rawValue
+        default: Scenario.paired.rawValue
+        }
     }
 
     static let workingScenario = "embed-working"

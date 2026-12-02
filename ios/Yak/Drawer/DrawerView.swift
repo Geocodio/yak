@@ -40,7 +40,7 @@ struct DrawerView: View {
             }
             if let name = scene.justPairedUserName { banner(name) }
             if !(isSearching && isShortOfRoom) {
-                tiles
+                if !headerScrollsWithList { tiles }
                 // The server's search covers everything whatever the tab, so no tab or filter shows while it does.
                 if drawer?.showsServerResults != true {
                     tabRow.transition(.opacity)
@@ -124,6 +124,15 @@ struct DrawerView: View {
         if drawer?.state?.list != nil, drawer?.content != nil { return true }
         if case .failed? = drawer?.state?.load { return true }
         return false
+    }
+
+    /// What scrolls away with the list at accessibility sizes: the header and the entry tiles, which would otherwise
+    /// take the room the list needs.
+    private var scrollingHeader: some View {
+        VStack(spacing: 0) {
+            header
+            tiles
+        }
     }
 
     /// The name, then the account. When the name and the account do not fit side by side at an accessibility size,
@@ -240,14 +249,22 @@ struct DrawerView: View {
         _ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: Design.Space.tight) {
-                Image(systemName: systemImage).font(.system(.body, weight: .light)).accessibilityHidden(true)
-                Text(title).font(.yak(.footnote, .medium)).multilineTextAlignment(.center)
+            // At accessibility sizes the icon sits beside the name, which then keeps the width the tile has left.
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(HStackLayout(spacing: Design.Space.medium))
+                : AnyLayout(VStackLayout(spacing: Design.Space.tight))
+            layout {
+                Image(systemName: systemImage).font(.system(.body, weight: .light))
+                    .frame(minHeight: Design.Size.tileIcon).accessibilityHidden(true)
+                Text(title).font(.yak(.footnote, .medium))
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, Design.Space.compact)
+            .padding(.vertical, Design.Space.compact).padding(.horizontal, Design.Space.compact)
             .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, minHeight: Design.Size.drawerTile)
+            .frame(maxWidth: .infinity, minHeight: Design.Size.drawerTile, alignment: .center)
+            .fixedSize(horizontal: false, vertical: true)
             .yakCardSurface(in: .rect(cornerRadius: Design.Radius.card))
             .contentShape(.rect(cornerRadius: Design.Radius.card))
         }
@@ -354,7 +371,7 @@ struct DrawerView: View {
                 if headerScrollsWithList {
                     Section {
                     } header: {
-                        header.textCase(nil).foregroundStyle(Color.primary).listRowInsets(.init())
+                        scrollingHeader.textCase(nil).foregroundStyle(Color.primary).listRowInsets(.init())
                     }
                 }
                 ForEach(sections) { section in
@@ -1016,7 +1033,7 @@ struct DrawerView: View {
             if isShort {
                 VStack(spacing: isCompact ? 4 : 12) {
                     ScrollView {
-                        if headerScrollsWithList { header.frame(maxWidth: .infinity, alignment: .leading) }
+                        if headerScrollsWithList { scrollingHeader.frame(maxWidth: .infinity, alignment: .leading) }
                         message.padding(.top, isCompact ? 4 : 8)
                     }
                     .scrollBounceBehavior(.basedOnSize)

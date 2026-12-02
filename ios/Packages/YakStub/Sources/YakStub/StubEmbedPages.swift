@@ -60,7 +60,7 @@ extension StubEmbed {
         switch path {
         case "/app/embed/deployments": "Deployments"
         case "/app/embed/pr-reviews": "PR reviews"
-        default: path.hasPrefix("/app/embed/deployments/") ? "retry-failed-rows.yak.example.com" : "example/web #2301"
+        default: path.hasPrefix("/app/embed/deployments/") ? "Retry failed rows deployment" : "example/web #2301"
         }
     }
 
@@ -90,7 +90,7 @@ extension StubEmbed {
             <h1 data-testid="page-title">\#(title)</h1>
             <p data-testid="page-path">\#(path)</p>
             <ul>
-            <li><a href="/app/embed/deployments/a1B2c3D4" data-testid="link-deployment">Open the deployment retry-failed-rows</a></li>
+            <li><a href="/app/embed/deployments/a1B2c3D4" data-testid="link-deployment">Open the deployment Retry failed rows</a></li>
             <li><a href="/app/embed/pr-reviews/example/web/2301" data-testid="link-review">Open the review of example/web #2301</a></li>
             <li><a href="/threads/d0e515ef" data-testid="link-thread">Open the thread of this deployment</a></li>
             <li><button id="outside" data-testid="link-outside">Open the documentation</button></li>

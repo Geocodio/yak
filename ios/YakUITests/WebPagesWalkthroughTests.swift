@@ -23,8 +23,17 @@ import XCTest
     }
 
     func testDrawerWithTiles() throws {
-        try launch("pages-basic")
-        XCTAssertTrue(element("drawer.row.thread:d0e515ef").waitForExistence(timeout: Wait.firstLoad))
+        // At the largest text size the three tiles stack and a list would run under the bottom bar, so that run shows
+        // the drawer over an empty list.
+        let isLargest = environment["YAK_TEXT_SIZE"] == "largest"
+        try launch(isLargest ? "pages-quiet" : "pages-basic")
+        if isLargest {
+            // With no thread the app opens the new thread screen; the drawer is one tap away.
+            if !app.otherElements["drawer"].isHittable { app.buttons["threads.button"].tap() }
+            XCTAssertTrue(element("drawer.tile.pr-reviews").isHittable)
+        } else {
+            XCTAssertTrue(element("drawer.row.thread:d0e515ef").waitForExistence(timeout: Wait.firstLoad))
+        }
         try shoot("pages-drawer")
     }
 
@@ -33,8 +42,8 @@ import XCTest
         open("deployments")
         waitForPage("Deployments")
         try shoot("pages-deployments")
-        app.webViews.links["Open the deployment retry-failed-rows"].firstMatch.tap()
-        waitForPage("retry-failed-rows.yak.example.com")
+        app.webViews.links["Open the deployment Retry failed rows"].firstMatch.tap()
+        waitForPage("Retry failed rows deployment")
         try shoot("pages-deployment-detail")
     }
 
