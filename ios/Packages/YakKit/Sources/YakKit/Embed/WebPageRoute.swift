@@ -154,3 +154,53 @@ public enum WebPageLink {
         }
     }
 }
+
+/// What the frame of a Deployments or PR reviews page shows for the machine's phase.
+public enum WebPageFramePresentation: Equatable, Sendable {
+    /// The web page itself.
+    case page
+    case loading
+    /// The load takes longer than usual; Retry is offered.
+    case slow
+    case offline
+    /// The server did not answer or the page could not load; Retry is offered.
+    case couldNotOpen
+    /// The session ended and a new one could not be made; Retry is offered.
+    case signedOut
+    /// The server refused this account the page.
+    case refused
+    /// One page is gone, or the person may not see it.
+    case notFound
+    /// The server does not know the page: it is older than the app, or offers none.
+    case updateNeeded
+
+    public var offersRetry: Bool {
+        switch self {
+        case .slow, .couldNotOpen, .signedOut: true
+        default: false
+        }
+    }
+
+    /// `isList` is true for a list page: a list the server answers 404 or refuses to hand off is a page the server does
+    /// not have, while one deployment or review that is gone is only gone.
+    public static func make(
+        phase: WebConversationMachine.Phase, isOnline: Bool, isList: Bool
+    ) -> WebPageFramePresentation {
+        switch phase {
+        case .ready: .page
+        case .loading, .signedOut: .loading
+        case .slow: .slow
+        case .offline: .offline
+        case .unsupported: .updateNeeded
+        case .failed(let failure):
+            switch failure {
+            case .network: isOnline ? .couldNotOpen : .offline
+            case .server, .timeout, .pageCrashed: .couldNotOpen
+            case .sessionExpired, .deviceUnauthorized: .signedOut
+            case .forbidden: .refused
+            case .notFound: isList ? .updateNeeded : .notFound
+            case .mintRejected: .updateNeeded
+            }
+        }
+    }
+}

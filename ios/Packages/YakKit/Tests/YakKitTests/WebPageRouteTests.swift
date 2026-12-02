@@ -100,3 +100,35 @@ func aLinkIsDecidedByWhereItPoints(text: String, decision: WebPageLink.Decision)
     #expect(decide("about:blank", main: false) == .allow)
     #expect(WebPageLink.navigation(url: nil, method: nil, isMainFrame: true, isUserInitiated: true, policy: policy) == .cancel)
 }
+
+@Test(arguments: [
+    (WebConversationMachine.Phase.ready, true, true, WebPageFramePresentation.page),
+    (.loading(.minting), true, true, .loading),
+    (.loading(.waitingForReady), true, true, .loading),
+    (.signedOut, true, true, .loading),
+    (.slow, true, true, .slow),
+    (.unsupported, true, true, .updateNeeded),
+    (.failed(.network), true, true, .couldNotOpen),
+    (.failed(.network), false, true, .offline),
+    (.failed(.server(500)), true, true, .couldNotOpen),
+    (.failed(.timeout), true, false, .couldNotOpen),
+    (.failed(.pageCrashed), true, false, .couldNotOpen),
+    (.failed(.sessionExpired), true, true, .signedOut),
+    (.failed(.deviceUnauthorized), true, true, .signedOut),
+    (.failed(.forbidden), true, true, .refused),
+    (.failed(.notFound), true, true, .updateNeeded),
+    (.failed(.notFound), true, false, .notFound),
+    (.failed(.mintRejected), true, false, .updateNeeded),
+])
+func eachPhaseHasOnePresentation(
+    phase: WebConversationMachine.Phase, isOnline: Bool, isList: Bool, expected: WebPageFramePresentation
+) {
+    #expect(WebPageFramePresentation.make(phase: phase, isOnline: isOnline, isList: isList) == expected)
+}
+
+@Test func onlyTheStatesThatCanBeRetriedOfferRetry() {
+    let offering: [WebPageFramePresentation] = [.slow, .couldNotOpen, .signedOut]
+    for state in [WebPageFramePresentation.page, .loading, .slow, .offline, .couldNotOpen, .signedOut, .refused, .notFound, .updateNeeded] {
+        #expect(state.offersRetry == offering.contains(state))
+    }
+}
