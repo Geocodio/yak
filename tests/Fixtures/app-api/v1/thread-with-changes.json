@@ -32,6 +32,7 @@
             "opus": 1000000,
             "sonnet": 1000000
         },
+        "draft": "",
         "effort": null,
         "model": "sonnet",
         "models": [
