@@ -257,6 +257,12 @@ Auth, billing, data migrations, public contracts, infrastructure, dependency
 changes, and changes to review policy are high risk. Missing context or
 verification is unknown, even when no concrete bug was found. This assessment
 cannot override the application's deterministic approval policy.
+@if (! empty($deepReviewAvailable))
+
+## Deep review
+yes / no
+One sentence. Say yes when the change is complex enough that one pass may have missed a real defect: tangled control flow, concurrency, money or permissions logic, a wide blast radius, or behaviour you could not verify.
+@endif
 ```
 
 Category is one of: Correctness, Security, Data, Compatibility, Ticket Alignment, Tests, Performance, Conventions.

@@ -302,6 +302,55 @@ class PromptFixtures
                     ],
                 ],
             ],
+            'tasks-review-deep' => [
+                [
+                    'label' => 'Critical change',
+                    'data' => [
+                        'prNumber' => 42,
+                        'prTitle' => 'Refund a charge once',
+                        'prBody' => 'Moves the refund payout behind a lock.',
+                        'prAuthor' => 'octocat',
+                        'baseBranch' => 'main',
+                        'headBranch' => 'refund-lock',
+                        'diffSummary' => " app/Billing/Refunds.php | 18 +++++++++++++++---\n tests/Feature/RefundsTest.php | 24 ++++++++++++++++++++++\n 2 files changed, 39 insertions(+), 3 deletions(-)",
+                        'reviewScope' => 'full',
+                        'reviewBase' => 'abc123',
+                        'changedFiles' => ['app/Billing/Refunds.php', 'tests/Feature/RefundsTest.php'],
+                        'repoAgentInstructions' => 'Use Pest for tests.',
+                        'pathExcludes' => ['vendor/**'],
+                        'linearTicket' => null,
+                        'plan' => [
+                            'should_run' => true,
+                            'reasons' => [['code' => 'risk', 'text' => 'the change touches billing code']],
+                            'is_critical' => true,
+                            'specialists' => [
+                                [
+                                    'name' => 'logic',
+                                    'model' => 'fable',
+                                    'runs' => 2,
+                                    'file_orders' => [
+                                        ['app/Billing/Refunds.php', 'tests/Feature/RefundsTest.php'],
+                                        ['tests/Feature/RefundsTest.php', 'app/Billing/Refunds.php'],
+                                    ],
+                                ],
+                                [
+                                    'name' => 'tests',
+                                    'model' => 'sonnet',
+                                    'runs' => 1,
+                                    'file_orders' => [['app/Billing/Refunds.php', 'tests/Feature/RefundsTest.php']],
+                                ],
+                            ],
+                            'optional_specialists' => [['name' => 'performance', 'model' => 'opus']],
+                        ],
+                        'fastFindings' => [
+                            ['number' => 1, 'file' => 'app/Billing/Refunds.php', 'line' => 88, 'severity' => 'should_fix', 'category' => 'Correctness', 'body' => 'The balance is read before the lock is taken.'],
+                        ],
+                        'fastSummary' => '- Moves the refund payout behind a lock.',
+                        'resultPath' => '/tmp/yak-deep-review/result.json',
+                        'diffPath' => '/tmp/yak-deep-review/diff.patch',
+                    ],
+                ],
+            ],
             'channels-sentry' => [
                 [
                     'label' => 'Static content',
