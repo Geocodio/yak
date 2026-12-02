@@ -172,3 +172,25 @@ it('reports a checkpoint mismatch instead of passing silently', function () {
 
     expect(app(SessionSync::class)->checkpointMatches($this->thread, $this->sid, $this->rel))->toBeTrue();
 });
+
+it('stores a large whole-file session file completely without holding it in memory', function () {
+    $content = random_bytes(20 * 1048576);
+    $this->sandboxes->disks[$this->thread->id] = ["{$this->dir}/{$this->sid}/tool-results/big.txt" => $content];
+    $path = "{$this->sid}/tool-results/big.txt";
+
+    memory_reset_peak_usage();
+    $before = memory_get_peak_usage();
+    app(SessionSync::class)->syncFromSandbox($this->thread);
+    $growth = memory_get_peak_usage() - $before;
+
+    $file = SessionFile::query()->where('rel_path', $path)->firstOrFail();
+
+    expect($growth)->toBeLessThan(12 * 1048576)
+        ->and($file->length)->toBe(strlen($content))
+        ->and($file->sha256)->toBe(hash('sha256', $content));
+
+    $this->sandboxes->disks[$this->thread->id] = [];
+    app(SessionSync::class)->restoreIntoSandbox($this->thread);
+
+    expect($this->sandboxes->disks[$this->thread->id]["{$this->dir}/{$path}"] === $content)->toBeTrue();
+});

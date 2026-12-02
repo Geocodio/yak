@@ -57,7 +57,7 @@ class SessionSync
                     $appended[$relativePath] = $sessionId;
                     break;
                 case 'whole':
-                    $this->store->putWhole($thread, $sessionId, $relativePath, $this->readFrom($thread, "{$directory}/{$relativePath}", 0, $size));
+                    $this->store->putWhole($thread, $sessionId, $relativePath, $this->readInChunks($thread, "{$directory}/{$relativePath}", $size));
                     break;
                 case 'immutable':
                     $this->uploadImmutable($thread, $directory, $sessionId, $relativePath, $size);
@@ -99,14 +99,20 @@ class SessionSync
 
         foreach ($files as $file) {
             $path = "{$directory}/{$file->rel_path}";
-            $result = $this->sandboxes->exec(
-                $thread,
-                ['bash', '-c', 'mkdir -p ' . escapeshellarg(dirname($path)) . ' && cat > ' . escapeshellarg($path)],
-                stdin: $this->store->read($thread, $file->session_id, $file->rel_path),
-            );
+            $redirect = ' > ';
 
-            if (! $result->successful()) {
-                throw new RuntimeException("Restoring {$file->rel_path} into the sandbox of thread {$thread->id} failed: " . $result->errorOutput());
+            foreach ($this->store->readChunks($thread, $file->session_id, $file->rel_path) as $chunk) {
+                $result = $this->sandboxes->exec(
+                    $thread,
+                    ['bash', '-c', 'mkdir -p ' . escapeshellarg(dirname($path)) . ' && cat' . $redirect . escapeshellarg($path)],
+                    stdin: $chunk,
+                );
+
+                if (! $result->successful()) {
+                    throw new RuntimeException("Restoring {$file->rel_path} into the sandbox of thread {$thread->id} failed: " . $result->errorOutput());
+                }
+
+                $redirect = ' >> ';
             }
         }
 
@@ -231,8 +237,25 @@ class SessionSync
             ->exists();
 
         if (! $known) {
-            $this->store->putImmutable($thread, $sessionId, $relativePath, $this->readFrom($thread, "{$directory}/{$relativePath}", 0, $size));
+            $this->store->putImmutable($thread, $sessionId, $relativePath, $this->readInChunks($thread, "{$directory}/{$relativePath}", $size));
         }
+    }
+
+    /**
+     * Yields a sandbox file one chunk at a time so a large file never sits in memory whole.
+     *
+     * @return \Generator<int, string>
+     */
+    private function readInChunks(Thread $thread, string $path, int $size): \Generator
+    {
+        $offset = 0;
+
+        do {
+            $chunk = $this->readFrom($thread, $path, $offset, self::CHUNK_BYTES);
+            $offset += self::CHUNK_BYTES;
+
+            yield $chunk;
+        } while ($offset < $size);
     }
 
     /**

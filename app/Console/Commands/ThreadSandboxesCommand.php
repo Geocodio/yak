@@ -15,11 +15,13 @@ use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
+use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 #[Signature('yak:thread-sandboxes')]
 #[Description('Run the thread sandbox lifecycle: stop idle, destroy old, enforce capacity, release waiting threads')]
@@ -76,7 +78,7 @@ class ThreadSandboxesCommand extends Command
             ->where(fn (Builder $query) => $query->whereNull('last_activity_at')->orWhere('last_activity_at', '<=', $cutoff))
             ->where('sandbox_state_changed_at', '<=', $cutoff)
             ->get()
-            ->each(fn (Thread $thread) => $sandboxes->pauseIfIdle($thread));
+            ->each(fn (Thread $thread) => $this->isolated(fn () => $sandboxes->pauseIfIdle($thread)));
     }
 
     private function stopIdlePaused(ThreadSandbox $sandboxes): void
@@ -87,7 +89,7 @@ class ThreadSandboxesCommand extends Command
             ->where('last_activity_at', '<=', $cutoff)
             ->orderBy('last_activity_at')
             ->get()
-            ->each(fn (Thread $thread) => $sandboxes->stop($thread, true));
+            ->each(fn (Thread $thread) => $this->isolated(fn () => $sandboxes->stop($thread, true)));
     }
 
     private function destroyOldStopped(ThreadSandbox $sandboxes): void
@@ -105,7 +107,7 @@ class ThreadSandboxesCommand extends Command
 
                 return $idleSince !== null && $idleSince->lte(now()->subHours(RefreshTriggers::clampDestroyAfterHours($thread->destroy_after_hours) ?? $defaultHours));
             })
-            ->each(fn (Thread $thread) => $sandboxes->destroy($thread));
+            ->each(fn (Thread $thread) => $this->isolated(fn () => $sandboxes->destroy($thread)));
     }
 
     private function enforcePoolWatermark(ThreadSandbox $sandboxes, SandboxCapacity $capacity): void
@@ -115,7 +117,7 @@ class ThreadSandboxesCommand extends Command
                 return;
             }
 
-            $sandboxes->destroy($candidate);
+            $this->isolated(fn () => $sandboxes->destroy($candidate));
         }
     }
 
@@ -128,7 +130,7 @@ class ThreadSandboxesCommand extends Command
                 return;
             }
 
-            $sandboxes->stop($candidate, true);
+            $this->isolated(fn () => $sandboxes->stop($candidate, true));
 
             if ($candidate->fresh()?->sandbox_state !== ThreadSandboxState::Stopped) {
                 return;
@@ -164,6 +166,20 @@ class ThreadSandboxesCommand extends Command
             $thread->update(['blocked_reason' => null, 'blocked_at' => null]);
             ThreadSandboxSlotFreed::dispatch($thread);
             $freeSlots--;
+        }
+    }
+
+    /**
+     * One thread's failure is reported and the sweep carries on for the others.
+     *
+     * @param  Closure(): void  $step
+     */
+    private function isolated(Closure $step): void
+    {
+        try {
+            $step();
+        } catch (Throwable $exception) {
+            report($exception);
         }
     }
 

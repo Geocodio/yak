@@ -100,7 +100,7 @@ class SessionStore
         return true;
     }
 
-    public function putWhole(Thread $thread, string $sessionId, string $relativePath, string $content): void
+    public function putWhole(Thread $thread, string $sessionId, string $relativePath, string|iterable $content): void
     {
         $this->assertValidPath($sessionId, $relativePath);
         if ($this->modeFor($relativePath) !== 'whole') {
@@ -110,15 +110,14 @@ class SessionStore
         DB::transaction(function () use ($thread, $sessionId, $relativePath, $content): void {
             $file = $this->lockedFile($thread, $sessionId, $relativePath, 'whole');
             $this->removeSegments($file);
-            $this->writeSegment($file, 0, $content);
-            $file->update(['length' => strlen($content), 'sha256' => hash('sha256', $content)]);
+            $this->writeChunks($file, $content);
         });
     }
 
     /**
      * First write wins. Returns false when the file already exists.
      */
-    public function putImmutable(Thread $thread, string $sessionId, string $relativePath, string $content): bool
+    public function putImmutable(Thread $thread, string $sessionId, string $relativePath, string|iterable $content): bool
     {
         $this->assertValidPath($sessionId, $relativePath);
         if ($this->modeFor($relativePath) !== 'immutable') {
@@ -130,8 +129,7 @@ class SessionStore
             if ($file->segments()->exists()) {
                 return false;
             }
-            $this->writeSegment($file, 0, $content);
-            $file->update(['length' => strlen($content), 'sha256' => hash('sha256', $content)]);
+            $this->writeChunks($file, $content);
 
             return true;
         });
@@ -276,6 +274,46 @@ class SessionStore
         SessionFile::query()->firstOrCreate($key, ['mode' => $mode]);
 
         return SessionFile::query()->where($key)->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * Writes the content as consecutive segments so a large file is never held whole.
+     *
+     * @param  string|iterable<string>  $content
+     */
+    private function writeChunks(SessionFile $file, string|iterable $content): void
+    {
+        $hash = hash_init('sha256');
+        $length = 0;
+
+        foreach (is_string($content) ? [$content] : $content as $chunk) {
+            $this->writeSegment($file, $length, $chunk);
+            hash_update($hash, $chunk);
+            $length += strlen($chunk);
+        }
+
+        $file->update(['length' => $length, 'sha256' => hash_final($hash)]);
+    }
+
+    /**
+     * The stored file one segment at a time, for files too large to read whole.
+     *
+     * @return \Generator<int, string>
+     */
+    public function readChunks(Thread $thread, string $sessionId, string $relativePath): \Generator
+    {
+        $this->assertValidPath($sessionId, $relativePath);
+        $file = $this->findFile($thread, $sessionId, $relativePath);
+
+        if ($file === null || $file->length === 0) {
+            yield '';
+
+            return;
+        }
+
+        foreach ($file->segments()->orderBy('offset')->get() as $segment) {
+            yield $this->readRange($file, $segment->offset, $segment->offset + $segment->length);
+        }
     }
 
     private function writeSegment(SessionFile $file, int $offset, string $bytes): void

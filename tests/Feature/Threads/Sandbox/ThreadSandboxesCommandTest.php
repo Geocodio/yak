@@ -12,6 +12,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -268,4 +269,18 @@ it('ignores the per-repo destroy delay when the pool is over the watermark', fun
     // 95 -> 75: one destroy despite the 168 hour delay, then the pool is under the watermark.
     expect($older->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and($younger->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('one thread failing to stop does not stop the sweep for the others', function () {
+    $broken = Thread::factory()->paused()->create(['last_activity_at' => now()->subMinutes(40)]);
+    $fine = Thread::factory()->paused()->create(['last_activity_at' => now()->subMinutes(31)]);
+
+    $this->mock(ThreadSandbox::class, function ($mock) use ($broken, $fine) {
+        $mock->shouldReceive('stop')->once()->withArgs(fn ($thread) => $thread->is($broken))->andThrow(new RuntimeException('stop failed'));
+        $mock->shouldReceive('stop')->once()->withArgs(fn ($thread) => $thread->is($fine));
+        $mock->shouldReceive('pauseIfIdle')->zeroOrMoreTimes();
+        $mock->shouldReceive('destroy')->zeroOrMoreTimes();
+    });
+
+    sweep();
 });
