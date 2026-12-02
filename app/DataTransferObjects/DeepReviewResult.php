@@ -32,7 +32,11 @@ final readonly class DeepReviewResult
         $candidates = [];
 
         if (preg_match_all('/```(?:json)?[ \t]*\R(?=\s*\{)/i', $reply, $fences, PREG_OFFSET_CAPTURE) > 0) {
-            [$fence, $offset] = array_pop($fences[0]);
+            $fence = '';
+            $offset = 0;
+            foreach ($fences[0] as [$fence, $offset]) {
+                // the last fence wins
+            }
             $start = $offset + strlen($fence);
             $ends = [strlen($reply)];
             $position = $start;
