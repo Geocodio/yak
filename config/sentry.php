@@ -1,0 +1,20 @@
+<?php
+
+use App\Logging\SentryBeforeSend;
+
+// Merged over the sentry/sentry-laravel defaults. Sentry stays off while SENTRY_LARAVEL_DSN is empty.
+return [
+
+    'dsn' => env('SENTRY_LARAVEL_DSN'),
+
+    // Errors only unless a sample rate is set.
+    'traces_sample_rate' => (float) env('SENTRY_TRACES_SAMPLE_RATE', 0),
+
+    'send_default_pii' => false,
+
+    // Warning lines on the yak log channel (a failed git push, for example) become Sentry events too.
+    'yak_log_warnings' => (bool) env('SENTRY_YAK_LOG_WARNINGS', true),
+
+    'before_send' => [SentryBeforeSend::class, 'handle'],
+
+];
