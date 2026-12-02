@@ -36,7 +36,7 @@ struct ContextRingView: View {
     }
 
     @ViewBuilder private var caption: some View {
-        let color = ring.tone == .normal ? Color.yakMuted : Color.yakPillWarnText
+        let color = ring.tone == .normal ? Color.yakText : Color.yakPillWarnText
         Group {
             switch ring.caption {
             case .percent(let percent):

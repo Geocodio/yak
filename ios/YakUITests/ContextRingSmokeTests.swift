@@ -114,7 +114,7 @@ import XCTest
         for index in 0..<3 {
             XCTAssertTrue(element("overview.pullRequest.\(index)").waitForExistence(timeout: Wait.appear))
         }
-        XCTAssertEqual(element("overview.pullRequest.1").label, "#88 Merged, example/api")
+        XCTAssertEqual(element("overview.pullRequest.0").label, "#2301 Open, example/web")
     }
 
     func testTheTitleStillOpensTheOverviewWithAChip() throws {

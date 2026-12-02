@@ -268,7 +268,7 @@ struct LinksGroupView: View {
                     AnyView(
                         linkRow(
                             title: Text(
-                                "overview.links.pullRequestNumber \(pullRequest.number) \(pullRequestState(pullRequest.state))"
+                                "overview.links.pullRequestRow \(String(pullRequest.number)) \(pullRequestState(pullRequest.state))"
                             ),
                             subtitle: Text(verbatim: pullRequest.repository), url: pullRequest.url,
                             identifier: "overview.pullRequest.\(index)")))
