@@ -153,7 +153,7 @@ it('holds a task for a co-owner from running, awaiting ci and retrying', functio
         ->and(TaskStatus::Pending->canTransitionTo(TaskStatus::AwaitingCoOwner))->toBeFalse();
 });
 
-it('resolves a held task to success, cancelled or expired', function () {
+it('resolves a held task to success, cancelled or expired, or back to awaiting ci on new commits', function () {
     $targets = collect(TaskStatus::cases())
         ->filter(fn (TaskStatus $status) => TaskStatus::AwaitingCoOwner->canTransitionTo($status))
         ->map(fn (TaskStatus $status) => $status->value)
@@ -161,7 +161,7 @@ it('resolves a held task to success, cancelled or expired', function () {
         ->values()
         ->all();
 
-    expect($targets)->toBe(['cancelled', 'expired', 'success']);
+    expect($targets)->toBe(['awaiting_ci', 'cancelled', 'expired', 'success']);
 });
 
 it('counts a held task as active', function () {
