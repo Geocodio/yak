@@ -903,6 +903,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->get();
 
             foreach ($priorReviews as $prior) {
+                $fastGithubReviewId = $prior->deep_review['fast_github_review_id'] ?? null;
+
+                if ($fastGithubReviewId !== null) {
+                    $this->dismissDeepReviewedRow($prior, (int) $fastGithubReviewId, $installationId, $repository->github_full_name, (int) $metadata['pr_number']);
+
+                    continue;
+                }
+
                 if ($prior->github_review_id !== null) {
                     try {
                         app(GitHubAppService::class)->dismissPullRequestReviewOrFail(
@@ -919,27 +927,6 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                         ]);
 
                         continue;
-                    }
-                }
-
-                // A deep-reviewed row also holds the fast review it follows. GitHub refuses to
-                // dismiss a review that only commented, so only a fast review that approved or
-                // requested changes is dismissed; a failure here leaves the row handled.
-                $fastGithubReviewId = $prior->deep_review['fast_github_review_id'] ?? null;
-                if ($fastGithubReviewId !== null && ($prior->deep_review['fast']['decision']['event'] ?? 'COMMENT') !== 'COMMENT') {
-                    try {
-                        app(GitHubAppService::class)->dismissPullRequestReviewOrFail(
-                            $installationId,
-                            $repository->github_full_name,
-                            (int) $metadata['pr_number'],
-                            (int) $fastGithubReviewId,
-                            'Superseded by newer commits',
-                        );
-                    } catch (\Throwable $e) {
-                        Log::warning('Failed to dismiss the fast review of a prior deep review', [
-                            'prior_id' => $prior->id,
-                            'error' => $e->getMessage(),
-                        ]);
                     }
                 }
 
@@ -974,6 +961,37 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         return [$review, $plan];
+    }
+
+    /**
+     * A deep-reviewed row holds two GitHub reviews: the one that carries the final event and the
+     * fast review before it. GitHub refuses to dismiss a review that only commented, so each is
+     * dismissed only when its stored event was not COMMENT. A failure of one does not stop the
+     * other, and the row is marked dismissed once every dismissal that was due has succeeded.
+     */
+    private function dismissDeepReviewedRow(PrReview $prior, int $fastGithubReviewId, int $installationId, string $repositoryName, int $prNumber): void
+    {
+        $due = [];
+        if ($prior->github_review_id !== null && ($prior->risk_assessment['event'] ?? 'COMMENT') !== 'COMMENT') {
+            $due[] = (int) $prior->github_review_id;
+        }
+        if (($prior->deep_review['fast']['decision']['event'] ?? 'COMMENT') !== 'COMMENT') {
+            $due[] = $fastGithubReviewId;
+        }
+
+        $allDismissed = true;
+        foreach ($due as $githubReviewId) {
+            try {
+                app(GitHubAppService::class)->dismissPullRequestReviewOrFail($installationId, $repositoryName, $prNumber, $githubReviewId, 'Superseded by newer commits');
+            } catch (\Throwable $e) {
+                $allDismissed = false;
+                Log::warning('Failed to dismiss a review of a prior deep review', ['prior_id' => $prior->id, 'github_review_id' => $githubReviewId, 'error' => $e->getMessage()]);
+            }
+        }
+
+        if ($allDismissed) {
+            $prior->update(['dismissed_at' => now()]);
+        }
     }
 
     /**

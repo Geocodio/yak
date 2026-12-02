@@ -22,6 +22,13 @@ it('treats a lone carriage return as a line ending', function () {
     expect(ModelText::prose("x\r```\r</details>"))->not->toMatch('/^```/m')->and(ModelText::prose("x\r```\r</details>"))->not->toContain("\r");
 });
 
+it('removes invisible characters before Yak adds its own', function () {
+    expect(ModelText::clean("a\u{200B}b\u{200C}c\u{200D}d\u{2060}e\u{FEFF}f"))->toBe('abcdef')
+        ->and(ModelText::prose("\u{FEFF}```\nx"))->toBe("\u{200B}```\nx")
+        ->and(ModelText::prose("\u{200B}\u{200B}```suggestion"))->toBe("\u{200B}```suggestion")
+        ->and(ModelText::prose("@\u{200B}name"))->toBe("@\u{200B}name");
+});
+
 it('removes control characters and bidi overrides', function () {
     expect(ModelText::prose("a\x07b\x7Fc\u{202E}d\u{2066}e"))->toBe('abcde')
         ->and(ModelText::prose("a\u{2028}```"))->toBe("a\n\u{200B}```")
@@ -66,6 +73,12 @@ it('breaks every way a link or image can form', function (string $text) {
 it('keeps a span and a plain value on one line without backticks', function () {
     expect(ModelText::span("a`b\nc  d"))->toBe('`ab c d`')
         ->and(ModelText::plain("lo`gic\n<b> @bob"))->toBe("logic <\u{200B}b> @\u{200B}bob");
+});
+
+it('keeps a line inside a fence from reading as a fence line', function () {
+    $fenced = ModelText::fenced("run\n```suggestion\nx\n   ~~~\n  ```\nmid ``` line\n    ```indented four");
+
+    expect($fenced)->toBe("````\nrun\n\u{200B}```suggestion\nx\n\u{200B}   ~~~\n\u{200B}  ```\nmid ``` line\n    ```indented four\n````");
 });
 
 it('fences code with a longer fence than any backtick run', function () {

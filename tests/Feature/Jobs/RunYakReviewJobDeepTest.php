@@ -16,6 +16,7 @@ use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewPrompts;
+use App\Services\DeepReview\DeepReviewPublisher;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewOutputParser;
 use Illuminate\Support\Facades\Process;
@@ -551,51 +552,63 @@ it('a retried job with a review that had no deep plan posts nothing and succeeds
         ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
 });
 
-it('a later full review dismisses the fast review of an earlier deep-reviewed row when it requested changes', function () {
+/**
+ * @param  array<string, mixed>  $setup
+ */
+function deepJobEarlierRow(array $setup, string $deepEvent, string $fastEvent): PrReview
+{
+    $earlierTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/widgets', 'pr_url' => $setup['task']->pr_url]);
+
+    return PrReview::factory()->create([
+        'yak_task_id' => $earlierTask->id, 'repo' => 'acme/widgets', 'pr_number' => 42, 'pr_url' => $setup['task']->pr_url,
+        'commit_sha_reviewed' => 'older', 'github_review_id' => 8002,
+        'risk_assessment' => ['event' => $deepEvent],
+        'deep_review' => ['status' => 'done', 'fast_github_review_id' => 8001, 'fast' => ['decision' => ['event' => $fastEvent]]],
+    ]);
+}
+
+it('a later full review dismisses only the reviews of an earlier deep-reviewed row that are not comments', function (string $deepEvent, string $fastEvent, array $dismissed) {
     $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false, 'findings' => []]);
-
-    $earlierTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/widgets', 'pr_url' => $setup['task']->pr_url]);
-    $earlier = PrReview::factory()->create([
-        'yak_task_id' => $earlierTask->id, 'repo' => 'acme/widgets', 'pr_number' => 42, 'pr_url' => $setup['task']->pr_url,
-        'commit_sha_reviewed' => 'older', 'github_review_id' => 8002,
-        'deep_review' => ['status' => 'done', 'fast_github_review_id' => 8001, 'fast' => ['decision' => ['event' => 'REQUEST_CHANGES']]],
-    ]);
+    $earlier = deepJobEarlierRow($setup, $deepEvent, $fastEvent);
 
     deepJobRun($setup);
 
-    expect($setup['state']->dismissed)->toBe([8002, 8001])
+    expect($setup['state']->dismissed)->toBe($dismissed)
         ->and($earlier->fresh()->dismissed_at)->not->toBeNull();
-});
+})->with([
+    'a deep comment over a fast change request' => ['COMMENT', 'REQUEST_CHANGES', [8001]],
+    'both comments' => ['COMMENT', 'COMMENT', []],
+    'a deep change request over a fast comment' => ['REQUEST_CHANGES', 'COMMENT', [8002]],
+    'both change requests' => ['REQUEST_CHANGES', 'REQUEST_CHANGES', [8002, 8001]],
+]);
 
-it('a later full review leaves the fast comment review of an earlier deep-reviewed row alone and marks the row dismissed', function () {
-    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false, 'findings' => []]);
-
-    $earlierTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/widgets', 'pr_url' => $setup['task']->pr_url]);
-    $earlier = PrReview::factory()->create([
-        'yak_task_id' => $earlierTask->id, 'repo' => 'acme/widgets', 'pr_number' => 42, 'pr_url' => $setup['task']->pr_url,
-        'commit_sha_reviewed' => 'older', 'github_review_id' => 8002,
-        'deep_review' => ['status' => 'done', 'fast_github_review_id' => 8001, 'fast' => ['decision' => ['event' => 'COMMENT']]],
-    ]);
-
-    deepJobRun($setup);
-
-    expect($setup['state']->dismissed)->toBe([8002])
-        ->and($earlier->fresh()->dismissed_at)->not->toBeNull();
-});
-
-it('marks an earlier deep-reviewed row dismissed when only the fast review fails to dismiss', function () {
-    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false, 'findings' => [], 'failDismiss' => [8001]]);
-
-    $earlierTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/widgets', 'pr_url' => $setup['task']->pr_url]);
-    $earlier = PrReview::factory()->create([
-        'yak_task_id' => $earlierTask->id, 'repo' => 'acme/widgets', 'pr_number' => 42, 'pr_url' => $setup['task']->pr_url,
-        'commit_sha_reviewed' => 'older', 'github_review_id' => 8002,
-        'deep_review' => ['status' => 'done', 'fast_github_review_id' => 8001, 'fast' => ['decision' => ['event' => 'REQUEST_CHANGES']]],
-    ]);
+it('keeps trying the other review of a deep-reviewed row when one dismissal fails, and retries the row later', function (int $failing, array $dismissed) {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false, 'findings' => [], 'failDismiss' => [$failing]]);
+    $earlier = deepJobEarlierRow($setup, 'REQUEST_CHANGES', 'REQUEST_CHANGES');
 
     deepJobRun($setup);
 
-    expect($earlier->fresh()->dismissed_at)->not->toBeNull();
+    expect($setup['state']->dismissed)->toBe($dismissed)->and($earlier->fresh()->dismissed_at)->toBeNull();
+})->with([
+    'the deep review fails' => [8002, [8001]],
+    'the fast review fails' => [8001, [8002]],
+]);
+
+it('never turns a done deep review into a failure when something throws after the post', function () {
+    $setup = deepJobSetup();
+    $publisher = mock(DeepReviewPublisher::class);
+    $publisher->shouldReceive('publish')->andReturnUsing(function (PrReview $review): void {
+        $review->update(['deep_review' => [...$review->deep_review, 'status' => 'done']]);
+
+        throw new RuntimeException('dispatch failed after the post');
+    });
+    app()->instance(DeepReviewPublisher::class, $publisher);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done')
+        ->and(array_filter($setup['state']->comments, fn (string $body): bool => str_contains($body, 'did not finish')))->toBe([])
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
 });
 
 it('keeps the deep run inside the time left in the job', function () {

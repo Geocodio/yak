@@ -173,6 +173,15 @@ class DeepReviewRunner
 
         TaskLogger::error($task, 'Deep review failed', ['reason' => $reason, 'error' => $exception->getMessage()]);
 
+        // A review that is already posted and recorded as done is never turned into a failure.
+        try {
+            if (($review->refresh()->deep_review['status'] ?? null) === 'done') {
+                return;
+            }
+        } catch (\Throwable $stateException) {
+            TaskLogger::warning($task, 'Could not read the deep review state', ['error' => $stateException->getMessage()]);
+        }
+
         try {
             $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);
         } catch (\Throwable $stateException) {

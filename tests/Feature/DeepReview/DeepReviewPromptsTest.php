@@ -127,6 +127,19 @@ it('returns read-only agent definitions with the configured models', function ()
         ->toContain('NO CANDIDATES');
 });
 
+it('tells each specialist its step cap', function () {
+    config()->set('yak.pr_review.deep.specialist_max_turns', 77);
+
+    expect(DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), [])['review-logic']['prompt'])
+        ->toContain('You have about 77 steps. Report what you have before you run out.');
+});
+
+it('does not claim another specialist covers what a specialist leaves out', function () {
+    foreach (glob(resource_path('views/prompts/review-deep/*/*.blade.php')) as $file) {
+        expect(file_get_contents($file))->not->toMatch('/another specialist|other specialists|Other specialists/i', $file);
+    }
+});
+
 it('puts the whole pull request brief into each specialist definition', function () {
     $prompt = DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), deepFastFindings())['review-logic']['prompt'];
 

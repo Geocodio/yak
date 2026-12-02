@@ -5,6 +5,7 @@ use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewRequest;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Services\DeepReview\DeepReviewBody;
+use App\Support\ReviewSuggestion;
 
 /**
  * @param  array<string, mixed>  $overrides
@@ -64,7 +65,7 @@ it('labels a consider finding as a nitpick', function () {
 it('fences proof output with a longer fence than any backtick run inside it', function () {
     $comment = DeepReviewBody::comment(bodyCandidate(['proof_output' => "before\n```\nbreak out\n```\nafter"]));
 
-    expect($comment)->toContain("````\nbefore\n```\nbreak out\n```\nafter\n````");
+    expect($comment)->toContain("````\nbefore\n\u{200B}```\nbreak out\n\u{200B}```\nafter\n````");
 });
 
 it('appends the suggestion fences after the claim', function () {
@@ -244,6 +245,16 @@ it('neutralizes the summary, questions and a withdrawal reply', function () {
 
     expect($body)->toContain("@\u{200B}team")->toContain("@\u{200B}alice")->and(substr_count($body, '</details>'))->toBe(1)
         ->and(DeepReviewBody::fastReply(bodyCandidate(['outcome' => 'refuted', 'evidence' => 'Ping @bob'])))->toContain("@\u{200B}bob");
+});
+
+it('does not let a fence line in a proof command turn the comment into a suggestion or unbalance the block', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['proof_command' => "run\n```suggestion\nx", 'proof_output' => 'plain']), bodyPlan());
+    $resolved = ReviewSuggestion::resolve($comment, 88, null, [], '');
+
+    expect($resolved->isSuggestion)->toBeFalse()
+        ->and($resolved->body)->toEndWith("Found by: logic (3 of 3 runs), security.\n</details>")
+        ->and($resolved->body)->not->toMatch('/^```suggestion/m')
+        ->and(substr_count($comment, "````\n"))->toBe(2);
 });
 
 it('keeps a hostile claim from forming a link, an image, a mention or a tag', function () {
