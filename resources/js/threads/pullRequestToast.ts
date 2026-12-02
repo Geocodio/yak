@@ -30,3 +30,8 @@ export function pullRequestToast(was: OpeningState, now: OpeningState, pullReque
 
     return null;
 }
+
+/** The state to compare against: a thread switch is not a transition, so it compares against its own current state. */
+export function stateBefore(previousThreadId: string, previousState: OpeningState, threadId: string, state: OpeningState): OpeningState {
+    return previousThreadId === threadId ? previousState : state;
+}
