@@ -127,7 +127,7 @@ class OneShotRuns
                     } else {
                         $handler->handle($line);
                         $runnerError ??= StreamEventHandler::runnerError($line);
-                        $assistantMessages += ($line['type'] ?? null) === 'assistant' ? 1 : 0;
+                        $assistantMessages += ($line['type'] ?? null) === 'assistant' && ! isset($line['parent_tool_use_id']) && ! isset($line['agent_id']) ? 1 : 0;
                         $resultEvent = ($line['type'] ?? null) === 'result' ? $line : $resultEvent;
                     }
 
@@ -211,6 +211,8 @@ class OneShotRuns
      */
     private function startRunner(AgentRunRequest $request, string $placeholder): array
     {
+        $agents = array_map(fn (array $agent): array => [...$agent, 'model' => $this->models->resolve($agent['model'])], $request->agents);
+
         return [
             'type' => 'start_runner',
             'container' => $request->containerName,
@@ -233,6 +235,7 @@ class OneShotRuns
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'],
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
+                ...($agents === [] ? [] : ['agents' => $agents]),
             ],
         ];
     }

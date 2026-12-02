@@ -22,6 +22,17 @@ test('it never passes budget or turn limits', () => {
   assert.equal('maxBudgetUsd' in options, false);
 });
 
+test('it maps start.agents to options.agents', () => {
+  const agents = { 'review-logic': { description: 'd', prompt: 'p', model: 'm', tools: ['Read'], maxTurns: 80 } };
+  const options = buildOptions(start({ agents }), {});
+  assert.deepEqual(options.agents, agents);
+  assert.equal('perTaskStopAffordance' in options, false);
+});
+
+test('it leaves options.agents unset without start.agents', () => {
+  assert.equal('agents' in buildOptions(start(), {}), false);
+});
+
 test('it sets bypassPermissions with allowDangerouslySkipPermissions', () => {
   const options = buildOptions(start(), {});
   assert.equal(options.permissionMode, 'bypassPermissions');

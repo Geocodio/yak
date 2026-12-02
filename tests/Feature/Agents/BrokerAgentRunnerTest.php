@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\IncusSandboxManager;
 use App\Services\Telemetry\RunContext;
 use App\Services\Threads\AuthProxyPlaceholders;
@@ -272,6 +273,54 @@ it('keeps secrets out of logs, results and the runner start line', function () {
         ->and($result->resultSummary)->toBe('token [redacted]')
         ->and(TaskLog::query()->where('message', 'like', '%[redacted]%')->exists())->toBeTrue()
         ->and($commands)->toContain('yakph-' . str_repeat('Q', 43))->not->toContain($this->account->secret);
+});
+
+it('forwards agent definitions with resolved models in the start payload', function () {
+    ($this->feed)('natural-turn-end');
+    $definition = ['description' => 'd', 'prompt' => 'p', 'model' => 'fable', 'tools' => ['Read'], 'maxTurns' => 80];
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'agents' => ['review-logic' => $definition]]);
+
+    app(BrokerAgentRunner::class)->run($request);
+
+    expect(($this->sentTo)($this->channel)[0]['start']['agents'])->toBe([
+        'review-logic' => [...$definition, 'model' => app(ClaudeModelCatalog::class)->resolve('fable')],
+    ]);
+});
+
+it('omits the agents key when the request has none', function () {
+    ($this->feed)('natural-turn-end');
+
+    app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect(array_key_exists('agents', ($this->sentTo)($this->channel)[0]['start']))->toBeFalse();
+});
+
+it("does not count a specialist's own steps towards the turn limit", function () {
+    config(['yak.max_turns' => 3]);
+    $assistant = fn (array $extra = []): array => ['type' => 'assistant', 'message' => ['role' => 'assistant', 'content' => [['type' => 'text', 'text' => 'step']]], ...$extra];
+    $lines = [
+        ...array_fill(0, 5, $assistant(['parent_tool_use_id' => 'toolu_1'])),
+        ...array_fill(0, 2, $assistant(['agent_id' => 'agent_1'])),
+        $assistant(),
+        $assistant(),
+        ['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'result' => 'done', 'total_cost_usd' => 0.1, 'session_id' => 's'],
+    ];
+
+    foreach ($lines as $index => $line) {
+        $this->streams->pushOut($this->channel, 1, $index + 1, $line);
+    }
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->isError)->toBeFalse()
+        ->and(array_column(($this->sentTo)($this->channel), 'type'))->toBe(['start_runner', 'turn', 'end']);
+});
+
+it('keeps the agents through withoutResume and withStagedAttachments', function () {
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'agents' => ['a' => ['description' => 'd', 'prompt' => 'p', 'model' => 'fable', 'tools' => [], 'maxTurns' => 1]]]);
+
+    expect($request->withoutResume()->agents)->toBe($request->agents)
+        ->and($request->withStagedAttachments('x')->agents)->toBe($request->agents);
 });
 
 it('stops a runaway run at the assistant turn limit', function () {
