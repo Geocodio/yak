@@ -9,6 +9,7 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
+use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
@@ -37,6 +38,7 @@ use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
+use App\Support\ReviewLineComments;
 use App\Support\ReviewSuggestion;
 use App\Support\TaskContext;
 use App\Support\TaskPageUrl;
@@ -566,71 +568,16 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
         $validLines = GitHubDiffLines::buildMap($prFiles);
 
-        $lineComments = [];
-        $lineCommentFindings = [];
-        $nitpicks = [];
-        $outOfDiff = [];
+        $placed = ReviewLineComments::place($findings, $validLines, $readFileAtHead, $agentOutput, task: $this->task);
 
-        $fileContents = [];
-        $lineCommentSuggestions = [];
-
-        foreach ($findings as $f) {
-            if (! array_key_exists($f->file, $fileContents)) {
-                $fileContents[$f->file] = str_contains($f->body, '```suggestion') ? $readFileAtHead($f->file) : null;
-            }
-
-            $suggestion = ReviewSuggestion::resolve(
-                $f->body,
-                $f->line,
-                $fileContents[$f->file],
-                $validLines[$f->file] ?? [],
-                $agentOutput,
-            );
-
-            if ($suggestion->omittedReason !== null) {
-                TaskLogger::warning($this->task, 'Suggestion fence omitted', [
-                    'file' => $f->file,
-                    'line' => $f->line,
-                    'reason' => $suggestion->omittedReason,
-                ]);
-            }
-
-            if (! isset($validLines[$f->file][$suggestion->line])) {
-                if ($f->severity === 'consider') {
-                    $nitpicks[] = $f;
-                } else {
-                    $outOfDiff[] = $f;
-                }
-
-                continue;
-            }
-
-            $severityLabel = $f->severity === 'consider' ? 'NITPICK' : strtoupper($f->severity);
-
-            $comment = [
-                'path' => $f->file,
-                'line' => $suggestion->line,
-                'body' => "**[{$f->category} · {$severityLabel}]**\n\n{$suggestion->body}",
-            ];
-
-            if ($suggestion->startLine !== null) {
-                $comment['start_line'] = $suggestion->startLine;
-                $comment['start_side'] = 'RIGHT';
-            }
-
-            $lineComments[] = $comment;
-            $lineCommentFindings[] = $f;
-            $lineCommentSuggestions[] = $suggestion;
-        }
-
-        if ($outOfDiff !== []) {
+        if ($placed->outOfDiff !== []) {
             TaskLogger::info($this->task, 'Some findings landed outside the diff hunks — folded into review body', [
-                'out_of_diff_count' => count($outOfDiff),
-                'line_comment_count' => count($lineComments),
+                'out_of_diff_count' => count($placed->outOfDiff),
+                'line_comment_count' => count($placed->lineComments),
             ]);
         }
 
-        $body = $this->renderReviewBody($parsed, $nitpicks, $outOfDiff);
+        $body = $this->renderReviewBody($parsed, $placed->nitpicks, $placed->outOfDiff);
         if ($rollupLine !== '') {
             $body = $rollupLine . "\n\n" . $body;
         }
@@ -658,7 +605,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $prNumber,
                 $body,
                 $decision['event'],
-                $lineComments,
+                $placed->lineComments,
                 (string) $metadata['head_sha'],
             );
         } catch (\RuntimeException $e) {
@@ -668,7 +615,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             // per-line comments.
             TaskLogger::warning($this->task, 'GitHub rejected line comments, falling back to body-only review', [
                 'error' => $e->getMessage(),
-                'line_comment_count' => count($lineComments),
+                'line_comment_count' => count($placed->lineComments),
             ]);
 
             $allNitpicks = array_values(array_filter(
@@ -692,9 +639,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 [],
                 (string) $metadata['head_sha'],
             );
-            $lineComments = [];
-            $lineCommentFindings = [];
-            $lineCommentSuggestions = [];
+            $placed = new PlacedReviewComments;
         }
 
         $review = PrReview::create([
@@ -720,7 +665,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $severities[$finding->severity] = ($severities[$finding->severity] ?? 0) + 1;
         }
 
-        $suggestions = count(array_filter($lineCommentSuggestions, fn (ReviewSuggestion $suggestion): bool => $suggestion->isSuggestion));
+        $suggestions = count(array_filter($placed->suggestions, fn (ReviewSuggestion $suggestion): bool => $suggestion->isSuggestion));
 
         Telemetry::record('review.submitted', [
             'github_event' => $decision['event'],
@@ -735,11 +680,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'scope' => (string) ($metadata['review_scope'] ?? 'full'),
             'verdict' => $parsed->verdict,
             'findings' => count($parsed->findings),
-            'inline' => count($lineComments),
+            'inline' => count($placed->lineComments),
             'suggestions' => $suggestions,
             'severities' => $severities,
             'prior_findings' => count($priorFindings),
-            'body_only_fallback' => $lineComments === [] && $lineCommentFindings === [] && $parsed->findings !== [],
+            'body_only_fallback' => $placed->lineComments === [] && $placed->lineCommentFindings === [] && $parsed->findings !== [],
             'pr_number' => (int) $metadata['pr_number'],
             'pr_author' => (string) ($metadata['author'] ?? ''),
         ], task: $this->task, subject: $review);
@@ -806,7 +751,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // be fetched separately. They come back in creation order, which
         // matches the submitted $lineComments order.
         $returnedComments = [];
-        if ($lineComments !== [] && isset($response['id'])) {
+        if ($placed->lineComments !== [] && isset($response['id'])) {
             try {
                 $returnedComments = $github->listReviewComments(
                     $installationId,
@@ -821,28 +766,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             }
         }
 
-        foreach ($returnedComments as $i => $returned) {
-            $finding = $lineComments[$i] ?? null;
-            if ($finding === null) {
-                continue;
-            }
-
-            $original = $lineCommentFindings[$i] ?? null;
-            if ($original === null) {
-                continue;
-            }
-
-            PrReviewComment::create([
-                'pr_review_id' => $review->id,
-                'github_comment_id' => (int) $returned['id'],
-                'file_path' => $original->file,
-                'line_number' => $lineCommentSuggestions[$i]->line,
-                'body' => $finding['body'],
-                'category' => $original->category,
-                'severity' => $original->severity,
-                'is_suggestion' => $lineCommentSuggestions[$i]->isSuggestion,
-            ]);
-        }
+        ReviewLineComments::record($review, $placed, $returnedComments);
     }
 
     /**
