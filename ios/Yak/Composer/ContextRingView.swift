@@ -33,7 +33,7 @@ struct ContextRingView: View {
         Group {
             switch ring.caption {
             case .percent(let percent):
-                Text(verbatim: "\(percent)%").font(.yak(.caption2, ring.tone == .normal ? .medium : .semibold))
+                Text(verbatim: "\(percent)%").font(.yak(.caption2, .semibold))
             case .nearlyFull: Text("context.ring.nearlyFull").font(.yak(.caption2, .semibold))
             case .full: Text("context.ring.full").font(.yak(.caption2, .semibold))
             }
