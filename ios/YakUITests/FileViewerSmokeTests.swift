@@ -134,11 +134,18 @@ import XCTest
         try stub.post("embed/file/attachment", "")
         openReport()
         XCTAssertTrue(viewer.waitForExistence(timeout: Wait.appear))
-        let loading = app.descendants(matching: .any)["thread.loading"]
-        wait(
-            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: loading)],
-            timeout: Wait.appear)
-        XCTAssertFalse(app.descendants(matching: .any)["thread.slow"].exists)
+        // A runner that takes more than the slow threshold to hand the file over shows the slow line first, so the
+        // viewer has left its waiting states only when neither line is on screen.
+        let waiting = NSPredicate(format: "exists == false")
+        for line in ["thread.loading", "thread.slow"] {
+            wait(
+                for: [
+                    XCTNSPredicateExpectation(
+                        predicate: waiting, object: app.descendants(matching: .any)[line])
+                ], timeout: Wait.appear)
+        }
+        XCTAssertFalse(app.descendants(matching: .any)["thread.loading"].exists, viewerState())
+        XCTAssertFalse(app.descendants(matching: .any)["thread.slow"].exists, viewerState())
     }
 
     func testAServerErrorOffersRetry() throws {
