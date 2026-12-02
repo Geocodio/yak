@@ -115,6 +115,7 @@
     "localTurns": null,
     "messages": [
         {
+            "answeredQuestions": null,
             "attachmentIds": [],
             "attachments": [],
             "authorInitials": "TP",
