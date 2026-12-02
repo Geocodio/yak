@@ -36,6 +36,8 @@ public struct ThreadShow: Codable, Equatable, Sendable {
     public let slashCommands: SlashCommands?
     /// The agents that run now. Nil from an older server, which does not list them.
     public let agents: RunningAgents?
+    /// The thread's pull requests in merge order. Nil from an older server, which then shows no chip.
+    public let pullRequests: [ShownPullRequest]?
 
     public init(
         thread: ThreadDetail,
@@ -65,7 +67,8 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         isLegacy: Bool = false,
         legacyAnswers: [LegacyAnswer] = [],
         slashCommands: SlashCommands? = nil,
-        agents: RunningAgents? = nil
+        agents: RunningAgents? = nil,
+        pullRequests: [ShownPullRequest]? = nil
     ) {
         self.thread = thread
         self.canDrive = canDrive
@@ -95,6 +98,7 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         self.legacyAnswers = legacyAnswers
         self.slashCommands = slashCommands
         self.agents = agents
+        self.pullRequests = pullRequests
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -103,7 +107,7 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         case canOpenPullRequest, diffTotals, pullRequest, publishWarning
         case liveActivityChannel
         case request, progress, milestones, card, repositoryQuestion, earlyWarning, coOwner, stopped
-        case actions, isLegacy, legacyAnswers, slashCommands, agents
+        case actions, isLegacy, legacyAnswers, slashCommands, agents, pullRequests
     }
 
     public init(from decoder: any Decoder) throws {
@@ -136,6 +140,9 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         legacyAnswers = try container.decodeIfPresent([LegacyAnswer].self, forKey: .legacyAnswers) ?? []
         slashCommands = (try? container.decodeIfPresent(SlashCommands.self, forKey: .slashCommands)) ?? nil
         agents = (try? container.decodeIfPresent(RunningAgents.self, forKey: .agents)) ?? nil
+        pullRequests =
+            ((try? container.decodeIfPresent([Lossy<ShownPullRequest>].self, forKey: .pullRequests)) ?? nil)?
+            .compactMap(\.value)
     }
 }
 

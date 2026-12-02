@@ -195,6 +195,13 @@ extension Endpoint where Response == AgentsStopAnswer {
     }
 }
 
+extension Endpoint where Response == StepLimitAnswer {
+    /// Raises the step limit of the turn that runs now by the number the server names. Needs the right to drive.
+    public static func addSteps(_ id: String) -> Endpoint<StepLimitAnswer> {
+        Endpoint(method: .post, path: "threads/\(segment(id))/step-limit", retriesTransientFailures: false)
+    }
+}
+
 extension Endpoint where Response == ChannelAuthorization {
     public static func authorizeChannel(socketID: String, channelName: String) -> Endpoint<ChannelAuthorization> {
         Endpoint(
