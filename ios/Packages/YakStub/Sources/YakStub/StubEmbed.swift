@@ -32,9 +32,19 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
     private var shows = 0
     private var expiresNextLoad = false
     private var isOnline = true
-    /// How the shared file pages answer: `ok`, `missing` (404), `forbidden` (403), `broken` (500), `attachment` (the page is sent as a download) or `slow` (the page
-    /// waits 12 seconds). `POST /__stub/embed/file/<mode>` sets it.
+    /// How the shared file pages answer: `ok`, `missing` (404), `forbidden` (403), `broken` (500), `attachment` (the page is sent as a download) or `held` (the page
+    /// is answered once `POST /__stub/embed/file/release` lets it go, so a test sees the waiting state for as long as it
+    /// needs). `POST /__stub/embed/file/<mode>` sets it.
     var fileMode = "ok"
+    /// The longest a held file page waits for the release, so a test that never releases it cannot hang the stub.
+    static let longestFileHold = Duration.seconds(120)
+    private var isFileReleased = false
+    /// Counts the resets, so a page held by an earlier scenario ends with it.
+    private var generation = 0
+    /// One line per request for a shared file's page, `<seconds since the scenario started> <path> arrived` and `answered`
+    /// (a held page answers when it is released), for the failure message of a test.
+    private var fileLog: [String] = []
+    private var scenarioStart = ContinuousClock.now
 
     func coreScenario(for scenario: String) -> String? {
         scenario == Self.workingScenario ? Scenario.oneThreadHeld.rawValue : Scenario.paired.rawValue
@@ -52,6 +62,31 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
             shows = 0
             expiresNextLoad = false
             fileMode = "ok"
+            isFileReleased = false
+            generation += 1
+            fileLog = []
+            scenarioStart = .now
+        }
+    }
+
+    /// The scenario a request arrived in, for `waitForFileRelease`.
+    func scenarioGeneration() -> Int { lock.withLock { generation } }
+
+    /// Waits until the held file page is released, or the scenario it arrived in ends, or `longestFileHold` has passed.
+    func waitForFileRelease(arrivedIn start: Int) async {
+        let deadline = ContinuousClock.now + Self.longestFileHold
+        while ContinuousClock.now < deadline {
+            let isOver = lock.withLock { isFileReleased || generation != start }
+            if isOver { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    func noteFile(_ line: String) {
+        lock.withLock {
+            let seconds = scenarioStart.duration(to: .now).formatted(
+                .units(allowed: [.seconds], fractionalPart: .show(length: 1)))
+            fileLog.append("\(seconds) \(line)")
         }
     }
 
@@ -139,12 +174,18 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
         case "/__stub/embed/state":
             let text = lock.withLock { "mints=\(mints) redeems=\(redeems) loads=\(pageLoads) shows=\(shows)" }
             return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data(text.utf8)))
+        case "/__stub/embed/file-log":
+            let text = lock.withLock { fileLog.joined(separator: "\n") }
+            return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data(text.utf8)))
+        case "/__stub/embed/file/release" where request.method == "POST":
+            lock.withLock { isFileReleased = true }
+            return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data("released".utf8)))
         case "/__stub/embed/expire" where request.method == "POST":
             lock.withLock { expiresNextLoad = true }
             return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data("expired".utf8)))
         case let path where path.hasPrefix("/__stub/embed/file/") && request.method == "POST":
             let mode = String(path.dropFirst("/__stub/embed/file/".count))
-            guard ["ok", "missing", "forbidden", "broken", "slow", "attachment"].contains(mode) else { return nil }
+            guard ["ok", "missing", "forbidden", "broken", "held", "attachment"].contains(mode) else { return nil }
             lock.withLock { fileMode = mode }
             return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data(mode.utf8)))
         default:

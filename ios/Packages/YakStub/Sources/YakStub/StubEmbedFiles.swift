@@ -27,7 +27,14 @@ extension StubEmbed {
         var reply = StubReply(
             answer: .reply(status: 200, contentType: "text/html; charset=utf-8", body: Data(body.utf8)),
             headers: ["Cache-Control": "no-store"])
-        if fileMode == "slow", !isRaw { reply.delay = Self.slowReadyDelay }
+        noteFile("\(request.path) arrived, mode \(fileMode)")
+        if fileMode == "held", !isRaw {
+            let arrivedIn = scenarioGeneration()
+            reply.hold = { [self] in
+                await waitForFileRelease(arrivedIn: arrivedIn)
+                noteFile("\(request.path) answered")
+            }
+        }
         if fileMode == "attachment", !isRaw {
             reply.answer = .reply(status: 200, contentType: "text/plain", body: Data("Weekly report as text".utf8))
             reply.headers["Content-Disposition"] = "attachment; filename=\"report.txt\""

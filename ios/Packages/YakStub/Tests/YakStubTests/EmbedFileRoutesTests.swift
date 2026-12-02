@@ -110,4 +110,33 @@ import Testing
         #expect(answer.headers["Content-Disposition"]?.hasPrefix("attachment") == true)
         #expect(answer.body == "Weekly report as text")
     }
+
+    @Test func aHeldPageWaitsForTheReleaseAndTheLogShowsWhenItArrivedAndWasAnswered() async throws {
+        let feature = StubEmbed()
+        let cookie = try signedInCookie(feature)
+        _ = feature.control(StubRequest(method: "POST", path: "/__stub/embed/file/held"))
+        let request = StubRequest(
+            method: "GET", path: "/files/\(id)", headers: ["cookie": "\(StubEmbed.cookieName)=\(cookie)"])
+        let hold = try #require(feature.web(request, context: context())?.hold)
+        let waiting = Task { await hold() }
+        try await Task.sleep(for: .milliseconds(200))
+        let beforeRelease = try parts(feature.control(StubRequest(method: "GET", path: "/__stub/embed/file-log")))
+        #expect(beforeRelease.body.hasSuffix("/files/\(id) arrived, mode held"))
+        _ = feature.control(StubRequest(method: "POST", path: "/__stub/embed/file/release"))
+        await waiting.value
+        let afterRelease = try parts(feature.control(StubRequest(method: "GET", path: "/__stub/embed/file-log")))
+        #expect(afterRelease.body.hasSuffix("/files/\(id) answered"))
+    }
+
+    @Test func aNewScenarioEndsAHeldPage() async throws {
+        let feature = StubEmbed()
+        let cookie = try signedInCookie(feature)
+        _ = feature.control(StubRequest(method: "POST", path: "/__stub/embed/file/held"))
+        let request = StubRequest(
+            method: "GET", path: "/files/\(id)", headers: ["cookie": "\(StubEmbed.cookieName)=\(cookie)"])
+        let hold = try #require(feature.web(request, context: context())?.hold)
+        let waiting = Task { await hold() }
+        feature.reset()
+        await waiting.value
+    }
 }

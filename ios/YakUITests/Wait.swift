@@ -19,4 +19,17 @@ extension XCUIApplication {
             launch()
         }
     }
+
+    /// What the screen shows, for the message of a failed assertion: the identifiers and labels of the visible buttons,
+    /// static texts and elements that carry an identifier, at most `limit` of them.
+    func screenSummary(limit: Int = 40) -> String {
+        var lines: [String] = []
+        for query in [staticTexts, buttons, otherElements.matching(NSPredicate(format: "identifier != ''"))] {
+            for element in query.allElementsBoundByIndex.prefix(limit) where element.exists {
+                let label = element.label.isEmpty ? "" : " \"\(element.label.prefix(60))\""
+                lines.append("\(element.elementType.rawValue) \(element.identifier)\(label)")
+            }
+        }
+        return "screen:\n" + lines.prefix(limit).joined(separator: "\n")
+    }
 }
