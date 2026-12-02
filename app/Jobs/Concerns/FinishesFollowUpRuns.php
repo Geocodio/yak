@@ -18,6 +18,7 @@ use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
 use App\Models\Repository;
 use App\Services\ArtifactPersister;
+use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpSummaryParser;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewReplyPoster;
@@ -117,6 +118,10 @@ trait FinishesFollowUpRuns
             return;
         }
 
+        if ($this->task->status === TaskStatus::AwaitingCoOwner) {
+            app(CoOwnerDecisions::class)->reopenForCi($this->task);
+        }
+
         $update = [
             'result_summary' => $parsed->changes !== '' ? $parsed->changes : null,
             'pr_body_update' => $parsed->description,
@@ -126,7 +131,7 @@ trait FinishesFollowUpRuns
 
         $ciSystem = $repository->settings()->ciSystem();
 
-        // A change held for a co-owner stays held: its CI results are ignored, so it cannot wait on CI.
+        // A held change was already moved to awaiting CI above; any other status that cannot wait on CI keeps its status.
         if ($ciSystem !== 'none' && $this->task->status->canTransitionTo(TaskStatus::AwaitingCi)) {
             $update['status'] = TaskStatus::AwaitingCi;
         }
