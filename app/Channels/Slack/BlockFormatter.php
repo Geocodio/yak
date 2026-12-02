@@ -147,6 +147,12 @@ class BlockFormatter
     private static function directMessageButtons(YakTask $task, NotificationType $type, ?string $dashboardUrl, ?string $previewUrl): array
     {
         $buttons = [];
+        $isQuestion = in_array($type, [NotificationType::Clarification, NotificationType::Reminder], true);
+
+        // A question is best answered on the task's page, so it leads as the primary button.
+        if ($isQuestion && $dashboardUrl !== null) {
+            $buttons[] = self::linkButton('yak_view_task', TaskPageUrl::buttonText($task), $dashboardUrl) + ['style' => 'primary'];
+        }
 
         if (! empty($task->pr_url)) {
             $buttons[] = self::linkButton('yak_view_pr', 'View PR', (string) $task->pr_url);
@@ -156,11 +162,9 @@ class BlockFormatter
             $buttons[] = self::linkButton('yak_open_preview', 'Open preview', $previewUrl);
         }
 
-        if ($dashboardUrl !== null) {
+        if (! $isQuestion && $dashboardUrl !== null) {
             $buttons[] = self::linkButton('yak_view_task', TaskPageUrl::buttonText($task), $dashboardUrl);
         }
-
-        $isQuestion = in_array($type, [NotificationType::Clarification, NotificationType::Reminder], true);
 
         if ($isQuestion && $task->source === 'linear' && ! empty($task->external_url)) {
             $buttons[] = self::linkButton('yak_answer_in_linear', 'Answer in Linear', (string) $task->external_url);

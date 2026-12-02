@@ -89,6 +89,8 @@ test('a ready preview adds an Open preview button and a Linear question adds Ans
             && str_contains($blocks, 'https://eng-231.geocodio.yak.build')
             && str_contains($blocks, '"Answer in Linear"')
             && str_contains($blocks, 'https://linear.app/geocodio/issue/ENG-231')
-            && str_contains($blocks, 'from Linear ENG-231');
+            && str_contains($blocks, 'from Linear ENG-231')
+            && $request['blocks'][3]['elements'][0]['action_id'] === 'yak_view_task'
+            && $request['blocks'][3]['elements'][0]['style'] === 'primary';
     });
 });
