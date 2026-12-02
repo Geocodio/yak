@@ -137,7 +137,9 @@ public enum WebPageLink {
         url: URL?, method: String?, isMainFrame: Bool, isUserInitiated: Bool, policy: EmbedNavigationPolicy
     ) -> EmbedNavigationPolicy.Decision {
         guard let url else { return .cancel }
-        guard isMainFrame else { return policy.decide(url: url, method: method, isMainFrame: false, isUserInitiated: false) }
+        guard isMainFrame else {
+            return policy.decide(url: url, method: method, isMainFrame: false, isUserInitiated: false)
+        }
         let verb = (method ?? "GET").uppercased()
         if policy.isInstanceOrigin(url) {
             if url.path == EmbedRedeem.redeemPath { return verb == "POST" && url.query == nil ? .allow : .cancel }

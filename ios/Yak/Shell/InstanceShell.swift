@@ -19,8 +19,12 @@ struct InstanceShell: View {
     @State private var webConversation: WebConversationModel
     /// The Observations list, when it is open in place of the thread screen.
     @State private var isObservationsOpen = false
-    /// The thread the Observations list opened over; a different thread closes the list.
+    /// The thread the Observations list or a page frame opened over; a different thread closes it.
     @State private var observationsOverThreadID: String?
+    /// The embedded pages the server offers, from the last answer to `me`.
+    @State private var webPageAreas: [WebPageArea] = []
+    /// The Deployments or PR reviews page that is open in place of the thread screen.
+    @State private var webPageFrame: WebPageFrameModel?
     /// Star, close and delete for this window.
     @State private var threadActions: ThreadActionsModel
     /// Opens the thread of a task link, push or row.
@@ -115,7 +119,10 @@ struct InstanceShell: View {
             if let id = model.takeTaskToOpen(for: scene) { taskOpener.open(taskID: id) }
         }
         .onChange(of: scene.state.threadID) { _, new in
-            if new != observationsOverThreadID { isObservationsOpen = false }
+            if new != observationsOverThreadID {
+                isObservationsOpen = false
+                closeWebPage()
+            }
         }
         .alert(taskProblemTitle, isPresented: taskProblemBinding) {
             Button("task.problem.ok", role: .cancel) {}
@@ -219,12 +226,14 @@ struct InstanceShell: View {
             isCompactWidth: isCompactWidth,
             openAccount: { scene.isSettingsOpen = true }, openSwitcher: { showsSwitcher = true },
             retry: { Task { await retryList() } }, setObservationsOpen: setObservationsOpen,
+            webPages: webPageAreas, openWebPage: openWebPage,
             openTask: { taskOpener.open(taskID: $0) }, openingTaskID: taskOpener.openingID)
     }
 
     /// Names the screen the detail shows, so a change of screen cross-fades.
     private var screenIdentity: AnyHashable {
         if isObservationsOpen { return AnyHashable("observations") }
+        if let webPageFrame { return AnyHashable("webPage.\(webPageFrame.area.rawValue)") }
         if scene.state.isNewThreadOpen { return AnyHashable("new") }
         return AnyHashable(scene.state.threadID)
     }
@@ -241,6 +250,17 @@ struct InstanceShell: View {
             ObservationsNavigation(
                 session: session, openTask: { taskOpener.open(taskID: $0) }, openWeb: { model.browserURL = $0 },
                 close: { isObservationsOpen = false })
+        } else if let webPageFrame {
+            WebPageFrameView(
+                model: webPageFrame, instanceID: instance.id, instanceName: instance.name,
+                version: session.appVersion, isOffline: !model.network.isOnline,
+                close: {
+                    closeWebPage()
+                    if isCompactWidth { scene.setDrawerOpen(true) }
+                },
+                openBrowser: { model.browserURL = $0 }
+            )
+            .id(webPageFrame.area)
         } else if let threadID = scene.state.threadID, !scene.state.isNewThreadOpen {
             ThreadScreen(
                 session: session, scene: scene, threadID: threadID,
@@ -278,9 +298,28 @@ struct InstanceShell: View {
 
     private func setObservationsOpen(_ isOpen: Bool) {
         isObservationsOpen = isOpen
+        webPageFrame = nil
         observationsOverThreadID = scene.state.threadID
         if isOpen, isCompactWidth { scene.setDrawerOpen(false) }
     }
+
+    /// Shows a page in its frame in place of the thread screen; the same page again keeps its frame and its history.
+    private func openWebPage(_ area: WebPageArea) {
+        isObservationsOpen = false
+        observationsOverThreadID = scene.state.threadID
+        if webPageFrame?.area != area {
+            let frame = WebPageFrameModel(session: session, area: area, isOffered: webPageAreas.contains(area))
+            frame.openThread = { [weak scene] threadID in
+                closeWebPage()
+                scene?.open(thread: threadID, isCompactWidth: model.isCompactWidth)
+            }
+            frame.openBrowser = { model.browserURL = $0 }
+            webPageFrame = frame
+        }
+        if isCompactWidth { scene.setDrawerOpen(false) }
+    }
+
+    private func closeWebPage() { webPageFrame = nil }
 
     private var taskProblemBinding: Binding<Bool> {
         Binding(get: { taskOpener.problem != nil }, set: { if !$0 { taskOpener.problem = nil } })
@@ -319,6 +358,7 @@ struct InstanceShell: View {
         if let latest = await model.instances.all().first(where: { $0.id == routedInstance.id }) {
             storedInstance = latest
         }
+        webPageAreas = await session.me()?.offeredPageAreas ?? []
     }
 
     private var showsAccount: Binding<Bool> {
@@ -394,6 +434,7 @@ struct InstanceShell: View {
             await drawer.configure(
                 serverFilters: await session.threadFilters(), viewerID: await session.me()?.user.id.value)
             listState = state
+            webPageAreas = await session.me()?.offeredPageAreas ?? []
             await model.push?.refreshBadge()
             if state.isWholeMine, let list = state.list {
                 model.widgets?.listLoaded(instance: instance, list: list)

@@ -10740,36 +10740,6 @@
         }
       }
     },
-    "settings.web.header" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On the web"
-          }
-        }
-      }
-    },
-    "settings.web.reviews" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pull request reviews"
-          }
-        }
-      }
-    },
-    "settings.web.setup" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Repositories and setup runs"
-          }
-        }
-      }
-    },
     "share.loadFailed" : {
       "localizations" : {
         "en" : {
@@ -13040,6 +13010,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file is too large to open here."
+          }
+        }
+      }
+    },
+    "webPage.area.deployments" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deployments"
+          }
+        }
+      }
+    },
+    "webPage.area.prReviews" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PR reviews"
+          }
+        }
+      }
+    },
+    "webPage.back" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "webPage.error.body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak did not answer. Check the connection and try again."
+          }
+        }
+      }
+    },
+    "webPage.error.title %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open %@"
+          }
+        }
+      }
+    },
+    "webPage.loading %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading %@"
+          }
+        }
+      }
+    },
+    "webPage.notFound.body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This page is gone, or your account cannot see it."
+          }
+        }
+      }
+    },
+    "webPage.notFound.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page not found"
+          }
+        }
+      }
+    },
+    "webPage.offline.body %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ load when the connection returns."
+          }
+        }
+      }
+    },
+    "webPage.openInBrowser" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in browser"
+          }
+        }
+      }
+    },
+    "webPage.refresh" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "webPage.refused.body %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak did not let your account open %@."
+          }
+        }
+      }
+    },
+    "webPage.refused.title %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No access to %@"
+          }
+        }
+      }
+    },
+    "webPage.signedOut.body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your session ended and could not be renewed. Retry to sign in again."
+          }
+        }
+      }
+    },
+    "webPage.signedOut.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are signed out"
+          }
+        }
+      }
+    },
+    "webPage.slow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is taking longer than usual."
+          }
+        }
+      }
+    },
+    "webPage.update.body %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Yak server needs an update to show %@ in the app. You can open it in the browser instead."
           }
         }
       }

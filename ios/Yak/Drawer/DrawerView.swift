@@ -18,6 +18,10 @@ struct DrawerView: View {
     let retry: () -> Void
     /// Shows or hides the Observations list in place of the thread screen.
     let setObservationsOpen: (Bool) -> Void
+    /// The embedded pages the server offers; each has a tile beside Observations.
+    let webPages: [WebPageArea]
+    /// Shows one of those pages in place of the thread screen.
+    let openWebPage: (WebPageArea) -> Void
     /// Opens a task that has no thread; the shell finds where it lives.
     let openTask: (String) -> Void
     /// The task a tap is looking up, shown as a spinner on its row.
@@ -210,29 +214,45 @@ struct DrawerView: View {
 
     // MARK: Tiles
 
-    /// The Observations tile above the list.
+    /// The entry tiles above the list: Observations, and the embedded pages the server offers. Each is an icon over a
+    /// label, in one row of equal tiles; at accessibility sizes the row becomes a column so every label keeps the width.
     private var tiles: some View {
-        Button {
-            setObservationsOpen(true)
-        } label: {
-            // At accessibility sizes the icon sits above the name, which then keeps its whole width.
-            let layout =
-                dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                Image(systemName: "eye").font(.system(.body, weight: .light)).accessibilityHidden(true)
-                Text("drawer.tile.observations").font(.yak(.subheadline, .medium))
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Design.Space.compact))
+            : AnyLayout(HStackLayout(spacing: Design.Space.compact))
+        return layout {
+            tile(
+                "drawer.tile.observations", systemImage: "eye", identifier: "drawer.tile.observations"
+            ) { setObservationsOpen(true) }
+            ForEach(webPages, id: \.rawValue) { area in
+                tile(
+                    LocalizedStringKey(area == .deployments ? "webPage.area.deployments" : "webPage.area.prReviews"),
+                    systemImage: area == .deployments ? "paperplane" : "text.bubble",
+                    identifier: "drawer.tile.\(area.rawValue)"
+                ) { openWebPage(area) }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+    }
+
+    private func tile(
+        _ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: Design.Space.tight) {
+                Image(systemName: systemImage).font(.system(.body, weight: .light)).accessibilityHidden(true)
+                Text(title).font(.yak(.footnote, .medium)).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
+            .padding(.vertical, Design.Space.compact)
             .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: Design.Size.drawerTile)
             .yakCardSurface(in: .rect(cornerRadius: Design.Radius.card))
             .contentShape(.rect(cornerRadius: Design.Radius.card))
         }
         .buttonStyle(.pressable)
-        .accessibilityIdentifier("drawer.tile.observations")
-        .padding(.horizontal, 16).padding(.vertical, 6)
+        .accessibilityIdentifier(identifier)
     }
 
     // MARK: Tabs

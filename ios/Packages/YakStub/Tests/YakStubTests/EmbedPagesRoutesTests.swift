@@ -14,7 +14,11 @@ import Testing
             scenario: scenario, baseURL: "http://127.0.0.1:5555",
             fixtures: try StubFixtures(directory: directory.appendingPathComponent("fixtures")),
             threads: StubThreads(),
-            core: { .reply(status: 200, contentType: "application/json", body: Data(#"{"web":{"embed":1,"pages":["deployments"]},"user":{}}"#.utf8)) })
+            core: {
+                .reply(
+                    status: 200, contentType: "application/json",
+                    body: Data(#"{"web":{"embed":1,"pages":["deployments"]},"user":{}}"#.utf8))
+            })
     }
 
     private func status(_ reply: StubReply?) -> Int {
@@ -62,7 +66,8 @@ import Testing
     }
 
     @Test(arguments: [
-        "/deployments", "/app/embed/deployments/short", "/app/embed/deployments/a1B2c3D4/x", "/app/embed/pr-reviews/web",
+        "/deployments", "/app/embed/deployments/short", "/app/embed/deployments/a1B2c3D4/x",
+        "/app/embed/pr-reviews/web",
         "/app/embed/pr-reviews/../2301", "/app/embed/settings",
     ])
     func anyOtherPathIsNotMinted(path: String) throws {

@@ -154,6 +154,8 @@ public struct WebConversationMachine: Equatable, Sendable {
         guard let waitingSince else { return nil }
         switch phase {
         case .loading(.waitingForReady): return waitingSince + timing.slowAfter
+        // A page the server holds back is slow too, not only one that loaded and has not said `ready`.
+        case .loading(.redeeming) where isPage: return waitingSince + timing.slowAfter
         case .loading, .slow, .signedOut: return waitingSince + timing.failAfter
         default: return nil
         }
@@ -201,7 +203,9 @@ public struct WebConversationMachine: Equatable, Sendable {
             case .loading(.waitingForReady), .slow, .loading(.minting), .loading(.redeeming), .signedOut:
                 if waited >= timing.failAfter {
                     phase = .failed(.timeout)
-                } else if waited >= timing.slowAfter, phase == .loading(.waitingForReady) {
+                } else if waited >= timing.slowAfter,
+                    phase == .loading(.waitingForReady) || (isPage && phase == .loading(.redeeming))
+                {
                     phase = .slow
                 }
             default: break

@@ -498,3 +498,24 @@ private func waitingPage() -> Machine {
     #expect(machine.handle(.page(.authExpired), at: later(5)) == [])
     #expect(machine.phase == .failed(.sessionExpired))
 }
+
+@Test func aPageTheServerHoldsBackIsSlowThenReadyWhenItAnswers() {
+    var machine = Machine(page: true)
+    _ = machine.handle(.begin, at: start)
+    _ = machine.handle(.mintSucceeded, at: start)
+    #expect(machine.nextDeadline == later(8))
+    _ = machine.handle(.tick, at: later(8))
+    #expect(machine.phase == .slow && machine.nextDeadline == later(30))
+    _ = machine.handle(.navigation(.committed), at: later(9))
+    _ = machine.handle(.page(pageReady), at: later(10))
+    #expect(machine.phase == .ready)
+}
+
+@Test func aThreadMachineStaysRedeemingUntilItFails() {
+    var machine = Machine(supportsEmbeddedThread: true)
+    _ = machine.handle(.begin, at: start)
+    _ = machine.handle(.mintSucceeded, at: start)
+    #expect(machine.nextDeadline == later(30))
+    _ = machine.handle(.tick, at: later(8))
+    #expect(machine.phase == .loading(.redeeming))
+}

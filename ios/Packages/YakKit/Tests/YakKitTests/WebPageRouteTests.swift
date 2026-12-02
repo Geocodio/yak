@@ -24,7 +24,8 @@ func aKnownPathIsARoute(path: String, route: WebPageRoute) {
 }
 
 @Test(arguments: [
-    "", "/", "//app/embed/deployments", "/app/embed//deployments", "/app/embed/deployments/", "\\app\\embed\\deployments",
+    "", "/", "//app/embed/deployments", "/app/embed//deployments", "/app/embed/deployments/",
+    "\\app\\embed\\deployments",
     "/app/embed/deployments/short", "/app/embed/deployments/toolongid", "/app/embed/deployments/a1B2c3D4/extra",
     "/app/embed/deployments/a1B2%2F3D4", "/app/embed/threads/a1b2c3d4", "/threads/a1b2c3d4", "/app/embed/settings",
     "/app/embed/pr-reviews/web", "/app/embed/pr-reviews/web/abc", "/app/embed/pr-reviews/../2301",
@@ -63,14 +64,20 @@ func anythingElseIsNotARoute(path: String) {
 @Test(arguments: [
     ("https://yak.example.com/threads/a1b2c3d4", WebPageLink.Decision.openThread("a1b2c3d4")),
     ("https://yak.example.com/app/embed/deployments/a1B2c3D4", .samePage(.deployment(id: "a1B2c3D4"))),
-    ("https://yak.example.com/pr-reviews/example/web/2301", .samePage(.prReview(repository: "example/web", number: 2301))),
+    (
+        "https://yak.example.com/pr-reviews/example/web/2301",
+        .samePage(.prReview(repository: "example/web", number: 2301))
+    ),
     ("https://example.com/docs", .openBrowser(URL(string: "https://example.com/docs")!)),
     ("https://yak.example.com/repos", .openBrowser(URL(string: "https://yak.example.com/repos")!)),
     ("http://example.com/docs", .refuse),
     ("javascript:alert(1)", .refuse),
     ("file:///etc/passwd", .refuse),
     ("https://user:pass@example.com/docs", .refuse),
-    ("https://yak.example.com.evil.example/threads/a1b2c3d4", .openBrowser(URL(string: "https://yak.example.com.evil.example/threads/a1b2c3d4")!)),
+    (
+        "https://yak.example.com.evil.example/threads/a1b2c3d4",
+        .openBrowser(URL(string: "https://yak.example.com.evil.example/threads/a1b2c3d4")!)
+    ),
 ])
 func aLinkIsDecidedByWhereItPoints(text: String, decision: WebPageLink.Decision) {
     #expect(WebPageLink.decide(URL(string: text)!, policy: policy) == decision)
@@ -98,7 +105,9 @@ func aLinkIsDecidedByWhereItPoints(text: String, decision: WebPageLink.Decision)
     #expect(decide("javascript:alert(1)", tap: true) == .cancel)
     #expect(decide("https://example.com/", main: false) == .cancel)
     #expect(decide("about:blank", main: false) == .allow)
-    #expect(WebPageLink.navigation(url: nil, method: nil, isMainFrame: true, isUserInitiated: true, policy: policy) == .cancel)
+    #expect(
+        WebPageLink.navigation(url: nil, method: nil, isMainFrame: true, isUserInitiated: true, policy: policy)
+            == .cancel)
 }
 
 @Test(arguments: [
@@ -128,7 +137,10 @@ func eachPhaseHasOnePresentation(
 
 @Test func onlyTheStatesThatCanBeRetriedOfferRetry() {
     let offering: [WebPageFramePresentation] = [.slow, .couldNotOpen, .signedOut]
-    for state in [WebPageFramePresentation.page, .loading, .slow, .offline, .couldNotOpen, .signedOut, .refused, .notFound, .updateNeeded] {
+    for state in [
+        WebPageFramePresentation.page, .loading, .slow, .offline, .couldNotOpen, .signedOut, .refused, .notFound,
+        .updateNeeded,
+    ] {
         #expect(state.offersRetry == offering.contains(state))
     }
 }
