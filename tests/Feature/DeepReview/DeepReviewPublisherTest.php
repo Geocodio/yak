@@ -5,12 +5,15 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
+use App\Facades\Telemetry;
+use App\Jobs\DismissYakApprovalJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPublisher;
+use Illuminate\Support\Facades\Bus;
 use Laravel\Ai\Ai;
 
 const DEEP_FILE = 'app/Billing/Refunds.php';
@@ -216,7 +219,7 @@ it('a serious open question holds an approval', function (bool $hasOpenQuestion)
     $this->github->shouldReceive('listPullRequestCommits')->andReturn([['author' => ['login' => 'alice'], 'commit' => ['author' => ['email' => 'alice@example.com'], 'committer' => ['email' => 'noreply@github.com'], 'message' => 'Split warnings']]]);
 
     $review = publisherReview($this->task);
-    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1)], 'summary' => 'x', 'decision' => []]]]);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'consider')], 'summary' => 'x', 'decision' => []]]]);
     $candidates = [publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])];
     if ($hasOpenQuestion) {
         $candidates[] = publisherCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?']);
@@ -237,24 +240,42 @@ it('a serious open question holds an approval', function (bool $hasOpenQuestion)
     'without one' => [false],
 ]);
 
-it('holds approval when the deep review withdraws a fast must_fix', function () {
+/**
+ * Sets up an enforce-mode repository where a clean review is approved.
+ */
+function publisherApprovalSetup(): void
+{
     config(['ai.providers.anthropic.key' => 'sk-ant-test']);
     fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
     $answer = ['touched_concerns' => [], 'change_kind' => 'presentation_or_internal', 'is_uncertain' => false];
     Ai::fakeAgent(ConcernClassifier::class, [$answer, $answer]);
-    $this->repository->setApproval(3, 'enforce', null);
+    test()->repository->setApproval(3, 'enforce', null);
 
-    $this->github->shouldReceive('appBotLogin')->andReturn('yak[bot]');
-    $this->github->shouldReceive('getPullRequestOrFail')->andReturn([
+    test()->github->shouldReceive('appBotLogin')->andReturn('yak[bot]');
+    test()->github->shouldReceive('hasRequiredStatusChecks')->andReturn(true);
+    test()->github->shouldReceive('listPullRequestCommits')->andReturn([['author' => ['login' => 'alice'], 'commit' => ['author' => ['email' => 'alice@example.com'], 'committer' => ['email' => 'noreply@github.com'], 'message' => 'Split warnings']]]);
+}
+
+/**
+ * The pull request as GitHub returns it, with the given head.
+ *
+ * @return array<string, mixed>
+ */
+function publisherPullRequest(string $head = DEEP_HEAD): array
+{
+    return [
         'state' => 'open', 'draft' => false, 'auto_merge' => null, 'changed_files' => 1, 'commits' => 1,
-        'head' => ['sha' => DEEP_HEAD, 'repo' => ['full_name' => 'acme/widgets']],
+        'head' => ['sha' => $head, 'repo' => ['full_name' => 'acme/widgets']],
         'base' => ['ref' => 'main', 'repo' => ['full_name' => 'acme/widgets']], 'user' => ['login' => 'alice'],
-    ]);
-    $this->github->shouldReceive('hasRequiredStatusChecks')->andReturn(true);
-    $this->github->shouldReceive('listPullRequestCommits')->andReturn([['author' => ['login' => 'alice'], 'commit' => ['author' => ['email' => 'alice@example.com'], 'committer' => ['email' => 'noreply@github.com'], 'message' => 'Split warnings']]]);
+    ];
+}
+
+it('holds approval when the deep review withdraws a serious fast finding', function (string $severity) {
+    publisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(publisherPullRequest());
 
     $review = publisherReview($this->task);
-    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => []]]]);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, $severity)], 'summary' => 'x', 'decision' => []]]]);
     $candidates = [publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])];
     $this->github->shouldReceive('replyToReviewComment')->once()->andReturn(['id' => 777]);
 
@@ -263,8 +284,152 @@ it('holds approval when the deep review withdraws a fast must_fix', function () 
     $risk = PrReview::sole()->risk_assessment;
     expect($this->posted[0][4])->toBe('COMMENT')
         ->and($risk['candidate'])->toBe('COMMENT')
-        ->and($risk['reasons'])->toContain('The deep review withdrew a must-fix finding. A person should confirm.')
+        ->and($risk['reasons'])->toContain('The deep review withdrew a finding from the first review. A person should confirm.')
         ->and(PrReviewComment::where('github_comment_id', 900)->value('resolution_status'))->toBe('withdrawn');
+})->with(['must_fix' => ['must_fix'], 'should_fix' => ['should_fix']]);
+
+it('does not hold approval when the deep review withdraws only a consider finding', function () {
+    publisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(publisherPullRequest());
+
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'consider')], 'summary' => 'x', 'decision' => []]]]);
+    $this->github->shouldReceive('replyToReviewComment')->once()->andReturn(['id' => 777]);
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])]), ['pr_url' => $this->task->pr_url]);
+
+    expect($this->posted[0][4])->toBe('APPROVE');
+});
+
+it('dismisses a deep approval when the head moved after it posted', function () {
+    publisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturnUsing(
+        fn (): array => publisherPullRequest($this->posted === [] ? DEEP_HEAD : 'ffffffffffffffffffffffffffffffffffffffff'),
+    );
+    $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()
+        ->with(12345, 'acme/widgets', 42, 9001, 'New commits arrived while Yak was approving. Reviewing again.');
+    Bus::fake();
+
+    $review = publisherReview($this->task);
+    ($this->publish)($review, publisherResult([]), ['pr_url' => $this->task->pr_url]);
+
+    expect($this->posted[0][4])->toBe('APPROVE')
+        ->and($review->fresh()->dismissed_at)->not->toBeNull()
+        ->and($review->fresh()->deep_review['status'])->toBe('done');
+    Bus::assertNotDispatched(DismissYakApprovalJob::class);
+});
+
+it('queues a retry when a stale deep approval cannot be dismissed', function () {
+    publisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturnUsing(
+        fn (): array => publisherPullRequest($this->posted === [] ? DEEP_HEAD : 'ffffffffffffffffffffffffffffffffffffffff'),
+    );
+    $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()->andThrow(new RuntimeException('GitHub is down'));
+    Bus::fake();
+
+    $review = publisherReview($this->task);
+    ($this->publish)($review, publisherResult([]), ['pr_url' => $this->task->pr_url]);
+
+    expect($review->fresh()->dismissed_at)->toBeNull()
+        ->and($review->fresh()->deep_review['status'])->toBe('done');
+    Bus::assertDispatched(DismissYakApprovalJob::class, fn (DismissYakApprovalJob $job): bool => $job->prReviewId === $review->id);
+});
+
+it('leaves a deep approval alone when the head did not move', function () {
+    publisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(publisherPullRequest());
+    $this->github->shouldNotReceive('dismissPullRequestReviewOrFail');
+
+    $review = publisherReview($this->task);
+    ($this->publish)($review, publisherResult([]), ['pr_url' => $this->task->pr_url]);
+
+    expect($this->posted[0][4])->toBe('APPROVE')->and($review->fresh()->dismissed_at)->toBeNull();
+});
+
+it('dismisses the first review when it requested changes and the deep review withdrew the blocking finding', function () {
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+    $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()
+        ->with(12345, 'acme/widgets', 42, 1111, 'The deep review withdrew the blocking finding.');
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])]));
+
+    expect(PrReview::sole()->deep_review['status'])->toBe('done');
+});
+
+it('keeps the first review when the deep review still requests changes', function () {
+    publisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(publisherPullRequest());
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+    $this->github->shouldNotReceive('dismissPullRequestReviewOrFail');
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['severity' => 'must_fix'])]), ['pr_url' => $this->task->pr_url]);
+
+    expect($this->posted[0][4])->toBe('REQUEST_CHANGES')->and(PrReview::sole()->deep_review['status'])->toBe('done');
+});
+
+it('does not fail the publish when dismissing the first review fails', function () {
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900, 'must_fix')], 'summary' => 'x', 'decision' => ['event' => 'REQUEST_CHANGES']]]]);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+    $this->github->shouldReceive('dismissPullRequestReviewOrFail')->once()->andThrow(new RuntimeException('GitHub is down'));
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])]));
+
+    expect(PrReview::sole()->deep_review['status'])->toBe('done')
+        ->and($this->task->logs()->where('message', 'like', 'Could not dismiss the first review%')->exists())->toBeTrue();
+});
+
+it('marks the plan done as soon as the review posts, whatever fails afterwards', function () {
+    $this->github->shouldReceive('listReviewComments')->andThrow(new RuntimeException('GitHub is down'));
+
+    $review = publisherReview($this->task);
+    ($this->publish)($review, publisherResult([publisherCandidate(['severity' => 'must_fix'])]));
+
+    $review->refresh();
+    expect($this->posted)->toHaveCount(1)
+        ->and($review->deep_review['status'])->toBe('done')
+        ->and($review->deep_review['github_review_id'])->toBe(9001)
+        ->and($review->deep_review['fast_github_review_id'])->toBe(1111)
+        ->and($review->github_review_id)->toBe(9001)
+        ->and($review->verdict)->toBe('Request changes')
+        ->and($review->risk_assessment)->toHaveKey('event');
+});
+
+it('keeps the plan done when a step after the post throws', function (string $step) {
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1)], 'summary' => 'x', 'decision' => []]]]);
+
+    match ($step) {
+        'telemetry' => Telemetry::shouldReceive('record')->andThrow(new RuntimeException('telemetry down')),
+        'reply' => $this->github->shouldReceive('replyToReviewComment')->andThrow(new RuntimeException('GitHub is down')),
+        'comment rows' => $this->github->shouldReceive('listReviewComments')->andThrow(new RuntimeException('GitHub is down')),
+    };
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['severity' => 'must_fix']), publisherCandidate(['source' => 'fast', 'fast_finding' => 1])]));
+
+    expect($this->posted)->toHaveCount(1)
+        ->and(PrReview::sole()->deep_review['status'])->toBe('done');
+})->with(['telemetry', 'reply', 'comment rows']);
+
+it('posts a stale review against the live head', function () {
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(['head' => ['sha' => 'ffffffffffffffffffffffffffffffffffffffff']]);
+
+    ($this->publish)(publisherReview($this->task), publisherResult([publisherCandidate(['severity' => 'must_fix'])]));
+
+    expect($this->posted[0][6])->toBe('ffffffffffffffffffffffffffffffffffffffff')
+        ->and($this->posted[0][3])->toContain('`' . substr(DEEP_HEAD, 0, 7) . '`');
+});
+
+it('posts a stale review without a commit id when the live head cannot be read', function () {
+    $this->github->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('GitHub is down'));
+
+    ($this->publish)(publisherReview($this->task), publisherResult([publisherCandidate(['severity' => 'must_fix'])]));
+
+    expect($this->posted[0][6])->toBeNull()->and($this->posted[0][4])->toBe('COMMENT');
 });
 
 it('replies on a fast finding with the proof', function () {

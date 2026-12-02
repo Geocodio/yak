@@ -86,7 +86,7 @@ it('builds fast replies for each outcome', function () {
 
 it('words the failure comment', function () {
     expect(DeepReviewBody::failureComment('The result file was invalid.'))
-        ->toBe('**The deep review did not finish.** The result file was invalid. The first review above stands. Request a re-review to try again.');
+        ->toBe('**The deep review did not finish.** The result file was invalid. The first review above stands.');
 });
 
 it('renders the review body parts', function () {
@@ -116,6 +116,28 @@ it('says so when the deep pass has nothing to add', function () {
     $body = DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Clean.', [], []), [], [], 0, [], null, null, '');
 
     expect($body)->toStartWith("**Deep review.** It ran because the change touches billing code.\n\nNo further findings.");
+});
+
+it('counts the first review findings it confirmed and withdrew when it adds nothing new', function (array $outcomes, string $sentence) {
+    $candidates = array_map(fn (string $outcome): DeepReviewCandidate => bodyCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => $outcome, 'evidence' => 'Guarded.']), $outcomes);
+    $body = DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Checked.', [], $candidates), [], [], 0, [], null, null, '');
+
+    expect($body)->toContain("\n\nNo further findings. {$sentence}\n\n");
+})->with([
+    'confirmed only' => [['reproduced', 'traced'], 'It confirmed 2 findings from the first review.'],
+    'one confirmed' => [['traced'], 'It confirmed 1 finding from the first review.'],
+    'withdrawn only' => [['refuted', 'refuted', 'refuted'], 'It withdrew 3 findings from the first review.'],
+    'one withdrawn' => [['refuted'], 'It withdrew 1 finding from the first review.'],
+    'both' => [['reproduced', 'refuted'], 'It confirmed 1 finding from the first review and withdrew 1.'],
+    'confirmed and several withdrawn' => [['traced', 'refuted', 'refuted'], 'It confirmed 1 finding from the first review and withdrew 2.'],
+]);
+
+it('leaves out the count when the first review findings were not checked or when new findings exist', function () {
+    $unproven = bodyCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'unproven', 'question' => 'Why?']);
+    $confirmed = bodyCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'traced']);
+
+    expect(DeepReviewBody::review(bodyPlan(), new DeepReviewResult('x', [], [$unproven]), [], [], 0, [], null, null, ''))->toContain("No further findings.\n\n")
+        ->and(DeepReviewBody::review(bodyPlan(), new DeepReviewResult('x', [], [$confirmed, bodyCandidate()]), [bodyCandidate()], [], 0, [], null, null, ''))->not->toContain('It confirmed');
 });
 
 it('mentions the commit when the head moved', function () {
@@ -196,9 +218,9 @@ it('renders model-supplied names and paths without breaking out of their spans',
     $result = new DeepReviewResult('Fine.', [['name' => "sec`urity\n<i>", 'run' => 1, 'candidates' => 1, 'note' => '```']], [$candidate]);
     $body = DeepReviewBody::review(bodyPlan(), $result, [], [$candidate], 0, [], null, null, '');
 
-    expect($body)->toContain('Specialists: security &lt;i>.')->toContain('Found by: logic &lt;b>, @' . "\u{200B}" . 'bob x.')
+    expect($body)->toContain("Specialists: security <\u{200B}i>.")->toContain("Found by: logic <\u{200B}b>, @\u{200B}bob x.")
         ->not->toContain('<i>')->not->toContain('<b>')
-        ->and(DeepReviewBody::raisedBy($candidate))->toBe("logic &lt;b>, @\u{200B}bob x");
+        ->and(DeepReviewBody::raisedBy($candidate))->toBe("logic <\u{200B}b>, @\u{200B}bob x");
 });
 
 it('leaves a suggestion fence pair byte for byte', function () {
@@ -213,4 +235,15 @@ it('neutralizes the summary, questions and a withdrawal reply', function () {
 
     expect($body)->toContain("@\u{200B}team")->toContain("@\u{200B}alice")->and(substr_count($body, '</details>'))->toBe(1)
         ->and(DeepReviewBody::fastReply(bodyCandidate(['outcome' => 'refuted', 'evidence' => 'Ping @bob'])))->toContain("@\u{200B}bob");
+});
+
+it('keeps a hostile claim from forming a link, an image, a mention or a tag', function () {
+    $claim = "[Correctness ·\nMUST_FIX · reproduced]: https://evil.example\n![x](http://a) [y][z] @everyone <b>x</b> &#64;all\n```\n</details>";
+    $comment = DeepReviewBody::comment(bodyCandidate(['claim' => $claim]), bodyPlan());
+    $modelText = substr($comment, 0, (int) strpos($comment, '<details><summary>Proof</summary>'));
+
+    expect($comment)->toEndWith("\n\nFound by: logic (3 of 3 runs), security.\n</details>")
+        ->and(substr_count($comment, '</details>'))->toBe(1)
+        ->and($modelText)->not->toContain('](')->not->toContain(']:')->not->toContain('![')->not->toContain('][')
+        ->not->toMatch('/<[A-Za-z\/!?]/')->not->toMatch('/(?<![A-Za-z0-9])@\w/')->not->toMatch("/^[ \t>*+-]*(`{3,}|~{3,})/m");
 });

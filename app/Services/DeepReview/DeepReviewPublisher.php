@@ -11,6 +11,7 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
 use App\Facades\Telemetry;
+use App\Jobs\DismissYakApprovalJob;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\PrReviewComment;
@@ -30,7 +31,7 @@ class DeepReviewPublisher
 {
     private const OPEN_QUESTION_REASON = 'A question about a possible defect is open.';
 
-    private const WITHDRAWN_MUST_FIX_REASON = 'The deep review withdrew a must-fix finding. A person should confirm.';
+    private const WITHDRAWN_FINDING_REASON = 'The deep review withdrew a finding from the first review. A person should confirm.';
 
     /**
      * @param  array<string, mixed>  $metadata
@@ -56,7 +57,8 @@ class DeepReviewPublisher
         $deepReview = $review->deep_review ?? [];
         $previousReviewId = $review->github_review_id;
 
-        $isStale = $this->headMoved($github, $installationId, $repositoryName, $prNumber, $headSha);
+        $liveHead = $this->liveHead($github, $installationId, $repositoryName, $prNumber);
+        $isStale = $liveHead !== $headSha;
 
         $placements = array_fill(0, count($result->candidates), 'none');
         $leftOut = 0;
@@ -105,8 +107,11 @@ class DeepReviewPublisher
                 $row->update(['resolution_status' => ParsedPriorFinding::STATUS_WITHDRAWN]);
             }
 
-            $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale, $this->withdrewMustFix($deepReview, $fast['refutedNumbers']));
+            $decision = $this->decide($repository, $result, $combined, $verdict, $metadata, $files, $isStale, $this->withdrewSeriousFinding($deepReview, $fast['refutedNumbers']));
             $policyNote = $this->policyNote($task, $decision, $metadata);
+
+            // A stale review names the live head: the reviewed commit may no longer be part of the pull request.
+            $commitId = $isStale ? $liveHead : $headSha;
 
             $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
                 $plan,
@@ -123,7 +128,7 @@ class DeepReviewPublisher
             try {
                 $response = $github->createPullRequestReview(
                     $installationId, $repositoryName, $prNumber,
-                    $renderBody($inlineIndexes, $bodyIndexes), $decision['event'], $placed->lineComments, $headSha,
+                    $renderBody($inlineIndexes, $bodyIndexes), $decision['event'], $placed->lineComments, $commitId,
                 );
             } catch (\RuntimeException $exception) {
                 TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep review', [
@@ -138,7 +143,7 @@ class DeepReviewPublisher
                 $decision['event'] = 'COMMENT';
                 $response = $github->createPullRequestReview(
                     $installationId, $repositoryName, $prNumber,
-                    $renderBody([], $posting) . "\n\nGitHub rejected the original review; posted as a comment only.", 'COMMENT', [], $headSha,
+                    $renderBody([], $posting) . "\n\nGitHub rejected the original review; posted as a comment only.", 'COMMENT', [], $commitId,
                 );
             }
         } catch (\Throwable $exception) {
@@ -154,13 +159,6 @@ class DeepReviewPublisher
 
         foreach ($bodyIndexes as $index) {
             $placements[$index] = 'body';
-        }
-
-        $commentRows = $this->recordComments($github, $review, $task, $placed, $result, $posting, $response, $installationId, $repositoryName, $prNumber);
-        $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber);
-
-        foreach ($storedCandidates as $index => $stored) {
-            $stored->fill(['placement' => $placements[$index], 'pr_review_comment_id' => isset($commentRows[$index]) ? $commentRows[$index]->id : $stored->pr_review_comment_id])->save();
         }
 
         $deepReviewId = isset($response['id']) ? (int) $response['id'] : null;
@@ -184,7 +182,22 @@ class DeepReviewPublisher
             ],
         ]);
 
-        Telemetry::record('review.deep_submitted', [
+        // The review is on GitHub and recorded as done. Everything below is best effort: a
+        // failure is logged and never changes the status, so a retry cannot post a second review.
+        $this->guardApproval($github, $review, $task, $decision, $deepReviewId, $installationId, $repositoryName, $prNumber, $headSha);
+        $this->withdrawBlockingReview($github, $task, $deepReview, $decision, $isStale, $previousReviewId, $installationId, $repositoryName, $prNumber);
+
+        $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $posting, $response, $installationId, $repositoryName, $prNumber)) ?? [];
+        $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber): void {
+            $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber);
+        });
+        $this->attempt($task, 'update the candidate rows', function () use ($storedCandidates, $placements, $commentRows): void {
+            foreach ($storedCandidates as $index => $stored) {
+                $stored->fill(['placement' => $placements[$index], 'pr_review_comment_id' => isset($commentRows[$index]) ? $commentRows[$index]->id : $stored->pr_review_comment_id])->save();
+            }
+        });
+
+        $this->attempt($task, 'record the deep review telemetry', fn () => Telemetry::record('review.deep_submitted', [
             'reasons' => array_column($plan->reasons, 'code'),
             'is_critical' => $plan->isCritical,
             'counts' => $result->counts(),
@@ -196,18 +209,83 @@ class DeepReviewPublisher
             'approval_mode' => $decision['mode'],
             'stale' => $isStale,
             'pr_number' => $prNumber,
-        ], task: $task, subject: $review);
+        ], task: $task, subject: $review));
     }
 
-    private function headMoved(GitHubAppService $github, int $installationId, string $repositoryName, int $prNumber, string $headSha): bool
+    /**
+     * Runs one step after the review has posted; a failure is logged and swallowed.
+     *
+     * @template TReturn
+     *
+     * @param  \Closure(): TReturn  $step
+     * @return TReturn|null
+     */
+    private function attempt(YakTask $task, string $description, \Closure $step): mixed
     {
         try {
-            $liveHead = $github->getPullRequestOrFail($installationId, $repositoryName, $prNumber)['head']['sha'] ?? null;
-        } catch (\Throwable) {
-            return true;
+            return $step();
+        } catch (\Throwable $exception) {
+            TaskLogger::warning($task, "Could not {$description} after posting the deep review", ['error' => $exception->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * A push can land between the policy check and the post. An approval of a commit that is no
+     * longer the head is dismissed at once, or by a queued retry when GitHub refuses.
+     *
+     * @param  array<string, mixed>  $decision
+     */
+    private function guardApproval(GitHubAppService $github, PrReview $review, YakTask $task, array $decision, ?int $deepReviewId, int $installationId, string $repositoryName, int $prNumber, string $headSha): void
+    {
+        if ($decision['event'] !== 'APPROVE' || $deepReviewId === null) {
+            return;
         }
 
-        return $liveHead !== $headSha;
+        if ($this->liveHead($github, $installationId, $repositoryName, $prNumber) === $headSha) {
+            return;
+        }
+
+        try {
+            $github->dismissPullRequestReviewOrFail($installationId, $repositoryName, $prNumber, $deepReviewId, 'New commits arrived while Yak was approving. Reviewing again.');
+            $review->update(['dismissed_at' => now()]);
+        } catch (\Throwable $exception) {
+            TaskLogger::error($task, 'Failed to dismiss a stale deep review approval', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
+            DismissYakApprovalJob::dispatch($review->id)->delay(now()->addSeconds(30));
+        }
+    }
+
+    /**
+     * When the first review requested changes and the deep review withdrew the blocking finding,
+     * the first review's request no longer stands. A failure to dismiss it is logged.
+     *
+     * @param  array<string, mixed>  $deepReview
+     * @param  array<string, mixed>  $decision
+     */
+    private function withdrawBlockingReview(GitHubAppService $github, YakTask $task, array $deepReview, array $decision, bool $isStale, mixed $fastReviewId, int $installationId, string $repositoryName, int $prNumber): void
+    {
+        if ($fastReviewId === null || $isStale || ($deepReview['fast']['decision']['event'] ?? null) !== 'REQUEST_CHANGES' || $decision['candidate'] === 'REQUEST_CHANGES') {
+            return;
+        }
+
+        try {
+            $github->dismissPullRequestReviewOrFail($installationId, $repositoryName, $prNumber, (int) $fastReviewId, 'The deep review withdrew the blocking finding.');
+        } catch (\Throwable $exception) {
+            TaskLogger::warning($task, 'Could not dismiss the first review after the deep review withdrew its blocking finding', ['error' => $exception->getMessage()]);
+        }
+    }
+
+    /**
+     * The pull request's live head, or null when GitHub cannot say.
+     */
+    private function liveHead(GitHubAppService $github, int $installationId, string $repositoryName, int $prNumber): ?string
+    {
+        try {
+            return $github->getPullRequestOrFail($installationId, $repositoryName, $prNumber)['head']['sha'] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -393,7 +471,7 @@ class DeepReviewPublisher
      * @param  array<int, array<string, mixed>>  $files
      * @return array<string, mixed>
      */
-    private function decide(Repository $repository, DeepReviewResult $result, array $combined, string $verdict, array $metadata, array $files, bool $isStale, bool $withdrewMustFix): array
+    private function decide(Repository $repository, DeepReviewResult $result, array $combined, string $verdict, array $metadata, array $files, bool $isStale, bool $withdrewSeriousFinding): array
     {
         $decision = app(ReviewApprovalPolicy::class)->evaluate(
             $repository,
@@ -409,10 +487,10 @@ class DeepReviewPublisher
             $decision['reasons'][] = self::OPEN_QUESTION_REASON;
         }
 
-        if ($withdrewMustFix && $decision['candidate'] === 'APPROVE') {
+        if ($withdrewSeriousFinding && $decision['candidate'] === 'APPROVE') {
             $decision['candidate'] = 'COMMENT';
             $decision['event'] = 'COMMENT';
-            $decision['reasons'][] = self::WITHDRAWN_MUST_FIX_REASON;
+            $decision['reasons'][] = self::WITHDRAWN_FINDING_REASON;
         }
 
         if ($isStale) {
@@ -423,15 +501,15 @@ class DeepReviewPublisher
     }
 
     /**
-     * Whether the deep result refutes a first-pass finding that asked for changes.
+     * Whether the deep result refutes a first-pass finding that asked for changes or a fix.
      *
      * @param  array<string, mixed>  $deepReview
      * @param  array<int, true>  $refutedNumbers
      */
-    private function withdrewMustFix(array $deepReview, array $refutedNumbers): bool
+    private function withdrewSeriousFinding(array $deepReview, array $refutedNumbers): bool
     {
         foreach ($deepReview['fast']['findings'] ?? [] as $finding) {
-            if (isset($refutedNumbers[(int) $finding['number']]) && ($finding['severity'] ?? null) === 'must_fix') {
+            if (isset($refutedNumbers[(int) $finding['number']]) && in_array($finding['severity'] ?? null, ['must_fix', 'should_fix'], true)) {
                 return true;
             }
         }

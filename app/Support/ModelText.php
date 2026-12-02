@@ -25,17 +25,19 @@ final class ModelText
     }
 
     /**
-     * Prose: pings, tags, comments, images, character references, link
-     * definitions and line-leading fences are all made inert.
+     * Prose: pings, tags, comments, images, character references, links,
+     * link definitions and line-leading fences are all made inert by
+     * inserting a zero-width space, never an entity or a backslash, so text
+     * inside code spans reads the same.
      */
     public static function prose(string $text): string
     {
         $text = trim(self::clean($text));
-        $text = (string) preg_replace('/&(?=(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)/', '&amp;', $text);
-        $text = (string) preg_replace('/(?<![\w])@(?=\w)/', "@\u{200B}", $text);
-        $text = (string) preg_replace('/<(?=[A-Za-z\/!?])/', '&lt;', $text);
-        $text = str_replace('![', '!\[', $text);
-        $text = (string) preg_replace('/' . self::BLOCK_PREFIX . '\[(?=[^\]\n]*\]:)/m', '$1\[', $text);
+        $text = (string) preg_replace('/&(?=(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)/', "&\u{200B}", $text);
+        $text = (string) preg_replace('/(?<![A-Za-z0-9])@(?=[A-Za-z0-9_])/', "@\u{200B}", $text);
+        $text = (string) preg_replace('/<(?=[A-Za-z\/!?])/', "<\u{200B}", $text);
+        $text = (string) preg_replace('/!(?=\[)/', "!\u{200B}", $text);
+        $text = (string) preg_replace('/\](?=[(\[:])/', "]\u{200B}", $text);
 
         return (string) preg_replace('/' . self::BLOCK_PREFIX . '(?=`{3,}|~{3,})/m', "$1\u{200B}", $text);
     }

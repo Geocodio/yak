@@ -161,6 +161,57 @@ it('maps an unknown category to Correctness', function () {
     expect($parsed->category)->toBe('Correctness');
 });
 
+it('downgrades a reproduced candidate that has no command or no output to traced', function (array $overrides) {
+    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'reproduced', 'evidence' => 'The path was traced.', ...$overrides])]))->candidates[0];
+
+    expect($parsed->outcome)->toBe('traced');
+})->with([
+    'no command' => [['proof_command' => null]],
+    'blank command' => [['proof_command' => '  ']],
+    'no output' => [['proof_output' => null]],
+    'blank output' => [['proof_output' => '']],
+]);
+
+it('keeps a reproduced candidate that has both a command and its output', function () {
+    expect(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'reproduced'])]))->candidates[0]->outcome)->toBe('reproduced');
+});
+
+it('downgrades a traced candidate without evidence to unproven with a question', function () {
+    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'traced', 'evidence' => '', 'question' => null])]))->candidates[0];
+
+    expect($parsed->outcome)->toBe('unproven')
+        ->and($parsed->question)->toBe('Is this a real problem? A second refund request pays out twice.');
+});
+
+it('keeps the model question when a traced candidate without evidence is downgraded', function () {
+    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'traced', 'evidence' => null, 'question' => 'Is retry on?'])]))->candidates[0];
+
+    expect($parsed->outcome)->toBe('unproven')->and($parsed->question)->toBe('Is retry on?');
+});
+
+it('downgrades a reproduced candidate with neither a command nor evidence all the way to unproven', function () {
+    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'reproduced', 'proof_command' => null, 'evidence' => null])]))->candidates[0];
+
+    expect($parsed->outcome)->toBe('unproven')->and($parsed->question)->toStartWith('Is this a real problem? ');
+});
+
+it('drops a suggestion with an indented or tilde fence line inside a block', function (string $suggestion) {
+    expect(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['suggestion' => $suggestion])]))->candidates[0]->suggestion)->toBeNull();
+})->with([
+    'the reported repro' => ["```original\nfoo\n```\n```suggestion\nbar\n  ```\n@everyone <b>x\n```"],
+    'one space' => ["```original\nfoo\n```\n```suggestion\nbar\n ```\nx\n```"],
+    'three spaces' => ["```original\nfoo\n```\n```suggestion\nbar\n   ```\nx\n```"],
+    'indented in the original block' => ["```original\nfoo\n  ```\n```\n```suggestion\nbar\n```"],
+    'a tilde line' => ["```original\nfoo\n```\n```suggestion\nbar\n~~~\nx\n```"],
+    'an indented tilde line' => ["```original\nfoo\n```\n```suggestion\nbar\n  ~~~~\nx\n```"],
+]);
+
+it('keeps a pair whose content has four spaces of indentation byte for byte', function () {
+    $pair = "```original\nif (\$a) {\n    foo();\n}\n```\n```suggestion\nif (\$a) {\n    bar();\n}\n```";
+
+    expect(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['suggestion' => $pair])]))->candidates[0]->suggestion)->toBe($pair);
+});
+
 it('splits the candidates into findings, questions, fast outcomes and counts', function () {
     $result = DeepReviewResult::fromJson(deepResultJson([
         deepCandidate(['outcome' => 'reproduced']),

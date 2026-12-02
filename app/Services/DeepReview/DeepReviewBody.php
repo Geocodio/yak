@@ -92,7 +92,7 @@ final class DeepReviewBody
         }
 
         if ($hasNothingToSay) {
-            $parts[] = 'No further findings.';
+            $parts[] = trim('No further findings. ' . self::firstReviewSentence($result));
         }
 
         if ($result->specialists !== []) {
@@ -163,7 +163,31 @@ final class DeepReviewBody
 
     public static function failureComment(string $reason): string
     {
-        return "**The deep review did not finish.** {$reason} The first review above stands. Request a re-review to try again.";
+        return "**The deep review did not finish.** {$reason} The first review above stands.";
+    }
+
+    /**
+     * Counts what the deep pass did with the first review's findings, for a review that adds nothing new.
+     */
+    private static function firstReviewSentence(DeepReviewResult $result): string
+    {
+        $confirmed = $withdrawn = 0;
+        foreach ($result->candidates as $candidate) {
+            if ($candidate->source !== 'fast') {
+                continue;
+            }
+            $confirmed += in_array($candidate->outcome, ['reproduced', 'traced'], true) ? 1 : 0;
+            $withdrawn += $candidate->outcome === 'refuted' ? 1 : 0;
+        }
+
+        $noun = fn (int $count): string => $count === 1 ? '1 finding' : "{$count} findings";
+
+        return match (true) {
+            $confirmed > 0 && $withdrawn > 0 => "It confirmed {$noun($confirmed)} from the first review and withdrew {$withdrawn}.",
+            $confirmed > 0 => "It confirmed {$noun($confirmed)} from the first review.",
+            $withdrawn > 0 => "It withdrew {$noun($withdrawn)} from the first review.",
+            default => '',
+        };
     }
 
     private static function fastOutcomeSentence(DeepReviewCandidate $candidate): string

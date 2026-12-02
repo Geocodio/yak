@@ -44,7 +44,7 @@ it('turns a hostile reason into one short line of inert text', function () {
     expect($request->reason)->not->toContain('@org')->not->toContain('<details')->not->toContain('<img')->not->toContain('`')
         ->not->toContain('&#64;')->not->toContain("\n")
         ->and(mb_strlen($request->reason))->toBeLessThanOrEqual(200)
-        ->and($request->reason)->toStartWith("@\u{200B}org/team &lt;details> &lt;img");
+        ->and($request->reason)->toStartWith("@\u{200B}org/team <\u{200B}details> <\u{200B}img");
 });
 
 it('reads a bare yes at the end of the output as a request with no reason', function () {

@@ -100,6 +100,18 @@ final readonly class DeepReviewCandidate
             throw new InvalidDeepReviewResult("Candidate {$index}: an unproven candidate needs a question.");
         }
 
+        $proofCommand = self::text($raw['proof_command'] ?? null);
+        $proofOutput = self::text($raw['proof_output'] ?? null);
+
+        // A candidate is only as proven as its proof: it never posts as proven with an empty Proof block.
+        if ($outcome === 'reproduced' && ($proofCommand === null || $proofOutput === null)) {
+            $outcome = 'traced';
+        }
+        if ($outcome === 'traced' && $evidence === null) {
+            $outcome = 'unproven';
+            $question ??= 'Is this a real problem? ' . $claim;
+        }
+
         $category = $raw['category'] ?? null;
         $proofScript = is_array($raw['proof_script'] ?? null) ? $raw['proof_script'] : [];
         $raisedBy = is_array($raw['raised_by'] ?? null) ? $raw['raised_by'] : [];
@@ -116,8 +128,8 @@ final readonly class DeepReviewCandidate
             failureScenario: self::text($raw['failure_scenario'] ?? null) ?? '',
             outcome: $outcome,
             evidence: $evidence ?? '',
-            proofCommand: self::text($raw['proof_command'] ?? null),
-            proofOutput: self::cut(self::text($raw['proof_output'] ?? null), self::MAX_PROOF_OUTPUT),
+            proofCommand: $proofCommand,
+            proofOutput: self::cut($proofOutput, self::MAX_PROOF_OUTPUT),
             proofScriptPath: self::text($proofScript['path'] ?? null),
             proofScript: self::cut(self::text($proofScript['content'] ?? null), self::MAX_PROOF_SCRIPT),
             suggestion: self::suggestion($raw['suggestion'] ?? null),
@@ -152,7 +164,9 @@ final readonly class DeepReviewCandidate
         }
 
         $text = trim(ModelText::clean($text));
-        $isPair = preg_match('/\A```original[ \t]*\n(?:(?!```)[^\n]*\n)*```[ \t]*\n(?:[ \t]*\n)*```suggestion[ \t]*\n(?:(?!```)[^\n]*\n)*```\z/', $text) === 1;
+        // A content line may not open or close a fence: up to three spaces of indentation still count as a fence line.
+        $content = '(?:(?! {0,3}(?:`{3,}|~{3,}))[^\n]*\n)*';
+        $isPair = preg_match('/\A```original[ \t]*\n' . $content . '```[ \t]*\n(?:[ \t]*\n)*```suggestion[ \t]*\n' . $content . '```\z/', $text) === 1;
 
         return $isPair ? $text : null;
     }
