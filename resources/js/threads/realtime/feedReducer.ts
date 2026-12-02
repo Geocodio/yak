@@ -15,6 +15,10 @@ export function reduceFeed(feed: ThreadEventFeed, action: EventAction): ThreadEv
     if (action.kind !== 'events') {
         const state = reduceEvents(feed.state, action);
 
+        if (state === feed.state && action.kind !== 'reset') {
+            return feed;
+        }
+
         return action.kind === 'reset' ? { state, entrySequences: [], entryTimes: [] } : { state, entrySequences: feed.entrySequences, entryTimes: feed.entryTimes };
     }
 
@@ -34,5 +38,6 @@ export function reduceFeed(feed: ThreadEventFeed, action: EventAction): ThreadEv
         state = reduceEvents(state, { kind: 'events', events: [], latestSequence: action.latestSequence });
     }
 
-    return { state, entrySequences, entryTimes };
+    // A poll that brought nothing new keeps the same feed, so the conversation does not re-render.
+    return state === feed.state ? feed : { state, entrySequences, entryTimes };
 }
