@@ -593,6 +593,19 @@ public actor InstanceSession {
         await draftCache().saveComposerDraft(draft, for: key)
     }
 
+    /// Saves the reply being written in a thread on the server so another device can finish it. False when the
+    /// session has no connection yet or the request failed (offline, thread gone, throttled); the caller retries
+    /// with its next save.
+    public func saveThreadDraft(_ text: String, threadID: String) async -> Bool {
+        guard isActive, let client else { return false }
+        do {
+            _ = try await client.send(.saveThreadDraft(threadID, body: text))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Writes the bytes where the outbox item with id `sendKey` keeps its attachments.
     public func storeAttachment(
         _ data: Data, fileName: String, contentType: String, reference: String, sendKey: UUID
