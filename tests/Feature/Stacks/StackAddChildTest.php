@@ -193,7 +193,7 @@ it('waits on a real root lock and repeats safely', function () {
             . 'DB::beginTransaction(); DB::table("threads")->where("id", ' . $rootId . ')->lockForUpdate()->first(); '
             . ($createsChild ? 'DB::table("threads")->insert(["public_id" => "holdchld", "name" => "holder", "title" => "Holder", "repo" => "example/api", "kind" => "implement", "parent_thread_id" => ' . $rootId . ', "root_thread_id" => ' . $rootId . ', "created_at" => now(), "updated_at" => now()]); ' : '')
             . 'fwrite(STDERR, "locked\\n"); sleep(' . $seconds . '); DB::commit();';
-        $process = Process::path(base_path())->start([PHP_BINARY, '-r', $code]);
+        $process = Process::path(base_path())->env(['DB_DATABASE' => DB::connection()->getDatabaseName()])->start([PHP_BINARY, '-r', $code]);
 
         for ($waited = 0; $waited < 100 && $process->running() && ! str_contains($process->errorOutput(), 'locked'); $waited++) {
             usleep(100_000);

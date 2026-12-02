@@ -5,18 +5,22 @@ use App\Http\Resources\AppDeviceData;
 use App\Services\Devices\DeviceFlow;
 use App\Services\Devices\DeviceTokens;
 use App\Services\Devices\PairingCodes;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 
 /**
- * Drops the tables the secret is looked up in, so the lookup throws a QueryException from under the method that holds the secret.
+ * Fails every query on the tables the secret is looked up in, so the lookup throws a QueryException from under the method that holds the secret.
+ * Dropping the tables instead would commit the test transaction on MariaDB and strand the schema.
  */
 function breakDeviceTables(): void
 {
-    Schema::dropIfExists('device_pairing_codes');
-    Schema::dropIfExists('device_authorizations');
-    Schema::dropIfExists('devices');
+    DB::beforeExecuting(function (string $query, array $bindings, Connection $connection): void {
+        if (preg_match('/\bdevice(s|_pairing_codes|_authorizations)\b/', $query) === 1) {
+            throw new QueryException($connection->getName(), $query, $bindings, new PDOException('SQLSTATE[HY000]: no such table'));
+        }
+    });
 }
 
 function thrownFrom(Closure $callback): Throwable

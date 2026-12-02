@@ -211,7 +211,7 @@ it('falls back to a generic name and skips the PR button when data is missing', 
 });
 
 it('keeps the direct message header within the Slack limit for a long requester name', function () {
-    $request = heldRequest([], ['author_name' => str_repeat('A', 300)]);
+    $request = heldRequest([], ['author_name' => str_repeat('A', 255)]);
 
     $header = CoOwnerBlocks::directMessage($request, User::factory()->create())[0]['text']['text'];
 

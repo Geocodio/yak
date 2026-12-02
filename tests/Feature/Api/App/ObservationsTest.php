@@ -118,7 +118,7 @@ it('runs one task query per page', function () {
 
     DB::enableQueryLog();
     $this->getJson('/api/app/v1/observations', $headers)->assertOk()->assertJsonCount(50, 'observations');
-    $taskSelects = collect(DB::getQueryLog())->filter(fn (array $query) => preg_match('/from "tasks"/', $query['query']) === 1);
+    $taskSelects = collect(DB::getQueryLog())->filter(fn (array $query) => preg_match('/from [`"]tasks[`"]/', $query['query']) === 1);
 
     expect($taskSelects)->toHaveCount(1);
 });
