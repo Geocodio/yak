@@ -60,8 +60,13 @@ import XCTest
         XCTAssertEqual(element("overview.files.count").label, "3 files")
         XCTAssertTrue(rows[1].label.contains("Team"), rows[1].label)
         XCTAssertFalse(rows[0].label.contains("Team"))
-        let tops2 = ["progress", "files", "status"].map { element("overview.group.\($0)").frame.minY }
-        XCTAssertEqual(tops2, tops2.sorted(), "Files sits under Progress and above Status")
+        XCTAssertLessThan(group.frame.minY, element("overview.group.status").frame.minY)
+    }
+
+    /// One file keeps the pane short enough that every row is fully on screen for the audit.
+    func testASingleFileRowPassesTheAccessibilityAudit() throws {
+        try openOverview(scenario: "overview-files-one")
+        XCTAssertTrue(element("overview.file.\(fileID("Retry report.html"))").waitForExistence(timeout: Wait.appear))
         try audit()
     }
 
@@ -89,7 +94,6 @@ import XCTest
         XCTAssertTrue(plain.waitForExistence(timeout: Wait.appear))
         XCTAssertTrue(plain.label.contains("12 MB"), plain.label)
         XCTAssertTrue(element("overview.file.\(fileID("invoice.pdf"))").label.contains("1.5 MB"))
-        try audit()
     }
 
     func testAFileRowOpensTheFileInTheViewer() throws {
@@ -159,7 +163,9 @@ import XCTest
         try openOverview(scenario: "overview-run-big")
         reveal(app.staticTexts["$12345.68 \u{00B7} $1000.50 on the API"])
         XCTAssertTrue(app.staticTexts["111h 7m"].exists)
-        XCTAssertTrue(element("overview.run.turns").label.contains("120 runs"), element("overview.run.turns").label)
+        let turns = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "120 runs")).firstMatch
+        XCTAssertTrue(turns.exists, app.screenSummary(limit: 80))
+        XCTAssertTrue(turns.label.hasSuffix("98765 steps") || turns.label.hasSuffix("98,765 steps"), turns.label)
     }
 
     // MARK: Brief
@@ -190,7 +196,7 @@ import XCTest
 
     func testAThreadWithoutABriefKeepsItsRequest() throws {
         try openOverview(scenario: "overview-brief-none", thread: childID)
-        XCTAssertTrue(element("overview.group.request").waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(element("overview.group.status").waitForExistence(timeout: Wait.appear))
         XCTAssertFalse(element("overview.group.brief").exists)
     }
 

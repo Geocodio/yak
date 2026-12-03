@@ -7,6 +7,7 @@ import YakKit
 /// The files Claude shared on the thread, newest first with the count. A row opens the file in the viewer; its menu
 /// copies the link.
 struct FilesGroupView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let rows: [SharedFileRow]
     let isOffline: Bool
     let open: (SharedFileRow) -> Void
@@ -19,6 +20,7 @@ struct FilesGroupView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Text(verbatim: "\(rows.count)").font(.yakGroupHeading).foregroundStyle(Color.yakMuted)
+                    .fixedSize(horizontal: false, vertical: true).id(dynamicTypeSize)
                     .accessibilityLabel(Text("overview.files.count \(rows.count)"))
                     .accessibilityIdentifier("overview.files.count")
             }
@@ -52,11 +54,11 @@ private struct FileRowView: View {
                     content
                 }
                 .buttonStyle(.plain).foregroundStyle(.primary)
-                .disabled(isOffline)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: spokenLabel))
                 .accessibilityHint(isOffline ? Text("overview.notOffline") : Text("overview.files.openHint"))
                 .accessibilityAddTraits(.isButton)
+                .disabled(isOffline)
                 .accessibilityIdentifier("overview.file.\(row.id)")
                 menu
             } else {
