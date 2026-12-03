@@ -91,7 +91,7 @@ The system prompt is the `system` prompt at `/prompts` (**System Rules**). It st
 | 13 | No pushes, no PRs, no writes to GitHub. Claude may read with `gh`. Yak does the remote git work |
 | 14-15 | No secrets in commits. Kill background processes before finishing |
 | 16 | Run long commands synchronously. No background jobs, no wakeup tools |
-| 17 | Final summary format. The summary becomes the PR body: `## Summary` and `## Changes` |
+| 17 | Final summary format. The summary fills the PR body: `## Summary` is the description, `## What to check` and `## Verified` become the review notes, and `## Changes` goes in a collapsed list |
 
 Two blocks follow the rules when they apply: the Sentry channel rules (the `channels-sentry` prompt, only when the Sentry channel is enabled) and the repository's agent instructions. Linear has no extra rules, because Yak posts Linear updates itself.
 

@@ -151,6 +151,7 @@ The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_ins
 | `slack_*`, `linear_*`, `sentry_*`, `email_*`, `postmark_api_key`, `drone_*` | One group per channel. Leave a channel's variables blank to disable it. See [Where to get credentials](#where-to-get-credentials) and [Channels](channels.md). |
 | `slack_alert_channel` | Channel ID that receives health alerts (the container reads it as `YAK_SLACK_ALERT_CHANNEL`). Invite the bot first. |
 | `elevenlabs_api_key`, `elevenlabs_voice_id` | Narration for walkthrough videos. Blank means captions only. |
+| `github_app_bot_login` | Pins Yak's bot login, for example `my-app[bot]`, so Yak does not depend on asking GitHub for it. The container reads it as `GITHUB_APP_BOT_LOGIN`. |
 | `github_personal_access_token` | Gives Claude a GitHub MCP server. Needs a personal access token, not the App key. |
 | `caddy_dns_provider_api_token` | Enables wildcard TLS for previews. See [Previews](#previews). |
 | `yak_ssh_jump_host`, `yak_ssh_host` | Hostnames `yak ssh` and Settings show for the jump host. Both default to `yak_domain`. |
