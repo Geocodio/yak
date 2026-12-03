@@ -191,3 +191,19 @@ it('mints the requested write permissions only when the installation grants them
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/access_tokens')
         && $request['permissions'] === ['contents' => 'read', 'metadata' => 'read', 'pull_requests' => 'write']);
 });
+
+it('keeps only the newest check run per name when several suites ran on the same commit', function () {
+    Http::fake([
+        'api.github.com/repos/acme/app/commits/main/check-runs*' => Http::response(['check_runs' => [
+            ['id' => 1, 'name' => 'tests', 'status' => 'completed', 'conclusion' => 'failure', 'started_at' => '2026-12-01T10:00:00Z', 'completed_at' => '2026-12-01T10:05:00Z'],
+            ['id' => 2, 'name' => 'tests', 'status' => 'completed', 'conclusion' => 'success', 'started_at' => '2026-12-03T10:00:00Z', 'completed_at' => '2026-12-03T10:05:00Z'],
+            ['id' => 3, 'name' => 'lint', 'status' => 'completed', 'conclusion' => 'success', 'started_at' => '2026-12-03T10:00:00Z', 'completed_at' => '2026-12-03T10:01:00Z'],
+            ['id' => 4, 'name' => 'lint', 'status' => 'queued', 'conclusion' => null, 'started_at' => null, 'completed_at' => null],
+        ]]),
+    ]);
+
+    $runs = app(GitHubAppService::class)->listCheckRuns(99, 'acme/app', 'main');
+
+    expect(collect($runs)->pluck('conclusion', 'name')->all())->toBe(['tests' => 'success', 'lint' => null])
+        ->and($runs)->toHaveCount(2);
+});

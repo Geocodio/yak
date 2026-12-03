@@ -18,11 +18,11 @@ use Throwable;
  */
 class WipPreserver
 {
-    private const SUBJECT = 'WIP: Yak sandbox snapshot';
+    private const SUBJECT = 'WIP: Yak sandbox snapshot [skip ci]';
 
     public function __construct(private SandboxManager $sandboxes, private RepositoryWip $repositoryWip) {}
 
-    private const TELEPORT_SUBJECT = 'WIP: teleport to local machine';
+    private const TELEPORT_SUBJECT = 'WIP: teleport to local machine [skip ci]';
 
     public function preserve(Thread $thread): WipResult
     {

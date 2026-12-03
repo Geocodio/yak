@@ -40,7 +40,7 @@ test('uncommitted changes are committed and pushed to the thread branch', functi
     $result = app(WipPreserver::class)->preserve($thread);
 
     expect($result->committed)->toBeTrue()->and($result->pushed)->toBeTrue()
-        ->and($this->git->git(['log', '-1', '--format=%s', $this->git->branch]))->toBe('WIP: Yak sandbox snapshot')
+        ->and($this->git->git(['log', '-1', '--format=%s', $this->git->branch]))->toBe('WIP: Yak sandbox snapshot [skip ci]')
         ->and($this->git->git(['show', "{$this->git->branch}:work.txt"]))->toBe('in progress');
 });
 
@@ -93,7 +93,7 @@ test('a teleport commit uses the teleport subject, the person and the Yak traile
     app(WipPreserver::class)->preserveForTeleport($thread);
 
     expect($this->git->git(['log', '-1', '--format=%an <%ae>', $this->git->branch]))->toBe('Ada Lovelace <ada@example.com>')
-        ->and($this->git->git(['log', '-1', '--format=%s', $this->git->branch]))->toBe('WIP: teleport to local machine')
+        ->and($this->git->git(['log', '-1', '--format=%s', $this->git->branch]))->toBe('WIP: teleport to local machine [skip ci]')
         ->and($this->git->git(['log', '-1', '--format=%B', $this->git->branch]))->toContain('Co-authored-by: Yak <yak@trailer.test>');
 });
 
