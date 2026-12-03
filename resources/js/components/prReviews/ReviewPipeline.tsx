@@ -1,6 +1,5 @@
 import { Badge, StatusPill, cn } from '@geocodio/console-ui';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useNow } from '@/components/activity/Elapsed';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PipelineNodeState, PrReviewPipeline, PrReviewPipelineCandidate, PrReviewPipelineSpecialist } from '@/types/prReviews';
 import { ReviewPipelineDetail, conclusionLabel } from './ReviewPipelineDetail';
 import { shortModel, DECISION_LABEL, STATE_LABEL, StatusIcon, candidateOutcome, duration, endedAt, formatUsd, hasDeepReview, runNodeId, seconds, specialistNodeId, summary, totalCost } from './pipelineParts';
@@ -162,7 +161,27 @@ function defaultSelection(pipeline: PrReviewPipeline): string {
         return 'prove';
     }
 
+    if (pipeline.lead.state === 'failed') {
+        return 'lead';
+    }
+
     return nodeIds(pipeline).find((id) => !id.startsWith('candidate-') && stateOf(pipeline, id) === 'running') ?? 'first';
+}
+
+/** The current time, re-read every second only while the run is live; a finished run does not re-render. */
+function useLiveNow(isLive: boolean): number {
+    const [now, setNow] = useState(() => Date.now());
+
+    useEffect(() => {
+        if (!isLive) {
+            return;
+        }
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+
+        return () => window.clearInterval(timer);
+    }, [isLive]);
+
+    return now;
 }
 
 function SpecialistNode({ specialist, model, now, ...select }: Select & { specialist: PrReviewPipelineSpecialist; model: (id: string | null) => string | null; now: number }) {
@@ -250,11 +269,13 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
     const [showAll, setShowAll] = useState(false);
     const [geometry, setGeometry] = useState<Geometry | null>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
-    const now = useNow();
     const isLive = pipeline.state === 'running';
+    const now = useLiveNow(isLive);
     const isDeep = hasDeepReview(pipeline);
     const ids = useMemo(() => new Set(nodeIds(pipeline)), [pipeline]);
-    const selected = picked !== null && ids.has(picked) ? picked : defaultSelection(pipeline);
+    // A candidate row only stays selected while the rows are shown; hiding them hands the selection back to Prove.
+    const visiblePick = picked !== null && picked.startsWith('candidate-') && !showAll ? 'prove' : picked;
+    const selected = visiblePick !== null && ids.has(visiblePick) ? visiblePick : defaultSelection(pipeline);
     const select: Select = { selected, onSelect: setPicked };
     const model = useCallback((id: string | null) => (id === null ? null : (modelLabels[id] ?? id)), [modelLabels]);
     const edges = useMemo(() => edgesFor(pipeline), [pipeline]);
@@ -336,23 +357,25 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
         });
     }, []);
 
-    useLayoutEffect(layout, [layout, pipeline, showAll]);
-
+    // Redraw when the data changes and whenever the canvas or any node changes size, such as a ticking time
+    // that widens its column while the canvas keeps its width.
     useLayoutEffect(() => {
         const canvas = canvasRef.current;
         if (canvas === null) {
             return;
         }
+        layout();
         let isMounted = true;
         const observer = new ResizeObserver(() => layout());
         observer.observe(canvas);
+        canvas.querySelectorAll('[data-grid] [data-node], [data-grid] [data-box]').forEach((element) => observer.observe(element));
         document.fonts?.ready.then(() => isMounted && layout());
 
         return () => {
             isMounted = false;
             observer.disconnect();
         };
-    }, [layout]);
+    }, [layout, pipeline, showAll]);
 
     const { first, decision, postFirst, lead, merge, postDeep, check } = pipeline;
     const total = seconds(first.startedAt, endedAt(pipeline), isLive ? now : null);

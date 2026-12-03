@@ -148,6 +148,10 @@ it('shows a finished deep review as a graph and the decision reasons on a click'
         ->assertSeeIn('[data-testid="pipeline-detail"]', 'the change is large (612 lines)')
         ->click('[data-testid="pipeline-show-all"]')
         ->assertSeeIn('[data-testid="pipeline-node-prove"]', 'Refuted')
+        ->click('[data-testid="pipeline-candidate-3"]')
+        ->assertAttribute('[data-testid="pipeline-candidate-3"]', 'aria-pressed', 'true')
+        ->click('[data-testid="pipeline-show-all"]')
+        ->assertAttribute('[data-testid="pipeline-prove-summary"]', 'aria-pressed', 'true')
         ->assertNoJavaScriptErrors();
 });
 
@@ -199,4 +203,5 @@ it('fits the whole graph in its card at 1440 pixels with the context panel open'
     $width = $page->script('(() => { const scroller = document.querySelector("[data-testid=review-pipeline] [data-pipeline-scroller]"); return [scroller.scrollWidth, scroller.clientWidth]; })()');
     expect($page->script('document.querySelector("[data-testid=sidebar-panel]").getBoundingClientRect().width'))->toBeGreaterThan(0)
         ->and($width[0])->toBeLessThanOrEqual($width[1]);
+    $page->assertNoJavaScriptErrors();
 });

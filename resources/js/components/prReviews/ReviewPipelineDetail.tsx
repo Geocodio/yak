@@ -54,7 +54,7 @@ function Reasons({ reasons, icon }: { reasons: string[]; icon: IconKind }) {
             {reasons.map((reason, index) => (
                 <li key={index} className="flex items-center gap-2">
                     <StatusIcon kind={icon} />
-                    {reason}
+                    <span className="min-w-0 wrap-anywhere">{reason}</span>
                 </li>
             ))}
         </ul>
@@ -90,7 +90,7 @@ function CandidateTable({ pipeline, highlighted }: { pipeline: PrReviewPipeline;
                                 {candidate.file}
                                 {candidate.line !== null && `:${candidate.line}`}
                             </td>
-                            <td className={`${cell} text-body`}>{candidate.claim}</td>
+                            <td className={`${cell} break-words text-body wrap-anywhere`}>{candidate.claim}</td>
                             <td className={`${cell} whitespace-nowrap`}>
                                 <span className="inline-flex items-center gap-1.5 text-body">
                                     <StatusIcon kind={outcome.icon} />
@@ -158,7 +158,7 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
                     <Reasons reasons={decision.reasons} icon="skipped" />
                 </>
             ) : decision.result !== null ? (
-                <Text>{decision.reasons[0]}</Text>
+                <Text>{decision.reasons[0] ?? (decision.result === 'off' ? 'This repository has the deep review off.' : 'Yak could not plan a deep review, so the first review stands alone.')}</Text>
             ) : (
                 <Muted>Yak decides after the first review whether a deep review follows.</Muted>
             );
@@ -266,7 +266,11 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
     const [icon, title, extra] = head;
 
     return (
-        <div className="px-4 pb-4 pt-3.5" aria-live="polite" data-testid="pipeline-detail">
+        <div className="px-4 pb-4 pt-3.5" data-testid="pipeline-detail">
+            {/* Announces a newly selected node by its name only; the ticking times stay out of the live region. */}
+            <span className="sr-only" aria-live="polite">
+                {title}
+            </span>
             <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <StatusIcon kind={icon} />
                 <h3 className="text-[13px] font-semibold text-body">{title}</h3>
