@@ -19,7 +19,7 @@ struct SettingsWebSection: View {
     }
 
     @ViewBuilder private func row(_ title: LocalizedStringKey, path: String, identifier: String) -> some View {
-        if let url = WebLinkRule.safeURL(instanceURL.appending(path: path).absoluteString) {
+        if let url = pageURL(path) {
             Button {
                 browserLink = BrowserLink(url: url)
             } label: {
@@ -34,5 +34,16 @@ struct SettingsWebSection: View {
             .foregroundStyle(.primary)
             .accessibilityIdentifier(identifier)
         }
+    }
+
+    /// The page on the instance, if it passes the link rule. A Debug build also takes the test server on this device.
+    private func pageURL(_ path: String) -> URL? {
+        let address = instanceURL.appending(path: path)
+        if let safe = WebLinkRule.safeURL(address.absoluteString) { return safe }
+        #if DEBUG
+            return address.host() == "127.0.0.1" ? address : nil
+        #else
+            return nil
+        #endif
     }
 }

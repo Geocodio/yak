@@ -247,7 +247,7 @@ import XCTest
         // The list is lazy: the row is made once it scrolls into view.
         var scrolls = 0
         while !element("settings.web.setup").exists, scrolls < 8 {
-            app.collectionViews.firstMatch.swipeUp()
+            app.swipeUp()
             scrolls += 1
         }
         XCTAssertTrue(element("settings.web.setup").exists)
