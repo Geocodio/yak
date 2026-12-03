@@ -120,7 +120,11 @@ class DeepReviewProgress
         try {
             DB::transaction(function (): void {
                 $stored = DB::table('pr_reviews')->where('id', $this->review->getKey())->lockForUpdate()->value('pipeline');
-                $pipeline = is_string($stored) ? (json_decode($stored, true) ?: []) : [];
+                if (! is_string($stored)) {
+                    return;
+                }
+
+                $pipeline = json_decode($stored, true) ?: [];
                 unset($pipeline['deep']);
 
                 DB::table('pr_reviews')->where('id', $this->review->getKey())->update(['pipeline' => json_encode($pipeline, JSON_THROW_ON_ERROR)]);
@@ -154,6 +158,8 @@ class DeepReviewProgress
                     $this->startAgent($block['id'] ?? null, $block['input']['subagent_type'] ?? null, $block['input']['prompt'] ?? null);
                 }
             }
+
+            $this->endMergeOnFirstProofCall($line);
         } elseif ($type === 'assistant' && is_string($line['parent_tool_use_id'] ?? null)) {
             $index = $this->indexOf($line['parent_tool_use_id']);
 
@@ -166,6 +172,29 @@ class DeepReviewProgress
                 if (($block['type'] ?? null) === 'tool_result') {
                     $this->endAgent($block['tool_use_id'] ?? null, ($block['is_error'] ?? false) === true ? 'failed' : 'done', null);
                 }
+            }
+        }
+    }
+
+    /**
+     * Without markers, the first tool call of the lead that is not a specialist
+     * dispatch, once every specialist has ended, means the proofs have begun.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function endMergeOnFirstProofCall(array $line): void
+    {
+        if ($this->deep['merge']['state'] !== 'running') {
+            return;
+        }
+
+        foreach ($this->contentBlocks($line) as $block) {
+            if (($block['type'] ?? null) === 'tool_use' && ($block['name'] ?? null) !== 'Agent') {
+                $this->deep['merge']['state'] = 'done';
+                $this->deep['prove']['state'] = 'running';
+                $this->mustWrite = true;
+
+                return;
             }
         }
     }
@@ -187,7 +216,7 @@ class DeepReviewProgress
 
             if (preg_match('/^\[\[yak:candidates (\d{1,3})\]\]$/', $marker, $matches) === 1) {
                 $this->markCandidates((int) $matches[1]);
-            } elseif (preg_match('/^\[\[yak:candidate (\d{1,3}) \| (must_fix|should_fix|consider) \| ([^|\[\]]{1,' . self::MAX_FILE_LENGTH . '}) \| (.+)\]\]$/su', $marker, $matches) === 1) {
+            } elseif (preg_match('/^\[\[yak:candidate (\d{1,3}) \| (must_fix|should_fix|consider) \| ([^|]{1,' . self::MAX_FILE_LENGTH . '}) \| (.+)\]\]$/su', $marker, $matches) === 1) {
                 $this->markCandidate((int) $matches[1], $matches[2], $matches[3], $matches[4]);
             } elseif (preg_match('/^\[\[yak:proving (\d{1,3})\]\]$/', $marker, $matches) === 1 && $this->isCandidateNumber((int) $matches[1])) {
                 $this->deep['prove']['current'] = (int) $matches[1];
@@ -382,7 +411,11 @@ class DeepReviewProgress
         try {
             DB::transaction(function (): void {
                 $stored = DB::table('pr_reviews')->where('id', $this->review->getKey())->lockForUpdate()->value('pipeline');
-                $pipeline = is_string($stored) ? (json_decode($stored, true) ?: []) : [];
+                if (! is_string($stored)) {
+                    return;
+                }
+
+                $pipeline = json_decode($stored, true) ?: [];
                 $pipeline['deep'] = $this->deep;
 
                 DB::table('pr_reviews')->where('id', $this->review->getKey())->update(['pipeline' => json_encode($pipeline, JSON_THROW_ON_ERROR)]);

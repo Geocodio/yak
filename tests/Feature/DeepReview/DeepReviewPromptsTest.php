@@ -202,6 +202,16 @@ it('tells the lead to write the progress markers and keeps the final reply uncha
         ->toContain('one fenced JSON block and nothing else');
 });
 
+it('gives one rule for a candidate that is unsettled when the limits run out', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain('give every `must_fix` or `should_fix` candidate you have not settled the outcome `unproven` with a question that says what was not checked, leave out every `consider` candidate you have not settled')
+        ->toContain('The one exception to these rules is the limit rule under "Your limits"')
+        ->toContain('an unsettled `consider` candidate is left out')
+        ->toContain('or when the limit rule under "Your limits" or the question rules in step 3 say to leave it out or merge it');
+});
+
 it('words the result as the final reply and the proof script as at most 80 lines', function () {
     $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
 

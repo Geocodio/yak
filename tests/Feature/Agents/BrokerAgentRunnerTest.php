@@ -395,8 +395,22 @@ it('names the operator variables the runner forwards to Claude', function () {
     expect($start['start']['passthroughEnv'])->toBe(['NODE_AUTH_TOKEN', 'COMPOSER_AUTH']);
 });
 
-it('hands every runner line to the stream observer', function () {
-    ($this->feed)('natural-turn-end');
+it('hands every runner line to the stream observer, redacted as the handler sees it', function () {
+    $secret = 'sk-ant-oat01-' . str_repeat('Z', 40);
+    $expected = 0;
+
+    foreach (file(base_path('tests/Fixtures/runner-streams/natural-turn-end.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
+        $line = json_decode($raw, true);
+        $expected += isset($line['fixture']) || str_starts_with((string) ($line['type'] ?? ''), 'broker') ? 0 : 1;
+    }
+
+    ($this->feed)('natural-turn-end', function (array $line) use ($secret): array {
+        if (($line['type'] ?? null) === 'assistant') {
+            $line['message']['content'][0]['text'] = "found {$secret}";
+        }
+
+        return $line;
+    });
     $seen = [];
     $base = ($this->makeRequest)();
     $request = new AgentRunRequest(
@@ -404,14 +418,17 @@ it('hands every runner line to the stream observer', function () {
         timeoutSeconds: $base->timeoutSeconds, maxBudgetUsd: $base->maxBudgetUsd, maxTurns: $base->maxTurns,
         model: $base->model, task: $base->task, account: $base->account,
         onStreamLine: function (array $line) use (&$seen): void {
-            $seen[] = $line['type'];
+            $seen[] = $line;
         },
     );
 
     $result = app(BrokerAgentRunner::class)->run($request);
+    $encoded = json_encode($seen, JSON_THROW_ON_ERROR);
 
     expect($result->isError)->toBeFalse()
-        ->and($seen)->toContain('system', 'assistant', 'result');
+        ->and($seen)->toHaveCount($expected)
+        ->and($encoded)->not->toContain($secret)
+        ->and($encoded)->toContain('[redacted]');
 });
 
 it('keeps the run result when the stream observer throws', function () {

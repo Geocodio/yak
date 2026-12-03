@@ -136,7 +136,11 @@ class OneShotRuns
                             } catch (\Throwable $exception) {
                                 if (! $observerFailed) {
                                     $observerFailed = true;
-                                    TaskLogger::warning($request->task, 'A stream observer failed', ['error' => $exception->getMessage()]);
+                                    try {
+                                        TaskLogger::warning($request->task, 'A stream observer failed', ['error' => $exception->getMessage()]);
+                                    } catch (\Throwable) {
+                                        // Logging the failure is best effort; the run goes on.
+                                    }
                                 }
                             }
                         }

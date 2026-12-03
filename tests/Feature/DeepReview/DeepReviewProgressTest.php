@@ -3,6 +3,8 @@
 use App\Models\PrReview;
 use App\Services\DeepReview\DeepReviewProgress;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * @return list<array<string, mixed>>
@@ -150,12 +152,67 @@ it('writes when a specialist starts or ends and throttles the steps in between',
     expect(deepProgressStored($this->review)['agents'][0])->toMatchArray(['state' => 'done', 'steps' => 4]);
 });
 
-it('tolerates a review row that no longer exists', function () {
-    $progress = new DeepReviewProgress(new PrReview(['id' => 999999]), 'opus', 300, 50);
-    $progress->observe(['type' => 'assistant', 'message' => ['content' => 'not a list']]);
-    $progress->finish('done');
+it('keeps tracking and logs once when a write fails, and leaves the stored state as it was', function () {
+    Log::spy();
+    $progress = new DeepReviewProgress($this->review, 'opus', 300, 50);
 
-    expect($progress->state()['state'])->toBe('done');
+    $progress->observe(['type' => 'system', 'subtype' => 'task_started', 'tool_use_id' => 'a', 'subagent_type' => 'review-logic', 'prompt' => 'Run 1 of 1.']);
+    $progress->observe(['type' => 'system', 'subtype' => 'task_notification', 'tool_use_id' => 'a', 'status' => 'completed']);
+    $progress->finish('done', null, NAN);
+    $progress->finish('done', null, NAN);
+
+    Log::shouldHaveReceived('warning')->once();
+    expect($progress->state()['agents'][0]['state'])->toBe('done')
+        ->and(deepProgressStored($this->review)['state'])->toBe('running')
+        ->and($this->review->fresh()->pipeline['first'])->toBe(['state' => 'done']);
+});
+
+it('does not write progress for a review stored without a pipeline', function () {
+    $review = PrReview::factory()->create(['pipeline' => null]);
+    $progress = new DeepReviewProgress($review, 'opus', 300, 50);
+
+    $progress->observe(['type' => 'system', 'subtype' => 'task_started', 'tool_use_id' => 'a', 'subagent_type' => 'review-logic', 'prompt' => 'Run 1 of 1.']);
+    $progress->finish('done');
+    $progress->discard();
+
+    expect(DB::table('pr_reviews')->where('id', $review->id)->value('pipeline'))->toBeNull();
+});
+
+it('starts a retried run from an empty deep state', function () {
+    $this->progress->observe(['type' => 'system', 'subtype' => 'task_started', 'tool_use_id' => 'a', 'subagent_type' => 'review-logic', 'prompt' => 'Run 1 of 1.']);
+    expect(deepProgressStored($this->review)['agents'])->toHaveCount(1);
+
+    new DeepReviewProgress($this->review, 'opus', 300, 50);
+
+    $deep = deepProgressStored($this->review);
+
+    expect($deep['agents'])->toBe([])
+        ->and($deep['state'])->toBe('running')
+        ->and($deep['lead']['steps'])->toBe(0);
+});
+
+it('moves from merging to proving on the first lead tool call when no markers are written', function () {
+    foreach (deepProgressFixtureLines(fn (array $line): bool => ($line['type'] ?? '') !== 'result') as $line) {
+        $this->progress->observe($line);
+    }
+
+    expect($this->progress->state()['merge']['state'])->toBe('running')
+        ->and($this->progress->state()['prove']['state'])->toBe('waiting');
+
+    $this->progress->observe(['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 'p1', 'name' => 'Bash', 'input' => ['command' => 'ls']]]]]);
+
+    $deep = deepProgressStored($this->review);
+
+    expect($deep['merge'])->toBe(['state' => 'done', 'candidates' => null])
+        ->and($deep['prove'])->toBe(['state' => 'running', 'total' => null, 'current' => null, 'candidates' => []]);
+});
+
+it('does not end the merge on a specialist dispatch', function () {
+    $this->progress->observe(['type' => 'system', 'subtype' => 'task_started', 'tool_use_id' => 'a', 'subagent_type' => 'review-logic', 'prompt' => 'Run 1 of 1.']);
+    $this->progress->observe(['type' => 'system', 'subtype' => 'task_notification', 'tool_use_id' => 'a', 'status' => 'completed']);
+    $this->progress->observe(['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 'b', 'name' => 'Agent', 'input' => ['subagent_type' => 'review-tests', 'prompt' => 'Run 1 of 1.']]]]]);
+
+    expect($this->progress->state()['prove']['state'])->toBe('waiting');
 });
 
 function deepProgressLeadText(string $text): array
@@ -203,13 +260,28 @@ it('replaces a repeated candidate row and keeps no row for a proof of an unannou
         ->and($rows[0])->toMatchArray(['n' => 2, 'line' => 3, 'claim' => 'Third.', 'outcome' => 'refuted']);
 });
 
-it('reads markers with non-ASCII characters and writes once per line', function () {
-    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n[[yak:candidate 1 | must_fix | app/Ångström/Łódź.php:4 | Påstanden er ą og Å.]]\n[[yak:proving 1]]"));
+it('reads markers with non-ASCII characters', function () {
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n[[yak:candidate 1 | must_fix | app/Ångström/Łódź.php:4 | Påstanden er ą og Å.]]"));
 
-    $row = $this->progress->state()['prove']['candidates'][0];
+    expect($this->progress->state()['prove']['candidates'][0])->toMatchArray(['file' => 'app/Ångström/Łódź.php', 'line' => 4, 'claim' => 'Påstanden er ą og Å.']);
+});
 
-    expect($row)->toMatchArray(['file' => 'app/Ångström/Łódź.php', 'line' => 4, 'claim' => 'Påstanden er ą og Å.'])
-        ->and(deepProgressStored($this->review)['prove']['current'])->toBe(1);
+it('reads a candidate file path with square brackets', function () {
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 1]]\n[[yak:candidate 1 | should_fix | app/[locale]/page.tsx:12 | The locale is not checked.]]"));
+
+    expect($this->progress->state()['prove']['candidates'][0])->toMatchArray(['file' => 'app/[locale]/page.tsx', 'line' => 12]);
+});
+
+it('writes once for a line that holds several markers', function () {
+    $updates = 0;
+    DB::listen(function ($query) use (&$updates): void {
+        $updates += str_starts_with(strtolower($query->sql), 'update "pr_reviews"') || str_starts_with(strtolower($query->sql), 'update `pr_reviews`') ? 1 : 0;
+    });
+
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 3]]\n[[yak:candidate 1 | must_fix | a.php:1 | One.]]\n[[yak:candidate 2 | must_fix | a.php:2 | Two.]]\n[[yak:candidate 3 | consider | a.php:3 | Three.]]\n[[yak:proving 1]]"));
+
+    expect($updates)->toBe(1)
+        ->and(deepProgressStored($this->review)['prove']['candidates'])->toHaveCount(3);
 });
 
 it('ignores text that is not valid UTF-8', function () {
