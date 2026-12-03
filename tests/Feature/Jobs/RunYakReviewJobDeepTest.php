@@ -1265,6 +1265,24 @@ it('stores the parts without comment ids when GitHub rejects the line comments',
         ->and(array_column($first['items'], 'comment_id'))->toBe([null, null, null, null]);
 });
 
+it('builds both forms of a plain first review that GitHub made a comment-only review', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => graphicsJobFindings(), 'rejectLineComments' => true]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $graphics = $review->graphics;
+    $graphics['first']['applied'] = ['card' => null, 'pills' => true, 'maps' => [], 'at' => 'now'];
+    $withPills = (clone $review)->forceFill(['graphics' => $graphics]);
+    $pillsBody = ReviewBodyComposer::compose($withPills, 'first');
+
+    expect(ReviewBodyComposer::compose($review, 'first'))->toBe($setup['state']->reviews[1][3])
+        ->and($pillsBody)->toContain('<a href="https://github.com/acme/widgets/blob/abc123/app/Foo.php#L12"><img')
+        ->and($pillsBody)->toContain('<a href="https://github.com/acme/widgets/blob/abc123/app/Foo.php#L99"><img')
+        ->and($pillsBody)->not->toContain('discussion_r')
+        ->and($pillsBody)->toEndWith('GitHub rejected the original review; posted as a comment only.');
+});
+
 it('stores whether Yak opened the pull request', function () {
     $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain']);
     YakTask::factory()->create(['repo' => 'acme/widgets', 'pr_number' => 42, 'mode' => TaskMode::Fix]);
@@ -1302,15 +1320,21 @@ it('posts a plain re-review as its stored status line and parts, with the rollup
 
     deepJobRun($setup);
 
-    $first = PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first'];
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $first = $review->graphics['first'];
     $parts = ReviewBodyParts::fromArray($first['parts']);
     $posted = $setup['state']->reviews[0][3];
+    // The deeper review stopped after the post; the review as posted still had it running.
+    $asPosted = $deepEnabled
+        ? (clone $review)->forceFill(['deep_review' => [...$review->deep_review, 'status' => 'running', 'fast' => array_diff_key($review->deep_review['fast'], ['status_line' => true])]])
+        : $review;
 
     expect($posted)->toBe(($first['status_line'] === '' ? '' : $first['status_line'] . "\n\n") . $parts->text())
         ->and($first['status_line'] === '')->toBe(! $deepEnabled)
         ->and($parts->before)->toStartWith('**Status of prior findings:**')
         ->and($parts->after)->toContain('<summary>Yak review policy</summary>')
-        ->and($parts->after)->toEndWith('When you have addressed these, resolve the threads or comment /yak review, and Yak will look again.');
+        ->and($parts->after)->toEndWith('When you have addressed these, resolve the threads or comment /yak review, and Yak will look again.')
+        ->and(ReviewBodyComposer::compose($asPosted, 'first'))->toBe($posted);
 })->with([
     'with a deeper review planned' => [true],
     'as the final review' => [false],

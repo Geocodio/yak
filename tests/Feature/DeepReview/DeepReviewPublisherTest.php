@@ -14,6 +14,7 @@ use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPublisher;
+use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Queue;
@@ -940,7 +941,8 @@ it('stores the deep review items without its own comment ids when GitHub rejects
         ->and($parts->after)->toEndWith('GitHub rejected the original review; posted as a comment only.')
         ->and($deep['github_review_id'])->toBe(9002)
         ->and($deep['has_inline_comments'])->toBeFalse()
-        ->and(array_column($deep['items'], 'comment_id'))->toBe([901, null, null, null]);
+        ->and(array_column($deep['items'], 'comment_id'))->toBe([901, null, null, null])
+        ->and(ReviewBodyComposer::compose($review->fresh(), 'deep'))->toBe($this->posted[1][3]);
 });
 
 it('treats the pull request as opened by Yak when the first review stored no answer', function () {

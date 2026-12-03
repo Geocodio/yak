@@ -30,12 +30,13 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    /** Lock timeouts release the job too, so there is room for them besides the one wait for comment ids. */
+    public int $tries = 6;
 
     public int $timeout = 300;
 
     /** @var list<int> */
-    public array $backoff = [30, 120];
+    public array $backoff = [30, 60, 120, 300, 600];
 
     /** How long the job waits for the status-line edit of the same review before it tries again later. */
     private const LOCK_WAIT_SECONDS = 10;
@@ -112,7 +113,11 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        if ($isFinal && ! $this->fillCommentIds($review) && $this->attempts() === 1) {
+        // The row remembers the one wait for comment ids, so lock timeouts before it do not use it up.
+        if ($isFinal && ! $this->fillCommentIds($review) && ($review->graphics[$this->which]['waited_for_comment_ids'] ?? false) !== true) {
+            $graphics = $review->graphics ?? [];
+            $graphics[$this->which]['waited_for_comment_ids'] = true;
+            $review->update(['graphics' => $graphics]);
             $this->release(self::COMMENT_IDS_DELAY_SECONDS);
 
             return;
@@ -139,16 +144,16 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $review->save();
-
+        // `applied` is stored only once GitHub has the new body, so a run that stops before that is done again.
         $isEdited = false;
 
         try {
             $isEdited = $github->updatePullRequestReview($installationId, $repository->github_full_name, (int) $review->pr_number, (int) $reviewId, $body);
         } finally {
-            if (! $isEdited) {
-                $graphics[$this->which]['applied'] = $previous;
-                $review->update(['graphics' => $graphics]);
+            if ($isEdited) {
+                $review->save();
+            } else {
+                $review->refresh();
                 Log::warning('Could not add the graphics to the review', ['review_id' => $review->id, 'which' => $this->which]);
             }
         }
@@ -186,11 +191,12 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 ->whereNotNull('github_comment_id')
                 ->whereNotIn('github_comment_id', $known)
                 ->orderBy('id')
-                ->get(['github_comment_id', 'file_path', 'line_number']);
+                ->get(['id', 'github_comment_id', 'file_path', 'line_number', 'severity', 'proof_status']);
 
             foreach (array_keys($missing) as $index) {
                 $match = $comments->first(fn (PrReviewComment $comment): bool => $comment->file_path === ($items[$index]['file'] ?? null)
-                    && (int) $comment->line_number === (int) ($items[$index]['line'] ?? 0));
+                    && (int) $comment->line_number === (int) ($items[$index]['line'] ?? 0)
+                    && self::kindOf($comment) === ($items[$index]['kind'] ?? null));
 
                 if ($match !== null) {
                     $items[$index]['comment_id'] = (int) $match->github_comment_id;
@@ -206,6 +212,12 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         return ($graphics[$this->which]['has_inline_comments'] ?? false) !== true
             || array_filter(array_column($items, 'comment_id')) !== [];
+    }
+
+    /** The kind of a stored comment: an unproven deep candidate is a question, any other follows its severity. */
+    private static function kindOf(PrReviewComment $comment): string
+    {
+        return $comment->proof_status === 'unproven' ? 'question' : ReviewItem::kindFor((string) $comment->severity);
     }
 
     /**

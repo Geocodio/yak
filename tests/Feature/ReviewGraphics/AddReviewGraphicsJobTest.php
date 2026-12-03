@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\PullRequestRiskReport;
 use App\Jobs\AddReviewGraphicsJob;
+use App\Jobs\FinishFirstReviewStatusJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
@@ -233,17 +234,74 @@ it('waits once for the inline comment ids, then keeps the links it has', functio
         ->and($setup['edits'][0][4])->toContain('[L12](' . GRAPHICS_JOB_PULL_URL . '/files#diff-' . hash('sha256', 'app/Foo.php') . 'R12) blocks merge');
 });
 
+it('keeps its one wait for the comment ids when a busy lock released it first', function () {
+    $setup = graphicsJobSetup(['items' => [
+        ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
+        ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
+    ]]);
+    $cache = app('cache');
+    graphicsJobBusyLock();
+
+    graphicsJobRun($setup['review'])->assertReleased(10);
+
+    Cache::swap($cache);
+
+    graphicsJobRun($setup['review'], attempt: 2)->assertReleased(20);
+    graphicsJobRun($setup['review'], attempt: 3)->assertNotReleased();
+
+    expect($setup['edits'])->toHaveCount(1);
+});
+
 it('reads the inline comment ids again from the stored comments', function () {
     $setup = graphicsJobSetup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
     ]]);
-    PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8123, 'file_path' => 'app/Foo.php', 'line_number' => 13]);
+    PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8123, 'file_path' => 'app/Foo.php', 'line_number' => 13, 'severity' => 'should_fix']);
 
     graphicsJobRun($setup['review'])->assertNotReleased();
 
     expect(array_column($setup['review']->fresh()->graphics['first']['items'], 'comment_id'))->toBe([null, 8123])
         ->and($setup['edits'][0][4])->toContain('<a href="' . GRAPHICS_JOB_PULL_URL . '#discussion_r8123">');
+});
+
+it('gives two findings on the same line the comments of their own kind', function () {
+    $setup = graphicsJobSetup(['items' => [
+        ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
+        ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'nit', 'comment_id' => null],
+        ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'question', 'comment_id' => null],
+    ]]);
+    PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8001, 'file_path' => 'app/Foo.php', 'line_number' => 12, 'severity' => 'consider']);
+    PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8002, 'file_path' => 'app/Foo.php', 'line_number' => 12, 'severity' => 'must_fix']);
+    PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8003, 'file_path' => 'app/Foo.php', 'line_number' => 12, 'severity' => 'must_fix', 'proof_status' => 'unproven']);
+    PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8004, 'file_path' => 'app/Foo.php', 'line_number' => 12, 'severity' => 'must_fix']);
+
+    graphicsJobRun($setup['review']);
+
+    expect(array_column($setup['review']->fresh()->graphics['first']['items'], 'comment_id'))->toBe([8002, 8001, 8003]);
+});
+
+it('stores applied only after GitHub took the new body', function () {
+    $setup = graphicsJobSetup();
+    $appliedDuringEdit = 'unset';
+    $setup['github']->shouldReceive('updatePullRequestReview')->andReturnUsing(function () use ($setup, &$appliedDuringEdit): bool {
+        $appliedDuringEdit = PrReview::find($setup['review']->id)->graphics['first']['applied'];
+
+        return true;
+    });
+
+    graphicsJobRun($setup['review']);
+
+    expect($appliedDuringEdit)->toBeNull()
+        ->and($setup['review']->fresh()->graphics['first']['applied']['pills'])->toBeTrue();
+});
+
+it('leaves applied unset when the edit throws, so a later run adds the graphics', function () {
+    $setup = graphicsJobSetup();
+    $setup['github']->shouldReceive('updatePullRequestReview')->andThrow(new RuntimeException('GitHub is down'));
+
+    expect(fn () => graphicsJobRun($setup['review']))->toThrow(RuntimeException::class)
+        ->and($setup['review']->fresh()->graphics['first']['applied'])->toBeNull();
 });
 
 it('makes no second edit when it runs again after a success', function () {
@@ -353,7 +411,7 @@ it('ends with the final status line and the graphics in both orders of the two e
     expect($last)->toStartWith(ReviewWording::statusLine($state, 'plain') . "\n\n")
         ->toContain('alt="9 files changed, 36 lines added and 9 removed"')
         ->toEndWith('The rest of the review.')
-        ->and($last)->{$state === 'failed' ? 'toContain' : 'not'}('alt="1 problem blocks this merge.');
+        ->and(str_contains($last, 'alt="1 problem blocks this merge.'))->toBe($state === 'failed');
 })->with([
     'status first' => ['status first'],
     'graphics first' => ['graphics first'],
@@ -375,19 +433,70 @@ it('queues the graphics of the first review once its deeper review failed', func
 /** Makes the review's body lock busy: every wait for it times out. */
 function graphicsJobBusyLock(): void
 {
+    $manager = app('cache');
     $lock = Mockery::mock(Lock::class);
     $lock->shouldReceive('block')->andThrow(new LockTimeoutException);
     Cache::shouldReceive('lock')->with(Mockery::pattern('/^review-body:\\d+$/'), 60)->andReturn($lock);
+    // Everything else, such as the unique lock of a queued job, still reaches the real cache.
+    Cache::shouldReceive('driver')->andReturnUsing(fn (...$arguments) => $manager->driver(...$arguments));
+    Cache::shouldReceive('store')->andReturnUsing(fn (...$arguments) => $manager->store(...$arguments));
 }
 
-it('skips the status-line edit when the graphics edit holds the lock, and never throws', function () {
+it('queues a retry of the status-line edit when the graphics edit holds the lock, and never throws', function () {
     $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => []]);
+    Queue::fake([FinishFirstReviewStatusJob::class]);
     graphicsJobBusyLock();
 
     app(FirstReviewStatus::class)->finish($setup['review'], Repository::where('slug', 'acme/web')->sole(), 'posted');
 
     expect($setup['edits'])->toHaveCount(0)
         ->and($setup['review']->fresh()->deep_review['fast'])->toBe([]);
+    Queue::assertPushed(FinishFirstReviewStatusJob::class, fn (FinishFirstReviewStatusJob $job): bool => $job->prReviewId === $setup['review']->id && $job->state === 'posted' && $job->delay !== null);
+});
+
+it('makes the status-line edit in the retry once the lock is free', function (string $state) {
+    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
+    Queue::fake([AddReviewGraphicsJob::class]);
+
+    app()->call([new FinishFirstReviewStatusJob($setup['review']->id, $state), 'handle']);
+
+    expect($setup['edits'])->toHaveCount(1)
+        ->and($setup['edits'][0][4])->toStartWith(ReviewWording::statusLine($state, 'plain') . "\n\n")
+        ->and($setup['review']->fresh()->deep_review['fast']['status_line'])->toBe($state);
+    Queue::assertPushedTimes(AddReviewGraphicsJob::class, $state === 'failed' ? 1 : 0);
+})->with(['posted', 'failed']);
+
+it('makes no GitHub call in a retry whose state is already written', function () {
+    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => ['status_line' => 'posted']]);
+    $setup['github']->shouldNotReceive('updatePullRequestReview');
+
+    app()->call([new FinishFirstReviewStatusJob($setup['review']->id, 'posted'), 'handle']);
+
+    expect($setup['edits'])->toHaveCount(0);
+});
+
+it('throws in the retry while the lock stays busy, so the queue runs it again', function () {
+    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => []]);
+    graphicsJobBusyLock();
+
+    expect(fn () => app()->call([new FinishFirstReviewStatusJob($setup['review']->id, 'posted'), 'handle']))->toThrow(LockTimeoutException::class)
+        ->and($setup['edits'])->toHaveCount(0);
+});
+
+it('edits the status line of a review without graphics without the lock', function () {
+    $setup = graphicsJobSetup();
+    $setup['review']->update(['graphics' => null, 'deep_review' => ['status' => 'done', 'fast' => ['body' => 'The first review.']]]);
+    $lock = ReviewBodyComposer::lock($setup['review']->id);
+    expect($lock->get())->toBeTrue();
+
+    try {
+        app(FirstReviewStatus::class)->finish($setup['review'], Repository::where('slug', 'acme/web')->sole(), 'posted');
+    } finally {
+        $lock->release();
+    }
+
+    expect($setup['edits'])->toHaveCount(1)
+        ->and($setup['edits'][0][4])->toBe(ReviewWording::statusLine('posted', 'plain') . "\n\nThe first review.");
 });
 
 it('tries again later when the status-line edit holds the lock', function () {
