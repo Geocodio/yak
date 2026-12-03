@@ -90,7 +90,7 @@ test('a retry that leaves the branch unchanged reruns the failed CI jobs instead
 
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi)
         ->and($sandbox->commandsMatching('git push'))->toBe([]);
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/actions/runs/7/rerun-failed-jobs'));
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/actions/runs/7/rerun-failed-jobs') && $request->body() === '{}');
 });
 
 test('a retry that leaves the branch unchanged fails at once when no CI jobs can rerun', function () {
@@ -146,7 +146,7 @@ test('a retry that leaves the branch unchanged still reruns when a failing check
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($task->fresh()->error_log)->toContain('Retry made no changes');
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/actions/runs/7/rerun-failed-jobs'));
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/actions/runs/7/rerun-failed-jobs') && $request->body() === '{}');
 });
 
 test('a retry that leaves a green branch without a pull request opens the pull request', function () {
