@@ -11,7 +11,7 @@ use Laravel\Ai\Events\AgentPrompted;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\Meta;
-use Laravel\Ai\Responses\Data\Usage;
+use Laravel\Ai\Responses\Data\TextUsage;
 
 function makeAgentPromptedEvent(?YakTask $task = null, string $model = 'claude-haiku-4-5-20251001'): AgentPrompted
 {
@@ -26,9 +26,9 @@ function makeAgentPromptedEvent(?YakTask $task = null, string $model = 'claude-h
         model: $model,
     );
 
-    $usage = new Usage(
-        promptTokens: 1000,
-        completionTokens: 500,
+    $usage = new TextUsage(
+        inputTokens: 1000,
+        outputTokens: 500,
     );
 
     $response = new AgentResponse(

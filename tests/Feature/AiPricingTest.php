@@ -1,13 +1,13 @@
 <?php
 
 use App\Services\AiPricing;
-use Laravel\Ai\Responses\Data\Usage;
+use Laravel\Ai\Responses\Data\TextUsage;
 
 test('computes cost for a known model', function () {
     // claude-haiku-4-5: input $1/M, output $5/M, cache_write $1.25/M, cache_read $0.10/M
-    $usage = new Usage(
-        promptTokens: 1_000_000,        // includes cache read + write below
-        completionTokens: 500_000,
+    $usage = new TextUsage(
+        inputTokens: 1_000_000,        // includes cache read + write below
+        outputTokens: 500_000,
         cacheWriteInputTokens: 100_000,
         cacheReadInputTokens: 200_000,
     );
@@ -23,9 +23,9 @@ test('computes cost for a known model', function () {
 });
 
 test('counts reasoning tokens at output rate', function () {
-    $usage = new Usage(
-        promptTokens: 0,
-        completionTokens: 0,
+    $usage = new TextUsage(
+        inputTokens: 0,
+        outputTokens: 1_000_000, // includes the reasoning tokens
         reasoningTokens: 1_000_000,
     );
 
@@ -35,7 +35,7 @@ test('counts reasoning tokens at output rate', function () {
 });
 
 test('returns zero and logs for unknown model', function () {
-    $usage = new Usage(promptTokens: 1000, completionTokens: 500);
+    $usage = new TextUsage(inputTokens: 1000, outputTokens: 500);
 
     $cost = AiPricing::cost('anthropic', 'claude-unknown-model', $usage);
 
@@ -43,7 +43,7 @@ test('returns zero and logs for unknown model', function () {
 });
 
 test('handles zero usage', function () {
-    $cost = AiPricing::cost('anthropic', 'claude-haiku-4-5-20251001', new Usage);
+    $cost = AiPricing::cost('anthropic', 'claude-haiku-4-5-20251001', new TextUsage);
 
     expect($cost)->toBe(0.0);
 });
