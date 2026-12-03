@@ -54,9 +54,10 @@ test('a single repo thread has no sub tabs', function () {
 });
 
 test('repo tabs show an avatar and a count pill', function () {
-    visit(route('threads.show', $this->thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
-        ->assertSeeIn('[data-testid="changes-tab-all"]', 'All repos')
+    $page = visit(route('threads.show', $this->thread))
+        ->click('[data-testid="thread-dock-toggle-files"]');
+    waitUntilPresent($page, '[data-testid="changes-tab-all"]');
+    $page->assertSeeIn('[data-testid="changes-tab-all"]', 'All repos')
         ->assertSeeIn('[data-testid="changes-tab-all"] [data-testid="changes-tab-count"]', '2')
         ->assertPresent('[data-testid="changes-tab-acme/web"] [data-testid="repo-avatar"]')
         ->assertSeeIn('[data-testid="changes-tab-acme/web"] [data-testid="changes-tab-count"]', '1');

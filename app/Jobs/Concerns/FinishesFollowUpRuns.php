@@ -18,6 +18,7 @@ use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
 use App\Models\Repository;
 use App\Services\ArtifactPersister;
+use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpSummaryParser;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewReplyPoster;
@@ -117,6 +118,10 @@ trait FinishesFollowUpRuns
             return;
         }
 
+        if ($this->task->status === TaskStatus::AwaitingCoOwner) {
+            app(CoOwnerDecisions::class)->reopenForCi($this->task);
+        }
+
         $update = [
             'result_summary' => $parsed->changes !== '' ? $parsed->changes : null,
             'pr_body_update' => $parsed->description,
@@ -126,7 +131,8 @@ trait FinishesFollowUpRuns
 
         $ciSystem = $repository->settings()->ciSystem();
 
-        if ($ciSystem !== 'none') {
+        // A held change was already moved to awaiting CI above; any other status that cannot wait on CI keeps its status.
+        if ($ciSystem !== 'none' && $this->task->status->canTransitionTo(TaskStatus::AwaitingCi)) {
             $update['status'] = TaskStatus::AwaitingCi;
         }
 
@@ -297,11 +303,15 @@ trait FinishesFollowUpRuns
             return;
         }
 
-        $this->task->update([
-            'status' => TaskStatus::Failed,
-            'error_log' => $errorMessage,
-            'completed_at' => now(),
-        ]);
+        // A change held for a co-owner stays held when a follow-up turn on it fails:
+        // the failure is reported below, and the hold's own decision still applies.
+        if ($this->task->status->canTransitionTo(TaskStatus::Failed)) {
+            $this->task->update([
+                'status' => TaskStatus::Failed,
+                'error_log' => $errorMessage,
+                'completed_at' => now(),
+            ]);
+        }
 
         TaskLogger::error($this->task, 'Follow-up failed', ['error' => $errorMessage]);
 

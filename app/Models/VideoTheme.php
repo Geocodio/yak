@@ -30,9 +30,8 @@ class VideoTheme extends Model
     /** The one row, created from the spec defaults on first read. */
     public static function current(): self
     {
-        return static::firstOrCreate(
-            ['id' => 1],
-            ['theme' => (array) config('yak.video.theme')],
+        return static::find(1) ?? static::unguarded(
+            fn (): self => static::create(['id' => 1, 'theme' => (array) config('yak.video.theme')]),
         );
     }
 

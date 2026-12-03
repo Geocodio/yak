@@ -10,6 +10,9 @@ final class SecretRedactor
         '/sk-ant-[A-Za-z0-9_-]{8,}/',
         '/yakph-[A-Za-z0-9_-]{20,}/',
         '/Bearer\s+[A-Za-z0-9._~+\/-]{20,}=*/',
+        '/\bgh[pousr]_[A-Za-z0-9]{20,}/',
+        '/\bgithub_pat_[A-Za-z0-9_]{20,}/',
+        '/(?<=:\/\/)[^\s\/@]+(?=@)/',
     ];
 
     public static function redact(string $text): string

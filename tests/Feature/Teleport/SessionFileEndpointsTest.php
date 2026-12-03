@@ -113,14 +113,14 @@ it('replaces a whole file', function () {
     $this->putJson("{$this->base}/file", $payload('two'), cliHeaders($this->token))->assertOk()->assertExactJson(['stored' => true]);
 
     $this->get("{$this->base}/read?session_id=_memory&rel_path=memory/notes.md", cliHeaders($this->token))
-        ->assertOk()->assertContent('two');
+        ->assertOk()->assertStreamedContent('two');
 });
 
 it('reads from an offset and lists files', function () {
     $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "ab\ncd\n"), cliHeaders($this->token))->assertOk();
 
     $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=3', cliHeaders($this->token))
-        ->assertOk()->assertContent("cd\n")->assertHeader('Content-Type', 'application/octet-stream');
+        ->assertOk()->assertStreamedContent("cd\n")->assertHeader('Content-Type', 'application/octet-stream');
 
     $this->getJson("{$this->base}/files?session_id=" . TELEPORT_SESSION_ID, cliHeaders($this->token))
         ->assertOk()->assertJsonPath('files.0.rel_path', $this->rel)->assertJsonPath('files.0.length', 6);
@@ -132,9 +132,9 @@ it('reads from an offset and lists files', function () {
 it('caps a read at the limit and continues from the offset', function () {
     $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "ab\ncd\nef\n"), cliHeaders($this->token))->assertOk();
 
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&limit=4', cliHeaders($this->token))->assertOk()->assertContent("ab\nc");
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=4&limit=4', cliHeaders($this->token))->assertOk()->assertContent("d\nef");
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=7&limit=100', cliHeaders($this->token))->assertOk()->assertContent("f\n");
+    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&limit=4', cliHeaders($this->token))->assertOk()->assertStreamedContent("ab\nc");
+    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=4&limit=4', cliHeaders($this->token))->assertOk()->assertStreamedContent("d\nef");
+    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=7&limit=100', cliHeaders($this->token))->assertOk()->assertStreamedContent("f\n");
     $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&limit=0', cliHeaders($this->token))->assertStatus(422);
 });
 

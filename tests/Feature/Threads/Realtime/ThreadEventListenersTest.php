@@ -122,9 +122,9 @@ it('marks a prompt entry as a steer when its uuid was sent as one', function () 
     $thread = Thread::factory()->create();
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
-    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => 'steer-1']);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000003']);
 
-    activity($thread, ['type' => 'user', 'uuid' => 'steer-1', 'message' => ['content' => 'Also do X']]);
+    activity($thread, ['type' => 'user', 'uuid' => '00000000-0000-4000-8000-000000000003', 'message' => ['content' => 'Also do X']]);
 
     expect(json_decode(DB::table('thread_events')->value('payload'), true)['kind'])->toBe('steer');
 });

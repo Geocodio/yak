@@ -58,7 +58,7 @@ function appActionBody(string $route): array
     return match ($route) {
         'move', 'repository-answer' => ['repo' => 'api'],
         'co-owner/request-changes' => ['feedback' => 'Please keep the old webhook path.'],
-        'co-owner/tag' => ['user_id' => 1],
+        'co-owner/tag' => ['user_id' => User::query()->value('id')],
         default => [],
     };
 }

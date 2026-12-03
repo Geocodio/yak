@@ -426,7 +426,8 @@ export type ThreadNoticeKind =
     | 'guard_turns'
     | 'guard_time'
     | 'restoring'
-    | 'moved';
+    | 'moved'
+    | 'push_failed';
 
 export type ThreadWaiting = {
     position: number | null;

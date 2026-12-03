@@ -1,11 +1,11 @@
-import { KeyRound } from 'lucide-react';
+import { CloudOff, KeyRound } from 'lucide-react';
 import type { ThreadNotice } from '@/types/threads';
 
 export function AccountProblemCard({ notice }: { notice: ThreadNotice }) {
     return (
         <div className="rounded-card bg-fail-soft p-4" data-testid="thread-notice" data-kind={notice.kind}>
             <div className="flex items-start gap-3">
-                <KeyRound className="mt-0.5 size-4 shrink-0 text-fail" aria-hidden />
+                {notice.kind === 'push_failed' ? <CloudOff className="mt-0.5 size-4 shrink-0 text-fail" aria-hidden /> : <KeyRound className="mt-0.5 size-4 shrink-0 text-fail" aria-hidden />}
                 <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium text-body">{notice.title}</p>
                     <p className="mt-1 text-[13px] text-muted">{notice.body}</p>

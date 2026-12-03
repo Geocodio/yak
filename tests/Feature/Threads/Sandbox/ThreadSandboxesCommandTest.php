@@ -9,10 +9,12 @@ use App\Events\ThreadSandboxSlotFreed;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
+use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -283,4 +285,20 @@ test('one thread failing to stop does not stop the sweep for the others', functi
     });
 
     sweep();
+});
+
+test('the sweep retries a failed push, clears the flag on success and stops at the attempt cap', function () {
+    $pushedBranch = Mockery::mock(EnsurePushedBranch::class);
+    $pushedBranch->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(true);
+    app()->instance(EnsurePushedBranch::class, $pushedBranch);
+    $due = Thread::factory()->paused()->create(['last_activity_at' => now(), 'unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinutes(10)]);
+    $tooSoon = Thread::factory()->paused()->create(['last_activity_at' => now(), 'unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinute()]);
+    $gaveUp = Thread::factory()->paused()->create(['last_activity_at' => now(), 'unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS, 'unpushed_commits_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($due->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($due->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and($tooSoon->fresh()->unpushed_commits_error)->toBe('push failed')
+        ->and($gaveUp->fresh()->unpushed_commits_error)->toBe('push failed');
 });

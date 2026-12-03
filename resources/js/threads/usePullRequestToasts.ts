@@ -1,6 +1,6 @@
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useRef } from 'react';
-import { pullRequestToast } from '@/threads/pullRequestToast';
+import { pullRequestToast, stateBefore } from '@/threads/pullRequestToast';
 import { requestPullRequest } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { ThreadData, ThreadPageData } from '@/types/threads';
 
@@ -13,7 +13,7 @@ export function usePullRequestToasts(thread: ThreadData, pullRequest: ThreadPage
     const previous = useRef({ threadId: thread.id, state });
 
     useEffect(() => {
-        const was = previous.current.threadId === thread.id ? previous.current.state : null;
+        const was = stateBefore(previous.current.threadId, previous.current.state, thread.id, state);
         previous.current = { threadId: thread.id, state };
 
         const result = pullRequestToast(was, state, pullRequest, thread.pullRequestOpening?.error ?? null);

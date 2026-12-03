@@ -95,6 +95,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $pull_request_opening_state
  * @property string|null $pull_request_opening_error
  * @property CarbonImmutable|null $pull_request_opening_at
+ * @property string|null $unpushed_commits_error
+ * @property int $unpushed_commits_attempts
  * @property string|null $live_activity_channel
  * @property string|null $send_key
  */
@@ -163,6 +165,7 @@ class Thread extends Model
             'standing_instructions_delivered_at' => 'immutable_datetime',
             'preview_last_request_at' => 'immutable_datetime',
             'pull_request_opening_at' => 'immutable_datetime',
+            'unpushed_commits_at' => 'immutable_datetime',
         ];
     }
 

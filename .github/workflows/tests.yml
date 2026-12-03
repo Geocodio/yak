@@ -17,6 +17,18 @@ jobs:
     runs-on: ubuntu-latest
     environment: Testing
     services:
+      mariadb:
+        image: mariadb:11
+        ports:
+          - 3306:3306
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: yak
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
       redis:
         image: redis:7
         ports:
@@ -28,6 +40,14 @@ jobs:
           --health-retries 10
     env:
       REDIS_HOST: 127.0.0.1
+      # Production runs MariaDB; SQLite would hide column lengths and strict mode.
+      # Parallel workers create yak_test_N databases, which needs the root user.
+      DB_CONNECTION: mariadb
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: yak
+      DB_USERNAME: root
+      DB_PASSWORD: root
 
     steps:
       - name: Checkout code

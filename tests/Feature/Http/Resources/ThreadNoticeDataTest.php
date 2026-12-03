@@ -16,6 +16,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\RunawayGuard;
+use App\Services\Threads\UnpushedCommits;
 use Carbon\CarbonImmutable;
 
 function stoppedByGuard(?string $reason): Thread
@@ -338,3 +339,23 @@ it('redacts before splitting the output tail', function () {
 
     expect($tail)->toBe(['[redacted]', 'a', 'b', 'c', 'd']);
 });
+
+it('shows a push notice while commits are unpushed and drops it once they are', function () {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed (exit 128): Instance is frozen', 'unpushed_commits_attempts' => 1, 'sandbox_state' => ThreadSandboxState::Paused]);
+
+    expect(ThreadNoticeData::for($thread))->toMatchArray(['kind' => 'push_failed'])
+        ->and(ThreadNoticeData::for($thread)['body'])->toContain('could not push the latest commits to GitHub')->toContain('will try again')->toContain('Instance is frozen');
+
+    $thread->update(['unpushed_commits_error' => null]);
+
+    expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
+});
+
+it('does not promise a retry once the attempt cap is reached or the sandbox is stopped', function (array $attributes) {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed', ...$attributes]);
+
+    expect(ThreadNoticeData::for($thread)['body'])->toContain('Yak tries again at the end of the next turn.')->not->toContain('It will try again.');
+})->with([
+    'attempt cap' => [['unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS]],
+    'stopped sandbox' => [['unpushed_commits_attempts' => 1, 'sandbox_state' => ThreadSandboxState::Stopped]],
+]);

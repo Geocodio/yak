@@ -291,3 +291,16 @@ it('shows the usage limit notice with a new thread button and the composer place
         ->assertDontSee('null')
         ->assertNoJavaScriptErrors();
 });
+
+it('shows the push failed notice and status pill', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'unpushed_commits_error' => 'WIP push failed (exit 128): could not reach GitHub', 'unpushed_commits_attempts' => 1]);
+    $this->actingAs($user);
+
+    visit("/threads/{$thread->public_id}")->resize(1440, 900)
+        ->assertVisible('[data-testid="thread-notice"][data-kind="push_failed"]')
+        ->assertSee('Push failed')
+        ->assertSee('Yak could not push the latest commits to GitHub')
+        ->screenshot(filename: 'push-failed-notice')
+        ->assertNoJavaScriptErrors();
+});

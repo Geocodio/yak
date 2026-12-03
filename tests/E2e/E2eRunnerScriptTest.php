@@ -158,7 +158,7 @@ it('ends a turn exactly once through the real driver', function (): void {
     Event::fake([TurnCompleted::class, TurnFailed::class]);
     [$thread, $run] = scriptTurn();
 
-    playScriptLines($thread, liveScript()->respond('threads:' . $thread->id, scriptTurnCommand(), 1));
+    playScriptLines($thread, liveScript(1.0, 'threads:' . $thread->id)->respond('threads:' . $thread->id, scriptTurnCommand(), 1));
     $this->travel(60)->seconds();
     app(ThreadDriver::class)->tick();
 
