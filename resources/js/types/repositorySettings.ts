@@ -20,7 +20,7 @@ export type RepositorySettingsHeader = {
 export type GeneralRepository = Pick<
     RepositoryDetail,
     | 'slug' | 'name' | 'description' | 'agentInstructions' | 'gitUrl' | 'path' | 'defaultBranch' | 'publicSiteUrl' | 'isActive' | 'isDefault'
-    | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProject' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl'
+    | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProject' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl' | 'githubNameDiverged'
 >;
 
 export type ReviewRepository = Pick<RepositoryDetail, 'slug' | 'defaultBranch' | 'prReviewEnabled' | 'reviewPolicy' | 'riskProfiles' | 'riskProfileActionUrl' | 'pathExcludes'>;

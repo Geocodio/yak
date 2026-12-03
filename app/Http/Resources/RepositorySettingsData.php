@@ -26,7 +26,7 @@ use Inertia\Inertia;
  * `yakConfig` ({@see YakConfigData}, group `yak-config`), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl}, options: {ciSystems, sentryProjects, users, defaultPathExcludes, defaultReviewPolicy}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes, defaultReviewPolicy}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, reviewPolicy: {profile_max_age_days}, riskProfiles, riskProfileActionUrl, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
@@ -115,7 +115,7 @@ final class RepositorySettingsData
                 'repository' => fn () => self::repositoryData($repository, [
                     'slug', 'name', 'description', 'agentInstructions', 'gitUrl', 'path', 'defaultBranch',
                     'publicSiteUrl', 'isActive', 'isDefault', 'defaultResponsibleUserId', 'ciSystem',
-                    'sentryProject', 'prReviewEnabled', 'githubFullName', 'githubUrl',
+                    'sentryProject', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
                 ]),
                 'options' => fn () => self::options(),
                 'sandbox' => fn () => self::sandboxData($repository),
@@ -226,6 +226,7 @@ final class RepositorySettingsData
             'pathExcludes' => fn () => $repository->pr_review_path_excludes,
             'githubFullName' => fn () => $repository->github_full_name,
             'githubUrl' => fn () => $repository->githubUrl(),
+            'githubNameDiverged' => fn () => $repository->github_full_name !== $repository->slug,
         ];
 
         return collect($keys)->mapWithKeys(fn (string $key): array => [$key => $fields[$key]()])->all();
