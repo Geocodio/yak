@@ -15377,6 +15377,16 @@
           }
         }
       }
+    },
+    "overview.run.costApiSpoken %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ on the API"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

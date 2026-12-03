@@ -143,20 +143,25 @@ import XCTest
         }
         XCTAssertTrue(app.staticTexts["3 runs, 47 steps"].exists)
         XCTAssertTrue(app.staticTexts["1 of 3"].exists)
-        XCTAssertTrue(app.staticTexts["13 minutes"].exists)
-        XCTAssertTrue(app.staticTexts["$1.84 \u{00B7} $0.20 on the API"].exists)
+        XCTAssertEqual(element("overview.run.duration").value as? String, "13 minutes")
+        XCTAssertEqual(element("overview.run.cost").value as? String, "1.84 US dollars, 0.20 US dollars on the API")
         XCTAssertTrue(app.staticTexts["4f1c\u{2026}9e0a"].exists)
         XCTAssertFalse(app.staticTexts["Still running"].exists)
     }
 
     /// The failed run's group is fully on screen without scrolling, so the audit sees every row.
-    func testFailedRunDetailsAndTheirErrorLogSheetPassTheAccessibilityAudit() throws {
+    func testFailedRunDetailsPassTheAccessibilityAudit() throws {
         try openOverview(scenario: "overview-run-failed")
-        let row = app.buttons["overview.run.errorLog"]
-        XCTAssertTrue(row.waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(app.buttons["overview.run.errorLog"].waitForExistence(timeout: Wait.appear))
         let window = app.windows.firstMatch.frame
         XCTAssertTrue(window.contains(element("overview.group.runDetails").frame), "the group is fully on screen")
         try audit()
+    }
+
+    func testTheErrorLogSheetPassesTheAccessibilityAudit() throws {
+        try openOverview(scenario: "overview-run-failed")
+        let row = app.buttons["overview.run.errorLog"]
+        XCTAssertTrue(row.waitForExistence(timeout: Wait.appear))
         row.tap()
         XCTAssertTrue(element("overview.run.errorLog.text").waitForExistence(timeout: Wait.appear))
         XCTAssertFalse(app.buttons["Copy"].exists, "the log has no Copy button")
@@ -166,8 +171,10 @@ import XCTest
     func testSpokenDurationsUseFullUnits() throws {
         try openOverview(scenario: "overview-run")
         reveal(element("overview.group.runDetails"))
-        XCTAssertTrue(app.staticTexts["13 minutes"].waitForExistence(timeout: Wait.appear))
-        XCTAssertFalse(app.staticTexts["13m"].exists)
+        let row = element("overview.run.duration")
+        XCTAssertTrue(row.waitForExistence(timeout: Wait.appear))
+        XCTAssertEqual(row.label, "Duration")
+        XCTAssertEqual(row.value as? String, "13 minutes")
     }
 
     func testRunDetailsWhileRunningSayStillRunning() throws {
@@ -197,8 +204,11 @@ import XCTest
 
     func testVeryLargeValuesKeepTheWebsFormatting() throws {
         try openOverview(scenario: "overview-run-big")
-        reveal(app.staticTexts["$12345.68 \u{00B7} $1000.50 on the API"])
-        XCTAssertTrue(app.staticTexts["111 hours, 7 minutes"].exists)
+        reveal(element("overview.run.cost"))
+        XCTAssertEqual(
+            element("overview.run.cost").value as? String,
+            "12,345.68 US dollars, 1,000.50 US dollars on the API")
+        XCTAssertEqual(element("overview.run.duration").value as? String, "111 hours, 7 minutes")
         let turns = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "120 runs")).firstMatch
         XCTAssertTrue(turns.exists, app.screenSummary(limit: 80))
         XCTAssertTrue(turns.label.hasSuffix("98765 steps") || turns.label.hasSuffix("98,765 steps"), turns.label)
@@ -253,7 +263,7 @@ import XCTest
         XCTAssertTrue(element("overview.group.brief").waitForExistence(timeout: Wait.appear))
         XCTAssertFalse(element("overview.group.request").exists)
         XCTAssertTrue(app.staticTexts["From Rebuild the search index"].exists)
-        XCTAssertTrue(app.staticTexts["Opus"].exists && app.staticTexts["Implement"].exists)
+        XCTAssertTrue(app.staticTexts["Opus 5.5"].exists && app.staticTexts["Implement"].exists)
         XCTAssertFalse(element("overview.brief.toggle").exists)
         XCTAssertTrue(element("overview.brief.footer").label.contains("Works on yak/search-backfill"))
         try audit()
@@ -298,9 +308,9 @@ import XCTest
     // MARK: Helpers
 
     private func openThreadFromTheDrawer(_ id: String) throws {
-        if !app.otherElements["drawer"].exists { app.buttons["threads.button"].tap() }
         let row = element("drawer.row.thread:\(id)")
-        XCTAssertTrue(row.waitForExistence(timeout: Wait.appear))
+        if !row.isHittable { app.buttons["threads.button"].tap() }
+        waitUntil("the drawer row of \(id) can be tapped") { row.isHittable }
         row.tap()
         if !element("overview").waitForExistence(timeout: 5) {
             element("thread.title").tap()

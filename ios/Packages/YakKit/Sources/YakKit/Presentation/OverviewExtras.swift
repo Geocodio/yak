@@ -51,6 +51,12 @@ public enum OverviewFormat {
         return Duration.seconds(shownSeconds).formatted(.units(allowed: allowed, width: .wide).locale(locale))
     }
 
+    /// What VoiceOver says for an amount: `1.84 US dollars`, never `$1.84`.
+    public static func spokenDollars(_ amount: Double, locale: Locale = .current) -> String {
+        let value = Decimal(string: String(format: "%.2f", amount.isFinite ? max(0, amount) : 0)) ?? 0
+        return value.formatted(.currency(code: "USD").presentation(.fullName).locale(locale))
+    }
+
     /// What VoiceOver says for an age: `5 minutes ago`.
     public static func spokenAge(of date: Date, now: Date, locale: Locale = .current) -> String {
         let formatter = RelativeDateTimeFormatter()
@@ -143,7 +149,8 @@ public struct RunDetailRow: Equatable, Sendable, Identifiable {
         case date(Date)
         case stillRunning
         /// `api` is the spend billed to the API, set only when there is any.
-        case cost(total: String, api: String?)
+        /// Dollars; `api` is set only when some spend went to the API.
+        case cost(total: Double, api: Double?)
         case session(short: String, full: String)
     }
 
@@ -181,8 +188,8 @@ public enum RunDetailsPresentation: Equatable, Sendable {
         rows.append(RunDetailRow(kind: .duration, value: .duration(seconds: max(0, details.durationSeconds))))
         // A cost that did not decode leaves the row out; zero is shown only when the server sent zero.
         if let cost = details.costUsd {
-            let api = details.apiSpendUsd.flatMap { $0 > 0 ? OverviewFormat.dollars($0) : nil }
-            rows.append(RunDetailRow(kind: .cost, value: .cost(total: OverviewFormat.dollars(cost), api: api)))
+            let api = details.apiSpendUsd.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+            rows.append(RunDetailRow(kind: .cost, value: .cost(total: cost.isFinite ? max(0, cost) : 0, api: api)))
         }
         if let session = nonEmpty(details.sessionId) {
             rows.append(RunDetailRow(kind: .session, value: .session(short: shortSession(session), full: session)))

@@ -146,6 +146,29 @@ private struct FileRowView: View {
 
 // MARK: Run details
 
+extension View {
+    fileprivate static func spokenCost(total: Double, api: Double?) -> String {
+        let spoken = OverviewFormat.spokenDollars(total)
+        guard let api else { return spoken }
+        return "\(spoken), " + String(localized: "overview.run.costApiSpoken \(OverviewFormat.spokenDollars(api))")
+    }
+
+    /// A duration row is one element that reads "Duration, 13 minutes": the short `13m` on screen is never spoken.
+    @ViewBuilder fileprivate func runRowAccessibility(_ row: RunDetailRow, title: LocalizedStringKey) -> some View {
+        if case .duration(let seconds) = row.value {
+            accessibilityElement(children: .ignore).accessibilityLabel(Text(title))
+                .accessibilityValue(Text(verbatim: OverviewFormat.spokenDuration(seconds: seconds)))
+                .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
+        } else if case .cost(let total, let api) = row.value {
+            accessibilityElement(children: .ignore).accessibilityLabel(Text(title))
+                .accessibilityValue(Text(verbatim: Self.spokenCost(total: total, api: api)))
+                .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
+        } else {
+            accessibilityElement(children: .contain).accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
+        }
+    }
+}
+
 /// What the runs took: turns, attempts, times, cost and the session; an error log of a failed run opens in a sheet.
 struct RunDetailsGroupView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -199,15 +222,14 @@ struct RunDetailsGroupView: View {
             }
             .padding(.horizontal, Design.Space.rowInset).padding(.vertical, Design.Space.snug)
             .frame(maxWidth: .infinity, minHeight: Design.Size.control, alignment: .leading)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
+            .runRowAccessibility(row, title: title(row.kind))
         } else {
             OverviewRow(title: Text(title(row.kind))) {
                 EmptyView()
             } trailing: {
                 value(row).font(.yak(.body)).multilineTextAlignment(.trailing)
             }
-            .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
+            .runRowAccessibility(row, title: title(row.kind))
         }
     }
 
@@ -231,16 +253,14 @@ struct RunDetailsGroupView: View {
                     "\(String(localized: "overview.run.runs \(runs)")), \(String(localized: "overview.run.steps \(steps)"))"
             )
         case .text(let text): Text(verbatim: text)
-        case .duration(let seconds):
-            Text(verbatim: OverviewFormat.duration(seconds: seconds))
-                .accessibilityLabel(Text(verbatim: OverviewFormat.spokenDuration(seconds: seconds)))
+        case .duration(let seconds): Text(verbatim: OverviewFormat.duration(seconds: seconds))
         case .date(let date): Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
         case .stillRunning: Text("overview.run.stillRunning").foregroundStyle(Color.yakMuted)
         case .cost(let total, let api):
             if let api {
-                Text("overview.run.costWithApi \(total) \(api)")
+                Text("overview.run.costWithApi \(OverviewFormat.dollars(total)) \(OverviewFormat.dollars(api))")
             } else {
-                Text(verbatim: total)
+                Text(verbatim: OverviewFormat.dollars(total))
             }
         case .session(let short, let full):
             HStack(spacing: 0) {
@@ -262,7 +282,12 @@ struct ErrorLogSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            SheetHeader(title: "overview.run.errorLog") {
+                Button("common.done") { dismiss() }.accessibilityIdentifier("overview.run.errorLog.done")
+            } confirm: {
+                EmptyView()
+            }
             ScrollView {
                 if !isCovered {
                     VStack(alignment: .leading, spacing: Design.Space.medium) {
@@ -278,13 +303,9 @@ struct ErrorLogSheet: View {
                     .padding(Design.Space.pageInset)
                 }
             }
-            .background(Color.yakBackground)
-            .navigationTitle(Text("overview.run.errorLog"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("common.done") { dismiss() } }
-            }
         }
+        .background(Color.yakBackground)
+        .presentationBackground(Color.yakBackground)
         .accessibilityHidden(isCovered)
     }
 }
@@ -334,7 +355,8 @@ struct BriefGroupView: View {
     private var text: some View {
         Text(verbatim: isExpanded ? brief.text : brief.collapsedText).font(.yak(.body))
             .lineLimit(isExpanded ? nil : Design.Size.briefCollapsedLines)
-            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).id(dynamicTypeSize)
+            .accessibilityIdentifier("overview.brief.text")
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                 if !isExpanded { limitedHeight = height }
             }
@@ -343,7 +365,6 @@ struct BriefGroupView: View {
                     .fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
             }
-            .accessibilityIdentifier("overview.brief.text")
     }
 
     private var header: some View {

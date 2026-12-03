@@ -91,6 +91,7 @@ extension StubOverview {
             show["runDetails"] = details
         default: break
         }
+        show["modelLabels"] = ["opus": "Opus 5.5", "sonnet": "Sonnet 5.5"]
         guard isChild else { return }
         let brief: [String: Any] = [
             "text": scenario == "overview-brief-long"

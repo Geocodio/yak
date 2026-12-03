@@ -184,7 +184,7 @@ private func show(_ extra: String) throws -> ThreadShow {
         let result = rows(details)
         #expect(result.map(\.kind) == [.turns, .attempts, .started, .completed, .duration, .cost, .session])
         #expect(result[0].value == .turns(runs: 3, steps: 47) && result[4].value == .duration(seconds: 760))
-        #expect(result[5].value == .cost(total: "$1.84", api: "$0.20"))
+        #expect(result[5].value == .cost(total: 1.84, api: 0.2))
         #expect(result[6].value == .session(short: "4f1c\u{2026}9e0a", full: "4f1c8a2b77e19e0a"))
     }
 
@@ -197,7 +197,7 @@ private func show(_ extra: String) throws -> ThreadShow {
     @Test func zeroValuesStayAndMissingOnesGoAway() {
         let result = rows(ThreadRunDetails(runCount: 1))
         #expect(result.map(\.kind) == [.turns, .duration, .cost])
-        #expect(result[2].value == .cost(total: "$0.00", api: nil) && result[1].value == .duration(seconds: 0))
+        #expect(result[2].value == .cost(total: 0, api: nil) && result[1].value == .duration(seconds: 0))
     }
 
     @Test func aShortSessionIdIsNotCut() {
@@ -282,13 +282,15 @@ private func show(_ extra: String) throws -> ThreadShow {
         #expect(!rows.contains { $0.kind == .cost })
         let zero = try JSONDecoder().decode(ThreadRunDetails.self, from: Data(#"{"runCount": 1, "costUsd": 0}"#.utf8))
         guard case .rows(let zeroRows, _) = RunDetailsPresentation.make(zero, isRunning: false) else { return }
-        #expect(zeroRows.contains { $0.value == .cost(total: "$0.00", api: nil) })
+        #expect(zeroRows.contains { $0.value == .cost(total: 0, api: nil) })
     }
 
     @Test func spokenDurationsAndAgesUseFullUnits() {
         let english = Locale(identifier: "en_US")
         #expect(OverviewFormat.spokenDuration(seconds: 760, locale: english) == "13 minutes")
         #expect(OverviewFormat.spokenDuration(seconds: 42, locale: english) == "42 seconds")
+        #expect(OverviewFormat.spokenDollars(1.84, locale: english) == "1.84 US dollars")
+        #expect(OverviewFormat.spokenDollars(0, locale: english) == "0.00 US dollars")
         #expect(OverviewFormat.spokenDuration(seconds: 3900, locale: english) == "1 hour, 5 minutes")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(
