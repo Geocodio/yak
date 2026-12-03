@@ -359,3 +359,23 @@ it('does not promise a retry once the attempt cap is reached or the sandbox is s
     'attempt cap' => [['unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS]],
     'stopped sandbox' => [['unpushed_commits_attempts' => 1, 'sandbox_state' => ThreadSandboxState::Stopped]],
 ]);
+
+it('says where conflicting work was saved and links the compare page', function () {
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'wip_rescue' => ['repo' => 'acme/app', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]]);
+
+    expect(ThreadNoticeData::for($thread))->toMatchArray([
+        'kind' => 'work_rescued',
+        'body' => "Yak's last commits conflicted with new commits on yak/fix. They are saved on yak/fix-yak-wip.",
+        'rescueCompareUrl' => 'https://github.com/acme/app/compare/yak%2Ffix...yak%2Ffix-yak-wip',
+    ]);
+});
+
+it('hides the rescue notice once it is dismissed', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'wip_rescue' => ['repo' => 'acme/app', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]]);
+
+    $this->actingAs($user)->post(route('threads.wip-rescue.dismiss', $thread))->assertRedirect();
+
+    expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
+});

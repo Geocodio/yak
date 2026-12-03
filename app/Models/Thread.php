@@ -64,6 +64,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $last_refresh_commit
  * @property int|null $destroy_after_hours
  * @property string|null $wip_commit_sha
+ * @property array{repo: string, branch: string, rescue_branch: string, remote_commit: string, at: string}|null $wip_rescue
  * @property int|null $created_by_user_id
  * @property string|null $local_repo_path
  * @property string|null $git_author_name
@@ -144,6 +145,7 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'fresh_session_pending' => 'boolean',
             'slash_commands' => 'array',
+            'wip_rescue' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'is_legacy' => 'boolean',
             'sandbox_state_changed_at' => 'immutable_datetime',

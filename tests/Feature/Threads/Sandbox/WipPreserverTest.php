@@ -118,6 +118,22 @@ test('a diverged remote is rebased then pushed', function () {
         ->and($this->git->git(['ls-tree', '--name-only', $this->git->branch]))->toContain('remote.txt')->toContain('work.txt');
 });
 
+test('work that conflicts with the remote branch is pushed to a rescue branch without touching the thread branch', function () {
+    $thread = wipThread($this->git);
+    $this->git->pushFromElsewhere('work.txt', 'remote');
+    $remoteHead = $this->git->git(['rev-parse', $this->git->branch]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'local');
+
+    $result = app(WipPreserver::class)->preserve($thread);
+
+    expect($result->pushed)->toBeTrue()
+        ->and($this->git->git(['rev-parse', $this->git->branch]))->toBe($remoteHead)
+        ->and($this->git->git(['show', "{$this->git->branch}-yak-wip:work.txt"]))->toBe('local')
+        ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('')
+        ->and($thread->fresh()->wip_commit_sha)->toBe($this->git->git(['rev-parse', "{$this->git->branch}-yak-wip"]))
+        ->and($thread->fresh()->wip_rescue)->toMatchArray(['branch' => $this->git->branch, 'rescue_branch' => "{$this->git->branch}-yak-wip", 'remote_commit' => $this->git->git(['rev-parse', '--short', $this->git->branch])]);
+});
+
 test('a second push failure throws and does not report pushed', function () {
     $thread = wipThread($this->git);
     $this->git->rejectPushes();

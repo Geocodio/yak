@@ -23,6 +23,8 @@ class RepositoryWipSandbox extends FakeSandboxManager
 
     public bool $hasLocalLink = false;
 
+    public bool $isDiverged = false;
+
     public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
         parent::exec($thread, $command, $stdin, $env);
@@ -35,6 +37,9 @@ class RepositoryWipSandbox extends FakeSandboxManager
             str_contains($line, 'rev-list') => Process::result(output: "{$this->ahead}\n"),
             str_contains($line, 'rev-parse HEAD') => Process::result(output: "abc123\n"),
             str_contains($line, 'remote get-url') => Process::result(output: "https://x:secret@github.com/acme/api.git\n"),
+            $this->isDiverged && str_ends_with($line, 'push origin HEAD:refs/heads/yak/x') => Process::result(errorOutput: 'rejected', exitCode: 1),
+            $this->isDiverged && str_contains($line, ' rebase FETCH_HEAD') => Process::result(errorOutput: 'conflict', exitCode: 1),
+            str_contains($line, 'rev-parse --short FETCH_HEAD') => Process::result(output: "def5678\n"),
             $this->pushFails && str_contains($line, ' push ') => Process::result(errorOutput: 'rejected https://x:secret@github.com/acme/api.git', exitCode: 1),
             default => Process::result(),
         };
@@ -99,4 +104,14 @@ it('leaves a manifest linking a sandbox path out of the WIP commit', function ()
     (new RepositoryWip($this->sandboxes))->preserve($this->thread, $this->extra);
 
     expect(($this->commands)())->toContain('git -C /home/yak/extras/api reset -q -- composer.json');
+});
+
+it('saves a diverged extra on a rescue branch and records it on the thread', function () {
+    $this->sandboxes->isDiverged = true;
+
+    $result = (new RepositoryWip($this->sandboxes))->preserve($this->thread, $this->extra);
+
+    expect($result->pushed)->toBeTrue()
+        ->and(($this->commands)())->toContain('git -C /home/yak/extras/api push origin HEAD:refs/heads/yak/x-yak-wip')
+        ->and($this->thread->fresh()->wip_rescue)->toMatchArray(['repo' => 'acme/api', 'branch' => 'yak/x', 'rescue_branch' => 'yak/x-yak-wip', 'remote_commit' => 'def5678']);
 });
