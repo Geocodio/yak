@@ -121,7 +121,7 @@ private struct FileRowView: View {
 
     private var spokenLabel: String {
         var parts = [row.name, row.size]
-        if let age = row.age { parts.append(age) }
+        if let age = row.spokenAge { parts.append(age) }
         if row.sharedWithTeam { parts.append(String(localized: "overview.files.team")) }
         return parts.joined(separator: ", ")
     }
@@ -231,6 +231,9 @@ struct RunDetailsGroupView: View {
                     "\(String(localized: "overview.run.runs \(runs)")), \(String(localized: "overview.run.steps \(steps)"))"
             )
         case .text(let text): Text(verbatim: text)
+        case .duration(let seconds):
+            Text(verbatim: OverviewFormat.duration(seconds: seconds))
+                .accessibilityLabel(Text(verbatim: OverviewFormat.spokenDuration(seconds: seconds)))
         case .date(let date): Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
         case .stillRunning: Text("overview.run.stillRunning").foregroundStyle(Color.yakMuted)
         case .cost(let total, let api):
@@ -250,64 +253,62 @@ struct RunDetailsGroupView: View {
     }
 }
 
-/// The error log of a failed run in a sheet, with Copy.
+/// The error log of a failed run in a sheet. The text can be selected but there is no Copy button: a log can hold
+/// secrets, and a copy would travel to the person's other devices. While the app is locked or covered the sheet shows
+/// nothing of the log.
 struct ErrorLogSheet: View {
     let log: RunDetailsPresentation.ErrorLog
+    let isCovered: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var isCopied = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Design.Space.medium) {
-                    Text(verbatim: log.text).font(.yak(.footnote, isMonospaced: true)).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("overview.run.errorLog.text")
-                    if log.isTruncated {
-                        Text("overview.run.errorLogCut").font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
+                if !isCovered {
+                    VStack(alignment: .leading, spacing: Design.Space.medium) {
+                        Text(verbatim: log.text).font(.yak(.footnote, isMonospaced: true)).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("overview.run.errorLog.text")
+                        if log.isTruncated {
+                            Text("overview.run.errorLogCut").font(.yak(.footnote, .medium))
+                                .foregroundStyle(Color.yakMuted).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .padding(Design.Space.pageInset)
                 }
-                .padding(Design.Space.pageInset)
             }
             .background(Color.yakBackground)
             .navigationTitle(Text("overview.run.errorLog"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("common.done") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        UIPasteboard.general.string = log.text
-                        isCopied = true
-                    } label: {
-                        Text(isCopied ? "overview.copied" : "overview.run.copyLog")
-                    }
-                    .accessibilityIdentifier("overview.run.errorLog.copy")
-                }
             }
         }
+        .accessibilityHidden(isCovered)
     }
 }
 
 // MARK: Brief
 
 /// What the parent asked this sub-thread to do, in the place of the request. A long brief shows its first lines and
-/// "Show more".
+/// "Show more", which appears only when the text really is cut at the width on screen: the full text is measured
+/// beside the limited one.
 struct BriefGroupView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let brief: BriefPresentation
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isExpanded = false
+    @State private var limitedHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
+
+    private var isCut: Bool { fullHeight > limitedHeight + 1 }
 
     var body: some View {
         OverviewGroupCard(kind: .brief, title: "overview.group.brief") {
             VStack(alignment: .leading, spacing: Design.Space.compact) {
                 header
-                Text(verbatim: brief.text).font(.yak(.body))
-                    .lineLimit(brief.isCollapsible && !isExpanded ? Design.Size.briefCollapsedLines : nil)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .accessibilityIdentifier("overview.brief.text")
-                if brief.isCollapsible {
+                text
+                if isCut || isExpanded {
                     Button {
                         isExpanded.toggle()
                     } label: {
@@ -328,6 +329,21 @@ struct BriefGroupView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .motion(Motion.content, value: isExpanded)
         }
+    }
+
+    private var text: some View {
+        Text(verbatim: isExpanded ? brief.text : brief.collapsedText).font(.yak(.body))
+            .lineLimit(isExpanded ? nil : Design.Size.briefCollapsedLines)
+            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+                if !isExpanded { limitedHeight = height }
+            }
+            .background(alignment: .topLeading) {
+                Text(verbatim: brief.collapsedText).font(.yak(.body))
+                    .fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
+            }
+            .accessibilityIdentifier("overview.brief.text")
     }
 
     private var header: some View {

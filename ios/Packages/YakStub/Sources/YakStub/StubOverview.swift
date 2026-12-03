@@ -180,7 +180,9 @@ final class StubOverview: StubFeature, @unchecked Sendable {
         }
         var reply = performAction(action: action, id: id, scenario: scenario, request: request, context: context)
         if scenario == "overview-busy", action == .updateShare { reply.delay = Self.busySaveDelay }
-        if scenario == "overview-slow", action == .stack || action == .environment || action == .share {
+        if scenario == "overview-slow" || scenario == "overview-extras-slow",
+            action == .stack || action == .environment || action == .share
+        {
             reply.delay = Self.slowDelay
         }
         return reply
@@ -315,7 +317,9 @@ final class StubOverview: StubFeature, @unchecked Sendable {
         case "overview-states-more": file = "scenario-overview-states-more-stack"
         case "overview-states-other": file = "scenario-overview-states-other-stack"
         case "overview-no-sub-threads", "overview-new-thread": file = "scenario-overview-no-sub-threads"
-        case let name where Self.extrasScenarioNames.contains(name) && !name.hasPrefix("overview-brief"):
+        case let name
+        where Self.extrasScenarioNames.contains(name) && !name.hasPrefix("overview-brief")
+            && !Self.stackfulScenarioNames.contains(name):
             file = "scenario-overview-no-sub-threads"
         default: file = snapshot.isStopped ? "scenario-overview-stopped-stack" : "scenario-overview-busy-stack"
         }
@@ -361,6 +365,7 @@ final class StubOverview: StubFeature, @unchecked Sendable {
         case "overview-setting-up": file = "scenario-overview-environment-setting-up"
         case "overview-new-thread": file = "scenario-overview-environment-new"
         case "overview-no-sub-threads", "overview-refusals": file = "scenario-overview-environment-setup-failed"
+        case "overview-run-failed": file = "scenario-overview-environment-new"
         default: file = "scenario-overview-environment"
         }
         var environment = fixtures.scenario(file, baseURL: baseURL)

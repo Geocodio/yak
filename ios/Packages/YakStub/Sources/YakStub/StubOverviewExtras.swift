@@ -6,8 +6,12 @@ extension StubOverview {
     static let extrasScenarioNames = [
         "overview-files", "overview-files-one", "overview-files-kinds", "overview-files-none", "overview-run",
         "overview-run-running", "overview-run-failed", "overview-run-none", "overview-run-big", "overview-brief",
-        "overview-brief-long", "overview-brief-none", "overview-extras",
+        "overview-brief-long", "overview-brief-none", "overview-extras", "overview-files-two", "overview-extras-stack",
+        "overview-extras-slow",
     ]
+
+    /// The scenarios that keep the root thread's sub-threads, which the others leave out so the pane stays short.
+    static let stackfulScenarioNames = ["overview-extras-stack", "overview-extras-slow"]
 
     static let longBrief =
         "Write the migration that copies the search rows into the new index table, in batches of 1,000. "
@@ -36,7 +40,9 @@ extension StubOverview {
             "01HZX3K9AFILEIMAGE00000002", "timeouts-before-after.png", "image", 225_280, age: 750, team: true)
         let table = file("01HZX3K9AFILETABLE00000003", "failed-rows.csv", "csv", 4096, age: 7200)
         switch scenario {
-        case "overview-files", "overview-extras": show["sharedFiles"] = [report, image, table]
+        case "overview-files", "overview-extras", "overview-extras-stack", "overview-extras-slow":
+            show["sharedFiles"] = [report, image, table]
+        case "overview-files-two": show["sharedFiles"] = [report, image]
         case "overview-files-one": show["sharedFiles"] = [report]
         case "overview-files-kinds":
             show["sharedFiles"] = [
@@ -53,7 +59,8 @@ extension StubOverview {
             "errorLog": NSNull(), "errorLogTruncated": false,
         ]
         switch scenario {
-        case "overview-run", "overview-extras": show["runDetails"] = details
+        case "overview-run", "overview-extras", "overview-extras-stack", "overview-extras-slow":
+            show["runDetails"] = details
         case "overview-run-running":
             details["completedAt"] = NSNull()
             show["runDetails"] = details

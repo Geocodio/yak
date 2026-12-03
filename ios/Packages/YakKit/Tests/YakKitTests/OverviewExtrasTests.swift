@@ -46,7 +46,7 @@ private func show(_ extra: String) throws -> ThreadShow {
             """
             {"runDetails": {"runCount": 2, "costUsd": "free", "errorLog": 4}, "brief": {"text": "Do it", "kind": 7}}
             """)
-        #expect(value.runDetails?.runCount == 2 && value.runDetails?.costUsd == 0 && value.runDetails?.errorLog == nil)
+        #expect(value.runDetails?.runCount == 2 && value.runDetails?.costUsd == nil && value.runDetails?.errorLog == nil)
         #expect(value.brief?.text == "Do it" && value.brief?.kind == .general)
         let none = try show(#"{"runDetails": 5, "brief": {"kind": "implement"}}"#)
         #expect(none.runDetails == nil && none.brief == nil)
@@ -129,6 +129,12 @@ private func show(_ extra: String) throws -> ThreadShow {
             "//yak.example.com/files/01HZX3K9AFILEREPORT0000001",
             "https://yak.example.com\\@evil.example.net/files/01HZX3K9AFILEREPORT0000001",
             "https://yak.example.com/files/..%2Fsettings", "https://yak.example.com/other/01HZX3K9AFILEREPORT0000001",
+            "https://yak.example.com:8443/files/01HZX3K9AFILEREPORT0000001",
+            "https://yak.example.com./files/01HZX3K9AFILEREPORT0000001",
+            "https://xn--yak-example-hjb.com/files/01HZX3K9AFILEREPORT0000001",
+            "https://yak.example.com/files/%2e%2e/settings",
+            "https://yak.example.com/%2e%2e/files/01HZX3K9AFILEREPORT0000001",
+            "data:text/html,<script>alert(1)</script>",
             "", " ", "not a url", "https://yak.example.com/files/" + String(repeating: "a", count: 3000),
         ]
         for address in hostile {
@@ -136,6 +142,12 @@ private func show(_ extra: String) throws -> ThreadShow {
                 [SharedFile(id: "x", name: "x.html", url: address)], now: now, navigation: navigation)
             #expect(rows.count == 1 && rows[0].url == nil, "\(address)")
         }
+    }
+
+    @Test func aMixedCaseHostIsTheSameHost() {
+        let address = "https://YAK.Example.com/files/01HZX3K9AFILEREPORT0000001"
+        let rows = SharedFileRows.make([SharedFile(id: "x", name: "x", url: address)], now: now, navigation: navigation)
+        #expect(rows.first?.url != nil)
     }
 
     @Test func withoutAnInstanceNothingIsOpenable() {
@@ -170,7 +182,7 @@ private func show(_ extra: String) throws -> ThreadShow {
             sessionId: "4f1c8a2b77e19e0a", startedAt: "2027-01-15T07:30:00Z", completedAt: "2027-01-15T07:43:00Z")
         let result = rows(details)
         #expect(result.map(\.kind) == [.turns, .attempts, .started, .completed, .duration, .cost, .session])
-        #expect(result[0].value == .turns(runs: 3, steps: 47) && result[4].value == .text("13m"))
+        #expect(result[0].value == .turns(runs: 3, steps: 47) && result[4].value == .duration(seconds: 760))
         #expect(result[5].value == .cost(total: "$1.84", api: "$0.20"))
         #expect(result[6].value == .session(short: "4f1c\u{2026}9e0a", full: "4f1c8a2b77e19e0a"))
     }
@@ -184,7 +196,7 @@ private func show(_ extra: String) throws -> ThreadShow {
     @Test func zeroValuesStayAndMissingOnesGoAway() {
         let result = rows(ThreadRunDetails(runCount: 1))
         #expect(result.map(\.kind) == [.turns, .duration, .cost])
-        #expect(result[2].value == .cost(total: "$0.00", api: nil) && result[1].value == .text("0s"))
+        #expect(result[2].value == .cost(total: "$0.00", api: nil) && result[1].value == .duration(seconds: 0))
     }
 
     @Test func aShortSessionIdIsNotCut() {
@@ -208,19 +220,20 @@ private func show(_ extra: String) throws -> ThreadShow {
 @Suite struct BriefPresentationTests {
     private let parent = StackParent(id: "p", name: "move-search", title: "Move search to the new index")
 
-    @Test func aShortBriefStaysOpen() throws {
+    @Test func theModelReadsAsTheServerNamesIt() throws {
         let brief = ThreadBrief(text: "Backfill the rows.", kind: .implement, model: "opus", branch: "yak/backfill")
-        let value = try #require(BriefPresentation.make(brief, parent: parent))
-        #expect(value.parentTitle == "Move search to the new index" && value.model == "Opus")
-        #expect(!value.isCollapsible && value.branch == "yak/backfill")
+        let named = try #require(BriefPresentation.make(brief, parent: parent, modelLabels: ["opus": "Opus 5.5"]))
+        #expect(named.parentTitle == "Move search to the new index" && named.model == "Opus 5.5")
+        #expect(named.branch == "yak/backfill")
+        let raw = try #require(BriefPresentation.make(ThreadBrief(text: "x", model: "claude-opus-5-5"), parent: nil))
+        #expect(raw.model == "claude-opus-5-5" && raw.parentTitle == nil)
     }
 
-    @Test func aLongBriefOrOneWithManyLinesCollapses() throws {
-        let long = ThreadBrief(text: String(repeating: "word ", count: 80))
-        #expect(try #require(BriefPresentation.make(long, parent: nil)).isCollapsible)
-        let lines = ThreadBrief(text: "a\nb\nc\nd\ne")
-        #expect(try #require(BriefPresentation.make(lines, parent: nil)).isCollapsible)
-        #expect(try #require(BriefPresentation.make(long, parent: nil)).parentTitle == nil)
+    @Test func theCollapsedTextFoldsBlankLines() throws {
+        let brief = ThreadBrief(text: "First line.\n\n\nSecond line.\n  \nThird.")
+        let value = try #require(BriefPresentation.make(brief, parent: nil))
+        #expect(value.collapsedText == "First line.\nSecond line.\nThird.")
+        #expect(value.text.contains("\n\n"))
     }
 
     @Test func noBriefOrAnEmptyOneShowsNothing() {
@@ -231,5 +244,62 @@ private func show(_ extra: String) throws -> ThreadShow {
     @Test func theSectionsOfTheConversationNameTheGroups() {
         #expect(EmbedOverviewSection.run.group == .runDetails && EmbedOverviewSection.files.group == .files)
         #expect(EmbedOverviewSection.subthreads.group == .subThreads)
+    }
+}
+
+@Suite struct OverviewExtrasSafetyTests {
+    @Test func theErrorLogIsNeverEncoded() throws {
+        let details = ThreadRunDetails(runCount: 1, errorLog: "token=secret", errorLogTruncated: true)
+        let data = try JSONEncoder().encode(details)
+        #expect(!String(decoding: data, as: UTF8.self).contains("secret"))
+        let again = try JSONDecoder().decode(ThreadRunDetails.self, from: data)
+        #expect(again.errorLog == nil && again.runCount == 1 && again.errorLogTruncated)
+        let show = try JSONDecoder().decode(ThreadShow.self, from: Scenarios.data("scenario-overview-thread-show"))
+        let withLog = ThreadShow(
+            thread: show.thread, canDrive: true, messages: [], composer: show.composer, panes: show.panes,
+            latestSequence: 1, runDetails: details)
+        let stored = try JSONEncoder().encode(withLog)
+        #expect(!String(decoding: stored, as: UTF8.self).contains("secret"))
+    }
+
+    @Test func theErrorLogIsCappedAtTheServersLimitOnACharacterBoundary() {
+        let text = String(repeating: "\u{00E9}", count: 10_000)
+        let details = ThreadRunDetails(runCount: 1, errorLog: text)
+        guard case .rows(_, let log?) = RunDetailsPresentation.make(details, isRunning: false) else {
+            Issue.record("expected a log")
+            return
+        }
+        #expect(log.text.utf8.count <= RunDetailsPresentation.errorLogLimitBytes && log.isTruncated)
+        #expect(log.text.allSatisfy { $0 == "\u{00E9}" })
+    }
+
+    @Test func aCostThatDidNotDecodeLeavesTheRowOutAndZeroStaysZero() throws {
+        let broken = try JSONDecoder().decode(
+            ThreadRunDetails.self, from: Data(#"{"runCount": 1, "costUsd": "1.25"}"#.utf8))
+        #expect(broken.costUsd == nil)
+        guard case .rows(let rows, _) = RunDetailsPresentation.make(broken, isRunning: false) else { return }
+        #expect(!rows.contains { $0.kind == .cost })
+        let zero = try JSONDecoder().decode(ThreadRunDetails.self, from: Data(#"{"runCount": 1, "costUsd": 0}"#.utf8))
+        guard case .rows(let zeroRows, _) = RunDetailsPresentation.make(zero, isRunning: false) else { return }
+        #expect(zeroRows.contains { $0.value == .cost(total: "$0.00", api: nil) })
+    }
+
+    @Test func spokenDurationsAndAgesUseFullUnits() {
+        let english = Locale(identifier: "en_US")
+        #expect(OverviewFormat.spokenDuration(seconds: 760, locale: english) == "13 minutes")
+        #expect(OverviewFormat.spokenDuration(seconds: 42, locale: english) == "42 seconds")
+        #expect(OverviewFormat.spokenDuration(seconds: 3900, locale: english) == "1 hour, 5 minutes")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(
+            OverviewFormat.spokenAge(of: now.addingTimeInterval(-300), now: now, locale: english) == "5 minutes ago")
+        let rows = SharedFileRows.make(
+            [
+                SharedFile(
+                    id: "x", name: "x", url: "https://yak.example.com/files/01HZX3K9AFILEREPORT0000001",
+                    createdAt: "2027-01-15T07:55:00Z")
+            ],
+            now: ISO8601DateFormatter().date(from: "2027-01-15T08:00:00Z") ?? now, navigation: nil)
+        #expect(rows.first?.age == "5m" && rows.first?.spokenAge?.contains("5") == true)
+        #expect(rows.first?.spokenAge?.contains("5m") == false)
     }
 }

@@ -323,6 +323,9 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
         <div>
         <button id="send-link" data-testid="embed-link">Open a link</button>
         <button id="send-pane" data-testid="embed-pane">Open the files pane</button>
+        <button id="send-overview-files" data-testid="embed-overview-files">Open the Overview at files</button>
+        <button id="send-overview-run" data-testid="embed-overview-run">Open the Overview at run details</button>
+        <button id="send-overview-subthreads" data-testid="embed-overview-subthreads">Open the Overview at sub-threads</button>
         <button id="send-card" data-testid="embed-card">Answer the question</button>
         <button id="send-approve" data-testid="embed-approve">Approve the co-owner decision</button>
         <button id="send-file" data-testid="embed-file">Open a file</button>
@@ -412,6 +415,11 @@ final class StubEmbed: StubFeature, @unchecked Sendable {
           el("send-link").addEventListener("click", function () { post({ type: "link", url: "https://example.com/docs" }); });
           el("send-pane").addEventListener("click", function () {
             post({ type: "openPane", pane: "files", mode: "changed", path: "README.md" });
+          });
+          ["files", "run", "subthreads"].forEach(function (section) {
+            el("send-overview-" + section).addEventListener("click", function () {
+              post({ type: "openPane", pane: "overview", section: section });
+            });
           });
           el("send-card").addEventListener("click", function () {
             post({ type: "cardAnswered", card: "question", action: "answer", ok: true });

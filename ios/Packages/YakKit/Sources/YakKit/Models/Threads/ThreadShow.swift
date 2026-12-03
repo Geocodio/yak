@@ -44,6 +44,8 @@ public struct ThreadShow: Codable, Equatable, Sendable {
     public let runDetails: ThreadRunDetails?
     /// What the parent asked this sub-thread to do. Nil on any other thread.
     public let brief: ThreadBrief?
+    /// The names of the models by their value (`opus` is `Opus 5.5`). Nil from an older server.
+    public let modelLabels: [String: String]?
 
     public init(
         thread: ThreadDetail,
@@ -77,7 +79,8 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         pullRequests: [ShownPullRequest]? = nil,
         sharedFiles: [SharedFile]? = nil,
         runDetails: ThreadRunDetails? = nil,
-        brief: ThreadBrief? = nil
+        brief: ThreadBrief? = nil,
+        modelLabels: [String: String]? = nil
     ) {
         self.thread = thread
         self.canDrive = canDrive
@@ -111,6 +114,7 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         self.sharedFiles = sharedFiles
         self.runDetails = runDetails
         self.brief = brief
+        self.modelLabels = modelLabels
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -120,7 +124,7 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         case liveActivityChannel
         case request, progress, milestones, card, repositoryQuestion, earlyWarning, coOwner, stopped
         case actions, isLegacy, legacyAnswers, slashCommands, agents, pullRequests
-        case sharedFiles, runDetails, brief
+        case sharedFiles, runDetails, brief, modelLabels
     }
 
     public init(from decoder: any Decoder) throws {
@@ -161,6 +165,7 @@ public struct ThreadShow: Codable, Equatable, Sendable {
             .compactMap(\.value)
         runDetails = (try? container.decodeIfPresent(ThreadRunDetails.self, forKey: .runDetails)) ?? nil
         brief = (try? container.decodeIfPresent(ThreadBrief.self, forKey: .brief)) ?? nil
+        modelLabels = (try? container.decodeIfPresent([String: String].self, forKey: .modelLabels)) ?? nil
     }
 }
 

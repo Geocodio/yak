@@ -30,7 +30,7 @@ struct OverviewPane: View {
                     if let onClosePanel, let content = model.content {
                         OverviewPanelHeader(content: content, close: onClosePanel)
                     }
-                    OverviewScroll(model: model, thread: thread)
+                    OverviewScroll(model: model, thread: thread).id(thread.threadID)
                 }
             } else {
                 ThreadLoadView(
@@ -84,6 +84,7 @@ private struct OverviewScroll: View {
 
     var body: some View {
         let content = model.content
+        let fileRows = self.fileRows
         let isCompact = horizontalSizeClass == .compact
         ScrollViewReader { proxy in
             ScrollView {
@@ -129,7 +130,7 @@ private struct OverviewScroll: View {
                 .padding(.bottom, Design.Space.large)
                 .frame(maxWidth: 640).frame(maxWidth: .infinity)
             }
-            .onChange(of: thread.overviewSectionRequest, initial: true) { scrollToRequestedSection(proxy) }
+            .task(id: thread.overviewSectionRequest) { await takeSectionRequest(proxy) }
         }
         .scrollEdgeEffectHidden(true, for: .top)
         // An opaque strip under the status bar and the navigation bar keeps scrolled text from showing through them.
@@ -159,7 +160,7 @@ private struct OverviewScroll: View {
         .sheet(isPresented: $isShareOpen) {
             ShareSheet(session: thread.session, threadID: thread.threadID) { await thread.engine?.refreshShow() }
         }
-        .sheet(item: $errorLog) { ErrorLogSheet(log: $0).presentationDetents([.large]) }
+        .sheet(item: $errorLog) { ErrorLogSheet(log: $0, isCovered: isCovered).presentationDetents([.large]) }
         .sheet(item: $fileViewer) { item in
             FileViewerSheet(
                 model: item.model,
@@ -172,7 +173,9 @@ private struct OverviewScroll: View {
     }
 
     private var brief: BriefPresentation? {
-        BriefPresentation.make(thread.snapshot?.show?.brief, parent: thread.snapshot?.show?.stackParent)
+        BriefPresentation.make(
+            thread.snapshot?.show?.brief, parent: thread.snapshot?.show?.stackParent,
+            modelLabels: thread.snapshot?.show?.modelLabels)
     }
 
     private var fileRows: [SharedFileRow] {
@@ -205,12 +208,45 @@ private struct OverviewScroll: View {
                 url: url, policy: policy, isOnline: !thread.isOffline, renewSession: { await web.renewSession() }))
     }
 
-    /// The conversation asked for a group: the pane scrolls to it once, then forgets the request.
-    private func scrollToRequestedSection(_ proxy: ScrollViewProxy) {
+    /// The conversation asked for a group. The pane waits until that group is on screen with its final content (a
+    /// stack still loading counts as not yet), gives layout one turn, scrolls to it and only then forgets the request.
+    /// A group that never comes (nothing shared, an older server) drops the request after a while.
+    private func takeSectionRequest(_ proxy: ScrollViewProxy) async {
         guard let section = thread.overviewSectionRequest else { return }
-        thread.overviewSectionRequest = nil
+        let deadline = ContinuousClock.now + .seconds(30)
+        while !isSettled(section.group), ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        guard isSettled(section.group), isShown(section.group) else {
+            if !Task.isCancelled { thread.overviewSectionRequest = nil }
+            return
+        }
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         withAnimation(Motion.resolve(Motion.content, reduceMotion: reduceMotion)) {
             proxy.scrollTo(section.group, anchor: .top)
+        }
+        thread.overviewSectionRequest = nil
+    }
+
+    /// Whether what decides the group is known: the stack has answered or failed.
+    private func isSettled(_ group: OverviewGroupKind) -> Bool {
+        guard model.content != nil else { return false }
+        if group == .subThreads {
+            switch stackLoad {
+            case .loading, .slow: return false
+            default: break
+            }
+        }
+        return true
+    }
+
+    private func isShown(_ group: OverviewGroupKind) -> Bool {
+        guard let content = model.content else { return false }
+        switch group {
+        case .files: return !fileRows.isEmpty
+        case .runDetails: return runDetails(content) != nil
+        case .subThreads: return content.subThreads != nil || shouldShowSubThreadsPlaceholder
+        default: return false
         }
     }
 

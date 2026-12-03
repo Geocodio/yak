@@ -59,8 +59,9 @@ public struct ThreadRunDetails: Codable, Equatable, Sendable {
     /// "2 of 3", worded by the server.
     public let attempts: String?
     public let durationSeconds: Int
-    public let costUsd: Double
-    public let apiSpendUsd: Double
+    /// Nil when the server sent no number: the Cost row is then left out, never shown as zero.
+    public let costUsd: Double?
+    public let apiSpendUsd: Double?
     public let sessionId: String?
     public let startedAt: String?
     public let completedAt: String?
@@ -68,8 +69,8 @@ public struct ThreadRunDetails: Codable, Equatable, Sendable {
     public let errorLogTruncated: Bool
 
     public init(
-        runCount: Int = 0, stepCount: Int = 0, attempts: String? = nil, durationSeconds: Int = 0, costUsd: Double = 0,
-        apiSpendUsd: Double = 0, sessionId: String? = nil, startedAt: String? = nil, completedAt: String? = nil,
+        runCount: Int = 0, stepCount: Int = 0, attempts: String? = nil, durationSeconds: Int = 0, costUsd: Double? = 0,
+        apiSpendUsd: Double? = 0, sessionId: String? = nil, startedAt: String? = nil, completedAt: String? = nil,
         errorLog: String? = nil, errorLogTruncated: Bool = false
     ) {
         self.runCount = runCount
@@ -100,13 +101,30 @@ public struct ThreadRunDetails: Codable, Equatable, Sendable {
         stepCount = number(.stepCount, 0)
         attempts = text(.attempts)
         durationSeconds = number(.durationSeconds, 0)
-        costUsd = number(.costUsd, 0.0)
-        apiSpendUsd = number(.apiSpendUsd, 0.0)
+        costUsd = ((try? container.decodeIfPresent(Double.self, forKey: .costUsd)) ?? nil)
+        apiSpendUsd = ((try? container.decodeIfPresent(Double.self, forKey: .apiSpendUsd)) ?? nil)
         sessionId = text(.sessionId)
         startedAt = text(.startedAt)
         completedAt = text(.completedAt)
         errorLog = text(.errorLog)
         errorLogTruncated = number(.errorLogTruncated, false)
+    }
+}
+
+extension ThreadRunDetails {
+    /// The error log can hold secrets, so it is never written down: what the offline cache keeps has none.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(runCount, forKey: .runCount)
+        try container.encode(stepCount, forKey: .stepCount)
+        try container.encodeIfPresent(attempts, forKey: .attempts)
+        try container.encode(durationSeconds, forKey: .durationSeconds)
+        try container.encodeIfPresent(costUsd, forKey: .costUsd)
+        try container.encodeIfPresent(apiSpendUsd, forKey: .apiSpendUsd)
+        try container.encodeIfPresent(sessionId, forKey: .sessionId)
+        try container.encodeIfPresent(startedAt, forKey: .startedAt)
+        try container.encodeIfPresent(completedAt, forKey: .completedAt)
+        try container.encode(errorLogTruncated, forKey: .errorLogTruncated)
     }
 }
 

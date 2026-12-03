@@ -33,6 +33,13 @@ import XCTest
         XCTAssertTrue(element("overview").waitForExistence(timeout: Wait.firstLoad))
     }
 
+    /// Polls a condition until it holds or the wait runs out.
+    private func waitUntil(_ message: String, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(Wait.appear)
+        while !condition(), Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertTrue(condition(), message)
+    }
+
     private func vanishes(_ element: XCUIElement) {
         wait(
             for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)],
@@ -67,6 +74,14 @@ import XCTest
     func testASingleFileRowPassesTheAccessibilityAudit() throws {
         try openOverview(scenario: "overview-files-one")
         XCTAssertTrue(element("overview.file.\(fileID("Retry report.html"))").waitForExistence(timeout: Wait.appear))
+        try audit()
+    }
+
+    func testTwoFilesWithATeamFilePassTheAccessibilityAudit() throws {
+        try openOverview(scenario: "overview-files-two")
+        let team = element("overview.file.\(fileID("timeouts-before-after.png"))")
+        XCTAssertTrue(team.waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(team.label.contains("Team"))
         try audit()
     }
 
@@ -128,10 +143,31 @@ import XCTest
         }
         XCTAssertTrue(app.staticTexts["3 runs, 47 steps"].exists)
         XCTAssertTrue(app.staticTexts["1 of 3"].exists)
-        XCTAssertTrue(app.staticTexts["13m"].exists)
+        XCTAssertTrue(app.staticTexts["13 minutes"].exists)
         XCTAssertTrue(app.staticTexts["$1.84 \u{00B7} $0.20 on the API"].exists)
         XCTAssertTrue(app.staticTexts["4f1c\u{2026}9e0a"].exists)
         XCTAssertFalse(app.staticTexts["Still running"].exists)
+    }
+
+    /// The failed run's group is fully on screen without scrolling, so the audit sees every row.
+    func testFailedRunDetailsAndTheirErrorLogSheetPassTheAccessibilityAudit() throws {
+        try openOverview(scenario: "overview-run-failed")
+        let row = app.buttons["overview.run.errorLog"]
+        XCTAssertTrue(row.waitForExistence(timeout: Wait.appear))
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(element("overview.group.runDetails").frame), "the group is fully on screen")
+        try audit()
+        row.tap()
+        XCTAssertTrue(element("overview.run.errorLog.text").waitForExistence(timeout: Wait.appear))
+        XCTAssertFalse(app.buttons["Copy"].exists, "the log has no Copy button")
+        try audit()
+    }
+
+    func testSpokenDurationsUseFullUnits() throws {
+        try openOverview(scenario: "overview-run")
+        reveal(element("overview.group.runDetails"))
+        XCTAssertTrue(app.staticTexts["13 minutes"].waitForExistence(timeout: Wait.appear))
+        XCTAssertFalse(app.staticTexts["13m"].exists)
     }
 
     func testRunDetailsWhileRunningSayStillRunning() throws {
@@ -162,10 +198,52 @@ import XCTest
     func testVeryLargeValuesKeepTheWebsFormatting() throws {
         try openOverview(scenario: "overview-run-big")
         reveal(app.staticTexts["$12345.68 \u{00B7} $1000.50 on the API"])
-        XCTAssertTrue(app.staticTexts["111h 7m"].exists)
+        XCTAssertTrue(app.staticTexts["111 hours, 7 minutes"].exists)
         let turns = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "120 runs")).firstMatch
         XCTAssertTrue(turns.exists, app.screenSummary(limit: 80))
         XCTAssertTrue(turns.label.hasSuffix("98765 steps") || turns.label.hasSuffix("98,765 steps"), turns.label)
+    }
+
+    // MARK: The conversation opens a group
+
+    private func askTheConversation(_ title: String, scenario: String) throws {
+        try stub.play(scenario)
+        app.launchArguments = ["-yakTestInstance", stub.url, "-yakTestToken", "stub-token"]
+        app.launchRetryingOnce()
+        if !app.otherElements["drawer"].exists {
+            let threads = app.buttons["threads.button"]
+            if threads.waitForExistence(timeout: Wait.firstLoad) { threads.tap() }
+        }
+        let row = element("drawer.row.thread:\(rootID)")
+        XCTAssertTrue(row.waitForExistence(timeout: Wait.firstLoad))
+        row.tap()
+        XCTAssertFalse(element("overview").exists, "the Overview is not open yet")
+        let button = app.buttons[title]
+        XCTAssertTrue(button.waitForExistence(timeout: Wait.firstLoad), app.screenSummary())
+        button.tap()
+        XCTAssertTrue(element("overview").waitForExistence(timeout: Wait.appear))
+    }
+
+    private func assertAtTheTop(_ group: String) {
+        let target = element("overview.group.\(group)")
+        XCTAssertTrue(target.waitForExistence(timeout: Wait.appear))
+        waitUntil("\(group) is scrolled to the top") { target.isHittable && target.frame.minY < 260 }
+    }
+
+    func testTheConversationOpensTheOverviewAtTheRunDetails() throws {
+        try askTheConversation("Open the Overview at run details", scenario: "overview-extras-stack")
+        assertAtTheTop("runDetails")
+    }
+
+    func testTheConversationOpensTheOverviewAtTheFiles() throws {
+        try askTheConversation("Open the Overview at files", scenario: "overview-extras-stack")
+        assertAtTheTop("files")
+    }
+
+    func testTheConversationOpensTheOverviewAtTheSubThreadsWhileTheStackLoads() throws {
+        try askTheConversation("Open the Overview at sub-threads", scenario: "overview-extras-slow")
+        XCTAssertFalse(element("overview.group.subThreads").isHittable && element("overview.child.b4ckf111").exists)
+        assertAtTheTop("subThreads")
     }
 
     // MARK: Brief
@@ -186,12 +264,29 @@ import XCTest
         let toggle = app.buttons["overview.brief.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: Wait.appear))
         XCTAssertEqual(toggle.label, "Show more")
+        try audit()
         let collapsed = element("overview.brief.text").frame.height
         toggle.tap()
+        waitUntil("the brief grows") { self.element("overview.brief.text").frame.height > collapsed + 1 }
         XCTAssertEqual(toggle.label, "Show less")
-        XCTAssertGreaterThan(element("overview.brief.text").frame.height, collapsed)
         toggle.tap()
+        waitUntil("the brief collapses again") { abs(self.element("overview.brief.text").frame.height - collapsed) < 1 }
         XCTAssertEqual(toggle.label, "Show more")
+    }
+
+    func testAnExpandedBriefDoesNotCarryOverToAnotherThread() throws {
+        try openOverview(scenario: "overview-brief-long", thread: childID)
+        let toggle = app.buttons["overview.brief.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Wait.appear))
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Show less")
+        try openThreadFromTheDrawer(rootID)
+        XCTAssertTrue(element("overview.group.status").waitForExistence(timeout: Wait.appear))
+        XCTAssertFalse(element("overview.group.brief").exists)
+        try openThreadFromTheDrawer(childID)
+        let again = app.buttons["overview.brief.toggle"]
+        XCTAssertTrue(again.waitForExistence(timeout: Wait.appear))
+        XCTAssertEqual(again.label, "Show more", "the brief of the other thread starts collapsed")
     }
 
     func testAThreadWithoutABriefKeepsItsRequest() throws {
@@ -201,6 +296,17 @@ import XCTest
     }
 
     // MARK: Helpers
+
+    private func openThreadFromTheDrawer(_ id: String) throws {
+        if !app.otherElements["drawer"].exists { app.buttons["threads.button"].tap() }
+        let row = element("drawer.row.thread:\(id)")
+        XCTAssertTrue(row.waitForExistence(timeout: Wait.appear))
+        row.tap()
+        if !element("overview").waitForExistence(timeout: 5) {
+            element("thread.title").tap()
+            XCTAssertTrue(element("overview").waitForExistence(timeout: Wait.appear))
+        }
+    }
 
     /// The stub gives each file a fixed id; the names map to them here.
     private func fileID(_ name: String) -> String {

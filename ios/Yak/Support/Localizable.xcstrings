@@ -15318,16 +15318,6 @@
         }
       }
     },
-    "overview.run.copyLog" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy"
-          }
-        }
-      }
-    },
     "overview.group.brief" : {
       "localizations" : {
         "en" : {

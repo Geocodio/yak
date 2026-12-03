@@ -34,13 +34,30 @@ public enum OverviewFormat {
         return "\(seconds / 86_400)d"
     }
 
+    private static let withFraction = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let plain = Date.ISO8601FormatStyle()
+
     static func date(_ text: String?) -> Date? {
         guard let text else { return nil }
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return withFraction.date(from: text) ?? plain.date(from: text)
+        return (try? Date(text, strategy: withFraction)) ?? (try? Date(text, strategy: plain))
+    }
+
+    /// What VoiceOver says for a duration: `13 minutes`, `1 hour, 5 minutes`, never `13m`. It speaks the same rounded
+    /// value `duration(seconds:)` shows.
+    public static func spokenDuration(seconds: Int, locale: Locale = .current) -> String {
+        let total = max(0, seconds)
+        let shownSeconds = total < 60 ? total : Int((Double(total) / 60).rounded()) * 60
+        let allowed: Set<Duration.UnitsFormatStyle.Unit> = total < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(shownSeconds).formatted(.units(allowed: allowed, width: .wide).locale(locale))
+    }
+
+    /// What VoiceOver says for an age: `5 minutes ago`.
+    public static func spokenAge(of date: Date, now: Date, locale: Locale = .current) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        formatter.locale = locale
+        return formatter.localizedString(for: min(date, now), relativeTo: now)
     }
 }
 
@@ -67,8 +84,10 @@ public struct SharedFileRow: Equatable, Sendable, Identifiable {
     public let isImage: Bool
     /// `18 KB · 5m`, or the size alone when the age is unknown.
     public let detail: String
-    /// The age alone, `5m`, for a spoken label.
+    /// The age alone, `5m`.
     public let age: String?
+    /// The age as VoiceOver says it, `5 minutes ago`.
+    public let spokenAge: String?
     public let size: String
     /// The file's page when it is a shared file page of the instance (https, or loopback http where the app allows it,
     /// no user or password, the instance's own origin); nil for any other address. A row without it is shown but cannot
@@ -83,10 +102,12 @@ public enum SharedFileRows {
     public static func make(_ files: [SharedFile], now: Date, navigation: EmbedNavigationPolicy?) -> [SharedFileRow] {
         files.reversed().map { file in
             let size = OverviewFormat.bytes(file.sizeBytes)
-            let age = OverviewFormat.date(file.createdAt).map { OverviewFormat.age(of: $0, now: now) }
+            let created = OverviewFormat.date(file.createdAt)
+            let age = created.map { OverviewFormat.age(of: $0, now: now) }
             return SharedFileRow(
                 id: file.id, name: file.name, icon: icon(file.kind), isImage: file.kind == .image,
-                detail: age.map { "\(size) \u{00B7} \($0)" } ?? size, age: age, size: size,
+                detail: age.map { "\(size) \u{00B7} \($0)" } ?? size, age: age,
+                spokenAge: created.map { OverviewFormat.spokenAge(of: $0, now: now) }, size: size,
                 url: openableURL(file.url, navigation),
                 sharedWithTeam: file.sharedWithTeam)
         }
@@ -117,6 +138,8 @@ public struct RunDetailRow: Equatable, Sendable, Identifiable {
     public enum Value: Equatable, Sendable {
         case turns(runs: Int, steps: Int)
         case text(String)
+        /// Whole seconds; the view writes `13m` and VoiceOver says `13 minutes`.
+        case duration(seconds: Int)
         case date(Date)
         case stillRunning
         /// `api` is the spend billed to the API, set only when there is any.
@@ -155,19 +178,35 @@ public enum RunDetailsPresentation: Equatable, Sendable {
         } else if isRunning {
             rows.append(RunDetailRow(kind: .completed, value: .stillRunning))
         }
-        rows.append(
-            RunDetailRow(kind: .duration, value: .text(OverviewFormat.duration(seconds: details.durationSeconds))))
-        rows.append(
-            RunDetailRow(
-                kind: .cost,
-                value: .cost(
-                    total: OverviewFormat.dollars(details.costUsd),
-                    api: details.apiSpendUsd > 0 ? OverviewFormat.dollars(details.apiSpendUsd) : nil)))
+        rows.append(RunDetailRow(kind: .duration, value: .duration(seconds: max(0, details.durationSeconds))))
+        // A cost that did not decode leaves the row out; zero is shown only when the server sent zero.
+        if let cost = details.costUsd {
+            let api = details.apiSpendUsd.flatMap { $0 > 0 ? OverviewFormat.dollars($0) : nil }
+            rows.append(RunDetailRow(kind: .cost, value: .cost(total: OverviewFormat.dollars(cost), api: api)))
+        }
         if let session = nonEmpty(details.sessionId) {
             rows.append(RunDetailRow(kind: .session, value: .session(short: shortSession(session), full: session)))
         }
-        let log = nonEmpty(details.errorLog).map { ErrorLog(text: $0, isTruncated: details.errorLogTruncated) }
+        let log = nonEmpty(details.errorLog).map { text -> ErrorLog in
+            let shown = cap(text)
+            return ErrorLog(text: shown, isTruncated: details.errorLogTruncated || shown.utf8.count < text.utf8.count)
+        }
         return .rows(rows, errorLog: log)
+    }
+
+    /// The most of an error log the app renders, in UTF-8 bytes: what the server sends at most.
+    public static let errorLogLimitBytes = 16_384
+
+    private static func cap(_ text: String) -> String {
+        guard text.utf8.count > errorLogLimitBytes else { return text }
+        var shown = ""
+        var bytes = 0
+        for character in text {
+            bytes += String(character).utf8.count
+            if bytes > errorLogLimitBytes { break }
+            shown.append(character)
+        }
+        return shown
     }
 
     /// `4f1c…9e0a`: the first and last four characters of a long session id.
@@ -184,30 +223,29 @@ public enum RunDetailsPresentation: Equatable, Sendable {
 // MARK: Brief
 
 public struct BriefPresentation: Equatable, Sendable {
-    /// More than this many characters or lines collapse behind "Show more".
-    public static let collapsedCharacterLimit = 240
-    public static let collapsedLineLimit = 4
-
     public let parentTitle: String?
     public let kind: StackChildKind
+    /// The model as the server names it in the thread answer (`Opus 5.5`), else the raw value as the web shows it.
     public let model: String?
     public let text: String
+    /// The text with every run of blank lines folded to one line break, so a line limit never ends on an empty line.
+    public let collapsedText: String
     public let branch: String?
     public let startedAt: Date?
-    public let isCollapsible: Bool
 
     /// Nil when the brief has no text.
-    public static func make(_ brief: ThreadBrief?, parent: StackParent?) -> BriefPresentation? {
+    public static func make(_ brief: ThreadBrief?, parent: StackParent?, modelLabels: [String: String]? = nil)
+        -> BriefPresentation?
+    {
         guard let brief else { return nil }
         let text = brief.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
         let branch = brief.branch.flatMap { $0.isEmpty ? nil : $0 }
-        let model = brief.model.flatMap { $0.isEmpty ? nil : $0.prefix(1).uppercased() + $0.dropFirst() }
+        let model = brief.model.flatMap { $0.isEmpty ? nil : (modelLabels?[$0] ?? $0) }
         let parentTitle = parent.map { $0.title.isEmpty ? $0.name : $0.title }
         return BriefPresentation(
-            parentTitle: parentTitle, kind: brief.kind, model: model, text: text, branch: branch,
-            startedAt: OverviewFormat.date(brief.startedAt),
-            isCollapsible: text.count > collapsedCharacterLimit || lines > collapsedLineLimit)
+            parentTitle: parentTitle, kind: brief.kind, model: model, text: text,
+            collapsedText: text.replacing(/\s*\n\s*\n\s*/, with: "\n"), branch: branch,
+            startedAt: OverviewFormat.date(brief.startedAt))
     }
 }
