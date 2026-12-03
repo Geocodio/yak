@@ -23,7 +23,7 @@ class DescriptionImages
     public const string ROLE = 'pr-image';
 
     /** @var array<string, string> */
-    private const array COMPOSITIONS = ['header' => 'PrHeaderCard', 'banner' => 'PrHeaderBanner', 'poster' => 'PrPoster', 'risk' => 'PrRiskMap', 'changes' => 'PrFilesMap'];
+    private const array COMPOSITIONS = ['header' => 'PrHeaderCard', 'banner' => 'PrHeaderBanner', 'poster' => 'PrPoster', 'risk' => 'PrRiskMap', 'changes' => 'PrFilesMap', 'verdict' => 'PrVerdictCard'];
 
     private const int MINIMUM_FILES_FOR_CHANGES_MAP = 8;
 
@@ -192,6 +192,18 @@ class DescriptionImages
     }
 
     /**
+     * The verdict card of a review, stored under `$key` (`first` or `deep` and the short commit), so each
+     * review keeps the card of the commit it reviewed. With `$render` false the card is only looked up.
+     *
+     * @param  array<string, mixed>  $props  the card's props, without the theme
+     * @return array{light: string, dark: ?string}|null
+     */
+    public function verdict(YakTask $task, string $key, array $props, bool $render = true): ?array
+    {
+        return $this->images($task, 'verdict', $key, $props, render: $render);
+    }
+
+    /**
      * The stored image, rendered first when it is missing and `$render` is true; null when it is missing and
      * `$render` is false.
      *
@@ -223,7 +235,14 @@ class DescriptionImages
 
     private function filename(string $kind, string $theme, ?string $version): string
     {
-        return "{$kind}-{$theme}-" . ($version === null ? 'static' : substr($version, 0, 12)) . '.png';
+        // A verdict key is short already and ends with the commit, so it is kept whole.
+        $suffix = match (true) {
+            $version === null => 'static',
+            $kind === 'verdict' => $version,
+            default => substr($version, 0, 12),
+        };
+
+        return "{$kind}-{$theme}-{$suffix}.png";
     }
 
     private function existing(YakTask $task, string $kind, string $theme, ?string $version): ?Artifact

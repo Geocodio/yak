@@ -6,6 +6,7 @@ use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Facades\Telemetry;
+use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -15,6 +16,7 @@ use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPublisher;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
 
 const DEEP_FILE = 'app/Billing/Refunds.php';
@@ -120,6 +122,8 @@ beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.pr_review.max_findings_per_review', 10);
     fakeYakFiles([]);
+    // The graphics job has its own tests; here it is only queued.
+    Queue::fake([AddReviewGraphicsJob::class]);
 
     $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'pr_review_enabled' => true, 'is_active' => true]);
     $this->task = YakTask::factory()->create(['repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/42']);

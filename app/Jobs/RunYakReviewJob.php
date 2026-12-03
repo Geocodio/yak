@@ -39,6 +39,7 @@ use App\Services\PriorFindingsRollup;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\ReviewApprovalPolicy;
 use App\Services\ReviewGraphics\FindingsTable;
+use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
@@ -1047,6 +1048,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         if ($isPlain) {
             $this->storeItemCommentIds($review, $placed, $records);
+
+            try {
+                AddReviewGraphicsJob::dispatch($review->id, 'first');
+            } catch (\Throwable $e) {
+                TaskLogger::warning($this->task, 'Could not queue the graphics of the first review', ['error' => $e->getMessage()]);
+            }
         }
 
         return [$review, $plan];
@@ -1074,15 +1081,27 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      */
     private function storeItemCommentIds(PrReview $review, PlacedReviewComments $placed, array $records): void
     {
-        $graphics = $review->graphics ?? [];
-        foreach ($records as $position => $record) {
-            $itemIndex = $placed->indexes[$position] ?? null;
-            if ($itemIndex !== null && isset($graphics['first']['items'][$itemIndex])) {
-                $graphics['first']['items'][$itemIndex]['comment_id'] = $record->github_comment_id;
-            }
+        if ($records === []) {
+            return;
         }
 
-        $review->update(['graphics' => $graphics]);
+        try {
+            ReviewBodyComposer::lock($review->id)->block(10, function () use ($review, $placed, $records): void {
+                $review->refresh();
+                $graphics = $review->graphics ?? [];
+                foreach ($records as $position => $record) {
+                    $itemIndex = $placed->indexes[$position] ?? null;
+                    if ($itemIndex !== null && isset($graphics['first']['items'][$itemIndex])) {
+                        $graphics['first']['items'][$itemIndex]['comment_id'] = $record->github_comment_id;
+                    }
+                }
+
+                $review->update(['graphics' => $graphics]);
+            });
+        } catch (\Throwable $e) {
+            // The graphics job reads the ids again from the stored comments.
+            TaskLogger::warning($this->task, 'Could not store the comment ids of the review items', ['error' => $e->getMessage()]);
+        }
     }
 
     /**

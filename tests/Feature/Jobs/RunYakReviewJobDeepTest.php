@@ -11,6 +11,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
+use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\RunYakReviewJob;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
@@ -24,12 +25,16 @@ use App\Services\DeepReview\DeepReviewPublisher;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
+use App\Services\ReviewGraphics\FindingsTable;
+use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
+use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
 use App\Support\TaskPageUrl;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
 use Tests\Support\FakeAgentRunner;
 
@@ -108,6 +113,8 @@ function deepJobSetup(array $options = []): array
 
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.sandbox.workspace_path', '/workspace');
+    // The graphics job has its own tests; here it is only queued.
+    Queue::fake([AddReviewGraphicsJob::class]);
     fakeYakFiles($options['concerns'] ? ['risk-profile.yml' => concernsYaml()] : []);
     if ($options['concerns']) {
         $answer = ['touched_concerns' => [], 'change_kind' => 'no_runtime_change', 'is_uncertain' => false];
@@ -1308,3 +1315,65 @@ it('posts a plain re-review as its stored status line and parts, with the rollup
     'with a deeper review planned' => [true],
     'as the final review' => [false],
 ]);
+
+it('queues the graphics of each plain review and never of a labels review', function (string $style) {
+    $setup = deepJobSetup(['style' => $style, 'enforce' => true]);
+
+    deepJobRun($setup);
+
+    $isPlain = $style === 'plain';
+    Queue::assertPushedTimes(AddReviewGraphicsJob::class, $isPlain ? 2 : 0);
+    if ($isPlain) {
+        $reviewId = PrReview::where('yak_task_id', $setup['task']->id)->sole()->id;
+        Queue::assertPushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->prReviewId === $reviewId && $job->which === 'first');
+        Queue::assertPushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->which === 'deep');
+    }
+})->with(['plain', 'labels']);
+
+it('queues no graphics for a deeper review that failed', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true, 'deepAgent' => deepJobAgentResult('s-deep', isError: true)]);
+
+    deepJobRun($setup);
+
+    // The job of the first review has not started here, so the one the failure queues is the same unique job.
+    Queue::assertPushedTimes(AddReviewGraphicsJob::class, 1);
+    Queue::assertNotPushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->which === 'deep');
+});
+
+it('builds the text form of a final plain first review exactly as it was posted', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => graphicsJobFindings()]);
+
+    deepJobRun($setup);
+
+    expect(ReviewBodyComposer::compose(PrReview::where('yak_task_id', $setup['task']->id)->sole(), 'first'))->toBe($setup['state']->reviews[0][3]);
+});
+
+it('builds the text forms of a plain first and deep review exactly as they were posted and edited', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $running = (clone $review)->forceFill(['deep_review' => [...$review->deep_review, 'fast' => array_diff_key($review->deep_review['fast'], ['status_line' => true])]]);
+
+    expect(ReviewBodyComposer::compose($review, 'deep'))->toBe($setup['state']->reviews[1][3])
+        ->and(ReviewBodyComposer::compose($running, 'first'))->toBe($setup['state']->reviews[0][3])
+        ->and(ReviewBodyComposer::compose($review, 'first'))->toBe($setup['state']->statusEdits[0][4])
+        ->and($setup['state']->statusEdits[0][4])->toBe('**First pass.** The deeper review is finished. See the review below.' . substr($setup['state']->reviews[0][3], strlen(STATUS_RUNNING_PLAIN)));
+});
+
+it('adds the text table to a plain first review whose deeper review failed', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true, 'findings' => graphicsJobFindings(), 'deepAgent' => deepJobAgentResult('s-deep', isError: true)]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $first = $review->graphics['first'];
+    $parts = ReviewBodyParts::fromArray($first['parts']);
+    $table = FindingsTable::text(array_map(ReviewItem::fromArray(...), $first['items']), 'https://github.com/acme/widgets/pull/42');
+
+    expect($setup['state']->reviews[0][3])->toBe(STATUS_RUNNING_PLAIN . "\n\n" . $parts->text())
+        ->and($table)->toStartWith('| File | Findings |')
+        ->and($setup['state']->statusEdits[0][4])->toBe('**First pass.** The deeper review did not finish, so this review stands alone.' . "\n\n" . $parts->with($parts->verdict, $table))
+        ->and(ReviewBodyComposer::compose($review, 'first'))->toBe($setup['state']->statusEdits[0][4]);
+});

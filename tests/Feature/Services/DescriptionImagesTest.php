@@ -335,3 +335,19 @@ it('returns null and logs when building the header text throws', function (): vo
 
     expect($images->header($broken))->toBeNull();
 });
+
+it('draws the verdict card once per review key with the card composition', function (): void {
+    [$images, $renderer, $task] = descriptionImages();
+    $props = ['verdict' => 'clean', 'headline' => 'No problems found', 'commit' => 'a1b2c3d', 'counts' => [], 'details' => []];
+
+    $urls = $images->verdict($task, 'first-a1b2c3d', $props);
+    $artifacts = $task->artifacts()->role('pr-image')->orderBy('id')->get();
+
+    expect($artifacts->pluck('filename')->all())->toBe(['verdict-light-first-a1b2c3d.png', 'verdict-dark-first-a1b2c3d.png'])
+        ->and($urls)->toBe(['light' => $artifacts[0]->publicUrl(), 'dark' => $artifacts[1]->publicUrl()])
+        ->and(array_column($renderer->calls, 'composition'))->toBe(['PrVerdictCard', 'PrVerdictCard'])
+        ->and($renderer->calls[0]['props'])->toBe(['theme' => 'light', ...$props])
+        ->and($images->verdict($task, 'first-a1b2c3d', $props))->toBe($urls)
+        ->and($renderer->calls)->toHaveCount(2)
+        ->and($images->verdict($task, 'deep-a1b2c3d', $props, render: false))->toBeNull();
+});

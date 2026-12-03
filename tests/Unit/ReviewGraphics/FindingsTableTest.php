@@ -173,3 +173,11 @@ it('keeps an at sign in a path inside the code span and a Yak marker out of it',
             ->and($text)->toContain('&lt;!-- yak:status');
     }
 });
+
+it('links an item to its inline comment in the text form only when asked', function () {
+    $items = [new ReviewItem('app/A.php', 4, 'blocks', 55), new ReviewItem('app/A.php', 9, 'nit')];
+
+    expect(FindingsTable::text($items, FINDINGS_TABLE_PULL_URL))->not->toContain('discussion_r')
+        ->and(FindingsTable::text($items, FINDINGS_TABLE_PULL_URL, linkComments: true))
+        ->toContain('[L4](' . FINDINGS_TABLE_PULL_URL . '#discussion_r55) blocks merge, [L9](' . findingsTableDiffLink('app/A.php', 9) . ') nit');
+});

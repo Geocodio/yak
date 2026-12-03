@@ -28,9 +28,11 @@ final class FindingsTable
     ];
 
     /**
+     * With `$linkComments` an item that has an inline comment links to it; every other item links to its diff line.
+     *
      * @param  list<ReviewItem>  $items
      */
-    public static function text(array $items, string $pullRequestUrl): string
+    public static function text(array $items, string $pullRequestUrl, bool $linkComments = false): string
     {
         $table = self::build($items);
 
@@ -40,7 +42,7 @@ final class FindingsTable
 
         $rows = array_map(
             fn (array $row): string => '| ' . self::fileCell($row['file']) . ' | ' . implode(', ', array_map(
-                fn (ReviewItem $item): string => "[L{$item->line}](" . self::diffUrl($pullRequestUrl, $item) . ') ' . self::lead($item),
+                fn (ReviewItem $item): string => "[L{$item->line}](" . ($linkComments && $item->commentId !== null ? self::commentUrl($pullRequestUrl, $item->commentId) : self::diffUrl($pullRequestUrl, $item)) . ') ' . self::lead($item),
                 $row['items'],
             )) . ' |',
             $table['rows'],
@@ -66,7 +68,7 @@ final class FindingsTable
             $pills = array_map(function (ReviewItem $item) use ($pullRequestUrl, $repositoryName, $commitSha, $pillUrl, &$kinds): string {
                 $kinds[$item->kind] = true;
                 $link = $item->commentId !== null
-                    ? "{$pullRequestUrl}#discussion_r{$item->commentId}"
+                    ? self::commentUrl($pullRequestUrl, $item->commentId)
                     : "https://github.com/{$repositoryName}/blob/{$commitSha}/" . implode('/', array_map('rawurlencode', explode('/', $item->file))) . "#L{$item->line}";
                 $alt = ucfirst(self::lead($item)) . ", line {$item->line}";
 
@@ -133,6 +135,11 @@ final class FindingsTable
     private static function lead(ReviewItem $item): string
     {
         return self::LEADS[$item->kind];
+    }
+
+    private static function commentUrl(string $pullRequestUrl, int $commentId): string
+    {
+        return "{$pullRequestUrl}#discussion_r{$commentId}";
     }
 
     private static function diffUrl(string $pullRequestUrl, ReviewItem $item): string
