@@ -61,6 +61,7 @@ it('syncs the session and pauses the sandbox after a turn', function () {
     $sessions->shouldReceive('syncFromSandbox')->once();
     $sandbox = Mockery::mock(ThreadSandbox::class);
     $sandbox->shouldReceive('pauseIfIdle')->once();
+    $sandbox->shouldReceive('holdAwake', 'releaseHold');
     app()->instance(SessionFileSync::class, $sessions);
     app()->instance(ThreadSandbox::class, $sandbox);
     [$thread] = runningTurnFor();
