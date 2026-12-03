@@ -165,8 +165,11 @@ it('runs logic and security three times on a critical change, with three differe
         ->and(plannerPlan(files: $files)->specialists[0]['file_orders'])->toBe($orders);
 });
 
-it('runs each specialist once when the change is not critical', function () {
-    expect(array_column(plannerPlan(plannerReview('must_fix'))->specialists, 'runs'))->each->toBe(1);
+it('runs logic three times and the other specialists once when the change is not critical', function () {
+    $specialists = collect(plannerPlan(plannerReview('must_fix'))->specialists)->keyBy('name');
+
+    expect($specialists['logic']['runs'])->toBe(3)->and($specialists['logic']['file_orders'])->toHaveCount(3)
+        ->and($specialists['security']['runs'])->toBe(1)->and($specialists['tests']['runs'])->toBe(1);
 });
 
 it('requires path specialists when their paths match and offers the rest as optional', function () {

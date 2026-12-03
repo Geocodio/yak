@@ -237,7 +237,11 @@ class DeepReviewPlanner
                 continue;
             }
 
-            $runs = $isCritical && ($definition['repeat_on_critical'] ?? false) ? (int) config('yak.pr_review.deep.repeat_runs') : 1;
+            $runs = max(
+                1,
+                (int) ($definition['runs'] ?? 1),
+                $isCritical && ($definition['repeat_on_critical'] ?? false) ? (int) config('yak.pr_review.deep.repeat_runs') : 1,
+            );
             $required[] = ['name' => $name, 'model' => $model, 'runs' => $runs, 'file_orders' => $this->fileOrders($name, $changedFiles, $runs)];
         }
 

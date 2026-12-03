@@ -635,7 +635,9 @@ return [
         // The deep review pass: a lead agent and specialists, switched on per
         // repository with `review.deep.enabled`. A specialist with `paths` runs
         // only when the diff touches a matching path; `always` ones run on every
-        // deep review. `YAK_PR_REVIEW_DEEP_MODEL_<NAME>` overrides a model.
+        // deep review. `YAK_PR_REVIEW_DEEP_MODEL_<NAME>` overrides a model. `runs` is how
+        // often a specialist runs in every deep review (default 1); `repeat_on_critical`
+        // raises that to `repeat_runs` on a critical change.
         'deep' => [
             'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 400),
             'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
@@ -644,7 +646,7 @@ return [
             // The deep review posts at most this many nits (`consider` findings).
             'max_nits' => (int) env('YAK_PR_REVIEW_DEEP_MAX_NITS', 3),
             'specialists' => [
-                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'repeat_on_critical' => true],
+                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'runs' => (int) env('YAK_PR_REVIEW_DEEP_LOGIC_RUNS', 3), 'repeat_on_critical' => true],
                 'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'fable'), 'always' => true, 'repeat_on_critical' => true],
                 'tests' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_TESTS', 'sonnet'), 'always' => true],
                 'conventions' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_CONVENTIONS', 'sonnet'), 'always' => true],
