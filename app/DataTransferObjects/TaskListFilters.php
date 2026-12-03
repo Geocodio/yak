@@ -13,6 +13,9 @@ final readonly class TaskListFilters
     /** @var list<string> */
     public const array SORTABLE_COLUMNS = ['status', 'source', 'author_name', 'repo', 'created_at'];
 
+    /**
+     * @param  'asc'|'desc'  $direction
+     */
     public function __construct(
         public string $tab = 'tasks',
         public ?string $status = null,

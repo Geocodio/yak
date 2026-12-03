@@ -2,19 +2,22 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsTypedInput;
 use App\Models\Repository;
 use App\Services\RepositoryRiskProfiles;
 use Illuminate\Console\Command;
 
 class RiskProfileCommand extends Command
 {
+    use ReadsTypedInput;
+
     protected $signature = 'yak:risk-profile {slug} {--import= : Local JSON draft edited by a human} {--approve= : Exact draft SHA-256 reviewed by a human} {--reviewer= : Human reviewer identity}';
 
     protected $description = 'Draft a repository risk profile, or activate an explicitly reviewed draft';
 
     public function handle(RepositoryRiskProfiles $profiles): int
     {
-        $repository = Repository::where('slug', $this->argument('slug'))->first();
+        $repository = Repository::where('slug', $this->stringArgument('slug'))->first();
         if ($repository === null || ! $repository->is_active) {
             $this->error('Repository not found or inactive.');
 
@@ -27,7 +30,7 @@ class RiskProfileCommand extends Command
                 return self::FAILURE;
             }
             try {
-                $path = (string) $this->option('import');
+                $path = $this->stringOption('import') ?? '';
                 if (! is_file($path) || ! is_readable($path) || filesize($path) > 1048576) {
                     throw new \RuntimeException('Import must be a readable local JSON file smaller than 1 MiB.');
                 }
@@ -48,7 +51,7 @@ class RiskProfileCommand extends Command
         }
         if ($this->option('approve') !== null) {
             try {
-                $profile = $profiles->approve($repository->slug, (string) $this->option('approve'), (string) $this->option('reviewer'));
+                $profile = $profiles->approve($repository->slug, $this->stringOption('approve') ?? '', $this->stringOption('reviewer') ?? '');
                 $this->info('Activated reviewed risk profile ' . $profile['version']);
 
                 return self::SUCCESS;
