@@ -9,6 +9,7 @@ import v3Manifest from '../fixtures/v3/manifest.json';
 import v3Script from '../fixtures/v3/script.json';
 import { SAMPLE_PROPS } from './preview/sample';
 import { PrHeaderCard, type PrHeaderCardProps } from './compositions/pr/PrHeaderCard';
+import { PrHeaderBanner } from './compositions/pr/PrHeaderBanner';
 import { PrPoster, type PrPosterProps } from './compositions/pr/PrPoster';
 import { PrRiskMap, riskMapMetadata, type PrRiskMapProps } from './compositions/pr/PrRiskMap';
 import { PrFilesMap, filesMapMetadata, type PrFilesMapProps } from './compositions/pr/PrFilesMap';
@@ -81,6 +82,15 @@ export const RemotionRoot = () => (
       fps={FPS}
       width={840}
       height={168}
+      durationInFrames={1}
+      defaultProps={prHeaderFixture as PrHeaderCardProps}
+    />
+    <Composition
+      id="PrHeaderBanner"
+      component={PrHeaderBanner}
+      fps={FPS}
+      width={974}
+      height={68}
       durationInFrames={1}
       defaultProps={prHeaderFixture as PrHeaderCardProps}
     />

@@ -11,7 +11,7 @@ export type PrHeaderCardProps = {
   mascot: string;
 };
 
-const ICON_PATHS: Record<Exclude<PrHeaderCardProps['icon'], 'person'>, string[]> = {
+const HEADER_ICON_PATHS: Record<Exclude<PrHeaderCardProps['icon'], 'person'>, string[]> = {
   alert: ['m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3', 'M12 9v4', 'M12 17h.01'],
   test: [
     'M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2',
@@ -22,22 +22,54 @@ const ICON_PATHS: Record<Exclude<PrHeaderCardProps['icon'], 'person'>, string[]>
   preview: ['M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M8 21h8', 'M12 17v4'],
 };
 
+/** The avatar, initials or icon badge both header images start with, at the size each design needs. */
+export const HeaderBadge = ({
+  theme,
+  icon,
+  avatarUrl,
+  initials,
+  size,
+  fontSize,
+  iconSize,
+  iconRadius,
+}: Pick<PrHeaderCardProps, 'theme' | 'icon' | 'avatarUrl' | 'initials'> & { size: number; fontSize: number; iconSize: number; iconRadius: number }) => {
+  const t = tokensFor(theme);
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        background: t.avatar,
+        color: t.avatarInk,
+        fontSize,
+        fontWeight: 600,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flex: 'none',
+        overflow: 'hidden',
+        borderRadius: icon === 'person' ? '50%' : iconRadius,
+      }}
+    >
+      {icon === 'person' ? (
+        avatarUrl ? (
+          <Img src={avatarUrl} style={{ width: size, height: size, objectFit: 'cover' }} />
+        ) : (
+          initials
+        )
+      ) : (
+        <svg viewBox="0 0 24 24" width={iconSize} height={iconSize} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          {HEADER_ICON_PATHS[icon].map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
+      )}
+    </div>
+  );
+};
+
 export const PrHeaderCard = ({ theme, title, subtitle, avatarUrl, initials, icon, mascot }: PrHeaderCardProps) => {
   const t = tokensFor(theme);
-  const badge = {
-    width: 72,
-    height: 72,
-    background: t.avatar,
-    color: t.avatarInk,
-    fontSize: 27,
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 'none',
-    overflow: 'hidden',
-  } as const;
-
   return (
     <div
       style={{
@@ -56,23 +88,7 @@ export const PrHeaderCard = ({ theme, title, subtitle, avatarUrl, initials, icon
         color: t.text,
       }}
     >
-      {icon === 'person' ? (
-        <div style={{ ...badge, borderRadius: '50%' }}>
-          {avatarUrl ? (
-            <Img src={avatarUrl} style={{ width: 72, height: 72, objectFit: 'cover' }} />
-          ) : (
-            initials
-          )}
-        </div>
-      ) : (
-        <div style={{ ...badge, borderRadius: 18 }}>
-          <svg viewBox="0 0 24 24" width={38} height={38} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            {ICON_PATHS[icon].map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </svg>
-        </div>
-      )}
+      <HeaderBadge theme={theme} icon={icon} avatarUrl={avatarUrl} initials={initials} size={72} fontSize={27} iconSize={38} iconRadius={18} />
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.15, ...oneLine }}>{title}</div>
         <div style={{ fontSize: 24, fontWeight: 500, lineHeight: 1.25, color: t.muted, ...oneLine }}>{subtitle}</div>
