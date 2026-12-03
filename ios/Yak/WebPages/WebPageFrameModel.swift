@@ -302,6 +302,9 @@ final class WebPageFrameModel {
     /// The web view's address changed, by the page's own navigation or by a step back.
     func addressChanged(_ url: URL?) {
         guard let url, let changed = WebPageRoute.route(for: url, policy: policy) else { return }
+        // WebKit names the page of a navigation the app cancels (a 404) as the address until it falls back: that address
+        // is not the page shown.
+        if changed == failedRoute, canReturnToShownPage { return }
         route = changed
     }
 

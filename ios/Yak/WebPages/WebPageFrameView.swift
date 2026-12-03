@@ -19,15 +19,17 @@ struct WebPageFrameView: View {
     @Environment(\.previewDefaults) private var defaults
 
     private var presentation: WebPageFramePresentation { model.presentation }
+    /// Back is a step inside the frame: a step in its own history, or back to the page still shown after a gone page.
+    private var hasStepBack: Bool { model.canGoBack || model.canReturnToShownPage }
     private var areaName: String { WebPageFrameView.name(of: model.route.area) }
 
     var body: some View {
         VStack(spacing: 0) {
             WebPageFrameHeader(
                 title: model.detailTitle ?? areaName, areaName: areaName, instanceName: instanceName,
-                canGoBack: model.canGoBack,
+                canGoBack: hasStepBack,
                 isLoading: presentation == .loading || presentation == .slow,
-                back: { model.canGoBack ? model.goBack() : close() }, refresh: { model.refresh() },
+                back: { hasStepBack ? model.goBack() : close() }, refresh: { model.refresh() },
                 openBrowser: model.webURL.map { url in { openBrowser(url) } })
             ZStack {
                 WebPageFrameWebView(
