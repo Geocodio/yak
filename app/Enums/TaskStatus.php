@@ -58,7 +58,7 @@ enum TaskStatus: string implements StateMachine
     #[CanTransitionTo([self::AwaitingCi, self::AwaitingClarification, self::AwaitingCoOwner, self::Success, self::Failed, self::Cancelled])]
     case Retrying = 'retrying';
 
-    #[CanTransitionTo([self::Success, self::Cancelled, self::Expired])]
+    #[CanTransitionTo([self::AwaitingCi, self::Success, self::Cancelled, self::Expired])]
     case AwaitingCoOwner = 'awaiting_co_owner';
 
     #[FinalState]
