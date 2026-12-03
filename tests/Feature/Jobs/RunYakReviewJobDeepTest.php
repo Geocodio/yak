@@ -416,6 +416,7 @@ it('resets the workspace and writes the diff before the deep run', function () {
         ->and($commands[$reset])->toContain("git reset --hard 'abc123'")
         ->and($commands[$diff])->toContain('mkdir -p')
         ->and($commands[$diff])->toContain("git diff 'def456'...'abc123' -- '.' ':(exclude,glob)vendor/**'")
+        ->and($commands[$diff])->toContain("':(exclude,glob)*.min.js' ':(exclude,glob)**/*.min.js'")
         ->and($commands[$diff])->toContain("> '" . DeepReviewPrompts::DIFF_PATH . "'");
 });
 

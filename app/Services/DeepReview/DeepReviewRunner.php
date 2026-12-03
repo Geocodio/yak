@@ -21,6 +21,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Support\PathMatcher;
 use App\YakPromptBuilder;
 
 /**
@@ -118,9 +119,13 @@ class DeepReviewRunner
         $workspace = IncusSandboxManager::workspacePath();
         $head = escapeshellarg((string) $metadata['head_sha']);
         $base = escapeshellarg((string) ($promptContext['reviewBase'] ?? $metadata['base_sha']));
+        // A pattern git's glob cannot express exactly is left out: the diff then holds a file the review never posts about.
         $excludes = implode(' ', array_map(
-            fn (mixed $pattern): string => escapeshellarg(':(exclude,glob)' . $pattern),
-            (array) ($promptContext['pathExcludes'] ?? []),
+            escapeshellarg(...),
+            array_merge([], ...array_map(
+                fn (mixed $pattern): array => PathMatcher::gitPathspecs((string) $pattern) ?? [],
+                (array) ($promptContext['pathExcludes'] ?? []),
+            )),
         ));
         $directory = escapeshellarg(dirname(DeepReviewPrompts::DIFF_PATH));
 

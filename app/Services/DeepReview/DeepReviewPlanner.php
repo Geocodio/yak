@@ -86,11 +86,14 @@ class DeepReviewPlanner
                 if ($pullRequest !== null) {
                     $files = array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files));
                 }
+                $patchedFiles = array_map($this->withRenamePatch(...), $files);
+                $hasPatchedRename = $patchedFiles !== $files;
+                $files = $patchedFiles;
                 $textFiles = array_values(array_filter($files, fn (array $file): bool => ! $this->isWithoutTextPatch($file)));
 
                 // A binary file or a file with no hunks has nothing to classify. When it was the only
                 // reason the classification failed, the files left decide.
-                if ($classification !== null && count($textFiles) === count($files)) {
+                if ($classification !== null && ! $hasPatchedRename && count($textFiles) === count($files)) {
                     return $this->riskFromClassification($concerns, $classification, $unclassified);
                 }
                 if ($textFiles === [] && $files !== []) {
@@ -164,6 +167,27 @@ class DeepReviewPlanner
     private function touchesReason(string $name): array
     {
         return ['code' => 'risk_area', 'text' => 'the change touches "' . ModelText::plain($name) . '"'];
+    }
+
+    /**
+     * A pure rename has no patch but still moves code into a new path, which the classifier can judge.
+     *
+     * @param  array<string, mixed>  $file
+     * @return array<string, mixed>
+     */
+    private function withRenamePatch(array $file): array
+    {
+        $isRename = ($file['status'] ?? null) === 'renamed' && is_string($file['previous_filename'] ?? null);
+        $hasChanges = ((int) ($file['additions'] ?? 0)) + ((int) ($file['deletions'] ?? 0)) > 0;
+        $isBinary = in_array(strtolower(pathinfo((string) ($file['filename'] ?? ''), PATHINFO_EXTENSION)), self::BINARY_EXTENSIONS, true);
+
+        if (! $isRename || $hasChanges || $isBinary || is_string($file['patch'] ?? null)) {
+            return $file;
+        }
+
+        $file['patch'] = "renamed from {$file['previous_filename']} with no content change";
+
+        return $file;
     }
 
     /**

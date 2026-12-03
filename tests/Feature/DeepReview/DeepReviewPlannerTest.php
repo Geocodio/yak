@@ -274,3 +274,33 @@ it('keeps a svg file in the risk check because it is text', function () {
 
     expect(array_column($plan->reasons, 'code'))->toBe(['risk_unclassified']);
 });
+
+it('gives a pure rename a patch text so the classifier can judge it', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    $answer = ['touched_concerns' => [['name' => 'Customer charges and Stripe writes', 'evidence' => 'moved']], 'change_kind' => 'behavior_change', 'is_uncertain' => false];
+    Ai::fakeAgent(ConcernClassifier::class, [$answer, $answer]);
+
+    $plan = plannerPlanForFiles(
+        [['filename' => 'app/Billing/Charge.php', 'previous_filename' => 'app/Old/Charge.php', 'status' => 'renamed', 'additions' => 0, 'deletions' => 0]],
+        plannerClassification([], 'behavior_change', 'Diff for app/Billing/Charge.php is not available.'),
+    );
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area']);
+    Ai::assertAgentWasPrompted(ConcernClassifier::class, fn ($prompt) => str_contains((string) $prompt->prompt, 'renamed from app/Old/Charge.php with no content change'));
+});
+
+it('keeps the real patch of a rename that changed content, and still leaves out a renamed binary file', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    $answer = ['touched_concerns' => [], 'change_kind' => 'no_runtime_change', 'is_uncertain' => false];
+    Ai::fakeAgent(ConcernClassifier::class, [$answer, $answer]);
+
+    $plan = plannerPlanForFiles([
+        ['filename' => 'app/B.php', 'previous_filename' => 'app/A.php', 'status' => 'renamed', 'additions' => 1, 'deletions' => 1, 'patch' => '+real change'],
+        ['filename' => 'public/b.png', 'previous_filename' => 'public/a.png', 'status' => 'renamed', 'additions' => 0, 'deletions' => 0],
+    ], plannerClassification([], 'behavior_change', 'Diff for public/b.png is not available.'));
+
+    expect($plan->shouldRun)->toBeFalse();
+    Ai::assertAgentWasPrompted(ConcernClassifier::class, fn ($prompt) => str_contains((string) $prompt->prompt, '+real change')
+        && ! str_contains((string) $prompt->prompt, 'renamed from')
+        && ! str_contains((string) $prompt->prompt, 'b.png'));
+});
