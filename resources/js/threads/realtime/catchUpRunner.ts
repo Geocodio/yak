@@ -37,8 +37,9 @@ export function createCatchUpRunner(options: {
     let inFlight: Promise<void> | null = null;
     let rerunRequested = false;
 
-    // A response holds one page of events. Until the last page, the feed only advances to the newest event it
-    // received, because advancing to `latestSequence` would skip every event on the pages not fetched yet.
+    // A response holds one page of events. The feed only advances to the newest event it received, never to
+    // `latestSequence`: that would skip every event on the pages not fetched yet, and any event the server
+    // counted but has not delivered yet (a live event with that sequence would then be dropped as old).
     const fetchAllPages = async (): Promise<void> => {
         let after = options.getLastSequence();
 
@@ -47,7 +48,7 @@ export function createCatchUpRunner(options: {
             const newest = result.events.at(-1)?.sequence ?? after;
             const hasMore = result.events.length > 0 && newest < result.latestSequence;
 
-            options.onResult(hasMore ? { events: result.events, latestSequence: newest } : result);
+            options.onResult({ events: result.events, latestSequence: newest });
 
             if (!hasMore) {
                 return;

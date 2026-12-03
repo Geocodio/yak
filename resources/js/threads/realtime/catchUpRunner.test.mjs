@@ -35,7 +35,7 @@ test('reruns once when a gap is requested during an in-flight catch-up', async (
     const { runner, calls, statuses } = setup(() => {
         const current = run++;
 
-        return gates[current].promise.then(() => ({ events: [], latestSequence: (current + 1) * 10 }));
+        return gates[current].promise.then(() => ({ events: [{ sequence: (current + 1) * 10 }], latestSequence: (current + 1) * 10 }));
     });
 
     const first = runner.request();
@@ -51,7 +51,7 @@ test('reruns once when a gap is requested during an in-flight catch-up', async (
 
 test('a request with no gap during flight causes no extra run', async () => {
     const g = gate();
-    const { runner, calls } = setup(() => g.promise.then(() => ({ events: [], latestSequence: 5 })));
+    const { runner, calls } = setup(() => g.promise.then(() => ({ events: [{ sequence: 5 }], latestSequence: 5 })));
 
     const first = runner.request();
     g.release();
@@ -113,5 +113,32 @@ test('fetches every page of a long thread before it counts as caught up', async 
     await runner.request();
 
     assert.deepEqual(calls, [0, 500, 1000, 1200]);
-    assert.deepEqual(reported, [500, 1000, 1200, 1210]);
+    // The 10 sequences past the last stored event are never fetched, so the feed stops at the newest event it holds.
+    assert.deepEqual(reported, [500, 1000, 1200, 1200]);
+});
+
+test('keeps an event the catch-up count ran ahead of: a live event after an empty page is applied', async () => {
+    let last = 0;
+    const applied = [];
+    const apply = (event) => {
+        if (event.sequence > last) {
+            applied.push(event.sequence);
+            last = event.sequence;
+        }
+    };
+    const runner = createCatchUpRunner({
+        fetchAfter: (after) => Promise.resolve(after === 0 ? { events: [{ sequence: 1 }, { sequence: 2 }], latestSequence: 2 } : { events: [], latestSequence: 3 }),
+        getLastSequence: () => last,
+        onResult: ({ events, latestSequence }) => {
+            events.forEach(apply);
+            last = Math.max(last, latestSequence);
+        },
+        onStatus: () => {},
+    });
+
+    await runner.request();
+    await runner.request();
+    apply({ sequence: 3 });
+
+    assert.deepEqual(applied, [1, 2, 3]);
 });
