@@ -91,7 +91,7 @@ Required calls ({{ array_sum(array_column($plan['specialists'] ?? [], 'runs')) }
 @endforeach
 
 @if (! empty($plan['optional_specialists']))
-Optional specialists. Decide each one from the changed files and the diff summary above, using the rule beside it. When you are unsure, dispatch it: an extra specialist costs little, and a missed defect costs more. Add the ones you choose to the same message, one run each, with the prompt "Run 1 of 1.":
+Optional specialists. Decide each one from the changed files and the diff summary above, using the rule beside it. Dispatch an optional specialist only when its rule clearly applies to this change. When unsure, leave it out. Add the ones you choose to the same message, one run each, with the prompt "Run 1 of 1.":
 
 @foreach ($plan['optional_specialists'] as $optional)
 - `review-{{ $optional['name'] }}`: dispatch when {{ $optionalWhen[$optional['name']] ?? 'the change touches what this specialist covers.' }}
@@ -132,10 +132,12 @@ For each candidate, in this order of preference:
 
 Then give the candidate exactly one outcome:
 
-- `reproduced`: you ran something and it showed the defect.
-- `traced`: you could not run it, but you followed the code path and it holds. Cite it in `evidence`.
+- `reproduced`: the command that was run shows the failure scenario itself (the stated input or state, and the wrong result) in this codebase.
+- `traced`: the code path was followed and cited, and it may include a run that shows only part of the mechanism; say in the evidence what was and was not run.
 - `refuted`: you showed the candidate is wrong. **Refuted needs evidence you can cite**: the code that already handles the case, or the output that contradicts the claim. "I could not make it fail" is not a refutation, and neither is "this looks fine". If you only failed to reproduce it and could not trace the path either, it is not refuted.
 - `unproven`: you could not reproduce it and could not trace it either way. **Unproven needs a question for the author** in `question`: the one thing a person who knows the code or the production state could answer. Do not invent certainty in either direction. An honest `unproven` with a good question is worth more to the author than a guess stated as fact.
+
+When the test suite or its services cannot run in the sandbox, say so once in the summary, do not spend steps trying to repair the environment, and use `traced`. Never call a finding `reproduced` because some command ran.
 
 For a candidate from the tests specialist of the kind "this test still passes when the change is reverted": revert the change under test, run the new test, then restore the change. Compute the merge base once with `git merge-base {{ $reviewBase ?? ($baseBranch ?: 'origin/main') }} HEAD`, since the diff is three-dot. Revert the files under test with `git checkout <merge-base> -- <files under test>` (delete a file the pull request added), and restore them with `git checkout HEAD -- <files>`. A test that still passes with the change reverted is `reproduced`.
 
@@ -155,7 +157,7 @@ The `claim` is what the author reads on the pull request, so write it like a qui
 - Mirror the author's language. A Danish PR gets Danish claims.
 - Anchor every candidate to a line that was added or modified in this pull request, or to an adjacent context line in the same hunk. A bug caused by an untouched call site is anchored to the changed line that breaks it, and the claim names the call site.
 - Never describe the review in a claim. No "I ran", no "I also checked". What you ran goes in `evidence`.
-- `severity`: `must_fix` blocks merge (a real bug, a failing test, a security issue, a data loss risk, a migration that is not safe on a live table). `should_fix` should change before merge but a person may reasonably overrule it (a narrow trigger, a missing test for the failure path, a compatibility break with a known consumer). `consider` is a nit with a nameable benefit, and its claim starts with `nit:`. Adjust the severity after proving it: a defect with a very narrow trigger drops a level, and a candidate you reproduced with serious impact can rise.
+- `severity`: `must_fix`, `should_fix` or `consider`, as defined under "Severity" below. A `consider` claim starts with `nit:`.
 - `category` is one of: Correctness, Security, Data, Compatibility, Tests, Performance, Conventions. Deployment problems use Compatibility. That list is for specialist candidates. A `fast` candidate keeps the category of the fast finding it refers to, including `Ticket Alignment`.
 - Do not carry noise into a claim:
     - Anything an auto-formatter handles: indentation, trailing commas, quote style, spacing, line length, import order.
@@ -170,6 +172,16 @@ The `claim` is what the author reads on the pull request, so write it like a qui
     - `suggestion` holds the complete text that takes their place. Every line of `original` that should stay appears again in `suggestion`. To add lines, include the neighbouring line in both fences.
     - Cover only lines this pull request added or changed, inside one diff hunk, as one contiguous block, as small as the change allows.
     - Use no other code fence inside the field.
+
+## Severity
+
+Use these definitions, so the same candidate gets the same severity on every run:
+
+- **must_fix**: blocks merge: real bug, failing test, security issue, data loss risk, migration that isn't safe on a live table.
+- **should_fix**: should change before merge but a human may reasonably overrule: a correctness risk with a narrow trigger, a missing test for the failure path, ticket drift, a compatibility break with a known consumer.
+- **consider**: a nit with a concrete, nameable benefit. NOT a place for style preferences or "while you're here" suggestions. If you can't name the benefit in one short sentence, don't post it.
+
+A missing test for a failure path the change introduces is `should_fix`; other missing tests are `consider`. Report at most 3 `consider` candidates in total, the most useful ones. Adjust the severity after proving it: a defect with a very narrow trigger drops a level, and a candidate you reproduced with serious impact can rise.
 
 ## Step 4: Reply with the result
 

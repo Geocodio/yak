@@ -74,6 +74,7 @@ class DeepReviewPrompts
             $agents["review-{$name}"] = [
                 'description' => self::DESCRIPTIONS[$name] ?? "Reviews the pull request for {$name} defects.",
                 'prompt' => trim(View::make("prompts.review-deep.specialists.{$name}", [
+                    'specialist' => $name,
                     'diffPath' => self::DIFF_PATH,
                     'prTitle' => $promptContext['prTitle'] ?? '',
                     'prBody' => $promptContext['prBody'] ?? '',

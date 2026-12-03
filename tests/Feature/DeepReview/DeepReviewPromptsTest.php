@@ -71,7 +71,8 @@ it('lists every required specialist with its run count and file orders in the le
         ->not->toContain('`review-tests`, run 1 of 1. Read the changed files')
         ->toContain("    - tests/Feature/RefundsTest.php\n    - app/Billing/Refunds.php")
         ->toContain('`review-performance`: dispatch when the diff touches database queries')
-        ->toContain('When you are unsure, dispatch it')
+        ->toContain('Dispatch an optional specialist only when its rule clearly applies to this change. When unsure, leave it out.')
+        ->not->toContain('When you are unsure, dispatch it')
         ->toContain('Dispatch every required specialist in one message')
         ->toContain('the change is large');
 });
@@ -246,4 +247,45 @@ it('names the reasons for the deep review as clauses in the lead prompt', functi
 
     expect(DeepReviewPrompts::leadPrompt($plan, deepPromptContext(), [], 'Summary.', 25, 300))
         ->toContain('**Why the deep pass runs:** the change is large (500 lines) and the change touches "Billing"');
+});
+
+it('defines the outcomes strictly in the lead prompt', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain('`reproduced`: the command that was run shows the failure scenario itself (the stated input or state, and the wrong result) in this codebase.')
+        ->toContain('`traced`: the code path was followed and cited, and it may include a run that shows only part of the mechanism; say in the evidence what was and was not run.')
+        ->toContain('say so once in the summary, do not spend steps trying to repair the environment, and use `traced`')
+        ->toContain('Never call a finding `reproduced` because some command ran.');
+});
+
+it('reports only what should change before merge, and leaves nits to the conventions specialist', function () {
+    $agents = DeepReviewPrompts::agents(
+        new DeepReviewPlan(true, [], false, [
+            ['name' => 'logic', 'model' => 'fable', 'runs' => 1, 'file_orders' => [[]]],
+            ['name' => 'conventions', 'model' => 'sonnet', 'runs' => 1, 'file_orders' => [[]]],
+        ], []),
+        deepPromptContext(),
+        [],
+    );
+
+    expect($agents['review-logic']['prompt'])
+        ->toContain('Report only what should change before merge; leave nits to the conventions specialist.')
+        ->toContain('Do not report `consider` candidates.')
+        ->not->toContain('or `consider` (a nit')
+        ->and($agents['review-conventions']['prompt'])
+        ->toContain('Report at most 3 candidates, the most useful ones.')
+        ->toContain('`consider` (a nit with a nameable benefit');
+    expect(DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300))
+        ->toContain('Report at most 3 `consider` candidates in total, the most useful ones.');
+});
+
+it('calibrates severity in the lead prompt with the fast prompt definitions', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain("- **must_fix**: blocks merge: real bug, failing test, security issue, data loss risk, migration that isn't safe on a live table.")
+        ->toContain('- **should_fix**: should change before merge but a human may reasonably overrule: a correctness risk with a narrow trigger, a missing test for the failure path, ticket drift, a compatibility break with a known consumer.')
+        ->toContain('- **consider**: a nit with a concrete, nameable benefit. NOT a place for style preferences or "while you\'re here" suggestions. If you can\'t name the benefit in one short sentence, don\'t post it.')
+        ->toContain('A missing test for a failure path the change introduces is `should_fix`; other missing tests are `consider`.');
 });

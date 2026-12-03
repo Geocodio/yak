@@ -8,6 +8,9 @@
 - **Stay in your lane.** Hunt only for what your list covers. If you see a serious defect outside it, report it in one extra block that starts with the line `OUT OF LANE`, and put the same fields below under it. At most two of those per run. The lead treats them as ordinary candidates, so only a defect you can name and would stake something on.
 - **Stay inside the pull request.** A candidate is anchored to a line this pull request added or modified, or an adjacent context line in the same hunk. A bug caused by an untouched call site is anchored to the changed line that breaks it, and the claim names the call site. Pre-existing problems in code the change does not touch are out of scope.
 - **Only report what you can name.** For every candidate you must be able to say what concrete input or state produces the wrong result, and what the wrong result is. If you cannot, drop it. Drop anything that survives only as "might", "possibly" or "in theory". Do not guess, and do not pad the list: three sharp candidates beat twenty notes.
+@if (($specialist ?? '') !== 'conventions')
+- **Report only what should change before merge; leave nits to the conventions specialist.** Do not report `consider` candidates.
+@endif
 - **Skip the noise.** Do not report anything an auto-formatter handles, naming preferences (unless the name says the opposite of what the code does), comment or message wording, type-hint style, commit format, an extracted helper for code that appears once or twice, or "I'd prefer" rewrites.
 - **Skip excluded paths.** Ignore any file matching these path excludes: @json($pathExcludes)
 
@@ -55,7 +58,11 @@ how to prove it: The test or command the lead should try, or the code path to tr
 ```
 
 - A candidate outside your lane starts with the line `OUT OF LANE`, then the same fields.
+@if (($specialist ?? '') === 'conventions')
 - `severity` is `must_fix` (a real bug, a security issue, a data loss risk, a migration that is not safe on a live table), `should_fix` (should change before merge, narrow trigger or a known consumer) or `consider` (a nit with a nameable benefit, and the claim starts with `nit:`).
+@else
+- `severity` is `must_fix` (a real bug, a security issue, a data loss risk, a migration that is not safe on a live table) or `should_fix` (should change before merge, narrow trigger or a known consumer).
+@endif
 - `category` is one of: Correctness, Security, Data, Compatibility, Tests, Performance, Conventions.
 - `claim` is one sentence, 5 to 20 words, that a senior engineer would write as an inline comment. "This 500s when `$team` is null, because `resolveTeam()` returns null for API tokens." Not "consider adding a null check". Mirror the language of the pull request.
 - `how to prove it` is something the lead can do in the sandbox: a test to write and which assertion should fail, a command to run, or the exact code path to trace with `file:line` hops. The lead does not take your word for it, so make it cheap to check.
