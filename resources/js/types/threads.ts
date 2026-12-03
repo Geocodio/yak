@@ -235,6 +235,21 @@ export type ThreadActions = { canStop: boolean; canRetry: boolean; canCancel: bo
 /** `otherOptions` are the active repositories Yak did not offer; the "Another repository" picker lists them. */
 export type RepositoryQuestion = { prompt: string; options: string[]; otherOptions: string[]; selected: string | null; canAnswer: boolean };
 
+/** The newest research report of a thread; mirrors `App\Http\Resources\ThreadResearchReportData`. */
+export type ThreadResearchReport = {
+    title: string;
+    summary: string | null;
+    readingTime: string | null;
+    figures: { label: string; value: string }[];
+    /** The report's viewer page. */
+    url: string;
+    writtenAt: string;
+    /** The run that wrote it; its card sits before that run's footer. */
+    runId: string;
+    /** The last thread event of that run. */
+    afterSequence: number;
+};
+
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {
     thread: ThreadData;
@@ -246,6 +261,7 @@ export type ThreadPageData = {
     publishWarning: boolean;
     walkthrough: ThreadWalkthrough | null;
     earlierWalkthroughs: EarlierWalkthrough[];
+    researchReport: ThreadResearchReport | null;
     sharedFiles: SharedFile[];
     isLegacy: boolean;
     /** Yak's answers of a thread made from an old task, in time order; empty for other threads. */

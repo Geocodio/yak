@@ -2,31 +2,12 @@ import { Badge } from '@geocodio/console-ui';
 import { Play } from 'lucide-react';
 import type { ThreadWalkthrough } from '@/types/threads';
 import { OverviewRow, RowNote } from './OverviewRow';
+import { showCard } from './showCard';
 
 function clock(seconds: number): string {
     const whole = Math.round(seconds);
 
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
-
-/** Scrolls the conversation to a walkthrough card, and plays the latest video when asked. */
-function showCard(selector: string, onShowConversation: (() => void) | undefined, shouldPlay = false): void {
-    onShowConversation?.();
-
-    // The conversation may only mount once the phone switches tabs to it.
-    requestAnimationFrame(() => {
-        const card = document.querySelector<HTMLElement>(selector);
-
-        if (card === null) {
-            return;
-        }
-
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-        if (shouldPlay) {
-            void card.querySelector('video')?.play().catch(() => undefined);
-        }
-    });
 }
 
 /** The latest walkthrough, playable from the sidebar, so a recording far up a long thread is still one click away. */
