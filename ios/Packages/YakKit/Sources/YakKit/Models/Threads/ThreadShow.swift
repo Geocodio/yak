@@ -38,6 +38,12 @@ public struct ThreadShow: Codable, Equatable, Sendable {
     public let agents: RunningAgents?
     /// The thread's pull requests in merge order. Nil from an older server, which then shows no chip.
     public let pullRequests: [ShownPullRequest]?
+    /// The files Claude made for the person, oldest first. Nil from an older server; empty when there are none.
+    public let sharedFiles: [SharedFile]?
+    /// What the runs took. Nil from an older server.
+    public let runDetails: ThreadRunDetails?
+    /// What the parent asked this sub-thread to do. Nil on any other thread.
+    public let brief: ThreadBrief?
 
     public init(
         thread: ThreadDetail,
@@ -68,7 +74,10 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         legacyAnswers: [LegacyAnswer] = [],
         slashCommands: SlashCommands? = nil,
         agents: RunningAgents? = nil,
-        pullRequests: [ShownPullRequest]? = nil
+        pullRequests: [ShownPullRequest]? = nil,
+        sharedFiles: [SharedFile]? = nil,
+        runDetails: ThreadRunDetails? = nil,
+        brief: ThreadBrief? = nil
     ) {
         self.thread = thread
         self.canDrive = canDrive
@@ -99,6 +108,9 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         self.slashCommands = slashCommands
         self.agents = agents
         self.pullRequests = pullRequests
+        self.sharedFiles = sharedFiles
+        self.runDetails = runDetails
+        self.brief = brief
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -108,6 +120,7 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         case liveActivityChannel
         case request, progress, milestones, card, repositoryQuestion, earlyWarning, coOwner, stopped
         case actions, isLegacy, legacyAnswers, slashCommands, agents, pullRequests
+        case sharedFiles, runDetails, brief
     }
 
     public init(from decoder: any Decoder) throws {
@@ -143,6 +156,11 @@ public struct ThreadShow: Codable, Equatable, Sendable {
         pullRequests =
             ((try? container.decodeIfPresent([Lossy<ShownPullRequest>].self, forKey: .pullRequests)) ?? nil)?
             .compactMap(\.value)
+        sharedFiles =
+            ((try? container.decodeIfPresent([Lossy<SharedFile>].self, forKey: .sharedFiles)) ?? nil)?
+            .compactMap(\.value)
+        runDetails = (try? container.decodeIfPresent(ThreadRunDetails.self, forKey: .runDetails)) ?? nil
+        brief = (try? container.decodeIfPresent(ThreadBrief.self, forKey: .brief)) ?? nil
     }
 }
 
