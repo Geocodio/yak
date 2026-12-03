@@ -254,7 +254,7 @@ it('runs the deep pass after the fast review on a deep-enabled repository with a
 
 it('stores the lead and its specialists on the pipeline while the deep run streams', function () {
     $lines = [];
-    foreach (file(base_path('tests/Fixtures/runner-streams/deep-review-specialists.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
+    foreach (file(base_path('tests/Fixtures/deep-review/specialists-stream.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
         $line = json_decode($raw, true);
         if (! isset($line['fixture'])) {
             $lines[] = $line;

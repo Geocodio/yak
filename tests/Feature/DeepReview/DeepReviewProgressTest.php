@@ -11,7 +11,7 @@ function deepProgressFixtureLines(?callable $filter = null): array
 {
     $lines = [];
 
-    foreach (file(base_path('tests/Fixtures/runner-streams/deep-review-specialists.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
+    foreach (file(base_path('tests/Fixtures/deep-review/specialists-stream.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
         $line = json_decode($raw, true);
 
         if (! isset($line['fixture']) && ($filter === null || $filter($line))) {
