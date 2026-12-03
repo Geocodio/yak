@@ -118,9 +118,7 @@ class Artifact extends Model
     {
         $task = YakTask::query()->withoutGlobalScopes()->find($this->yak_task_id);
 
-        return $task !== null && $task->conversation()->contains(
-            fn (YakTask $run): bool => $run->pr_url !== null && $run->pr_closed_at === null && $run->pr_merged_at === null
-        );
+        return $task !== null && $task->conversationHasOpenPullRequest();
     }
 
     /**

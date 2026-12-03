@@ -168,6 +168,19 @@ it('lays the poster and every screenshot out in rows of two', function (): void 
         ->and(DescriptionSections::screenshots([]))->toBe(wrapped('screenshots', ''));
 });
 
+it('flattens, caps and drops captions so a row stays one paragraph', function (): void {
+    $tile = fn (?string $caption): string => DescriptionSections::screenshots([['caption' => $caption, 'url' => 'https://a.png']]);
+    $long = str_repeat('é', 250);
+
+    expect($tile("Orders page\n\nwith the Export button"))->toContain('alt="Orders page with the Export button" title="Orders page with the Export button"')
+        ->not->toContain("\n\nwith")
+        ->and($tile("a\tb\r\n c\n"))->toContain('alt="a b c" title="a b c"')
+        ->and($tile($long))->toContain('alt="' . str_repeat('é', 200) . '…" title=')
+        ->and($tile(''))->toContain('alt="Screenshot" width')->not->toContain('title=')
+        ->and($tile(" \n\t "))->toContain('alt="Screenshot" width')->not->toContain('title=')
+        ->and($tile(null))->toContain('alt="Screenshot" width')->not->toContain('title=');
+});
+
 it('keeps the old screenshots block for a body written before the media rows', function (): void {
     $screenshots = [
         ['caption' => 'Export page', 'url' => 'https://a.png'],
@@ -304,7 +317,7 @@ it('places the header banner above the sentence, with the card for narrow screen
         . '<source media="(prefers-color-scheme: dark)" srcset="https://bd.png">'
         . '<img src="https://bl.png" alt="Started by Jane Doe from PROJ-123" width="974"></picture></a>' . "\n\n" . '**[Yak thread](')
         ->and(DescriptionSections::header($task, ['light' => 'https://bl.png', 'dark' => null, 'narrow' => null, 'isCard' => false]))
-        ->toContain('<a href="' . $url . '"><picture><img src="https://bl.png" alt="Started by Jane Doe from PROJ-123" width="974"></picture></a>')
+        ->toContain('<a href="' . $url . '"><img src="https://bl.png" alt="Started by Jane Doe from PROJ-123" width="974"></a>')
         ->and(DescriptionSections::header($task, ['light' => 'https://cl.png', 'dark' => 'https://cd.png', 'narrow' => null, 'isCard' => true]))
         ->toContain('<a href="' . $url . '"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cd.png"><img src="https://cl.png" alt="Started by Jane Doe from PROJ-123" width="480"></picture></a>')
         ->and(DescriptionSections::header($task))->not->toContain('<img');

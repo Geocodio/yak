@@ -31,7 +31,7 @@ function walkthroughUpdaterWithBody(string $body, ?Closure $assertPatched): Pull
 
 function mediaTask(int $screenshotCount = 0): YakTask
 {
-    $task = YakTask::factory()->create(['source' => 'manual']);
+    $task = YakTask::factory()->create(['source' => 'manual', 'pr_url' => 'https://github.com/owner/repo/pull/42', 'pr_number' => 42]);
     Artifact::factory()->videoCut()->create(['yak_task_id' => $task->id]);
 
     foreach (range(1, $screenshotCount) as $number) {
@@ -146,9 +146,6 @@ test('a finished walkthrough becomes the first tile of a new screenshots block a
 
 test('a finished walkthrough with no image stays a plain link and the screenshots stay rows', function () {
     $task = mediaTask(1);
-    $task->artifacts()->cut()->delete();
-    Artifact::factory()->videoCut()->create(['yak_task_id' => $task->id]);
-
     walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, '[Watch the walkthrough (0:00)](')
         && ! str_contains($body, 'width="480" align="top"></a>')
         && substr_count($body, 'title="Shot 1"') === 1)
@@ -164,6 +161,39 @@ test('a failed render empties the walkthrough block and keeps the screenshot row
         && ! str_contains($body, 'rendering')
         && substr_count($body, 'title="Shot ') === 2)
         ->setWalkthroughUnavailable('owner/repo', 42, $task);
+});
+
+test('a render that finishes after the pull request closed writes nothing and issues no screenshot link', function (array $closed) {
+    $task = mediaTask(2);
+    $task->update($closed);
+    $github = Mockery::mock(GitHubAppService::class);
+    $github->shouldNotReceive('getPullRequest');
+    $github->shouldNotReceive('updatePullRequest');
+    $updater = new PullRequestBodyUpdater($github);
+
+    $updater->setWalkthroughMedia('owner/repo', 42, $task, 'https://yak.test/poster.png', 88.0);
+    $updater->setWalkthroughUnavailable('owner/repo', 42, $task);
+
+    expect(Artifact::where('yak_task_id', $task->id)->where('role', 'screenshot')->whereNotNull('public_token')->count())->toBe(0);
+})->with([
+    'merged' => [['pr_merged_at' => now()]],
+    'closed' => [['pr_closed_at' => now()]],
+]);
+
+test('a rerender of the root links the root poster only when the root owns the cut the tile shows', function () {
+    $root = mediaTask(0);
+    $followUp = YakTask::factory()->create(['source' => 'manual', 'parent_task_id' => $root->id, 'pr_url' => $root->pr_url, 'pr_number' => 42, 'created_at' => now()->addMinute()]);
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $followUp->id]);
+    $thumbnail = Artifact::factory()->videoThumbnail()->create(['yak_task_id' => $followUp->id]);
+
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, 'href="' . route('walkthroughs.show', $followUp) . '"><img src="' . $thumbnail->publicUrl() . '"')
+        && ! str_contains($body, 'root-poster.png')
+        && ! str_contains($body, route('walkthroughs.show', $root)))
+        ->setWalkthroughMedia('owner/repo', 42, $root, 'https://yak.test/root-poster.png', 10.0);
+
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, 'href="' . route('walkthroughs.show', $followUp) . '"')
+        && str_contains($body, 'https://yak.test/follow-up-poster.png'))
+        ->setWalkthroughMedia('owner/repo', 42, $followUp, 'https://yak.test/follow-up-poster.png', 10.0);
 });
 
 /**

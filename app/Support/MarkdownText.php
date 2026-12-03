@@ -53,7 +53,8 @@ class MarkdownText
         return preg_match(self::LIVE_TOKEN_PATTERN, $text) === 0;
     }
 
-    private static function flatten(string $text, int $max): string
+    /** Whitespace runs become one space, the text is trimmed and cut at `$max` characters; no escaping. */
+    public static function flatten(string $text, int $max): string
     {
         $text = trim((string) preg_replace('/\s+/u', ' ', $text));
 

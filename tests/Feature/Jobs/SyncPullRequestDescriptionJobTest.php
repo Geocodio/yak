@@ -304,7 +304,11 @@ it('writes the poster as the first tile of a new screenshots block and empties t
         ->and($rows[1])->toStartWith('<img')
         ->and($github->body)->not->toContain($thumbnail->publicUrl())
         ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeGreaterThan(strpos($github->body, '<!-- /yak:walkthrough -->'))
-        ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeLessThan(strpos($github->body, '<!-- yak:description -->'));
+        ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeLessThan(strpos($github->body, '<!-- yak:description -->'))
+        ->and(sectionOf($github->body, 'header'))->toContain('width="974"')->toContain('(max-width: 699px)')
+        ->and(substr_count(sectionOf($github->body, 'risk'), '<img'))->toBe(2)
+        ->and(sectionOf($github->body, 'risk'))->not->toContain('### Where the risk is')->toContain('Start with the file in a high-risk area')
+        ->and(sectionOf($github->body, 'changes'))->toBe("<!-- yak:changes -->\n" . SYNC_DETAIL . "\n<!-- /yak:changes -->");
 });
 
 it('leaves a body of the older shape without media rows', function () {

@@ -38,6 +38,8 @@ final class DescriptionSections
     /** The widest screen on which GitHub shows the header card instead of the banner. */
     private const int NARROW_SCREEN_WIDTH = 699;
 
+    private const int MAXIMUM_CAPTION_LENGTH = 200;
+
     private const int MAXIMUM_ATTENTION_FILES = 5;
 
     /** @var array<string, string> */
@@ -108,19 +110,7 @@ final class DescriptionSections
             return self::picture($images, $alt, $href, align: null);
         }
 
-        $source = fn (string $media, string $url): string => '<source media="' . $media . '" srcset="' . htmlspecialchars($url, ENT_QUOTES) . '">';
-        $narrowQuery = '(max-width: ' . self::NARROW_SCREEN_WIDTH . 'px)';
-        $sources = '';
-
-        if ($images['narrow'] !== null) {
-            $sources .= ($images['narrow']['dark'] === null ? '' : $source("(prefers-color-scheme: dark) and {$narrowQuery}", $images['narrow']['dark']))
-                . $source($narrowQuery, $images['narrow']['light']);
-        }
-
-        $sources .= $images['dark'] === null ? '' : $source('(prefers-color-scheme: dark)', $images['dark']);
-        $picture = '<picture>' . $sources . '<img src="' . htmlspecialchars($images['light'], ENT_QUOTES) . '" alt="' . htmlspecialchars($alt, ENT_QUOTES) . '" width="' . self::BANNER_WIDTH . '"></picture>';
-
-        return $href === null ? $picture : '<a href="' . htmlspecialchars($href, ENT_QUOTES) . "\">{$picture}</a>";
+        return self::picture($images, $alt, $href, align: null, width: self::BANNER_WIDTH, narrow: $images['narrow']);
     }
 
     /**
@@ -213,10 +203,12 @@ final class DescriptionSections
      */
     public static function screenshots(array $screenshots, ?string $posterTile = null): string
     {
-        $tiles = array_map(
-            fn (array $screenshot): string => self::picture(['light' => $screenshot['url'], 'dark' => null], $screenshot['caption'] ?? 'Screenshot', title: $screenshot['caption']),
-            $screenshots,
-        );
+        $tiles = array_map(function (array $screenshot): string {
+            // A caption is one line: a blank line would end the row's paragraph inside the tag.
+            $caption = $screenshot['caption'] === null ? '' : MarkdownText::flatten($screenshot['caption'], self::MAXIMUM_CAPTION_LENGTH);
+
+            return self::picture(['light' => $screenshot['url'], 'dark' => null], $caption === '' ? 'Screenshot' : $caption, title: $caption === '' ? null : $caption);
+        }, $screenshots);
 
         return PullRequestBodySections::wrap(PullRequestBodySections::SCREENSHOTS, self::rows(array_values($posterTile === null ? $tiles : [$posterTile, ...$tiles])));
     }
@@ -358,18 +350,28 @@ final class DescriptionSections
 
     /**
      * A tile of a row of images, following the reader's colour scheme, optionally linked. `$align` is `top` so
-     * two tiles of different heights share a top edge. A `$title` shows on hover.
+     * two tiles of different heights share a top edge. A `$title` shows on hover. `$narrow` is the image
+     * shown on screens up to `NARROW_SCREEN_WIDTH`; its sources come first, because the first source that
+     * matches wins. Every image tag of the description is written here.
      *
      * @param  array{light: string, dark: ?string}  $image
+     * @param  array{light: string, dark: ?string}|null  $narrow
      */
-    public static function picture(array $image, string $alt, ?string $href = null, ?string $align = 'top', ?string $title = null): string
+    public static function picture(array $image, string $alt, ?string $href = null, ?string $align = 'top', ?string $title = null, int $width = self::TILE_WIDTH, ?array $narrow = null): string
     {
         $img = '<img src="' . htmlspecialchars($image['light'], ENT_QUOTES) . '" alt="' . htmlspecialchars($alt, ENT_QUOTES) . '"'
             . ($title === null ? '' : ' title="' . htmlspecialchars($title, ENT_QUOTES) . '"')
-            . ' width="' . self::TILE_WIDTH . '"' . ($align === null ? '' : " align=\"{$align}\"") . '>';
-        $picture = ($image['dark'] ?? null) === null
-            ? $img
-            : '<picture><source media="(prefers-color-scheme: dark)" srcset="' . htmlspecialchars($image['dark'], ENT_QUOTES) . "\">{$img}</picture>";
+            . ' width="' . $width . '"' . ($align === null ? '' : " align=\"{$align}\"") . '>';
+        $source = fn (string $media, string $url): string => '<source media="' . $media . '" srcset="' . htmlspecialchars($url, ENT_QUOTES) . '">';
+        $narrowQuery = '(max-width: ' . self::NARROW_SCREEN_WIDTH . 'px)';
+        $sources = '';
+
+        if ($narrow !== null) {
+            $sources .= ($narrow['dark'] === null ? '' : $source("(prefers-color-scheme: dark) and {$narrowQuery}", $narrow['dark'])) . $source($narrowQuery, $narrow['light']);
+        }
+
+        $sources .= ($image['dark'] ?? null) === null ? '' : $source('(prefers-color-scheme: dark)', $image['dark']);
+        $picture = $sources === '' ? $img : "<picture>{$sources}{$img}</picture>";
 
         return $href === null ? $picture : '<a href="' . htmlspecialchars($href, ENT_QUOTES) . "\">{$picture}</a>";
     }

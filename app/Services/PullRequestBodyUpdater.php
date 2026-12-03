@@ -175,14 +175,20 @@ class PullRequestBodyUpdater
     /**
      * Publish the finished walkthrough of `$task` into a body. A body with the media layout gets both media
      * blocks from the builder in one write, the poster being the first tile of the screenshots block; a body
-     * of an older shape gets the thumbnail link in the walkthrough block, as before.
+     * of an older shape gets the thumbnail link in the walkthrough block, as before. Nothing is written, and no
+     * screenshot link is issued, once the pull request is merged or closed.
      */
     public function setWalkthroughMedia(string $repoFullName, int $prNumber, YakTask $task, ?string $imageUrl, float $durationSeconds): void
     {
+        if (! $task->conversationHasOpenPullRequest()) {
+            return;
+        }
+
         $this->setMediaBlocks(
             $repoFullName,
             $prNumber,
-            fn (): array => app(PullRequestBodyBuilder::class)->mediaBlocks($task, $imageUrl),
+            // The tile and the player link belong to the same task, so the image is used only when `$task` owns the cut the blocks show.
+            fn (): array => app(PullRequestBodyBuilder::class)->mediaBlocks($task, app(ChainMediaResolver::class)->newestWithRole($task, 'cut')?->is($task) === true ? $imageUrl : null),
             WalkthroughPrSection::ready($imageUrl, WalkthroughPrSection::playerUrl($task), $durationSeconds),
         );
     }
@@ -190,10 +196,14 @@ class PullRequestBodyUpdater
     /**
      * Empty the walkthrough section so a PR never keeps a "rendering"
      * placeholder after the render has failed for good. With the media layout the screenshots block is
-     * written in the same update.
+     * written in the same update. Nothing is written once the pull request is merged or closed.
      */
     public function setWalkthroughUnavailable(string $repoFullName, int $prNumber, ?YakTask $task = null): void
     {
+        if ($task !== null && ! $task->conversationHasOpenPullRequest()) {
+            return;
+        }
+
         $unavailable = WalkthroughPrSection::unavailable();
 
         $this->setMediaBlocks(
