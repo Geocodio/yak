@@ -519,3 +519,74 @@ private func waitingPage() -> Machine {
     _ = machine.handle(.tick, at: later(8))
     #expect(machine.phase == .loading(.redeeming))
 }
+
+@Test(arguments: [404, 403])
+func aPageLeavesTheAnswerForAnotherPageWhenTheShownPageSaysReady(status: Int) {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    _ = machine.handle(.navigation(.http(status)), at: later(2))
+    #expect(machine.phase == .failed(status == 404 ? .notFound : .forbidden))
+    _ = machine.handle(.page(pageReady), at: later(3))
+    #expect(machine.phase == .ready)
+}
+
+@Test func aThreadStaysFailedWhenAnotherPageSaysReady() {
+    var machine = waiting()
+    _ = machine.handle(.navigation(.http(404)), at: later(1))
+    _ = machine.handle(.page(pageReady), at: later(2))
+    #expect(machine.phase == .failed(.notFound))
+}
+
+@Test func aPageLoadsAgainAfterANotFoundButAThreadDoesNot() {
+    var page = waitingPage()
+    _ = page.handle(.navigation(.http(404)), at: later(1))
+    #expect(page.handle(.retry, at: later(2)) == [.mint])
+    var thread = waiting()
+    _ = thread.handle(.navigation(.http(404)), at: later(1))
+    #expect(thread.handle(.retry, at: later(2)) == [])
+}
+
+@Test func retryDoesNotForgetTheLastReMintOfAPage() {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    _ = machine.handle(.page(.authExpired), at: later(2))
+    _ = machine.handle(.mintSucceeded, at: later(3))
+    _ = machine.handle(.navigation(.http(401)), at: later(4))
+    #expect(machine.phase == .failed(.sessionExpired))
+    // Retry mints one code and loads once; a 401 again right after is not minted for again.
+    #expect(machine.handle(.retry, at: later(5)) == [.mint])
+    _ = machine.handle(.mintSucceeded, at: later(6))
+    #expect(machine.handle(.navigation(.http(401)), at: later(7)) == [])
+    #expect(machine.phase == .failed(.sessionExpired))
+}
+
+@Test func aServerThatRejectsEveryRedeemEndsSignedOutAfterTheCap() {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    var minted = 0
+    var second = 100.0
+    for _ in 0..<10 {
+        second += 31
+        if machine.handle(.page(.authExpired), at: later(second)) == [.mint] {
+            minted += 1
+            _ = machine.handle(.mintSucceeded, at: later(second))
+            _ = machine.handle(.navigation(.committed), at: later(second))
+            _ = machine.handle(.page(pageReady), at: later(second))
+        }
+    }
+    #expect(minted == Machine.Timing().maximumReMints)
+    #expect(machine.phase == .failed(.sessionExpired))
+}
+
+@Test func aMintAnotherViewMadeUnneededLoadsThePageAgainWithoutACode() {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    #expect(machine.handle(.page(.authExpired), at: later(2)) == [.mint])
+    #expect(machine.handle(.mintSkipped, at: later(2)) == [.reload])
+    #expect(machine.phase == .loading(.redeeming))
+    _ = machine.handle(.navigation(.committed), at: later(3))
+    _ = machine.handle(.page(pageReady), at: later(4))
+    #expect(machine.phase == .ready)
+    // Nothing is skipped when no mint is waiting.
+    #expect(machine.handle(.mintSkipped, at: later(5)) == [])
+}

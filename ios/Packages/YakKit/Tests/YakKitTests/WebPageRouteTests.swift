@@ -83,31 +83,84 @@ func aLinkIsDecidedByWhereItPoints(text: String, decision: WebPageLink.Decision)
     #expect(WebPageLink.decide(URL(string: text)!, policy: policy) == decision)
 }
 
-@Test func theFramesNavigationAllowsOnlyItsOwnPagesAndTheRedeem() {
-    func decide(_ text: String, method: String? = nil, main: Bool = true, tap: Bool = false)
-        -> EmbedNavigationPolicy.Decision
-    {
-        WebPageLink.navigation(
-            url: URL(string: text), method: method, isMainFrame: main, isUserInitiated: tap, policy: policy)
-    }
-    #expect(decide("https://yak.example.com/app/embed/session", method: "POST") == .allow)
-    #expect(decide("https://yak.example.com/app/embed/session") == .cancel)
-    #expect(decide("https://yak.example.com/app/embed/deployments") == .allow)
-    #expect(decide("https://yak.example.com/app/embed/deployments", method: "POST") == .cancel)
+private func navigate(_ text: String, method: String? = nil, main: Bool = true, tap: Bool = false)
+    -> WebPageLink.Navigation
+{
+    WebPageLink.navigation(
+        url: URL(string: text), method: method, isMainFrame: main, isUserInitiated: tap, policy: policy)
+}
+
+@Test func theFramesNavigationAllowsOnlyItsOwnEmbedPagesAndTheRedeem() {
+    #expect(navigate("https://yak.example.com/app/embed/session", method: "POST") == .allow)
+    #expect(navigate("https://yak.example.com/app/embed/session") == .cancel)
+    #expect(navigate("https://yak.example.com/app/embed/deployments") == .allow)
+    #expect(navigate("https://yak.example.com/app/embed/pr-reviews/example/web/2301") == .allow)
+    #expect(navigate("https://yak.example.com/app/embed/deployments", method: "POST") == .cancel)
     // The thread page and unknown embedded pages are not this frame's.
-    #expect(decide("https://yak.example.com/app/embed/threads/a1b2c3d4") == .cancel)
-    #expect(decide("https://yak.example.com/app/embed/settings", tap: true) == .cancel)
+    #expect(navigate("https://yak.example.com/app/embed/settings", tap: true) == .cancel)
+    #expect(navigate("https://yak.example.com/app/embed/threads/a1b2c3d4") == .cancel)
+    #expect(navigate("https://yak.example.com/app/embed/threads/a1b2c3d4", tap: true) == .openThread("a1b2c3d4"))
     // Links need a tap.
-    #expect(decide("https://example.com/docs") == .cancel)
-    #expect(decide("https://example.com/docs", tap: true) == .openLink(URL(string: "https://example.com/docs")!))
-    #expect(decide("https://yak.example.com/threads/a1b2c3d4", tap: true) == .openThread("a1b2c3d4"))
-    #expect(decide("https://yak.example.com/deployments/a1B2c3D4", tap: true) == .allow)
-    #expect(decide("javascript:alert(1)", tap: true) == .cancel)
-    #expect(decide("https://example.com/", main: false) == .cancel)
-    #expect(decide("about:blank", main: false) == .allow)
+    #expect(navigate("https://example.com/docs") == .cancel)
+    #expect(navigate("https://example.com/docs", tap: true) == .openLink(URL(string: "https://example.com/docs")!))
+    #expect(navigate("https://yak.example.com/threads/a1b2c3d4", tap: true) == .openThread("a1b2c3d4"))
+    #expect(navigate("javascript:alert(1)", tap: true) == .cancel)
+    #expect(navigate("https://example.com/", main: false) == .cancel)
+    #expect(navigate("about:blank", main: false) == .allow)
     #expect(
         WebPageLink.navigation(url: nil, method: nil, isMainFrame: true, isUserInitiated: true, policy: policy)
             == .cancel)
+}
+
+@Test func aWebFormAddressOfAPageIsReopenedThroughItsEmbedPathNeverLoaded() {
+    #expect(
+        navigate("https://yak.example.com/deployments/a1B2c3D4", tap: true)
+            == .loadInFrame(.deployment(id: "a1B2c3D4")))
+    #expect(
+        navigate("https://yak.example.com/pr-reviews/example/web/2301", tap: true)
+            == .loadInFrame(.prReview(repository: "example/web", number: 2301)))
+    #expect(navigate("https://yak.example.com/deployments/a1B2c3D4") == .cancel)
+}
+
+@Test(arguments: [
+    "https://yak.example.com/", "https://yak.example.com/settings", "https://yak.example.com/threads/a1b2c3d4",
+    "https://yak.example.com/repos", "https://yak.example.com/files/01HZX3K9ABCDEFGHJKMNPQRSTV",
+    "https://yak.example.com/tasks/abc", "https://yak.example.com/deployments", "https://yak.example.com/pr-reviews",
+    "https://yak.example.com/deployments/a1B2c3D4/rebuild",
+    "https://yak.example.com//app/embed/deployments", "https://yak.example.com/app/embed/../settings",
+    "https://yak.example.com/app/embed", "https://yak.example.com/login",
+])
+func noInstanceAddressOutsideTheEmbedPagesIsEverLoadedByTheFrame(address: String) {
+    for isTap in [false, true] {
+        for method in ["GET", "POST", nil] {
+            #expect(navigate(address, method: method, tap: isTap) != .allow, "\(address) \(method ?? "nil") \(isTap)")
+        }
+    }
+}
+
+@Test func theThreadPageOfAnyFormOpensTheNativeThread() {
+    let embed = URL(string: "https://yak.example.com/app/embed/threads/a1b2c3d4")!
+    let web = URL(string: "https://yak.example.com/threads/a1b2c3d4")!
+    #expect(WebPageLink.decide(embed, policy: policy) == .openThread("a1b2c3d4"))
+    #expect(WebPageLink.decide(web, policy: policy) == .openThread("a1b2c3d4"))
+    #expect(
+        WebPageLink.threadID(in: URL(string: "https://yak.example.com/app/embed/threads/short")!, policy: policy) == nil
+    )
+    #expect(
+        WebPageLink.threadID(in: URL(string: "https://other.example.com/app/embed/threads/a1b2c3d4")!, policy: policy)
+            == nil)
+}
+
+@Test func theThreadsWebViewLoadsNoEmbeddedPageButAThread() {
+    func isPage(_ path: String) -> Bool { policy.isEmbedPage(URL(string: "https://yak.example.com" + path)!) }
+    #expect(isPage("/app/embed/threads/a1b2c3d4"))
+    #expect(!isPage("/app/embed/deployments"))
+    #expect(!isPage("/app/embed/pr-reviews/example/web/2301"))
+    #expect(!isPage("/app/embed/session"))
+    #expect(
+        policy.decide(
+            url: URL(string: "https://yak.example.com/app/embed/deployments"), method: "GET", isMainFrame: true,
+            isUserInitiated: false) == .cancel)
 }
 
 @Test(arguments: [

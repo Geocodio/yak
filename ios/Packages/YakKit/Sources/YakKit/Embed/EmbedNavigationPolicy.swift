@@ -17,6 +17,7 @@ public struct EmbedNavigationPolicy: Equatable, Sendable {
     }
 
     public static let embedPathPrefix = "/app/embed/"
+    public static let embedThreadPathPrefix = "/app/embed/threads/"
 
     public let instanceURL: URL
     public let allowsLoopbackHTTP: Bool
@@ -94,9 +95,10 @@ public struct EmbedNavigationPolicy: Equatable, Sendable {
         return components.url.map(isInstanceOrigin) ?? false
     }
 
-    /// A page of the embedded app on the instance's origin.
+    /// A thread page of the embedded app on the instance's origin. The thread's web view loads no other embedded page:
+    /// the Deployments and PR reviews pages have a frame of their own.
     public func isEmbedPage(_ url: URL) -> Bool {
-        isInstanceOrigin(url) && url.path.hasPrefix(Self.embedPathPrefix) && !url.path.contains("/..")
+        isInstanceOrigin(url) && url.path.hasPrefix(Self.embedThreadPathPrefix) && !url.path.contains("/..")
     }
 
     /// `method` is the request's HTTP method; nil reads as GET. `isUserInitiated` is a tap on a link or a form.

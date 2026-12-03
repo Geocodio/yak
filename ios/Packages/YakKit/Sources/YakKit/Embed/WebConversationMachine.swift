@@ -91,6 +91,9 @@ public struct WebConversationMachine: Equatable, Sendable {
         /// The page switched to another thread by itself (its `open` message). The loaded page stays; the machine
         /// waits for that thread's `ready`. No new code is minted.
         case opened(threadID: String)
+        /// Another view of the same instance already made the new session this view needed, so no code is minted: the
+        /// page loads again with the session the web view's cookies hold.
+        case mintSkipped
     }
 
     public enum Effect: Equatable, Sendable {
@@ -98,6 +101,8 @@ public struct WebConversationMachine: Equatable, Sendable {
         case mint
         /// Load the redeem request in the web view.
         case redeem
+        /// Load the page the web view is on again, without a new code.
+        case reload
     }
 
     public struct Timing: Equatable, Sendable {
@@ -105,14 +110,17 @@ public struct WebConversationMachine: Equatable, Sendable {
         public var failAfter: Duration
         /// A session that ends again within this long after a re-mint is not minted for again.
         public var reMintInterval: Duration
+        /// How many times a page's machine mints again for an ended session before it says the person is signed out.
+        public var maximumReMints: Int
 
         public init(
             slowAfter: Duration = .seconds(8), failAfter: Duration = .seconds(30),
-            reMintInterval: Duration = .seconds(30)
+            reMintInterval: Duration = .seconds(30), maximumReMints: Int = 3
         ) {
             self.slowAfter = slowAfter
             self.failAfter = failAfter
             self.reMintInterval = reMintInterval
+            self.maximumReMints = maximumReMints
         }
     }
 
@@ -126,6 +134,7 @@ public struct WebConversationMachine: Equatable, Sendable {
     private var isOnline = true
     private var waitingSince: WebConversationInstant?
     private var lastReMintAt: WebConversationInstant?
+    private var reMintCount = 0
 
     public init(
         supportsEmbeddedThread: Bool, hasOfflineCopy: Bool = false, threadID: String? = nil,
@@ -214,12 +223,15 @@ public struct WebConversationMachine: Equatable, Sendable {
         case .retry:
             switch phase {
             case .failed(let failure):
-                guard failure.isRetryable else { return [] }
-                lastReMintAt = nil
+                // A page can be loaded again after a 404 or 403 of another page it was sent to; the thread's cannot.
+                guard failure.isRetryable || (isPage && failure != .deviceUnauthorized) else { return [] }
+                // A page's machine keeps its record of re-mints, so Retry cannot start a loop of them.
+                if !isPage { lastReMintAt = nil }
                 return startMinting(at: now)
             case .offline:
-                lastReMintAt = nil
+                if !isPage { lastReMintAt = nil }
                 return startMinting(at: now)
+            case .slow where isPage: return startMinting(at: now)
             default: return []
             }
         case .pageCrashLoop:
@@ -227,6 +239,10 @@ public struct WebConversationMachine: Equatable, Sendable {
             phase = .failed(.pageCrashed)
             waitingSince = nil
             return []
+        case .mintSkipped:
+            guard isMintInFlight else { return [] }
+            phase = .loading(.redeeming)
+            return [.reload]
         case .opened(let newThreadID):
             guard !isPage else { return [] }
             switch phase {
@@ -263,6 +279,12 @@ public struct WebConversationMachine: Equatable, Sendable {
             waitingSince = nil
             return []
         }
+        if isPage, reMintCount >= timing.maximumReMints {
+            phase = .failed(.sessionExpired)
+            waitingSince = nil
+            return []
+        }
+        reMintCount += 1
         lastReMintAt = now
         waitingSince = now
         phase = fromPage ? .signedOut : .loading(.minting)
@@ -304,6 +326,11 @@ public struct WebConversationMachine: Equatable, Sendable {
         switch phase {
         case .loading(.waitingForReady), .slow, .failed(.timeout), .failed(.network), .failed(.server), .offline,
             .ready:
+            phase = .ready
+            waitingSince = nil
+        case .failed(.notFound), .failed(.forbidden):
+            // The answer was for another page the frame was sent to; the page that is shown works.
+            guard isPage else { break }
             phase = .ready
             waitingSince = nil
         default: break

@@ -124,33 +124,66 @@ public enum WebPageLink {
         case refuse
     }
 
+    /// What the frame's web view does with one navigation.
+    public enum Navigation: Equatable, Sendable {
+        /// The web view loads it: only the redeem POST and an `/app/embed/` page of the two areas.
+        case allow
+        /// Nothing happens.
+        case cancel
+        /// The web view stays; the page of the two areas is opened in the frame through its embed path.
+        case loadInFrame(WebPageRoute)
+        case openThread(String)
+        case openLink(URL)
+    }
+
+    public static let embedThreadPrefix = "/app/embed/threads/"
+
     public static func decide(_ url: URL, policy: EmbedNavigationPolicy) -> Decision {
-        if let id = policy.threadID(in: url) { return .openThread(id) }
+        if let id = threadID(in: url, policy: policy) { return .openThread(id) }
         if let route = WebPageRoute.route(for: url, policy: policy) { return .samePage(route) }
         guard let link = WebLinkRule.safeURL(url.absoluteString) else { return .refuse }
         return .openBrowser(link)
     }
 
-    /// What the frame's web view does with one navigation. The main frame may make the redeem POST and load a page of
-    /// the two areas with a GET; a tap on a link follows `decide`; every other navigation is cancelled.
+    /// The id in a link to a thread of this instance, as the web page (`/threads/<id>`) or the embedded page
+    /// (`/app/embed/threads/<id>`) names it.
+    public static func threadID(in url: URL, policy: EmbedNavigationPolicy) -> String? {
+        if let id = policy.threadID(in: url) { return id }
+        guard policy.isInstanceOrigin(url), let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            components.query == nil,
+            let match = components.percentEncodedPath.wholeMatch(of: /\/app\/embed\/threads\/([A-Za-z0-9]{8})/)
+        else { return nil }
+        return String(match.1)
+    }
+
+    /// The main frame may make the redeem POST and load an `/app/embed/` page of the two areas with a GET, and nothing
+    /// else: the web app's own address of a page (`/deployments/...`) is never loaded with the embed session, it is
+    /// opened in the frame through its embed path. A tap on a link follows `decide`; every other navigation is cancelled.
     public static func navigation(
         url: URL?, method: String?, isMainFrame: Bool, isUserInitiated: Bool, policy: EmbedNavigationPolicy
-    ) -> EmbedNavigationPolicy.Decision {
+    ) -> Navigation {
         guard let url else { return .cancel }
         guard isMainFrame else {
-            return policy.decide(url: url, method: method, isMainFrame: false, isUserInitiated: false)
+            return policy.decide(url: url, method: method, isMainFrame: false, isUserInitiated: false) == .allow
+                ? .allow : .cancel
         }
         let verb = (method ?? "GET").uppercased()
         if policy.isInstanceOrigin(url) {
             if url.path == EmbedRedeem.redeemPath { return verb == "POST" && url.query == nil ? .allow : .cancel }
-            if url.path.hasPrefix(EmbedNavigationPolicy.embedPathPrefix) {
-                return verb == "GET" && WebPageRoute.route(for: url, policy: policy) != nil ? .allow : .cancel
+            if url.path.hasPrefix(EmbedNavigationPolicy.embedPathPrefix),
+                WebPageRoute.route(for: url, policy: policy) != nil
+            {
+                return verb == "GET" ? .allow : .cancel
+            }
+            // An embedded page the frame does not know (the thread's own is the one exception) is nobody's to open.
+            if url.path.hasPrefix(EmbedNavigationPolicy.embedPathPrefix), threadID(in: url, policy: policy) == nil {
+                return .cancel
             }
         }
         guard isUserInitiated, verb == "GET" else { return .cancel }
         switch decide(url, policy: policy) {
         case .openThread(let id): return .openThread(id)
-        case .samePage: return .allow
+        case .samePage(let route): return .loadInFrame(route)
         case .openBrowser(let link): return .openLink(link)
         case .refuse: return .cancel
         }
@@ -175,6 +208,8 @@ public enum WebPageFramePresentation: Equatable, Sendable {
     case notFound
     /// The server does not know the page: it is older than the app, or offers none.
     case updateNeeded
+    /// The server offered the page and stopped offering it while the frame was open.
+    case notOffered
 
     public var offersRetry: Bool {
         switch self {
