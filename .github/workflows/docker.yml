@@ -38,6 +38,8 @@ jobs:
           tags: |
             geocodio/yak:latest
             geocodio/yak:${{ github.sha }}
+          build-args: |
+            YAK_COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

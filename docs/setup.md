@@ -149,6 +149,7 @@ The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_ins
 | Variable | Effect |
 |---|---|
 | `slack_*`, `linear_*`, `sentry_*`, `email_*`, `postmark_api_key`, `drone_*` | One group per channel. Leave a channel's variables blank to disable it. See [Where to get credentials](#where-to-get-credentials) and [Channels](channels.md). |
+| `sentry_laravel_dsn`, `sentry_traces_sample_rate` | Sends Yak's own errors to a Sentry project, separate from the Sentry channel. Blank means off. The sample rate defaults to `0`, errors only. Each image reports its commit as the release. |
 | `slack_alert_channel` | Channel ID that receives health alerts (the container reads it as `YAK_SLACK_ALERT_CHANNEL`). Invite the bot first. |
 | `elevenlabs_api_key`, `elevenlabs_voice_id` | Narration for walkthrough videos. Blank means captions only. |
 | `github_personal_access_token` | Gives Claude a GitHub MCP server. Needs a personal access token, not the App key. |
