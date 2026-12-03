@@ -170,7 +170,10 @@ struct ThreadScreen: View {
                             connectionLine: headerConnectionLine(thread, focused: focused.wrappedValue),
                             tone: thread.statusTone, statusLabel: thread.snapshot?.show?.request?.status.label,
                             action: thread.panes.contains(.overview) ? { scene.toggleOverview() } : nil,
-                            isStarred: isStarred(thread), isClosed: thread.snapshot?.show?.thread.status == .closed
+                            isStarred: isStarred(thread), isClosed: thread.snapshot?.show?.thread.status == .closed,
+                            pullRequestChip: PullRequestChip.make(thread.snapshot?.show?.pullRequests),
+                            openPullRequest: { openPullRequest(thread) },
+                            repository: thread.snapshot?.show?.thread.shownRepo
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -187,6 +190,17 @@ struct ThreadScreen: View {
             .sheet(isPresented: $isAddSubThreadOpen) {
                 AddSubThreadSheet(session: session, parentID: threadID) {
                     scene.open(thread: $0, isCompactWidth: isCompactWidth)
+                }
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { model?.isContextSheetOpen ?? false }, set: { model?.isContextSheetOpen = $0 })
+            ) {
+                if let model {
+                    ContextSheetView(thread: model)
+                        .shortSheetDetents()
+                        .presentationDragIndicator(.visible)
+                        .presentationBackground(Color.yakBackground)
                 }
             }
             .sheet(isPresented: $isShareOpen) {
@@ -206,6 +220,17 @@ struct ThreadScreen: View {
         .threadActionDialogs(actions, surface: .header)
         .environment(\.hasSystemStrip, hasStrip)
         .sensoryFeedback(.success, trigger: copiedLink)
+    }
+
+    /// A tap on the chip: the pull request itself in the in-app browser when the thread has one, the Overview's list
+    /// when it has several.
+    private func openPullRequest(_ thread: ThreadModel) {
+        guard let chip = PullRequestChip.make(thread.snapshot?.show?.pullRequests) else { return }
+        if chip.opensList {
+            if !scene.isShown(.overview) { scene.commandFocus(.overview) }
+        } else if let url = WebLinkRule.safeURL(chip.url) {
+            openWeb(url)
+        }
     }
 
     /// The connection problem the header names: all of them, except while the Chat pane shows its own saved copy or

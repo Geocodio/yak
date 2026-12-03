@@ -36,7 +36,7 @@ import XCTest
 
     func testFileViewerLoadingAndSlow() throws {
         try openThreadWithReport()
-        try stub.post("embed/file/slow", "")
+        try stub.post("embed/file/held", "")
         openReport()
         XCTAssertTrue(app.descendants(matching: .any)["thread.loading"].waitForExistence(timeout: Wait.appear))
         try shoot("file-viewer-loading", audits: false)

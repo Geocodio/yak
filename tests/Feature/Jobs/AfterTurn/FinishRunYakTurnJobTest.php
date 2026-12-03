@@ -1,12 +1,16 @@
 <?php
 
 use App\DataTransferObjects\SandboxWake;
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NotificationType;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskRunOutcome;
 use App\Enums\TaskStatus;
+use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\CoOwnerRequest;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -185,4 +189,31 @@ it('records the outcome on the turn row instead of opening a second row', functi
 
     expect(TaskRun::query()->count())->toBe(1)
         ->and($run->fresh()->outcome)->toBe(TaskRunOutcome::Error);
+});
+
+it('moves a task that waited for its turn through running to awaiting CI', function () {
+    [$task, $run] = endedTurn(resultEvent('Fixed the bug successfully'), ['status' => TaskStatus::Pending]);
+
+    runFinisher($run);
+
+    expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCi)
+        ->and($this->shell->commandsMatching('git push origin yak/test-1'))->toHaveCount(1);
+});
+
+it('keeps a change held for a co-owner held when a follow-up turn fails', function () {
+    [$task, $run] = endedTurn(false, ['status' => TaskStatus::AwaitingCoOwner], kind: TaskRunKind::FollowUp);
+
+    runFinisher($run, FinishFollowUpTurnJob::class);
+
+    expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCoOwner);
+});
+
+it('moves a held task to awaiting CI and closes its request when a follow-up turn pushes commits', function () {
+    [$task, $run] = endedTurn(resultEvent('Addressed the comment'), ['status' => TaskStatus::AwaitingCoOwner], kind: TaskRunKind::FollowUp);
+    $request = CoOwnerRequest::factory()->create(['task_id' => $task->id, 'repository_id' => Repository::first()->id]);
+
+    runFinisher($run, FinishFollowUpTurnJob::class);
+
+    expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCi)
+        ->and($request->fresh()->status)->toBe(CoOwnerRequestStatus::Superseded);
 });

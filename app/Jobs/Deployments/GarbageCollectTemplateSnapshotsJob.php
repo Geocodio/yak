@@ -64,6 +64,9 @@ class GarbageCollectTemplateSnapshotsJob implements ShouldQueue
     }
 
     /**
+     * Snapshot names that must survive, including each repository's stored
+     * `sandbox_snapshot`, which keeps its old name after a slug rename.
+     *
      * @return Collection<int, string>
      */
     private function computePinnedSet(): Collection
@@ -77,6 +80,11 @@ class GarbageCollectTemplateSnapshotsJob implements ShouldQueue
             ->each(fn ($r) => $pinned->push(
                 (new TemplateSnapshotRef($r->slug, (int) $r->current_template_version))->name()
             ));
+
+        Repository::query()
+            ->whereNotNull('sandbox_snapshot')
+            ->pluck('sandbox_snapshot')
+            ->each(fn ($stored) => $pinned->push((string) $stored));
 
         BranchDeployment::query()
             ->whereNotIn('status', [

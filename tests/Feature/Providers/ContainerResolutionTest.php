@@ -4,6 +4,8 @@ use App\Agents\BrokerAgentRunner;
 use App\Contracts\AgentRunner;
 use App\Services\IncusSandboxManager;
 use App\Services\VideoRenderer;
+use Cbox\Telemetry\Instrumentation\LaravelAiInstrumentation;
+use Laravel\Ai\Ai;
 
 /**
  * Guard against BindingResolutionException at runtime for services with
@@ -23,4 +25,13 @@ it('can resolve AgentRunner through the container', function () {
 
 it('can resolve IncusSandboxManager through the container', function () {
     expect(app(IncusSandboxManager::class))->toBeInstanceOf(IncusSandboxManager::class);
+});
+
+it('names the laravel/ai provider in the telemetry AI instrumentation without a TypeError', function () {
+    $provider = Ai::textProvider('anthropic');
+    $instrumentation = new LaravelAiInstrumentation(app());
+
+    $providerName = new ReflectionMethod($instrumentation, 'providerName');
+
+    expect($providerName->invoke($instrumentation, $provider))->toBe('anthropic');
 });

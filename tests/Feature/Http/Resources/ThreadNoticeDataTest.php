@@ -16,6 +16,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\RunawayGuard;
+use App\Services\Threads\UnpushedCommits;
 use Carbon\CarbonImmutable;
 
 function stoppedByGuard(?string $reason): Thread
@@ -337,4 +338,51 @@ it('redacts before splitting the output tail', function () {
     $tail = ThreadNoticeData::for($thread)['restoreSteps'][0]['outputTail'];
 
     expect($tail)->toBe(['[redacted]', 'a', 'b', 'c', 'd']);
+});
+
+it('shows a push notice while commits are unpushed and drops it once they are', function () {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed (exit 128): Instance is frozen', 'unpushed_commits_attempts' => 1, 'sandbox_state' => ThreadSandboxState::Paused]);
+
+    expect(ThreadNoticeData::for($thread))->toMatchArray(['kind' => 'push_failed'])
+        ->and(ThreadNoticeData::for($thread)['body'])->toContain('could not push the latest commits to GitHub')->toContain('will try again')->toContain('Instance is frozen');
+
+    $thread->update(['unpushed_commits_error' => null]);
+
+    expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
+});
+
+it('does not promise a retry once the attempt cap is reached or the sandbox is stopped', function (array $attributes) {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed', ...$attributes]);
+
+    expect(ThreadNoticeData::for($thread)['body'])->toContain('Yak tries again at the end of the next turn.')->not->toContain('It will try again.');
+})->with([
+    'attempt cap' => [['unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS]],
+    'stopped sandbox' => [['unpushed_commits_attempts' => 1, 'sandbox_state' => ThreadSandboxState::Stopped]],
+]);
+
+it('says where conflicting work was saved and links the compare page', function () {
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'wip_rescue' => ['repo' => 'acme/app', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]]);
+
+    expect(ThreadNoticeData::for($thread))->toMatchArray([
+        'kind' => 'work_rescued',
+        'body' => "Yak's last commits conflicted with new commits on yak/fix. They are saved on yak/fix-yak-wip.",
+        'rescueCompareUrl' => 'https://github.com/acme/app/compare/yak%2Ffix...yak%2Ffix-yak-wip',
+    ]);
+});
+
+it('hides the rescue notice once it is dismissed', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'wip_rescue' => ['repo' => 'acme/app', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]]);
+
+    $this->actingAs($user)->post(route('threads.wip-rescue.dismiss', $thread))->assertRedirect();
+
+    expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
+});
+
+it('starts the sentence with a capital when the thread has no account yet', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::UsageLimit, 'claude_account_id' => null]);
+
+    expect(ThreadNoticeData::for($thread)['body'])->toStartWith('The account has used its Claude limit');
 });

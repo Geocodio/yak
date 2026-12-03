@@ -67,7 +67,7 @@ it('replays a fixture into ordered entries and a completed turn event', function
     event(new TurnCompleted($run));
 
     $stored = DB::table('thread_events')->where('thread_id', $thread->id)->orderBy('sequence')->get();
-    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100);
+    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100)['events'];
 
     expect($stored->pluck('type')->all())->toBe(['entry', 'entry', 'entry', 'thread', 'thread', 'turn'])
         ->and(json_decode($stored[0]->payload, true)['role'])->toBe('system')
@@ -84,7 +84,7 @@ it('flushes buffered deltas before a structural event', function () {
     activity($thread, streamDelta('lo'));
     activity($thread, ['type' => 'assistant', 'message' => ['id' => 'm1', 'content' => [['type' => 'text', 'text' => 'Hello']]]]);
 
-    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100);
+    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100)['events'];
 
     expect(array_column($window, 'type'))->toBe(['delta', 'entry'])
         ->and(array_diff_key($window[0]['data'], ['startedAt' => true]))->toBe(['blockKey' => 'm1:0', 'kind' => 'text', 'text' => 'Hello', 'offset' => 0])
@@ -101,7 +101,7 @@ it('flushes a due batch of another thread on the next line', function () {
     $this->travel(60)->milliseconds();
     activity($second, streamDelta('b'));
 
-    expect(array_column(app(ThreadEventWindow::class)->since($first->id, 0, 10), 'type'))->toBe(['delta']);
+    expect(array_column(app(ThreadEventWindow::class)->since($first->id, 0, 10)['events'], 'type'))->toBe(['delta']);
 });
 
 it('resets streaming state on a cut-off synthetic message and drops the abandoned partial', function () {
@@ -112,7 +112,7 @@ it('resets streaming state on a cut-off synthetic message and drops the abandone
     activity($thread, $synthetic);
     activity($thread, $synthetic);
 
-    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100);
+    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100)['events'];
 
     expect(array_column($window, 'type'))->toBe(['delta', 'stream.reset'])
         ->and(DB::table('thread_events')->count())->toBe(0);
@@ -122,9 +122,9 @@ it('marks a prompt entry as a steer when its uuid was sent as one', function () 
     $thread = Thread::factory()->create();
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
-    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => 'steer-1']);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000003']);
 
-    activity($thread, ['type' => 'user', 'uuid' => 'steer-1', 'message' => ['content' => 'Also do X']]);
+    activity($thread, ['type' => 'user', 'uuid' => '00000000-0000-4000-8000-000000000003', 'message' => ['content' => 'Also do X']]);
 
     expect(json_decode(DB::table('thread_events')->value('payload'), true)['kind'])->toBe('steer');
 });

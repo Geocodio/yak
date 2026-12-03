@@ -89,6 +89,10 @@ class EnsurePushedBranch
             return false;
         }
 
+        if ($remoteHead === '' && $this->isContainedInDefaultBranch($thread, $path, $defaultBranches)) {
+            return false;
+        }
+
         $isFastForward = $remoteHead === '' || $this->sandboxes->exec($thread, ['git', '-C', $path, 'merge-base', '--is-ancestor', $remoteHead, 'HEAD'])->successful();
 
         if (! $isFastForward) {
@@ -98,6 +102,23 @@ class EnsurePushedBranch
         $this->push($thread, $path, $branch);
 
         return true;
+    }
+
+    /**
+     * Whether HEAD adds nothing to the default branch, so pushing it would only create an empty branch on the remote
+     * (and start CI for it). A missing ref or any other git failure counts as not contained.
+     *
+     * @param  list<string>  $defaultBranches
+     */
+    private function isContainedInDefaultBranch(Thread $thread, string $path, array $defaultBranches): bool
+    {
+        foreach ($defaultBranches as $defaultBranch) {
+            if ($this->sandboxes->exec($thread, ['git', '-C', $path, 'merge-base', '--is-ancestor', 'HEAD', "origin/{$defaultBranch}"])->successful()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

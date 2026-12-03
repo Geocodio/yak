@@ -33,11 +33,14 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 60;
 
-    /** Task statuses that mean the PR's branch is already being worked on. */
+    /**
+     * Task statuses that mean a run is still working on the PR's branch. A
+     * task in AwaitingCi has already pushed, so new feedback starts a
+     * follow-up on top of it.
+     */
     public const array BUSY_STATUSES = [
         TaskStatus::Pending,
         TaskStatus::Running,
-        TaskStatus::AwaitingCi,
         TaskStatus::Retrying,
     ];
 
@@ -48,6 +51,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         public readonly string $reviewState,
         public readonly string $reviewBody,
         public readonly string $reviewerLogin,
+        public readonly ?string $reviewNodeId = null,
     ) {
         $this->onQueue('default');
     }
@@ -80,6 +84,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
 
         $comments = $this->inlineComments($github, $installationId, $repoSlug);
         $reactions = $this->reactWithEyes($github, $installationId, $repoSlug, $comments);
+        $reactedOnBody = $this->reactToReviewBody($github, $installationId);
 
         $instructions = app(ReviewFeedbackFormatter::class)->format(
             $this->reviewState,
@@ -107,13 +112,17 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         ]);
 
         if ($decision === ReviewFeedbackTriageDecision::NONE) {
-            $this->acknowledge($github, $installationId, $repoSlug, $reactions);
+            $this->acknowledge($github, $installationId, $repoSlug, $reactions, $reactedOnBody);
 
             return;
         }
 
-        $active = $task->conversation()
-            ->first(fn (YakTask $member): bool => in_array($member->status, self::BUSY_STATUSES, true));
+        $isAnswer = $decision === ReviewFeedbackTriageDecision::ANSWER;
+
+        // An answer-only run works in its own sandbox and never pushes, so it
+        // starts at once, and a code run does not make it wait.
+        $active = $isAnswer ? null : $task->conversation()
+            ->first(fn (YakTask $member): bool => ! $member->answer_only && in_array($member->status, self::BUSY_STATUSES, true));
 
         if ($active !== null) {
             PendingSteeringMessage::queueFor($active, $instructions, 'github_review', reviewerLogin: $this->reviewerLogin, authorName: $this->reviewerLogin, reviewFeedback: $reviewFeedback);
@@ -130,6 +139,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
             replier: User::query()->where('github_login', $this->reviewerLogin)->first(),
             reRequestReviewFrom: [$this->reviewerLogin],
             reviewFeedback: $reviewFeedback,
+            answerOnly: $isAnswer,
         );
     }
 
@@ -173,6 +183,19 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
+     * GitHub's REST API cannot react to a review summary, so the eyes go on
+     * through GraphQL. Only a review with a body has a summary to react to.
+     */
+    private function reactToReviewBody(AppService $github, int $installationId): bool
+    {
+        if ($this->reviewNodeId === null || trim($this->reviewBody) === '') {
+            return false;
+        }
+
+        return $github->addNodeReaction($installationId, $this->reviewNodeId, 'EYES');
+    }
+
+    /**
      * @param  array<int, array{id: ?int, body: string, author: ?string, file: ?string, line: ?int, diff_hunk: ?string}>  $comments
      */
     private function decide(YakTask $task, array $comments, string $instructions): string
@@ -199,8 +222,13 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
     /**
      * @param  array<int, int|null>  $reactions
      */
-    private function acknowledge(AppService $github, int $installationId, string $repoSlug, array $reactions): void
+    private function acknowledge(AppService $github, int $installationId, string $repoSlug, array $reactions, bool $reactedOnBody): void
     {
+        if ($reactedOnBody && $this->reviewNodeId !== null) {
+            $github->addNodeReaction($installationId, $this->reviewNodeId, 'THUMBS_UP');
+            $github->removeNodeReaction($installationId, $this->reviewNodeId, 'EYES');
+        }
+
         foreach ($reactions as $commentId => $reactionId) {
             $github->addReaction($installationId, $repoSlug, $commentId, '+1', isReviewComment: true);
 

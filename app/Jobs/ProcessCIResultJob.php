@@ -9,6 +9,7 @@ use App\Enums\HeldEventKind;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Facades\Telemetry;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\YakTask;
@@ -126,6 +127,23 @@ class ProcessCIResultJob implements ShouldQueue
                     'passed' => $this->passed,
                     'status' => $this->task->status->value,
                 ]);
+
+                return;
+            }
+
+            // A newer run still working the branch owns it from here, so this
+            // run settles without a retry that would race it. A failure is
+            // queued as feedback: the newer run may push nothing, and the
+            // queue starts a run to fix CI once it pushes or finishes.
+            // An answer-only run pushes nothing and always finishes itself.
+            if (! $this->task->answer_only && $this->task->hasNewerCodeRun()) {
+                TaskLogger::info($this->task, 'CI result handed to a newer run', ['passed' => $this->passed]);
+
+                if (! $this->passed) {
+                    PendingSteeringMessage::queueFor($this->task, $this->handedOffFailure(), 'ci');
+                }
+
+                $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
 
                 return;
             }
@@ -432,5 +450,17 @@ class ProcessCIResultJob implements ShouldQueue
 
             return 0;
         }
+    }
+
+    /**
+     * The note a newer run reads about a CI failure on an earlier push.
+     */
+    private function handedOffFailure(): string
+    {
+        $commit = $this->commitSha !== null ? ' (commit ' . substr($this->commitSha, 0, 12) . ')' : '';
+        $output = trim((string) $this->output);
+
+        return "CI failed on an earlier push{$commit} while another run was working the branch. Check whether it still fails on the branch head and fix it."
+            . ($output !== '' ? "\n\nCI output:\n\n" . Str::limit($output, 4000) : '');
     }
 }

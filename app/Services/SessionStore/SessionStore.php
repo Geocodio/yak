@@ -100,6 +100,9 @@ class SessionStore
         return true;
     }
 
+    /**
+     * @param  string|iterable<string>  $content  The whole file, or its bytes in order as chunks.
+     */
     public function putWhole(Thread $thread, string $sessionId, string $relativePath, string|iterable $content): void
     {
         $this->assertValidPath($sessionId, $relativePath);
@@ -116,6 +119,8 @@ class SessionStore
 
     /**
      * First write wins. Returns false when the file already exists.
+     *
+     * @param  string|iterable<string>  $content  The whole file, or its bytes in order as chunks.
      */
     public function putImmutable(Thread $thread, string $sessionId, string $relativePath, string|iterable $content): bool
     {
@@ -296,23 +301,29 @@ class SessionStore
     }
 
     /**
-     * The stored file one segment at a time, for files too large to read whole.
+     * The stored bytes in [offset, offset + limit) one segment at a time, for files too large to read whole.
      *
      * @return \Generator<int, string>
      */
-    public function readChunks(Thread $thread, string $sessionId, string $relativePath): \Generator
+    public function readChunks(Thread $thread, string $sessionId, string $relativePath, int $offset = 0, ?int $limit = null): \Generator
     {
         $this->assertValidPath($sessionId, $relativePath);
         $file = $this->findFile($thread, $sessionId, $relativePath);
+        $end = $file === null ? 0 : min((int) $file->length, $limit === null ? PHP_INT_MAX : $offset + $limit);
 
-        if ($file === null || $file->length === 0) {
+        if ($file === null || $end <= $offset) {
             yield '';
 
             return;
         }
 
-        foreach ($file->segments()->orderBy('offset')->get() as $segment) {
-            yield $this->readRange($file, $segment->offset, $segment->offset + $segment->length);
+        foreach ($file->segments()->where('offset', '<', $end)->orderBy('offset')->get() as $segment) {
+            $from = max($offset, $segment->offset);
+            $to = min($end, $segment->offset + $segment->length);
+
+            if ($to > $from) {
+                yield $this->readRange($file, $from, $to);
+            }
         }
     }
 

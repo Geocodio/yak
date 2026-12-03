@@ -115,8 +115,8 @@ it('ends a run before the message that starts the next one', function () {
     $first = milestoneTurn($thread, $task, 1, ['commits' => 1, 'started_at' => now()->subHour()]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 2]);
     $second = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'commits' => 1, 'started_at' => now()->subMinutes(10)]);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $second->id, 'uuid' => 'msg-b']);
-    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 3, 'type' => 'message.state', 'payload' => ['uuid' => 'msg-b', 'state' => 'started']]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $second->id, 'uuid' => '00000000-0000-4000-8000-000000000005']);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 3, 'type' => 'message.state', 'payload' => ['uuid' => '00000000-0000-4000-8000-000000000005', 'state' => 'started']]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4, 'type' => 'turn', 'payload' => ['turnId' => $second->id, 'state' => 'running']]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 5]);
 

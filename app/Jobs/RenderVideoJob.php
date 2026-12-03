@@ -179,12 +179,11 @@ class RenderVideoJob implements ShouldQueue
         }
 
         try {
-            app(PullRequestBodyUpdater::class)->setWalkthrough(
+            app(PullRequestBodyUpdater::class)->setWalkthroughMedia(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                walkthroughUrl: $cutArtifact->signedUrl(),
-                filename: $cutArtifact->filename,
-                thumbnailUrl: $thumbnailArtifact?->publicUrl() ?? $thumbnailArtifact?->signedUrl(),
+                task: $task,
+                imageUrl: $thumbnailArtifact?->publicUrl() ?? $thumbnailArtifact?->signedUrl(),
                 durationSeconds: $durationSeconds,
             );
         } catch (Throwable $e) {
@@ -236,7 +235,7 @@ class RenderVideoJob implements ShouldQueue
             app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                reason: $reason,
+                task: $task,
             );
         } catch (Throwable $patchError) {
             Log::channel('yak')->warning('RenderVideoJob: failed to mark walkthrough unavailable on PR', ['task_id' => $task->id, 'error' => $patchError->getMessage()]);

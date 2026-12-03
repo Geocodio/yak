@@ -258,7 +258,9 @@ private struct ChatPane: View {
             }
         case .preview: target = .preview
         case .terminal: target = .terminal
-        case .overview: target = .overview
+        case .overview(let section):
+            target = .overview
+            if thread.panes.contains(target) { thread.overviewSectionRequest = section }
         }
         guard thread.panes.contains(target) else { return }
         scene.select(target)

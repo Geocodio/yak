@@ -85,3 +85,7 @@ The app opens a result's `url` only when it is `https`, and uses `path` only whe
 Thread rows already carry `source` (`key`, `label`, `reference`, `url`); an unknown `key` shows its `label`.
 
 Contract fixtures: `thread-star`, `thread-close`, `thread-deleted` and `search`.
+
+#### Research report (2026-12-03)
+
+New field on thread show, so the protocol stays 1: `researchReport`, null or the newest research report of the thread (`title`, `summary`, `readingTime`, `figures`, `url`, `writtenAt`, `runId`, `afterSequence`).

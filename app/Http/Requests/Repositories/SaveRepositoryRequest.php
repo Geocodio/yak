@@ -58,7 +58,7 @@ class SaveRepositoryRequest extends FormRequest
                 fn (array $fieldRules): array => in_array('sometimes', $fieldRules, true) ? $fieldRules : ['sometimes', ...$fieldRules],
                 array_filter($rules, fn (string $field): bool => ! $isNested($field), ARRAY_FILTER_USE_KEY),
             ) + array_filter($rules, $isNested, ARRAY_FILTER_USE_KEY);
-            $rules['slug'] = ['sometimes', 'required', 'string', 'max:255', Rule::unique('repositories', 'slug')->ignore($repositoryId)];
+            $rules['slug'] = ['sometimes', 'required', 'string', 'max:255', Rule::unique('repositories', 'slug')->ignore($repositoryId), Rule::unique('repository_slug_aliases', 'slug')->where(fn ($query) => $query->where('repository_id', '!=', $repositoryId))];
             $rules['path'] = ['sometimes', 'required', 'string', 'max:500', 'starts_with:/'];
         }
 

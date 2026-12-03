@@ -271,6 +271,14 @@ class PromptDefinitions
                 'type' => 'agent',
                 'variables' => [],
             ],
+            'agents-pr-notes' => [
+                'view' => 'prompts.agents.pr-notes',
+                'label' => 'PR Notes Writer',
+                'description' => 'Instructions for the PullRequestNotesWriter, which writes only the "What to check" and "Verified" notes for a pull request opened by an older run, reading the old description and the diff. The summary and change list stay as they were. Failures are non-fatal: the old notes are kept.',
+                'category' => 'advanced',
+                'type' => 'agent',
+                'variables' => [],
+            ],
             'partials-clarification-contract' => [
                 'view' => 'prompts.partials.clarification-contract',
                 'label' => 'Partial: Clarification Contract',

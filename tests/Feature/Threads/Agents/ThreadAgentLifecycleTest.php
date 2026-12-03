@@ -109,7 +109,7 @@ it('fails the agents of a thread whose runner is gone on the next tick and keeps
 });
 
 it('fails the agents when the runner of a running turn is restarted', function () {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1', 'prompt' => 'Do it']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Do it']);
     $thread->forceFill(['runner_state' => RunnerState::None])->save();
     $agent = ThreadAgent::factory()->create(['thread_id' => $thread->id]);
     $commands = Mockery::mock(ThreadCommands::class);

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\YakTask;
@@ -19,6 +20,18 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
     public function __construct(public readonly int $rootTaskId)
     {
         $this->onQueue('default');
+    }
+
+    /**
+     * Flushes the chain's queued messages shortly, when there are any.
+     */
+    public static function dispatchIfQueued(YakTask $task): void
+    {
+        $root = $task->rootTask();
+
+        if (PendingSteeringMessage::where('root_task_id', $root->id)->exists()) {
+            self::dispatch($root->id)->delay(now()->addSeconds(5));
+        }
     }
 
     /**
@@ -52,6 +65,16 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
             PendingSteeringMessage::whereIn('id', $messages->pluck('id'))->delete();
             PendingSteeringMessage::publishChange($this->rootTaskId);
 
+            return;
+        }
+
+        // A code run still working the branch gets the messages when it pushes
+        // or finishes, which dispatches this job again. Answer-only runs never
+        // touch the branch, so they do not hold the messages back.
+        $isCodeRunActive = $root->conversation()->contains(fn (YakTask $member): bool => ! $member->answer_only
+            && in_array($member->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true));
+
+        if ($isCodeRunActive) {
             return;
         }
 

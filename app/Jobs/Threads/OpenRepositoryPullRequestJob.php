@@ -3,16 +3,18 @@
 namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\DataTransferObjects\AgentSummaryParts;
+use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
-use App\Services\PullRequestBodySections;
-use App\Services\Threads\PullRequests\SiblingBlock;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -52,7 +54,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
                 'title' => $title,
                 'head' => $row->branch,
                 'base' => $repository?->default_branch ?: 'main',
-                'body' => mb_convert_encoding($this->body($summary, $thread, $row), 'UTF-8', 'UTF-8'),
+                'body' => mb_convert_encoding(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown($summary), $thread, $row), 'UTF-8', 'UTF-8'),
             ]);
 
         if (! isset($pull['number'], $pull['html_url'])) {
@@ -60,6 +62,12 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         }
 
         $sync->recordOpened($row, (int) $pull['number'], (string) $pull['html_url'], (string) ($pull['title'] ?? $title), $pull);
+
+        try {
+            SyncPullRequestDescriptionJob::dispatch($row->repo, (int) $pull['number']);
+        } catch (\Throwable $exception) {
+            Log::channel('yak')->warning('OpenRepositoryPullRequestJob: could not queue the description sync', ['repo' => $row->repo, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**
@@ -84,12 +92,5 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         $firstLine = Str::of((string) $summary)->trim()->before("\n")->replaceMatches('/^[#>*\-\s]+/', '')->trim()->limit(100)->toString();
 
         return $firstLine !== '' ? $firstLine : $thread->title;
-    }
-
-    private function body(?string $summary, Thread $thread, ThreadRepository $row): string
-    {
-        $siblings = app(SiblingBlock::class)->render($thread, $row) ?? '';
-
-        return trim((string) $summary) . "\n\n" . PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $siblings);
     }
 }

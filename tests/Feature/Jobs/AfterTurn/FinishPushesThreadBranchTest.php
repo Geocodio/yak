@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskRunKind;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\ThreadRepository;
@@ -12,6 +13,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\LocalGitSandboxManager;
@@ -102,4 +104,33 @@ it('never pushes the default branch of the repository', function () {
 
     expect(app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toBeFalse()
         ->and($this->git->git(['rev-parse', 'refs/heads/main']))->toBe($remoteHead);
+});
+
+it('flags the thread when the push after a turn fails, and clears the flag once a push works', function () {
+    [, $run, $thread] = endedTurn(kind: TaskRunKind::FollowUp);
+    $failing = Mockery::mock(EnsurePushedBranch::class);
+    $failing->shouldReceive('pushPrimaryIfBehind')->once()->andThrow(new SandboxCommandFailed('WIP push failed (exit 128): Instance is frozen', 128));
+    app()->instance(EnsurePushedBranch::class, $failing);
+
+    runFinisher($run, FinishFollowUpTurnJob::class);
+
+    expect($thread->fresh())
+        ->unpushed_commits_error->toContain('Instance is frozen')
+        ->unpushed_commits_attempts->toBe(1);
+
+    $working = Mockery::mock(EnsurePushedBranch::class);
+    $working->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(true);
+    app()->instance(EnsurePushedBranch::class, $working);
+
+    app(UnpushedCommits::class)->push($thread->fresh());
+
+    expect($thread->fresh())->unpushed_commits_error->toBeNull()->unpushed_commits_attempts->toBe(0);
+});
+
+it('does not push a branch that has no commits beyond the default branch', function () {
+    [, , $thread] = endedTurn(repositoryAttributes: ['default_branch' => 'main']);
+    threadWithWorkspace($this, $thread);
+
+    expect(app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toBeFalse()
+        ->and($this->git->git(['branch', '--list', $this->git->branch]))->toBe('');
 });

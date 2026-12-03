@@ -255,10 +255,11 @@ class YakPromptBuilder
      * session is resumed (it carries the original task history), so this is
      * intentionally terse — just the user's new instructions.
      */
-    public static function followUpPrompt(string $instructions): string
+    public static function followUpPrompt(string $instructions, bool $answerOnly = false): string
     {
         return Prompts::render('tasks-follow-up', [
             'instructions' => $instructions,
+            'answerOnly' => $answerOnly,
         ]);
     }
 

@@ -22,7 +22,39 @@ class MarkdownText
         return '`' . str_replace(['`', '|'], ["'", '\\|'], self::flatten($text, $max)) . '`';
     }
 
-    private static function flatten(string $text, int $max): string
+    /**
+     * Escapes the start of every comment shaped like one of Yak's section markers (`<!-- yak:` or `<!-- /yak:`).
+     * Nothing is deleted, so no two harmless halves can join into a marker, and ordinary comments stay. Applies
+     * inside code too, because Yak finds its markers with a plain string search.
+     */
+    public static function withoutYakMarkers(string $text): string
+    {
+        $pattern = '/<!--(?=\s*\/?\s*yak:)/i';
+
+        while (preg_match($pattern, $text) === 1) {
+            $text = (string) preg_replace($pattern, '&lt;!--', $text);
+        }
+
+        return $text;
+    }
+
+    /**
+     * A token that any live GitHub construct needs, matched anywhere without deciding what is code:
+     * mentions and email links need `@`; issue references need `#` plus a digit, `GH-` plus a digit, or a
+     * path such as `owner/repo/issues/1`; links and images need a scheme, `www.`, `mailto:`, `github.com`,
+     * link syntax (`![`, or `]` before `(`, `:` or `[`) or `<`; HTML, comments and Yak's markers need `<`;
+     * character references need `&` before `#` or a letter.
+     */
+    private const string LIVE_TOKEN_PATTERN = '~@|#\d|gh-\d|<|&[#a-z]|://|www\.|mailto:|github\.com|!\[|\]\s*[(:\[]|(?:issues|pulls?|discussions)/\d~i';
+
+    /** True when the text holds no token a live mention, reference, link, image, HTML or character reference needs. */
+    public static function isInert(string $text): bool
+    {
+        return preg_match(self::LIVE_TOKEN_PATTERN, $text) === 0;
+    }
+
+    /** Whitespace runs become one space, the text is trimmed and cut at `$max` characters; no escaping. */
+    public static function flatten(string $text, int $max): string
     {
         $text = trim((string) preg_replace('/\s+/u', ' ', $text));
 

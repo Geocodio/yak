@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Services\PullRequestDescription;
+
+use App\Enums\RepositoryRole;
+use App\Enums\TaskMode;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use Illuminate\Support\Str;
+
+/**
+ * A pull request Yak opened. `$task` is the task that owns it, null for a
+ * pull request of a thread's extra repository, which has no task of its own.
+ * `$imageOwner` is the task its description images are stored under.
+ * `$threadRepository` is the extra repository's row, set when `$task` is null.
+ */
+final readonly class OwnedPullRequest
+{
+    public function __construct(public ?YakTask $task, public ?YakTask $imageOwner, public ?ThreadRepository $threadRepository = null) {}
+
+    /** Null when Yak did not open the pull request. */
+    public static function find(string $repoSlug, int $prNumber): ?self
+    {
+        $task = YakTask::query()->withoutGlobalScopes()
+            ->where('repo', $repoSlug)
+            ->where('pr_number', $prNumber)
+            ->where('targets_external_pr', false)
+            ->where('mode', '!=', TaskMode::Review)
+            ->latest('id')
+            ->first();
+
+        if ($task !== null) {
+            return new self($task, $task);
+        }
+
+        // A primary row mirrors its thread's task chain, which also records the pull requests of summons and
+        // reviews; only an extra repository's row names a pull request Yak opened without a task.
+        $row = ThreadRepository::query()
+            ->where('repo', $repoSlug)
+            ->where('pull_request_number', $prNumber)
+            ->where('role', '!=', RepositoryRole::Primary->value)
+            ->latest('id')
+            ->first();
+
+        if ($row === null) {
+            return null;
+        }
+
+        return new self(null, YakTask::query()->withoutGlobalScopes()->where('thread_id', $row->thread_id)->latest('id')->first(), $row);
+    }
+
+    /**
+     * Whether GitHub names Yak's app as the author of the pull request: the account is of type `Bot` and its
+     * login matches. GitHub writes an app's login with a `[bot]` suffix, and the configured login may lack it,
+     * so both are compared without it.
+     *
+     * @param  array<string, mixed>  $pullRequest  as `getPullRequest` returns it
+     */
+    public static function isAuthoredBy(array $pullRequest, string $botLogin): bool
+    {
+        $author = Str::chopEnd((string) ($pullRequest['user']['login'] ?? ''), '[bot]');
+
+        return ($pullRequest['user']['type'] ?? null) === 'Bot' && $author !== '' && strcasecmp($author, Str::chopEnd($botLogin, '[bot]')) === 0;
+    }
+}

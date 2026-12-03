@@ -222,6 +222,7 @@
             "tone": "info"
         }
     },
+    "researchReport": null,
     "runDetails": {
         "apiSpendUsd": 0,
         "attempts": null,

@@ -24,10 +24,12 @@ use App\Support\TaskPageUrl;
  * Props of the `Threads/Show` page, shared by the web page and the app's thread show.
  *
  * @phpstan-import-type Notice from EarlyWarningData
+ * @phpstan-import-type Notice from ThreadNoticeData as ThreadNotice
  * @phpstan-import-type ThreadRequestInfo from ThreadRequestData
  * @phpstan-import-type ThreadProgress from ThreadRequestData
  * @phpstan-import-type ThreadRunDetails from ThreadRequestData
  * @phpstan-import-type ThreadMilestone from ThreadMilestonesData
+ * @phpstan-import-type ThreadResearchReport from ThreadResearchReportData
  *
  * @phpstan-type ThreadShow array{
  *     thread: array{
@@ -72,13 +74,14 @@ use App\Support\TaskPageUrl;
  *     walkthrough: ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool},
  *     sharedFiles: list<array{id: string, name: string, kind: 'report'|'image'|'csv'|'pdf'|'text'|'file', sizeBytes: int, url: string, sharedWithTeam: bool, anchorSequence: ?int, createdAt: string, updatedAt: ?string, versions: list<array{version: int, anchorSequence: ?int, createdAt: string, sizeBytes: int}>}>,
  *     composer: array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int}},
- *     notice: array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, repo?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}|null,
+ *     notice: ThreadNotice|null,
  *     modelLabels: array<string, string>,
  *     stackParent: array{id: string, name: string, title: string}|null,
  *     request: ThreadRequestInfo,
  *     progress: ?ThreadProgress,
  *     runDetails: ThreadRunDetails,
  *     milestones: list<ThreadMilestone>,
+ *     researchReport: ThreadResearchReport|null,
  *     question: ?array{taskId: string, expiresAt: ?string, questions: list<array{id: string, header: string, question: string, options: list<array{label: string, description: string}>, multiSelect: bool}>},
  *     repositoryQuestion: array{prompt: string, options: list<string>, selected: ?string, canAnswer: bool}|null,
  *     earlyWarning: Notice|null,
@@ -97,7 +100,11 @@ final class ThreadShowData
     {
         $legacy = $thread->is_legacy ? LegacyConversation::for($thread) : null;
 
-        return array_merge(ThreadPageData::build($thread, $viewer), [
+        $page = ThreadPageData::build($thread, $viewer);
+        // The page build refreshes the thread, so the milestones come after it and keep the run boundaries they cache.
+        $milestones = ThreadMilestonesData::for($thread);
+
+        return array_merge($page, [
             'isLegacy' => $legacy !== null,
             'legacyAnswers' => $legacy['answers'] ?? [],
             'messages' => $legacy['messages'] ?? ThreadMessagesData::for($thread, $viewer),
@@ -112,7 +119,8 @@ final class ThreadShowData
             'modelLabels' => app(ClaudeModelCatalog::class)->labels(),
             'stackParent' => self::stackParent($thread),
             'question' => ThreadQuestionData::for($thread),
-            'milestones' => ThreadMilestonesData::for($thread),
+            'milestones' => $milestones,
+            'researchReport' => ThreadResearchReportData::for($thread, $milestones),
             ...ThreadRequestData::for($thread, $viewer),
             ...ThreadCardsData::for($thread, $viewer, $isTimeBounded),
         ]);

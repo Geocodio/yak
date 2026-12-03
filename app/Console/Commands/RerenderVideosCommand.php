@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsTypedInput;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\Storage;
 #[Description('Re-dispatch RenderVideoJob for raw walkthrough videos that have a storyboard but no rendered cut, and RenderWalkthroughJob for v3 tasks with a manifest but no rendered cut')]
 class RerenderVideosCommand extends Command
 {
+    use ReadsTypedInput;
+
     public function handle(): int
     {
         $disk = Storage::disk('artifacts');
@@ -30,10 +33,10 @@ class RerenderVideosCommand extends Command
             })
             ->orderBy('id');
 
-        if (($task = $this->option('task')) !== null) {
+        if (($task = $this->stringOption('task')) !== null) {
             $query->where('yak_task_id', (int) $task);
         }
-        if (($since = $this->option('failed-since')) !== null) {
+        if (($since = $this->stringOption('failed-since')) !== null) {
             $query->where('created_at', '>=', $since . ' 00:00:00');
         }
 
@@ -56,10 +59,10 @@ class RerenderVideosCommand extends Command
             })
             ->orderBy('id');
 
-        if (($task = $this->option('task')) !== null) {
+        if (($task = $this->stringOption('task')) !== null) {
             $manifestQuery->where('yak_task_id', (int) $task);
         }
-        if (($since = $this->option('failed-since')) !== null) {
+        if (($since = $this->stringOption('failed-since')) !== null) {
             $manifestQuery->where('created_at', '>=', $since . ' 00:00:00');
         }
 

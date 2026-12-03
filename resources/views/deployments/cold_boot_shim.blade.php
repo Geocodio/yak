@@ -42,26 +42,28 @@
             // sandbox (or the wake itself failed). Either way, reload
             // so the user sees the real response instead of this shim.
             (function () {
-                let inFlight = false;
+                // One probe chain only: every path schedules the next tick,
+                // so a hidden tab or a hung request never ends the polling.
                 async function probe() {
-                    if (inFlight || document.hidden) return;
-                    inFlight = true;
+                    if (document.hidden) {
+                        setTimeout(probe, 1000);
+                        return;
+                    }
                     try {
                         const res = await fetch(window.location.pathname + window.location.search, {
                             method: 'HEAD',
                             cache: 'no-store',
                             credentials: 'include',
                             redirect: 'manual',
+                            signal: AbortSignal.timeout(10000),
                         });
                         if (res.status !== 425) {
                             window.location.reload();
                             return;
                         }
                     } catch (_) {
-                        // Network blip while the container's network stack
-                        // settles. Ignore and let the next tick retry.
-                    } finally {
-                        inFlight = false;
+                        // Network blip or timeout while the container's
+                        // network stack settles. The next tick retries.
                     }
                     setTimeout(probe, 2000);
                 }

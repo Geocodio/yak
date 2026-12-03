@@ -37,14 +37,7 @@ function withReadyDataset(Repository $repository): Dataset
 
 function datasetCommandCount(string $needle): int
 {
-    $count = 0;
-    Process::assertRan(function ($process) use (&$count, $needle) {
-        $count += str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, $needle) ? 1 : 0;
-
-        return true;
-    });
-
-    return $count;
+    return count(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, $needle)));
 }
 
 function destroyedRestorableThread(): Thread
@@ -130,12 +123,7 @@ it('attaches a clone to a preview and deletes it after the container', function 
     $manager->destroy($deployment);
     $manager->destroy($deployment);
 
-    $commands = [];
-    Process::assertRan(function ($process) use (&$commands) {
-        $commands[] = is_array($process->command) ? implode(' ', $process->command) : $process->command;
-
-        return true;
-    });
+    $commands = ranProcessCommands();
     $containerDelete = array_search('incus delete --force deploy-5', $commands, true);
     $volumeDelete = array_search("incus storage volume delete tank yak-clone-preview-{$deployment->id}", $commands, true);
 

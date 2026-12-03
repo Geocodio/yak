@@ -4,9 +4,11 @@ namespace App\Channels\GitHub;
 
 use App\Actions\EnqueuePrReview;
 use App\Actions\RecordPullRequestOutcome;
+use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
 use App\Actions\WithdrawApprovalOnPush;
 use App\Enums\DeploymentStatus;
+use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -21,6 +23,7 @@ use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
@@ -32,6 +35,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
+use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\RepositoryConfig;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\CiCheckDetails;
@@ -41,6 +45,7 @@ use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\PullRequests\RoutedPullRequest;
 use App\Services\Threads\PullRequests\SiblingFeedbackGate;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -141,6 +146,10 @@ class WebhookController extends Controller
             ));
         }
 
+        if ($action === 'reopened') {
+            app(ThreadPullRequestSync::class)->recordReopened((string) $request->input('pull_request.html_url', ''));
+        }
+
         if ($action === 'closed') {
             app(CiFailureIntake::class)->resolveClosedPullRequest($request);
             $this->maybeDispatchDeployment($request, 'closed');
@@ -155,6 +164,7 @@ class WebhookController extends Controller
             // auto-trigger a re-review — the author asks for one via
             // GitHub's "Re-request review" button when they're ready.
             $this->maybeDispatchDeployment($request, $action);
+            $this->maybeDispatchDescriptionSync($request);
 
             $repository = $this->resolveRepositoryFromPayload($request);
 
@@ -302,9 +312,13 @@ class WebhookController extends Controller
             return $this->handleSiblingCheckSuite($request, $github, $routed);
         }
 
-        // Follow-ups push to their parent's branch, so the newest task on the
-        // branch is the one that pushed the commit CI just reported on.
-        $task = YakTask::where('branch_name', $branch)->latest('id')->first();
+        // Follow-ups push to their parent's branch. A newer run can start while
+        // an older one waits on CI, and it has not pushed yet, so the result
+        // belongs to the newest run waiting on CI; ProcessCIResultJob hands it
+        // on to the newer run. With no run waiting, the newest run gets it.
+        $codeRuns = YakTask::where('branch_name', $branch)->where('answer_only', false);
+        $task = (clone $codeRuns)->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Retrying])->latest('id')->first()
+            ?? $codeRuns->latest('id')->first();
 
         if (! $task) {
             return response()->json(['ok' => true, 'skipped' => 'no task found for branch']);
@@ -579,6 +593,21 @@ class WebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'updated' => true]);
+    }
+
+    /** A push changes the diff, so the description sections that depend on it are recomputed for Yak's own pull requests. */
+    private function maybeDispatchDescriptionSync(Request $request): void
+    {
+        try {
+            $repository = $this->resolveRepositoryFromPayload($request);
+            $prNumber = (int) $request->input('pull_request.number');
+
+            if ($repository !== null && OwnedPullRequest::find($repository->slug, $prNumber) !== null) {
+                SyncPullRequestDescriptionJob::dispatch($repository->slug, $prNumber);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Dispatching the description sync failed', ['error' => $exception->getMessage()]);
+        }
     }
 
     private function maybeDispatchConfigCheck(Request $request, string $action): void
@@ -982,6 +1011,7 @@ class WebhookController extends Controller
             reviewState: $state,
             reviewBody: $body,
             reviewerLogin: $reviewerLogin,
+            reviewNodeId: isset($review['node_id']) ? (string) $review['node_id'] : null,
         );
 
         return response()->json(['ok' => true]);
@@ -1118,9 +1148,10 @@ class WebhookController extends Controller
     /**
      * Track GitHub renames and transfers so inbound webhooks keep resolving.
      *
-     * Only the GitHub-side coordinates move. The slug stays put — it is the
-     * FK for `tasks.repo`, the preview hostname base, the incus template
-     * alias, and the on-disk clone path.
+     * The GitHub-side coordinates move. A slug that mirrored the old GitHub
+     * name is renamed to the new one (the old slug stays resolvable as an
+     * alias); plain slugs are left alone. Preview hostnames, the clone path
+     * and the stored sandbox snapshot keep their creation-time values.
      */
     private function handleRepositoryEvent(Request $request): JsonResponse
     {
@@ -1160,6 +1191,10 @@ class WebhookController extends Controller
         }
 
         $repository->update($updates);
+
+        if (strcasecmp($repository->slug, $previousFullName) === 0) {
+            app(RenameRepositorySlug::class)->handle($repository, $newFullName);
+        }
 
         Log::info('GitHub repository ' . $action, [
             'repository_id' => $repository->id,

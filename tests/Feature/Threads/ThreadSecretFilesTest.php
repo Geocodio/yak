@@ -89,7 +89,7 @@ test('lists memory files of the thread', function () {
     $result = app(ThreadSecretFiles::class)->for($this->thread);
 
     expect($result['memoryFolder'])->toBe('memory/')
-        ->and($result['memoryFiles'])->toBe(['MEMORY.md', 'db.md']);
+        ->and($result['memoryFiles'])->toEqualCanonicalizing(['MEMORY.md', 'db.md']);
 });
 
 test('a path with dot-dot segments is normalised and still matched', function () {

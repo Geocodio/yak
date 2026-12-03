@@ -22,6 +22,8 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
             case 'account_expired':
             case 'credential_exposure':
                 return { label: 'Token problem', tone: 'fail' };
+            case 'push_failed':
+                return { label: 'Push failed', tone: 'warn' };
             case 'usage_limit':
                 return { label: 'Usage limit', tone: 'fail' };
             case 'guard_turns':

@@ -86,7 +86,15 @@ COPY package.json package-lock.json* ./
 RUN npm ci --include=optional
 
 COPY . .
-RUN npm run build
+# Source maps upload to Sentry only when the token secret, SENTRY_ORG and SENTRY_PROJECT are all present.
+# The token is a BuildKit secret, so it never lands in an image layer.
+ARG YAK_COMMIT=""
+ARG SENTRY_ORG=""
+ARG SENTRY_PROJECT=""
+RUN --mount=type=secret,id=sentry_auth_token \
+    YAK_COMMIT="$YAK_COMMIT" SENTRY_ORG="$SENTRY_ORG" SENTRY_PROJECT="$SENTRY_PROJECT" \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
+    npm run build
 
 # Install Remotion project deps for the video walkthrough renderer.
 # Built inside the image so node_modules is Linux-native and carried
@@ -153,6 +161,10 @@ RUN mkdir -p /data \
 RUN mkdir -p /home/yak/.claude
 
 EXPOSE 80
+
+# Set last so a new commit does not invalidate the cached layers above.
+ARG YAK_COMMIT=""
+ENV SENTRY_RELEASE=${YAK_COMMIT}
 
 VOLUME ["/data", "/home/yak/.claude"]
 

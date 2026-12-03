@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
@@ -95,7 +96,40 @@ class ReapLostPendingCommand extends Command
 
         $this->components->info("Re-dispatched {$reDispatched} lost pending task(s) (checked {$candidates->count()}).");
 
+        $cancelled = $this->cancelPendingTasksOfClosedThreads($threshold);
+
+        $this->components->info("Cancelled {$cancelled} pending task(s) of closed threads.");
+
         return self::SUCCESS;
+    }
+
+    /**
+     * A task that never started and was never stamped by the dispatcher (a
+     * follow-up, or a research turn that finished without moving the task
+     * on) has no job the sweep above can find. Once its thread is closed
+     * nothing will ever pick it up, so it ends as cancelled.
+     */
+    private function cancelPendingTasksOfClosedThreads(\DateTimeInterface $threshold): int
+    {
+        $tasks = YakTask::query()
+            ->where('status', TaskStatus::Pending)
+            ->whereNull('started_at')
+            ->whereNull('dispatched_at')
+            ->where('updated_at', '<', $threshold)
+            ->whereHas('thread', fn ($query) => $query->where('status', ThreadStatus::Closed))
+            ->get();
+
+        foreach ($tasks as $task) {
+            TaskLogger::warning($task, 'Pending task cancelled -- its thread is closed');
+
+            $task->update([
+                'status' => TaskStatus::Cancelled,
+                'error_log' => 'The thread was closed before this task started.',
+                'completed_at' => now(),
+            ]);
+        }
+
+        return $tasks->count();
     }
 
     /**

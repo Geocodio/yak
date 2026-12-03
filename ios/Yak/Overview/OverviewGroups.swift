@@ -262,12 +262,24 @@ struct LinksGroupView: View {
                             identifier: "overview.copyBranch", model: model)
                     }))
         }
-        if let pullRequest = links.pullRequest {
+        if links.pullRequests.count > 1 {
+            for (index, pullRequest) in links.pullRequests.enumerated() {
+                rows.append(
+                    AnyView(
+                        linkRow(
+                            title: Text(
+                                "overview.links.pullRequestRow \(String(pullRequest.number)) \(pullRequestState(pullRequest.state))"
+                            ),
+                            subtitle: Text(verbatim: pullRequest.repository), url: pullRequest.url,
+                            identifier: "overview.pullRequest.\(index)")))
+            }
+        } else if let pullRequest = links.pullRequest {
             rows.append(
                 AnyView(
                     linkRow(
                         title: Text(
-                            "overview.links.pullRequestNumber \(pullRequest.number) \(pullRequestState(pullRequest))"),
+                            "overview.links.pullRequestNumber \(pullRequest.number) \(pullRequestState(pullRequest.state))"
+                        ),
                         subtitle: Text("overview.links.pullRequest"), url: pullRequest.url,
                         identifier: "overview.pullRequest")))
         }
@@ -296,12 +308,13 @@ struct LinksGroupView: View {
         return rows
     }
 
-    private func pullRequestState(_ pullRequest: ThreadEnvironment.PullRequest) -> String {
-        switch pullRequest.state {
+    private func pullRequestState(_ state: String) -> String {
+        switch state {
         case "open": String(localized: "overview.pullRequest.open")
+        case "draft": String(localized: "pr.chip.draft")
         case "merged": String(localized: "overview.pullRequest.merged")
         case "closed": String(localized: "overview.pullRequest.closed")
-        default: pullRequest.state
+        default: state
         }
     }
 

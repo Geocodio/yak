@@ -9,6 +9,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\GitOperations;
+use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
@@ -115,6 +116,10 @@ trait FinishesRetryRuns
             $recorder->mark('post_agent');
 
             TaskLogger::info($this->task, 'Change pushed -- retry', ['branch' => $this->task->branch_name]);
+
+            if ($this->task->pr_url !== null) {
+                FlushSteeringMessagesJob::dispatchIfQueued($this->task);
+            }
         } else {
             $this->task->update($this->postAgentUpdate($repository, $result));
         }

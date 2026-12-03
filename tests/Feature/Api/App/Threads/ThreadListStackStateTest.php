@@ -86,7 +86,7 @@ it('runs the three state queries once per list, however many sub-threads there a
         $this->getJson('/api/app/v1/threads' . $query, $headers)->assertOk();
         DB::flushQueryLog();
         $this->getJson('/api/app/v1/threads' . $query, $headers)->assertOk();
-        $log = collect(DB::getQueryLog())->pluck('query');
+        $log = collect(DB::getQueryLog())->pluck('query')->map(fn (string $sql): string => str_replace('`', '"', $sql));
 
         return [
             'total' => $log->count(),

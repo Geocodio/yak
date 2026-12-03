@@ -25,11 +25,11 @@ class RecordAiUsage
                 'provider' => $provider,
                 'model' => $model,
                 'invocation_id' => $event->invocationId,
-                'prompt_tokens' => $usage->promptTokens,
-                'completion_tokens' => $usage->completionTokens,
-                'cache_write_input_tokens' => $usage->cacheWriteInputTokens,
-                'cache_read_input_tokens' => $usage->cacheReadInputTokens,
-                'reasoning_tokens' => $usage->reasoningTokens,
+                'prompt_tokens' => $usage->inputTokens,
+                'completion_tokens' => $usage->outputTokens,
+                'cache_write_input_tokens' => $usage->cacheWriteInputTokens ?? 0,
+                'cache_read_input_tokens' => $usage->cacheReadInputTokens ?? 0,
+                'reasoning_tokens' => $usage->reasoningTokens ?? 0,
                 'cost_usd' => AiPricing::cost($provider, $model, $usage),
             ]);
         } catch (\Throwable $e) {

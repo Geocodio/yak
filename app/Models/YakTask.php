@@ -43,6 +43,7 @@ use Illuminate\Support\Str;
  * @property string|null $stop_summary
  * @property string|null $title
  * @property bool $targets_external_pr
+ * @property bool $answer_only
  * @property int $attempts
  * @property int $attempts_at_manual_retry
  * @property int $auto_recovery_count
@@ -128,6 +129,7 @@ class YakTask extends Model
             'mode' => TaskMode::class,
             'stop_kind' => StopKind::class,
             'targets_external_pr' => 'boolean',
+            'answer_only' => 'boolean',
             'clarification_options' => 'json',
             'clarification_rounds' => 'json',
             're_request_review_from' => 'array',
@@ -206,11 +208,7 @@ class YakTask extends Model
             }
 
             if ($task->wasChanged('status') && $task->status === TaskStatus::Success) {
-                $root = $task->conversation()->first() ?? $task;
-
-                if (PendingSteeringMessage::where('root_task_id', $root->id)->exists()) {
-                    FlushSteeringMessagesJob::dispatch($root->id)->delay(now()->addSeconds(5));
-                }
+                FlushSteeringMessagesJob::dispatchIfQueued($task);
             }
 
             if ($task->wasChanged('status') && $task->status === TaskStatus::Success && ! empty($task->re_request_review_from)) {
@@ -590,6 +588,14 @@ class YakTask extends Model
         return $root;
     }
 
+    /** Whether some task of the conversation has a pull request that is neither merged nor closed. */
+    public function conversationHasOpenPullRequest(): bool
+    {
+        return $this->conversation()->contains(
+            fn (self $run): bool => $run->pr_url !== null && $run->pr_closed_at === null && $run->pr_merged_at === null
+        );
+    }
+
     /**
      * The whole follow-up conversation this task belongs to: the chain's
      * root plus every descendant, ordered oldest-first. Each follow-up's
@@ -617,6 +623,31 @@ class YakTask extends Model
         $gather($root);
 
         return $chain->sortBy('created_at')->values();
+    }
+
+    /**
+     * The newest member of a conversation that can change code. An
+     * answer-only run never moves the branch, so later follow-ups continue
+     * from the member before it.
+     *
+     * @param  Collection<int, YakTask>  $conversation  As returned by {@see self::conversation()}
+     */
+    public static function headOf(Collection $conversation): ?self
+    {
+        return $conversation->last(fn (self $member): bool => ! $member->answer_only) ?? $conversation->first();
+    }
+
+    /**
+     * Whether a code-changing follow-up was created after this task in the
+     * same conversation.
+     */
+    public function hasNewerCodeRun(): bool
+    {
+        $active = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi];
+
+        return $this->conversation()->contains(fn (self $member): bool => $member->id > $this->id
+            && ! $member->answer_only
+            && in_array($member->status, $active, true));
     }
 
     /**

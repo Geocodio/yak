@@ -30,6 +30,8 @@ public struct OverviewInputs: Equatable, Sendable {
 
 public enum OverviewGroupKind: String, Equatable, Sendable {
     case request, progress, subThreads, status, links, access, people
+    /// Groups the thread's own answer carries; `groupOrder` lists only the groups the contract named first.
+    case files, runDetails, brief
 }
 
 public enum AddSubThreadAvailability: Equatable, Sendable {
@@ -102,10 +104,13 @@ public struct LinksGroup: Equatable, Sendable {
     public let pullRequest: ThreadEnvironment.PullRequest?
     public let deployment: ThreadEnvironment.Deployment?
     public let repositories: [RepositoryRow]
+    /// Every pull request of the thread when it has several, in the web's merge order; empty for none or one, which
+    /// `pullRequest` carries.
+    public var pullRequests: [ShownPullRequest] = []
 
     /// Nothing but the primary repository.
     public var isEmpty: Bool {
-        previewHost == nil && branch == nil && pullRequest == nil && deployment == nil
+        previewHost == nil && branch == nil && pullRequest == nil && pullRequests.isEmpty && deployment == nil
             && repositories.allSatisfy { $0.role == .primary }
     }
 }
@@ -224,7 +229,8 @@ public struct OverviewContent: Equatable, Sendable {
                     output: repository.setupOutput,
                     canRetry: isOpenAndDrivable && repository.role != .primary
                         && repository.setupStatus == .failed)
-            })
+            },
+            pullRequests: (show.pullRequests ?? []).count > 1 ? show.pullRequests ?? [] : [])
     }
 
     private static func peopleGroup(_ inputs: OverviewInputs, show: ThreadShow) -> PeopleGroup {

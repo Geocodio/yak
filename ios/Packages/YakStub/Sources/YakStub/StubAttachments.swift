@@ -117,6 +117,8 @@ struct StubAttachments: Sendable {
         let lock = NSLock()
         var summary: MultipartSummary?
         var sendKeysSeen: Set<String> = []
+        /// The send key of every upload that arrived, in order, so a test can tell a second try from the first.
+        var sendKeyLog: [String] = []
         var mediaIDsSeen: Set<String> = []
         var failNext = false
         var online = true
@@ -141,6 +143,7 @@ struct StubAttachments: Sendable {
         state.lock.withLock {
             state.summary = nil
             state.sendKeysSeen = []
+            state.sendKeyLog = []
             state.mediaIDsSeen = []
             state.failNext = false
         }
@@ -156,6 +159,9 @@ struct StubAttachments: Sendable {
                 return StubReply(answer: Scenario.error(404, "not_found", "No upload has arrived."))
             }
             return StubReply(answer: .reply(status: 200, contentType: "application/json", body: data))
+        case "GET /__stub/attachments/send-keys":
+            let text = state.lock.withLock { state.sendKeyLog.joined(separator: "\n") }
+            return StubReply(answer: .reply(status: 200, contentType: "text/plain", body: Data(text.utf8)))
         case "POST /__stub/attachments/fail-next":
             state.lock.withLock { state.failNext = true }
             return StubReply(answer: .reply(status: 204, contentType: "text/plain", body: Data()))
@@ -191,6 +197,7 @@ struct StubAttachments: Sendable {
             var drop = state.failNext
             state.failNext = false
             if let key {
+                state.sendKeyLog.append(key)
                 let firstTime = state.sendKeysSeen.insert(key).inserted
                 if scenario == "upload-fails" && firstTime { drop = true }
             }
