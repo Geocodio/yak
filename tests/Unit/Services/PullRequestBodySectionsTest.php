@@ -9,6 +9,12 @@ it('wraps content in named markers', function () {
     expect($wrapped)->toBe("<!-- yak:description -->\n## Summary\n\nHello\n<!-- /yak:description -->");
 });
 
+it('escapes Yak markers inside the content so it cannot open or close a block', function () {
+    $wrapped = PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, 'a <!-- /yak:changes --> b <!-- yak:risk --> c <!-- plain -->');
+
+    expect($wrapped)->toBe("<!-- yak:changes -->\na &lt;!-- /yak:changes --> b &lt;!-- yak:risk --> c <!-- plain -->\n<!-- /yak:changes -->");
+});
+
 it('detects whether a body has a named section', function () {
     $body = "intro\n\n" . PullRequestBodySections::wrap(PullRequestBodySections::SCREENSHOTS, 'shots') . "\n\nouttro";
 

@@ -41,6 +41,7 @@ test('skips PR creation and comments when an open PR already exists for the bran
 test('creates a PR and stores pr_number when none exists', function () {
     $github = $this->mock(GitHubAppService::class);
     $github->shouldReceive('findOpenPullRequestForBranch')->once()->andReturn(null);
+    $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
     $github->shouldReceive('createPullRequest')->once()
         ->andReturn(['number' => 12, 'html_url' => 'https://github.com/acme/web/pull/12']);
     $github->shouldReceive('addLabels')->once();

@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Models\GitHubInstallationToken;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -190,4 +191,61 @@ it('mints the requested write permissions only when the installation grants them
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/access_tokens')
         && $request['permissions'] === ['contents' => 'read', 'metadata' => 'read', 'pull_requests' => 'write']);
+});
+
+function fakeAppBotLoginKey(): void
+{
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
+    config()->set('yak.channels.github.app_id', '999');
+    config()->set('yak.channels.github.private_key', $privateKey);
+    config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
+    config()->set('yak.channels.github.app_bot_login_override', '');
+    Cache::flush();
+}
+
+it('caches a slug GitHub confirmed so a second call makes no request', function () {
+    fakeAppBotLoginKey();
+    Http::fake(['api.github.com/app' => Http::response(['slug' => 'acme-yak'])]);
+
+    expect(app(GitHubAppService::class)->appBotLogin())->toBe('acme-yak[bot]')
+        ->and(app(GitHubAppService::class)->appBotLogin())->toBe('acme-yak[bot]');
+    Http::assertSentCount(1);
+});
+
+it('returns the default after a failed call and asks GitHub again after the short cache', function () {
+    fakeAppBotLoginKey();
+    Http::fake(['api.github.com/app' => Http::sequence()->push(['message' => 'down'], 500)->push(['slug' => 'acme-yak'])]);
+
+    expect(app(GitHubAppService::class)->appBotLogin())->toBe('yak-bot[bot]')
+        ->and(app(GitHubAppService::class)->appBotLogin())->toBe('yak-bot[bot]');
+    Http::assertSentCount(1);
+
+    $this->travel(61)->seconds();
+
+    expect(app(GitHubAppService::class)->appBotLogin())->toBe('acme-yak[bot]');
+    Http::assertSentCount(2);
+});
+
+it('confirms the bot login from the override, the slug, or not at all', function () {
+    fakeAppBotLoginKey();
+    config()->set('yak.channels.github.app_bot_login_override', 'custom[bot]');
+    expect(app(GitHubAppService::class)->confirmedAppBotLogin())->toBe('custom[bot]');
+
+    config()->set('yak.channels.github.app_bot_login_override', '');
+    Http::fake(['api.github.com/app' => Http::sequence()->push(['slug' => 'acme-yak'])->push(['message' => 'down'], 500)]);
+    expect(app(GitHubAppService::class)->confirmedAppBotLogin())->toBe('acme-yak[bot]');
+
+    Cache::flush();
+    expect(app(GitHubAppService::class)->confirmedAppBotLogin())->toBeNull();
+});
+
+it('returns the configured override for both login methods without asking GitHub', function () {
+    fakeAppBotLoginKey();
+    config()->set('yak.channels.github.app_bot_login_override', 'my-app[bot]');
+    Http::fake();
+
+    expect(app(GitHubAppService::class)->confirmedAppBotLogin())->toBe('my-app[bot]')
+        ->and(app(GitHubAppService::class)->appBotLogin())->toBe('my-app[bot]');
+    Http::assertNothingSent();
 });

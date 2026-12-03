@@ -2,20 +2,26 @@
 
 use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Enums\CoOwnerRequestStatus;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Models\Artifact;
+use App\Models\CoOwnerRequest;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\WalkthroughPrSection;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
-    Queue::fake([RefreshPullRequestMergeabilityJob::class]);
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, SyncPullRequestDescriptionJob::class]);
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
     openssl_pkey_export($keyPair, $privateKey);
 
@@ -23,6 +29,27 @@ beforeEach(function () {
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 99999);
 });
+
+/**
+ * Fakes the GitHub calls of opening a PR for `org/my-repo`. `$compare` is the
+ * compare answer: a `files` list, or a `status` for a failing call.
+ *
+ * @param  array<string, mixed>  $compare
+ */
+function fakePrOpening(array $compare = ['files' => []]): void
+{
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*/pulls?*' => Http::response([]),
+        'api.github.com/repos/*/pulls' => Http::response(['number' => 1, 'html_url' => 'https://github.com/org/my-repo/pull/1']),
+        'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
+        'api.github.com/repos/*/compare/*' => isset($compare['status']) ? Http::response([], $compare['status']) : Http::response($compare),
+    ]);
+
+    Process::fake(['git diff --name-only *' => Process::result('')]);
+
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -75,6 +102,23 @@ test('creates PR via GitHub API with installation token', function () {
             && $request['head'] === 'yak/FIX-123'
             && $request['base'] === 'main';
     });
+});
+
+test('syncs the description of a PR it just opened', function () {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, SyncPullRequestDescriptionJob::class]);
+    fakePrOpening();
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*/pulls?*' => Http::response([]),
+        'api.github.com/repos/*/pulls' => Http::response(['number' => 1, 'html_url' => 'https://github.com/org/my-repo/pull/1']),
+        'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+    ]);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/SYNC-1', 'source' => 'manual']);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Queue::assertPushed(SyncPullRequestDescriptionJob::class, fn (SyncPullRequestDescriptionJob $job): bool => $job->repoSlug === 'org/my-repo' && $job->prNumber === 1);
 });
 
 test('uses cached installation token when not expired', function () {
@@ -215,7 +259,7 @@ test('caches installation token in database after request', function () {
 |--------------------------------------------------------------------------
 */
 
-test('PR title uses Yak Fix prefix for fix mode tasks', function () {
+test('PR title has no prefix for fix mode tasks', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -254,7 +298,7 @@ test('PR title uses Yak Fix prefix for fix mode tasks', function () {
     Http::assertSent(function ($request) {
         return $request->method() === 'POST'
             && str_contains($request->url(), '/pulls')
-            && $request['title'] === 'Yak Fix: Fix broken auth';
+            && $request['title'] === 'Fix broken auth';
     });
 });
 
@@ -301,7 +345,7 @@ test('PR title uses the AI-written title when the writer is enabled', function (
     Http::assertSent(function ($request) {
         return $request->method() === 'POST'
             && str_contains($request->url(), '/pulls')
-            && $request['title'] === 'Yak Fix: Reject duplicate spam blocklist entries in Nova';
+            && $request['title'] === 'Reject duplicate spam blocklist entries in Nova';
     });
 });
 
@@ -349,11 +393,11 @@ test('PR title falls back to the truncated description when the writer fails', f
     Http::assertSent(function ($request) {
         return $request->method() === 'POST'
             && str_contains($request->url(), '/pulls')
-            && $request['title'] === 'Yak Fix: Fix broken auth';
+            && $request['title'] === 'Fix broken auth';
     });
 });
 
-test('PR title uses Yak Research prefix for research mode tasks', function () {
+test('PR title has no prefix for research mode tasks', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -392,9 +436,43 @@ test('PR title uses Yak Research prefix for research mode tasks', function () {
     Http::assertSent(function ($request) {
         return $request->method() === 'POST'
             && str_contains($request->url(), '/pulls')
-            && $request['title'] === 'Yak Research: Investigate memory leak';
+            && $request['title'] === 'Investigate memory leak';
     });
 });
+
+test('PR title keeps the Yak Setup prefix for setup tasks', function () {
+    fakePrOpening();
+
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/SETUP-1', 'source' => 'manual', 'description' => 'Set up the repo', 'mode' => 'setup', 'attempts' => 1]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls') && $request['title'] === 'Yak Setup: Set up the repo');
+});
+
+test('PR title takes the Yak Setup prefix when every changed file is under .yak', function () {
+    fakePrOpening(['files' => [['filename' => '.yak/config.yml'], ['filename' => '.yak/setup.sh']]]);
+
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/CFG-1', 'source' => 'manual', 'description' => 'Tune the config', 'mode' => 'fix', 'attempts' => 1]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls') && $request['title'] === 'Yak Setup: Tune the config');
+});
+
+test('PR title has no prefix when a changed file is outside .yak or the files cannot be read', function (array $compare) {
+    fakePrOpening($compare);
+
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/CFG-2', 'source' => 'manual', 'description' => 'Tune the config', 'mode' => 'fix', 'attempts' => 1]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls') && $request['title'] === 'Tune the config');
+})->with([
+    'mixed files' => [['files' => [['filename' => '.yak/config.yml'], ['filename' => 'app/A.php']]]],
+    'compare fails' => [['status' => 500]],
+    'no files' => [['files' => []]],
+]);
 
 test('PR title truncation preserves multi-byte characters at the boundary', function () {
     Http::fake([
@@ -444,7 +522,7 @@ test('PR title truncation preserves multi-byte characters at the boundary', func
         $title = $request['title'];
 
         return mb_check_encoding($title, 'UTF-8')
-            && str_starts_with($title, 'Yak Fix: ')
+            && ! str_starts_with($title, 'Yak')
             && str_ends_with($title, '...')
             && str_contains($title, '•');
     });
@@ -490,7 +568,7 @@ test('PR title truncates long descriptions', function () {
     Http::assertSent(function ($request) {
         return $request->method() === 'POST'
             && str_contains($request->url(), '/pulls')
-            && str_starts_with($request['title'], 'Yak Fix: ')
+            && ! str_starts_with($request['title'], 'Yak')
             && str_ends_with($request['title'], '...');
     });
 });
@@ -501,7 +579,7 @@ test('PR title truncates long descriptions', function () {
 |--------------------------------------------------------------------------
 */
 
-test('PR body includes source, repo, attempts, and result summary', function () {
+test('PR body opens with the header sentence and holds the result summary as its description', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -545,16 +623,20 @@ test('PR body includes source, repo, attempts, and result summary', function () 
 
         $body = $request['body'];
 
-        return str_contains($body, '**Source:** linear')
-            && str_contains($body, '**Repository:** org/test-repo')
-            && str_contains($body, '**Attempts:** 2')
-            && str_contains($body, 'Refactored authentication flow')
-            && str_contains($body, '**Task:** [LIN-500](https://linear.app/team/LIN-500)')
-            && str_contains($body, '**Yak thread:** [' . $task->thread()->first()->title . '](' . route('threads.show', $task->thread()->first()) . ')');
+        $threadUrl = route('threads.show', $task->thread()->first());
+
+        return str_starts_with($body, "<!-- yak:header -->\n**[Yak thread]({$threadUrl})**")
+            && str_contains($body, 'from [LIN-500](https://linear.app/team/LIN-500).')
+            && str_contains($body, "<!-- yak:description -->\nRefactored authentication flow\n<!-- /yak:description -->")
+            && ! str_contains($body, '**Source:**')
+            && ! str_contains($body, '**Repository:**')
+            && ! str_contains($body, '**Attempts:**')
+            && ! str_contains($body, '**Task:**')
+            && ! str_contains($body, '**Yak thread:**');
     });
 });
 
-test('PR body names the Sentry issue or flaky tests that triggered the task', function (array $attributes, string $expectedLine) {
+test('PR body names the automated trigger in the header sentence', function (array $attributes, string $expectedLine) {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -598,7 +680,7 @@ test('PR body names the Sentry issue or flaky tests that triggered the task', fu
             'external_url' => 'https://sentry.io/organizations/acme/issues/7547344735/',
             'context' => json_encode(['sentry_issue_id' => '7547344735', 'error' => 'TypeError: Cannot assign string']),
         ],
-        '**Sentry issue:** [`TypeError: Cannot assign string`](https://sentry.io/organizations/acme/issues/7547344735/)',
+        'started by a Sentry alert: [`TypeError: Cannot assign string`](https://sentry.io/organizations/acme/issues/7547344735/)',
     ],
     'sentry error with markdown and mentions' => [
         [
@@ -607,7 +689,7 @@ test('PR body names the Sentry issue or flaky tests that triggered the task', fu
             'external_url' => 'https://sentry.io/organizations/acme/issues/1/',
             'context' => json_encode(['sentry_issue_id' => '1', 'error' => "Bad `input`](https://evil.example) @acme/team\n# heading"]),
         ],
-        "**Sentry issue:** [`Bad 'input'](https://evil.example) @acme/team # heading`](https://sentry.io/organizations/acme/issues/1/)",
+        "started by a Sentry alert: [`Bad 'input'](https://evil.example) @acme/team # heading`](https://sentry.io/organizations/acme/issues/1/)",
     ],
     'flaky test' => [
         [
@@ -616,7 +698,7 @@ test('PR body names the Sentry issue or flaky tests that triggered the task', fu
             'external_url' => 'https://github.com/org/test-repo/actions/runs/1',
             'context' => json_encode(['tests' => [['test_name' => 'FooTest > it works', 'build_urls' => ['https://github.com/org/test-repo/actions/runs/1/job/7']], ['test_name' => 'BarTest > it works']]]),
         ],
-        '**Flaky tests:** [`FooTest > it works`](https://github.com/org/test-repo/actions/runs/1/job/7), `BarTest > it works` ([CI build](https://github.com/org/test-repo/actions/runs/1))',
+        'started by a flaky test: [`FooTest > it works`](https://github.com/org/test-repo/actions/runs/1)',
     ],
     'ci failure' => [
         [
@@ -626,7 +708,7 @@ test('PR body names the Sentry issue or flaky tests that triggered the task', fu
             'result_summary' => "Pinned the lockfile.\n\nCI-FAILURE-OUTCOME: fixed",
             'context' => json_encode(['job_name' => 'Security Audit', 'failures' => [['branch' => 'feature/a', 'job_url' => 'https://github.com/org/test-repo/actions/runs/1/job/7']]]),
         ],
-        '**Failing CI job:** `Security Audit` on [`feature/a`](https://github.com/org/test-repo/actions/runs/1/job/7)',
+        'started by a failing CI job: [`Security Audit`](https://github.com/org/test-repo/actions/runs/1/job/7)',
     ],
 ]);
 
@@ -667,7 +749,7 @@ test('PR body for a ci-failure task leaves out the outcome line', function () {
         && ! str_contains($request['body'], 'CI-FAILURE-OUTCOME'));
 });
 
-test('PR body does not wrap the agent summary in a "What changed" heading', function () {
+test('PR body splits the agent summary into its description and a collapsed change list', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -679,6 +761,7 @@ test('PR body does not wrap the agent summary in a "What changed" heading', func
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
     ]);
 
     Repository::factory()->create([
@@ -700,15 +783,16 @@ test('PR body does not wrap the agent summary in a "What changed" heading', func
     $job = new CreatePullRequestJob($task);
     app()->call([$job, 'handle']);
 
-    Http::assertSent(function ($request) use ($agentSummary) {
+    Http::assertSent(function ($request) {
         if ($request->method() !== 'POST' || ! str_contains($request->url(), '/pulls')) {
             return false;
         }
 
         $body = $request['body'];
 
-        return str_contains($body, $agentSummary)
-            && ! str_contains($body, '### What changed')
+        return str_contains($body, "<!-- yak:description -->\nAdded a foo.\n<!-- /yak:description -->")
+            && str_contains($body, "### What changed\n\n<details><summary>Changes in detail</summary>\n\n- **foo** — did the thing\n\n</details>")
+            && ! str_contains($body, '## Summary')
             && ! str_contains($body, '## Yak Automated PR');
     });
 });
@@ -725,6 +809,7 @@ test('PR body omits the Files changed section and Yak warning footer', function 
             'html_url' => 'https://github.com/org/my-repo/pull/1',
         ]),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
     ]);
 
     Repository::factory()->create([
@@ -755,10 +840,6 @@ test('PR body omits the Files changed section and Yak warning footer', function 
             && ! str_contains($body, 'generated by Yak')
             && ! str_contains($body, 'Review before merging');
     });
-
-    Http::assertNotSent(function ($request) {
-        return str_contains($request->url(), '/compare/');
-    });
 });
 
 /*
@@ -767,7 +848,32 @@ test('PR body omits the Files changed section and Yak warning footer', function 
 |--------------------------------------------------------------------------
 */
 
-test('PR body includes screenshot signed URLs', function () {
+test('the pull request address is saved before the labels are added', function () {
+    $task = null;
+    $addressWhenLabelled = null;
+
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*/pulls?*' => Http::response([]),
+        'api.github.com/repos/*/pulls' => Http::response(['number' => 1, 'html_url' => 'https://github.com/org/my-repo/pull/1']),
+        'api.github.com/repos/*/issues/*/labels' => function () use (&$task, &$addressWhenLabelled) {
+            $addressWhenLabelled = $task->fresh()->pr_url;
+
+            return Http::response(['ok' => true]);
+        },
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+    ]);
+    Process::fake(['git diff --name-only *' => Process::result('')]);
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/ORDER', 'source' => 'manual', 'attempts' => 1]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    expect($addressWhenLabelled)->toBe('https://github.com/org/my-repo/pull/1')
+        ->and($task->fresh()->pr_opened_at)->not->toBeNull();
+});
+
+test('PR body includes permanent screenshot URLs', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -819,10 +925,11 @@ test('PR body includes screenshot signed URLs', function () {
 
         $body = $request['body'];
 
-        return str_contains($body, '### Screenshots')
-            && str_contains($body, 'before.png')
-            && str_contains($body, 'after.png')
-            && str_contains($body, 'signature=');
+        return str_contains($body, '<!-- yak:screenshots -->')
+            && ! str_contains($body, '### Screenshots')
+            && str_contains($body, '<details><summary>1 more screenshot</summary>')
+            && substr_count($body, '/artifacts/public/') === 2
+            && ! str_contains($body, 'signature=');
     });
 });
 
@@ -878,8 +985,10 @@ test('PR body prefers the rendered walkthrough over raw webm when both exist', f
 
         $body = $request['body'];
 
-        return str_contains($body, '### Video walkthrough')
-            && str_contains($body, 'reviewer-cut.mp4')
+        return str_contains($body, '<!-- yak:walkthrough -->')
+            && str_contains($body, '[Watch the walkthrough (0:00)](')
+            && ! str_contains($body, '### Video walkthrough')
+            && ! str_contains($body, 'reviewer-cut.mp4')
             && ! str_contains($body, 'walkthrough.webm');
     });
 });
@@ -934,12 +1043,12 @@ test('PR body shows the rendering placeholder when no rendered walkthrough exist
         $body = $request['body'];
 
         return str_contains($body, WalkthroughPrSection::MARKER_START)
-            && str_contains($body, '_Rendering, this section will update automatically._')
+            && str_contains($body, '_The walkthrough is rendering and will appear here._')
             && ! str_contains($body, 'walkthrough.webm');
     });
 });
 
-test('PR body omits the walkthrough section when nothing was captured', function () {
+test('PR body leaves the walkthrough block empty when nothing was captured', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -983,9 +1092,9 @@ test('PR body omits the walkthrough section when nothing was captured', function
 
         $body = $request['body'];
 
-        return ! str_contains($body, WalkthroughPrSection::MARKER_START)
+        return str_contains($body, WalkthroughPrSection::unavailable())
             && ! str_contains($body, '### Video walkthrough')
-            && ! str_contains($body, '_Rendering, this section will update automatically._');
+            && ! str_contains($body, 'is rendering');
     });
 });
 
@@ -1045,11 +1154,11 @@ test('PR body keeps the rendering placeholder when a v3 capture is waiting on it
             return false;
         }
 
-        return str_contains($request['body'], '_Rendering, this section will update automatically._');
+        return str_contains($request['body'], '_The walkthrough is rendering and will appear here._');
     });
 });
 
-test('PR body includes video walkthrough signed URLs', function () {
+test('PR body links the walkthrough to the walkthrough player page, not a signed file', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'ghs_test',
@@ -1097,9 +1206,9 @@ test('PR body includes video walkthrough signed URLs', function () {
         $body = $request['body'];
 
         return str_contains($body, WalkthroughPrSection::MARKER_START)
-            && str_contains($body, '### Video walkthrough')
-            && str_contains($body, 'walkthrough.mp4')
-            && str_contains($body, 'signature=');
+            && str_contains($body, '[Watch the walkthrough (0:00)](')
+            && ! str_contains($body, '### Video walkthrough')
+            && ! str_contains($body, 'signature=');
     });
 });
 
@@ -1240,6 +1349,127 @@ test('does not apply yak-large-change label for small changes', function () {
 |--------------------------------------------------------------------------
 */
 
+test('assigns the responsible user with a GitHub login to the new PR', function () {
+    fakePrOpening();
+    Http::fake([
+        'api.github.com/repos/*/assignees/*' => Http::response('', 204),
+        'api.github.com/repos/*/issues/*/assignees' => Http::response([], 201),
+    ]);
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/ASSIGN',
+        'source' => 'manual',
+        'attempts' => 1,
+        'responsible_user_id' => User::factory()->create(['github_login' => 'alice'])->id,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/issues/1/assignees') && $request['assignees'] === ['alice']);
+});
+
+test('sends no assignee request when the responsible user has no GitHub login', function () {
+    fakePrOpening();
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/NOASSIGN',
+        'source' => 'manual',
+        'attempts' => 1,
+        'responsible_user_id' => User::factory()->create(['github_login' => null])->id,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/assignees'));
+    expect($task->fresh()->pr_number)->toBe(1);
+});
+
+test('assigns the author when the task has no responsible user', function () {
+    fakePrOpening();
+    Http::fake([
+        'api.github.com/repos/*/assignees/*' => Http::response('', 204),
+        'api.github.com/repos/*/issues/*/assignees' => Http::response([], 201),
+    ]);
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/AUTHOR',
+        'source' => 'manual',
+        'attempts' => 1,
+        'responsible_user_id' => null,
+        'author_user_id' => User::factory()->create(['github_login' => 'bob'])->id,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/issues/1/assignees') && $request['assignees'] === ['bob']);
+});
+
+test('assigns the responsible user on the co-owner-approved path', function () {
+    fakePrOpening();
+    Http::fake([
+        'api.github.com/repos/*/assignees/*' => Http::response('', 204),
+        'api.github.com/repos/*/issues/*/assignees' => Http::response([], 201),
+    ]);
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/APPROVED',
+        'source' => 'manual',
+        'attempts' => 1,
+        'responsible_user_id' => User::factory()->create(['github_login' => 'alice'])->id,
+    ]);
+    $approved = CoOwnerRequest::factory()->create([
+        'task_id' => $task->id,
+        'root_task_id' => $task->id,
+        'status' => CoOwnerRequestStatus::Approved,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task, approvedRequest: $approved), 'handle']);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/issues/1/assignees') && $request['assignees'] === ['alice']);
+});
+
+test('a refused assignee is logged and the job still saves the PR', function () {
+    fakePrOpening();
+    Http::fake(['api.github.com/repos/*/assignees/*' => Http::response(['message' => 'Not Found'], 404)]);
+    $logger = Mockery::spy();
+    Log::shouldReceive('channel')->with('yak')->andReturn($logger);
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/REFUSED',
+        'source' => 'manual',
+        'attempts' => 1,
+        'responsible_user_id' => User::factory()->create(['github_login' => 'alice'])->id,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    $logger->shouldHaveReceived('info')->withArgs(fn (string $message, array $context): bool => $context['task_id'] === $task->id && $context['login'] === 'alice')->once();
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/issues/1/assignees'));
+    expect($task->fresh())->pr_number->toBe(1)->pr_url->toBe('https://github.com/org/my-repo/pull/1');
+});
+
+test('an exception from the assignee call does not fail the job', function () {
+    fakePrOpening();
+    Http::fake(['api.github.com/repos/*/assignees/*' => fn () => throw new ConnectionException('boom')]);
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/BOOM',
+        'source' => 'manual',
+        'attempts' => 1,
+        'responsible_user_id' => User::factory()->create(['github_login' => 'alice'])->id,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    expect($task->fresh())->pr_number->toBe(1)->pr_url->toBe('https://github.com/org/my-repo/pull/1');
+});
+
 test('CreatePullRequestJob dispatches to default queue', function () {
     $task = YakTask::factory()->awaitingCi()->make();
     $job = new CreatePullRequestJob($task);
@@ -1344,6 +1574,7 @@ test('PR body names who started the task and who is responsible', function () {
     $task = YakTask::factory()->awaitingCi()->create([
         'repo' => 'org/test-repo',
         'branch_name' => 'yak/FIX-OWNERS',
+        'source' => 'manual',
         'author_name' => 'Jane Doe',
         'responsible_name' => 'John Smith',
     ]);
@@ -1352,7 +1583,8 @@ test('PR body names who started the task and who is responsible', function () {
 
     Http::assertSent(fn ($request) => $request->method() === 'POST'
         && str_ends_with($request->url(), '/pulls')
-        && str_contains($request['body'], "**Source:** {$task->source}\n**Started by:** Jane Doe\n**Responsible:** John Smith"));
+        && str_contains($request['body'], 'started by **Jane Doe**')
+        && str_contains($request['body'], ' **John Smith** is responsible.'));
 });
 
 test('PR body leaves out ownership lines that are unknown', function () {
@@ -1384,8 +1616,8 @@ test('PR body leaves out ownership lines that are unknown', function () {
 
     Http::assertSent(fn ($request) => $request->method() === 'POST'
         && str_ends_with($request->url(), '/pulls')
-        && ! str_contains($request['body'], '**Started by:**')
-        && ! str_contains($request['body'], '**Responsible:**'));
+        && ! str_contains($request['body'], 'is responsible')
+        && ! str_contains($request['body'], 'started by **'));
 });
 
 function pullRequestBodyForThread(Thread $thread): string
@@ -1415,17 +1647,18 @@ function pullRequestBodyForThread(Thread $thread): string
     return (string) $body;
 }
 
-test('PR body names a team thread by its title', function () {
+test('PR body keeps the title of a team thread out too', function () {
     $thread = Thread::factory()->create(['title' => 'Fix the login page']);
 
-    expect(pullRequestBodyForThread($thread))->toContain('**Yak thread:** [Fix the login page](' . route('threads.show', $thread) . ')');
+    expect(pullRequestBodyForThread($thread))->toContain('**[Yak thread](' . route('threads.show', $thread) . ')**')
+        ->not->toContain('Fix the login page');
 });
 
 test('PR body keeps the title of a private thread out', function () {
     $thread = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan']);
     $body = pullRequestBodyForThread($thread);
 
-    expect($body)->toContain('**Yak thread:** [Open the thread](' . route('threads.show', $thread) . ')')
+    expect($body)->toContain('**[Yak thread](' . route('threads.show', $thread) . ')**')
         ->not->toContain('Quarterly layoff plan');
 });
 
@@ -1436,9 +1669,9 @@ test('PR body keeps the title of a sub-thread of a private thread out', function
     expect(pullRequestBodyForThread($child))->not->toContain('Secret child');
 });
 
-test('PR body escapes mentions and issue references in a thread title', function () {
+test('PR body never repeats mentions and issue references from a thread title', function () {
     $thread = Thread::factory()->create(['title' => 'Ask @octocat about #12']);
     $body = pullRequestBodyForThread($thread);
 
-    expect($body)->not->toContain('@octocat')->not->toContain(' #12')->toContain('@' . "\u{200B}" . 'octocat');
+    expect($body)->not->toContain('octocat')->not->toContain('#12');
 });

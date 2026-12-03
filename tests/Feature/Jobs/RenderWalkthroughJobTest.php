@@ -6,10 +6,13 @@ use App\Jobs\RenderWalkthroughJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\Mp4ChapterWriter;
 use App\Services\PreviewGifGenerator;
+use App\Services\PullRequestDescription\DescriptionImages;
+use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\RenderQaCheck;
 use App\Services\RenderQaFailure;
 use App\Services\VideoRenderer;
@@ -24,6 +27,26 @@ use Illuminate\Support\Facades\Storage;
 beforeEach(function (): void {
     Storage::fake('artifacts');
     config()->set('yak.channels.github.installation_id', 77);
+
+    // The poster is a Remotion still; the fake writes a stand-in PNG and records each composition it drew.
+    $this->stills = new ArrayObject;
+    $stills = $this->stills;
+    app()->instance(ImageRenderer::class, new class($stills) extends ImageRenderer
+    {
+        public function __construct(private ArrayObject $stills)
+        {
+            parent::__construct(base_path('video'));
+        }
+
+        public function render(string $composition, array $props, array $stagedFiles = []): string
+        {
+            $this->stills->append($composition);
+            $path = (string) tempnam(sys_get_temp_dir(), 'still');
+            file_put_contents($path, 'png-bytes');
+
+            return $path;
+        }
+    });
 });
 
 /**
@@ -57,6 +80,7 @@ function walkthroughTimelineFixture(array $captionOverflow = [], float $duration
 function walkthroughTaskFixture(bool $withManifest = true): YakTask
 {
     $task = YakTask::factory()->success()->create([
+        'thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',
         'pr_url' => 'https://github.com/acme/web/pull/42',
     ]);
@@ -175,8 +199,40 @@ it('renders, gates and publishes the walkthrough', function (): void {
         ->and($metric->duration_seconds)->toBe(60.0);
 
     expect($captured->body)->toContain(WalkthroughPrSection::MARKER_START)
-        ->and($captured->body)->toContain('Setting up')
-        ->and($captured->body)->toContain('![walkthrough preview]');
+        ->and($captured->body)->toContain('![Walkthrough, 1:00](' . app(DescriptionImages::class)->existingPoster($task)['light'] . ')')
+        ->and($captured->body)->toContain(route('walkthroughs.show', $task) . ')');
+});
+
+it('draws the poster after the cut when the pull request is not open yet', function (): void {
+    $task = walkthroughTaskFixture();
+    $task->update(['pr_url' => null]);
+    $this->mock(GitHubAppService::class)->shouldNotReceive('updatePullRequest');
+
+    $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
+    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
+        function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
+            File::ensureDirectoryExists(dirname($output));
+            File::put($output, 'mp4-bytes');
+
+            return $output;
+        }
+    );
+    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
+    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
+    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->once()->andThrow(new RuntimeException('no gif'));
+    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()
+        ->andReturnUsing(function (string $video, string $output): string {
+            File::put($output, 'jpg-bytes');
+
+            return $output;
+        });
+    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write')->once();
+
+    runRenderWalkthroughJob($task);
+
+    expect($this->stills->getArrayCopy())->toBe(['PrPoster'])
+        ->and(app(DescriptionImages::class)->existingPoster($task->fresh()))->not->toBeNull();
 });
 
 it('rejects a caption overflow before spending a render', function (): void {
@@ -277,7 +333,7 @@ it('falls back to the poster thumbnail when the preview gif fails', function ():
     expect(VideoMetric::where('yak_task_id', $task->id)->sole()->status)
         ->toBe(VideoMetric::STATUS_RENDERED);
 
-    expect($captured->body)->toContain('![walkthrough poster]')
+    expect($captured->body)->toContain('![Walkthrough, 1:00](')
         ->and($captured->body)->not->toContain('![walkthrough preview]');
 });
 
@@ -291,8 +347,8 @@ it('notifies and marks the PR when the job finally fails', function (): void {
 
     Bus::assertDispatched(SendNotificationJob::class);
 
-    expect($captured->body)->toContain('Video walkthrough unavailable')
-        ->and($captured->body)->toContain('boom');
+    expect($captured->body)->toContain(WalkthroughPrSection::unavailable())
+        ->and($captured->body)->not->toContain('boom');
 });
 
 it('generates voiceover before rendering when the task has none', function (): void {

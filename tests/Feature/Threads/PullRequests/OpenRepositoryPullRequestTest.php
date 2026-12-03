@@ -1,16 +1,20 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\DataTransferObjects\AgentSummaryParts;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
@@ -92,12 +96,26 @@ it('opens a repo with ci_system none without waiting for CI', function () {
     Queue::assertPushed(OpenRepositoryPullRequestJob::class, fn ($job) => $job->threadRepositoryId === $web->id);
 });
 
+function threadPullRequestBodyIsStructured(string $body): bool
+{
+    $positions = array_map(
+        fn (string $name): int|false => strpos($body, "<!-- yak:{$name} -->"),
+        ['header', 'description', 'siblings', 'closing'],
+    );
+
+    return ! in_array(false, $positions, true)
+        && $positions === collect($positions)->sort()->values()->all()
+        && str_starts_with($body, '<!-- yak:header -->')
+        && str_contains($body, 'Mention @yak-bot in a comment to ask for a change.');
+}
+
 function mockGitHub(?array $existing, int $creates): void
 {
     $github = Mockery::mock(GitHubAppService::class);
     app()->instance(GitHubAppService::class, $github);
     $github->shouldReceive('findOpenPullRequestForBranch')->andReturn($existing);
-    $github->shouldReceive('createPullRequest')->times($creates)->withArgs(fn ($installation, $repo, $data) => $repo === 'acme/web' && $data['title'] === 'Renamed the widget everywhere.' && $data['base'] === 'main' && $data['head'] === 'yak/rename')
+    $github->shouldReceive('appBotLogin')->andReturn('yak-bot');
+    $github->shouldReceive('createPullRequest')->times($creates)->withArgs(fn ($installation, $repo, $data) => $repo === 'acme/web' && $data['title'] === 'Renamed the widget everywhere.' && $data['base'] === 'main' && $data['head'] === 'yak/rename' && threadPullRequestBodyIsStructured($data['body']))
         ->andReturn(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9', 'title' => 'Renamed the widget everywhere.']);
 }
 
@@ -112,6 +130,7 @@ it('opens the pull request once and records it on the row', function () {
 
     expect($web->refresh())->pull_request_number->toBe(9)->pull_request_state->toBe('open');
     Queue::assertPushed(RefreshSiblingBlocksJob::class, 1);
+    Queue::assertPushed(SyncPullRequestDescriptionJob::class, fn (SyncPullRequestDescriptionJob $job): bool => $job->repoSlug === 'acme/web' && $job->prNumber === 9);
 });
 
 it('reuses a pull request that already exists for the branch', function () {
@@ -173,4 +192,37 @@ it('stamps the opened time when the response carries none', function () {
     (new OpenRepositoryPullRequestJob($web->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
 
     expect($web->refresh()->pull_request_opened_at)->not->toBeNull();
+});
+
+it('opens the pull request even when the description sync throws', function () {
+    // The sync queue runs the job inline; the GitHub mock has no pull request to read, so the job throws.
+    Queue::fake([RefreshSiblingBlocksJob::class, RefreshPullRequestMergeabilityJob::class]);
+    [, , $web] = publishFixture();
+    $web->forceFill(['branch' => 'yak/rename', 'ci_status' => 'passing'])->save();
+    mockGitHub(null, 1);
+
+    (new OpenRepositoryPullRequestJob($web->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+
+    expect($web->refresh()->pull_request_number)->toBe(9);
+});
+
+it('starts the body of a thread repository pull request with the header of the thread starter', function () {
+    config()->set('yak.channels.github.app_bot_login_override', 'yak-bot');
+    [$thread, $primary, $web] = publishFixture();
+    $starter = User::factory()->create(['github_login' => 'jane']);
+    $root = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'branch_name' => 'yak/rename', 'author_user_id' => $starter->id, 'source' => 'manual', 'created_at' => now()->subHour()]);
+    YakTask::where('thread_id', $thread->id)->whereKeyNot($root->id)->update(['parent_task_id' => $root->id]);
+    $web->update(['branch' => 'yak/rename']);
+    BranchDeployment::factory()->create(['repository_id' => Repository::where('slug', 'acme/api')->value('id'), 'branch_name' => 'yak/rename', 'hostname' => 'api-rename.yak.test', 'status' => 'running']);
+
+    $body = app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown('Renamed it.'), $thread, $web->refresh());
+
+    expect($body)->toStartWith('<!-- yak:header -->')
+        ->toContain('started by **@jane**')
+        ->not->toContain('Preview]');
+
+    BranchDeployment::factory()->create(['repository_id' => Repository::where('slug', 'acme/web')->value('id'), 'branch_name' => 'yak/rename', 'hostname' => 'web-rename.yak.test', 'status' => 'running']);
+
+    expect(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown('Renamed it.'), $thread, $web->refresh()))
+        ->toContain('The [Web Preview](https://web-rename.yak.test) serves this branch.');
 });

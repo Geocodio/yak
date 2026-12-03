@@ -26,3 +26,7 @@ it('renders a code span without backticks, newlines or table breaks', function (
 it('neutralises mentions', function () {
     expect(MarkdownText::inline('ping @org/team'))->not->toContain('@o')->toContain("@\u{200B}org");
 });
+
+it('escapes a marker without deleting anything', function () {
+    expect(MarkdownText::withoutYakMarkers('a <!-- yak:notes --> b <!--/YAK:x--> c <!-- other -->'))->toBe('a &lt;!-- yak:notes --> b &lt;!--/YAK:x--> c <!-- other -->');
+});

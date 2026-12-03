@@ -95,3 +95,15 @@ function assertLinearStateUpdate(?string $stateId = null): void
         return true;
     });
 }
+
+/**
+ * A `withArgs` matcher for `PullRequestBodyUpdater::setSectionsUsing`: builds the sections from `$liveBody`, as
+ * the updater does inside its lock, and matches when `$check` accepts them (always without a check).
+ *
+ * @param  (Closure(string, int, array<string, string>): bool)|null  $check
+ * @return Closure(string, int, Closure(string): array<string, string>): bool
+ */
+function buildsSections(?Closure $check = null, string $liveBody = ''): Closure
+{
+    return fn (string $repo, int $number, Closure $build): bool => $check === null ? $build($liveBody) !== null : $check($repo, $number, $build($liveBody));
+}
