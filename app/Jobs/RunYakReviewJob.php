@@ -31,6 +31,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
+use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
@@ -75,6 +76,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * @var array{lines_added: int, lines_removed: int, files_changed: int}
      */
     private array $diffStats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0];
+
+    /**
+     * The findings of the first review as it was posted, after the path excludes.
+     *
+     * @var array<int, ReviewFinding>
+     */
+    private array $postedFindings = [];
 
     /**
      * Releases from PausesDuringDrain and from a busy Claude account
@@ -177,6 +185,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt);
 
         TaskLogger::info($this->task, 'Picked up review task', ['pr' => $this->task->pr_url]);
+        app(ReviewCheck::class)->start($this->task, $repository, $metadata);
 
         try {
             $containerName = $sandbox->create($this->task, $repository);
@@ -204,6 +213,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     $recorder->finish();
                 }
                 $deepSummary = $this->runDeepReview($agent, $repository, $postedReview, $plan, $containerName, $metadata, $promptContext, $startedAt, $readFileAtHead);
+                if (! $plan->shouldRun) {
+                    app(ReviewCheck::class)->complete($this->task, $postedReview);
+                }
 
                 $this->task->update([
                     'status' => TaskStatus::Success,
@@ -267,6 +279,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $promptContext,
             );
             $recorder->mark('post_agent');
+            app(ReviewCheck::class)->firstReviewPosted($this->task, $plan, $this->postedFindings);
 
             if ($plan->shouldRun) {
                 // The deep run records its own task run, so the fast run closes first.
@@ -684,6 +697,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         $findings = array_slice($parsed->findings, 0, $maxFindings);
+        $this->postedFindings = $parsed->findings;
 
         if ($priorFindings !== []) {
             $rollupLine = app(PriorFindingsRollup::class)->render($priorFindings, count($findings));
@@ -1057,7 +1071,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $parts = [];
 
         if ($isPlain) {
-            $tally = ReviewWording::tally($parsed->findings);
+            $tally = ReviewWording::tally(array_column($parsed->findings, 'severity'));
             $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $hasInlineComments);
         } elseif ($parsed->findings === []) {
             $parts[] = 'LGTM';
@@ -1112,7 +1126,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $parts = [];
 
         if ($style === 'plain') {
-            $tally = ReviewWording::tally($findings);
+            $tally = ReviewWording::tally(array_column($findings, 'severity'));
             $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, false);
         } elseif ($findings === []) {
             $parts[] = 'LGTM';
@@ -1201,6 +1215,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         ]);
 
         TaskLogger::error($this->task, 'Review failed', ['error' => $message]);
+        app(ReviewCheck::class)->failed($this->task);
 
         $this->notifySourceOfFailure($message);
     }

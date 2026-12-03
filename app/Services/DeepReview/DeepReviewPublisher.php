@@ -69,7 +69,7 @@ class DeepReviewPublisher
         $fast = $this->fastOutcomes($review, $result, $deepReview, $isStale, $placements);
         $combined = $this->combinedFindings($deepReview, $result, $fast['refutedNumbers']);
         $verdict = $this->verdict($combined);
-        $tally = ReviewWording::tally($combined, count($this->specialistQuestions($result)));
+        $tally = ReviewWording::tally(array_column($combined, 'severity'), count($this->specialistQuestions($result)));
 
         // A question is an inline comment in plain style; one on an excluded path stays in the summary.
         $questionIndexes = $style === 'plain' ? $this->postableQuestions($result, $excludes) : [];

@@ -42,3 +42,21 @@ it('answers false and does not throw when a review update fails', function (stri
 
     expect(app(GitHubAppService::class)->updatePullRequestReview(12345, 'acme/widgets', 42, 77, 'New body.'))->toBeFalse();
 })->with(['refusal', 'server error', 'lost connection']);
+
+it('updates a check run', function () {
+    Http::fake($this->token + ['api.github.com/repos/acme/widgets/check-runs/55' => Http::response(['id' => 55])]);
+
+    $payload = ['status' => 'completed', 'conclusion' => 'neutral', 'output' => ['title' => 'Done', 'summary' => 'x']];
+
+    expect(app(GitHubAppService::class)->updateCheckRun(12345, 'acme/widgets', 55, $payload))->toBeTrue();
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
+        && str_ends_with($request->url(), '/repos/acme/widgets/check-runs/55')
+        && $request['conclusion'] === 'neutral');
+});
+
+it('answers false and does not throw when a check run update fails', function (string $kind) {
+    Http::fake($this->token + ['api.github.com/repos/acme/widgets/check-runs/55' => failingAnswer($kind)]);
+
+    expect(app(GitHubAppService::class)->updateCheckRun(12345, 'acme/widgets', 55, ['status' => 'in_progress']))->toBeFalse();
+})->with(['refusal', 'server error', 'lost connection']);

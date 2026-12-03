@@ -90,6 +90,7 @@ class DeepReviewRunner
 
             app(DeepReviewPublisher::class)->publish($review, $repository, $task, $plan, $deepResult, $metadata, $readFileAtHead, $footer);
             app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
+            app(ReviewCheck::class)->complete($task, $review->refresh());
             $recorder->mark('post_agent');
         } catch (AccountSlotUnavailable $exception) {
             $this->setPlanState($review, ['status' => 'pending']);
@@ -201,6 +202,7 @@ class DeepReviewRunner
         }
 
         app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
+        app(ReviewCheck::class)->failed($task);
     }
 
     /**

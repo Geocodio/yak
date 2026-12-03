@@ -15,6 +15,18 @@ final class ReviewWording
 
     private const QUESTION_FOOTER = 'Yak could not prove this either way';
 
+    public const CHECK_NAME = 'Yak review';
+
+    public const CHECK_REVIEWING = ['Reviewing', 'The first review is running.'];
+
+    public const CHECK_DEEP_RUNNING = ['First review posted. Deep review running.', 'The first review is posted. The deeper review checks its findings by running code.'];
+
+    public const CHECK_DEEP_FAILED = ['First review posted. The deep review did not finish.', 'The first review stands alone.'];
+
+    public const CHECK_REVIEW_FAILED = ['The review did not finish.', 'Yak could not finish this review. Open the details to see what happened.'];
+
+    public const CHECK_DONE_SUMMARY = 'Yak reviewed this pull request. Its findings are in the review comments.';
+
     private const PROOF_LABELS = [
         'reproduced' => 'Reproduced in the sandbox',
         'traced' => 'Traced through the code',
@@ -163,18 +175,14 @@ final class ReviewWording
     /**
      * The blocking, should-fix and question counts of a review.
      *
-     * @param  iterable<ReviewFinding>  $findings
+     * @param  array<int, string>  $severities  the severity of each finding
      * @return array{blocking: int, should_fix: int, questions: int}
      */
-    public static function tally(iterable $findings, int $questions = 0): array
+    public static function tally(array $severities, int $questions = 0): array
     {
-        $tally = ['blocking' => 0, 'should_fix' => 0, 'questions' => $questions];
-        foreach ($findings as $finding) {
-            $tally['blocking'] += $finding->severity === 'must_fix' ? 1 : 0;
-            $tally['should_fix'] += $finding->severity === 'should_fix' ? 1 : 0;
-        }
+        $counts = array_count_values($severities);
 
-        return $tally;
+        return ['blocking' => $counts['must_fix'] ?? 0, 'should_fix' => $counts['should_fix'] ?? 0, 'questions' => $questions];
     }
 
     /**

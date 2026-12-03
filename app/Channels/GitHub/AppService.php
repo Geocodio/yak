@@ -885,6 +885,29 @@ class AppService
     }
 
     /**
+     * Patches a check run. Best effort: a refusal or a lost connection is logged and answered with false.
+     *
+     * @param  array<string, mixed>  $checkRun  the fields to change
+     */
+    public function updateCheckRun(int $installationId, string $repoSlug, int $checkRunId, array $checkRun): bool
+    {
+        try {
+            $response = $this->installationClient($installationId)
+                ->patch("https://api.github.com/repos/{$repoSlug}/check-runs/{$checkRunId}", $checkRun);
+        } catch (\Throwable $exception) {
+            Log::warning("Could not update check run {$checkRunId} on {$repoSlug}: {$exception->getMessage()}");
+
+            return false;
+        }
+
+        if (! $response->successful()) {
+            Log::warning("GitHub refused to update check run {$checkRunId} on {$repoSlug} ({$response->status()}).");
+        }
+
+        return $response->successful();
+    }
+
+    /**
      * Re-run only the failed jobs of a workflow run, as a new attempt of the same run.
      *
      * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user
