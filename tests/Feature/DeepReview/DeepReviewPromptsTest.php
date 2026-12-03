@@ -264,6 +264,11 @@ it('defines the outcomes strictly in the lead prompt', function () {
         ->toContain('the failure depends on a fact outside this repository')
         ->toContain('"Does X happen? If yes, Y breaks."')
         ->toContain('Never use a question to skip a run or a trace you could do.')
+        ->toContain('How often something happens is not an outside fact.')
+        ->toContain('A question is only for a fact that decides whether the failure can happen at all.')
+        ->toContain('A candidate that would be `consider` is never worth a question:')
+        ->toContain('Ask once per outside fact.')
+        ->toContain('It holds no fix proposal.')
         ->toContain('use `traced` when every step of the failure is in the repository')
         ->toContain('Never call a finding `reproduced` because some command ran.');
 });
