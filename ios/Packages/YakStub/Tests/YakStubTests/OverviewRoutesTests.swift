@@ -200,3 +200,51 @@ private struct Played {
         return directory
     }
 }
+
+@Suite struct OverviewExtrasRoutesTests {
+    private func show(_ scenario: String, _ id: String = "s7ackr00") throws -> [String: Any] {
+        try Played(scenario).call("GET", "threads/\(id)").1
+    }
+
+    @Test func anOlderServerScenarioCarriesNoneOfTheThreeFields() throws {
+        let value = try show("overview-stack")
+        #expect(value["sharedFiles"] == nil && value["runDetails"] == nil && value["brief"] == nil)
+    }
+
+    @Test func sharedFilesComeInTheServersShapeOldestFirst() throws {
+        let files = try #require(show("overview-files")["sharedFiles"] as? [[String: Any]])
+        #expect(
+            files.count == 3 && files[0]["kind"] as? String == "report" && files[1]["sharedWithTeam"] as? Bool == true)
+        #expect((files[0]["url"] as? String)?.hasPrefix("http://127.0.0.1/files/01HZX3K9AFILEREPORT0000001") == true)
+        #expect(
+            Set(files[0].keys) == [
+                "id", "name", "kind", "sizeBytes", "url", "sharedWithTeam", "anchorSequence", "createdAt", "updatedAt",
+                "versions",
+            ])
+        #expect(try #require(show("overview-files-one")["sharedFiles"] as? [Any]).count == 1)
+        #expect(try #require(show("overview-files-none")["sharedFiles"] as? [Any]).isEmpty)
+        let kinds = try #require(show("overview-files-kinds")["sharedFiles"] as? [[String: Any]])
+        #expect(kinds.map { $0["kind"] as? String } == ["pdf", "text", "hologram"])
+    }
+
+    @Test func runDetailsPlayPresentRunningFailedAndEmpty() throws {
+        let finished = try #require(show("overview-run")["runDetails"] as? [String: Any])
+        #expect(finished["runCount"] as? Int == 3 && finished["completedAt"] is String)
+        let running = try Played("overview-run-running").call("GET", "threads/s7ackr00").1
+        #expect((running["runDetails"] as? [String: Any])?["completedAt"] is NSNull)
+        #expect((running["thread"] as? [String: Any])?["runnerState"] as? String == "busy")
+        let failed = try #require(show("overview-run-failed")["runDetails"] as? [String: Any])
+        #expect((failed["errorLog"] as? String)?.hasPrefix("Exit 1") == true)
+        let none = try #require(show("overview-run-none")["runDetails"] as? [String: Any])
+        #expect(none["runCount"] as? Int == 0)
+    }
+
+    @Test func onlyASubThreadCarriesABrief() throws {
+        #expect(try show("overview-brief")["brief"] == nil)
+        let brief = try #require(show("overview-brief", "b4ckf111")["brief"] as? [String: Any])
+        #expect(brief["kind"] as? String == "implement" && brief["branch"] as? String == "yak/search-backfill")
+        let long = try #require(show("overview-brief-long", "b4ckf111")["brief"] as? [String: Any])
+        #expect((long["text"] as? String)?.count ?? 0 > 300)
+        #expect(try show("overview-brief-none", "b4ckf111")["brief"] is NSNull)
+    }
+}

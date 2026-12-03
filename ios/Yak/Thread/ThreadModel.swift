@@ -38,6 +38,8 @@ final class ThreadModel {
     @ObservationIgnored private(set) lazy var contextSheet = ContextSheetModel(engine: { [weak self] in self?.engine })
     /// A file another pane wants open in Files; the Files pane takes it and clears it.
     var fileOpenRequest: FileOpenRequest?
+    /// The Overview group the conversation asked to show; the Overview takes it and clears it.
+    var overviewSectionRequest: EmbedOverviewSection?
     /// The last request whose file the Files pane could not open.
     var fileOpenFailure: FileOpenRequest?
     /// The drawer row's title, shown until the thread's own arrives.
