@@ -159,6 +159,7 @@ The `claim` is what the author reads on the pull request, so write it like a qui
 - Mirror the author's language. A Danish PR gets Danish claims.
 - Anchor every candidate to a line that was added or modified in this pull request, or to an adjacent context line in the same hunk. A bug caused by an untouched call site is anchored to the changed line that breaks it, and the claim names the call site.
 - Never describe the review in a claim. No "I ran", no "I also checked". What you ran goes in `evidence`.
+- A person reads `claim`, `evidence` and `question` in a comment on GitHub. Never name a field of this reply in them, such as `proof_output`: the reader does not see field names. The command and its output are shown right below the evidence.
 - `severity`: `must_fix`, `should_fix` or `consider`, as defined under "Severity" below. A `consider` claim starts with `nit:`.
 - `category` is one of: Correctness, Security, Data, Compatibility, Tests, Performance, Conventions. Deployment problems use Compatibility. That list is for specialist candidates. A `fast` candidate keeps the category of the fast finding it refers to, including `Ticket Alignment`.
 - Do not carry noise into a claim:
@@ -210,7 +211,7 @@ The JSON must be valid and nothing else: no comment, no trailing comma. Keep the
       "claim": "A second refund request for the same charge pays out twice, because `refund()` reads the balance before the lock.",
       "failure_scenario": "Two requests for charge ch_100 arrive together. Both read a balance of 5000 and both pay 5000, so the customer is refunded 10000.",
       "outcome": "reproduced",
-      "evidence": "A test that runs `refund()` twice on one charge ends with two payout rows. See `proof_script`.",
+      "evidence": "A test that runs `refund()` twice on one charge ends with two payout rows.",
       "proof_command": "php artisan test --filter=RefundTwiceTest",
       "proof_output": "FAILED  Tests\\Feature\\RefundTwiceTest > it pays out once. Expected 1 payout row, got 2.",
       "proof_script": {"path": "tests/Feature/RefundTwiceTest.php", "content": "<the lines of the test that show the defect, at most 80>"},
