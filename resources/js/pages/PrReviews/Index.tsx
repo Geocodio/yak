@@ -2,6 +2,7 @@ import { Head, InfiniteScroll, Link, router } from '@inertiajs/react';
 import { Badge, Button, cn, Menu, PageHeader, Spinner, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, Th, Toggle, Tr } from '@geocodio/console-ui';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { OutsideEmbedLink } from '@/embed/OutsideEmbedLink';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRowEntrance } from '@/lib/useRowEntrance';
@@ -104,9 +105,9 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                 <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted">
                     <MessageCircle size={32} className="text-faint" />
                     <p>No Yak reviews yet. Enable PR review on a repository to get started.</p>
-                    <Link href={repos.url()} className="text-accent-text hover:underline">
+                    <OutsideEmbedLink href={repos.url()} className="text-accent-text hover:underline" data-testid="pr-reviews-repos-link">
                         Manage repositories
-                    </Link>
+                    </OutsideEmbedLink>
                 </div>
             </>
         );

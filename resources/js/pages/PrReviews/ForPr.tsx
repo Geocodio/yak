@@ -1,9 +1,10 @@
-import { Head, Link, useForm, usePoll } from '@inertiajs/react';
+import { Head, useForm, usePoll } from '@inertiajs/react';
 import { Badge, Button, PageHeader, StatusPill, cn, type StatusPillTone } from '@geocodio/console-ui';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
+import { OutsideEmbedLink } from '@/embed/OutsideEmbedLink';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { Prose } from '@/components/Prose';
@@ -185,9 +186,9 @@ function SidePanel({ panel }: { panel: PrReviewPullRequest }) {
                 <PanelGroup title="Related">
                     {panel.thread !== null && (
                         <Row label="Thread">
-                            <Link href={showThread.url(panel.thread.id)} className="text-accent-text hover:underline">
+                            <OutsideEmbedLink href={showThread.url(panel.thread.id)} className="text-accent-text hover:underline" data-testid="review-thread-link">
                                 {panel.thread.title}
-                            </Link>
+                            </OutsideEmbedLink>
                         </Row>
                     )}
                     {panel.source !== null && (

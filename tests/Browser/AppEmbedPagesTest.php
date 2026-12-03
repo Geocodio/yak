@@ -50,6 +50,8 @@ it('shows the PR review pages without the app chrome and posts link for a thread
     $review = PrReview::factory()->create(['repo' => 'example/web.app', 'pr_number' => 17, 'yak_task_id' => $task->id]);
     PrReviewComment::factory()->create(['pr_review_id' => $review->id]);
 
+    $recorded = recordEmbedRequests();
+
     $page = visitEmbedPath('/app/embed/pr-reviews', $headers);
     $page->assertPresent('[data-testid="pr-review-tabs"]')
         ->assertMissing('[data-testid="app-shell"]')
@@ -64,11 +66,13 @@ it('shows the PR review pages without the app chrome and posts link for a thread
         ->assertNoJavaScriptErrors();
     stubEmbedPageHandler($page);
 
-    $page->click('[data-testid="review-side-panel"] a[href*="/threads/"]');
+    $page->assertScript('document.querySelector(\'[data-testid="review-thread-link"]\').getAttribute(\'href\')', "/threads/{$thread->public_id}");
+    $page->click('[data-testid="review-thread-link"]');
     $sent = settled($page, "window.__sent.some((message) => message.type === 'link')", "window.__sent.filter((message) => message.type === 'link').map((message) => message.url)");
 
     expect($sent)->toHaveCount(1)->and($sent[0])->toEndWith("/threads/{$thread->public_id}");
     $page->assertScript('location.pathname', '/app/embed/pr-reviews/example/web.app/17');
+    expect(collect($recorded())->pluck('route'))->not->toContain('threads.show');
 });
 
 it('posts link for a plain anchor to another Yak page and leaves the other anchors alone', function () {
@@ -84,4 +88,19 @@ it('posts link for a plain anchor to another Yak page and leaves the other ancho
 
     expect($sent)->toHaveCount(1)->and($sent[0])->toEndWith('/settings');
     $page->assertScript('location.pathname', '/app/embed/deployments');
+});
+
+it('draws the repositories link of the empty PR review page as a plain anchor that posts link', function () {
+    [, , $headers] = embedPhone();
+    $recorded = recordEmbedRequests();
+
+    $page = visitEmbedPath('/app/embed/pr-reviews', $headers);
+    $page->assertPresent('[data-testid="pr-reviews-repos-link"]');
+    stubEmbedPageHandler($page);
+    $page->click('[data-testid="pr-reviews-repos-link"]');
+    $sent = settled($page, "window.__sent.some((message) => message.type === 'link')", "window.__sent.filter((message) => message.type === 'link').map((message) => message.url)");
+
+    expect($sent)->toHaveCount(1)->and($sent[0])->toEndWith('/repos');
+    $page->assertScript('location.pathname', '/app/embed/pr-reviews');
+    expect(collect($recorded())->pluck('route'))->not->toContain('repos');
 });
