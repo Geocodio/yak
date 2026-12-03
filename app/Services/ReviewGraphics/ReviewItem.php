@@ -31,7 +31,7 @@ final readonly class ReviewItem
         return new self(
             file: (string) ($data['file'] ?? ''),
             line: isset($data['line']) ? (int) $data['line'] : null,
-            kind: (string) ($data['kind'] ?? 'nit'),
+            kind: (string) ($data['kind'] ?? ''),
             commentId: isset($data['comment_id']) ? (int) $data['comment_id'] : null,
         );
     }

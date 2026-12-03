@@ -39,7 +39,7 @@ final class FindingsTable
         }
 
         $rows = array_map(
-            fn (array $row): string => '| ' . MarkdownText::code($row['file']) . ' | ' . implode(', ', array_map(
+            fn (array $row): string => '| ' . self::fileCell($row['file']) . ' | ' . implode(', ', array_map(
                 fn (ReviewItem $item): string => "[L{$item->line}](" . self::diffUrl($pullRequestUrl, $item) . ') ' . self::lead($item),
                 $row['items'],
             )) . ' |',
@@ -73,7 +73,7 @@ final class FindingsTable
                 return '<a href="' . self::attribute($link) . '"><img src="' . self::attribute($pillUrl($item->kind, "L{$item->line}")) . '" height="20" alt="' . self::attribute($alt) . '"></a>';
             }, $row['items']);
 
-            return '| ' . MarkdownText::code($row['file']) . ' | ' . implode(' ', $pills) . ' |';
+            return '| ' . self::fileCell($row['file']) . ' | ' . implode(' ', $pills) . ' |';
         }, $table['rows']);
 
         $phrases = array_values(array_filter(
@@ -92,7 +92,7 @@ final class FindingsTable
      */
     private static function build(array $items): ?array
     {
-        $located = array_values(array_filter($items, fn (ReviewItem $item): bool => $item->line !== null));
+        $located = array_values(array_filter($items, self::isLocated(...)));
 
         if (count($located) < self::MINIMUM_ITEMS) {
             return null;
@@ -114,14 +114,25 @@ final class FindingsTable
         return ['rows' => array_slice($rows, 0, self::MAXIMUM_ROWS), 'hidden' => max(0, count($rows) - self::MAXIMUM_ROWS)];
     }
 
+    /** A located item has a known kind, a line of 1 or more and a path that is not blank. */
+    private static function isLocated(ReviewItem $item): bool
+    {
+        return isset(self::SEVERITY_ORDER[$item->kind]) && $item->line !== null && $item->line >= 1 && trim($item->file) !== '';
+    }
+
+    private static function fileCell(string $file): string
+    {
+        return MarkdownText::code(MarkdownText::withoutYakMarkers($file));
+    }
+
     private static function rank(ReviewItem $item): int
     {
-        return self::SEVERITY_ORDER[$item->kind] ?? count(self::SEVERITY_ORDER);
+        return self::SEVERITY_ORDER[$item->kind];
     }
 
     private static function lead(ReviewItem $item): string
     {
-        return self::LEADS[$item->kind] ?? $item->kind;
+        return self::LEADS[$item->kind];
     }
 
     private static function diffUrl(string $pullRequestUrl, ReviewItem $item): string

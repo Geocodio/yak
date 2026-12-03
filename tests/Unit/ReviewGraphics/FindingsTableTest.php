@@ -141,3 +141,35 @@ it('puts the more files line between the table and the legend', function () {
 
     expect(FindingsTable::pills($items, FINDINGS_TABLE_PULL_URL, 'acme/web', 'abc', findingsTablePillUrl()))->toContain("|\n\nand 1 more file\n\n<sub>Grey is a nit.");
 });
+
+it('leaves out items without a known kind, a line of 1 or more, or a path', function (ReviewItem $bad) {
+    $items = [new ReviewItem('a.php', 1, 'nit'), new ReviewItem('b.php', 2, 'nit'), $bad];
+    $text = FindingsTable::text($items, FINDINGS_TABLE_PULL_URL);
+
+    expect(substr_count($text, "\n| `"))->toBe(2)
+        ->and($text)->not->toContain('evil')
+        ->and(FindingsTable::pills($items, FINDINGS_TABLE_PULL_URL, 'acme/web', 'abc', findingsTablePillUrl()))->not->toContain('evil');
+})->with([
+    'unknown kind' => [new ReviewItem('evil.php', 3, 'x](http://evil)')],
+    'missing kind' => [ReviewItem::fromArray(['file' => 'evil.php', 'line' => 3])],
+    'line zero' => [new ReviewItem('evil.php', 0, 'nit')],
+    'negative line' => [new ReviewItem('evil.php', -3, 'nit')],
+    'empty path' => [new ReviewItem('', 3, 'nit')],
+    'blank path' => [new ReviewItem("  \n ", 3, 'nit')],
+]);
+
+it('counts only valid items toward the minimum', function () {
+    $items = [new ReviewItem('a.php', 1, 'nit'), new ReviewItem('b.php', 0, 'nit'), new ReviewItem('c.php', 1, 'bogus')];
+
+    expect(FindingsTable::text($items, FINDINGS_TABLE_PULL_URL))->toBe('');
+});
+
+it('keeps an at sign in a path inside the code span and a Yak marker out of it', function () {
+    $items = [new ReviewItem('src/@scope/a.php', 1, 'nit'), new ReviewItem('a/<!-- yak:status -->.php', 2, 'nit')];
+
+    foreach ([FindingsTable::text($items, FINDINGS_TABLE_PULL_URL), FindingsTable::pills($items, FINDINGS_TABLE_PULL_URL, 'acme/web', 'abc', findingsTablePillUrl())] as $text) {
+        expect($text)->toContain('`src/@scope/a.php`')
+            ->and($text)->not->toContain('<!-- yak:')
+            ->and($text)->toContain('&lt;!-- yak:status');
+    }
+});

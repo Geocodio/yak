@@ -84,3 +84,26 @@ it('words the verdict without its lead sentence', function (int $blocking, int $
     'clean' => [0, 0, 0, 0, true, ''],
     'blocking alone' => [1, 0, 0, 0, false, ''],
 ]);
+
+it('builds the verdict from the plain verdict and the rest sentence', function () {
+    foreach ([0, 1, 2] as $blocking) {
+        foreach ([0, 1, 3] as $shouldFix) {
+            foreach ([0, 1, 2] as $questions) {
+                foreach ([0, 1, 4] as $nits) {
+                    foreach ([false, true] as $inline) {
+                        $lead = '**' . ReviewWording::plainVerdict($blocking, $shouldFix) . '.**';
+                        $rest = ReviewWording::restSentence($blocking, $shouldFix, $questions, $nits, $inline);
+                        // The rest sentence rewords "N more should be fixed" and capitalises its first letter.
+                        $restAsVerdict = lcfirst((string) preg_replace('/(\d+) more things? should be fixed/', '$1 more should be fixed', $rest));
+                        $expected = $rest === '' ? $lead : $lead . ' ' . $restAsVerdict;
+                        $actual = ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, $inline);
+
+                        // lcfirst only changes a letter; digits and "There"/"The" differ, so compare case-insensitively on the first letter.
+                        expect(mb_strtolower($actual))->toBe(mb_strtolower($expected));
+                        expect(str_starts_with($actual, $lead))->toBeTrue();
+                    }
+                }
+            }
+        }
+    }
+});
