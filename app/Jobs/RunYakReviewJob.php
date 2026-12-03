@@ -860,7 +860,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         // The status line is edited alone later, so the rest of the posted body is kept as it was.
-        $bodyAfterStatusLine = $deepLine !== '' && str_starts_with($body, $deepLine . "\n\n") ? substr($body, strlen($deepLine) + 2) : $body;
+        $bodyAfterStatusLine = match (true) {
+            $isPlain => $parts->text(),
+            $deepLine !== '' && str_starts_with($body, $deepLine . "\n\n") => substr($body, strlen($deepLine) + 2),
+            default => $body,
+        };
 
         $review = PrReview::create([
             'yak_task_id' => $this->task->id,

@@ -3,6 +3,9 @@
 use App\Ai\Agents\ConcernClassifier;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\ParsedPriorFinding;
+use App\DataTransferObjects\ParsedReview;
+use App\DataTransferObjects\ReviewFinding;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
@@ -11,6 +14,7 @@ use App\Exceptions\ClaudeAuthException;
 use App\Jobs\RunYakReviewJob;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
+use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\YakTask;
@@ -1276,3 +1280,31 @@ it('treats the pull request as opened by Yak when the lookup fails', function ()
     expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first']['yak_opened'])->toBeTrue()
         ->and($setup['state']->reviews)->toHaveCount(1);
 });
+
+it('posts a plain re-review as its stored status line and parts, with the rollup line, the policy note and the second-round hint', function (bool $deepEnabled) {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true, 'deepEnabled' => $deepEnabled, 'queueDeep' => false, 'findings' => graphicsJobFindings()]);
+    $setup['agent']->queueException(new RuntimeException('stop here'));
+    $earlier = PrReview::factory()->create(['repo' => 'acme/widgets', 'pr_number' => 42, 'pr_url' => 'https://github.com/acme/widgets/pull/42', 'dismissed_at' => now()]);
+    PrReviewComment::factory()->create(['pr_review_id' => $earlier->id, 'github_comment_id' => 777, 'file_path' => 'app/Foo.php', 'line_number' => 3, 'severity' => 'should_fix']);
+    $parser = mock(ReviewOutputParser::class);
+    $parser->shouldReceive('parse')->andReturn(new ParsedReview('Adds retry.', 'Approve with suggestions', 'ok',
+        array_map(fn (array $finding): ReviewFinding => ReviewFinding::fromArray($finding), graphicsJobFindings()),
+        priorFindings: [new ParsedPriorFinding(777, ParsedPriorFinding::STATUS_FIXED, 'Fixed.')]));
+    app()->instance(ReviewOutputParser::class, $parser);
+    app(GitHubAppService::class)->shouldReceive('listReviewThreads')->andReturn([]);
+
+    deepJobRun($setup);
+
+    $first = PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first'];
+    $parts = ReviewBodyParts::fromArray($first['parts']);
+    $posted = $setup['state']->reviews[0][3];
+
+    expect($posted)->toBe(($first['status_line'] === '' ? '' : $first['status_line'] . "\n\n") . $parts->text())
+        ->and($first['status_line'] === '')->toBe(! $deepEnabled)
+        ->and($parts->before)->toStartWith('**Status of prior findings:**')
+        ->and($parts->after)->toContain('<summary>Yak review policy</summary>')
+        ->and($parts->after)->toEndWith('When you have addressed these, resolve the threads or comment /yak review, and Yak will look again.');
+})->with([
+    'with a deeper review planned' => [true],
+    'as the final review' => [false],
+]);
