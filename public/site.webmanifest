@@ -1,7 +1,7 @@
 {
     "name": "Yak",
     "short_name": "Yak",
-    "description": "Papercuts, handled. Yak picks up small tasks and opens PRs for review.",
+    "description": "A coding agent for your team. Yak works through issues, fixes and features and opens PRs for review.",
     "lang": "en",
     "categories": ["developer", "productivity"],
     "prefer_related_applications": false,

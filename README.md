@@ -5,7 +5,7 @@
 <h1 align="center">Yak</h1>
 
 <p align="center">
-  <strong>Yak is an autonomous coding agent for papercuts, a line-by-line PR reviewer, and a per-branch preview server. One shared sandbox fleet powers all three workflows.</strong>
+  <strong>Yak is a coding agent for your team. It works through issues, fixes and features end to end and opens a pull request for review. It also reviews pull requests line by line and serves a preview for every branch. One shared sandbox fleet powers all three.</strong>
 </p>
 
 <p align="center">
