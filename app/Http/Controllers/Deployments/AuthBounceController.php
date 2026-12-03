@@ -34,9 +34,14 @@ class AuthBounceController
         // Expire domain-wide copies of the session/CSRF cookies left over
         // from when SESSION_DOMAIN was .{yak_domain}. The session cookie is
         // host-only now; a leftover Domain cookie of the same name would
-        // coexist in the browser and be picked unpredictably.
+        // coexist in the browser and be picked unpredictably. A __Host-
+        // cookie can never carry a Domain, so it has no such copy to expire.
         $suffix = (string) config('yak.deployments.hostname_suffix');
         foreach (array_unique([(string) config('session.cookie'), 'yak-session', 'XSRF-TOKEN']) as $name) {
+            if (str_starts_with($name, '__Host-')) {
+                continue;
+            }
+
             cookie()->queue(cookie()->forget($name, '/', $suffix));
         }
 
