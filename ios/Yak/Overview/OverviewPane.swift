@@ -228,11 +228,12 @@ private struct OverviewScroll: View {
         thread.overviewSectionRequest = nil
     }
 
-    /// Whether what decides the group is known: the stack has answered or failed.
+    /// Whether the pane has its final layout: the stack and the environment have answered or failed, so no group above
+    /// the target grows after the scroll.
     private func isSettled(_ group: OverviewGroupKind) -> Bool {
         guard model.content != nil else { return false }
-        if group == .subThreads {
-            switch stackLoad {
+        for load in [stackLoad, environmentLoad] {
+            switch load {
             case .loading, .slow: return false
             default: break
             }
