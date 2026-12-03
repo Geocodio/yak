@@ -1107,10 +1107,12 @@ class AppService
 
     /**
      * The raw answer to a rerun of the failed jobs, for callers that tell a refusal GitHub keeps giving apart from a passing failure.
+     * GitHub refuses the `[]` body an empty array encodes to, so the request sends an empty JSON object.
      */
     public function rerunFailedJobsResponse(int $installationId, string $repoSlug, int $runId, bool $isTimeBounded = false): Response
     {
         return $this->installationClient($installationId, $isTimeBounded)
+            ->withBody('{}', 'application/json')
             ->post("https://api.github.com/repos/{$repoSlug}/actions/runs/{$runId}/rerun-failed-jobs");
     }
 
