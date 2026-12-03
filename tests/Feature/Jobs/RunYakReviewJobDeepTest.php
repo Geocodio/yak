@@ -732,7 +732,7 @@ it('keeps the labels first review when the style is labels', function () {
 });
 
 const STATUS_RUNNING_LABELS = '**A deep review is running.** It runs because the first review found a problem that blocks the merge. Yak will add a second review with sandbox-checked findings.';
-const STATUS_RUNNING_PLAIN = '**First pass done. A deeper review is still running** because the first review found a problem that blocks the merge. It checks its findings by running code, so it takes a few minutes. Watch the *Yak review* check.';
+const STATUS_RUNNING_PLAIN = '**First pass done. A deeper review is still running** because the first review found a problem that blocks the merge. It checks its findings by running code, so it can take ten minutes or more. Watch the *Yak review* check.';
 
 it('writes the status line in the first review in each style', function (string $style, string $line) {
     $setup = deepJobSetup(['style' => $style, 'enforce' => true]);

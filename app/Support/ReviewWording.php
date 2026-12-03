@@ -170,7 +170,7 @@ final class ReviewWording
 
         return match ($state) {
             'running' => $isPlain
-                ? "**First pass done. A deeper review is still running** because {$reasons}. It checks its findings by running code, so it takes a few minutes." . ($hasCheck ? ' Watch the *Yak review* check.' : '')
+                ? "**First pass done. A deeper review is still running** because {$reasons}. It checks its findings by running code, so it can take ten minutes or more." . ($hasCheck ? ' Watch the *Yak review* check.' : '')
                 : "**A deep review is running.** It runs because {$reasons}. Yak will add a second review with sandbox-checked findings.",
             'posted' => $isPlain
                 ? '**First pass.** The deeper review is finished. See the review below.'
