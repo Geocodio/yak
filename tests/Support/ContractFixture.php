@@ -18,7 +18,8 @@ class ContractFixture
     public static function assertMatches(string $api, string $name, array $payload, array $volatile = []): void
     {
         $path = base_path("tests/Fixtures/{$api}-api/v1/{$name}.json");
-        $actual = self::render(self::sortKeys(self::maskVolatile($payload, $volatile)));
+        // User keys carry a database id, which only starts at 1 on a fresh table.
+        $actual = (string) preg_replace('/"user:\d+"/', '"user:1"', self::render(self::sortKeys(self::maskVolatile($payload, $volatile))));
 
         if (getenv('UPDATE_CONTRACT_FIXTURES') === '1') {
             if (! is_dir(dirname($path))) {

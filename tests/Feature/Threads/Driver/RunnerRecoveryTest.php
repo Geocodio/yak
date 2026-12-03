@@ -31,10 +31,10 @@ require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
  */
 function lostRunnerTurn(array $runAttributes = [], TurnMessageState $promptState = TurnMessageState::Started): array
 {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1', 'prompt' => 'Do the thing', 'recorded_cost_usd' => 0.5, ...$runAttributes]);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Do the thing', 'recorded_cost_usd' => 0.5, ...$runAttributes]);
     $thread->forceFill(['runner_state' => RunnerState::None, 'append_system_prompt' => 'Be brief.'])->save();
     ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'session-1']);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'prompt-1', 'state' => $promptState]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002', 'state' => $promptState]);
 
     $commands = Mockery::mock(ThreadCommands::class);
     $commands->shouldReceive('revokePlaceholder')->byDefault();
@@ -51,18 +51,18 @@ it('resumes and sends the continuation when the prompt had started', function ()
 
     app(RunnerRecovery::class)->recover($thread);
 
-    $continuation = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', '!=', 'prompt-1')->first();
+    $continuation = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', '!=', '00000000-0000-4000-8000-000000000002')->first();
 
     expect($continuation->kind)->toBe(TurnMessageKind::Prompt)
         ->and($continuation->state)->toBe(TurnMessageState::Sent)
-        ->and(ThreadTurnMessage::query()->where('uuid', 'prompt-1')->value('state'))->toBe(TurnMessageState::Cancelled);
+        ->and(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000002')->value('state'))->toBe(TurnMessageState::Cancelled);
 });
 
 it('re-sends an unstarted prompt with its uuid', function () {
     [$thread, , $commands] = lostRunnerTurn(promptState: TurnMessageState::Queued);
     $commands->shouldReceive('kill')->once();
     $commands->shouldReceive('startRunner')->once();
-    $commands->shouldReceive('turn')->once()->with(Mockery::any(), 'prompt-1', 'Do the thing');
+    $commands->shouldReceive('turn')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000002', 'Do the thing');
 
     app(RunnerRecovery::class)->recover($thread);
 
@@ -73,20 +73,20 @@ it('re-sends unstarted steers with original uuids and skips started ones', funct
     [$thread, $run, $commands] = lostRunnerTurn();
     $root = YakTask::factory()->create();
 
-    foreach (['steer-sent' => TurnMessageState::Sent, 'steer-queued' => TurnMessageState::Queued, 'steer-started' => TurnMessageState::Started] as $uuid => $state) {
+    foreach (['00000000-0000-4000-8000-000000000007' => TurnMessageState::Sent, '00000000-0000-4000-8000-000000000008' => TurnMessageState::Queued, '00000000-0000-4000-8000-000000000009' => TurnMessageState::Started] as $uuid => $state) {
         $pending = PendingSteeringMessage::create(['root_task_id' => $root->id, 'text' => "text of {$uuid}", 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid]);
         ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'state' => $state, 'pending_steering_message_id' => $pending->id]);
     }
 
     $commands->shouldReceive('kill')->once();
     $commands->shouldReceive('startRunner')->once();
-    $commands->shouldReceive('steer')->once()->with(Mockery::any(), 'steer-sent', SteeringText::PREAMBLE . 'text of steer-sent');
-    $commands->shouldReceive('steer')->once()->with(Mockery::any(), 'steer-queued', SteeringText::PREAMBLE . 'text of steer-queued');
+    $commands->shouldReceive('steer')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000007', SteeringText::PREAMBLE . 'text of 00000000-0000-4000-8000-000000000007');
+    $commands->shouldReceive('steer')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000008', SteeringText::PREAMBLE . 'text of 00000000-0000-4000-8000-000000000008');
     $commands->shouldReceive('turn')->once();
 
     app(RunnerRecovery::class)->recover($thread);
 
-    expect(ThreadTurnMessage::query()->where('uuid', 'steer-started')->value('state'))->toBe(TurnMessageState::Cancelled);
+    expect(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000009')->value('state'))->toBe(TurnMessageState::Cancelled);
 });
 
 it('keeps recorded cost and counts the restart', function () {
@@ -161,15 +161,15 @@ it('recovers from a runner-exit fixture of the current generation', function () 
 function recoverStartedPrompt(Thread $thread, TaskRun $run, MockInterface $commands): string
 {
     $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
-    ThreadTurns::trackUuid($run, 'prompt-1');
+    ThreadTurns::trackUuid($run, '00000000-0000-4000-8000-000000000002');
     $tracker = ThreadTurns::trackerFor($run->refresh());
-    $tracker->apply(['type' => 'command_lifecycle', 'command_uuid' => 'prompt-1', 'state' => 'started'], CarbonImmutable::now());
+    $tracker->apply(['type' => 'command_lifecycle', 'command_uuid' => '00000000-0000-4000-8000-000000000002', 'state' => 'started'], CarbonImmutable::now());
     $run->forceFill(['tracker_state' => json_encode($tracker->state())])->save();
 
     app(RunnerRecovery::class)->recover($thread);
     $thread->save();
 
-    return (string) ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', '!=', 'prompt-1')->value('uuid');
+    return (string) ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', '!=', '00000000-0000-4000-8000-000000000002')->value('uuid');
 }
 
 it('ends a recovered turn through the grace window', function () {

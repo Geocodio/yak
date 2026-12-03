@@ -103,29 +103,29 @@ it('lets an idle runner exit without restarting it', function () {
 });
 
 it('recovers a turn whose message found no runner', function () {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1', 'prompt' => 'Go']);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'prompt-1']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Go']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002']);
     $commands = Mockery::mock(ThreadCommands::class);
     $commands->shouldReceive('revokePlaceholder')->once();
     $commands->shouldReceive('kill')->once();
     $commands->shouldReceive('startRunner')->once();
-    $commands->shouldReceive('turn')->once()->with(Mockery::any(), 'prompt-1', 'Go');
+    $commands->shouldReceive('turn')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000002', 'Go');
     app()->instance(ThreadCommands::class, $commands);
 
-    $noRunner = app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'broker', 'event' => 'no_runner', 'uuid' => 'prompt-1'], fromBroker: true);
+    $noRunner = app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'broker', 'event' => 'no_runner', 'uuid' => '00000000-0000-4000-8000-000000000002'], fromBroker: true);
     app(ThreadDriver::class)->handle($noRunner);
 
     expect($run->refresh()->restart_count)->toBe(1);
 });
 
 it('ignores a no_runner for a uuid the turn is not waiting on', function () {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1']);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'prompt-1', 'state' => 'started']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002', 'state' => 'started']);
     $commands = Mockery::mock(ThreadCommands::class);
     $commands->shouldNotReceive('startRunner');
     app()->instance(ThreadCommands::class, $commands);
 
-    $noRunner = app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'broker', 'event' => 'no_runner', 'uuid' => 'prompt-1'], fromBroker: true);
+    $noRunner = app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'broker', 'event' => 'no_runner', 'uuid' => '00000000-0000-4000-8000-000000000002'], fromBroker: true);
     app(ThreadDriver::class)->handle($noRunner);
 
     expect($run->refresh()->restart_count)->toBe(0);
@@ -147,7 +147,7 @@ it('forgets the runner of an idle thread when the broker restarts', function () 
 });
 
 it('records the turn as running before the command reaches the broker', function () {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1', 'prompt' => 'Go']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Go']);
     $run->forceFill(['turn_state' => TurnState::Pending])->save();
     $thread->forceFill(['runner_state' => RunnerState::Idle])->save();
     $stateWhenSent = null;
@@ -164,7 +164,7 @@ it('records the turn as running before the command reaches the broker', function
 });
 
 it('starts a runner with the current standing instructions, not the stored ones', function () {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1', 'prompt' => 'Go']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Go']);
     $run->forceFill(['turn_state' => TurnState::Pending])->save();
     $thread->forceFill(['runner_state' => RunnerState::None, 'append_system_prompt' => 'Old instructions.'])->save();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]);
@@ -187,8 +187,8 @@ it('keeps the instructions a sub-thread was given', function () {
 });
 
 it('starts the runner again when the broker restarts while a recovery start is unconfirmed', function () {
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'prompt-1', 'prompt' => 'Go', 'restart_count' => 1]);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'prompt-1', 'state' => 'cancelled']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Go', 'restart_count' => 1]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002', 'state' => 'cancelled']);
     $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
     $commands = Mockery::mock(ThreadCommands::class);
     $commands->shouldReceive('revokePlaceholder')->once();

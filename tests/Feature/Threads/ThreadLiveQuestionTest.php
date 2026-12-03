@@ -208,6 +208,7 @@ it('keeps the app question shape for a live question', function () {
 });
 
 it('pauses the step and wall-clock guards while a question is open', function () {
+    $this->freezeSecond();
     config(['yak.threads.question_wait_minutes' => 10_000]);
     [$thread, $run, $task, $user] = threadWithRunningTurn();
     questionLineFor($thread, [widthQuestion()]);

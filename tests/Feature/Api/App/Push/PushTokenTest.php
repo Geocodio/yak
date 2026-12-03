@@ -166,7 +166,7 @@ it('locks the device row before it writes the token, so a concurrent repeat cann
     [, $headers] = phoneWithHeaders();
     $queries = [];
     DB::listen(function ($query) use (&$queries) {
-        $queries[] = $query->sql;
+        $queries[] = str_replace('`', '"', $query->sql);
     });
 
     $this->putJson(pushTokenPath(), ['token' => str_repeat('ab', 32), 'environment' => 'production'], $headers)->assertNoContent();

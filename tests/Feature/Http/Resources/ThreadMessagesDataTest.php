@@ -31,14 +31,14 @@ it('lists prompts and steers in send order', function () {
     [$thread, $task, $run] = threadWithRun();
     $steer = PendingSteeringMessage::query()->create([
         'root_task_id' => $task->id, 'text' => 'Also check the logout', 'source' => 'thread',
-        'mode' => 'steer', 'author_name' => 'Grace Hopper', 'uuid' => 'steer-uuid', 'model' => 'sonnet',
+        'mode' => 'steer', 'author_name' => 'Grace Hopper', 'uuid' => '00000000-0000-4000-8000-000000000004', 'model' => 'sonnet',
     ]);
-    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => 'steer-uuid', 'pending_steering_message_id' => $steer->id, 'created_at' => now()->addMinute()]);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'prompt-uuid', 'created_at' => now()]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000004', 'pending_steering_message_id' => $steer->id, 'created_at' => now()->addMinute()]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000006', 'created_at' => now()]);
 
     $messages = ThreadMessagesData::for($thread);
 
-    expect(array_column($messages, 'uuid'))->toBe(['prompt-uuid', 'steer-uuid'])
+    expect(array_column($messages, 'uuid'))->toBe(['00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000004'])
         ->and($messages[0])->toMatchArray(['authorName' => 'Ada Lovelace', 'authorInitials' => 'AL', 'model' => 'opus', 'readAfterSequence' => null, 'attachmentIds' => []])
         ->and($messages[1])->toMatchArray(['text' => 'Also check the logout', 'authorName' => 'Grace Hopper', 'authorInitials' => 'GH', 'model' => 'sonnet']);
 });
@@ -74,10 +74,10 @@ it('renders markdown and lists the files sent with a steer', function () {
     [$thread, $task, $run] = threadWithRun();
     $steer = PendingSteeringMessage::query()->create([
         'root_task_id' => $task->id, 'text' => 'Use **v2**', 'source' => 'thread',
-        'mode' => 'steer', 'author_name' => 'Grace Hopper', 'uuid' => 'steer-uuid', 'model' => 'sonnet',
+        'mode' => 'steer', 'author_name' => 'Grace Hopper', 'uuid' => '00000000-0000-4000-8000-000000000004', 'model' => 'sonnet',
     ]);
     $attachment = TaskAttachment::factory()->create(['yak_task_id' => null, 'pending_steering_message_id' => $steer->id]);
-    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => 'steer-uuid', 'pending_steering_message_id' => $steer->id]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000004', 'pending_steering_message_id' => $steer->id]);
 
     $message = ThreadMessagesData::for($thread)[0];
 
