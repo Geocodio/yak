@@ -29,7 +29,7 @@ class SentryLogTap
 
         $monolog->pushHandler(new SentryHandler(
             app(HubInterface::class),
-            MonologLogger::toMonologLevel($level),
+            MonologLogger::toMonologLevel($level)->value,
             true,
             $isYakChannel,
         ));

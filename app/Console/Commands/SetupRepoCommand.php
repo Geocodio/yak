@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsTypedInput;
 use App\Enums\TaskMode;
 use App\Jobs\SetupYakJob;
 use App\Models\Repository;
@@ -17,9 +18,11 @@ use Illuminate\Support\Str;
 #[Description('Dispatch a setup task for a repository')]
 class SetupRepoCommand extends Command
 {
+    use ReadsTypedInput;
+
     public function handle(): int
     {
-        $slug = $this->argument('slug');
+        $slug = $this->stringArgument('slug');
         $repository = Repository::where('slug', $slug)->first();
 
         if (! $repository) {

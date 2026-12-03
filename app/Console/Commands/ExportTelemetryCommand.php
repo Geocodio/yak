@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsTypedInput;
 use App\Models\TaskRun;
 use App\Models\TelemetryEvent;
 use Illuminate\Console\Attributes\Description;
@@ -18,10 +19,12 @@ use Illuminate\Database\Eloquent\Builder;
 #[Description('Export task runs or telemetry events as CSV or JSON lines')]
 class ExportTelemetryCommand extends Command
 {
+    use ReadsTypedInput;
+
     public function handle(): int
     {
-        $table = (string) $this->argument('table');
-        $format = (string) $this->option('format');
+        $table = $this->stringArgument('table');
+        $format = $this->stringOption('format') ?? '';
 
         if (! in_array($table, ['runs', 'events'], true)) {
             $this->components->error("Unknown table '{$table}'. Use runs or events.");
@@ -35,8 +38,10 @@ class ExportTelemetryCommand extends Command
             return self::FAILURE;
         }
 
-        $since = $this->option('since') !== null ? now()->parse((string) $this->option('since')) : now()->subDays(30);
-        $until = $this->option('until') !== null ? now()->parse((string) $this->option('until')) : now();
+        $sinceOption = $this->stringOption('since');
+        $untilOption = $this->stringOption('until');
+        $since = $sinceOption !== null ? now()->parse($sinceOption) : now()->subDays(30);
+        $until = $untilOption !== null ? now()->parse($untilOption) : now();
         $timeColumn = $table === 'runs' ? 'started_at' : 'occurred_at';
 
         /** @var Builder<TaskRun>|Builder<TelemetryEvent> $query */
@@ -44,8 +49,8 @@ class ExportTelemetryCommand extends Command
             ->whereBetween($timeColumn, [$since, $until])
             ->orderBy($timeColumn);
 
-        $output = $this->option('output');
-        $handle = $output !== null ? fopen((string) $output, 'w') : fopen('php://stdout', 'w');
+        $output = $this->stringOption('output');
+        $handle = $output !== null ? fopen($output, 'w') : fopen('php://stdout', 'w');
 
         if ($handle === false) {
             $this->components->error('Could not open output for writing.');

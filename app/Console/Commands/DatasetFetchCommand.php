@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsTypedInput;
 use App\Exceptions\DatasetFetchRefused;
 use App\Models\Repository;
 use App\Services\Datasets\DatasetFetcher;
@@ -14,12 +15,14 @@ use Illuminate\Support\Facades\Cache;
 #[Description('Fetch a repository dataset from the S3 source into its volume; runs inline for as long as the sync takes')]
 class DatasetFetchCommand extends Command
 {
+    use ReadsTypedInput;
+
     /**
      * Runs outside any queue worker because a large fetch outlives every worker timeout.
      */
     public function handle(DatasetFetcher $fetcher): int
     {
-        $repository = Repository::where('slug', $this->argument('repository'))->first();
+        $repository = Repository::where('slug', $this->stringArgument('repository'))->first();
 
         if ($repository === null) {
             $this->error('Unknown repository.');
@@ -36,7 +39,7 @@ class DatasetFetchCommand extends Command
         }
 
         try {
-            $version = $fetcher->fetch($repository, $this->option('dataset-version') ?: null);
+            $version = $fetcher->fetch($repository, $this->stringOption('dataset-version') ?: null);
             $this->info("Dataset version {$version->version} is {$version->status->value}.");
 
             return self::SUCCESS;

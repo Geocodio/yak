@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\OpenConfigMigrationPullRequest;
+use App\Console\Concerns\ReadsTypedInput;
 use App\Models\Repository;
 use App\Services\RepositoryConfig;
 use App\Services\YakConfigFiles;
@@ -14,11 +15,15 @@ use Illuminate\Console\Command;
 #[Description('Open a pull request per active repository that moves its stored settings into .yak/')]
 class MigrateConfigCommand extends Command
 {
+    use ReadsTypedInput;
+
     public function handle(OpenConfigMigrationPullRequest $migrate, YakConfigFiles $configFiles, RepositoryConfig $config): int
     {
+        $slug = $this->stringOption('repo');
+
         $repositories = Repository::query()
             ->where('is_active', true)
-            ->when($this->option('repo'), fn ($query, string $slug) => $query->where('slug', $slug))
+            ->when(filled($slug), fn ($query) => $query->where('slug', $slug))
             ->get();
 
         $failed = false;
