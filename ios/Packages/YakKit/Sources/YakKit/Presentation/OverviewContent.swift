@@ -30,6 +30,8 @@ public struct OverviewInputs: Equatable, Sendable {
 
 public enum OverviewGroupKind: String, Equatable, Sendable {
     case request, progress, subThreads, status, links, access, people
+    /// Groups the thread's own answer carries; `groupOrder` lists only the groups the contract named first.
+    case files, runDetails, brief
 }
 
 public enum AddSubThreadAvailability: Equatable, Sendable {

@@ -139,6 +139,10 @@ enum Design {
         static let searchSkeletonRows = 4
         /// The column a search result's type icon sits in.
         static let resultIcon: CGFloat = 24
+        /// The tile of a shared file's kind icon in the Overview's Files group.
+        static let fileTile: CGFloat = 32
+        /// The most lines a long brief shows before "Show more".
+        static let briefCollapsedLines = 4
     }
 }
 
