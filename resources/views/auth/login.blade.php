@@ -4,7 +4,7 @@
     </div>
 
     <h1 class="title">Y<span class="a">a</span>k.</h1>
-    <p class="eyebrow">Papercuts, handled</p>
+    <p class="eyebrow">Your team's coding agent</p>
 
     <a href="{{ route('auth.google') }}" data-testid="google-signin" class="btn">
         <svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">
