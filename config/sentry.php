@@ -10,6 +10,9 @@ return [
     // The image sets this to its commit; a local build leaves it empty, which Sentry should not receive as a release.
     'release' => env('SENTRY_RELEASE') ?: null,
 
+    // The dashboard's browser errors go to this project. Empty keeps the browser SDK off.
+    'frontend_dsn' => env('SENTRY_FRONTEND_DSN') ?: null,
+
     // Errors only unless a sample rate is set.
     'traces_sample_rate' => (float) env('SENTRY_TRACES_SAMPLE_RATE', 0),
 
