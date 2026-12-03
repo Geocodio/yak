@@ -8,6 +8,7 @@ import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { Prose } from '@/components/Prose';
 import { FindingsBlock } from '@/components/shared/FindingsBlock';
+import { ReviewPipeline } from '@/components/prReviews/ReviewPipeline';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { formatWhen } from '@/lib/format';
 import { RunLogOverlay, runLogMeta, type RunLogTarget } from '@/components/threads/conversation/RunLogOverlay';
@@ -309,6 +310,11 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels 
             )}
 
             <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
+                {runs[0]?.pipeline != null && (
+                    <div className="mb-4">
+                        <ReviewPipeline key={runs[0].id} pipeline={runs[0].pipeline} modelLabels={modelLabels} />
+                    </div>
+                )}
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="space-y-3" data-testid="review-runs">
                         {hasRuns ? (
