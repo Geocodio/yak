@@ -13,7 +13,7 @@ final class ReviewWording
 {
     public const QUESTION_LEAD = '**Question.**';
 
-    private const QUESTION_FOOTER = 'Yak could not prove this either way';
+    private const QUESTION_FOOTER = 'the code alone does not answer this';
 
     public const CHECK_NAME = 'Yak review';
 
@@ -28,6 +28,7 @@ final class ReviewWording
     public const CHECK_DONE_SUMMARY = 'Yak reviewed this pull request. Its findings are in the review comments.';
 
     private const PROOF_LABELS = [
+        'unproven' => 'What Yak checked',
         'reproduced' => 'Reproduced in the sandbox',
         'traced' => 'Traced through the code',
     ];
@@ -74,9 +75,9 @@ final class ReviewWording
         return '<sub>' . $category . ($foundBy === '' ? '' : " · found by {$foundBy}") . '</sub>';
     }
 
-    public static function questionFooter(string $category): string
+    public static function questionFooter(string $category, string $foundBy = ''): string
     {
-        return '<sub>' . $category . ' · ' . self::QUESTION_FOOTER . '</sub>';
+        return '<sub>' . $category . ($foundBy === '' ? '' : " · found by {$foundBy}") . ' · ' . self::QUESTION_FOOTER . '</sub>';
     }
 
     /**

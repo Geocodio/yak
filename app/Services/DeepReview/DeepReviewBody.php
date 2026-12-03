@@ -79,12 +79,16 @@ final class DeepReviewBody
     /**
      * A comment in plain style: the lead and the claim in one paragraph, the
      * suggestion fences, the fold with the proof, and the footer. A question
-     * has the question and a footer only.
+     * has the question, a fold with what Yak checked when there is evidence,
+     * and a footer.
      */
     private static function plainComment(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan, bool $withSuggestion): string
     {
         if ($candidate->outcome === 'unproven') {
-            return ReviewWording::QUESTION_LEAD . ' ' . ModelText::prose((string) $candidate->question) . "\n\n" . ReviewWording::questionFooter($candidate->category);
+            $parts = [ReviewWording::QUESTION_LEAD . ' ' . ModelText::prose((string) $candidate->question), self::plainFold($candidate)];
+            $parts[] = ReviewWording::questionFooter($candidate->category, ReviewWording::joinNames(self::raisedByNames($candidate, $plan)));
+
+            return implode("\n\n", array_filter($parts, fn (string $part): bool => $part !== ''));
         }
 
         $claim = ModelText::prose($candidate->claim);
@@ -102,13 +106,25 @@ final class DeepReviewBody
 
     /**
      * The collapsed proof: the command and its output for a reproduced
-     * finding, the evidence for a traced one.
+     * finding, the evidence for a traced one. A question's fold holds the
+     * evidence and, when something was run, the command and its output.
      */
     private static function plainFold(DeepReviewCandidate $candidate): string
     {
         $lines = [];
 
-        if ($candidate->outcome === 'reproduced') {
+        if ($candidate->outcome === 'unproven') {
+            if (trim($candidate->evidence) === '') {
+                return '';
+            }
+            $lines[] = ModelText::prose($candidate->evidence);
+            if ($candidate->proofCommand !== null) {
+                $lines[] = ModelText::fenced(trim($candidate->proofCommand));
+            }
+            if ($candidate->proofOutput !== null) {
+                $lines[] = ModelText::fenced(trim($candidate->proofOutput));
+            }
+        } elseif ($candidate->outcome === 'reproduced') {
             $lines[] = ModelText::fenced(trim((string) $candidate->proofCommand));
             if ($candidate->proofOutput !== null) {
                 $lines[] = ModelText::fenced(trim($candidate->proofOutput));

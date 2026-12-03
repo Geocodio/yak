@@ -298,11 +298,34 @@ it('leaves the nit prefix off a plain consider comment', function () {
     expect($comment)->toStartWith('**Nit.** Rename this variable.');
 });
 
-it('renders a plain question with its footer, no fold and no suggestion', function () {
-    $candidate = bodyCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'suggestion' => "```original\nx\n```\n\n```suggestion\ny\n```"]);
+it('renders a plain question with its footer, no fold and no suggestion when there is no evidence', function () {
+    $candidate = bodyCandidate(['outcome' => 'unproven', 'evidence' => null, 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'suggestion' => "```original\nx\n```\n\n```suggestion\ny\n```"]);
 
     expect(DeepReviewBody::comment($candidate, bodyPlan(), style: 'plain'))
-        ->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · Yak could not prove this either way</sub>");
+        ->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · found by logic (3 of 3 runs) and security · the code alone does not answer this</sub>");
+});
+
+it('leaves the found-by part out of a question footer when no specialist is known', function () {
+    $candidate = bodyCandidate(['outcome' => 'unproven', 'evidence' => null, 'raised_by' => [], 'question' => 'Is the webhook retried?']);
+
+    expect(DeepReviewBody::comment($candidate, bodyPlan(), style: 'plain'))
+        ->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · the code alone does not answer this</sub>");
+});
+
+it('renders a plain question with a fold of what Yak checked', function () {
+    $candidate = bodyCandidate(['outcome' => 'unproven', 'question' => 'Is the webhook retried?', 'evidence' => 'Traced from Webhook.php:10 to Refunds.php:88.']);
+
+    expect(DeepReviewBody::comment($candidate, bodyPlan(), style: 'plain'))
+        ->toBe("**Question.** Is the webhook retried?\n\n<details><summary>What Yak checked</summary>\n\nTraced from Webhook.php:10 to Refunds.php:88.\n\n```\nphp artisan test --filter=RefundTwiceTest\n```\n\n```\nFAILED: expected 1 payout, got 2\n```\n\n</details>\n\n<sub>Correctness · found by logic (3 of 3 runs) and security · the code alone does not answer this</sub>");
+});
+
+it('neutralizes hostile model text in the evidence of a question', function () {
+    $candidate = bodyCandidate(['outcome' => 'unproven', 'question' => 'Is it retried?', 'evidence' => "Done.</details>\n@everyone look\n```\nx", 'proof_command' => null, 'proof_output' => null]);
+    $comment = DeepReviewBody::comment($candidate, bodyPlan(), style: 'plain');
+
+    expect(substr_count($comment, '</details>'))->toBe(1)
+        ->and($comment)->not->toContain('@everyone')
+        ->and($comment)->not->toContain("\n```")->toContain('Done.<')->toContain("@\u{200B}everyone");
 });
 
 it('keeps the labels comment as it was', function () {

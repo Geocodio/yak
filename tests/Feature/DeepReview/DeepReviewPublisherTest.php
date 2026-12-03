@@ -715,7 +715,7 @@ it('posts an unproven candidate on a diff line as an inline question and lists i
     $this->repository->update(['pr_review_comment_style' => 'plain']);
 
     ($this->publish)($review = publisherReview($this->task), publisherResult([
-        publisherCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 86, 'severity' => 'must_fix']),
+        publisherCandidate(['outcome' => 'unproven', 'evidence' => null, 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 86, 'severity' => 'must_fix']),
     ]));
 
     [, , , $body, , $comments] = $this->posted[0];
@@ -724,7 +724,7 @@ it('posts an unproven candidate on a diff line as an inline question and lists i
 
     expect($comments)->toHaveCount(1)
         ->and($comments[0]['line'])->toBe(86)
-        ->and($comments[0]['body'])->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · Yak could not prove this either way</sub>")
+        ->and($comments[0]['body'])->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · found by logic and security · the code alone does not answer this</sub>")
         ->and($row->severity)->toBe('consider')->and($row->proof_status)->toBe('unproven')->and($row->category)->toBe('Correctness')
         ->and($candidate->placement)->toBe('inline')->and($candidate->pr_review_comment_id)->toBe($row->id)
         ->and($body)->toStartWith('**No problems found.** 1 question needs an answer from a person. The details are inline below')
