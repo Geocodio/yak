@@ -1,6 +1,8 @@
 <?php
 
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 
 /**
  * Assert that a Slack thread reply was sent.
@@ -94,4 +96,33 @@ function assertLinearStateUpdate(?string $stateId = null): void
 
         return true;
     });
+}
+
+/**
+ * Every process the Process fake recorded, in order.
+ * Process::assertRan() stops at the first match, so it cannot collect them; a callback that
+ * never matches makes assertNotRan() visit every recorded process.
+ *
+ * @return list<PendingProcess>
+ */
+function ranProcesses(): array
+{
+    $processes = [];
+    Process::assertNotRan(function (PendingProcess $process) use (&$processes): bool {
+        $processes[] = $process;
+
+        return false;
+    });
+
+    return $processes;
+}
+
+/**
+ * Every command the Process fake recorded, in order, each joined into one string.
+ *
+ * @return list<string>
+ */
+function ranProcessCommands(): array
+{
+    return array_map(fn (PendingProcess $process): string => is_array($process->command) ? implode(' ', $process->command) : (string) $process->command, ranProcesses());
 }

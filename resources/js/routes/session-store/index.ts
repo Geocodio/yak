@@ -343,7 +343,7 @@ files.head = (args: { thread: string | number } | [thread: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Internal\SessionStoreController::tree
-* @see app/Http/Controllers/Internal/SessionStoreController.php:135
+* @see app/Http/Controllers/Internal/SessionStoreController.php:142
 * @route '/internal/session-store/{thread}/tree'
 */
 export const tree = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -358,7 +358,7 @@ tree.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\SessionStoreController::tree
-* @see app/Http/Controllers/Internal/SessionStoreController.php:135
+* @see app/Http/Controllers/Internal/SessionStoreController.php:142
 * @route '/internal/session-store/{thread}/tree'
 */
 tree.url = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -385,7 +385,7 @@ tree.url = (args: { thread: string | number } | [thread: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\Internal\SessionStoreController::tree
-* @see app/Http/Controllers/Internal/SessionStoreController.php:135
+* @see app/Http/Controllers/Internal/SessionStoreController.php:142
 * @route '/internal/session-store/{thread}/tree'
 */
 tree.get = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -395,7 +395,7 @@ tree.get = (args: { thread: string | number } | [thread: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\Internal\SessionStoreController::tree
-* @see app/Http/Controllers/Internal/SessionStoreController.php:135
+* @see app/Http/Controllers/Internal/SessionStoreController.php:142
 * @route '/internal/session-store/{thread}/tree'
 */
 tree.head = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
