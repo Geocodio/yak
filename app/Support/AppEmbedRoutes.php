@@ -57,6 +57,8 @@ final class AppEmbedRoutes
         // Walkthrough videos, screenshots and their thumbnails: the signed file and the public image of an artifact.
         'artifacts.show',
         'artifacts.public',
+        // The line pills of a review: public images that show nothing about a pull request.
+        'review-pills.show',
         'threads.pull-requests.show',
 
         'threads.clarification-answers.store',
