@@ -70,7 +70,9 @@ it('does not trigger on a must_fix in an excluded path', function () {
 it('runs when the fast pass asked for it', function () {
     $plan = plannerPlan(agentOutput: "## Deep review\nyes\nMoney logic with retries.");
 
-    expect(array_column($plan->reasons, 'code'))->toBe(['fast_pass_asked'])->and($plan->reasons[0]['text'])->toContain('Money logic with retries.');
+    expect(array_column($plan->reasons, 'code'))->toBe(['fast_pass_asked'])
+        ->and($plan->reasons[0]['text'])->toBe('the first review asked for a closer look')
+        ->and($plan->fastPassReason)->toBe('Money logic with retries.');
 });
 
 it('runs at the large change threshold and not below it', function () {
@@ -185,5 +187,90 @@ it('survives toArray and fromArray', function () {
 it('joins the reason texts into one sentence', function () {
     $plan = plannerPlan(plannerReview('must_fix'), "## Deep review\nyes\nMoney logic.", lines: 500);
 
-    expect($plan->reasonSentence())->toContain('Money logic.')->and(count($plan->reasons))->toBe(3);
+    expect($plan->reasonSentence())->toBe('the first review found a problem that blocks the merge, the first review asked for a closer look and the change is large (500 lines)')
+        ->and(count($plan->reasons))->toBe(3)
+        ->and($plan->fastPassReason)->toBe('Money logic.');
+});
+
+it('words the other reasons as short clauses', function () {
+    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('critical')]);
+
+    expect(plannerPlan(files: ['app/Billing/Charge.php'])->reasonSentence())->toBe('the change touches "Billing"');
+
+    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('unknown')]);
+
+    expect(plannerPlan(files: ['app/Billing/Charge.php'])->reasonSentence())->toBe('Yak could not tell how risky the change is');
+});
+
+it('loads an old stored plan that has no fast pass reason', function () {
+    $plan = DeepReviewPlan::fromArray(['should_run' => true, 'reasons' => [['code' => 'large_change', 'text' => 'the change is large (500 lines)']]]);
+
+    expect($plan->fastPassReason)->toBe('')->and(DeepReviewPlan::fromArray($plan->toArray()))->toEqual($plan);
+});
+
+/**
+ * @param  list<array<string, mixed>>  $files
+ */
+function plannerPlanForFiles(array $files, ?array $classification): DeepReviewPlan
+{
+    return app(DeepReviewPlanner::class)->plan(
+        test()->repo,
+        new ParsedReview('Summary.', 'Comment', '', []),
+        '',
+        array_column($files, 'filename'),
+        ['lines_added' => 10, 'lines_removed' => 0, 'files_changed' => count($files)],
+        $files,
+        $classification,
+    );
+}
+
+it('leaves a pull request with only binary files out of the risk check', function (array $file) {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    Ai::fakeAgent(ConcernClassifier::class, []);
+
+    $plan = plannerPlanForFiles([$file], plannerClassification([], 'behavior_change', 'Diff for logo.png is not available.'));
+
+    expect($plan->shouldRun)->toBeFalse();
+    Ai::assertAgentNotPrompted(ConcernClassifier::class, fn () => true);
+})->with([
+    'a file with no changed lines' => [['filename' => 'public/logo.png', 'status' => 'modified', 'additions' => 0, 'deletions' => 0]],
+    'a font by its extension' => [['filename' => 'public/a.woff2', 'status' => 'added', 'additions' => 4, 'deletions' => 0]],
+    'a pdf by its extension' => [['filename' => 'docs/Spec.PDF', 'status' => 'added', 'additions' => 4, 'deletions' => 1]],
+]);
+
+it('classifies the text files again when a binary file made the classification fail', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    $answer = ['touched_concerns' => [['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']], 'change_kind' => 'behavior_change', 'is_uncertain' => false];
+    Ai::fakeAgent(ConcernClassifier::class, [$answer, $answer]);
+
+    $plan = plannerPlanForFiles([
+        ['filename' => 'public/logo.png', 'status' => 'modified', 'additions' => 0, 'deletions' => 0],
+        ['filename' => 'app/Charge.php', 'status' => 'modified', 'additions' => 1, 'deletions' => 0, 'patch' => '+x'],
+    ], plannerClassification([], 'behavior_change', 'Diff for public/logo.png is not available.'));
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area'])->and($plan->isCritical)->toBeTrue();
+});
+
+it('still reports a text file without a patch as unclassified', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    Ai::fakeAgent(ConcernClassifier::class, []);
+
+    $plan = plannerPlanForFiles(
+        [['filename' => 'app/Huge.php', 'status' => 'modified', 'additions' => 9000, 'deletions' => 10]],
+        plannerClassification([], 'behavior_change', 'Diff for app/Huge.php is not available.'),
+    );
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_unclassified']);
+});
+
+it('keeps a svg file in the risk check because it is text', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    Ai::fakeAgent(ConcernClassifier::class, []);
+
+    $plan = plannerPlanForFiles(
+        [['filename' => 'public/logo.svg', 'status' => 'modified', 'additions' => 900, 'deletions' => 0]],
+        plannerClassification([], 'behavior_change', 'Diff for public/logo.svg is not available.'),
+    );
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_unclassified']);
 });

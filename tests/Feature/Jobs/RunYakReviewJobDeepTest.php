@@ -292,7 +292,7 @@ it('keeps a fast request for changes and says a deep review is running', functio
     $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
 
     expect($event)->toBe('REQUEST_CHANGES')
-        ->and($body)->toStartWith('**A deep review is running.** It runs because the fast review found a must-fix problem.')
+        ->and($body)->toStartWith('**A deep review is running.** It runs because the first review found a problem that blocks the merge.')
         ->and($body)->toContain('Decision: REQUEST_CHANGES.')
         ->and($body)->not->toContain('A deep review is still running.')
         ->and($review->deep_review['fast']['decision']['event'])->toBe('REQUEST_CHANGES');
@@ -415,7 +415,8 @@ it('resets the workspace and writes the diff before the deep run', function () {
         ->and($diff)->toBeGreaterThan($reset)
         ->and($commands[$reset])->toContain("git reset --hard 'abc123'")
         ->and($commands[$diff])->toContain('mkdir -p')
-        ->and($commands[$diff])->toContain("git diff 'def456'...'abc123' > '" . DeepReviewPrompts::DIFF_PATH . "'");
+        ->and($commands[$diff])->toContain("git diff 'def456'...'abc123' -- '.' ':(exclude,glob)vendor/**'")
+        ->and($commands[$diff])->toContain("> '" . DeepReviewPrompts::DIFF_PATH . "'");
 });
 
 it('a failed deep agent run leaves the fast review, marks the plan failed, comments on the PR and the task succeeds', function () {
@@ -524,7 +525,7 @@ it('a retried job with a pending plan runs only the deep pass', function () {
         'pr_url' => $setup['task']->pr_url, 'commit_sha_reviewed' => 'abc123', 'github_review_id' => 7001,
         'deep_review' => [
             'status' => 'pending', 'should_run' => true, 'is_critical' => false,
-            'reasons' => [['code' => 'must_fix', 'text' => 'the fast review found a must-fix problem']],
+            'reasons' => [['code' => 'must_fix', 'text' => 'the first review found a problem that blocks the merge']],
             'specialists' => [['name' => 'logic', 'model' => 'fable', 'runs' => 1, 'file_orders' => [['app/Foo.php']]]],
             'optional_specialists' => [],
             'fast' => ['findings' => [], 'summary' => 'Adds retry.', 'decision' => ['event' => 'COMMENT']],
@@ -729,8 +730,8 @@ it('keeps the labels first review when the style is labels', function () {
     expect($setup['state']->reviews[0][3])->toStartWith('LGTM');
 });
 
-const STATUS_RUNNING_LABELS = '**A deep review is running.** It runs because the fast review found a must-fix problem. Yak will add a second review with sandbox-checked findings.';
-const STATUS_RUNNING_PLAIN = '**First pass done. A deeper review is still running** because the fast review found a must-fix problem. It checks its findings by running code, so it takes a few minutes. Watch the *Yak review* check.';
+const STATUS_RUNNING_LABELS = '**A deep review is running.** It runs because the first review found a problem that blocks the merge. Yak will add a second review with sandbox-checked findings.';
+const STATUS_RUNNING_PLAIN = '**First pass done. A deeper review is still running** because the first review found a problem that blocks the merge. It checks its findings by running code, so it takes a few minutes. Watch the *Yak review* check.';
 
 it('writes the status line in the first review in each style', function (string $style, string $line) {
     $setup = deepJobSetup(['style' => $style, 'enforce' => true]);
@@ -895,7 +896,7 @@ it('reuses the check of an earlier attempt and completes it after the deep revie
         'pr_url' => $setup['task']->pr_url, 'commit_sha_reviewed' => 'abc123', 'github_review_id' => 7001,
         'deep_review' => [
             'status' => 'pending', 'should_run' => true, 'is_critical' => false,
-            'reasons' => [['code' => 'must_fix', 'text' => 'the fast review found a must-fix problem']],
+            'reasons' => [['code' => 'must_fix', 'text' => 'the first review found a problem that blocks the merge']],
             'specialists' => [['name' => 'logic', 'model' => 'fable', 'runs' => 1, 'file_orders' => [['app/Foo.php']]]],
             'optional_specialists' => [],
             'fast' => ['findings' => [], 'summary' => 'Adds retry.', 'decision' => ['event' => 'COMMENT']],

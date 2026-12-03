@@ -209,11 +209,13 @@ it('keeps hostile evidence from opening a fence, an HTML tag or a comment', func
 
 it('does not carry a hostile fast-pass reason into the review body raw', function () {
     $request = DeepReviewRequest::fromAgentOutput("## Deep review\nyes\n@org/team <details> <img src=x>");
-    $plan = new DeepReviewPlan(true, [['code' => 'fast_pass_asked', 'text' => trim('the fast review asked for a deeper look. ' . $request->reason)]], false, [], []);
+    $plan = new DeepReviewPlan(true, [['code' => 'fast_pass_asked', 'text' => 'the first review asked for a closer look']], false, [], [], $request->reason);
 
-    $body = DeepReviewBody::review($plan, new DeepReviewResult('Fine.', [], []), [], [], 0, [], null, null, '');
+    $labels = DeepReviewBody::review($plan, new DeepReviewResult('Fine.', [], []), [], [], 0, [], null, null, '');
+    $plain = DeepReviewBody::review($plan, new DeepReviewResult('Fine.', [], []), [], [], 0, [], null, null, '', style: 'plain');
 
-    expect($body)->not->toContain('<img')->not->toContain('@org')->and(substr_count($body, '<details'))->toBe(1);
+    expect($labels)->not->toContain('<img')->not->toContain('@org')->not->toContain('org/team')->and(substr_count($labels, '<details'))->toBe(1)
+        ->and($plain)->not->toContain('<img')->not->toContain('@org')->toContain('org/team')->and(substr_count($plain, '<details'))->toBe(2);
 });
 
 it('keeps a hostile question and claim from opening a fence', function () {

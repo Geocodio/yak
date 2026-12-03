@@ -40,13 +40,13 @@ Omit the `Reply:` line for UNTOUCHED entries. The pipeline lowercases the status
 **Changed files (already filtered through path excludes):**
 ```
 @foreach ($changedFiles as $f)
-- {{ $f }}
+- {!! $f !!}
 @endforeach
 ```
 
 **Diff summary:**
 ```
-{{ $diffSummary }}
+{!! $diffSummary !!}
 ```
 
 @if (! empty($repoAgentInstructions))

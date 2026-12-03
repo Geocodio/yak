@@ -131,7 +131,9 @@ it('tells each specialist its step cap', function () {
     config()->set('yak.pr_review.deep.specialist_max_turns', 77);
 
     expect(DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), [])['review-logic']['prompt'])
-        ->toContain('You have about 77 steps. Report what you have before you run out.');
+        ->toContain('You have at most 77 steps. Aim to report within about 30 steps.')
+        ->toContain('read it in parts with the Read tool\'s offset and limit')
+        ->toContain('use Grep on it to find a file\'s section');
 });
 
 it('does not claim another specialist covers what a specialist leaves out', function () {
@@ -223,4 +225,25 @@ it('has no em dash in any deep review view', function () {
     foreach ($files as $file) {
         expect(file_get_contents($file))->not->toContain('—', $file);
     }
+});
+
+it('renders the diff summary and file names without html escaping', function () {
+    $context = ['diffSummary' => ' logo.png | Bin 190533 -> 176275 bytes', 'changedFiles' => ['a&b.php', "it's.php"]] + deepPromptContext();
+
+    $lead = DeepReviewPrompts::leadPrompt(deepPlan(), $context, [], 'Summary.', 25, 300);
+    $fast = YakPromptBuilder::taskPrompt(YakTask::factory()->create(['mode' => TaskMode::Review]), $context);
+
+    expect($lead)->toContain('Bin 190533 -> 176275 bytes')->toContain('- a&b.php')->toContain("- it's.php")->not->toContain('&gt;')
+        ->and($fast)->toContain('Bin 190533 -> 176275 bytes')->toContain('- a&b.php')->not->toContain('&gt;');
+});
+
+it('has a specialist step cap of 50', function () {
+    expect(config('yak.pr_review.deep.specialist_max_turns'))->toBe(50);
+});
+
+it('names the reasons for the deep review as clauses in the lead prompt', function () {
+    $plan = new DeepReviewPlan(true, [['code' => 'a', 'text' => 'the change is large (500 lines)'], ['code' => 'b', 'text' => 'the change touches "Billing"']], false, [], []);
+
+    expect(DeepReviewPrompts::leadPrompt($plan, deepPromptContext(), [], 'Summary.', 25, 300))
+        ->toContain('**Why the deep pass runs:** the change is large (500 lines) and the change touches "Billing"');
 });

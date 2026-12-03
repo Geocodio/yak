@@ -7,7 +7,7 @@ A fast review of this pull request already ran. Its findings are in the brief be
 **Title:** {{ $prTitle }}
 **Author:** {{ $prAuthor }}
 **Scope:** {{ $reviewScope }} review
-**Why the deep pass runs:** {{ implode('; ', array_column($plan['reasons'] ?? [], 'text')) }}
+**Why the deep pass runs:** {!! \App\Support\ReviewWording::joinNames(array_column($plan['reasons'] ?? [], 'text')) !!}
 
 @if ($reviewScope === 'incremental')
 This is an **incremental review**. Only the changes since the previous Yak review are in scope. The diff file below already covers exactly that range.
@@ -16,16 +16,16 @@ This is an **incremental review**. Only the changes since the previous Yak revie
 **Changed files (already filtered through path excludes):**
 ```
 @foreach ($changedFiles as $f)
-- {{ $f }}
+- {!! $f !!}
 @endforeach
 ```
 
 **Diff summary:**
 ```
-{{ $diffSummary }}
+{!! $diffSummary !!}
 ```
 
-The full diff is at `{{ $diffPath }}`. It was written with `git diff {{ $reviewBase ?? ($baseBranch ?: 'origin/main') }}...HEAD`, three dots, so it shows what the author wrote and not what landed on the base since the branch forked. The workspace is checked out at the reviewed commit and is clean. Skip any file matching `pathExcludes`: @json($pathExcludes)
+The full diff is at `{{ $diffPath }}`, without the excluded paths. It can be long: read it in parts with the Read tool's offset and limit, and use Grep on it to find a file's section. It was written with `git diff {{ $reviewBase ?? ($baseBranch ?: 'origin/main') }}...HEAD`, three dots, so it shows what the author wrote and not what landed on the base since the branch forked. The workspace is checked out at the reviewed commit and is clean. Skip any file matching `pathExcludes`: @json($pathExcludes)
 
 @if (! empty($repoAgentInstructions))
 **Repository-specific instructions:**

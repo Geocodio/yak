@@ -640,7 +640,7 @@ return [
             'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 400),
             'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
             'repeat_runs' => (int) env('YAK_PR_REVIEW_DEEP_REPEAT_RUNS', 3),
-            'specialist_max_turns' => 80,
+            'specialist_max_turns' => 50,
             'specialists' => [
                 'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'repeat_on_critical' => true],
                 'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'fable'), 'always' => true, 'repeat_on_critical' => true],

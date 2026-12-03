@@ -289,6 +289,9 @@ final class DeepReviewBody
         }
 
         $howItWasDone = ["The deep review ran because {$plan->reasonSentence()}."];
+        if ($plan->fastPassReason !== '') {
+            $howItWasDone[] = 'The first review said: ' . ModelText::plain($plan->fastPassReason);
+        }
         if ($result->specialists !== []) {
             $howItWasDone[] = self::specialistsLine($result);
         }

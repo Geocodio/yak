@@ -10,6 +10,7 @@ use App\Services\ConcernCheck;
 use App\Services\RepositoryRiskProfiles;
 use App\Services\ReviewApprovalPolicy;
 use App\Services\RiskProfileMatcher;
+use App\Support\ModelText;
 use App\Support\PathMatcher;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -21,6 +22,8 @@ use Random\Randomizer;
  */
 class DeepReviewPlanner
 {
+    private const BINARY_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'pdf', 'zip', 'gz', 'tar', 'mp4', 'mov', 'mp3', 'wav'];
+
     /**
      * @param  list<string>  $changedFiles  The reviewed diff after path excludes
      * @param  array{lines_added: int, lines_removed: int, files_changed: int}  $diffStats
@@ -38,14 +41,14 @@ class DeepReviewPlanner
         $excludes = $repository->settings()->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         foreach ($fastReview->findings as $finding) {
             if ($finding->severity === 'must_fix' && ! PathMatcher::matches($finding->file, $excludes)) {
-                $reasons[] = ['code' => 'must_fix', 'text' => 'the fast review found a must-fix problem'];
+                $reasons[] = ['code' => 'must_fix', 'text' => 'the first review found a problem that blocks the merge'];
                 break;
             }
         }
 
         $request = DeepReviewRequest::fromAgentOutput($agentOutput);
         if ($request->requested) {
-            $reasons[] = ['code' => 'fast_pass_asked', 'text' => trim('the fast review asked for a deeper look. ' . $request->reason)];
+            $reasons[] = ['code' => 'fast_pass_asked', 'text' => 'the first review asked for a closer look'];
         }
 
         $lines = $diffStats['lines_added'] + $diffStats['lines_removed'];
@@ -62,7 +65,7 @@ class DeepReviewPlanner
 
         [$specialists, $optionalSpecialists] = $this->specialists($changedFiles, $isCritical);
 
-        return new DeepReviewPlan(true, $reasons, $isCritical, $specialists, $optionalSpecialists);
+        return new DeepReviewPlan(true, $reasons, $isCritical, $specialists, $optionalSpecialists, $request->requested ? $request->reason : '');
     }
 
     /**
@@ -74,34 +77,32 @@ class DeepReviewPlanner
      */
     private function riskReasons(Repository $repository, array $changedFiles, array $pullRequestFiles, ?array $classification, ?array $pullRequest): array
     {
-        $unclassified = ['code' => 'risk_unclassified', 'text' => 'risk could not be classified'];
+        $unclassified = ['code' => 'risk_unclassified', 'text' => 'Yak could not tell how risky the change is'];
         $concerns = $repository->settings()->concerns();
 
         if ($concerns !== null) {
-            if ($classification === null) {
+            if ($classification === null || $classification['failure'] !== null) {
                 $files = array_values(array_filter($pullRequestFiles, fn (array $file): bool => in_array($file['filename'] ?? null, $changedFiles, true)));
                 if ($pullRequest !== null) {
                     $files = array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files));
                 }
+                $textFiles = array_values(array_filter($files, fn (array $file): bool => ! $this->isWithoutTextPatch($file)));
+
+                // A binary file or a file with no hunks has nothing to classify. When it was the only
+                // reason the classification failed, the files left decide.
+                if ($classification !== null && count($textFiles) === count($files)) {
+                    return $this->riskFromClassification($concerns, $classification, $unclassified);
+                }
+                if ($textFiles === [] && $files !== []) {
+                    return [[], false];
+                }
+                $files = $textFiles;
                 $result = app(ConcernCheck::class)->check($concerns, $files);
                 $classification = ['touched_concerns' => $result->touchedConcerns, 'change_kind' => $result->changeKind,
                     'is_uncertain' => $result->isUncertain, 'failure' => $result->failure];
             }
-            if ($classification['failure'] !== null || $classification['is_uncertain'] || $classification['change_kind'] === null) {
-                return [[$unclassified], false];
-            }
-            if ($classification['change_kind'] === 'no_runtime_change' || $classification['touched_concerns'] === []) {
-                return [[], false];
-            }
 
-            $approvals = array_column($concerns, 'approval', 'name');
-            $names = array_column($classification['touched_concerns'], 'name');
-            $isCritical = false;
-            foreach ($names as $name) {
-                $isCritical = $isCritical || ($approvals[$name] ?? 'always_human') === 'always_human';
-            }
-
-            return [[['code' => 'risk_area', 'text' => 'it touches ' . implode(', ', $names)]], $isCritical];
+            return $this->riskFromClassification($concerns, $classification, $unclassified);
         }
 
         $areas = app(RepositoryRiskProfiles::class)->active($repository->slug)['areas'] ?? [];
@@ -127,9 +128,58 @@ class DeepReviewPlanner
             }
         }
 
-        $reasons = $names === [] ? [] : [['code' => 'risk_area', 'text' => 'it touches ' . implode(', ', array_keys($names))]];
+        $reasons = array_map(fn (string $name): array => $this->touchesReason($name), array_map('strval', array_keys($names)));
 
         return [$isUnclassified ? [...$reasons, $unclassified] : $reasons, $isCritical];
+    }
+
+    /**
+     * @param  list<array{name: string, approval: string, description: string}>  $concerns
+     * @param  array{touched_concerns: list<array{name: string, evidence: string}>, change_kind: ?string, is_uncertain: bool, failure: ?string}  $classification
+     * @param  array{code: string, text: string}  $unclassified
+     * @return array{0: list<array{code: string, text: string}>, 1: bool}
+     */
+    private function riskFromClassification(array $concerns, array $classification, array $unclassified): array
+    {
+        if ($classification['failure'] !== null || $classification['is_uncertain'] || $classification['change_kind'] === null) {
+            return [[$unclassified], false];
+        }
+        if ($classification['change_kind'] === 'no_runtime_change' || $classification['touched_concerns'] === []) {
+            return [[], false];
+        }
+
+        $approvals = array_column($concerns, 'approval', 'name');
+        $names = array_column($classification['touched_concerns'], 'name');
+        $isCritical = false;
+        foreach ($names as $name) {
+            $isCritical = $isCritical || ($approvals[$name] ?? 'always_human') === 'always_human';
+        }
+
+        return [array_map(fn (string $name): array => $this->touchesReason($name), $names), $isCritical];
+    }
+
+    /**
+     * @return array{code: string, text: string}
+     */
+    private function touchesReason(string $name): array
+    {
+        return ['code' => 'risk_area', 'text' => 'the change touches "' . ModelText::plain($name) . '"'];
+    }
+
+    /**
+     * A binary file, or a file with no changed lines, has no text patch for the classifier to read.
+     *
+     * @param  array<string, mixed>  $file
+     */
+    private function isWithoutTextPatch(array $file): bool
+    {
+        if (is_string($file['patch'] ?? null)) {
+            return false;
+        }
+
+        $isBinary = in_array(strtolower(pathinfo((string) ($file['filename'] ?? ''), PATHINFO_EXTENSION)), self::BINARY_EXTENSIONS, true);
+
+        return $isBinary || ((int) ($file['additions'] ?? 0)) + ((int) ($file['deletions'] ?? 0)) === 0;
     }
 
     /**

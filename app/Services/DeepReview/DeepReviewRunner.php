@@ -118,13 +118,17 @@ class DeepReviewRunner
         $workspace = IncusSandboxManager::workspacePath();
         $head = escapeshellarg((string) $metadata['head_sha']);
         $base = escapeshellarg((string) ($promptContext['reviewBase'] ?? $metadata['base_sha']));
+        $excludes = implode(' ', array_map(
+            fn (mixed $pattern): string => escapeshellarg(':(exclude,glob)' . $pattern),
+            (array) ($promptContext['pathExcludes'] ?? []),
+        ));
         $directory = escapeshellarg(dirname(DeepReviewPrompts::DIFF_PATH));
 
         $reset = $sandbox->run($containerName, "cd {$workspace} && git reset --hard {$head} && git clean -fd", timeout: 60);
         $diff = $sandbox->run(
             $containerName,
             'mkdir -p ' . $directory
-                . " && cd {$workspace} && git diff {$base}...{$head} > " . escapeshellarg(DeepReviewPrompts::DIFF_PATH),
+                . " && cd {$workspace} && git diff {$base}...{$head} -- '.' {$excludes} > " . escapeshellarg(DeepReviewPrompts::DIFF_PATH),
             timeout: 60,
         );
 
