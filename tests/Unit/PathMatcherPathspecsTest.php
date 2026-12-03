@@ -64,6 +64,11 @@ it('excludes the same files as the path matcher for each pattern form', function
     $expected = array_values(array_filter($paths, fn (string $path): bool => ! PathMatcher::matches($path, [$pattern])));
 
     expect($left)->toEqualCanonicalizing($expected);
+
+    // Never more than the matcher: a file the pathspecs exclude is a file the matcher matches.
+    foreach (array_diff($paths, $left) as $excluded) {
+        expect(PathMatcher::matches($excluded, [$pattern]))->toBeTrue();
+    }
 })->with([
     'a slash-free name' => ['x'],
     'a slash-free glob' => ['*.js'],
@@ -91,3 +96,19 @@ it('gives no pathspec for a pattern that matches nothing and none for one it can
 it('emits both the root and any-depth forms for a slash-free pattern', function () {
     expect(PathMatcher::gitPathspecs('*.min.js'))->toBe([':(exclude,glob)*.min.js', ':(exclude,glob)**/*.min.js']);
 });
+
+it('excludes nothing for a pattern whose dot, empty or newline parts git would normalise', function (string $pattern) {
+    $paths = ['b.js', 'a/b.js', 'a/x', 'x', 'src/app.js'];
+    $pathspecs = PathMatcher::gitPathspecs($pattern) ?? [];
+
+    expect(pathsLeftAfterExcluding($paths, $pathspecs))->toEqualCanonicalizing($paths)
+        ->and(PathMatcher::matches('b.js', [$pattern]))->toBeFalse();
+})->with([
+    'a dot' => ['.'],
+    'a leading dot component' => ['./b.js'],
+    'a parent component' => ['a/../b.js'],
+    'an empty component' => ['a//x'],
+    'a dot component' => ['a/./x'],
+    'a leading parent component' => ['../x'],
+    'a trailing newline' => ["b.js\n"],
+]);

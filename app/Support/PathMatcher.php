@@ -67,7 +67,8 @@ class PathMatcher
      * Pathspecs that exclude the same files as `matches()` does for one pattern, for a diff limited with `-- . <pathspecs>`.
      * A slash-free pattern matches at the root and at any depth, so it gives two. Returns an empty list for a pattern
      * that can match no file path (a leading or trailing slash), and null for one the glob magic cannot express exactly
-     * (`**` inside a name, bracket classes, escapes, pathspec magic); the caller leaves such a pattern out.
+     * (`**` inside a name, bracket classes, escapes, pathspec magic, empty or dot components); the caller leaves such a pattern out.
+     * The files the pathspecs exclude are always a subset of the files `matches()` matches.
      *
      * @return list<string>|null
      */
@@ -77,13 +78,17 @@ class PathMatcher
             return [];
         }
 
-        if (preg_match('#^[A-Za-z0-9_./*?\- ]+$#', $pattern) !== 1 || str_contains($pattern, '***')) {
+        if (preg_match('#\A[A-Za-z0-9_./*?\- ]+\z#', $pattern) !== 1 || str_contains($pattern, '***')) {
             return null;
         }
 
         $components = explode('/', $pattern);
         $doubleStars = 0;
         foreach ($components as $component) {
+            // Git normalises empty and dot components, so such a pathspec could exclude more than the pattern does.
+            if (in_array($component, ['', '.', '..'], true)) {
+                return null;
+            }
             if (str_contains($component, '**') && $component !== '**') {
                 return null;
             }
