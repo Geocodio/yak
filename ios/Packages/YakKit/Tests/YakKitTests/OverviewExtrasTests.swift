@@ -78,7 +78,9 @@ private func show(_ extra: String) throws -> ThreadShow {
     }
 
     @Test func ageIsCompact() {
-        func age(_ seconds: Double) -> String { OverviewFormat.age(of: now.addingTimeInterval(-seconds), now: now) }
+        func age(_ seconds: Double) -> String {
+            OverviewFormat.age(of: now.addingTimeInterval(-seconds), now: now)
+        }
         #expect(age(2) == "now" && age(30) == "30s" && age(300) == "5m" && age(7200) == "2h" && age(200_000) == "2d")
         #expect(OverviewFormat.age(of: now.addingTimeInterval(60), now: now) == "now")
     }
@@ -98,22 +100,57 @@ private func show(_ extra: String) throws -> ThreadShow {
             [
                 file("old", kind: "csv", created: "2027-01-15T07:30:00+00:00"),
                 file("new", kind: "image", size: 220_000, created: "2027-01-15T07:55:00+00:00", team: true),
-            ], now: ISO8601DateFormatter().date(from: "2027-01-15T08:00:00Z") ?? now)
+            ], now: ISO8601DateFormatter().date(from: "2027-01-15T08:00:00Z") ?? now, navigation: nil)
         #expect(rows.map(\.id) == ["new", "old"])
         #expect(rows[0].detail == "215 KB \u{00B7} 5m" && rows[0].sharedWithTeam && rows[0].isImage)
         #expect(rows[0].icon == .image && rows[1].icon == .table && rows[1].detail == "2 KB \u{00B7} 30m")
     }
 
     @Test func unknownKindsGetAPlainIconAndAMissingDateKeepsTheSize() {
-        let rows = SharedFileRows.make([file("a", kind: "hologram", created: "garbage")], now: now)
+        let rows = SharedFileRows.make([file("a", kind: "hologram", created: "garbage")], now: now, navigation: nil)
         #expect(rows.first?.icon == .plain && rows.first?.detail == "2 KB" && rows.first?.age == nil)
     }
 
-    @Test func nothingSharedIsNoRows() { #expect(SharedFileRows.make([], now: now).isEmpty) }
+    @Test func nothingSharedIsNoRows() { #expect(SharedFileRows.make([], now: now, navigation: nil).isEmpty) }
 
-    @Test func aFileWithoutAUsablePageIsLeftOut() {
-        let broken = SharedFile(id: "x", name: "x", url: "not a url")
-        #expect(SharedFileRows.make([broken], now: now).isEmpty)
+    private let navigation = EmbedNavigationPolicy(instanceURL: URL(string: "https://yak.example.com")!)
+    private let page = "https://yak.example.com/files/01HZX3K9AFILEREPORT0000001"
+
+    @Test func anAddressOfTheInstancesSharedFilePageIsOpenable() {
+        let rows = SharedFileRows.make([SharedFile(id: "x", name: "x", url: page)], now: now, navigation: navigation)
+        #expect(rows.first?.url?.absoluteString == page)
+    }
+
+    @Test func aHostileOrForeignAddressShowsTheFileButCannotBeOpened() {
+        let hostile = [
+            "javascript:alert(1)", "file:///etc/passwd", "http://yak.example.com/files/01HZX3K9AFILEREPORT0000001",
+            "https://evil.example.net/files/01HZX3K9AFILEREPORT0000001",
+            "https://user:pw@yak.example.com/files/01HZX3K9AFILEREPORT0000001",
+            "//yak.example.com/files/01HZX3K9AFILEREPORT0000001",
+            "https://yak.example.com\\@evil.example.net/files/01HZX3K9AFILEREPORT0000001",
+            "https://yak.example.com/files/..%2Fsettings", "https://yak.example.com/other/01HZX3K9AFILEREPORT0000001",
+            "", " ", "not a url", "https://yak.example.com/files/" + String(repeating: "a", count: 3000),
+        ]
+        for address in hostile {
+            let rows = SharedFileRows.make(
+                [SharedFile(id: "x", name: "x.html", url: address)], now: now, navigation: navigation)
+            #expect(rows.count == 1 && rows[0].url == nil, "\(address)")
+        }
+    }
+
+    @Test func withoutAnInstanceNothingIsOpenable() {
+        let rows = SharedFileRows.make([SharedFile(id: "x", name: "x", url: page)], now: now, navigation: nil)
+        #expect(rows.first?.url == nil)
+    }
+
+    @Test func plainHTTPOnLoopbackCountsOnlyWhereTheAppAllowsIt() throws {
+        let loopback = "http://127.0.0.1:8080/files/01HZX3K9AFILEREPORT0000001"
+        let file = SharedFile(id: "x", name: "x", url: loopback)
+        let allowed = EmbedNavigationPolicy(
+            instanceURL: URL(string: "http://127.0.0.1:8080")!, allowsLoopbackHTTP: true)
+        let refused = EmbedNavigationPolicy(instanceURL: URL(string: "http://127.0.0.1:8080")!)
+        #expect(SharedFileRows.make([file], now: now, navigation: allowed).first?.url != nil)
+        #expect(SharedFileRows.make([file], now: now, navigation: refused).first?.url == nil)
     }
 }
 

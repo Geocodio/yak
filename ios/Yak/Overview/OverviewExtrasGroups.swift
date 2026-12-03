@@ -45,54 +45,69 @@ private struct FileRowView: View {
 
     var body: some View {
         HStack(spacing: Design.Space.medium) {
-            Button {
-                open(row)
-            } label: {
-                HStack(spacing: Design.Space.medium) {
-                    tile
-                    VStack(alignment: .leading, spacing: Design.Space.nudge) {
-                        Text(verbatim: row.name).font(.yak(.body))
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: Design.Space.compact) {
-                            Text(verbatim: row.detail).font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
-                            if row.sharedWithTeam {
-                                TonePill(text: String(localized: "overview.files.team"), tone: .warn)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: Design.Size.control).contentShape(.rect)
-            }
-            .buttonStyle(.plain).foregroundStyle(.primary)
-            .disabled(isOffline)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: spokenLabel))
-            .accessibilityHint(isOffline ? Text("overview.notOffline") : Text("overview.files.openHint"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("overview.file.\(row.id)")
-            Menu {
+            if row.url != nil {
                 Button {
                     open(row)
                 } label: {
-                    Label("overview.files.open", systemImage: "arrow.up.forward.square")
+                    content
                 }
+                .buttonStyle(.plain).foregroundStyle(.primary)
                 .disabled(isOffline)
-                Button {
-                    copy(row)
-                } label: {
-                    Label("overview.files.copyLink", systemImage: "link")
-                }
-            } label: {
-                Image(systemName: "ellipsis").frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
-                    .contentShape(.rect)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: spokenLabel))
+                .accessibilityHint(isOffline ? Text("overview.notOffline") : Text("overview.files.openHint"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("overview.file.\(row.id)")
+                menu
+            } else {
+                content
+                    .padding(.trailing, Design.Space.rowInset)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: spokenLabel))
+                    .accessibilityIdentifier("overview.file.\(row.id)")
             }
-            .tint(.primary)
-            .accessibilityLabel(Text("overview.files.menu \(row.name)"))
-            .accessibilityIdentifier("overview.file.\(row.id).menu")
         }
         .padding(.leading, Design.Space.rowInset)
         .padding(.vertical, Design.Space.tight)
+    }
+
+    private var content: some View {
+        HStack(spacing: Design.Space.medium) {
+            tile
+            VStack(alignment: .leading, spacing: Design.Space.nudge) {
+                Text(verbatim: row.name).font(.yak(.body)).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Design.Space.compact) {
+                    Text(verbatim: row.detail).font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
+                    if row.sharedWithTeam {
+                        TonePill(text: String(localized: "overview.files.team"), tone: .warn)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: Design.Size.control).contentShape(.rect)
+    }
+
+    private var menu: some View {
+        Menu {
+            Button {
+                open(row)
+            } label: {
+                Label("overview.files.open", systemImage: "arrow.up.forward.square")
+            }
+            .disabled(isOffline)
+            Button {
+                copy(row)
+            } label: {
+                Label("overview.files.copyLink", systemImage: "link")
+            }
+        } label: {
+            Image(systemName: "ellipsis").frame(minWidth: Design.Size.control, minHeight: Design.Size.control)
+                .contentShape(.rect)
+        }
+        .tint(.primary)
+        .accessibilityLabel(Text("overview.files.menu \(row.name)"))
+        .accessibilityIdentifier("overview.file.\(row.id).menu")
     }
 
     private var spokenLabel: String {

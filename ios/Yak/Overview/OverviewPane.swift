@@ -98,7 +98,7 @@ private struct OverviewScroll: View {
                     if !fileRows.isEmpty {
                         FilesGroupView(
                             rows: fileRows, isOffline: model.isOffline, open: openFile,
-                            copy: { UIPasteboard.general.string = $0.url }
+                            copy: { if let url = $0.url { UIPasteboard.general.string = url.absoluteString } }
                         )
                         .id(OverviewGroupKind.files)
                     }
@@ -176,7 +176,11 @@ private struct OverviewScroll: View {
     }
 
     private var fileRows: [SharedFileRow] {
-        SharedFileRows.make(thread.snapshot?.show?.sharedFiles ?? [], now: Date())
+        SharedFileRows.make(
+            thread.snapshot?.show?.sharedFiles ?? [], now: Date(),
+            navigation: web.map {
+                EmbedNavigationPolicy(instanceURL: $0.instanceURL, allowsLoopbackHTTP: $0.allowsLoopbackHTTP)
+            })
     }
 
     /// Nil from a server that does not send run details.
@@ -192,14 +196,10 @@ private struct OverviewScroll: View {
 
     /// A shared file's page opens in the viewer, which is signed in through the conversation's own session.
     private func openFile(_ row: SharedFileRow) {
-        guard let url = URL(string: row.url) else { return }
-        guard let web,
+        guard let web, let url = row.url,
             let policy = FileViewerPolicy(
                 fileURL: url, instanceURL: web.instanceURL, allowsLoopbackHTTP: web.allowsLoopbackHTTP)
-        else {
-            browserTarget = BrowserTarget(url: url)
-            return
-        }
+        else { return }
         fileViewer = OverviewFileViewerItem(
             model: FileViewerModel(
                 url: url, policy: policy, isOnline: !thread.isOffline, renewSession: { await web.renewSession() }))

@@ -12,11 +12,12 @@ final class StubOverview: StubFeature, @unchecked Sendable {
     /// How long the busy scenario holds a share change after its busy answers, so the saving state stays on screen.
     static let busySaveDelay = Duration.seconds(45)
 
-    static let scenarioNames = [
-        "overview-stack", "overview-stopped", "overview-full", "overview-no-sub-threads", "overview-setting-up",
-        "overview-new-thread", "overview-recipient", "overview-refusals", "overview-busy", "overview-slow",
-        "overview-private", "overview-broken", "overview-states", "overview-states-more", "overview-states-other",
-    ]
+    static let scenarioNames =
+        [
+            "overview-stack", "overview-stopped", "overview-full", "overview-no-sub-threads", "overview-setting-up",
+            "overview-new-thread", "overview-recipient", "overview-refusals", "overview-busy", "overview-slow",
+            "overview-private", "overview-broken", "overview-states", "overview-states-more", "overview-states-other",
+        ] + StubOverview.extrasScenarioNames
 
     let name = "overview"
     let scenarios = StubOverview.scenarioNames
@@ -314,6 +315,8 @@ final class StubOverview: StubFeature, @unchecked Sendable {
         case "overview-states-more": file = "scenario-overview-states-more-stack"
         case "overview-states-other": file = "scenario-overview-states-other-stack"
         case "overview-no-sub-threads", "overview-new-thread": file = "scenario-overview-no-sub-threads"
+        case let name where Self.extrasScenarioNames.contains(name) && !name.hasPrefix("overview-brief"):
+            file = "scenario-overview-no-sub-threads"
         default: file = snapshot.isStopped ? "scenario-overview-stopped-stack" : "scenario-overview-busy-stack"
         }
         var stack = fixtures.scenario(file, baseURL: baseURL)
@@ -408,6 +411,7 @@ final class StubOverview: StubFeature, @unchecked Sendable {
         default:
             break
         }
+        Self.applyExtras(to: &show, scenario: scenario, isChild: isChild(id), baseURL: context.baseURL)
         // What the owner saved wins over the scenario's starting visibility.
         if let sent, scenario != "overview-recipient" {
             update("thread") {

@@ -70,23 +70,33 @@ public struct SharedFileRow: Equatable, Sendable, Identifiable {
     /// The age alone, `5m`, for a spoken label.
     public let age: String?
     public let size: String
-    public let url: String
+    /// The file's page when it is a shared file page of the instance (https, or loopback http where the app allows it,
+    /// no user or password, the instance's own origin); nil for any other address. A row without it is shown but cannot
+    /// be opened or copied.
+    public let url: URL?
     public let sharedWithTeam: Bool
 }
 
 public enum SharedFileRows {
-    /// Newest first, as the web's list: the server sends oldest first. A file with no usable page is left out, since
-    /// it could not be opened.
-    public static func make(_ files: [SharedFile], now: Date) -> [SharedFileRow] {
-        files.reversed().compactMap { file in
-            guard URL(string: file.url)?.scheme != nil else { return nil }
+    /// Newest first, as the web's list: the server sends oldest first. `navigation` is the instance's rule; with nil
+    /// (no instance known) no row can be opened.
+    public static func make(_ files: [SharedFile], now: Date, navigation: EmbedNavigationPolicy?) -> [SharedFileRow] {
+        files.reversed().map { file in
             let size = OverviewFormat.bytes(file.sizeBytes)
             let age = OverviewFormat.date(file.createdAt).map { OverviewFormat.age(of: $0, now: now) }
             return SharedFileRow(
                 id: file.id, name: file.name, icon: icon(file.kind), isImage: file.kind == .image,
-                detail: age.map { "\(size) \u{00B7} \($0)" } ?? size, age: age, size: size, url: file.url,
+                detail: age.map { "\(size) \u{00B7} \($0)" } ?? size, age: age, size: size,
+                url: openableURL(file.url, navigation),
                 sharedWithTeam: file.sharedWithTeam)
         }
+    }
+
+    private static func openableURL(_ text: String, _ navigation: EmbedNavigationPolicy?) -> URL? {
+        guard let navigation, text.utf8.count <= WebLinkRule.maximumLength, let url = URL(string: text),
+            navigation.isSharedFilePage(url)
+        else { return nil }
+        return url
     }
 
     private static func icon(_ kind: SharedFileKind) -> SharedFileIcon {
