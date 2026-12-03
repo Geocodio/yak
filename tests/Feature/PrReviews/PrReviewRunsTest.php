@@ -45,6 +45,7 @@ test('the runs of a pull request come newest first with their status, error and 
             ->has('runs.0.findings.comments', 2)
             ->where('runs.0.canRerun', true)
             ->where('runs.0.isLive', false)
+            ->where('runs.0.pipeline', null)
             ->where('runs.0.logUrl', route('pr-reviews.for-pr.runs.log', ['repoSlug' => 'geocodio/api', 'prNumber' => 50, 'task' => $newest->public_id]))
             ->where('runs.1.id', $failed->public_id)
             ->where('runs.1.status', 'failed')
