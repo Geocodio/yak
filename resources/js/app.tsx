@@ -5,9 +5,13 @@ import { createRoot } from 'react-dom/client';
 import { ComponentType, StrictMode } from 'react';
 import { healStandaloneViewport } from '@/lib/healStandaloneViewport';
 import { installReceiver, isEmbedActive } from '@/embed/bridge';
+import * as Sentry from '@sentry/react';
+import { initSentry } from '@/lib/sentry';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 
 const appName = 'Yak';
+
+initSentry();
 
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
 
@@ -91,7 +95,11 @@ createInertiaApp({
             installReceiver();
         }
 
-        createRoot(el).render(
+        createRoot(el, {
+            onUncaughtError: Sentry.reactErrorHandler(),
+            onCaughtError: Sentry.reactErrorHandler(),
+            onRecoverableError: Sentry.reactErrorHandler(),
+        }).render(
             <StrictMode>
                 <App {...props} />
             </StrictMode>,

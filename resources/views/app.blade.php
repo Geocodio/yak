@@ -7,6 +7,11 @@
     @if (app()->runningUnitTests())
         <meta name="yak-embed-log" content="1">
     @endif
+    @if (config('sentry.frontend_dsn'))
+        <meta name="yak-sentry-dsn" content="{{ config('sentry.frontend_dsn') }}">
+        <meta name="yak-sentry-environment" content="{{ app()->environment() }}">
+        <meta name="yak-sentry-release" content="{{ config('sentry.release') }}">
+    @endif
     @viteReactRefresh
     @vite(['resources/css/app.css', 'resources/js/app.tsx'])
     <x-inertia::head>
