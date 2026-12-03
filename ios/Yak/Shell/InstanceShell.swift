@@ -258,7 +258,11 @@ struct InstanceShell: View {
                     closeWebPage()
                     if isCompactWidth { scene.setDrawerOpen(true) }
                 },
-                openBrowser: { model.browserURL = $0 }
+                openBrowser: { model.browserURL = $0 },
+                openThread: { threadID in
+                    closeWebPage()
+                    scene.open(thread: threadID, isCompactWidth: isCompactWidth)
+                }
             )
             .id(webPageFrame.area)
         } else if let threadID = scene.state.threadID, !scene.state.isNewThreadOpen {

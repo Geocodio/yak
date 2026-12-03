@@ -97,7 +97,10 @@ private let instanceURL = URL(string: "https://yak.example.com")!
         harness.model.open(link: URL(string: "https://yak.example.com/app/embed/threads/d0e515ef")!)
         #expect(harness.model.pendingRequest?.request == .openThread("d0e515ef"))
         harness.model.open(link: URL(string: "https://example.com/docs")!)
-        guard let pending = harness.model.pendingRequest else { return Issue.record("no request") }
+        guard let pending = harness.model.pendingRequest else {
+            Issue.record("no request")
+            return
+        }
         #expect(pending.request == .openBrowser(URL(string: "https://example.com/docs")!))
         harness.model.requestHandled(serial: pending.serial)
         #expect(harness.model.pendingRequest == nil)
@@ -262,7 +265,10 @@ private let instanceURL = URL(string: "https://yak.example.com")!
         model.navigationCommitted()
         model.receive(.ready(threadID: "d0e515ef", path: "/app/embed/threads/d0e515ef", latestSequence: 1, title: "t"))
         // Another view of the instance makes a newer session.
-        guard case .mint(let grant) = await broker.takeTurn(seenEpoch: nil) else { return Issue.record("no turn") }
+        guard case .mint(let grant) = await broker.takeTurn(seenEpoch: nil) else {
+            Issue.record("no turn")
+            return
+        }
         await broker.finishTurn(token: grant.token, established: true)
         model.receive(.authExpired)
         #expect(await TestTimeScale.poll { page.reloads == 1 })
