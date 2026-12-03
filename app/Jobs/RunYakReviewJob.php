@@ -754,7 +754,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $decision['event'] = $decision['candidate'] = 'COMMENT';
                 $decision['reasons'][] = 'A deep review is still running.';
             }
-            $deepLine = "**A deep review is running.** It runs because {$plan->reasonSentence()}. Yak will add a second review with sandbox-checked findings.";
+            $deepLine = ReviewWording::statusLine('running', $style, $plan->reasonSentence());
             $body = $deepLine . "\n\n" . $body;
         }
 
@@ -819,6 +819,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $placed = new PlacedReviewComments;
         }
 
+        // The status line is edited alone later, so the rest of the posted body is kept as it was.
+        $bodyAfterStatusLine = $deepLine !== '' && str_starts_with($body, $deepLine . "\n\n") ? substr($body, strlen($deepLine) + 2) : $body;
+
         $review = PrReview::create([
             'yak_task_id' => $this->task->id,
             'repo' => $repository->slug,
@@ -842,6 +845,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'findings' => $this->numberedFindings($findings),
                     'summary' => $parsed->summary,
                     'decision' => $decision,
+                    'body' => $bodyAfterStatusLine,
                 ],
             ] : null,
         ]);

@@ -89,6 +89,7 @@ class DeepReviewRunner
             $deepResult = $this->readResult($result->resultSummary, $task);
 
             app(DeepReviewPublisher::class)->publish($review, $repository, $task, $plan, $deepResult, $metadata, $readFileAtHead, $footer);
+            app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
             $recorder->mark('post_agent');
         } catch (AccountSlotUnavailable $exception) {
             $this->setPlanState($review, ['status' => 'pending']);
@@ -198,6 +199,8 @@ class DeepReviewRunner
         } catch (\Throwable $commentException) {
             TaskLogger::warning($task, 'Could not post the deep review failure comment', ['error' => $commentException->getMessage()]);
         }
+
+        app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
     }
 
     /**

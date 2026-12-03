@@ -1820,6 +1820,27 @@ GRAPHQL;
         return $response->json();
     }
 
+    /**
+     * Replaces the body of a submitted review. Best effort: a refusal or a lost connection is logged and answered with false.
+     */
+    public function updatePullRequestReview(int $installationId, string $repoSlug, int $prNumber, int $reviewId, string $body): bool
+    {
+        try {
+            $response = $this->installationClient($installationId)
+                ->put("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews/{$reviewId}", ['body' => $body]);
+        } catch (\Throwable $exception) {
+            Log::warning("Could not update review {$reviewId} on {$repoSlug}#{$prNumber}: {$exception->getMessage()}");
+
+            return false;
+        }
+
+        if (! $response->successful()) {
+            Log::warning("GitHub refused to update review {$reviewId} on {$repoSlug}#{$prNumber} ({$response->status()}).");
+        }
+
+        return $response->successful();
+    }
+
     public function dismissPullRequestReview(
         int $installationId,
         string $repoSlug,

@@ -89,6 +89,7 @@ function deepJobSetup(array $options = []): array
         'failDismiss' => [],
         'verdict' => 'Approve with suggestions',
         'style' => 'labels',
+        'statusEditWorks' => true,
     ];
 
     config()->set('yak.channels.github.installation_id', 12345);
@@ -126,6 +127,7 @@ function deepJobSetup(array $options = []): array
     $state->comments = [];
     $state->replies = [];
     $state->dismissed = [];
+    $state->statusEdits = [];
 
     $sandbox = mock(IncusSandboxManager::class)->shouldIgnoreMissing();
     $sandbox->shouldReceive('create')->andReturn('yak-task-' . $task->id);
@@ -186,6 +188,11 @@ function deepJobSetup(array $options = []): array
             throw new RuntimeException('GitHub answered 422');
         }
         $state->dismissed[] = $reviewId;
+    });
+    $github->shouldReceive('updatePullRequestReview')->andReturnUsing(function (...$arguments) use ($state, $options) {
+        $state->statusEdits[] = $arguments;
+
+        return $options['statusEditWorks'];
     });
     app()->instance(GitHubAppService::class, $github);
 
@@ -700,4 +707,80 @@ it('keeps the labels first review when the style is labels', function () {
     deepJobRun($setup);
 
     expect($setup['state']->reviews[0][3])->toStartWith('LGTM');
+});
+
+const STATUS_RUNNING_LABELS = '**A deep review is running.** It runs because the fast review found a must-fix problem. Yak will add a second review with sandbox-checked findings.';
+const STATUS_RUNNING_PLAIN = '**First pass done. A deeper review is still running** because the fast review found a must-fix problem. It checks its findings by running code, so it takes a few minutes. Watch the *Yak review* check.';
+
+it('writes the status line in the first review in each style', function (string $style, string $line) {
+    $setup = deepJobSetup(['style' => $style, 'enforce' => true]);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->reviews[0][3])->toStartWith($line . "\n\n");
+})->with([
+    'labels' => ['labels', STATUS_RUNNING_LABELS],
+    'plain' => ['plain', STATUS_RUNNING_PLAIN],
+]);
+
+it('keeps the rest of the first review body so the status line can be edited alone', function () {
+    $setup = deepJobSetup(['enforce' => true]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($setup['state']->reviews[0][3])->toBe(STATUS_RUNNING_LABELS . "\n\n" . $review->deep_review['fast']['body']);
+});
+
+it('edits the status line of the first review once the deep review posts', function (string $style, string $line) {
+    $setup = deepJobSetup(['style' => $style, 'enforce' => true]);
+
+    deepJobRun($setup);
+
+    $running = $style === 'plain' ? STATUS_RUNNING_PLAIN : STATUS_RUNNING_LABELS;
+    $rest = substr($setup['state']->reviews[0][3], strlen($running) + 2);
+
+    expect($setup['state']->statusEdits)->toHaveCount(1)
+        ->and($setup['state']->statusEdits[0])->toBe([12345, 'acme/widgets', 42, 7001, $line . "\n\n" . $rest]);
+})->with([
+    'labels' => ['labels', '**The deep review is finished.** See the next review.'],
+    'plain' => ['plain', '**First pass.** The deeper review is finished. See the review below.'],
+]);
+
+it('edits the status line of the first review when the deep review fails, and keeps the failure comment', function (string $style, string $line) {
+    $setup = deepJobSetup(['style' => $style, 'enforce' => true, 'deepAgent' => deepJobAgentResult('s-deep', isError: true)]);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->statusEdits)->toHaveCount(1)
+        ->and($setup['state']->statusEdits[0][3])->toBe(7001)
+        ->and($setup['state']->statusEdits[0][4])->toStartWith($line . "\n\n")
+        ->and($setup['state']->comments)->toHaveCount(1)
+        ->and($setup['state']->comments[0])->toContain('The deep review did not finish.');
+})->with([
+    'labels' => ['labels', '**The deep review did not finish.** This review stands alone.'],
+    'plain' => ['plain', '**First pass.** The deeper review did not finish, so this review stands alone.'],
+]);
+
+it('changes nothing else when the status line edit fails', function () {
+    $setup = deepJobSetup(['enforce' => true, 'statusEditWorks' => false]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($setup['state']->statusEdits)->toHaveCount(1)
+        ->and($review->deep_review['status'])->toBe('done')
+        ->and($review->github_review_id)->toBe(7002)
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success)
+        ->and($setup['state']->comments)->toBe([]);
+});
+
+it('does not edit a status line when the repository has no deep review', function () {
+    $setup = deepJobSetup(['deepEnabled' => false]);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->statusEdits)->toBe([])->and($setup['state']->reviews[0][3])->not->toContain('deep review');
 });
