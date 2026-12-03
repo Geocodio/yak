@@ -21,7 +21,7 @@ class ReviewPills
 
     public static function isValid(string $kind, string $label): bool
     {
-        return in_array($kind, self::KINDS, true) && preg_match('/^L[0-9]{1,6}$/', $label) === 1;
+        return in_array($kind, self::KINDS, true) && preg_match('/\\AL[0-9]{1,6}\\z/', $label) === 1;
     }
 
     public static function url(string $kind, string $label): string
@@ -35,21 +35,25 @@ class ReviewPills
     }
 
     /**
-     * Draws every missing pill. True only when each one exists afterwards.
+     * Draws every missing pill and stores it only when the render is a
+     * complete PNG. Never throws. The 60 second limit is checked between
+     * renders only, because a render cannot be interrupted, so the call can
+     * overrun it by one render. The result comes from what exists on the
+     * disk afterwards.
      *
-     * @param  list<array{0: string, 1: string}>  $pills  kind and label pairs
+     * @param  array<mixed>  $pills  a list of [kind, label] pairs; anything else makes it return false
      */
     public function ensure(array $pills): bool
     {
-        foreach ($pills as [$kind, $label]) {
-            if (! self::isValid($kind, $label)) {
+        foreach ($pills as $pill) {
+            if (! is_array($pill) || ! array_is_list($pill) || count($pill) !== 2
+                || ! is_string($pill[0]) || ! is_string($pill[1]) || ! self::isValid($pill[0], $pill[1])) {
                 return false;
             }
         }
 
         $disk = Storage::disk('artifacts');
-        $deadline = microtime(true) + self::TIME_LIMIT_SECONDS;
-        $allExist = true;
+        $deadline = now()->getTimestamp() + self::TIME_LIMIT_SECONDS;
 
         foreach ($pills as [$kind, $label]) {
             $path = self::path($kind, $label);
@@ -58,18 +62,27 @@ class ReviewPills
                 continue;
             }
 
-            if (microtime(true) > $deadline) {
-                return false;
+            if (now()->getTimestamp() > $deadline) {
+                break;
             }
 
             $renderedPath = null;
+            $temporaryPath = 'review-pills/.tmp-' . bin2hex(random_bytes(6)) . '.png';
 
             try {
                 $renderedPath = $this->renderer->render('PrLinePill', ['theme' => 'light', 'kind' => $kind, 'label' => $label]);
-                $disk->put($path, (string) file_get_contents($renderedPath));
+                $bytes = @file_get_contents($renderedPath);
+
+                if (! is_string($bytes) || ! self::isPng($bytes)) {
+                    throw new \RuntimeException('the render is not a PNG');
+                }
+
+                if (! $disk->put($temporaryPath, $bytes) || ! $disk->move($temporaryPath, $path)) {
+                    throw new \RuntimeException('the pill could not be written');
+                }
             } catch (\Throwable $exception) {
                 Log::warning('Review pill render failed', ['kind' => $kind, 'label' => $label, 'error' => $exception->getMessage()]);
-                $allExist = false;
+                $disk->delete($temporaryPath);
             } finally {
                 if ($renderedPath !== null) {
                     @unlink($renderedPath);
@@ -77,6 +90,17 @@ class ReviewPills
             }
         }
 
-        return $allExist;
+        foreach ($pills as [$kind, $label]) {
+            if (! $disk->exists(self::path($kind, $label))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function isPng(string $bytes): bool
+    {
+        return str_starts_with($bytes, "\x89PNG\r\n\x1a\n");
     }
 }

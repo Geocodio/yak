@@ -18,6 +18,7 @@ class ReviewPillController extends Controller
 
         $path = ReviewPills::path($kind, $label);
         abort_unless(Storage::disk('artifacts')->exists($path), 404);
+        abort_unless(ReviewPills::isPng((string) Storage::disk('artifacts')->get($path)), 404);
 
         return response()->file(Storage::disk('artifacts')->path($path), [
             'Content-Type' => 'image/png',
