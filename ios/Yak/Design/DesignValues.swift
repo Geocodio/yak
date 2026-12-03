@@ -12,6 +12,10 @@ enum Design {
     static let closedMarkOpacity: Double = 0.62
     /// The tint of a search notice: its status color over the quiet surface.
     static let noticeTintOpacity: Double = 0.12
+    /// How much of the ring's line the track keeps.
+    static let ringTrackOpacity: Double = 0.25
+    /// The tint of the merged pull request chip: the accent over the page.
+    static let mergedChipTintOpacity: Double = 0.08
     /// How dim the agents bar's dot gets at the low point of its pulse.
     static let agentDotDimOpacity: Double = 0.4
 
@@ -122,6 +126,13 @@ enum Design {
         static let loadingBar: CGFloat = 2
         /// The room an entry tile's icon keeps at the default size, so the labels of the tiles in a row share a baseline.
         static let tileIcon: CGFloat = 24
+        /// The context ring's diameter and the width of its line.
+        static let contextRing: CGFloat = 18
+        static let contextRingLine: CGFloat = 2
+        /// The height of the pull request chip's tinted label; its tap area is `control`.
+        static let pullRequestChip: CGFloat = 20
+        /// The thickness of the sheet's meters.
+        static let meter: CGFloat = 6
         /// A status pill's smallest height.
         static let pill: CGFloat = 24
         /// The rows of shapes shown while a search waits for its answer.

@@ -5,6 +5,12 @@ public struct Composer: Codable, Equatable, Sendable {
     public let models: [ModelFamily]
     public let accountName: String?
     public let nextAttachmentNumber: Int
+    /// What the session holds; nil before anything is measured and from an older server.
+    public let context: ContextUsage?
+    /// The context window by model id and family, plus `default`; empty from an older server.
+    public let contextWindows: [String: Int]
+    /// The running turn's steps and limit; nil when no turn runs and from an older server.
+    public let turn: ComposerTurn?
     /// The signed-in person's own saved reply for this thread, empty when there is none.
     public let draft: String
 
@@ -15,6 +21,9 @@ public struct Composer: Codable, Equatable, Sendable {
         models: [ModelFamily],
         accountName: String? = nil,
         nextAttachmentNumber: Int,
+        context: ContextUsage? = nil,
+        contextWindows: [String: Int] = [:],
+        turn: ComposerTurn? = nil,
         draft: String = ""
     ) {
         self.state = state
@@ -23,6 +32,9 @@ public struct Composer: Codable, Equatable, Sendable {
         self.models = models
         self.accountName = accountName
         self.nextAttachmentNumber = nextAttachmentNumber
+        self.context = context
+        self.contextWindows = contextWindows
+        self.turn = turn
         self.draft = draft
     }
 
@@ -35,6 +47,9 @@ public struct Composer: Codable, Equatable, Sendable {
         models = try container.decode([ModelFamily].self, forKey: .models)
         accountName = try container.decodeIfPresent(String.self, forKey: .accountName)
         nextAttachmentNumber = try container.decode(Int.self, forKey: .nextAttachmentNumber)
+        context = (try? container.decodeIfPresent(ContextUsage.self, forKey: .context)) ?? nil
+        contextWindows = (try? container.decodeIfPresent([String: Int].self, forKey: .contextWindows)) ?? [:]
+        turn = (try? container.decodeIfPresent(ComposerTurn.self, forKey: .turn)) ?? nil
         draft = try container.decodeIfPresent(String.self, forKey: .draft) ?? ""
     }
 }

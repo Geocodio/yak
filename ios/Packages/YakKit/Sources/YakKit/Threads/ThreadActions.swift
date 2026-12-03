@@ -52,6 +52,29 @@ extension ThreadEngine {
         return AgentsStopResult(outcome: outcome, agents: outcome == .done ? lastAgentsStop : nil)
     }
 
+    /// Asks the server to raise the running turn's step limit; a second call while one is in flight joins it. The page
+    /// is read again afterwards, so the thread show carries the new numbers too.
+    public func addSteps() async -> StepLimitResult {
+        if actionTasks["steps:add"] == nil {
+            lastStepLimitTurn = nil
+            lastStepLimitAdded = 0
+        }
+        let outcome = await perform(
+            "steps:add", .addSteps(threadID),
+            onResponse: { engine, answer in
+                await engine.noteStepLimit(answer.turn, added: answer.added)
+                return false
+            })
+        return StepLimitResult(
+            outcome: outcome, turn: outcome == .done ? lastStepLimitTurn : nil,
+            added: outcome == .done ? lastStepLimitAdded : 0)
+    }
+
+    func noteStepLimit(_ turn: ComposerTurn?, added: Int) {
+        lastStepLimitTurn = turn
+        lastStepLimitAdded = added
+    }
+
     func noteAgentsStop(_ agents: RunningAgents) { lastAgentsStop = agents }
 
     public func retryRestore() async -> ThreadActionOutcome {

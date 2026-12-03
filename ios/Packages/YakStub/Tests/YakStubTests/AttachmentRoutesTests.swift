@@ -133,6 +133,23 @@ import Testing
         #expect(feature.lastSummary?.fields["send_key"] == ["k2"])
     }
 
+    @Test func theSendKeysOfEveryUploadAreListedInOrder() {
+        let feature = attachments("upload-fails")
+        _ = send(feature, "upload-fails", key: "k1")
+        _ = send(feature, "upload-fails", key: "k1")
+        let list = StubRequest(method: "GET", path: "/__stub/attachments/send-keys")
+        func keys() -> String {
+            guard
+                case .reply(200, _, let body)? = feature.reply(to: list, scenario: "upload-fails", baseURL: Self.base)?
+                    .answer
+            else { return "not answered" }
+            return String(decoding: body, as: UTF8.self)
+        }
+        #expect(keys() == "k1\nk1")
+        feature.begin()
+        #expect(keys().isEmpty)
+    }
+
     @Test func aNewThreadAnswersCreated() {
         let feature = attachments("chat-attachments")
         #expect(status(send(feature, "chat-attachments", key: "k1", route: "threads")) == 201)
