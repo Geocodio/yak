@@ -8,6 +8,14 @@ import type { Manifest, Script } from './lib/v3/types';
 import v3Manifest from '../fixtures/v3/manifest.json';
 import v3Script from '../fixtures/v3/script.json';
 import { SAMPLE_PROPS } from './preview/sample';
+import { PrHeaderCard, type PrHeaderCardProps } from './compositions/pr/PrHeaderCard';
+import { PrPoster, type PrPosterProps } from './compositions/pr/PrPoster';
+import { PrRiskMap, riskMapMetadata, type PrRiskMapProps } from './compositions/pr/PrRiskMap';
+import { PrFilesMap, filesMapMetadata, type PrFilesMapProps } from './compositions/pr/PrFilesMap';
+import prHeaderFixture from '../fixtures/pr/header-person-light.json';
+import prPosterFixture from '../fixtures/pr/poster.json';
+import prRiskFixture from '../fixtures/pr/risk-light.json';
+import prFilesFixture from '../fixtures/pr/files-light.json';
 
 const FPS = 30;
 
@@ -66,6 +74,44 @@ export const RemotionRoot = () => (
       durationInFrames={FPS * 20}
       defaultProps={SAMPLE_PROPS}
       calculateMetadata={walkthroughV3Metadata}
+    />
+    <Composition
+      id="PrHeaderCard"
+      component={PrHeaderCard}
+      fps={FPS}
+      width={840}
+      height={168}
+      durationInFrames={1}
+      defaultProps={prHeaderFixture as PrHeaderCardProps}
+    />
+    <Composition
+      id="PrPoster"
+      component={PrPoster}
+      fps={FPS}
+      width={840}
+      height={472}
+      durationInFrames={1}
+      defaultProps={prPosterFixture as PrPosterProps}
+    />
+    <Composition
+      id="PrRiskMap"
+      component={PrRiskMap}
+      fps={FPS}
+      width={840}
+      height={424}
+      durationInFrames={1}
+      defaultProps={prRiskFixture as PrRiskMapProps}
+      calculateMetadata={riskMapMetadata}
+    />
+    <Composition
+      id="PrFilesMap"
+      component={PrFilesMap}
+      fps={FPS}
+      width={840}
+      height={324}
+      durationInFrames={1}
+      defaultProps={prFilesFixture as PrFilesMapProps}
+      calculateMetadata={filesMapMetadata}
     />
   </>
 );
