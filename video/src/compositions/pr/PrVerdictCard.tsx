@@ -1,3 +1,4 @@
+import { verdictCardHeight } from '../../lib/pr/layout';
 import { FONT_MONO, FONT_SANS, RISK_FILL, oneLine, tokensFor, type PrTheme } from '../../lib/pr/theme';
 
 export type ReviewSeverity = 'blocks' | 'should_fix' | 'nit' | 'question';
@@ -25,11 +26,6 @@ const VERDICT_ICON = {
   should_fix: ['M12 7v6', 'M12 17h.01'],
   clean: ['M20 6 9 17l-5-5'],
 } as const;
-
-/** 60 for borders and padding, a 48px header, then 46 for the counts line, and 27 for the divider plus 40 per detail line. */
-export function verdictCardHeight(counts: number, details: number): number {
-  return 4 + 60 + 48 + (counts > 0 ? 18 + 32 : 0) + (details > 0 ? 45 + 40 * details - 8 : 0);
-}
 
 export const verdictCardMetadata = ({ props }: { props: PrVerdictCardProps }) => ({
   height: verdictCardHeight(props.counts.length, props.details.length),
