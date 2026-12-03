@@ -86,3 +86,15 @@ it('fences code with a longer fence than any backtick run', function () {
         ->and(ModelText::fenced('a ``` b', 'php'))->toBe("````php\na ``` b\n````")
         ->and(ModelText::fenced('x', "ph p`\n"))->toBe("```php\nx\n```");
 });
+
+it('keeps an issue reference from linking', function (string $text, string $expected) {
+    expect(ModelText::prose($text))->toBe($expected)->and(ModelText::plain($text))->toBe($expected);
+})->with([
+    'a bare reference' => ['see #1', "see #\u{200B}1"],
+    'in parentheses' => ['fixed in (#12)', "fixed in (#\u{200B}12)"],
+    'after a hyphen' => ['GH-#3', "GH-#\u{200B}3"],
+    'a cross-repository reference' => ['see acme/widgets#7', "see acme/widgets#\u{200B}7"],
+    'a character reference' => ['at &#64; sign', "at &\u{200B}#64; sign"],
+    'a language name' => ['written in C# today', 'written in C# today'],
+    'a heading word' => ['use #heading here', 'use #heading here'],
+]);

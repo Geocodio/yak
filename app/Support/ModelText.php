@@ -27,7 +27,7 @@ final class ModelText
     }
 
     /**
-     * Prose: pings, tags, comments, images, character references, links,
+     * Prose: pings, issue references, tags, comments, images, character references, links,
      * link definitions and line-leading fences are all made inert by
      * inserting a zero-width space, never an entity or a backslash, so text
      * inside code spans reads the same.
@@ -35,6 +35,7 @@ final class ModelText
     public static function prose(string $text): string
     {
         $text = trim(self::clean($text));
+        $text = (string) preg_replace('/(?<!&)#(?=\d)/', "#\u{200B}", $text);
         $text = (string) preg_replace('/&(?=(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)/', "&\u{200B}", $text);
         $text = (string) preg_replace('/(?<![A-Za-z0-9])@(?=[A-Za-z0-9_])/', "@\u{200B}", $text);
         $text = (string) preg_replace('/<(?=[A-Za-z\/!?])/', "<\u{200B}", $text);

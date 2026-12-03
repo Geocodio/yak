@@ -238,6 +238,12 @@ it('renders the diff summary and file names without html escaping', function () 
         ->and($fast)->toContain('Bin 190533 -> 176275 bytes')->toContain('- a&b.php')->not->toContain('&gt;');
 });
 
+it('tells the lead to name first-review findings without a hash', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.', 25, 300);
+
+    expect($prompt)->toContain('"first-review finding 1", never with a `#`')->not->toMatch('/(?<![A-Za-z0-9`])#\d/');
+});
+
 it('has a specialist step cap of 50', function () {
     expect(config('yak.pr_review.deep.specialist_max_turns'))->toBe(50);
 });
