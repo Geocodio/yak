@@ -635,7 +635,11 @@ class YakTask extends Model
      */
     public function hasNewerCodeRun(): bool
     {
-        return $this->conversation()->contains(fn (self $member): bool => $member->id > $this->id && ! $member->answer_only);
+        $active = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi];
+
+        return $this->conversation()->contains(fn (self $member): bool => $member->id > $this->id
+            && ! $member->answer_only
+            && in_array($member->status, $active, true));
     }
 
     /**

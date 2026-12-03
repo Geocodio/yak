@@ -92,6 +92,11 @@ trait FinishesFollowUpRuns
 
         if ($hasNewCommits && $this->task->answer_only) {
             TaskLogger::warning($this->task, 'Answer-only follow-up produced commits; discarding them without pushing');
+            $sandbox->run(
+                $containerName,
+                'cd ' . IncusSandboxManager::workspacePath() . ' && git reset --hard ' . escapeshellarg("origin/{$branchName}"),
+                timeout: 15,
+            );
             $hasNewCommits = false;
         }
 

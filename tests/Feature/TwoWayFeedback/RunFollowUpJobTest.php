@@ -161,6 +161,7 @@ test('an answer-only follow-up with commits does not push and resolves like the 
     finishTaskTurn(FinishFollowUpTurnJob::class, $task, $shell, "## What changed in this run\n\nThe email goes to the owner.\n\n## PR description\n\n## Summary\n\nRewritten.");
 
     expect($shell->commandsMatching('git push'))->toBe([])
+        ->and($shell->commandsMatching('git reset --hard'))->not->toBe([])
         ->and($task->fresh()->pr_body_update)->toBeNull();
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed);
 });

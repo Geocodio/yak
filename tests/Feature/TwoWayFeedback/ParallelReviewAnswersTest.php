@@ -193,8 +193,31 @@ it('hands an older run its CI result to a newer run without retrying or opening 
 
     (new ProcessCIResultJob($older, passed: false, output: 'boom'))->handle();
 
-    expect($older->fresh()->status)->toBe(TaskStatus::Success);
+    expect($older->fresh()->status)->toBe(TaskStatus::Success)
+        ->and(PendingSteeringMessage::where('root_task_id', $older->id)->where('source', 'ci')->value('text'))->toContain('boom');
     Queue::assertNotPushed(RetryYakJob::class);
+});
+
+it('queues nothing when a passing CI result is handed to a newer run', function () {
+    Queue::fake();
+    $older = reviewedRoot(['status' => TaskStatus::AwaitingCi]);
+    YakTask::factory()->running()->create(['parent_task_id' => $older->id, 'repo' => 'acme/web', 'branch_name' => 'yak/CSV-1']);
+
+    (new ProcessCIResultJob($older, passed: true))->handle();
+
+    expect($older->fresh()->status)->toBe(TaskStatus::Success)
+        ->and(PendingSteeringMessage::where('root_task_id', $older->id)->exists())->toBeFalse();
+});
+
+it('keeps the CI result when the newer run already finished', function () {
+    Queue::fake();
+    $older = reviewedRoot(['status' => TaskStatus::AwaitingCi, 'attempts' => 0]);
+    YakTask::factory()->success()->create(['parent_task_id' => $older->id, 'repo' => 'acme/web', 'branch_name' => 'yak/CSV-1']);
+
+    (new ProcessCIResultJob($older, passed: false, output: 'boom'))->handle();
+
+    expect($older->fresh()->status)->toBe(TaskStatus::Retrying);
+    Queue::assertPushed(RetryYakJob::class);
 });
 
 it('processes the CI result normally when only an answer-only run follows', function () {
