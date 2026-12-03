@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProper
 import { useNow } from '@/components/activity/Elapsed';
 import type { PipelineNodeState, PrReviewPipeline, PrReviewPipelineCandidate, PrReviewPipelineSpecialist } from '@/types/prReviews';
 import { ReviewPipelineDetail, conclusionLabel } from './ReviewPipelineDetail';
-import { DECISION_LABEL, STATE_LABEL, StatusIcon, candidateOutcome, duration, endedAt, formatUsd, hasDeepReview, runNodeId, seconds, specialistNodeId, summary, totalCost } from './pipelineParts';
+import { shortModel, DECISION_LABEL, STATE_LABEL, StatusIcon, candidateOutcome, duration, endedAt, formatUsd, hasDeepReview, runNodeId, seconds, specialistNodeId, summary, totalCost } from './pipelineParts';
 
 /*
  * The review pipeline of one run as a graph, with a detail panel for the selected node.
@@ -43,13 +43,14 @@ const BOX = 'relative rounded-card rounded-tl-none border border-hair-strong bg-
 
 type Select = { selected: string; onSelect: (id: string) => void };
 
-function Node({ id, state, name, line2, time, selected, onSelect }: Select & { id: string; state: PipelineNodeState; name: ReactNode; line2?: ReactNode; time?: ReactNode }) {
+function Node({ id, state, name, line2, time, title, selected, onSelect }: Select & { id: string; state: PipelineNodeState; name: ReactNode; line2?: ReactNode; time?: ReactNode; title?: string }) {
     return (
         <button
             type="button"
             data-node={id}
             data-state={state}
             data-testid={`pipeline-node-${id}`}
+            title={title}
             aria-pressed={selected === id}
             onClick={() => onSelect(id)}
             className={cn(
@@ -98,7 +99,8 @@ function Group({ id, state, tab, children }: { id: string; state: PipelineNodeSt
     );
 }
 
-const ModelBadge = ({ label }: { label: string | null }) => (label === null || label === '' ? null : <Badge tone="neutral">{label}</Badge>);
+/** The model's family on the graph ("Opus"); the full label ("Opus 5.5") is its title and lives in the detail panel. */
+const ModelBadge = ({ label }: { label: string | null }) => (label === null || label === '' ? null : <Badge tone="neutral" title={label}>{shortModel(label)}</Badge>);
 
 /** Edges as [from, to, bend]: `out` bends near the source (a fan-out), `in` near the target (a fan-in). */
 function edgesFor(pipeline: PrReviewPipeline): Edge[] {
@@ -168,13 +170,13 @@ function SpecialistNode({ specialist, model, now, ...select }: Select & { specia
     const runTime = (run: PrReviewPipelineSpecialist['runs'][number]) => duration(run.startedAt, run.finishedAt, run.state === 'running' ? now : null);
 
     if (specialist.runs.length === 0) {
-        return <Node id={id} state={specialist.state} name={specialist.name} line2={<ModelBadge label={model(specialist.model)} />} time={specialist.state === 'skipped' ? 'Not selected' : 'Waiting'} {...select} />;
+        return <Node id={id} state={specialist.state} name={specialist.name} title={model(specialist.model) ?? undefined} line2={<ModelBadge label={model(specialist.model)} />} time={specialist.state === 'skipped' ? 'Not selected' : 'Waiting'} {...select} />;
     }
 
     if (specialist.runs.length === 1) {
         const run = specialist.runs[0];
 
-        return <Node id={id} state={run.state} name={specialist.name} line2={<ModelBadge label={model(specialist.model)} />} time={runTime(run)} {...select} />;
+        return <Node id={id} state={run.state} name={specialist.name} title={model(specialist.model) ?? undefined} line2={<ModelBadge label={model(specialist.model)} />} time={runTime(run)} {...select} />;
     }
 
     return (
@@ -297,7 +299,8 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
         if (column === undefined || prove === null || merge === null) {
             return;
         }
-        const pad = 14;
+        // The region keeps 14px around its nodes, less when a narrow card tightens the column gap.
+        const pad = Math.min(14, Math.floor(parseFloat(getComputedStyle(canvas.querySelector<HTMLElement>('[data-grid]')!).columnGap) / 2) - 1);
         const left = column.left - origin.left - pad;
         const top = column.top - origin.top - pad;
         const bottom = Math.max(column.bottom - origin.top, prove.bottom, merge.bottom) + pad;
@@ -313,8 +316,10 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
             const kind: WireKind = b.state === 'running' ? 'run' : a.state === 'skipped' || b.state === 'skipped' ? 'skip' : a.state === 'waiting' || b.state === 'waiting' ? 'wait' : 'plain';
             let d = `M${x1} ${y1}H${x2}`;
             if (Math.abs(y1 - y2) >= 0.5) {
-                const elbow = bend === 'out' ? x1 + 13 : x2 - 13;
-                const radius = Math.min(8, Math.abs(y2 - y1) / 2);
+                // The elbow sits 13px from its node, closer when a narrow card tightens the gap.
+                const offset = Math.min(13, Math.max(6, (x2 - x1) / 2));
+                const elbow = bend === 'out' ? x1 + offset : x2 - offset;
+                const radius = Math.min(8, Math.abs(y2 - y1) / 2, offset - 3);
                 const sign = y2 > y1 ? 1 : -1;
                 d = `M${x1} ${y1}H${elbow - radius}Q${elbow} ${y1} ${elbow} ${y1 + sign * radius}V${y2 - sign * radius}Q${elbow} ${y2} ${elbow + radius} ${y2}H${x2}`;
             }
@@ -378,8 +383,8 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                 {pill}
                 {meta !== '' && <span className="text-[12px] tabular-nums text-muted">{meta}</span>}
             </div>
-            <div className="overflow-x-auto border-b border-hair bg-sidebar">
-                <div ref={canvasRef} className="relative mx-auto w-max px-3.5 pb-6 pt-[22px]">
+            <div className="@container overflow-x-auto border-b border-hair bg-sidebar" data-pipeline-scroller>
+                <div ref={canvasRef} className="relative mx-auto w-full min-w-min max-w-[1194px] px-2 pb-6 pt-[22px] @[1100px]:px-3.5">
                     <div className={cn('absolute z-0 rounded-card border border-hair-strong', isDeep ? 'bg-[color-mix(in_srgb,var(--panel)_45%,transparent)]' : 'border-dashed')} style={geometry?.region ?? { display: 'none' }} />
                     <button
                         type="button"
@@ -399,9 +404,9 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                         {geometry?.wires.map((wire, index) => <path key={index} d={wire.d} fill="none" strokeWidth={1.5} style={WIRE_STROKE[wire.kind]} />)}
                         {geometry?.wires.flatMap((wire, index) => wire.dots.map(([cx, cy], end) => <circle key={`${index}-${end}`} cx={cx} cy={cy} r={3} strokeWidth={1.5} style={{ fill: DOT_FILL[wire.kind], stroke: 'var(--sidebar)' }} />))}
                     </svg>
-                    <div data-grid className="relative z-[2] grid grid-cols-[minmax(124px,max-content)_minmax(132px,max-content)_minmax(150px,max-content)_minmax(120px,max-content)_minmax(168px,max-content)_minmax(142px,max-content)_minmax(156px,max-content)] gap-x-[29px] gap-y-[58px]">
+                    <div data-grid className="relative z-[2] grid grid-cols-[minmax(max-content,124fr)_minmax(max-content,132fr)_minmax(max-content,150fr)_minmax(max-content,120fr)_minmax(max-content,168fr)_minmax(max-content,142fr)_minmax(max-content,156fr)] gap-x-[15px] gap-y-[58px] @[1100px]:gap-x-[22px] @[1200px]:gap-x-[29px]">
                         <div className="col-start-1 row-start-1 flex">
-                            <Node id="first" state={first.state} name="First review" line2={<ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
+                            <Node id="first" state={first.state} name="First review" title={model(first.model) ?? undefined} line2={<ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
                         </div>
                         <div className="col-start-2 row-start-1 flex">
                             <Node

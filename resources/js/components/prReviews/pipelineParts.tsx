@@ -105,6 +105,9 @@ export function span(from: string | null, to: string | null, now: number | null)
     return start === null || length === null ? null : `${start} to ${clock(to) ?? 'now'} (${length})`;
 }
 
+/** A model label's family, its first word: "Opus 5.5" reads "Opus". */
+export const shortModel = (label: string) => label.split(' ')[0];
+
 export const formatUsd = (usd: number) => `$${usd.toFixed(2)}`;
 
 /** The cost of the whole run so far: the first review plus the lead and its specialists. */
