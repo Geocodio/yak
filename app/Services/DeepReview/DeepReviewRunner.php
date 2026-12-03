@@ -1,0 +1,254 @@
+<?php
+
+namespace App\Services\DeepReview;
+
+use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Contracts\AgentRunner;
+use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\DeepReviewPlan;
+use App\DataTransferObjects\DeepReviewResult;
+use App\Enums\TaskRunKind;
+use App\Exceptions\AccountSlotUnavailable;
+use App\Exceptions\ClaudeAuthException;
+use App\Exceptions\DeepReviewFailed;
+use App\Exceptions\InvalidDeepReviewResult;
+use App\Jobs\RunYakReviewJob;
+use App\Models\DailyCost;
+use App\Models\PrReview;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\YakTask;
+use App\Services\IncusSandboxManager;
+use App\Services\TaskLogger;
+use App\Services\TaskMetricsAccumulator;
+use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\RunawayGuard;
+use App\Support\PathMatcher;
+use App\YakPromptBuilder;
+
+/**
+ * Runs the second review pass in the sandbox the fast pass used: the lead
+ * agent with its specialists, then reads the result from the agent's reply and posts it. Every
+ * failure except a busy Claude account is contained here, so the fast review
+ * and the task are never affected.
+ */
+class DeepReviewRunner
+{
+    /**
+     * @param  array<string, mixed>  $metadata
+     * @param  array<string, mixed>  $promptContext
+     * @param  \Closure(string): ?string  $readFileAtHead
+     *
+     * @throws AccountSlotUnavailable when no turn slot of the Claude account is free; the plan goes back to pending
+     */
+    public function run(
+        YakTask $task,
+        Repository $repository,
+        PrReview $review,
+        DeepReviewPlan $plan,
+        string $containerName,
+        array $metadata,
+        array $promptContext,
+        AgentRunner $agent,
+        int $timeoutSeconds,
+        \Closure $readFileAtHead,
+        string $footer,
+    ): void {
+        $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
+        $progress = null;
+        $costUsd = null;
+
+        try {
+            $this->setPlanState($review, ['status' => 'running', 'task_run_id' => $recorder->id()]);
+            $progress = new DeepReviewProgress(
+                $review,
+                (string) config('yak.pr_review.deep.lead_model'),
+                $this->leadStepLimit($recorder->id()),
+                (int) config('yak.pr_review.deep.specialist_max_turns'),
+            );
+
+            $this->prepareWorkspace($containerName, $metadata, $promptContext);
+
+            $fastFindings = $this->fastFindings($review);
+            $request = new AgentRunRequest(
+                prompt: DeepReviewPrompts::leadPrompt($plan, $promptContext, $fastFindings, (string) ($review->deep_review['fast']['summary'] ?? ''), max(5, intdiv($timeoutSeconds, 60) - 5), (int) config('yak.max_turns')),
+                systemPrompt: YakPromptBuilder::systemPrompt($task),
+                containerName: $containerName,
+                timeoutSeconds: $timeoutSeconds,
+                maxBudgetUsd: (float) config('yak.max_budget_per_task'),
+                maxTurns: (int) config('yak.max_turns'),
+                model: (string) config('yak.pr_review.deep.lead_model'),
+                resumeSessionId: null,
+                mcpConfigPath: config('yak.mcp_config_path'),
+                task: $task,
+                agents: DeepReviewPrompts::agents($plan, $promptContext, $fastFindings),
+                onStreamLine: $progress->observe(...),
+            );
+
+            $recorder->agentStarted($request);
+            $result = $agent->run($request);
+            $recorder->agentFinished($result);
+            $costUsd = $result->costUsd;
+
+            TaskMetricsAccumulator::record($task, $result, keepSession: true);
+            DailyCost::accumulate($result->costUsd);
+
+            if ($result->isError) {
+                TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
+
+                throw new DeepReviewFailed(str_contains($result->resultSummary, 'timed out') ? 'The agent run timed out.' : 'The agent run failed.');
+            }
+
+            $deepResult = $this->readResult($result->resultSummary, $task);
+
+            app(DeepReviewPublisher::class)->publish($review, $repository, $task, $plan, $deepResult, $metadata, $readFileAtHead, $footer);
+            $progress->finish('done', null, $costUsd);
+            app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
+            app(ReviewCheck::class)->complete($task, $review->refresh());
+            $recorder->mark('post_agent');
+        } catch (AccountSlotUnavailable $exception) {
+            $this->setPlanState($review, ['status' => 'pending']);
+            $progress?->discard();
+            $recorder->failed($exception, 'account_slot_unavailable');
+
+            throw $exception;
+        } catch (\Throwable $exception) {
+            $recorder->failed($exception);
+            $this->fail($task, $repository, $review, $metadata, $exception, $progress, $costUsd);
+        } finally {
+            $recorder->finish();
+        }
+    }
+
+    /**
+     * The step limit the runaway guard enforces for this run.
+     */
+    private function leadStepLimit(?int $taskRunId): int
+    {
+        $run = $taskRunId === null ? null : TaskRun::query()->find($taskRunId);
+
+        return $run === null ? (int) config('yak.max_turns') : RunawayGuard::turnLimit($run);
+    }
+
+    /**
+     * Puts the workspace at the reviewed commit, since the fast agent shared
+     * it, and writes the reviewed diff for the specialists to read.
+     *
+     * @param  array<string, mixed>  $metadata
+     * @param  array<string, mixed>  $promptContext
+     */
+    private function prepareWorkspace(string $containerName, array $metadata, array $promptContext): void
+    {
+        $sandbox = app(IncusSandboxManager::class);
+        $workspace = IncusSandboxManager::workspacePath();
+        $head = escapeshellarg((string) $metadata['head_sha']);
+        $base = escapeshellarg((string) ($promptContext['reviewBase'] ?? $metadata['base_sha']));
+        // A pattern git's glob cannot express exactly is left out: the diff then holds a file the review never posts about.
+        $excludes = implode(' ', array_map(
+            escapeshellarg(...),
+            array_merge([], ...array_map(
+                fn (mixed $pattern): array => PathMatcher::gitPathspecs((string) $pattern) ?? [],
+                (array) ($promptContext['pathExcludes'] ?? []),
+            )),
+        ));
+        $directory = escapeshellarg(dirname(DeepReviewPrompts::DIFF_PATH));
+
+        $reset = $sandbox->run($containerName, "cd {$workspace} && git reset --hard {$head} && git clean -fd", timeout: 60);
+        $diff = $sandbox->run(
+            $containerName,
+            'mkdir -p ' . $directory
+                . " && cd {$workspace} && git diff {$base}...{$head} -- '.' {$excludes} > " . escapeshellarg(DeepReviewPrompts::DIFF_PATH),
+            timeout: 60,
+        );
+
+        if ($reset->exitCode() !== 0 || $diff->exitCode() !== 0) {
+            throw new DeepReviewFailed('The sandbox could not be prepared.');
+        }
+    }
+
+    /**
+     * The result comes from the agent's reply, which code in the sandbox cannot write.
+     */
+    private function readResult(string $reply, YakTask $task): DeepReviewResult
+    {
+        try {
+            return DeepReviewResult::fromAgentReply($reply);
+        } catch (InvalidDeepReviewResult $exception) {
+            TaskLogger::error($task, 'Deep review result is invalid', ['error' => $exception->getMessage()]);
+
+            throw new DeepReviewFailed('The deep review did not return a valid result.', previous: $exception);
+        }
+    }
+
+    /**
+     * @return list<array{number: int, file: string, line: int, severity: string, category: string, body: string}>
+     */
+    private function fastFindings(PrReview $review): array
+    {
+        return array_values(array_map(fn (array $finding): array => [
+            'number' => (int) $finding['number'],
+            'file' => (string) $finding['file'],
+            'line' => (int) $finding['line'],
+            'severity' => (string) $finding['severity'],
+            'category' => (string) $finding['category'],
+            'body' => (string) $finding['body'],
+        ], $review->deep_review['fast']['findings'] ?? []));
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function fail(YakTask $task, Repository $repository, PrReview $review, array $metadata, \Throwable $exception, ?DeepReviewProgress $progress, ?float $costUsd): void
+    {
+        $reason = match (true) {
+            $exception instanceof DeepReviewFailed => $exception->getMessage(),
+            $exception instanceof ClaudeAuthException => 'Claude could not sign in.',
+            default => 'The deep review hit an error.',
+        };
+
+        TaskLogger::error($task, 'Deep review failed', ['reason' => $reason, 'error' => $exception->getMessage()]);
+
+        // A review that is already posted and recorded as done is never turned into a failure.
+        try {
+            if (($review->refresh()->deep_review['status'] ?? null) === 'done') {
+                $progress?->finish('done', null, $costUsd);
+                app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
+                app(ReviewCheck::class)->complete($task, $review);
+
+                return;
+            }
+        } catch (\Throwable $stateException) {
+            TaskLogger::warning($task, 'Could not read the deep review state', ['error' => $stateException->getMessage()]);
+        }
+
+        $progress?->finish('failed', $reason, $costUsd);
+
+        try {
+            $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);
+        } catch (\Throwable $stateException) {
+            TaskLogger::warning($task, 'Could not store the deep review failure', ['error' => $stateException->getMessage()]);
+        }
+
+        try {
+            app(GitHubAppService::class)->commentOnPullRequest(
+                (int) config('yak.channels.github.installation_id'),
+                $repository->github_full_name,
+                (int) $metadata['pr_number'],
+                DeepReviewBody::failureComment($reason),
+            );
+        } catch (\Throwable $commentException) {
+            TaskLogger::warning($task, 'Could not post the deep review failure comment', ['error' => $commentException->getMessage()]);
+        }
+
+        app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
+        app(ReviewCheck::class)->failed($task);
+    }
+
+    /**
+     * @param  array<string, mixed>  $changes
+     */
+    private function setPlanState(PrReview $review, array $changes): void
+    {
+        $review->update(['deep_review' => [...($review->deep_review ?? []), ...$changes]]);
+    }
+}

@@ -28,6 +28,7 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
     // Undocumented in the SDK typings, so Yak can turn it off if a CLI update removes it.
     if (start.forwardNestedSubagentToolCalls) options.forwardNestedSubagentToolCalls = true;
   }
+  if (start.agents) options.agents = start.agents;
   if (options.permissionMode === 'bypassPermissions') options.allowDangerouslySkipPermissions = true;
   if (start.appendSystemPrompt) {
     options.systemPrompt = { type: 'preset', preset: 'claude_code', append: start.appendSystemPrompt };

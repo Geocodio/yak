@@ -16,6 +16,7 @@ use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\IncusSandboxManager;
+use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
@@ -101,7 +102,9 @@ class OneShotRuns
         $handler = new StreamEventHandler($request->task ?? throw new RuntimeException('A one-shot run needs a task to log to'));
         $failure = $resultEvent = $exitCode = $runnerError = null;
         $assistantMessages = 0;
+        $countsEveryAssistantLine = $request->agents === [];
         $ended = false;
+        $observerFailed = false;
         $lastHeartbeat = $startedAt;
 
         while (! $ended) {
@@ -126,8 +129,24 @@ class OneShotRuns
                         $exitCode = (int) ($line['exit_code'] ?? 0);
                     } else {
                         $handler->handle($line);
+
+                        if ($request->onStreamLine !== null) {
+                            try {
+                                ($request->onStreamLine)($line);
+                            } catch (\Throwable $exception) {
+                                if (! $observerFailed) {
+                                    $observerFailed = true;
+                                    try {
+                                        TaskLogger::warning($request->task, 'A stream observer failed', ['error' => $exception->getMessage()]);
+                                    } catch (\Throwable) {
+                                        // Logging the failure is best effort; the run goes on.
+                                    }
+                                }
+                            }
+                        }
+
                         $runnerError ??= StreamEventHandler::runnerError($line);
-                        $assistantMessages += ($line['type'] ?? null) === 'assistant' ? 1 : 0;
+                        $assistantMessages += ($line['type'] ?? null) === 'assistant' && ($countsEveryAssistantLine || (! isset($line['parent_tool_use_id']) && ! isset($line['agent_id']))) ? 1 : 0;
                         $resultEvent = ($line['type'] ?? null) === 'result' ? $line : $resultEvent;
                     }
 
@@ -211,6 +230,8 @@ class OneShotRuns
      */
     private function startRunner(AgentRunRequest $request, string $placeholder): array
     {
+        $agents = array_map(fn (array $agent): array => [...$agent, 'model' => $this->models->resolve($agent['model'])], $request->agents);
+
         return [
             'type' => 'start_runner',
             'container' => $request->containerName,
@@ -233,6 +254,7 @@ class OneShotRuns
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'],
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
+                ...($agents === [] ? [] : ['agents' => $agents]),
             ],
         ];
     }

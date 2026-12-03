@@ -137,6 +137,22 @@
           "type": "boolean",
           "description": "Whether Yak reviews pull requests in this repository."
         },
+        "deep": {
+          "type": "object",
+          "description": "Settings for the deep review pass.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether Yak runs a second, deep review pass on pull requests in this repository."
+            }
+          }
+        },
+        "comment_style": {
+          "type": "string",
+          "enum": ["labels", "plain"],
+          "description": "How Yak words its pull request comments: labels (a bracketed label first) or plain (the severity in words, then the sentence)."
+        },
         "exclude_paths": {
           "type": "array",
           "description": "Path globs Yak leaves out of reviews.",

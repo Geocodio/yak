@@ -10,6 +10,8 @@ final readonly class AgentRunRequest
 {
     /**
      * @param  array<int, TaskAttachment>  $attachments  Files the person attached to the message this run answers
+     * @param  array<string, array{description: string, prompt: string, model: string, tools: list<string>, maxTurns: int}>  $agents  Claude Agent SDK subagent definitions, keyed by agent name
+     * @param  ?\Closure(array<string, mixed>): void  $onStreamLine  Called with every redacted runner line while the run is live; never serialized
      */
     public function __construct(
         public string $prompt,
@@ -25,6 +27,8 @@ final readonly class AgentRunRequest
         public array $attachments = [],
         public ?ClaudeAccount $account = null,
         public ?string $effort = null,
+        public array $agents = [],
+        public ?\Closure $onStreamLine = null,
     ) {}
 
     public function isResume(): bool
@@ -52,6 +56,8 @@ final readonly class AgentRunRequest
             task: $this->task,
             attachments: $this->attachments,
             account: $this->account,
+            agents: $this->agents,
+            onStreamLine: $this->onStreamLine,
         );
     }
 
@@ -74,6 +80,8 @@ final readonly class AgentRunRequest
             mcpConfigPath: $this->mcpConfigPath,
             task: $this->task,
             account: $this->account,
+            agents: $this->agents,
+            onStreamLine: $this->onStreamLine,
         );
     }
 }

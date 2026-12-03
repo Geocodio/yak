@@ -61,6 +61,51 @@ export type PrReviewForPrSummary = {
 
 export type PrReviewRunStatus = 'queued' | 'reviewing' | 'reviewed' | 'failed' | 'cancelled';
 
+export type PipelineNodeState = 'waiting' | 'running' | 'done' | 'failed' | 'skipped';
+
+export type PrReviewPipelineRun = {
+    id: string;
+    run: number;
+    state: PipelineNodeState;
+    steps: number | null;
+    stepLimit: number;
+    startedAt: string | null;
+    finishedAt: string | null;
+    candidates: number | null;
+};
+
+export type PrReviewPipelineSpecialist = {
+    name: string;
+    model: string;
+    state: PipelineNodeState;
+    reason: string | null;
+    runs: PrReviewPipelineRun[];
+};
+
+export type PrReviewPipelineCandidate = {
+    n: number;
+    severity: string;
+    file: string;
+    line: number | null;
+    claim: string;
+    outcome: string | null;
+    state: PipelineNodeState;
+};
+
+/** Mirrors the `Pipeline` shape documented in `App\Http\Resources\PrReviewPipelineData`. */
+export type PrReviewPipeline = {
+    state: 'running' | 'done' | 'failed';
+    first: { state: PipelineNodeState; model: string | null; steps: number | null; costUsd: number | null; startedAt: string | null; finishedAt: string | null };
+    decision: { state: PipelineNodeState; result: 'yes' | 'not_needed' | 'off' | 'failed' | null; reasons: string[] };
+    postFirst: { state: PipelineNodeState; at: string | null; event: string | null };
+    lead: { state: PipelineNodeState; model: string | null; steps: number | null; stepLimit: number; costUsd: number | null; startedAt: string | null; finishedAt: string | null; failure: string | null };
+    specialists: PrReviewPipelineSpecialist[];
+    merge: { state: PipelineNodeState; candidates: number | null };
+    prove: { state: PipelineNodeState; total: number | null; done: number; current: number | null; candidates: PrReviewPipelineCandidate[] };
+    postDeep: { state: PipelineNodeState; at: string | null; event: string | null };
+    check: { state: PipelineNodeState; conclusion: string | null; title: string | null };
+};
+
 /** One review run of a pull request; mirrors the shape documented in `App\Http\Resources\PrReviewRunData`. */
 export type PrReviewRun = {
     id: string;
@@ -84,6 +129,7 @@ export type PrReviewRun = {
     logUrl: string;
     isLive: boolean;
     latestActivity: string | null;
+    pipeline: PrReviewPipeline | null;
 };
 
 export type PrReviewPullRequest = {

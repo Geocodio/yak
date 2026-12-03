@@ -239,4 +239,6 @@ it('starts a review after the quiet period only when the head is unchanged and c
     'quiet' => ['sha-new', [['status' => 'completed']], 1],
     'head moved' => ['sha-newer', [['status' => 'completed']], 0],
     'check running' => ['sha-new', [['status' => 'completed'], ['status' => 'in_progress']], 0],
+    'only the Yak review check running' => ['sha-new', [['status' => 'completed'], ['name' => 'Yak review', 'status' => 'in_progress']], 1],
+    'a Yak review check of another app running' => ['sha-new', [['status' => 'completed'], ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 5, 'slug' => 'other-ci']]], 0],
 ]);

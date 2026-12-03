@@ -43,9 +43,9 @@ function RiskAssessment({ risk, className }: { risk: Risk; className?: string })
             {risk.mode === 'off' && <p className="text-muted">Automatic approval is disabled.</p>}
             {risk.risk_score != null && <p className="text-muted">Risk: {risk.risk_score}/100 (higher means more risk)</p>}
             {risk.model_confidence != null && <p className="text-muted">Model confidence: {risk.model_confidence}/100. Self-reported, not a measured probability.</p>}
-            {risk.reasons.length > 0 && (
+            {(risk.reasons ?? []).length > 0 && (
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-muted">
-                    {risk.reasons.map((reason, index) => <li key={index}>{reason}</li>)}
+                    {(risk.reasons ?? []).map((reason, index) => <li key={index}>{reason}</li>)}
                 </ul>
             )}
             <details className="mt-2 text-muted">

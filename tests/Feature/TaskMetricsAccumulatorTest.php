@@ -72,3 +72,16 @@ it('counts only the cost above what earlier runs of a resumed session reported',
 
     expect((float) $task->refresh()->cost_usd)->toBe(1.4);
 });
+
+it('adds a run without replacing the task session when asked to keep it', function () {
+    $task = YakTask::factory()->create(['cost_usd' => 1.0, 'num_turns' => 4, 'duration_ms' => 1000, 'session_id' => 'sess_fast']);
+
+    TaskMetricsAccumulator::record($task, makeResult(0.5, 6, 2000, 'sess_deep'), keepSession: true);
+
+    $task->refresh();
+
+    expect((float) $task->cost_usd)->toBe(1.5)
+        ->and($task->num_turns)->toBe(10)
+        ->and($task->duration_ms)->toBe(3000)
+        ->and($task->session_id)->toBe('sess_fast');
+});

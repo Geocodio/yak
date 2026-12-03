@@ -186,6 +186,10 @@ class ReviewApprovalPolicy
             return [...$outcome, 'holds' => $floorHolds];
         }
 
+        if (in_array($latestReview->deep_review['status'] ?? null, ['pending', 'running'], true)) {
+            return [...$outcome, 'holds' => ['A deep review is still running.']];
+        }
+
         $reasons = $this->reviewContentHolds($this->parsedReviewFrom($latestReview), $latestReview->review_scope ?? '', ['pr_url' => $latestReview->pr_url]);
         if ($reasons !== []) {
             return [...$outcome, 'holds' => $reasons];
@@ -333,7 +337,7 @@ class ReviewApprovalPolicy
      * @param  array<int, array<string, mixed>>  $files
      * @return array<int, array<string, mixed>>
      */
-    private function withMissingPatches(Repository $repository, array $pullRequest, array $files): array
+    public function withMissingPatches(Repository $repository, array $pullRequest, array $files): array
     {
         $isMissingPatch = fn (array $file): bool => ! is_string($file['patch'] ?? null);
         $baseSha = (string) ($pullRequest['base']['sha'] ?? '');

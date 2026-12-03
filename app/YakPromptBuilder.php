@@ -501,6 +501,7 @@ class YakPromptBuilder
             'pathExcludes' => (array) ($metadata['pathExcludes'] ?? []),
             'linearTicket' => $metadata['linearTicket'] ?? null,
             'priorFindings' => (array) ($metadata['priorFindings'] ?? []),
+            'deepReviewAvailable' => (bool) ($metadata['deepReviewAvailable'] ?? false),
         ]);
     }
 

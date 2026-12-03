@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\IncusSandboxManager;
 use App\Services\Telemetry\RunContext;
 use App\Services\Threads\AuthProxyPlaceholders;
@@ -274,6 +275,69 @@ it('keeps secrets out of logs, results and the runner start line', function () {
         ->and($commands)->toContain('yakph-' . str_repeat('Q', 43))->not->toContain($this->account->secret);
 });
 
+it('forwards agent definitions with resolved models in the start payload', function () {
+    ($this->feed)('natural-turn-end');
+    $definition = ['description' => 'd', 'prompt' => 'p', 'model' => 'fable', 'tools' => ['Read'], 'maxTurns' => 80];
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'agents' => ['review-logic' => $definition]]);
+
+    app(BrokerAgentRunner::class)->run($request);
+
+    expect(($this->sentTo)($this->channel)[0]['start']['agents'])->toBe([
+        'review-logic' => [...$definition, 'model' => app(ClaudeModelCatalog::class)->resolve('fable')],
+    ]);
+});
+
+it('omits the agents key when the request has none', function () {
+    ($this->feed)('natural-turn-end');
+
+    app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect(array_key_exists('agents', ($this->sentTo)($this->channel)[0]['start']))->toBeFalse();
+});
+
+it("does not count a specialist's own steps towards the turn limit when the run has agents", function () {
+    config(['yak.max_turns' => 3]);
+    $assistant = fn (array $extra = []): array => ['type' => 'assistant', 'message' => ['role' => 'assistant', 'content' => [['type' => 'text', 'text' => 'step']]], ...$extra];
+    $lines = [
+        ...array_fill(0, 5, $assistant(['parent_tool_use_id' => 'toolu_1'])),
+        ...array_fill(0, 2, $assistant(['agent_id' => 'agent_1'])),
+        $assistant(),
+        $assistant(),
+        ['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'result' => 'done', 'total_cost_usd' => 0.1, 'session_id' => 's'],
+    ];
+
+    foreach ($lines as $index => $line) {
+        $this->streams->pushOut($this->channel, 1, $index + 1, $line);
+    }
+
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'agents' => ['a' => ['description' => 'd', 'prompt' => 'p', 'model' => 'fable', 'tools' => [], 'maxTurns' => 1]]]);
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeFalse()
+        ->and(array_column(($this->sentTo)($this->channel), 'type'))->toBe(['start_runner', 'turn', 'end']);
+});
+
+it('counts every assistant step towards the turn limit when the run has no agents', function () {
+    config(['yak.max_turns' => 3]);
+    $assistant = fn (array $extra = []): array => ['type' => 'assistant', 'message' => ['role' => 'assistant', 'content' => [['type' => 'text', 'text' => 'step']]], ...$extra];
+
+    foreach ([$assistant(['parent_tool_use_id' => 'toolu_1']), $assistant(['agent_id' => 'agent_1']), $assistant()] as $index => $line) {
+        $this->streams->pushOut($this->channel, 1, $index + 1, $line);
+    }
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->resultSummary)->toContain('3 steps');
+});
+
+it('keeps the agents through withoutResume and withStagedAttachments', function () {
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'agents' => ['a' => ['description' => 'd', 'prompt' => 'p', 'model' => 'fable', 'tools' => [], 'maxTurns' => 1]]]);
+
+    expect($request->withoutResume()->agents)->toBe($request->agents)
+        ->and($request->withStagedAttachments('x')->agents)->toBe($request->agents);
+});
+
 it('stops a runaway run at the assistant turn limit', function () {
     config(['yak.max_turns' => 3]);
 
@@ -329,4 +393,57 @@ it('names the operator variables the runner forwards to Claude', function () {
 
     $start = collect(($this->sentTo)($this->channel))->firstWhere('type', 'start_runner');
     expect($start['start']['passthroughEnv'])->toBe(['NODE_AUTH_TOKEN', 'COMPOSER_AUTH']);
+});
+
+it('hands every runner line to the stream observer, redacted as the handler sees it', function () {
+    $secret = 'sk-ant-oat01-' . str_repeat('Z', 40);
+    $expected = 0;
+
+    foreach (file(base_path('tests/Fixtures/runner-streams/natural-turn-end.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
+        $line = json_decode($raw, true);
+        $expected += isset($line['fixture']) || str_starts_with((string) ($line['type'] ?? ''), 'broker') ? 0 : 1;
+    }
+
+    ($this->feed)('natural-turn-end', function (array $line) use ($secret): array {
+        if (($line['type'] ?? null) === 'assistant') {
+            $line['message']['content'][0]['text'] = "found {$secret}";
+        }
+
+        return $line;
+    });
+    $seen = [];
+    $base = ($this->makeRequest)();
+    $request = new AgentRunRequest(
+        prompt: $base->prompt, systemPrompt: $base->systemPrompt, containerName: $base->containerName,
+        timeoutSeconds: $base->timeoutSeconds, maxBudgetUsd: $base->maxBudgetUsd, maxTurns: $base->maxTurns,
+        model: $base->model, task: $base->task, account: $base->account,
+        onStreamLine: function (array $line) use (&$seen): void {
+            $seen[] = $line;
+        },
+    );
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+    $encoded = json_encode($seen, JSON_THROW_ON_ERROR);
+
+    expect($result->isError)->toBeFalse()
+        ->and($seen)->toHaveCount($expected)
+        ->and($encoded)->not->toContain($secret)
+        ->and($encoded)->toContain('[redacted]');
+});
+
+it('keeps the run result when the stream observer throws', function () {
+    ($this->feed)('natural-turn-end');
+    $base = ($this->makeRequest)();
+    $request = new AgentRunRequest(
+        prompt: $base->prompt, systemPrompt: $base->systemPrompt, containerName: $base->containerName,
+        timeoutSeconds: $base->timeoutSeconds, maxBudgetUsd: $base->maxBudgetUsd, maxTurns: $base->maxTurns,
+        model: $base->model, task: $base->task, account: $base->account,
+        onStreamLine: fn (array $line) => throw new RuntimeException('observer broke'),
+    );
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->resultSummary)->toBe('scrubbed result 2')
+        ->and(TaskLog::where('yak_task_id', $this->task->id)->where('message', 'A stream observer failed')->count())->toBe(1);
 });

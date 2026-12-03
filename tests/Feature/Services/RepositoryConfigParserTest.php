@@ -69,12 +69,17 @@ it('rejects invalid config.yml values', function (string $yaml, string $expected
     'empty required check name' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    required_checks: ['']\n", 'review.approval.required_checks.0'],
     'max_lines over limit' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    max_lines: 8000\n", 'review.approval.max_lines'],
     'min_confidence under limit' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    min_confidence: 50\n", 'review.approval.min_confidence'],
+    'bad comment style' => ["version: 1\nreview:\n  comment_style: fancy\n", 'review.comment_style'],
     'bad gate mode' => ["version: 1\nco_owner_gate:\n  mode: shadow\n", 'co_owner_gate.mode'],
     'bad url' => ["version: 1\nwalkthrough:\n  public_site_url: not-a-url\n", 'walkthrough.public_site_url'],
     'exclude path with spaces' => ["version: 1\nreview:\n  exclude_paths: [ \"a b/**\" ]\n", 'review.exclude_paths.0'],
     'empty allowed path' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    allowed_paths: [ \"\" ]\n", 'review.approval.allowed_paths.0'],
     'path glob with spaces' => ["version: 1\nreview:\n  approval:\n    mode: shadow\n    allowed_paths: [ \"a b/**\" ]\n", 'review.approval.allowed_paths.0'],
 ]);
+
+it('accepts both review comment styles', function (string $style) {
+    expect(parseYak('config.yml', "version: 1\nreview:\n  comment_style: {$style}\n")['errors'])->toBe([]);
+})->with(['labels', 'plain']);
 
 it('accepts the refresh map', function () {
     expect(parseYak('config.yml', "version: 1\nrefresh:\n  \"composer.lock\": composer install\n")['errors'])->toBe([]);

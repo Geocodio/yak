@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  * What the review page of one pull request shows: one card per review run (a review task of that repository and
  * pull request, with its `PrReview` row once it wrote one), newest first, and the totals of the side panel.
  *
- * @phpstan-type Run array{id: string, status: string, scope: string, startedAt: string, commit: ?string, model: ?string, stepCount: int, durationSeconds: int, costUsd: float, verdict: ?string, counts: array{mustFix: int, shouldFix: int, consider: int}, resolvedCount: int, findings: ?array<string, mixed>, error: ?string, errorIsTruncated: bool, errorDetails: ?string, canRerun: bool, logUrl: string, isLive: bool, latestActivity: ?string}
+ * @phpstan-type Run array{id: string, status: string, scope: string, startedAt: string, commit: ?string, model: ?string, stepCount: int, durationSeconds: int, costUsd: float, verdict: ?string, counts: array{mustFix: int, shouldFix: int, consider: int}, resolvedCount: int, findings: ?array<string, mixed>, error: ?string, errorIsTruncated: bool, errorDetails: ?string, canRerun: bool, logUrl: string, isLive: bool, latestActivity: ?string, pipeline: ?array<string, mixed>}
  * @phpstan-type Panel array{repository: string, author: ?string, state: string, branch: ?string, preview: ?array{status: string, statusLabel: string, tone: string, hostname: string, url: string}, runCount: int, failedCount: int, totalCostUsd: float, helpfulCount: int, notHelpfulCount: int, thread: ?array{id: string, title: string}, source: ?array{key: string, label: string, reference: ?string, url: string}}
  */
 final class PrReviewRunData
@@ -58,7 +58,7 @@ final class PrReviewRunData
      */
     public static function build(Collection $tasks, string $repoSlug, int $prNumber): array
     {
-        $reviews = PrReview::query()->whereIn('yak_task_id', $tasks->pluck('id'))->with('comments')->get()->keyBy('yak_task_id');
+        $reviews = PrReview::query()->whereIn('yak_task_id', $tasks->pluck('id'))->with(['comments', 'candidates' => fn ($query) => $query->select(['id', 'pr_review_id', 'raised_by', 'severity', 'file_path', 'line_number', 'claim', 'outcome'])->orderBy('id')])->get()->keyBy('yak_task_id');
 
         $usages = TaskRun::query()->whereIn('yak_task_id', $tasks->pluck('id'))->whereNotNull('model_usage')->orderBy('id')->get(['yak_task_id', 'model_usage'])->pluck('model_usage', 'yak_task_id');
 
@@ -117,6 +117,7 @@ final class PrReviewRunData
             'logUrl' => route('pr-reviews.for-pr.runs.log', ['repoSlug' => $repoSlug, 'prNumber' => $prNumber, 'task' => $task->public_id]),
             'isLive' => $isLive,
             'latestActivity' => $isLive ? self::latestActivity($task) : null,
+            'pipeline' => PrReviewPipelineData::for($task, $review),
         ];
     }
 
@@ -143,7 +144,7 @@ final class PrReviewRunData
         ];
     }
 
-    private static function status(TaskStatus $status): string
+    public static function status(TaskStatus $status): string
     {
         return match ($status) {
             TaskStatus::Pending => 'queued',

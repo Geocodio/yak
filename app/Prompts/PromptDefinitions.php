@@ -173,6 +173,22 @@ class PromptDefinitions
                     'baseBranch', 'headBranch', 'diffSummary',
                     'reviewScope', 'changedFiles', 'reviewBase',
                     'repoAgentInstructions', 'pathExcludes', 'linearTicket',
+                    'deepReviewAvailable',
+                ],
+            ],
+            'tasks-review-deep' => [
+                'view' => 'prompts.tasks.review-deep',
+                'label' => 'PR Deep Review',
+                'description' => 'Sent to the lead agent of the second, deeper pull request review. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and return a JSON result as its final reply.',
+                'category' => 'high_touch',
+                'type' => 'task',
+                'variables' => [
+                    'prNumber', 'prTitle', 'prBody', 'prAuthor',
+                    'baseBranch', 'headBranch', 'diffSummary',
+                    'reviewScope', 'changedFiles', 'reviewBase',
+                    'repoAgentInstructions', 'pathExcludes', 'linearTicket',
+                    'plan', 'fastFindings', 'fastSummary', 'diffPath',
+                    'optionalWhen', 'timeBudgetMinutes', 'stepLimit',
                 ],
             ],
             'channels-sentry' => [

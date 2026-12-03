@@ -287,6 +287,12 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'not a check_suite.completed event']);
         }
 
+        // Yak's own checks (the review check, the config check) are not CI results.
+        $appId = (string) config('yak.channels.github.app_id');
+        if ($appId !== '' && (string) $request->input('check_suite.app.id', '') === $appId) {
+            return response()->json(['ok' => true, 'skipped' => 'check suite of Yak itself']);
+        }
+
         /** @var string $branch */
         $branch = $request->input('check_suite.head_branch', '');
 
