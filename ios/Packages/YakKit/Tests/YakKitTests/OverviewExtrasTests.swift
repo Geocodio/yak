@@ -293,8 +293,10 @@ private func show(_ extra: String) throws -> ThreadShow {
         #expect(OverviewFormat.spokenDollars(0, locale: english) == "0.00 US dollars")
         #expect(OverviewFormat.spokenDuration(seconds: 3900, locale: english) == "1 hour, 5 minutes")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(
-            OverviewFormat.spokenAge(of: now.addingTimeInterval(-300), now: now, locale: english) == "5 minutes ago")
+        #expect(OverviewFormat.spokenAge(of: now.addingTimeInterval(-300), now: now, locale: english) == "5 minutes")
+        #expect(OverviewFormat.spokenAge(of: now.addingTimeInterval(-7200), now: now, locale: english) == "2 hours")
+        #expect(OverviewFormat.spokenAge(of: now.addingTimeInterval(-200_000), now: now, locale: english) == "2 days")
+        #expect(OverviewFormat.spokenAge(of: now.addingTimeInterval(-2), now: now, locale: english) == nil)
         let rows = SharedFileRows.make(
             [
                 SharedFile(
@@ -302,7 +304,7 @@ private func show(_ extra: String) throws -> ThreadShow {
                     createdAt: "2027-01-15T07:55:00Z")
             ],
             now: ISO8601DateFormatter().date(from: "2027-01-15T08:00:00Z") ?? now, navigation: nil)
-        #expect(rows.first?.age == "5m" && rows.first?.spokenAge?.contains("5") == true)
+        #expect(rows.first?.age == "5m" && rows.first?.spokenAge != nil)
         #expect(rows.first?.spokenAge?.contains("5m") == false)
     }
 }

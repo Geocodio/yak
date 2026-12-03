@@ -57,13 +57,18 @@ public enum OverviewFormat {
         return value.formatted(.currency(code: "USD").presentation(.fullName).locale(locale))
     }
 
-    /// What VoiceOver says for an age: `5 minutes ago`.
-    public static func spokenAge(of date: Date, now: Date, locale: Locale = .current) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        formatter.dateTimeStyle = .named
-        formatter.locale = locale
-        return formatter.localizedString(for: min(date, now), relativeTo: now)
+    /// What VoiceOver says for an age, without the word "ago" (the app adds it in the reader's language): `5 minutes`,
+    /// `2 hours`. Nil for under five seconds, which reads "just now".
+    public static func spokenAge(of date: Date, now: Date, locale: Locale = .current) -> String? {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        if seconds < 5 { return nil }
+        let (whole, unit): (Int, Duration.UnitsFormatStyle.Unit) =
+            seconds < 60
+            ? (seconds, .seconds)
+            : seconds < 3600
+                ? (seconds / 60, .minutes) : seconds < 86_400 ? (seconds / 3600, .hours) : (seconds / 86_400, .days)
+        let scale = [.seconds: 1, .minutes: 60, .hours: 3600, .days: 86_400][unit] ?? 1
+        return Duration.seconds(whole * scale).formatted(.units(allowed: [unit], width: .wide).locale(locale))
     }
 }
 
@@ -92,7 +97,7 @@ public struct SharedFileRow: Equatable, Sendable, Identifiable {
     public let detail: String
     /// The age alone, `5m`.
     public let age: String?
-    /// The age as VoiceOver says it, `5 minutes ago`.
+    /// The age as VoiceOver says it without "ago": `5 minutes`; nil under five seconds.
     public let spokenAge: String?
     public let size: String
     /// The file's page when it is a shared file page of the instance (https, or loopback http where the app allows it,
@@ -113,7 +118,7 @@ public enum SharedFileRows {
             return SharedFileRow(
                 id: file.id, name: file.name, icon: icon(file.kind), isImage: file.kind == .image,
                 detail: age.map { "\(size) \u{00B7} \($0)" } ?? size, age: age,
-                spokenAge: created.map { OverviewFormat.spokenAge(of: $0, now: now) }, size: size,
+                spokenAge: created.flatMap { OverviewFormat.spokenAge(of: $0, now: now) }, size: size,
                 url: openableURL(file.url, navigation),
                 sharedWithTeam: file.sharedWithTeam)
         }

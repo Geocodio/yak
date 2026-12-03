@@ -121,7 +121,11 @@ private struct FileRowView: View {
 
     private var spokenLabel: String {
         var parts = [row.name, row.size]
-        if let age = row.spokenAge { parts.append(age) }
+        if let age = row.spokenAge {
+            parts.append(String(localized: "overview.files.ageSpoken \(age)"))
+        } else if row.age != nil {
+            parts.append(String(localized: "overview.files.justNow"))
+        }
         if row.sharedWithTeam { parts.append(String(localized: "overview.files.team")) }
         return parts.joined(separator: ", ")
     }
