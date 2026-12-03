@@ -244,7 +244,13 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Wait.appear))
         // PR reviews has its tile in the drawer; the setup runs row is the only way to that page.
         XCTAssertFalse(element("settings.web.reviews").exists)
-        XCTAssertTrue(element("settings.web.setup").waitForExistence(timeout: Wait.appear))
+        // The list is lazy: the row is made once it scrolls into view.
+        var scrolls = 0
+        while !element("settings.web.setup").exists, scrolls < 8 {
+            app.collectionViews.firstMatch.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(element("settings.web.setup").exists)
         XCTAssertTrue(app.staticTexts["On the web"].exists)
     }
 
