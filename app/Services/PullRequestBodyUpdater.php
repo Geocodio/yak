@@ -6,11 +6,11 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Edits an existing PR's body on GitHub so the walkthrough section reflects
- * the current state of the render. A PR opens while the render is still in
- * flight, so its body starts as a placeholder; this updater swaps the whole
- * marked block for the finished preview, or for an explicit notice when the
- * render fails for good.
+ * Edits Yak's marked sections of an existing PR's body on GitHub: the
+ * walkthrough once its render finishes or fails, the sections a sync or a
+ * follow-up rebuilds, the blocks a follow-up inserts, and the whole body a
+ * backfill rewrites. Every read-replace-write runs inside one lock per PR,
+ * and nothing outside the markers is touched except by a full rewrite.
  */
 class PullRequestBodyUpdater
 {
@@ -18,9 +18,7 @@ class PullRequestBodyUpdater
 
     /**
      * Yak owns everything between the walkthrough markers and rewrites it
-     * wholesale (spec §8). A GIF, a link and a chapter line do not fit the
-     * single-line regex the v2 body used, and a partial edit would leave
-     * a mixture of the two shapes behind.
+     * wholesale.
      */
     public function setWalkthroughSection(string $repoFullName, int $prNumber, string $section): void
     {
@@ -50,6 +48,19 @@ class PullRequestBodyUpdater
      */
     public function setSections(string $repoFullName, int $prNumber, array $sections): array
     {
+        return $this->setSectionsUsing($repoFullName, $prNumber, fn (): array => $sections);
+    }
+
+    /**
+     * Like `setSections`, but the sections are built from the live body
+     * inside the body lock, so content the builder keeps from the body is
+     * never older than the write that carries it.
+     *
+     * @param  \Closure(string): array<string, string>  $sections  receives the live body, returns section name => already-wrapped block
+     * @return array<int, string> the names of the sections actually replaced
+     */
+    public function setSectionsUsing(string $repoFullName, int $prNumber, \Closure $sections): array
+    {
         return $this->withBodyLock($repoFullName, $prNumber, function () use ($repoFullName, $prNumber, $sections): array {
             $installationId = (int) config('yak.channels.github.installation_id');
 
@@ -58,7 +69,7 @@ class PullRequestBodyUpdater
             $updated = $body;
             $applied = [];
 
-            foreach ($sections as $name => $section) {
+            foreach ($sections($body) as $name => $section) {
                 $next = PullRequestBodySections::replace($updated, $name, $section);
 
                 if ($next !== $updated) {
@@ -75,6 +86,29 @@ class PullRequestBodyUpdater
             $this->github->updatePullRequest($installationId, $repoFullName, $prNumber, ['body' => $updated]);
 
             return $applied;
+        });
+    }
+
+    /**
+     * Rewrites the whole pull request inside the body lock. `$rewrite` receives the live pull request and
+     * returns the fields to patch, or null to write nothing.
+     *
+     * @param  \Closure(array<string, mixed>): ?array<string, mixed>  $rewrite
+     * @return bool whether a patch was sent
+     */
+    public function rewriteUsing(string $repoFullName, int $prNumber, \Closure $rewrite): bool
+    {
+        return $this->withBodyLock($repoFullName, $prNumber, function () use ($repoFullName, $prNumber, $rewrite): bool {
+            $installationId = (int) config('yak.channels.github.installation_id');
+            $fields = $rewrite($this->github->getPullRequest($installationId, $repoFullName, $prNumber));
+
+            if ($fields === null || $fields === []) {
+                return false;
+            }
+
+            $this->github->updatePullRequest($installationId, $repoFullName, $prNumber, $fields);
+
+            return true;
         });
     }
 
@@ -136,56 +170,24 @@ class PullRequestBodyUpdater
         });
     }
 
-    /**
-     * Publish the finished walkthrough. `$filename` is retained for the
-     * legacy `RenderVideoJob` caller; the rendered section labels the link
-     * by duration rather than by file name.
-     *
-     * @param  array<int, array{title: string, startSeconds: float, url: string}>  $chapters
-     */
+    /** Publish the finished walkthrough: the thumbnail linked to the player page. */
     public function setWalkthrough(
         string $repoFullName,
         int $prNumber,
-        string $walkthroughUrl,
-        string $filename = 'walkthrough.mp4',
+        string $playerUrl,
         ?string $thumbnailUrl = null,
-        ?string $gifUrl = null,
         float $durationSeconds = 0.0,
-        array $chapters = [],
     ): void {
-        $this->setWalkthroughSection($repoFullName, $prNumber, WalkthroughPrSection::ready(
-            videoUrl: $walkthroughUrl,
-            gifUrl: $gifUrl,
-            thumbnailUrl: $thumbnailUrl,
-            durationSeconds: $durationSeconds,
-            chapters: $chapters,
-        ));
+        $this->setWalkthroughSection($repoFullName, $prNumber, WalkthroughPrSection::ready($thumbnailUrl, $playerUrl, $durationSeconds));
     }
 
     /**
-     * Replace the walkthrough section with an explicit unavailable notice so
-     * a PR never keeps a "rendering" placeholder after the render has failed
-     * for good.
+     * Empty the walkthrough section so a PR never keeps a "rendering"
+     * placeholder after the render has failed for good.
      */
-    public function setWalkthroughUnavailable(string $repoFullName, int $prNumber, string $reason): void
+    public function setWalkthroughUnavailable(string $repoFullName, int $prNumber): void
     {
-        $this->setWalkthroughSection($repoFullName, $prNumber, WalkthroughPrSection::unavailable($reason));
-    }
-
-    /**
-     * Clickable-thumbnail markdown when a poster image exists, else a
-     * plain link.
-     *
-     * @deprecated Superseded by WalkthroughPrSection::ready(); kept for
-     *             callers still emitting the v2 single-line shape.
-     */
-    public static function videoMarkdown(string $videoUrl, string $filename, ?string $thumbnailUrl): string
-    {
-        if ($thumbnailUrl === null || $thumbnailUrl === '') {
-            return "- [{$filename}]({$videoUrl})";
-        }
-
-        return "[![Watch {$filename}]({$thumbnailUrl})]({$videoUrl})";
+        $this->setWalkthroughSection($repoFullName, $prNumber, WalkthroughPrSection::unavailable());
     }
 
     /**

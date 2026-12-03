@@ -3,38 +3,32 @@
 namespace App\Jobs;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\DataTransferObjects\AgentSummaryParts;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
-use App\Enums\ThreadVisibility;
 use App\Facades\Telemetry;
-use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\PreviewRepair;
 use App\Models\Repository;
-use App\Models\Thread;
 use App\Models\ThreadRepository;
-use App\Models\VideoMetric;
 use App\Models\YakTask;
-use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\PullRequestBodySections;
 use App\Services\PullRequestBodyUpdater;
+use App\Services\PullRequestDescription\DescriptionSections;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\PullRequestTitle;
 use App\Services\Push\PullRequestPush;
+use App\Services\ResponsibleAssignee;
 use App\Services\ReviewReplyPoster;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
-use App\Services\WalkthroughPrSection;
-use App\Support\MarkdownText;
-use App\Support\TaskPageUrl;
-use App\Support\TaskTrigger;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 
 class CreatePullRequestJob implements ShouldQueue
@@ -143,6 +137,7 @@ class CreatePullRequestJob implements ShouldQueue
             }
 
             $this->refreshOwnedSections($repository->github_full_name, (int) $existing['number']);
+            $this->dispatchDescriptionSync($repository, (int) $existing['number']);
 
             $this->bestEffort(function () use ($gitHub, $repository, $installationId, $existing): void {
                 if (! CoOwnerRequest::where('root_task_id', $this->task->rootTask()->id)->where('status', CoOwnerRequestStatus::Approved)->exists()) {
@@ -164,10 +159,12 @@ class CreatePullRequestJob implements ShouldQueue
             return;
         }
 
-        $signedUrls = $this->generateSignedUrls();
-
-        $title = mb_convert_encoding($this->buildPrTitle(), 'UTF-8', 'UTF-8');
-        $body = mb_convert_encoding($this->buildPrBody($signedUrls), 'UTF-8', 'UTF-8');
+        $title = mb_convert_encoding($this->buildPrTitle($gitHub, $repository, $installationId), 'UTF-8', 'UTF-8');
+        $body = mb_convert_encoding(
+            app(PullRequestBodyBuilder::class)->build($this->task, coOwnerName: $this->approvedRequest?->decidedBy?->name),
+            'UTF-8',
+            'UTF-8',
+        );
 
         $prData = [
             'title' => $title,
@@ -212,18 +209,33 @@ class CreatePullRequestJob implements ShouldQueue
             $this->task->update(['pr_url' => $prUrl, 'pr_number' => $prNumber, 'pr_opened_at' => $openedAt]);
             $this->syncPrimaryRow((int) $prNumber, (string) $prUrl, $title, (array) $prResponse);
             $this->bestEffort(fn () => $gitHub->addLabels($installationId, $repository->github_full_name, $prNumber, $labels));
+            $this->bestEffort(fn () => app(ResponsibleAssignee::class)->assign($this->task, $repository, $installationId, (int) $prNumber));
             $this->bestEffort(fn () => $this->recordOpened($prNumber, $openedAt));
             $this->requestApproverReview($gitHub, $repository, $installationId, (int) $prNumber);
+            $this->dispatchDescriptionSync($repository, (int) $prNumber);
 
             return;
         }
 
-        $gitHub->addLabels($installationId, $repository->github_full_name, $prNumber, $labels);
+        // The address is saved first: a screenshot link is served only once its conversation has a pull request.
+        $this->task->update(['pr_url' => $prUrl, 'pr_number' => $prNumber]);
 
-        $this->task->update(['pr_url' => $prUrl, 'pr_number' => $prNumber, 'pr_opened_at' => $openedAt]);
+        $gitHub->addLabels($installationId, $repository->github_full_name, $prNumber, $labels);
+        $this->bestEffort(fn () => app(ResponsibleAssignee::class)->assign($this->task, $repository, $installationId, (int) $prNumber));
+
+        $this->task->update(['pr_opened_at' => $openedAt]);
         $this->syncPrimaryRow((int) $prNumber, (string) $prUrl, $title, (array) $prResponse);
 
         $this->recordOpened($prNumber, $openedAt);
+        $this->dispatchDescriptionSync($repository, (int) $prNumber);
+    }
+
+    /**
+     * Fills in the risk and changes sections for the PR's current head. A failure here never fails the job.
+     */
+    private function dispatchDescriptionSync(Repository $repository, int $prNumber): void
+    {
+        $this->bestEffort(fn () => SyncPullRequestDescriptionJob::dispatch($repository->slug, $prNumber));
     }
 
     /**
@@ -286,7 +298,7 @@ class CreatePullRequestJob implements ShouldQueue
         try {
             $call();
         } catch (\Throwable $exception) {
-            Log::channel('yak')->warning('CreatePullRequestJob: a step after opening a co-owned PR failed', ['task_id' => $this->task->id, 'error' => $exception->getMessage()]);
+            Log::channel('yak')->warning('CreatePullRequestJob: a step after opening the PR failed', ['task_id' => $this->task->id, 'error' => $exception->getMessage()]);
         }
     }
 
@@ -316,30 +328,13 @@ class CreatePullRequestJob implements ShouldQueue
         }
     }
 
-    /** The areas the approval covered, such as "API middleware (high) and HTTP kernel (high)". */
-    private function approvedAreas(CoOwnerRequest $request): string
+    private function buildPrTitle(GitHubAppService $gitHub, Repository $repository, int $installationId): string
     {
-        $areas = array_map(
-            fn (array $area): string => MarkdownText::inline($area['name']) . " ({$area['risk']})",
-            $request->matched_areas,
-        );
-
-        return Arr::join($areas, ', ', ' and ') ?: 'a held area';
-    }
-
-    private function buildPrTitle(): string
-    {
-        /** @var TaskMode $mode */
-        $mode = $this->task->mode;
-        $prefix = match ($mode) {
-            TaskMode::Research => 'Yak Research',
-            TaskMode::Setup => 'Yak Setup',
-            default => 'Yak Fix',
-        };
-
+        $prefix = $this->titlePrefix($gitHub, $repository, $installationId);
         $generated = (new PullRequestTitle)->generate($this->task);
+
         if ($generated !== null) {
-            return "{$prefix}: {$generated}";
+            return $prefix . $generated;
         }
 
         $description = $this->task->description;
@@ -350,252 +345,78 @@ class CreatePullRequestJob implements ShouldQueue
             $description = mb_substr($description, 0, 57) . '...';
         }
 
-        return "{$prefix}: {$description}";
+        return $prefix . $description;
     }
 
     /**
-     * @return array<int, array{filename: string, url: string, type: string}>
+     * Only setup work and changes confined to `.yak/` carry a prefix; the
+     * changed files come from GitHub, and without them there is no prefix.
      */
-    private function generateSignedUrls(): array
+    private function titlePrefix(GitHubAppService $gitHub, Repository $repository, int $installationId): string
     {
-        $artifacts = Artifact::where('yak_task_id', $this->task->id)->get();
-        $signedUrls = [];
-
-        foreach ($artifacts as $artifact) {
-            $signedUrls[] = [
-                'filename' => $artifact->filename,
-                'url' => $artifact->signedUrl(),
-                'type' => $artifact->type,
-            ];
+        if ($this->task->mode === TaskMode::Setup) {
+            return 'Yak Setup: ';
         }
 
-        return $signedUrls;
-    }
-
-    /**
-     * Wrap outside text (Sentry error messages, test names) in a code span so
-     * GitHub renders it literally: no links, images, or @mentions.
-     */
-    private static function codeSpan(string $text): string
-    {
-        return '`' . str_replace(['`', "\r", "\n"], ["'", ' ', ' '], $text) . '`';
-    }
-
-    /**
-     * @param  array<int, array{filename: string, url: string, type: string}>  $signedUrls
-     */
-    private function buildPrBody(array $signedUrls): string
-    {
-        $taskUrl = $this->task->external_url ?? '';
-        $parts = [];
-
-        // The walkthrough opens the body, the screenshots follow it, and the
-        // written description comes last: a reviewer sees what was built
-        // before reading about it.
-        $walkthrough = $this->walkthroughSection();
-
-        if ($walkthrough !== '') {
-            $parts[] = $walkthrough;
-            $parts[] = '';
+        try {
+            $files = $gitHub->compareFilesOrFail($installationId, $repository->github_full_name, $repository->default_branch, (string) $this->task->branch_name);
+        } catch (\Throwable) {
+            return '';
         }
 
-        $screenshots = $this->screenshotsSection();
+        $isOnlyYakFiles = $files !== null && $files !== []
+            && collect($files)->every(fn (array $file): bool => str_starts_with($file['filename'], '.yak/'));
 
-        if ($screenshots !== null) {
-            $parts[] = $screenshots;
-            $parts[] = '';
-        }
-
-        if ($this->approvedRequest !== null) {
-            $parts[] = 'CI passed before a co-owner approved this change.';
-            $parts[] = '';
-        }
-
-        $parts[] = "**Source:** {$this->task->source}";
-
-        foreach (['Started by' => $this->task->author_name, 'Responsible' => $this->task->responsible_name] as $label => $name) {
-            if ($name !== null && trim($name) !== '') {
-                $parts[] = "**{$label}:** " . MarkdownText::inline($name);
-            }
-        }
-
-        if ($this->approvedRequest !== null) {
-            $approver = MarkdownText::inline((string) $this->approvedRequest->decidedBy?->name);
-            $parts[] = "**Co-owner:** {$approver}, approved because it touches " . $this->approvedAreas($this->approvedRequest);
-        }
-
-        $trigger = TaskTrigger::describe($this->task);
-
-        if ($this->task->source === 'sentry' && $trigger !== null) {
-            $title = $trigger['lines'][0]['text'] ?? $trigger['label'];
-            $title = self::codeSpan($title);
-            $parts[] = '**Sentry issue:** ' . ($trigger['url'] !== null ? "[{$title}]({$trigger['url']})" : $title);
-        } elseif ($this->task->source === 'flaky-test' && $trigger !== null) {
-            $tests = implode(', ', array_map(
-                fn (array $line): string => $line['url'] !== null ? '[' . self::codeSpan($line['text']) . "]({$line['url']})" : self::codeSpan($line['text']),
-                $trigger['lines'],
-            ));
-            $parts[] = '**Flaky tests:** ' . $tests . ($trigger['url'] !== null ? " ([CI build]({$trigger['url']}))" : '');
-        } elseif ($this->task->source === 'ci-failure' && $trigger !== null) {
-            $branches = implode(', ', array_map(
-                fn (array $line): string => $line['url'] !== null ? '[' . self::codeSpan($line['text']) . "]({$line['url']})" : self::codeSpan($line['text']),
-                $trigger['lines'],
-            ));
-            $parts[] = '**Failing CI job:** ' . self::codeSpan((string) preg_replace('/^CI job /', '', $trigger['label'])) . ($branches !== '' ? " on {$branches}" : '');
-        } elseif ($taskUrl !== '') {
-            $parts[] = "**Task:** [{$this->task->external_id}]({$taskUrl})";
-        }
-
-        $yakUrl = $this->yakTaskUrl();
-
-        if ($yakUrl !== null) {
-            $parts[] = "**Yak thread:** [{$this->yakThreadLinkText()}]({$yakUrl})";
-        }
-
-        $parts[] = "**Repository:** {$this->task->repo}";
-        $parts[] = "**Attempts:** {$this->task->attempts}";
-
-        $parts[] = '';
-        $parts[] = '---';
-        $parts[] = '';
-        $parts[] = PullRequestBodySections::wrap(
-            PullRequestBodySections::DESCRIPTION,
-            $this->task->source === 'ci-failure'
-                ? CiFailureOutcome::withoutLine($this->task->result_summary) ?: '_No summary available._'
-                : $this->task->result_summary ?? '_No summary available._',
-        );
-
-        if ($this->task->thread_id !== null) {
-            $parts[] = '';
-            $parts[] = PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, '');
-        }
-
-        return implode("\n", $parts);
-    }
-
-    /**
-     * Whether a render is on its way. The v3 pipeline needs both a script
-     * and a manifest artifact (RenderWalkthroughJob's own precondition);
-     * the legacy v2 pipeline renders from raw footage alone.
-     */
-    private function hasRenderableCapture(): bool
-    {
-        if ($this->task->artifacts()->rawFootage()->exists()) {
-            return true;
-        }
-
-        return $this->task->artifacts()->role('script')->exists()
-            && $this->task->artifacts()->role('manifest')->exists();
-    }
-
-    /**
-     * Deep link back to the task's thread on this Yak install, so a reviewer
-     * can reach the run log, the cost, and the follow-up box from the PR.
-     */
-    private function yakTaskUrl(): ?string
-    {
-        return TaskPageUrl::for($this->task);
-    }
-
-    /**
-     * The link text of the thread line. Only a team thread shows its title, because a pull request body is
-     * readable by everyone with access to the repository; any other thread is a plain "Open the thread".
-     */
-    private function yakThreadLinkText(): string
-    {
-        $thread = $this->task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($this->task->thread_id);
-
-        if ($thread === null || $thread->effectiveVisibility() !== ThreadVisibility::Team) {
-            return 'Open the thread';
-        }
-
-        $title = trim((string) ($thread->title ?: $this->task->headline()));
-
-        return MarkdownText::inline($title !== '' ? $title : "#{$this->task->id}", 80);
-    }
-
-    /**
-     * The owned screenshots block for this task, or null when the task
-     * captured none. A follow-up that captured new screenshots replaces
-     * the block wholesale; one that captured nothing leaves it alone.
-     */
-    private function screenshotsSection(): ?string
-    {
-        $screenshotArtifacts = $this->task->artifacts()->role('screenshot')->orderBy('id')->get();
-
-        if ($screenshotArtifacts->isEmpty()) {
-            return null;
-        }
-
-        $rendered = WalkthroughPrSection::screenshots(
-            $screenshotArtifacts->map(fn (Artifact $artifact): array => [
-                'caption' => $artifact->caption,
-                'url' => $artifact->publicUrl() ?? $artifact->signedUrl(),
-            ])->all(),
-        );
-
-        return PullRequestBodySections::wrap(PullRequestBodySections::SCREENSHOTS, "### Screenshots\n\n" . rtrim($rendered));
+        return $isOnlyYakFiles ? 'Yak Setup: ' : '';
     }
 
     /**
      * After a follow-up lands, swap the description and screenshots blocks
      * so the body describes the PR as it now stands. The comment above is
      * the changelog; the body is the current state. Runs on green CI only,
-     * so a follow-up that failed CI never rewrites the description.
+     * so a follow-up that failed CI never rewrites the description. The
+     * body's shape is read from the live body inside the body lock.
      */
     private function refreshOwnedSections(string $repoFullName, int $prNumber, bool $includeDescription = true): void
     {
-        $sections = [];
+        $update = $includeDescription && trim((string) $this->task->pr_body_update) !== '' ? (string) $this->task->pr_body_update : null;
+        $screenshots = app(PullRequestBodyBuilder::class)->screenshots($this->task);
 
-        if ($includeDescription && $this->task->pr_body_update !== null && trim((string) $this->task->pr_body_update) !== '') {
-            $sections[PullRequestBodySections::DESCRIPTION] = PullRequestBodySections::wrap(
-                PullRequestBodySections::DESCRIPTION,
-                (string) $this->task->pr_body_update,
-            );
-        }
-
-        $screenshots = $this->screenshotsSection();
-
-        if ($screenshots !== null) {
-            $sections[PullRequestBodySections::SCREENSHOTS] = $screenshots;
-        }
-
-        if ($sections === []) {
+        if ($update === null && $screenshots === '') {
             return;
         }
 
-        // One place to sanitise every owned section before it goes to
-        // GitHub, rather than converting the description inline and
-        // leaving the screenshots block untouched.
-        $sections = array_map(
-            fn (string $section): string => mb_convert_encoding($section, 'UTF-8', 'UTF-8'),
-            $sections,
-        );
-
+        $sections = [];
+        $insertions = [];
+        $liveBody = '';
         $updater = app(PullRequestBodyUpdater::class);
 
         try {
-            $applied = $updater->setSections($repoFullName, $prNumber, $sections);
+            $applied = $updater->setSectionsUsing($repoFullName, $prNumber, function (string $body) use ($update, $screenshots, &$sections, &$insertions, &$liveBody): array {
+                $liveBody = $body;
+                [$sections, $insertions] = $this->ownedSections($body, $update, $screenshots);
+
+                return $sections;
+            });
             $skipped = array_values(array_diff(array_keys($sections), $applied));
 
             // A follow-up that captured screenshots for a PR opened without
-            // any has no screenshots markers to swap, so setSections skips
-            // it. Insert the block right before the description instead, so
-            // the order stays walkthrough, screenshots, description;
-            // insertSectionBefore leaves a legacy PR with no description
-            // markers untouched.
+            // any has no screenshots markers to swap, so the write skips
+            // it. Insert the block right before the risk section, or before
+            // the description of a PR opened before the risk section existed.
             if (isset($sections[PullRequestBodySections::SCREENSHOTS]) && in_array(PullRequestBodySections::SCREENSHOTS, $skipped, true)) {
-                $inserted = $updater->insertSectionBefore(
-                    $repoFullName,
-                    $prNumber,
-                    PullRequestBodySections::DESCRIPTION,
-                    PullRequestBodySections::SCREENSHOTS,
+                $insertions[PullRequestBodySections::SCREENSHOTS] = [
+                    PullRequestBodySections::has($liveBody, PullRequestBodySections::RISK) ? PullRequestBodySections::RISK : PullRequestBodySections::DESCRIPTION,
                     $sections[PullRequestBodySections::SCREENSHOTS],
-                );
+                ];
+                $skipped = array_values(array_diff($skipped, [PullRequestBodySections::SCREENSHOTS]));
+            }
 
-                if ($inserted) {
-                    $applied[] = PullRequestBodySections::SCREENSHOTS;
-                    $skipped = array_values(array_diff($skipped, [PullRequestBodySections::SCREENSHOTS]));
+            foreach ($insertions as $name => [$beforeName, $block]) {
+                if ($updater->insertSectionBefore($repoFullName, $prNumber, $beforeName, $name, mb_convert_encoding($block, 'UTF-8', 'UTF-8'))) {
+                    $applied[] = $name;
+                } else {
+                    $skipped[] = $name;
                 }
             }
 
@@ -603,40 +424,45 @@ class CreatePullRequestJob implements ShouldQueue
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('CreatePullRequestJob: failed to refresh PR body sections', [
                 'task_id' => $this->task->id,
-                'sections' => array_keys($sections),
+                'sections' => [...array_keys($sections), ...array_keys($insertions)],
                 'error' => $e->getMessage(),
             ]);
         }
     }
 
     /**
-     * The PR opens on green CI, usually before the render finishes, so the
-     * section starts as a placeholder the render replaces (spec §8).
+     * The sections a follow-up writes into this body, and the blocks to insert where the body has no markers
+     * for them. The builder always writes the header block, so a body without it has the old shape and gets
+     * the whole rewrite as its description.
      *
-     * A task that captured nothing — a backend-only change, or a run that
-     * skipped visual capture — never dispatches a render, so a placeholder
-     * would sit at "Rendering…" forever. The section is omitted unless a
-     * render is actually coming.
+     * @return array{0: array<string, string>, 1: array<string, array{0: string, 1: string}>}
      */
-    private function walkthroughSection(): string
+    private function ownedSections(string $body, ?string $update, string $screenshots): array
     {
-        $cut = $this->task->artifacts()->cut()->latest('id')->first();
+        $sections = [];
+        $insertions = [];
 
-        if ($cut === null) {
-            return $this->hasRenderableCapture() ? WalkthroughPrSection::pending() : '';
+        if ($update !== null && ! PullRequestBodySections::has($body, PullRequestBodySections::HEADER)) {
+            $sections[PullRequestBodySections::DESCRIPTION] = PullRequestBodySections::wrap(PullRequestBodySections::DESCRIPTION, $update);
+        } elseif ($update !== null) {
+            $parts = AgentSummaryParts::fromMarkdown($update);
+            $sections[PullRequestBodySections::DESCRIPTION] = DescriptionSections::summary($parts);
+            $notes = DescriptionSections::notes($parts);
+
+            if (PullRequestBodySections::has($body, PullRequestBodySections::NOTES)) {
+                $sections[PullRequestBodySections::NOTES] = $notes ?: PullRequestBodySections::wrap(PullRequestBodySections::NOTES, '');
+            } elseif ($notes !== '') {
+                // The builder leaves the notes block out when the agent wrote none.
+                $insertions[PullRequestBodySections::NOTES] = [PullRequestBodySections::CHANGES, $notes];
+            }
+
+            $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes(null, $parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, '');
         }
 
-        $preview = $this->task->artifacts()->preview()->latest('id')->first();
-        $thumbnail = $this->task->artifacts()->thumbnail()->latest('id')->first();
+        if ($screenshots !== '') {
+            $sections[PullRequestBodySections::SCREENSHOTS] = $screenshots;
+        }
 
-        return WalkthroughPrSection::ready(
-            videoUrl: $cut->signedUrl(),
-            gifUrl: $preview?->publicUrl() ?? $preview?->signedUrl(),
-            thumbnailUrl: $thumbnail?->publicUrl() ?? $thumbnail?->signedUrl(),
-            durationSeconds: (float) (VideoMetric::where('yak_task_id', $this->task->id)
-                ->where('status', VideoMetric::STATUS_RENDERED)
-                ->latest('id')->value('duration_seconds') ?? 0.0),
-            chapters: WalkthroughPrSection::chaptersForTask($this->task),
-        );
+        return [array_map(fn (string $section): string => mb_convert_encoding($section, 'UTF-8', 'UTF-8'), $sections), $insertions];
     }
 }

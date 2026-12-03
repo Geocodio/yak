@@ -15,6 +15,15 @@ class AppService
 {
     private const TOKEN_BUFFER_SECONDS = 300;
 
+    /** Label colours of the `risk: <level>` labels, without the leading `#`. */
+    private const RISK_LABEL_COLORS = [
+        'critical' => 'c0262d',
+        'high' => 'eb6834',
+        'unknown' => '4a3aa7',
+        'medium' => '2572cc',
+        'low' => '1a9e8f',
+    ];
+
     /** Permissions the agent's `gh` token gets at read level, where the app holds them. */
     private const READ_ONLY_PERMISSIONS = ['actions', 'checks', 'contents', 'issues', 'metadata', 'pull_requests', 'statuses'];
 
@@ -22,38 +31,55 @@ class AppService
      * Bot login for the configured GitHub App, shaped like `my-app[bot]`.
      *
      * Reads the explicit `GITHUB_APP_BOT_LOGIN` env var when set; otherwise
-     * derives it from the App's `slug` (from `GET /app`) and caches for a
-     * day. Falls back to the default if the API call fails so the review
-     * path still skips cleanly even without network access.
+     * derives it from the App's `slug` (from `GET /app`), and caches a slug
+     * GitHub confirmed for a day. When the call fails or returns no slug, it
+     * returns the default and remembers the failure for 60 seconds only, so
+     * an outage is not hammered and a wrong login does not outlive it.
      */
     public function appBotLogin(): string
+    {
+        return $this->confirmedAppBotLogin() ?? (string) config('yak.channels.github.app_bot_login');
+    }
+
+    /**
+     * The explicit override when set, else the slug-based login GitHub confirmed (cached or fresh),
+     * else null. Callers that must not act on a guessed login use this one.
+     */
+    public function confirmedAppBotLogin(): ?string
     {
         $explicit = (string) config('yak.channels.github.app_bot_login_override', '');
         if ($explicit !== '') {
             return $explicit;
         }
 
-        $default = (string) config('yak.channels.github.app_bot_login');
+        $cached = Cache::get('github-app-bot-login');
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
 
-        return Cache::remember('github-app-bot-login', now()->addDay(), function () use ($default): string {
-            try {
-                $jwt = $this->generateJwt();
+        if (Cache::has('github-app-bot-login-unconfirmed')) {
+            return null;
+        }
 
-                $response = Http::withToken($jwt)
-                    ->withHeaders(['Accept' => 'application/vnd.github+json'])
-                    ->get('https://api.github.com/app');
+        try {
+            $response = Http::withToken($this->generateJwt())
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->get('https://api.github.com/app');
 
-                $slug = $response->json('slug');
+            $slug = $response->json('slug');
 
-                if (is_string($slug) && $slug !== '') {
-                    return $slug . '[bot]';
-                }
-            } catch (\Throwable) {
-                // Fall through to default
+            if (is_string($slug) && $slug !== '') {
+                Cache::put('github-app-bot-login', $slug . '[bot]', now()->addDay());
+
+                return $slug . '[bot]';
             }
+        } catch (\Throwable) {
+            // Treated as unconfirmed below
+        }
 
-            return $default;
-        });
+        Cache::put('github-app-bot-login-unconfirmed', true, now()->addSeconds(60));
+
+        return null;
     }
 
     /**
@@ -425,6 +451,70 @@ class AppService
             ->post("https://api.github.com/repos/{$repoSlug}/issues/{$prNumber}/labels", [
                 'labels' => $labels,
             ]);
+    }
+
+    /**
+     * Assign the login to the PR when GitHub says it can be assigned in the
+     * repository. Returns whether the assignee request was sent.
+     */
+    public function assignIfAllowed(int $installationId, string $repoSlug, int $prNumber, string $login): bool
+    {
+        $token = $this->getInstallationToken($installationId);
+
+        $check = Http::withToken($token)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->get('https://api.github.com/repos/' . $repoSlug . '/assignees/' . rawurlencode($login));
+
+        if ($check->status() !== 204) {
+            return false;
+        }
+
+        Http::withToken($token)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->post("https://api.github.com/repos/{$repoSlug}/issues/{$prNumber}/assignees", [
+                'assignees' => [$login],
+            ]);
+
+        return true;
+    }
+
+    /**
+     * Leave the PR with exactly one `risk: <level>` label, or none when the
+     * level is null. Other labels are untouched.
+     */
+    public function replaceRiskLabel(int $installationId, string $repoSlug, int $prNumber, ?string $level): void
+    {
+        $token = $this->getInstallationToken($installationId);
+        $labelsUrl = "https://api.github.com/repos/{$repoSlug}/issues/{$prNumber}/labels";
+        $wanted = $level === null ? null : 'risk: ' . $level;
+
+        $current = Http::withToken($token)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->get($labelsUrl);
+
+        $names = array_column((array) $current->json(), 'name');
+
+        if ($wanted !== null && ! in_array($wanted, $names, true)) {
+            // A 422 means the label exists already.
+            Http::withToken($token)
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->post("https://api.github.com/repos/{$repoSlug}/labels", [
+                    'name' => $wanted,
+                    'color' => self::RISK_LABEL_COLORS[$level],
+                ]);
+        }
+
+        foreach ($names as $name) {
+            if (str_starts_with((string) $name, 'risk: ') && $name !== $wanted) {
+                Http::withToken($token)
+                    ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                    ->delete($labelsUrl . '/' . rawurlencode((string) $name));
+            }
+        }
+
+        if ($wanted !== null && ! in_array($wanted, $names, true)) {
+            $this->addLabels($installationId, $repoSlug, $prNumber, [$wanted]);
+        }
     }
 
     /**

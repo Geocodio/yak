@@ -21,6 +21,7 @@ use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
@@ -32,6 +33,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
+use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\RepositoryConfig;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\CiCheckDetails;
@@ -155,6 +157,7 @@ class WebhookController extends Controller
             // auto-trigger a re-review — the author asks for one via
             // GitHub's "Re-request review" button when they're ready.
             $this->maybeDispatchDeployment($request, $action);
+            $this->maybeDispatchDescriptionSync($request);
 
             $repository = $this->resolveRepositoryFromPayload($request);
 
@@ -573,6 +576,21 @@ class WebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'updated' => true]);
+    }
+
+    /** A push changes the diff, so the description sections that depend on it are recomputed for Yak's own pull requests. */
+    private function maybeDispatchDescriptionSync(Request $request): void
+    {
+        try {
+            $repository = $this->resolveRepositoryFromPayload($request);
+            $prNumber = (int) $request->input('pull_request.number');
+
+            if ($repository !== null && OwnedPullRequest::find($repository->slug, $prNumber) !== null) {
+                SyncPullRequestDescriptionJob::dispatch($repository->slug, $prNumber);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Dispatching the description sync failed', ['error' => $exception->getMessage()]);
+        }
     }
 
     private function maybeDispatchConfigCheck(Request $request, string $action): void

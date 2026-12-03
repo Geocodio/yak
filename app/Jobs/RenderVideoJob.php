@@ -11,6 +11,7 @@ use App\Models\YakTask;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
+use App\Services\WalkthroughPrSection;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -179,11 +180,12 @@ class RenderVideoJob implements ShouldQueue
         }
 
         try {
+            $playerUrl = WalkthroughPrSection::playerUrl($task);
+
             app(PullRequestBodyUpdater::class)->setWalkthrough(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                walkthroughUrl: $cutArtifact->signedUrl(),
-                filename: $cutArtifact->filename,
+                playerUrl: $playerUrl,
                 thumbnailUrl: $thumbnailArtifact?->publicUrl() ?? $thumbnailArtifact?->signedUrl(),
                 durationSeconds: $durationSeconds,
             );
@@ -236,7 +238,6 @@ class RenderVideoJob implements ShouldQueue
             app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                reason: $reason,
             );
         } catch (Throwable $patchError) {
             Log::channel('yak')->warning('RenderVideoJob: failed to mark walkthrough unavailable on PR', ['task_id' => $task->id, 'error' => $patchError->getMessage()]);

@@ -356,6 +356,12 @@ class PromptFixtures
                     'data' => [],
                 ],
             ],
+            'agents-pr-notes' => [
+                [
+                    'label' => 'Static content',
+                    'data' => [],
+                ],
+            ],
             'partials-clarification-contract' => [
                 [
                     'label' => 'Static content',

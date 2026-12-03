@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\Mp4ChapterWriter;
 use App\Services\PreviewGifGenerator;
 use App\Services\PullRequestBodyUpdater;
+use App\Services\PullRequestDescription\DescriptionImages;
 use App\Services\RenderQaCheck;
 use App\Services\RenderQaFailure;
 use App\Services\VideoRenderer;
@@ -123,7 +124,7 @@ class RenderWalkthroughJob implements ShouldQueue
             $qa->assertPasses($outputPath, $timeline);
 
             $thumbnailArtifact = $this->renderThumbnail($task, $outputPath, $taskDir);
-            $previewArtifact = $this->renderPreviewGif($task, $gif, $outputPath, $taskDir, $timeline);
+            $this->renderPreviewGif($task, $gif, $outputPath, $taskDir, $timeline);
 
             $chapters->write($outputPath, $timeline);
 
@@ -145,7 +146,7 @@ class RenderWalkthroughJob implements ShouldQueue
                 'tts_characters' => $this->ttsCharacters > 0 ? $this->ttsCharacters : null,
             ]);
 
-            $this->publishWalkthrough($task, $cutArtifact, $thumbnailArtifact, $previewArtifact, $durationSeconds);
+            $this->publishWalkthrough($task, $cutArtifact, $thumbnailArtifact, $durationSeconds);
         } catch (Throwable $e) {
             VideoMetric::create([
                 'yak_task_id' => $task->id,
@@ -367,17 +368,18 @@ class RenderWalkthroughJob implements ShouldQueue
     }
 
     /**
-     * Hand the finished walkthrough to the PR body. A GitHub failure is
-     * logged and swallowed — the render succeeded, and retrying the whole
-     * job would re-render a cut that is already on disk.
+     * Draw the poster, then hand the finished walkthrough to the PR body. The poster is drawn whether or not
+     * the PR exists yet, so the body built when it opens finds it. A failed poster falls back to the
+     * thumbnail. A GitHub failure is logged and swallowed: the render succeeded, and retrying the whole job
+     * would re-render a cut that is already on disk.
      */
     private function publishWalkthrough(
         YakTask $task,
         Artifact $cutArtifact,
         ?Artifact $thumbnailArtifact,
-        ?Artifact $previewArtifact,
         float $durationSeconds,
     ): void {
+        $poster = app(DescriptionImages::class)->poster($task);
         $prNumber = $this->extractPrNumber($task->pr_url);
 
         if ($prNumber === null || $task->repo === '') {
@@ -385,15 +387,14 @@ class RenderWalkthroughJob implements ShouldQueue
         }
 
         try {
+            $playerUrl = WalkthroughPrSection::playerUrl($task);
+
             app(PullRequestBodyUpdater::class)->setWalkthrough(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                walkthroughUrl: $cutArtifact->signedUrl(),
-                filename: (string) $cutArtifact->filename,
-                thumbnailUrl: $thumbnailArtifact?->publicUrl(),
-                gifUrl: $previewArtifact?->publicUrl(),
+                playerUrl: $playerUrl,
+                thumbnailUrl: $poster['light'] ?? $thumbnailArtifact?->publicUrl() ?? $thumbnailArtifact?->signedUrl(),
                 durationSeconds: $durationSeconds,
-                chapters: WalkthroughPrSection::chaptersForTask($task),
             );
         } catch (Throwable $e) {
             Log::channel('yak')->warning('RenderWalkthroughJob: failed to publish walkthrough to PR body', [
@@ -447,7 +448,6 @@ class RenderWalkthroughJob implements ShouldQueue
             app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                reason: $reason,
             );
         } catch (Throwable $patchError) {
             Log::channel('yak')->warning('RenderWalkthroughJob: failed to mark walkthrough unavailable on PR', [
