@@ -36,7 +36,11 @@ use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
+use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\ReviewApprovalPolicy;
+use App\Services\ReviewGraphics\FindingsTable;
+use App\Services\ReviewGraphics\ReviewBodyParts;
+use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
@@ -748,10 +752,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             ]);
         }
 
-        $body = $this->renderReviewBody($parsed, $placed->nitpicks, $placed->outOfDiff, $style, $placed->lineComments !== []);
-        if ($rollupLine !== '') {
-            $body = $rollupLine . "\n\n" . $body;
-        }
+        $counts = ReviewWording::tally(array_column($parsed->findings, 'severity'));
+        $hasInlineComments = $placed->lineComments !== [];
+        $rendered = $this->renderReviewBody($parsed, $placed->nitpicks, $placed->outOfDiff, $style, $counts, $hasInlineComments);
 
         $metadata['pr_url'] = $this->task->pr_url;
         $decision = app(ReviewApprovalPolicy::class)->evaluate($repository, $unfiltered, $metadata, $prFiles);
@@ -787,8 +790,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $decision['reasons'][] = 'A deep review is still running.';
             }
             $deepLine = ReviewWording::statusLine('running', $style, $plan->reasonSentence(), isset($metadata['review_check_run_id']));
-            $body = $deepLine . "\n\n" . $body;
         }
+
+        // A plain review keeps its located findings for the graphics; only a final review carries the table.
+        $isPlain = $style === 'plain';
+        $items = $isPlain ? $this->reviewItems($findings) : [];
+        $table = $isPlain && ! $plan->shouldRun ? FindingsTable::text($items, (string) $this->task->pr_url) : '';
 
         $policyNote = '';
         if ($decision['mode'] !== 'off') {
@@ -796,13 +803,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 . "Mode: {$decision['mode']}. DEFCON {$decision['level']}. Decision: {$decision['candidate']}.\n\n"
                 . implode("\n", array_map(fn (string $reason): string => '- ' . $reason, $decision['reasons']))
                 . "\n\nApproval is not merge authorization. A human still merges.\n</details>";
-            $body .= $policyNote;
             TaskLogger::info($this->task, 'Review approval policy evaluated', $decision + [
                 'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
             ]);
         }
 
-        $body = $this->withSecondRoundHint($body, $parsed, $repository);
+        $parts = new ReviewBodyParts($rollupLine, $rendered->verdict, $table, $this->withSecondRoundHint($rendered->after . $policyNote, $parsed, $repository));
+        $body = $this->withStatusLine($deepLine, $parts);
 
         try {
             $response = $github->createPullRequestReview(
@@ -828,17 +835,18 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $findings,
                 fn (ReviewFinding $f): bool => $f->severity === 'consider',
             ));
-            $body = $this->renderReviewBodyWithInlineFindings($parsed, $findings, $allNitpicks, $style);
-            if ($rollupLine !== '') {
-                $body = $rollupLine . "\n\n" . $body;
-            }
-            if ($deepLine !== '') {
-                $body = $deepLine . "\n\n" . $body;
-            }
+            $counts = ReviewWording::tally(array_column($findings, 'severity'));
+            $hasInlineComments = false;
+            $rendered = $this->renderReviewBodyWithInlineFindings($parsed, $findings, $allNitpicks, $style, $counts);
             // A rejected submission is never retried as an approval.
             $decision['event'] = 'COMMENT';
-            $body .= $policyNote . "\n\nGitHub rejected the original review; posted as a comment only.";
-            $body = $this->withSecondRoundHint($body, $parsed, $repository);
+            $parts = new ReviewBodyParts(
+                $rollupLine,
+                $rendered->verdict,
+                $table,
+                $this->withSecondRoundHint($rendered->after . $policyNote . "\n\nGitHub rejected the original review; posted as a comment only.", $parsed, $repository),
+            );
+            $body = $this->withStatusLine($deepLine, $parts);
             $response = $github->createPullRequestReview(
                 $installationId,
                 $repository->github_full_name,
@@ -898,6 +906,19 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'body' => $bodyAfterStatusLine,
                 ],
             ] : null,
+            'graphics' => $isPlain ? ['first' => [
+                'github_review_id' => isset($response['id']) ? (int) $response['id'] : null,
+                'is_final' => ! $plan->shouldRun,
+                'status_line' => $deepLine,
+                'parts' => $parts->toArray(),
+                'counts' => $counts,
+                'has_inline_comments' => $hasInlineComments,
+                'items' => array_map(fn (ReviewItem $item): array => $item->toArray(), $items),
+                'details' => ['proof' => null, 'earlier' => app(PriorFindingsRollup::class)->detail($priorFindings), 'checked_by' => null],
+                'commit' => (string) $metadata['head_sha'],
+                'yak_opened' => $this->isOpenedByYak($repository, $prNumber),
+                'applied' => null,
+            ]] : null,
         ]);
 
         $severities = ['must_fix' => 0, 'should_fix' => 0, 'consider' => 0];
@@ -1020,7 +1041,64 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->storeFastCommentIds($review, $placed, $records);
         }
 
+        if ($isPlain) {
+            $this->storeItemCommentIds($review, $placed, $records);
+        }
+
         return [$review, $plan];
+    }
+
+    /**
+     * Each finding the author can see as an item of the findings table, in the order of the review.
+     *
+     * @param  array<int, ReviewFinding>  $findings
+     * @return list<ReviewItem>
+     */
+    private function reviewItems(array $findings): array
+    {
+        return array_values(array_map(
+            fn (ReviewFinding $finding): ReviewItem => new ReviewItem($finding->file, $finding->line, ReviewItem::kindFor($finding->severity)),
+            $findings,
+        ));
+    }
+
+    /**
+     * Fills in the GitHub comment id of each item that became a line comment, so the graphics
+     * can link to it. An item folded into the body keeps null.
+     *
+     * @param  list<PrReviewComment>  $records
+     */
+    private function storeItemCommentIds(PrReview $review, PlacedReviewComments $placed, array $records): void
+    {
+        $graphics = $review->graphics ?? [];
+        foreach ($records as $position => $record) {
+            $itemIndex = $placed->indexes[$position] ?? null;
+            if ($itemIndex !== null && isset($graphics['first']['items'][$itemIndex])) {
+                $graphics['first']['items'][$itemIndex]['comment_id'] = $record->github_comment_id;
+            }
+        }
+
+        $review->update(['graphics' => $graphics]);
+    }
+
+    /**
+     * Whether Yak opened the pull request, decided once when the first review posts. A failed lookup
+     * counts as Yak's own, so no maps are drawn for it.
+     */
+    private function isOpenedByYak(Repository $repository, int $prNumber): bool
+    {
+        try {
+            return OwnedPullRequest::find($repository->slug, $prNumber) !== null;
+        } catch (\Throwable $e) {
+            TaskLogger::warning($this->task, 'Could not tell who opened the pull request; treating it as opened by Yak', ['error' => $e->getMessage()]);
+
+            return true;
+        }
+    }
+
+    private function withStatusLine(string $statusLine, ReviewBodyParts $parts): string
+    {
+        return $statusLine === '' ? $parts->text() : $statusLine . "\n\n" . $parts->text();
     }
 
     /**
@@ -1100,18 +1178,17 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /**
      * @param  array<int, ReviewFinding>  $nitpicks
      * @param  array<int, ReviewFinding>  $outOfDiff
+     * @param  array{blocking: int, should_fix: int, questions: int, nits: int}  $counts  the counts of the plain verdict
      */
-    private function renderReviewBody(ParsedReview $parsed, array $nitpicks, array $outOfDiff = [], string $style = 'labels', bool $hasInlineComments = false): string
+    private function renderReviewBody(ParsedReview $parsed, array $nitpicks, array $outOfDiff, string $style, array $counts, bool $hasInlineComments): ReviewBodyParts
     {
         $isPlain = $style === 'plain';
+        $verdict = match (true) {
+            $isPlain => ReviewWording::verdict($counts['blocking'], $counts['should_fix'], $counts['questions'], $counts['nits'], $hasInlineComments),
+            $parsed->findings === [] => 'LGTM',
+            default => '',
+        };
         $parts = [];
-
-        if ($isPlain) {
-            $tally = ReviewWording::tally(array_column($parsed->findings, 'severity'));
-            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $tally['nits'], $hasInlineComments);
-        } elseif ($parsed->findings === []) {
-            $parts[] = 'LGTM';
-        }
 
         if ($outOfDiff !== []) {
             $byFile = [];
@@ -1145,7 +1222,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $parts[] = $this->reReviewFooter();
 
-        return implode("\n\n", $parts);
+        return new ReviewBodyParts('', $verdict, '', implode("\n\n", $parts));
     }
 
     /**
@@ -1156,17 +1233,16 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      *
      * @param  array<int, ReviewFinding>  $findings  all findings (including consider)
      * @param  array<int, ReviewFinding>  $nitpicks  already-separated consider findings
+     * @param  array{blocking: int, should_fix: int, questions: int, nits: int}  $counts  the counts of the plain verdict
      */
-    private function renderReviewBodyWithInlineFindings(ParsedReview $parsed, array $findings, array $nitpicks, string $style = 'labels'): string
+    private function renderReviewBodyWithInlineFindings(ParsedReview $parsed, array $findings, array $nitpicks, string $style, array $counts): ReviewBodyParts
     {
+        $verdict = match (true) {
+            $style === 'plain' => ReviewWording::verdict($counts['blocking'], $counts['should_fix'], $counts['questions'], $counts['nits'], false),
+            $findings === [] => 'LGTM',
+            default => '',
+        };
         $parts = [];
-
-        if ($style === 'plain') {
-            $tally = ReviewWording::tally(array_column($findings, 'severity'));
-            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $tally['nits'], false);
-        } elseif ($findings === []) {
-            $parts[] = 'LGTM';
-        }
 
         $grouped = ['must_fix' => [], 'should_fix' => []];
         foreach ($findings as $f) {
@@ -1204,7 +1280,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $parts[] = $this->reReviewFooter();
 
-        return implode("\n\n", $parts);
+        return new ReviewBodyParts('', $verdict, '', implode("\n\n", $parts));
     }
 
     /**

@@ -16,6 +16,18 @@ final readonly class ReviewItem
     ) {}
 
     /**
+     * The kind of a finding of the given severity: `must_fix` blocks, `consider` is a nit.
+     */
+    public static function kindFor(string $severity): string
+    {
+        return match ($severity) {
+            'must_fix' => 'blocks',
+            'should_fix' => 'should_fix',
+            default => 'nit',
+        };
+    }
+
+    /**
      * @return array{file: string, line: int|null, kind: string, comment_id: int|null}
      */
     public function toArray(): array

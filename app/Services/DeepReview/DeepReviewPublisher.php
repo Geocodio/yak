@@ -18,8 +18,12 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
+use App\Services\ReviewGraphics\FindingsTable;
+use App\Services\ReviewGraphics\ReviewBodyParts;
+use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\TaskLogger;
 use App\Support\GitHubDiffLines;
+use App\Support\ModelText;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
 use App\Support\ReviewWording;
@@ -110,6 +114,11 @@ class DeepReviewPublisher
         }
         $storedCandidates = $this->storeCandidates($review, $task, $result, $placements, $fast['rows']);
 
+        $isPlain = $style === 'plain';
+        // A plain review keeps what its verdict counts as items for the graphics: the item of each candidate, by candidate index.
+        [$fastItems, $candidateItems] = $isPlain ? $this->reviewItems($deepReview, $result, $fast['refutedNumbers'], $posting) : [[], []];
+        $table = $isPlain ? FindingsTable::text([...$fastItems, ...array_values($candidateItems)], (string) $task->pr_url) : '';
+
         $previousStatuses = [];
 
         try {
@@ -124,7 +133,7 @@ class DeepReviewPublisher
             // A stale review names the live head: the reviewed commit may no longer be part of the pull request.
             $commitId = $isStale ? $liveHead : $headSha;
 
-            $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
+            $renderParts = fn (array $inline, array $folded): ReviewBodyParts => DeepReviewBody::reviewParts(
                 $plan,
                 $result,
                 $this->candidatesAt($result, array_values(array_diff($inline, $questionIndexes))),
@@ -140,10 +149,14 @@ class DeepReviewPublisher
                 $inline !== [],
             );
 
+            $parts = $renderParts($inlineIndexes, $bodyIndexes);
+            $parts = new ReviewBodyParts($parts->before, $parts->verdict, $table, $parts->after);
+            $hasInlineComments = $inlineIndexes !== [];
+
             try {
                 $response = $github->createPullRequestReview(
                     $installationId, $repositoryName, $prNumber,
-                    $renderBody($inlineIndexes, $bodyIndexes), $decision['event'], $placed->lineComments, $commitId,
+                    $parts->text(), $decision['event'], $placed->lineComments, $commitId,
                 );
             } catch (\RuntimeException $exception) {
                 TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep review', [
@@ -159,9 +172,12 @@ class DeepReviewPublisher
                 }
                 // A rejected submission is never retried as an approval.
                 $decision['event'] = 'COMMENT';
+                $parts = $renderParts([], $posting);
+                $parts = new ReviewBodyParts($parts->before, $parts->verdict, $table, $parts->after . "\n\nGitHub rejected the original review; posted as a comment only.");
+                $hasInlineComments = false;
                 $response = $github->createPullRequestReview(
                     $installationId, $repositoryName, $prNumber,
-                    $renderBody([], $posting) . "\n\nGitHub rejected the original review; posted as a comment only.", 'COMMENT', [], $commitId,
+                    $parts->text(), 'COMMENT', [], $commitId,
                 );
             }
         } catch (\Throwable $exception) {
@@ -199,6 +215,24 @@ class DeepReviewPublisher
                 'stale' => $isStale,
                 'tally' => $tally,
             ],
+            ...($isPlain ? ['graphics' => [...($review->graphics ?? []), 'deep' => [
+                'github_review_id' => $deepReviewId,
+                'is_final' => true,
+                'status_line' => '',
+                'parts' => $parts->toArray(),
+                'counts' => $tally,
+                'has_inline_comments' => $hasInlineComments,
+                'items' => array_map(fn (ReviewItem $item): array => $item->toArray(), [...$fastItems, ...array_values($candidateItems)]),
+                'details' => [
+                    'proof' => $this->proofDetail($result, $posting),
+                    'earlier' => $review->graphics['first']['details']['earlier'] ?? null,
+                    'checked_by' => $this->checkedBy($result),
+                ],
+                'commit' => $headSha,
+                // Who opened the pull request is decided once, with the first review.
+                'yak_opened' => (bool) ($review->graphics['first']['yak_opened'] ?? true),
+                'applied' => null,
+            ]]] : []),
         ]);
 
         // The review is on GitHub and recorded as done. Everything below is best effort: a
@@ -206,6 +240,9 @@ class DeepReviewPublisher
         $this->attempt($task, 'check the approval against the live head', fn () => $this->guardApproval($github, $review, $task, $decision, $deepReviewId, $installationId, $repositoryName, $prNumber, $headSha));
 
         $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $placeable, $response, $installationId, $repositoryName, $prNumber)) ?? [];
+        if ($isPlain && $commentRows !== []) {
+            $this->attempt($task, 'store the comment ids of the review items', fn () => $this->storeItemCommentIds($review, count($fastItems), array_keys($candidateItems), $commentRows));
+        }
         $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber, $style): void {
             $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber, $style);
         });
@@ -228,6 +265,84 @@ class DeepReviewPublisher
             'stale' => $isStale,
             'pr_number' => $prNumber,
         ], task: $task, subject: $review));
+    }
+
+    /**
+     * The items of the findings table: the first review's findings that still stand, with their
+     * comment ids, then each posted deep finding and each question, by candidate index.
+     *
+     * @param  array<string, mixed>  $deepReview
+     * @param  array<int, true>  $refutedNumbers
+     * @param  list<int>  $posting  the candidate indexes of the posted deep findings
+     * @return array{0: list<ReviewItem>, 1: array<int, ReviewItem>}
+     */
+    private function reviewItems(array $deepReview, DeepReviewResult $result, array $refutedNumbers, array $posting): array
+    {
+        $fastItems = [];
+        foreach ($deepReview['fast']['findings'] ?? [] as $finding) {
+            if (! isset($refutedNumbers[(int) $finding['number']])) {
+                $commentId = $finding['comment_id'] ?? null;
+                $fastItems[] = new ReviewItem((string) $finding['file'], (int) $finding['line'], ReviewItem::kindFor((string) $finding['severity']), $commentId === null ? null : (int) $commentId);
+            }
+        }
+
+        $candidateItems = [];
+        foreach ($posting as $index) {
+            $candidate = $result->candidates[$index];
+            $candidateItems[$index] = new ReviewItem($candidate->file, $candidate->line, ReviewItem::kindFor($candidate->severity));
+        }
+        foreach ($result->candidates as $index => $candidate) {
+            if ($candidate->source === 'specialist' && $candidate->outcome === 'unproven') {
+                $candidateItems[$index] = new ReviewItem($candidate->file, $candidate->line, 'question');
+            }
+        }
+
+        return [$fastItems, $candidateItems];
+    }
+
+    /**
+     * Fills in the GitHub comment id of each deep finding and question that became a line comment.
+     *
+     * @param  list<int>  $candidateIndexes  the candidate behind each item after the first review's items
+     * @param  array<int, PrReviewComment>  $commentRows  the stored comment of each inline candidate, by candidate index
+     */
+    private function storeItemCommentIds(PrReview $review, int $fastItemCount, array $candidateIndexes, array $commentRows): void
+    {
+        $graphics = $review->graphics ?? [];
+        foreach ($candidateIndexes as $position => $candidateIndex) {
+            if (isset($commentRows[$candidateIndex], $graphics['deep']['items'][$fastItemCount + $position])) {
+                $graphics['deep']['items'][$fastItemCount + $position]['comment_id'] = $commentRows[$candidateIndex]->github_comment_id;
+            }
+        }
+
+        $review->update(['graphics' => $graphics]);
+    }
+
+    /**
+     * How the posted deep findings were proven: `2 reproduced by running code, 1 traced`, or null when none was.
+     *
+     * @param  list<int>  $posting
+     */
+    private function proofDetail(DeepReviewResult $result, array $posting): ?string
+    {
+        $outcomes = array_count_values(array_map(fn (int $index): string => $result->candidates[$index]->outcome, $posting));
+
+        $parts = array_filter([
+            ($outcomes['reproduced'] ?? 0) > 0 ? "{$outcomes['reproduced']} reproduced by running code" : '',
+            ($outcomes['traced'] ?? 0) > 0 ? "{$outcomes['traced']} traced" : '',
+        ]);
+
+        return $parts === [] ? null : implode(', ', $parts);
+    }
+
+    /**
+     * The specialists that ran, joined as the review joins names, or null when none ran.
+     */
+    private function checkedBy(DeepReviewResult $result): ?string
+    {
+        $names = array_values(array_unique(array_map(fn (array $specialist): string => ModelText::plain($specialist['name']), $result->specialists)));
+
+        return $names === [] ? null : ReviewWording::joinNames($names);
     }
 
     /**

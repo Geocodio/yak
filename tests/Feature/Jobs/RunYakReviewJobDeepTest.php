@@ -20,8 +20,11 @@ use App\Services\DeepReview\DeepReviewPublisher;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
+use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewOutputParser;
 use App\Support\TaskPageUrl;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Laravel\Ai\Ai;
 use Tests\Support\FakeAgentRunner;
@@ -96,6 +99,7 @@ function deepJobSetup(array $options = []): array
         'statusEditWorks' => true,
         'checkRunId' => 8800,
         'checkUpdateWorks' => true,
+        'rejectLineComments' => false,
     ];
 
     config()->set('yak.channels.github.installation_id', 12345);
@@ -173,8 +177,11 @@ function deepJobSetup(array $options = []): array
         'head' => ['sha' => 'abc123', 'repo' => ['full_name' => 'acme/widgets']],
         'base' => ['sha' => 'def456', 'ref' => 'main', 'repo' => ['full_name' => 'acme/widgets']],
     ]);
-    $github->shouldReceive('createPullRequestReview')->andReturnUsing(function (...$arguments) use ($state) {
+    $github->shouldReceive('createPullRequestReview')->andReturnUsing(function (...$arguments) use ($state, $options) {
         $state->reviews[] = $arguments;
+        if ($options['rejectLineComments'] && $arguments[5] !== []) {
+            throw new RuntimeException('GitHub rejected line comments (422)');
+        }
 
         return ['id' => 7000 + count($state->reviews)];
     });
@@ -1125,4 +1132,147 @@ it('stores planner_failed when the planner throws', function () {
     expect($review->pipeline['decision']['ran'])->toBeFalse()
         ->and($review->pipeline['decision']['skip'])->toBe('planner_failed')
         ->and($review->deep_review)->toBeNull();
+});
+
+/**
+ * Four findings on one file: three on diff lines and one outside the diff.
+ *
+ * @return list<array<string, mixed>>
+ */
+function graphicsJobFindings(): array
+{
+    return [
+        ['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.'],
+        ['file' => 'app/Foo.php', 'line' => 13, 'severity' => 'should_fix', 'category' => 'Data', 'body' => 'The loop reads twice.'],
+        ['file' => 'app/Foo.php', 'line' => 14, 'severity' => 'consider', 'category' => 'Conventions', 'body' => 'nit: rename this.'],
+        ['file' => 'app/Foo.php', 'line' => 99, 'severity' => 'should_fix', 'category' => 'Tests', 'body' => 'No test covers the retry.'],
+    ];
+}
+
+it('stores no graphics and posts no table in labels style', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'findings' => graphicsJobFindings()]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics)->toBeNull()
+        ->and($setup['state']->reviews[0][3])->not->toContain('| File | Findings |');
+});
+
+it('stores the parts of a final plain first review and posts them with the text table', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => graphicsJobFindings()]);
+
+    deepJobRun($setup);
+
+    $first = PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first'];
+    $parts = ReviewBodyParts::fromArray($first['parts']);
+    $link = fn (int $line): string => '[L' . $line . '](https://github.com/acme/widgets/pull/42/files#diff-' . hash('sha256', 'app/Foo.php') . 'R' . $line . ')';
+
+    expect($setup['state']->reviews[0][3])->toBe($parts->text())
+        ->and($parts->before)->toBe('')
+        ->and($parts->verdict)->toBe('**1 problem blocks this merge.** 2 more should be fixed. There is also 1 nit. The details are inline below, and each proven one shows how it was checked.')
+        ->and($parts->table)->toBe("| File | Findings |\n| --- | --- |\n| `app/Foo.php` | {$link(12)} blocks merge, {$link(13)} should fix, {$link(99)} should fix, {$link(14)} nit |")
+        ->and($parts->after)->toStartWith("## Findings outside the diff\n\n")
+        ->and($first)->toMatchArray([
+            'github_review_id' => 7001, 'is_final' => true, 'status_line' => '',
+            'counts' => ['blocking' => 1, 'should_fix' => 2, 'questions' => 0, 'nits' => 1],
+            'has_inline_comments' => true, 'commit' => 'abc123', 'yak_opened' => false, 'applied' => null,
+            'details' => ['proof' => null, 'earlier' => null, 'checked_by' => null],
+        ])
+        // The double returns one inline comment, the first line comment's.
+        ->and($first['items'])->toBe([
+            ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7101],
+            ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
+            ['file' => 'app/Foo.php', 'line' => 14, 'kind' => 'nit', 'comment_id' => null],
+            ['file' => 'app/Foo.php', 'line' => 99, 'kind' => 'should_fix', 'comment_id' => null],
+        ]);
+});
+
+it('posts no table on a plain first review that a deeper review follows, and keeps the body without the status line', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true, 'findings' => [
+        ['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.'],
+        ['file' => 'app/Foo.php', 'line' => 13, 'severity' => 'should_fix', 'category' => 'Data', 'body' => 'The loop reads twice.'],
+    ]]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $first = $review->graphics['first'];
+    $parts = ReviewBodyParts::fromArray($first['parts']);
+
+    expect($setup['state']->reviews[0][3])->toBe(STATUS_RUNNING_PLAIN . "\n\n" . $parts->text())
+        ->not->toContain('| File | Findings |')
+        ->and($review->deep_review['fast']['body'])->toBe($parts->text())
+        ->and($parts->table)->toBe('')
+        ->and($first['is_final'])->toBeFalse()
+        ->and($first['status_line'])->toBe(STATUS_RUNNING_PLAIN)
+        ->and($first['github_review_id'])->toBe(7001)
+        ->and($first['items'])->toBe([
+            ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7101],
+            ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
+        ]);
+});
+
+it('posts the deep review with the text table over the combined items and stores its state', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true]);
+
+    deepJobRun($setup);
+
+    $graphics = PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics;
+    $deep = $graphics['deep'];
+    $parts = ReviewBodyParts::fromArray($deep['parts']);
+
+    expect($setup['state']->reviews[1][3])->toBe($parts->text())
+        ->and($parts->table)->toStartWith("| File | Findings |\n| --- | --- |\n| `app/Foo.php` | [L12]")
+        ->and($deep)->toMatchArray([
+            'github_review_id' => 7002, 'is_final' => true, 'status_line' => '',
+            'counts' => ['blocking' => 2, 'should_fix' => 0, 'questions' => 0, 'nits' => 0],
+            'has_inline_comments' => true, 'commit' => 'abc123', 'yak_opened' => false, 'applied' => null,
+            'details' => ['proof' => '1 reproduced by running code', 'earlier' => null, 'checked_by' => 'logic'],
+        ])
+        ->and($deep['items'])->toBe([
+            ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7101],
+            ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7102],
+        ])
+        ->and($graphics['first']['is_final'])->toBeFalse();
+});
+
+it('stores the parts without comment ids when GitHub rejects the line comments', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => graphicsJobFindings(), 'rejectLineComments' => true]);
+
+    deepJobRun($setup);
+
+    $first = PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first'];
+    $parts = ReviewBodyParts::fromArray($first['parts']);
+
+    expect($setup['state']->reviews)->toHaveCount(2)
+        ->and($setup['state']->reviews[1][3])->toBe($parts->text())
+        ->and($parts->verdict)->toBe('**1 problem blocks this merge.** 2 more should be fixed. There is also 1 nit.')
+        ->and($parts->table)->toContain('| `app/Foo.php` |')
+        ->and($parts->after)->toContain('GitHub rejected the original review; posted as a comment only.')
+        ->and($first['github_review_id'])->toBe(7002)
+        ->and($first['has_inline_comments'])->toBeFalse()
+        ->and(array_column($first['items'], 'comment_id'))->toBe([null, null, null, null]);
+});
+
+it('stores whether Yak opened the pull request', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain']);
+    YakTask::factory()->create(['repo' => 'acme/widgets', 'pr_number' => 42, 'mode' => TaskMode::Fix]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first']['yak_opened'])->toBeTrue();
+});
+
+it('treats the pull request as opened by Yak when the lookup fails', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain']);
+    DB::listen(function (QueryExecuted $query): void {
+        if (str_contains($query->sql, 'thread_repositories')) {
+            throw new RuntimeException('The database went away');
+        }
+    });
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics['first']['yak_opened'])->toBeTrue()
+        ->and($setup['state']->reviews)->toHaveCount(1);
 });

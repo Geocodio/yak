@@ -5,6 +5,7 @@ namespace App\Services\DeepReview;
 use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
+use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Support\ModelText;
 use App\Support\ReviewWording;
 
@@ -161,6 +162,33 @@ final class DeepReviewBody
         ?array $tally = null,
         bool $hasInlineComments = false,
     ): string {
+        return self::reviewParts($plan, $result, $postedFindings, $bodyFindings, $leftOut, $fastOutcomesWithoutComment, $policyNote, $staleCommit, $footer, $withdrewBlockingReview, $style, $tally, $hasInlineComments)->text();
+    }
+
+    /**
+     * The review body in parts. A plain review has its verdict sentence as a part of its own;
+     * a labels review is all in `after`.
+     *
+     * @param  list<DeepReviewCandidate>  $postedFindings  findings posted as line comments
+     * @param  list<DeepReviewCandidate>  $bodyFindings  findings that could not be line comments
+     * @param  list<DeepReviewCandidate>  $fastOutcomesWithoutComment  first-pass findings that have no thread to reply on
+     * @param  array{blocking: int, should_fix: int, questions: int, nits: int}|null  $tally  the counts of the whole review, for the plain style's verdict sentence
+     */
+    public static function reviewParts(
+        DeepReviewPlan $plan,
+        DeepReviewResult $result,
+        array $postedFindings,
+        array $bodyFindings,
+        int $leftOut,
+        array $fastOutcomesWithoutComment,
+        ?string $policyNote,
+        ?string $staleCommit,
+        string $footer,
+        bool $withdrewBlockingReview = false,
+        string $style = 'labels',
+        ?array $tally = null,
+        bool $hasInlineComments = false,
+    ): ReviewBodyParts {
         if ($style === 'plain') {
             return self::plainReview($plan, $result, $bodyFindings, $leftOut, $fastOutcomesWithoutComment, $policyNote, $staleCommit, $footer, $withdrewBlockingReview, $tally ?? ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0], $hasInlineComments);
         }
@@ -235,7 +263,7 @@ final class DeepReviewBody
             $parts[] = $footer;
         }
 
-        return implode("\n\n", $parts);
+        return new ReviewBodyParts('', '', '', implode("\n\n", $parts));
     }
 
     /**
@@ -255,13 +283,14 @@ final class DeepReviewBody
         bool $withdrewBlockingReview,
         array $tally,
         bool $hasInlineComments,
-    ): string {
+    ): ReviewBodyParts {
         $questions = array_values(array_filter(
             $result->questions(),
             fn (DeepReviewCandidate $candidate): bool => $candidate->source === 'specialist',
         ));
 
-        $parts = [ReviewWording::verdict($tally['blocking'], $tally['should_fix'], $tally['questions'], $tally['nits'], $hasInlineComments)];
+        $verdict = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], $tally['questions'], $tally['nits'], $hasInlineComments);
+        $parts = [];
 
         if ($questions !== []) {
             $items = [];
@@ -328,7 +357,7 @@ final class DeepReviewBody
             $parts[] = $footer;
         }
 
-        return implode("\n\n", $parts);
+        return new ReviewBodyParts('', $verdict, '', implode("\n\n", $parts));
     }
 
     /**
