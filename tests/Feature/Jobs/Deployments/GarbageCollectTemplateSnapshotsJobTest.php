@@ -43,3 +43,20 @@ it('never collects the current_template_version even with no deployments', funct
 
     Process::assertDidntRun(fn ($p) => str_contains($p->command, 'snapshot delete'));
 });
+
+it('never collects a snapshot a repository still stores, even after a slug rename', function () {
+    Process::fake([
+        'incus snapshot list *' => Process::result(exitCode: 0, output: 'yak-tpl-acme-old-name/ready-v3'),
+        'incus snapshot delete *' => Process::result(exitCode: 0),
+    ]);
+
+    Repository::factory()->create([
+        'slug' => 'acme/new-name',
+        'current_template_version' => 0,
+        'sandbox_snapshot' => 'yak-tpl-acme-old-name/ready-v3',
+    ]);
+
+    (new GarbageCollectTemplateSnapshotsJob)->handle();
+
+    Process::assertDidntRun(fn ($p) => str_contains($p->command, 'snapshot delete'));
+});

@@ -111,11 +111,6 @@ export default function General({ header, repository, options, sandbox, docsLink
                         <Field label="Slug" description="Auto-generated. Cannot be changed.">
                             <TextInput value={repository.slug} disabled readOnly />
                         </Field>
-                        {repository.githubNameDiverged && (
-                            <Field label="GitHub repository" description="Renamed on GitHub. Yak keeps the original slug so tasks, previews and the sandbox template stay put.">
-                                <TextInput value={repository.githubFullName} disabled readOnly />
-                            </Field>
-                        )}
                         <Field label="Display name" error={form.errors.name}>
                             <div className="flex flex-wrap items-center gap-2">
                                 <TextInput className="flex-1" data-testid="repository-name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />

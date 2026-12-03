@@ -1,10 +1,15 @@
 <?php
 
+use App\Actions\Repositories\RenameRepositorySlug;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Models\Repository;
+use App\Models\RepositorySlugAlias;
+use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
@@ -157,28 +162,81 @@ it('records the new GitHub name and clone URL on a repository.renamed event', fu
         ->and($repo->git_url)->toBe('https://github.com/geocodio/infrastructure.git');
 });
 
-it('leaves the slug and task associations untouched when a repository is renamed', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
-        'github_repo_id' => 555,
-        'github_full_name' => 'geocodio/provisioner',
-    ]);
-    $task = YakTask::factory()->create(['repo' => 'geocodio/provisioner']);
-
-    postGitHubEvent([
+function renamePayload(string $fullName): array
+{
+    return [
         'action' => 'renamed',
-        'changes' => ['repository' => ['name' => ['from' => 'provisioner']]],
         'repository' => [
             'id' => 555,
-            'name' => 'infrastructure',
-            'full_name' => 'geocodio/infrastructure',
-            'clone_url' => 'https://github.com/geocodio/infrastructure.git',
+            'name' => basename($fullName),
+            'full_name' => $fullName,
+            'clone_url' => "https://github.com/{$fullName}.git",
         ],
-    ], 'repository')->assertOk();
+    ];
+}
 
-    expect($repo->refresh()->slug)->toBe('geocodio/provisioner')
-        ->and($task->refresh()->repo)->toBe('geocodio/provisioner')
-        ->and($task->repository)->not->toBeNull();
+it('renames the slug and moves tasks, threads and the old URL to the new slug', function () {
+    $repo = Repository::factory()->create([
+        'slug' => 'acme/old-name',
+        'github_repo_id' => 555,
+        'github_full_name' => 'acme/old-name',
+    ]);
+    $task = YakTask::factory()->create(['repo' => 'acme/old-name']);
+    $thread = Thread::factory()->create(['repo' => 'acme/old-name']);
+
+    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
+
+    expect($repo->refresh()->slug)->toBe('acme/new-name')
+        ->and($task->refresh()->repo)->toBe('acme/new-name')
+        ->and($thread->refresh()->repo)->toBe('acme/new-name')
+        ->and(RepositorySlugAlias::where('slug', 'acme/old-name')->value('repository_id'))->toBe($repo->id)
+        ->and(Repository::findBySlugOrAlias('acme/old-name')?->id)->toBe($repo->id);
+
+    $this->actingAs(User::factory()->create())
+        ->get('/repos/acme/old-name/edit')
+        ->assertOk();
+});
+
+it('keeps the old slug when the new name belongs to another repository', function () {
+    $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
+    Repository::factory()->create(['slug' => 'acme/new-name', 'github_repo_id' => 777, 'github_full_name' => 'acme/other']);
+
+    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
+
+    expect($repo->refresh()->slug)->toBe('acme/old-name')
+        ->and($repo->github_full_name)->toBe('acme/new-name');
+});
+
+it('does not rename a plain slug', function () {
+    $repo = Repository::factory()->create(['slug' => 'my-app', 'github_repo_id' => 555, 'github_full_name' => 'acme/my-app']);
+
+    postGitHubEvent(renamePayload('acme/renamed-app'), 'repository')->assertOk();
+
+    expect($repo->refresh()->slug)->toBe('my-app');
+});
+
+it('renames back to a former slug', function () {
+    $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
+
+    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
+    postGitHubEvent(renamePayload('acme/old-name'), 'repository')->assertOk();
+
+    expect($repo->refresh()->slug)->toBe('acme/old-name')
+        ->and(RepositorySlugAlias::where('slug', 'acme/old-name')->exists())->toBeFalse()
+        ->and(RepositorySlugAlias::where('slug', 'acme/new-name')->value('repository_id'))->toBe($repo->id);
+});
+
+it('lists every table with a repo column in the rename action', function () {
+    $tables = collect(Schema::getTables())
+        ->pluck('name')
+        ->reject(fn (string $table): bool => in_array($table, ['repositories', 'repository_slug_aliases', 'migrations'], true))
+        ->filter(fn (string $table): bool => Schema::hasColumn($table, 'repo'))
+        ->sort()->values()->all();
+
+    $listed = RenameRepositorySlug::REPO_TABLES;
+    sort($listed);
+
+    expect($listed)->toBe($tables);
 });
 
 it('records the new owner on a repository.transferred event', function () {

@@ -40,7 +40,6 @@ export type RepositoryDetail = {
     pathExcludes: string[] | null;
     githubFullName: string;
     githubUrl: string | null;
-    githubNameDiverged: boolean;
 };
 
 export type RepositoryOptions = {

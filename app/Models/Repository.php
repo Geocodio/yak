@@ -206,10 +206,38 @@ class Repository extends Model
     }
 
     /**
+     * Resolve a route key by its current slug, falling back to a former slug.
+     *
+     * @param  mixed  $value
+     * @param  string|null  $field
+     */
+    public function resolveRouteBinding($value, $field = null): ?Model
+    {
+        if ($field !== null && $field !== 'slug') {
+            return parent::resolveRouteBinding($value, $field);
+        }
+
+        return self::findBySlugOrAlias((string) $value);
+    }
+
+    /** Find a repository by its current slug, or by a slug it used to have. */
+    public static function findBySlugOrAlias(string $slug): ?self
+    {
+        return self::where('slug', $slug)->first()
+            ?? RepositorySlugAlias::with('repository')->where('slug', $slug)->first()?->repository;
+    }
+
+    /** @return HasMany<RepositorySlugAlias, $this> */
+    public function slugAliases(): HasMany
+    {
+        return $this->hasMany(RepositorySlugAlias::class);
+    }
+
+    /**
      * The repository's current `owner/name` on GitHub.
      *
-     * Distinct from `slug`, which is Yak's stable internal identity and must
-     * survive a GitHub rename. Falls back to the slug for rows added before
+     * Normally equal to `slug` for repositories added from GitHub; it can differ
+     * for plain slugs. Falls back to the slug for rows added before
      * the two were split apart.
      *
      * @return Attribute<string, string>
@@ -255,7 +283,8 @@ class Repository extends Model
         }
 
         return self::where('github_full_name', $fullName)->first()
-            ?? self::whereNull('github_full_name')->where('slug', $fullName)->first();
+            ?? self::whereNull('github_full_name')->where('slug', $fullName)->first()
+            ?? self::findBySlugOrAlias($fullName);
     }
 
     public function githubUrl(): ?string

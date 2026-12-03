@@ -231,18 +231,6 @@ test('edit renders the form pre-filled with repository data', function () {
             ->where('repository.isDefault', true));
 });
 
-test('edit surfaces the github name when it has diverged from the slug', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
-        'github_full_name' => 'geocodio/infrastructure',
-    ]);
-
-    $this->get(route('repos.edit', $repo))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('repository.githubFullName', 'geocodio/infrastructure')
-            ->where('repository.githubNameDiverged', true));
-});
-
 test('edit exposes setup history limited to 10 most recent setup tasks for the repository', function () {
     $repo = Repository::factory()->create(['slug' => 'history-test']);
 

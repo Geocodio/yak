@@ -5,6 +5,7 @@ namespace App\Services\Threads\Repos;
 use App\Channels\GitHub\AppService;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -100,7 +101,7 @@ class ThreadGitHubCredentials
             $slugs = [$thread->repo];
         }
 
-        return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast($slug, '/'), $slugs)));
+        return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
     }
 
     /**
@@ -119,7 +120,7 @@ class ThreadGitHubCredentials
             ->pluck('repo')
             ->all();
 
-        return array_values(array_diff(array_unique(array_map(fn (string $slug): string => Str::afterLast($slug, '/'), $slugs)), $own));
+        return array_values(array_diff(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)), $own));
     }
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void
