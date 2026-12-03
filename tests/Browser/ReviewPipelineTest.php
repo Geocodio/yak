@@ -205,3 +205,16 @@ it('fits the whole graph in its card at 1440 pixels with the context panel open'
         ->and($width[0])->toBeLessThanOrEqual($width[1]);
     $page->assertNoJavaScriptErrors();
 });
+
+it('fits the graph in its card when the text renders wider than usual', function () {
+    $this->actingAs(User::factory()->create());
+    seedPipelineRun('finished');
+
+    $page = visit('/pr-reviews/for/acme/widgets/482')->resize(1440, 1000)->assertVisible('[data-testid="pipeline-node-check"]');
+    $page->script('(() => { const style = document.createElement("style"); style.textContent = "[data-testid=review-pipeline] * { letter-spacing: 0.6px !important; }"; document.head.append(style); return true; })()');
+
+    $width = $page->wait(0.5)->script('(() => { const scroller = document.querySelector("[data-testid=review-pipeline] [data-pipeline-scroller]"); return [scroller.scrollWidth, scroller.clientWidth]; })()');
+    expect($page->script('document.querySelector("[data-testid=sidebar-panel]").getBoundingClientRect().width'))->toBeGreaterThan(0)
+        ->and($width[0])->toBeLessThanOrEqual($width[1]);
+    $page->assertNoJavaScriptErrors();
+});

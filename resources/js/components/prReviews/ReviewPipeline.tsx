@@ -37,7 +37,7 @@ const NODE_STATE: Record<PipelineNodeState, string> = {
     skipped: 'border-dashed bg-sidebar shadow-none',
 };
 const ROW_STATE: Record<PipelineNodeState, string> = { done: '', running: 'bg-info-soft', failed: 'bg-fail-soft', waiting: '[&>span:nth-child(2)]:text-muted', skipped: '[&>span:nth-child(2)]:text-muted' };
-const TAB = 'absolute left-0 top-0 flex h-[23px] items-center gap-[5px] whitespace-nowrap rounded-t-control border border-b-0 border-hair-strong bg-panel px-2 text-[11.5px] font-semibold text-body';
+const TAB = 'absolute left-0 top-0 flex h-[23px] max-w-full items-center gap-[5px] overflow-hidden whitespace-nowrap rounded-t-control border border-b-0 border-hair-strong bg-panel px-2 text-[11.5px] font-semibold text-body';
 const BOX = 'relative rounded-card rounded-tl-none border border-hair-strong bg-panel p-1 shadow-card';
 
 type Select = { selected: string; onSelect: (id: string) => void };
@@ -49,22 +49,23 @@ function Node({ id, state, name, line2, time, title, selected, onSelect }: Selec
             data-node={id}
             data-state={state}
             data-testid={`pipeline-node-${id}`}
-            title={title}
+            title={[typeof name === 'string' ? name : null, title].filter(Boolean).join(', ') || undefined}
             aria-pressed={selected === id}
             onClick={() => onSelect(id)}
             className={cn(
-                'relative grid min-h-[46px] w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[7px] rounded-control border border-hair-strong bg-panel py-1.5 pl-[9px] pr-2.5 text-left shadow-card hover:border-faint',
+                'relative grid min-h-[46px] w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[7px] rounded-control border border-hair-strong bg-panel py-1.5 pl-[9px] pr-2.5 text-left shadow-card hover:border-faint',
                 NODE_STATE[state],
                 selected === id && SELECTED,
             )}
         >
             <StatusIcon kind={state} className="row-start-1" />
-            <span className={cn('col-[2/4] whitespace-nowrap text-[12.5px] font-medium leading-[17px]', state === 'waiting' || state === 'skipped' ? 'text-muted' : 'text-body')}>
+            <span className={cn('col-[2/4] min-w-0 truncate text-[12.5px] font-medium leading-[17px]', state === 'waiting' || state === 'skipped' ? 'text-muted' : 'text-body')}>
                 {name}
                 <span className="sr-only">, {STATE_LABEL[state]}</span>
             </span>
-            <span className="col-start-2 flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[11px] leading-4 text-muted">{line2}</span>
-            <span className="col-start-3 whitespace-nowrap text-[11px] leading-4 tabular-nums text-muted">{time}</span>
+            {/* Without a time, the second line takes the time's column too. */}
+            <span className={cn('flex min-w-0 items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-4 text-muted', time == null ? 'col-[2/4]' : 'col-start-2')}>{line2}</span>
+            {time != null && <span className="col-start-3 whitespace-nowrap text-[11px] leading-4 tabular-nums text-muted">{time}</span>}
         </button>
     );
 }
@@ -87,10 +88,12 @@ function Row({ id, state, icon, label, time, anchor = false, selected, onSelect,
     );
 }
 
-function Group({ id, state, tab, children }: { id: string; state: PipelineNodeState; tab: ReactNode; children: ReactNode }) {
+function Group({ id, state, tab, title, children }: { id: string; state: PipelineNodeState; tab: ReactNode; title?: string; children: ReactNode }) {
     return (
         <div className="relative pt-[22px]" data-node={id} data-state={state} data-testid={`pipeline-node-${id}`}>
-            <div className={TAB}>{tab}</div>
+            <div className={TAB} title={title}>
+                {tab}
+            </div>
             <div className={BOX} data-box>
                 {children}
             </div>
@@ -99,7 +102,7 @@ function Group({ id, state, tab, children }: { id: string; state: PipelineNodeSt
 }
 
 /** The model's family on the graph ("Opus"); the full label ("Opus 5.5") is its title and lives in the detail panel. */
-const ModelBadge = ({ label }: { label: string | null }) => (label === null || label === '' ? null : <Badge tone="neutral" title={label}>{shortModel(label)}</Badge>);
+const ModelBadge = ({ label }: { label: string | null }) => (label === null || label === '' ? null : <Badge tone="neutral" title={label} className="shrink-0">{shortModel(label)}</Badge>);
 
 /** Edges as [from, to, bend]: `out` bends near the source (a fan-out), `in` near the target (a fan-in). */
 function edgesFor(pipeline: PrReviewPipeline): Edge[] {
@@ -190,7 +193,22 @@ function SpecialistNode({ specialist, model, now, ...select }: Select & { specia
     const runTime = (run: PrReviewPipelineSpecialist['runs'][number]) => duration(run.startedAt, run.finishedAt, run.state === 'running' ? now : null);
 
     if (specialist.runs.length === 0) {
-        return <Node id={id} state={specialist.state} name={specialist.name} title={model(specialist.model) ?? undefined} line2={<ModelBadge label={model(specialist.model)} />} time={specialist.state === 'skipped' ? 'Not selected' : 'Waiting'} {...select} />;
+        return (
+            <Node
+                id={id}
+                state={specialist.state}
+                name={specialist.name}
+                title={model(specialist.model) ?? undefined}
+                line2={
+                    <>
+                        <ModelBadge label={model(specialist.model)} />
+                        {/* A note, not a time: it gives way to the model badge when the column is tight. */}
+                        <span className="ml-auto min-w-0 truncate">{specialist.state === 'skipped' ? 'Not selected' : 'Waiting'}</span>
+                    </>
+                }
+                {...select}
+            />
+        );
     }
 
     if (specialist.runs.length === 1) {
@@ -203,9 +221,10 @@ function SpecialistNode({ specialist, model, now, ...select }: Select & { specia
         <Group
             id={id}
             state={specialist.state}
+            title={[specialist.name, model(specialist.model)].filter(Boolean).join(', ')}
             tab={
                 <>
-                    {specialist.name} <ModelBadge label={model(specialist.model)} /> <span className="font-normal text-muted">{specialist.runs.length} runs</span>
+                    <span className="min-w-0 truncate">{specialist.name}</span> <ModelBadge label={model(specialist.model)} /> <span className="shrink-0 font-normal text-muted">{specialist.runs.length} runs</span>
                 </>
             }
         >
@@ -428,11 +447,11 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                         {geometry?.wires.map((wire, index) => <path key={index} d={wire.d} fill="none" strokeWidth={1.5} style={WIRE_STROKE[wire.kind]} />)}
                         {geometry?.wires.flatMap((wire, index) => wire.dots.map(([cx, cy], end) => <circle key={`${index}-${end}`} cx={cx} cy={cy} r={3} strokeWidth={1.5} style={{ fill: DOT_FILL[wire.kind], stroke: 'var(--sidebar)' }} />))}
                     </svg>
-                    <div data-grid className="relative z-[2] grid grid-cols-[minmax(max-content,124fr)_minmax(max-content,132fr)_minmax(max-content,150fr)_minmax(max-content,120fr)_minmax(max-content,168fr)_minmax(max-content,142fr)_minmax(max-content,156fr)] gap-x-[15px] gap-y-[58px] @[1100px]:gap-x-[22px] @[1200px]:gap-x-[29px]">
-                        <div className="col-start-1 row-start-1 flex">
+                    <div data-grid className="relative z-[2] grid grid-cols-[minmax(115px,124fr)_minmax(112px,121fr)_minmax(140px,150fr)_minmax(96px,104fr)_minmax(146px,158fr)_minmax(132px,142fr)_minmax(143px,154fr)] gap-x-[12px] gap-y-[58px] @[1100px]:gap-x-[22px] @[1200px]:gap-x-[29px]">
+                        <div className="col-start-1 row-start-1 flex min-w-0">
                             <Node id="first" state={first.state} name="First review" title={model(first.model) ?? undefined} line2={<ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
                         </div>
-                        <div className="col-start-2 row-start-1 flex">
+                        <div className="col-start-2 row-start-1 flex min-w-0">
                             <Node
                                 id="decision"
                                 state={decision.state}
@@ -441,26 +460,26 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                                 {...select}
                             />
                         </div>
-                        <div className="col-start-3 row-start-1 flex">
+                        <div className="col-start-3 row-start-1 flex min-w-0">
                             <Node id="post-first" state={postFirst.state} name="Post first review" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postFirst.state]} time={posted} {...select} />
                         </div>
-                        <div className="col-start-7 row-start-1 flex">
+                        <div className="col-start-7 row-start-1 flex min-w-0">
                             <Node id="check" state={check.state} name={'"Yak review" check'} line2={checkLine} time={check.state === 'skipped' ? null : duration(first.startedAt, endedAt(pipeline), isLive ? now : null)} {...select} />
                         </div>
-                        <div className="col-start-3 row-start-2 flex flex-col gap-2.5 self-start" data-specialists>
+                        <div className="col-start-3 row-start-2 flex min-w-0 flex-col gap-2.5 self-start" data-specialists>
                             {pipeline.specialists.length === 0 ? (
                                 <Node id="specialists" state={isDeep ? 'waiting' : 'skipped'} name="Specialists" line2={isDeep ? 'Waiting' : 'Not run'} {...select} />
                             ) : (
                                 pipeline.specialists.map((specialist) => <SpecialistNode key={specialist.name} specialist={specialist} model={model} now={now} {...select} />)
                             )}
                         </div>
-                        <div className="col-start-4 row-start-2 self-start" data-align>
+                        <div className="col-start-4 row-start-2 min-w-0 self-start" data-align>
                             <Node id="merge" state={merge.state} name="Merge" line2={merge.state === 'done' ? (merge.candidates === null ? 'Done' : `${merge.candidates} to prove`) : ({ waiting: 'Waiting', running: 'Merging', failed: 'Stopped', skipped: 'Not run' } as const)[merge.state]} {...select} />
                         </div>
-                        <div className="col-start-5 row-start-2 self-start" data-align>
+                        <div className="col-start-5 row-start-2 min-w-0 self-start" data-align>
                             <ProveBlock pipeline={pipeline} showAll={showAll} onToggleAll={() => setShowAll((value) => !value)} {...select} />
                         </div>
-                        <div className="col-start-6 row-start-2 self-start" data-align>
+                        <div className="col-start-6 row-start-2 min-w-0 self-start" data-align>
                             <Node id="post-deep" state={postDeep.state} name="Post deep review" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postDeep.state]} {...select} />
                         </div>
                     </div>
