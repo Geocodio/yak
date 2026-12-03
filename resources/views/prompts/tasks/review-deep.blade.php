@@ -121,6 +121,15 @@ Read every reply, then build one list of candidates.
 - Add the fast review's own findings to the list. They are candidates too, with `source` set to `fast` and `fast_finding` set to the number above. Refer to a fast finding in the summary as "first-review finding 1", never with a `#`: GitHub turns `#1` into a link to pull request 1. A fast finding a specialist also raised is one candidate, not two. It keeps `source` set to `fast`, with the specialists in `raised_by`.
 - Drop a candidate before proving it only when it matches the noise list under "Writing a candidate", or sits entirely in code this pull request did not touch and no changed line breaks it. Do not drop a candidate because it seems unlikely. Prove it.
 
+When the list is final, tell the progress display. Write these lines as text in one message, each on a line of its own, in the order you will prove the candidates:
+
+```
+[[yak:candidates 7]]
+[[yak:candidate 1 | should_fix | app/Billing/RefundService.php:58 | A webhook retry refunds the order twice.]]
+```
+
+`candidates` holds the number of candidates. Each `candidate` line holds its number, its severity (`must_fix`, `should_fix` or `consider`), the file with the line when there is one, and the claim in one short sentence. Write one `candidate` line for every candidate. Write each marker alone on its line, exactly in this form.
+
 ## Step 3: Prove, one candidate at a time
 
 Work through the candidates one at a time, most severe first. Fast `must_fix` and `should_fix` findings are proved like the rest. A fast `consider` finding gets a cheap trace, not a run. Running proofs in parallel shares one database, one set of ports and one working tree, so the results would not be trustworthy. One at a time.
@@ -131,6 +140,8 @@ For each candidate, in this order of preference:
 2. **Trace it.** If nothing can be run from the sandbox, follow the code path from the entry point to the failure and cite each hop as `file:line`. `traced` needs that text in `evidence`, or Yak downgrades it to `unproven`.
 
 Some failures depend on a fact the repository cannot show: what the author intended, what data exists in production, how and in what order the deployment runs, what another system sends. Do the run or the trace first, as far as the repository goes. Then ask for that one fact. A fact the repository does show, such as a config file, a migration, a test or a doc, is not an outside fact: read it. Never use a question to skip a run or a trace you could do. How often something happens is not an outside fact. When the repository shows that the failure can happen, it is a finding (`reproduced` or `traced`), even when the trigger is rare: say how narrow the trigger is and set the severity to match. A question is only for a fact that decides whether the failure can happen at all. A candidate that would be `consider` is never worth a question: report it as a nit when every step is in the repository, otherwise leave it out. Ask once per outside fact. When several candidates depend on the same fact, merge them into one question that names everything that breaks. The question asks for the fact and says what breaks. It holds no fix proposal. The specialists state the outside fact each candidate depends on. Treat that as a hint and decide yourself.
+
+Mark each proof for the progress display, in text on a line of its own. Write `[[yak:proving 3]]` in the same message as the first tool call of the proof of candidate 3. Write `[[yak:proved 3 reproduced]]` with the outcome (`reproduced`, `traced`, `refuted` or `unproven`) in the same message as the first tool call of the next proof, or before the final reply for the last one.
 
 Then give the candidate exactly one outcome:
 
@@ -229,5 +240,7 @@ The JSON must be valid and nothing else: no comment, no trailing comma. Keep the
 - `proof_command`, `proof_output` and `proof_script` are `null` when nothing was run. Keep `proof_output` to at most 40 lines, the ones that show the failure.
 - `suggestion` and `question` are `null` when they do not apply.
 - `summary` is shown collapsed to the human doing the intent review. Say what the specialists covered, what you proved and refuted, and what you could not check from the sandbox. Do not use it to restate the pull request.
+
+The markers are for a progress display only. They never replace the final reply and never go into it: the final reply is still one fenced JSON block and nothing else.
 
 Send the fenced JSON block as your final reply. Do not add anything around it.

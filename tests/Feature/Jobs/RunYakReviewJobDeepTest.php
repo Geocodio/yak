@@ -534,6 +534,8 @@ it('releases the job and keeps the plan pending when no account slot is free for
 
     expect($task->status)->toBe(TaskStatus::Pending)
         ->and($review->deep_review['status'])->toBe('pending')
+        ->and($review->pipeline)->not->toHaveKey('deep')
+        ->and($review->pipeline)->toHaveKey('first')
         ->and($setup['state']->comments)->toBe([])
         ->and($setup['state']->destroyed ?? false)->toBeTrue();
     $job->assertReleased(30);

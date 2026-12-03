@@ -185,6 +185,18 @@ it('tells the lead its time and step limits', function () {
         ->toContain('`unproven` with a question');
 });
 
+it('tells the lead to write the progress markers and keeps the final reply unchanged', function () {
+    $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain('[[yak:candidates 7]]')
+        ->toContain('[[yak:candidate 1 | should_fix | app/Billing/RefundService.php:58 | A webhook retry refunds the order twice.]]')
+        ->toContain('[[yak:proving 3]]')
+        ->toContain('[[yak:proved 3 reproduced]]')
+        ->toContain('never replace the final reply and never go into it')
+        ->toContain('one fenced JSON block and nothing else');
+});
+
 it('words the result as the final reply and the proof script as at most 80 lines', function () {
     $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), [], 'Summary.', 25, 300);
 

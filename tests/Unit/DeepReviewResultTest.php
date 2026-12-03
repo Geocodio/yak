@@ -255,6 +255,12 @@ it('reads a fenced reply with prose around it', function () {
     expect(DeepReviewResult::fromAgentReply($reply)->candidates)->toHaveCount(1);
 });
 
+it('reads a reply that follows progress markers in the same text', function () {
+    $reply = "[[yak:proved 1 traced]]\n[[yak:candidates 1]]\n```json\n" . deepResultJson([deepCandidate()]) . "\n```";
+
+    expect(DeepReviewResult::fromAgentReply($reply)->candidates)->toHaveCount(1);
+});
+
 it('reads a reply whose JSON strings contain triple backticks', function () {
     $candidate = deepCandidate(['proof_output' => "output:\n```\nFAILED\n```\nend"]);
     $reply = "```json\n" . deepResultJson([$candidate]) . "\n```";

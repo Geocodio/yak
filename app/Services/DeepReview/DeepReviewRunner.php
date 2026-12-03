@@ -16,11 +16,13 @@ use App\Jobs\RunYakReviewJob;
 use App\Models\DailyCost;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\RunawayGuard;
 use App\Support\PathMatcher;
 use App\YakPromptBuilder;
 
@@ -61,7 +63,7 @@ class DeepReviewRunner
             $progress = new DeepReviewProgress(
                 $review,
                 (string) config('yak.pr_review.deep.lead_model'),
-                (int) config('yak.max_turns'),
+                $this->leadStepLimit($recorder->id()),
                 (int) config('yak.pr_review.deep.specialist_max_turns'),
             );
 
@@ -106,7 +108,7 @@ class DeepReviewRunner
             $recorder->mark('post_agent');
         } catch (AccountSlotUnavailable $exception) {
             $this->setPlanState($review, ['status' => 'pending']);
-            $progress?->finish('failed', 'Waiting for a free Claude account slot.', $costUsd);
+            $progress?->discard();
             $recorder->failed($exception, 'account_slot_unavailable');
 
             throw $exception;
@@ -116,6 +118,16 @@ class DeepReviewRunner
         } finally {
             $recorder->finish();
         }
+    }
+
+    /**
+     * The step limit the runaway guard enforces for this run.
+     */
+    private function leadStepLimit(?int $taskRunId): int
+    {
+        $run = $taskRunId === null ? null : TaskRun::query()->find($taskRunId);
+
+        return $run === null ? (int) config('yak.max_turns') : RunawayGuard::turnLimit($run);
     }
 
     /**

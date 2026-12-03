@@ -3,6 +3,7 @@
 namespace App\Services\DeepReview;
 
 use App\Models\PrReview;
+use App\Support\ModelText;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -23,6 +24,12 @@ class DeepReviewProgress
     private const MAX_COUNT = 100000;
 
     private const WRITE_INTERVAL_SECONDS = 5;
+
+    private const MAX_CANDIDATES = 60;
+
+    private const MAX_FILE_LENGTH = 300;
+
+    private const MAX_CLAIM_LENGTH = 200;
 
     /** @var array<string, mixed> */
     private array $deep;
@@ -88,11 +95,34 @@ class DeepReviewProgress
                 }
             }
 
+            if ($state === 'done') {
+                $this->deep['merge']['state'] = 'done';
+                $this->deep['prove']['state'] = 'done';
+            }
+
             $this->deep['state'] = $state === 'done' ? 'done' : 'failed';
             $this->deep['finished_at'] = now()->toIso8601String();
             $this->deep['failure'] = $failure === null ? null : mb_substr($failure, 0, 300);
             $this->deep['cost_usd'] = $costUsd;
             $this->write();
+        } catch (\Throwable $exception) {
+            $this->logOnce($exception);
+        }
+    }
+
+    /**
+     * Removes the stored deep state, for a run that goes back to waiting.
+     */
+    public function discard(): void
+    {
+        try {
+            DB::transaction(function (): void {
+                $stored = DB::table('pr_reviews')->where('id', $this->review->getKey())->lockForUpdate()->value('pipeline');
+                $pipeline = is_string($stored) ? (json_decode($stored, true) ?: []) : [];
+                unset($pipeline['deep']);
+
+                DB::table('pr_reviews')->where('id', $this->review->getKey())->update(['pipeline' => json_encode($pipeline, JSON_THROW_ON_ERROR)]);
+            });
         } catch (\Throwable $exception) {
             $this->logOnce($exception);
         }
@@ -116,7 +146,9 @@ class DeepReviewProgress
             $this->isDirty = true;
 
             foreach ($this->contentBlocks($line) as $block) {
-                if (($block['type'] ?? null) === 'tool_use' && ($block['name'] ?? null) === 'Agent' && is_array($block['input'] ?? null)) {
+                if (($block['type'] ?? null) === 'text' && is_string($block['text'] ?? null)) {
+                    $this->readMarkers($block['text']);
+                } elseif (($block['type'] ?? null) === 'tool_use' && ($block['name'] ?? null) === 'Agent' && is_array($block['input'] ?? null)) {
                     $this->startAgent($block['id'] ?? null, $block['input']['subagent_type'] ?? null, $block['input']['prompt'] ?? null);
                 }
             }
@@ -134,6 +166,121 @@ class DeepReviewProgress
                 }
             }
         }
+    }
+
+    /**
+     * Progress markers the lead writes as whole lines of text. A line that
+     * does not match one form exactly is ignored.
+     */
+    private function readMarkers(string $text): void
+    {
+        foreach (preg_split('/\R/', $text) ?: [] as $rawLine) {
+            $marker = trim($rawLine);
+
+            if (! str_starts_with($marker, '[[yak:') || ! str_ends_with($marker, ']]')) {
+                continue;
+            }
+
+            if (preg_match('/^\[\[yak:candidates (\d{1,3})\]\]$/', $marker, $matches) === 1) {
+                $this->markCandidates((int) $matches[1]);
+            } elseif (preg_match('/^\[\[yak:candidate (\d{1,3}) \| (must_fix|should_fix|consider) \| ([^|\[\]]{1,' . self::MAX_FILE_LENGTH . '}) \| (.+)\]\]$/su', $marker, $matches) === 1) {
+                $this->markCandidate((int) $matches[1], $matches[2], $matches[3], $matches[4]);
+            } elseif (preg_match('/^\[\[yak:proving (\d{1,3})\]\]$/', $marker, $matches) === 1 && $this->isCandidateNumber((int) $matches[1])) {
+                $this->deep['prove']['current'] = (int) $matches[1];
+                $this->write();
+            } elseif (preg_match('/^\[\[yak:proved (\d{1,3}) (reproduced|traced|refuted|unproven)\]\]$/', $marker, $matches) === 1 && $this->isCandidateNumber((int) $matches[1])) {
+                $this->markProved((int) $matches[1], $matches[2]);
+            }
+        }
+    }
+
+    private function isCandidateNumber(int $number): bool
+    {
+        return $this->deep['prove']['total'] !== null && $number >= 1 && $number <= $this->deep['prove']['total'];
+    }
+
+    private function markCandidates(int $total): void
+    {
+        if ($total < 1 || $total > self::MAX_CANDIDATES || $this->deep['prove']['total'] !== null) {
+            return;
+        }
+
+        $this->deep['merge'] = ['state' => 'done', 'candidates' => $total];
+        $this->deep['prove']['total'] = $total;
+        $this->deep['prove']['state'] = 'running';
+        $this->write();
+    }
+
+    private function markCandidate(int $number, string $severity, string $location, string $claim): void
+    {
+        if (! $this->isCandidateNumber($number)) {
+            return;
+        }
+
+        $file = trim($location);
+        $line = null;
+
+        if (preg_match('/^(.+):(\d{1,6})$/', $file, $matches) === 1) {
+            $file = $matches[1];
+            $line = (int) $matches[2];
+        }
+
+        $file = ModelText::plain($file);
+        $claim = ModelText::plain(mb_substr($claim, 0, self::MAX_CLAIM_LENGTH));
+
+        if ($file === '' || $claim === '') {
+            return;
+        }
+
+        $index = $this->candidateIndex($number);
+        $outcome = $index === null ? null : $this->deep['prove']['candidates'][$index]['outcome'];
+        $this->putCandidate(['n' => $number, 'severity' => $severity, 'file' => $file, 'line' => $line, 'claim' => $claim, 'outcome' => $outcome]);
+        $this->isDirty = true;
+    }
+
+    private function markProved(int $number, string $outcome): void
+    {
+        $index = $this->candidateIndex($number);
+        $row = $index === null
+            ? ['n' => $number, 'severity' => '', 'file' => '', 'line' => null, 'claim' => '', 'outcome' => null]
+            : $this->deep['prove']['candidates'][$index];
+
+        $this->putCandidate([...$row, 'outcome' => $outcome]);
+
+        if ($this->deep['prove']['current'] === $number) {
+            $this->deep['prove']['current'] = null;
+        }
+
+        $this->write();
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function putCandidate(array $row): void
+    {
+        $index = $this->candidateIndex((int) $row['n']);
+        $rows = $this->deep['prove']['candidates'];
+
+        if ($index === null) {
+            $rows[] = $row;
+        } else {
+            $rows[$index] = $row;
+        }
+
+        usort($rows, fn (array $left, array $right): int => $left['n'] <=> $right['n']);
+        $this->deep['prove']['candidates'] = $rows;
+    }
+
+    private function candidateIndex(int $number): ?int
+    {
+        foreach ($this->deep['prove']['candidates'] as $index => $row) {
+            if ($row['n'] === $number) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     /**

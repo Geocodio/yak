@@ -157,3 +157,86 @@ it('tolerates a review row that no longer exists', function () {
 
     expect($progress->state()['state'])->toBe('done');
 });
+
+function deepProgressLeadText(string $text): array
+{
+    return ['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => $text]]]];
+}
+
+it('follows the merge and each proof from the lead markers', function () {
+    $this->progress->observe(deepProgressLeadText("Merged.\n[[yak:candidates 3]]\n[[yak:candidate 1 | should_fix | app/Billing/RefundService.php:58 | A webhook retry refunds the order twice.]]\n[[yak:candidate 2 | consider | app/Foo.php | nit: rename it]]"));
+
+    $deep = $this->progress->state();
+
+    expect($deep['merge'])->toBe(['state' => 'done', 'candidates' => 3])
+        ->and($deep['prove'])->toMatchArray(['state' => 'running', 'total' => 3, 'current' => null])
+        ->and($deep['prove']['candidates'][0])->toBe(['n' => 1, 'severity' => 'should_fix', 'file' => 'app/Billing/RefundService.php', 'line' => 58, 'claim' => 'A webhook retry refunds the order twice.', 'outcome' => null])
+        ->and($deep['prove']['candidates'][1])->toMatchArray(['n' => 2, 'file' => 'app/Foo.php', 'line' => null]);
+
+    $this->progress->observe(deepProgressLeadText('[[yak:proving 1]]'));
+    expect(deepProgressStored($this->review)['prove']['current'])->toBe(1)
+        ->and(deepProgressStored($this->review)['prove']['candidates'])->toHaveCount(2);
+
+    $this->progress->observe(deepProgressLeadText("[[yak:proved 1 reproduced]]\n[[yak:proving 2]]"));
+    $prove = $this->progress->state()['prove'];
+
+    expect($prove['current'])->toBe(2)
+        ->and($prove['candidates'][0]['outcome'])->toBe('reproduced');
+
+    $this->progress->finish('done');
+
+    expect(deepProgressStored($this->review)['prove']['state'])->toBe('done')
+        ->and(deepProgressStored($this->review)['merge']['state'])->toBe('done');
+});
+
+it('replaces a repeated candidate row and creates a bare row for a proof of an unannounced one', function () {
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n[[yak:proved 2 traced]]\n[[yak:candidate 2 | must_fix | a.php:1 | First.]]\n[[yak:candidate 2 | must_fix | a.php:2 | Second.]]"));
+
+    $rows = $this->progress->state()['prove']['candidates'];
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['n' => 2, 'line' => 2, 'claim' => 'Second.', 'outcome' => 'traced']);
+});
+
+it('ignores malformed, oversized and hostile markers', function () {
+    $this->progress->observe(deepProgressLeadText('[[yak:candidates 500]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:candidates 0]]'));
+    $this->progress->observe(deepProgressLeadText('prefix [[yak:candidates 3]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:proving 1]]'));
+    expect($this->progress->state()['prove']['total'])->toBeNull()
+        ->and($this->progress->state()['prove']['current'])->toBeNull();
+
+    $this->progress->observe(deepProgressLeadText('[[yak:candidates 3]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:candidate 9 | must_fix | a.php:1 | Out of range.]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:candidate 1 | urgent | a.php:1 | Bad severity.]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:proved 1 maybe]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:proving 7]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:candidate 1 | must_fix | ' . str_repeat('f', 301) . ' | Long file.]]'));
+    $this->progress->observe(deepProgressLeadText('[[yak:candidates 5]]'));
+
+    expect($this->progress->state()['prove']['candidates'])->toBe([])
+        ->and($this->progress->state()['prove']['current'])->toBeNull()
+        ->and($this->progress->state()['prove']['total'])->toBe(3);
+
+    $this->progress->observe(deepProgressLeadText('[[yak:candidate 1 | must_fix | a.php:1 | <img src=x onerror=alert(1)> @everyone #12 ' . str_repeat('x', 5000) . ']]'));
+    $claim = $this->progress->state()['prove']['candidates'][0]['claim'];
+
+    expect(mb_strlen($claim))->toBeLessThan(260)
+        ->and($claim)->not->toContain('<img')
+        ->and($claim)->not->toContain(' @everyone');
+});
+
+it('ignores markers inside a specialist line, a tool result or a lead line that is not text', function () {
+    $this->progress->observe(['type' => 'assistant', 'parent_tool_use_id' => 'a', 'agent_id' => 'x', 'message' => ['content' => [['type' => 'text', 'text' => '[[yak:candidates 3]]']]]]);
+    $this->progress->observe(['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 'a', 'content' => '[[yak:candidates 3]]']]]]);
+    $this->progress->observe(['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 'z', 'name' => 'Bash', 'input' => ['command' => '[[yak:candidates 3]]']]]]]);
+
+    expect($this->progress->state()['prove']['total'])->toBeNull()
+        ->and($this->progress->state()['merge']['state'])->toBe('waiting');
+});
+
+it('removes the deep state on discard and keeps the rest of the pipeline', function () {
+    $this->progress->discard();
+
+    expect($this->review->fresh()->pipeline)->toBe(['first' => ['state' => 'done'], 'decision' => 'x']);
+});
