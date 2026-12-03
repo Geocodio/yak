@@ -126,7 +126,8 @@ trait FinishesFollowUpRuns
 
         $ciSystem = $repository->settings()->ciSystem();
 
-        if ($ciSystem !== 'none') {
+        // A change held for a co-owner stays held: its CI results are ignored, so it cannot wait on CI.
+        if ($ciSystem !== 'none' && $this->task->status->canTransitionTo(TaskStatus::AwaitingCi)) {
             $update['status'] = TaskStatus::AwaitingCi;
         }
 
@@ -297,11 +298,15 @@ trait FinishesFollowUpRuns
             return;
         }
 
-        $this->task->update([
-            'status' => TaskStatus::Failed,
-            'error_log' => $errorMessage,
-            'completed_at' => now(),
-        ]);
+        // A change held for a co-owner stays held when a follow-up turn on it fails:
+        // the failure is reported below, and the hold's own decision still applies.
+        if ($this->task->status->canTransitionTo(TaskStatus::Failed)) {
+            $this->task->update([
+                'status' => TaskStatus::Failed,
+                'error_log' => $errorMessage,
+                'completed_at' => now(),
+            ]);
+        }
 
         TaskLogger::error($this->task, 'Follow-up failed', ['error' => $errorMessage]);
 
