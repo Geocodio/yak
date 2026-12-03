@@ -19,15 +19,21 @@ final readonly class DeepReviewPlan
         public array $specialists,
         public array $optionalSpecialists,
         public string $fastPassReason = '',
+        public string $skipReason = '',
+        public int $changedLines = 0,
     ) {}
 
-    public static function none(): self
+    /**
+     * @param  string  $skipReason  repository_off or no_trigger; empty when the cause is not known
+     * @param  int  $changedLines  the changed-line count the planner used, 0 when unknown
+     */
+    public static function none(string $skipReason = '', int $changedLines = 0): self
     {
-        return new self(false, [], false, [], []);
+        return new self(false, [], false, [], [], '', $skipReason, $changedLines);
     }
 
     /**
-     * @return array{should_run: bool, reasons: list<array{code: string, text: string}>, is_critical: bool, specialists: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>}>, optional_specialists: list<array{name: string, model: string}>, fast_pass_reason: string}
+     * @return array{should_run: bool, reasons: list<array{code: string, text: string}>, is_critical: bool, specialists: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>}>, optional_specialists: list<array{name: string, model: string}>, fast_pass_reason: string, skip_reason: string, changed_lines: int}
      */
     public function toArray(): array
     {
@@ -38,6 +44,8 @@ final readonly class DeepReviewPlan
             'specialists' => $this->specialists,
             'optional_specialists' => $this->optionalSpecialists,
             'fast_pass_reason' => $this->fastPassReason,
+            'skip_reason' => $this->skipReason,
+            'changed_lines' => $this->changedLines,
         ];
     }
 
@@ -53,6 +61,8 @@ final readonly class DeepReviewPlan
             $data['specialists'] ?? [],
             $data['optional_specialists'] ?? [],
             (string) ($data['fast_pass_reason'] ?? ''),
+            (string) ($data['skip_reason'] ?? ''),
+            (int) ($data['changed_lines'] ?? 0),
         );
     }
 

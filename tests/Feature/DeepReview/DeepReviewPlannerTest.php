@@ -335,3 +335,24 @@ it('names the touched areas of a risk profile in one reason clause', function ()
     expect(array_column($plan->reasons, 'code'))->toBe(['risk_area'])
         ->and($plan->reasons[0]['text'])->toBe('the change touches "Billing" and "Auth"');
 });
+
+it('says why no plan runs', function () {
+    $this->repo->update(['pr_review_deep_enabled' => false]);
+    expect(plannerPlan(lines: 7)->skipReason)->toBe('repository_off');
+
+    $this->repo->update(['pr_review_deep_enabled' => true]);
+    $plan = plannerPlan(lines: 7);
+    expect($plan->shouldRun)->toBeFalse()->and($plan->skipReason)->toBe('no_trigger')->and($plan->changedLines)->toBe(7);
+});
+
+it('carries an empty skip reason and the line count on a plan that runs', function () {
+    $plan = plannerPlan(plannerReview('must_fix'), lines: 12);
+
+    expect($plan->skipReason)->toBe('')->and($plan->changedLines)->toBe(12);
+    $copy = DeepReviewPlan::fromArray($plan->toArray());
+    expect($copy->skipReason)->toBe('')->and($copy->changedLines)->toBe(12);
+
+    $none = DeepReviewPlan::fromArray(DeepReviewPlan::none('no_trigger', 5)->toArray());
+    expect($none->skipReason)->toBe('no_trigger')->and($none->changedLines)->toBe(5);
+    expect(DeepReviewPlan::fromArray(['should_run' => false])->skipReason)->toBe('');
+});

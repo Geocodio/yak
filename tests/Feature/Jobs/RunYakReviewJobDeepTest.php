@@ -1045,3 +1045,56 @@ it('never lets a failing settings read stop the review or create a check', funct
 
     expect($metadata)->toBe(['head_sha' => 'abc123'])->and($setup['state']->checkCreates)->toBe([]);
 });
+
+it('stores the decision and the first review numbers when no trigger fires', function () {
+    $setup = deepJobSetup(['findings' => [], 'queueDeep' => false]);
+
+    deepJobRun($setup);
+
+    $pipeline = PrReview::where('yak_task_id', $setup['task']->id)->sole()->pipeline;
+
+    expect($pipeline['decision']['ran'])->toBeFalse()
+        ->and($pipeline['decision']['skip'])->toBe('no_trigger')
+        ->and($pipeline['decision']['reasons'])->toBe([])
+        ->and($pipeline['decision']['large_change_lines'])->toBe((int) config('yak.pr_review.deep.large_change_lines'))
+        ->and($pipeline['first']['steps'])->toBe(4)
+        ->and($pipeline['first']['cost_usd'])->toBe(0.25)
+        ->and($pipeline['first']['started_at'])->toBeString()
+        ->and($pipeline['first']['finished_at'])->toBeString()
+        ->and($pipeline['posted_first_at'])->toBeString();
+});
+
+it('stores the plan reasons when a deep review is planned', function () {
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($review->pipeline['decision']['ran'])->toBeTrue()
+        ->and($review->pipeline['decision']['skip'])->toBe('')
+        ->and($review->pipeline['decision']['reasons'])->toBe(array_column($review->deep_review['reasons'], 'text'));
+});
+
+it('stores that the repository has the deep review off', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->pipeline['decision']['skip'])->toBe('repository_off');
+});
+
+it('stores planner_failed when the planner throws', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $planner = mock(DeepReviewPlanner::class);
+    $planner->shouldReceive('plan')->andThrow(new RuntimeException('classifier down'));
+    app()->instance(DeepReviewPlanner::class, $planner);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+
+    expect($review->pipeline['decision']['ran'])->toBeFalse()
+        ->and($review->pipeline['decision']['skip'])->toBe('planner_failed')
+        ->and($review->deep_review)->toBeNull();
+});

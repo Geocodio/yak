@@ -7,6 +7,7 @@ use App\Channels\Linear\IdentifierExtractor as LinearIdentifierExtractor;
 use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
@@ -49,6 +50,7 @@ use App\Support\TaskContext;
 use App\Support\TaskPageUrl;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -252,7 +254,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             );
 
             $recorder->agentStarted($request);
+            $agentStartedAt = now();
             $result = $agent->run($request);
+            $agentFinishedAt = now();
             $recorder->agentFinished($result);
 
             if ($result->isError) {
@@ -285,6 +289,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $result->resultSummary,
                 $readFileAtHead,
                 $promptContext,
+                $result,
+                $agentStartedAt,
+                $agentFinishedAt,
             );
             $recorder->mark('post_agent');
             app(ReviewCheck::class)->firstReviewPosted($this->task, $plan, $this->postedFindings);
@@ -649,6 +656,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         string $agentOutput,
         \Closure $readFileAtHead,
         array $promptContext,
+        AgentRunResult $firstRun,
+        CarbonInterface $firstRunStartedAt,
+        CarbonInterface $firstRunFinishedAt,
     ): array {
         $unfiltered = $parsed;
         $parsed = $this->filterFindings($parsed, $repository->settings()->reviewPathExcludes()
@@ -746,7 +756,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $metadata['pr_url'] = $this->task->pr_url;
         $decision = app(ReviewApprovalPolicy::class)->evaluate($repository, $unfiltered, $metadata, $prFiles);
 
-        $plan = DeepReviewPlan::none();
+        $plan = DeepReviewPlan::none('repository_off');
         $deepLine = '';
         if ($repository->settings()->deepReviewEnabled()) {
             try {
@@ -762,7 +772,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 );
             } catch (\Throwable $e) {
                 TaskLogger::warning($this->task, 'Could not plan a deep review; posting the fast review alone', ['error' => $e->getMessage()]);
-                $plan = DeepReviewPlan::none();
+                $plan = DeepReviewPlan::none('planner_failed', $this->diffStats['lines_added'] + $this->diffStats['lines_removed']);
                 // A repository with the deep pass on never approves without it.
                 if ($decision['candidate'] === 'APPROVE') {
                     $decision['event'] = $decision['candidate'] = 'COMMENT';
@@ -860,6 +870,23 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 'findings_count' => count($parsed->findings),
             ],
             'submitted_at' => now(),
+            'pipeline' => [
+                'first' => [
+                    'model' => (string) config('yak.default_model'),
+                    'started_at' => $firstRunStartedAt->toIso8601String(),
+                    'finished_at' => $firstRunFinishedAt->toIso8601String(),
+                    'steps' => $firstRun->numTurns,
+                    'cost_usd' => $firstRun->costUsd,
+                ],
+                'decision' => [
+                    'ran' => $plan->shouldRun,
+                    'skip' => $plan->skipReason,
+                    'reasons' => array_column($plan->reasons, 'text'),
+                    'changed_lines' => $plan->changedLines,
+                    'large_change_lines' => (int) config('yak.pr_review.deep.large_change_lines'),
+                ],
+                'posted_first_at' => now()->toIso8601String(),
+            ],
             'deep_review' => $plan->shouldRun ? [
                 ...$plan->toArray(),
                 'status' => 'pending',

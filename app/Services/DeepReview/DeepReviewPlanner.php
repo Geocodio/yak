@@ -35,7 +35,7 @@ class DeepReviewPlanner
     public function plan(Repository $repository, ParsedReview $fastReview, string $agentOutput, array $changedFiles, array $diffStats, array $pullRequestFiles, ?array $classification, ?array $pullRequest = null): DeepReviewPlan
     {
         if (! $repository->settings()->deepReviewEnabled()) {
-            return DeepReviewPlan::none();
+            return DeepReviewPlan::none('repository_off');
         }
 
         $reasons = [];
@@ -61,12 +61,12 @@ class DeepReviewPlanner
         $reasons = [...$reasons, ...$riskReasons];
 
         if ($reasons === []) {
-            return DeepReviewPlan::none();
+            return DeepReviewPlan::none('no_trigger', $lines);
         }
 
         [$specialists, $optionalSpecialists] = $this->specialists($changedFiles, $isCritical);
 
-        return new DeepReviewPlan(true, $reasons, $isCritical, $specialists, $optionalSpecialists, $request->requested ? $request->reason : '');
+        return new DeepReviewPlan(true, $reasons, $isCritical, $specialists, $optionalSpecialists, $request->requested ? $request->reason : '', '', $lines);
     }
 
     /**

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $pr_merged_at
  * @property array<string, mixed>|null $risk_assessment
  * @property array<string, mixed>|null $deep_review
+ * @property array<string, mixed>|null $pipeline
  */
 #[ScopedBy(VisibleTaskChildScope::class)]
 class PrReview extends Model
@@ -39,6 +40,7 @@ class PrReview extends Model
         return [
             'risk_assessment' => 'array',
             'deep_review' => 'array',
+            'pipeline' => 'array',
             'submitted_at' => 'datetime',
             'dismissed_at' => 'datetime',
             'pr_closed_at' => 'datetime',
