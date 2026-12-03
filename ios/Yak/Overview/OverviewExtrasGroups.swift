@@ -280,11 +280,22 @@ struct ErrorLogSheet: View {
     let log: RunDetailsPresentation.ErrorLog
     let isCovered: Bool
     @Environment(\.dismiss) private var dismiss
+    @State private var detent: PresentationDetent = .large
 
     var body: some View {
+        NavigationStack {
+            content.toolbar(.hidden, for: .navigationBar)
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationBackground(Color.yakBackground)
+        .accessibilityHidden(isCovered)
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             SheetHeader(title: "overview.run.errorLog") {
-                Button("common.done") { dismiss() }.accessibilityIdentifier("overview.run.errorLog.done")
+                Button("common.done") { dismiss() }.foregroundStyle(Color.primary)
+                    .accessibilityIdentifier("overview.run.errorLog.done")
             } confirm: {
                 EmptyView()
             }
@@ -305,8 +316,6 @@ struct ErrorLogSheet: View {
             }
         }
         .background(Color.yakBackground)
-        .presentationBackground(Color.yakBackground)
-        .accessibilityHidden(isCovered)
     }
 }
 
