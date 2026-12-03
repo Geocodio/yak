@@ -45,58 +45,89 @@ class ReviewPills
      */
     public function ensure(array $pills): bool
     {
-        foreach ($pills as $pill) {
-            if (! is_array($pill) || ! array_is_list($pill) || count($pill) !== 2
-                || ! is_string($pill[0]) || ! is_string($pill[1]) || ! self::isValid($pill[0], $pill[1])) {
-                return false;
+        try {
+            foreach ($pills as $pill) {
+                if (! is_array($pill) || ! array_is_list($pill) || count($pill) !== 2
+                    || ! is_string($pill[0]) || ! is_string($pill[1]) || ! self::isValid($pill[0], $pill[1])) {
+                    return false;
+                }
             }
-        }
 
+            $disk = Storage::disk('artifacts');
+            $deadline = now()->getTimestamp() + self::TIME_LIMIT_SECONDS;
+
+            foreach ($pills as [$kind, $label]) {
+                $path = self::path($kind, $label);
+
+                if (self::isStored($kind, $label)) {
+                    continue;
+                }
+
+                if (now()->getTimestamp() > $deadline) {
+                    break;
+                }
+
+                $renderedPath = null;
+                $temporaryPath = 'review-pills/.tmp-' . bin2hex(random_bytes(6)) . '.png';
+
+                try {
+                    $renderedPath = $this->renderer->render('PrLinePill', ['theme' => 'light', 'kind' => $kind, 'label' => $label]);
+                    $bytes = @file_get_contents($renderedPath);
+
+                    if (! is_string($bytes) || ! self::isPng($bytes)) {
+                        throw new \RuntimeException('the render is not a PNG');
+                    }
+
+                    if (! $disk->put($temporaryPath, $bytes) || ! $disk->move($temporaryPath, $path)) {
+                        throw new \RuntimeException('the pill could not be written');
+                    }
+                } catch (\Throwable $exception) {
+                    Log::warning('Review pill render failed', ['kind' => $kind, 'label' => $label, 'error' => $exception->getMessage()]);
+                    $disk->delete($temporaryPath);
+                } finally {
+                    if ($renderedPath !== null) {
+                        @unlink($renderedPath);
+                    }
+                }
+            }
+
+            foreach ($pills as [$kind, $label]) {
+                if (! self::isStored($kind, $label)) {
+                    return false;
+                }
+            }
+
+            return true;
+        } catch (\Throwable $exception) {
+            Log::warning('Review pills could not be ensured', ['error' => $exception->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
+     * True when the pill is stored and starts with the PNG signature. A
+     * broken file counts as missing.
+     */
+    public static function isStored(string $kind, string $label): bool
+    {
         $disk = Storage::disk('artifacts');
-        $deadline = now()->getTimestamp() + self::TIME_LIMIT_SECONDS;
+        $path = self::path($kind, $label);
 
-        foreach ($pills as [$kind, $label]) {
-            $path = self::path($kind, $label);
-
-            if ($disk->exists($path)) {
-                continue;
-            }
-
-            if (now()->getTimestamp() > $deadline) {
-                break;
-            }
-
-            $renderedPath = null;
-            $temporaryPath = 'review-pills/.tmp-' . bin2hex(random_bytes(6)) . '.png';
-
-            try {
-                $renderedPath = $this->renderer->render('PrLinePill', ['theme' => 'light', 'kind' => $kind, 'label' => $label]);
-                $bytes = @file_get_contents($renderedPath);
-
-                if (! is_string($bytes) || ! self::isPng($bytes)) {
-                    throw new \RuntimeException('the render is not a PNG');
-                }
-
-                if (! $disk->put($temporaryPath, $bytes) || ! $disk->move($temporaryPath, $path)) {
-                    throw new \RuntimeException('the pill could not be written');
-                }
-            } catch (\Throwable $exception) {
-                Log::warning('Review pill render failed', ['kind' => $kind, 'label' => $label, 'error' => $exception->getMessage()]);
-                $disk->delete($temporaryPath);
-            } finally {
-                if ($renderedPath !== null) {
-                    @unlink($renderedPath);
-                }
-            }
+        if (! $disk->exists($path)) {
+            return false;
         }
 
-        foreach ($pills as [$kind, $label]) {
-            if (! $disk->exists(self::path($kind, $label))) {
-                return false;
-            }
+        $stream = $disk->readStream($path);
+
+        if (! is_resource($stream)) {
+            return false;
         }
 
-        return true;
+        $head = (string) fread($stream, 8);
+        fclose($stream);
+
+        return self::isPng($head);
     }
 
     public static function isPng(string $bytes): bool

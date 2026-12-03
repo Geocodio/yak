@@ -16,7 +16,7 @@ function reviewPillPngFile(): string
 
 it('renders only the pills that are missing', function (): void {
     Storage::fake('artifacts');
-    Storage::disk('artifacts')->put('review-pills/blocks-L1.png', 'existing');
+    Storage::disk('artifacts')->put('review-pills/blocks-L1.png', "\x89PNG\r\n\x1a\nexisting");
 
     $renderer = Mockery::mock(ImageRenderer::class);
     $renderer->shouldReceive('render')
@@ -28,7 +28,7 @@ it('renders only the pills that are missing', function (): void {
 
     expect($isComplete)->toBeTrue()
         ->and(Storage::disk('artifacts')->get('review-pills/nit-L88.png'))->toBe("\x89PNG\r\n\x1a\nbody")
-        ->and(Storage::disk('artifacts')->get('review-pills/blocks-L1.png'))->toBe('existing');
+        ->and(Storage::disk('artifacts')->get('review-pills/blocks-L1.png'))->toBe("\x89PNG\r\n\x1a\nexisting");
 });
 
 it('returns false when a render throws and keeps the others', function (): void {
@@ -143,3 +143,23 @@ it('answers 404 for an empty or non-PNG file at a valid name', function (string 
 
     $this->get('/review-pills/nit/L88.png')->assertNotFound();
 })->with(['empty' => '', 'text' => 'not a png']);
+
+it('redraws a stored pill that is empty', function (): void {
+    Storage::fake('artifacts');
+    Storage::disk('artifacts')->put('review-pills/nit-L1.png', '');
+    $renderer = Mockery::mock(ImageRenderer::class);
+    $renderer->shouldReceive('render')->once()->andReturn(reviewPillPngFile());
+
+    expect((new ReviewPills($renderer))->ensure([['nit', 'L1']]))->toBeTrue()
+        ->and(ReviewPills::isStored('nit', 'L1'))->toBeTrue();
+});
+
+it('returns false without throwing when the disk throws', function (): void {
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')->andThrow(new RuntimeException('disk down'));
+    Storage::shouldReceive('disk')->with('artifacts')->andReturn($disk);
+    $renderer = Mockery::mock(ImageRenderer::class);
+    $renderer->shouldNotReceive('render');
+
+    expect((new ReviewPills($renderer))->ensure([['nit', 'L1']]))->toBeFalse();
+});
