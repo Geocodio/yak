@@ -239,6 +239,7 @@ it('renames back to a former slug', function () {
 it('lists every table with a repo column in the rename action', function () {
     $tables = collect(Schema::getTables())
         ->pluck('name')
+        ->unique()
         ->reject(fn (string $table): bool => in_array($table, ['repositories', 'repository_slug_aliases', 'migrations'], true))
         ->filter(fn (string $table): bool => Schema::hasColumn($table, 'repo'))
         ->sort()->values()->all();
