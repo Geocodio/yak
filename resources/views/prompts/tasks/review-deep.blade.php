@@ -121,14 +121,7 @@ Read every reply, then build one list of candidates.
 - Add the fast review's own findings to the list. They are candidates too, with `source` set to `fast` and `fast_finding` set to the number above. Refer to a fast finding in the summary as "first-review finding 1", never with a `#`: GitHub turns `#1` into a link to pull request 1. A fast finding a specialist also raised is one candidate, not two. It keeps `source` set to `fast`, with the specialists in `raised_by`.
 - Drop a candidate before proving it only when it matches the noise list under "Writing a candidate", or sits entirely in code this pull request did not touch and no changed line breaks it. Do not drop a candidate because it seems unlikely. Prove it.
 
-When the list is final, tell the progress display. Write these lines as text in one message, each on a line of its own, in the order you will prove the candidates:
-
-```
-[[yak:candidates 7]]
-[[yak:candidate 1 | should_fix | app/Billing/RefundService.php:58 | A webhook retry refunds the order twice.]]
-```
-
-`candidates` holds the number of candidates. Each `candidate` line holds its number, its severity (`must_fix`, `should_fix` or `consider`), the file with the line when there is one, and the claim in one short sentence. Write one `candidate` line for every candidate. Write each marker alone on its line, exactly in this form.
+When the list is final, you will announce it to the progress display together with the first proof, as described in step 3. Do not write it in a message of its own. If there are no candidates at all, write no markers.
 
 ## Step 3: Prove, one candidate at a time
 
@@ -141,7 +134,20 @@ For each candidate, in this order of preference:
 
 Some failures depend on a fact the repository cannot show: what the author intended, what data exists in production, how and in what order the deployment runs, what another system sends. Do the run or the trace first, as far as the repository goes. Then ask for that one fact. A fact the repository does show, such as a config file, a migration, a test or a doc, is not an outside fact: read it. Never use a question to skip a run or a trace you could do. How often something happens is not an outside fact. When the repository shows that the failure can happen, it is a finding (`reproduced` or `traced`), even when the trigger is rare: say how narrow the trigger is and set the severity to match. A question is only for a fact that decides whether the failure can happen at all. A candidate that would be `consider` is never worth a question: report it as a nit when every step is in the repository, otherwise leave it out. Ask once per outside fact. When several candidates depend on the same fact, merge them into one question that names everything that breaks. The question asks for the fact and says what breaks. It holds no fix proposal. The specialists state the outside fact each candidate depends on. Treat that as a hint and decide yourself.
 
-Mark each proof for the progress display, in text on a line of its own. Write `[[yak:proving 3]]` in the same message as the first tool call of the proof of candidate 3. Write `[[yak:proved 3 reproduced]]` with the outcome (`reproduced`, `traced`, `refuted` or `unproven`) in the same message as the first tool call of the next proof, or before the final reply for the last one.
+Progress markers: a progress display reads whole lines of text that you write. Each marker goes alone on its line, exactly in these forms, in the same message as a tool call:
+
+```
+[[yak:candidates 7]]
+[[yak:candidate 1 | should_fix | app/Billing/RefundService.php:58 | A webhook retry refunds the order twice.]]
+[[yak:proving 1]]
+[[yak:proved 1 reproduced]]
+```
+
+- In the same message as the first tool call of the first proof, write `[[yak:candidates N]]` with the number of candidates, one `[[yak:candidate n | severity | file:line | claim]]` line per candidate in the order you will prove them, and `[[yak:proving 1]]`. The severity is `must_fix`, `should_fix` or `consider`, the claim is one short sentence, and `:line` is left out when no line applies. At most 60 candidates are shown, and a file path in a marker must not contain `|`.
+- In the same message as the first tool call of each later proof, write `[[yak:proved n outcome]]` for the proof that just ended (the outcome is `reproduced`, `traced`, `refuted` or `unproven`) and `[[yak:proving n]]` for the one that starts.
+- Write no `proved` marker for the last candidate, and no marker of any kind in or around the final reply. The display learns the last outcome from the final reply.
+- Never send a message that holds only markers: a message without a tool call ends your run.
+- If there are no candidates at all, write no markers.
 
 Then give the candidate exactly one outcome:
 

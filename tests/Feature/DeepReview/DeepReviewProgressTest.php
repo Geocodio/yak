@@ -189,13 +189,33 @@ it('follows the merge and each proof from the lead markers', function () {
         ->and(deepProgressStored($this->review)['merge']['state'])->toBe('done');
 });
 
-it('replaces a repeated candidate row and creates a bare row for a proof of an unannounced one', function () {
-    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n[[yak:proved 2 traced]]\n[[yak:candidate 2 | must_fix | a.php:1 | First.]]\n[[yak:candidate 2 | must_fix | a.php:2 | Second.]]"));
+it('replaces a repeated candidate row and keeps no row for a proof of an unannounced one', function () {
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n[[yak:proving 2]]\n[[yak:proved 2 traced]]"));
+
+    expect($this->progress->state()['prove']['candidates'])->toBe([])
+        ->and($this->progress->state()['prove']['current'])->toBeNull();
+
+    $this->progress->observe(deepProgressLeadText("[[yak:candidate 2 | must_fix | a.php:1 | First.]]\n[[yak:candidate 2 | must_fix | a.php:2 | Second.]]\n[[yak:proved 2 refuted]]\n[[yak:candidate 2 | must_fix | a.php:3 | Third.]]"));
 
     $rows = $this->progress->state()['prove']['candidates'];
 
     expect($rows)->toHaveCount(1)
-        ->and($rows[0])->toMatchArray(['n' => 2, 'line' => 2, 'claim' => 'Second.', 'outcome' => 'traced']);
+        ->and($rows[0])->toMatchArray(['n' => 2, 'line' => 3, 'claim' => 'Third.', 'outcome' => 'refuted']);
+});
+
+it('reads markers with non-ASCII characters and writes once per line', function () {
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n[[yak:candidate 1 | must_fix | app/Ångström/Łódź.php:4 | Påstanden er ą og Å.]]\n[[yak:proving 1]]"));
+
+    $row = $this->progress->state()['prove']['candidates'][0];
+
+    expect($row)->toMatchArray(['file' => 'app/Ångström/Łódź.php', 'line' => 4, 'claim' => 'Påstanden er ą og Å.'])
+        ->and(deepProgressStored($this->review)['prove']['current'])->toBe(1);
+});
+
+it('ignores text that is not valid UTF-8', function () {
+    $this->progress->observe(deepProgressLeadText("[[yak:candidates 2]]\n\xC3\x28"));
+
+    expect($this->progress->state()['prove']['total'])->toBeNull();
 });
 
 it('ignores malformed, oversized and hostile markers', function () {

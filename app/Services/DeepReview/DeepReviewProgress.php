@@ -38,6 +38,8 @@ class DeepReviewProgress
 
     private bool $isDirty = false;
 
+    private bool $mustWrite = false;
+
     private bool $hasLoggedFailure = false;
 
     public function __construct(
@@ -77,7 +79,7 @@ class DeepReviewProgress
         try {
             $this->reduce($line);
 
-            if ($this->isDirty && ($this->lastWriteAt === null || now()->getTimestamp() - $this->lastWriteAt->getTimestamp() >= self::WRITE_INTERVAL_SECONDS)) {
+            if ($this->mustWrite || ($this->isDirty && ($this->lastWriteAt === null || now()->getTimestamp() - $this->lastWriteAt->getTimestamp() >= self::WRITE_INTERVAL_SECONDS))) {
                 $this->write();
             }
         } catch (\Throwable $exception) {
@@ -174,7 +176,9 @@ class DeepReviewProgress
      */
     private function readMarkers(string $text): void
     {
-        foreach (preg_split('/\R/', $text) ?: [] as $rawLine) {
+        $lines = preg_split('/\R/u', $text);
+
+        foreach ($lines === false ? [] : $lines as $rawLine) {
             $marker = trim($rawLine);
 
             if (! str_starts_with($marker, '[[yak:') || ! str_ends_with($marker, ']]')) {
@@ -187,7 +191,7 @@ class DeepReviewProgress
                 $this->markCandidate((int) $matches[1], $matches[2], $matches[3], $matches[4]);
             } elseif (preg_match('/^\[\[yak:proving (\d{1,3})\]\]$/', $marker, $matches) === 1 && $this->isCandidateNumber((int) $matches[1])) {
                 $this->deep['prove']['current'] = (int) $matches[1];
-                $this->write();
+                $this->mustWrite = true;
             } elseif (preg_match('/^\[\[yak:proved (\d{1,3}) (reproduced|traced|refuted|unproven)\]\]$/', $marker, $matches) === 1 && $this->isCandidateNumber((int) $matches[1])) {
                 $this->markProved((int) $matches[1], $matches[2]);
             }
@@ -208,7 +212,7 @@ class DeepReviewProgress
         $this->deep['merge'] = ['state' => 'done', 'candidates' => $total];
         $this->deep['prove']['total'] = $total;
         $this->deep['prove']['state'] = 'running';
-        $this->write();
+        $this->mustWrite = true;
     }
 
     private function markCandidate(int $number, string $severity, string $location, string $claim): void
@@ -241,17 +245,16 @@ class DeepReviewProgress
     private function markProved(int $number, string $outcome): void
     {
         $index = $this->candidateIndex($number);
-        $row = $index === null
-            ? ['n' => $number, 'severity' => '', 'file' => '', 'line' => null, 'claim' => '', 'outcome' => null]
-            : $this->deep['prove']['candidates'][$index];
 
-        $this->putCandidate([...$row, 'outcome' => $outcome]);
+        if ($index !== null) {
+            $this->putCandidate([...$this->deep['prove']['candidates'][$index], 'outcome' => $outcome]);
+        }
 
         if ($this->deep['prove']['current'] === $number) {
             $this->deep['prove']['current'] = null;
         }
 
-        $this->write();
+        $this->mustWrite = true;
     }
 
     /**
@@ -374,6 +377,7 @@ class DeepReviewProgress
     {
         $this->lastWriteAt = now();
         $this->isDirty = false;
+        $this->mustWrite = false;
 
         try {
             DB::transaction(function (): void {

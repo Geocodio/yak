@@ -191,9 +191,14 @@ it('tells the lead to write the progress markers and keeps the final reply uncha
     expect($prompt)
         ->toContain('[[yak:candidates 7]]')
         ->toContain('[[yak:candidate 1 | should_fix | app/Billing/RefundService.php:58 | A webhook retry refunds the order twice.]]')
-        ->toContain('[[yak:proving 3]]')
-        ->toContain('[[yak:proved 3 reproduced]]')
-        ->toContain('never replace the final reply and never go into it')
+        ->toContain('[[yak:proving 1]]')
+        ->toContain('[[yak:proved 1 reproduced]]')
+        ->toContain('Never send a message that holds only markers: a message without a tool call ends your run.')
+        ->toContain('Write no `proved` marker for the last candidate, and no marker of any kind in or around the final reply.')
+        ->toContain('If there are no candidates at all, write no markers.')
+        ->toContain('At most 60 candidates are shown, and a file path in a marker must not contain `|`.')
+        ->not->toContain('or before the final reply')
+        ->toContain('never go into it')
         ->toContain('one fenced JSON block and nothing else');
 });
 
