@@ -46,7 +46,8 @@ private func show(_ extra: String) throws -> ThreadShow {
             """
             {"runDetails": {"runCount": 2, "costUsd": "free", "errorLog": 4}, "brief": {"text": "Do it", "kind": 7}}
             """)
-        #expect(value.runDetails?.runCount == 2 && value.runDetails?.costUsd == nil && value.runDetails?.errorLog == nil)
+        #expect(
+            value.runDetails?.runCount == 2 && value.runDetails?.costUsd == nil && value.runDetails?.errorLog == nil)
         #expect(value.brief?.text == "Do it" && value.brief?.kind == .general)
         let none = try show(#"{"runDetails": 5, "brief": {"kind": "implement"}}"#)
         #expect(none.runDetails == nil && none.brief == nil)
