@@ -25,13 +25,19 @@
             (function () {
                 const startedAt = Date.now();
                 const stepList = document.querySelector('[data-testid="preview-steps"]');
-                let inFlight = false;
+                function next() {
+                    setTimeout(probe, Date.now() - startedAt < 3000 ? 250 : 1000);
+                }
 
+                // One probe chain only: every path schedules the next tick,
+                // so a hidden tab or a hung request never ends the polling.
                 async function probe() {
-                    if (inFlight || document.hidden) return;
-                    inFlight = true;
+                    if (document.hidden) {
+                        next();
+                        return;
+                    }
                     try {
-                        const res = await fetch('/_yak/preview-status', { cache: 'no-store', credentials: 'include' });
+                        const res = await fetch('/_yak/preview-status', { cache: 'no-store', credentials: 'include', signal: AbortSignal.timeout(10000) });
                         if (!res.ok) return;
                         const status = await res.json();
                         if (status.state === 'ready' || status.state === 'failing') {
@@ -47,8 +53,7 @@
                         }
                     } catch (_) {
                     } finally {
-                        inFlight = false;
-                        setTimeout(probe, Date.now() - startedAt < 3000 ? 250 : 1000);
+                        next();
                     }
                 }
 
