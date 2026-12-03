@@ -1163,7 +1163,7 @@ class WebhookController extends Controller
 
         $repository->update($updates);
 
-        if ($previousFullName !== null && strcasecmp($repository->slug, $previousFullName) === 0) {
+        if (strcasecmp($repository->slug, $previousFullName) === 0) {
             app(RenameRepositorySlug::class)->handle($repository, $newFullName);
         }
 
