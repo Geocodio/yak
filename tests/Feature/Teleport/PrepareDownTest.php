@@ -148,7 +148,7 @@ it('commits with the person identity and the Yak trailer', function () {
     $commit = collect($this->sandboxes->calls)->where('operation', 'exec')->map(fn (array $call): array => $call['arguments']['command'])
         ->first(fn (array $command): bool => in_array('commit', $command, true));
     expect($commit)->toContain('user.name=Ada')->toContain('user.email=ada@example.com')
-        ->and(implode(' ', $commit))->toContain('WIP: teleport to local machine')->toContain('Co-authored-by: Yak <yak@trailer.test>');
+        ->and(implode(' ', $commit))->toContain('WIP: teleport to local machine [skip ci]')->toContain('Co-authored-by: Yak <yak@trailer.test>');
 });
 
 it('releases while a turn runs and proceeds after it ends', function () {

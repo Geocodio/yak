@@ -548,7 +548,7 @@ class AppService
     }
 
     /**
-     * Every check run on a ref (a branch name or a commit sha). Throws when GitHub
+     * The newest check run per name on a ref (a branch name or a commit sha). Throws when GitHub
      * cannot be reached or refuses the request, so the caller can tell "no check
      * runs" apart from "could not find out".
      *
@@ -562,6 +562,16 @@ class AppService
             ->throw()
             ->json('check_runs', []);
 
+        $newestByName = [];
+
+        foreach ((array) $runs as $run) {
+            $name = (string) ($run['name'] ?? '');
+
+            if (! isset($newestByName[$name]) || $this->checkRunSortKey($run) > $this->checkRunSortKey($newestByName[$name])) {
+                $newestByName[$name] = $run;
+            }
+        }
+
         return array_values(array_map(fn (array $run): array => [
             'name' => (string) ($run['name'] ?? ''),
             'status' => $run['status'] ?? null,
@@ -570,7 +580,26 @@ class AppService
             'startedAt' => $run['started_at'] ?? null,
             'completedAt' => $run['completed_at'] ?? null,
             'title' => ($title = $run['output']['title'] ?? null) !== null && $title !== '' ? (string) $title : null,
-        ], (array) $runs));
+        ], $newestByName));
+    }
+
+    /**
+     * Orders check runs of the same name: a run that has not started counts as the newest because it is pending.
+     *
+     * @param  array<string, mixed>  $run
+     * @return array{int, int}
+     */
+    private function checkRunSortKey(array $run): array
+    {
+        $startedAt = $run['started_at'] ?? null;
+
+        if ($startedAt === null && ($run['status'] ?? null) !== 'completed') {
+            return [PHP_INT_MAX, (int) ($run['id'] ?? 0)];
+        }
+
+        $timestamp = strtotime((string) ($startedAt ?? $run['completed_at'] ?? ''));
+
+        return [$timestamp === false ? 0 : $timestamp, (int) ($run['id'] ?? 0)];
     }
 
     /**
