@@ -32,6 +32,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
+use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
 use App\Services\PriorFindingsHydrator;
@@ -158,6 +159,30 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     public function failed(\Throwable $exception): void
     {
         app(ReviewCheck::class)->failed($this->task);
+        $this->failUnfinishedDeepReview();
+    }
+
+    /**
+     * A plain review whose deep run died without its own failure handling is marked failed, so the first
+     * review says so and becomes final with its graphics. A `labels` review stores no graphics and is left
+     * as it is. Best effort.
+     */
+    private function failUnfinishedDeepReview(): void
+    {
+        try {
+            $review = PrReview::where('yak_task_id', $this->task->id)->latest('id')->first();
+            $repository = $review === null ? null : Repository::where('slug', $review->repo)->first();
+
+            if ($review === null || $repository === null || ! isset($review->graphics['first'])
+                || ! in_array($review->deep_review['status'] ?? null, ['pending', 'running'], true)) {
+                return;
+            }
+
+            $review->update(['deep_review' => [...$review->deep_review, 'status' => 'failed', 'failure' => 'The review job stopped before the deep review finished.']]);
+            app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
+        } catch (\Throwable $e) {
+            Log::warning('Could not mark the unfinished deep review as failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
+        }
     }
 
     private function runTask(AgentRunner $agent): void

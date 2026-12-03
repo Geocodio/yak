@@ -10,13 +10,17 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Makes the status-line edit of a plain first review that could not take the review's body lock in time.
- * A busy lock throws, so the job runs again after its backoff. An edit already made is not made again.
+ * A busy lock throws and a refused edit releases the job, so it runs again after its backoff. An edit already
+ * made is not made again.
  */
 class FinishFirstReviewStatusJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
     public int $tries = 5;
+
+    /** A lock wait of 10 seconds, then a token call and a PUT of up to 30 seconds each. */
+    public int $timeout = 90;
 
     /** @var list<int> */
     public array $backoff = [30, 60, 120, 300];
@@ -44,6 +48,9 @@ class FinishFirstReviewStatusJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $status->finishPlain($review, $this->state);
+        // A refused edit is tried again within the job's tries; a busy lock throws and is retried the same way.
+        if (! $status->finishPlain($review, $this->state) && $this->attempts() < $this->tries) {
+            $this->release($this->backoff[$this->attempts() - 1] ?? 300);
+        }
     }
 }

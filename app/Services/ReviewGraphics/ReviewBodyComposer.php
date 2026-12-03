@@ -16,12 +16,15 @@ use Illuminate\Support\Facades\Cache;
  */
 final class ReviewBodyComposer
 {
+    /** How long the body lock lives: longer than the GitHub calls it wraps (a token and a PUT of up to 30 seconds each), with a margin. */
+    public const LOCK_SECONDS = 120;
+
     /**
      * The lock every writer of a review's body or `graphics` takes. Each writer reads the row fresh inside it.
      */
     public static function lock(int $prReviewId): Lock
     {
-        return Cache::lock("review-body:{$prReviewId}", 60);
+        return Cache::lock("review-body:{$prReviewId}", self::LOCK_SECONDS);
     }
 
     /**
@@ -41,8 +44,9 @@ final class ReviewBodyComposer
         $pullRequestUrl = (string) $review->pr_url;
         $verdict = $parts->verdict;
         $table = '';
+        $isFinal = self::isFinal($review, $which);
 
-        if (self::isFinal($review, $which)) {
+        if ($isFinal) {
             $table = FindingsTable::text($items, $pullRequestUrl, linkComments: $applied !== null);
 
             $card = self::image($applied['card'] ?? null);
@@ -75,10 +79,11 @@ final class ReviewBodyComposer
         }
         $mapsRow = $tiles === [] ? '' : DescriptionSections::rows($tiles);
 
-        $body = $parts->with($verdict, $table, $mapsRow);
-        $statusLine = self::statusLine($review, $which, $state);
+        // A final review shows the maps after the findings table; a first review that a deeper review follows, right under its status line.
+        $body = $parts->with($verdict, $table, $isFinal ? $mapsRow : '');
+        $opening = array_filter([self::statusLine($review, $which, $state), $isFinal ? '' : $mapsRow]);
 
-        return $statusLine === '' ? $body : $statusLine . "\n\n" . $body;
+        return implode("\n\n", [...$opening, $body]);
     }
 
     /**
@@ -207,13 +212,23 @@ final class ReviewBodyComposer
     }
 
     /**
-     * The status line as it stands now: a first review whose deeper review posted or failed shows that state.
+     * The status line as it stands now, from the review's real state: the state the status edit wrote, else
+     * `posted` once the deep review is done or `failed` once it failed, else the line as posted. So every edit
+     * writes the right line, whichever of the two edits reaches GitHub.
      *
      * @param  array<string, mixed>  $state
      */
     private static function statusLine(PrReview $review, string $which, array $state): string
     {
-        $current = $which === 'first' ? ($review->deep_review['fast']['status_line'] ?? null) : null;
+        if ($which !== 'first') {
+            return (string) ($state['status_line'] ?? '');
+        }
+
+        $current = $review->deep_review['fast']['status_line'] ?? match ($review->deep_review['status'] ?? null) {
+            'done' => 'posted',
+            'failed' => 'failed',
+            default => null,
+        };
 
         return is_string($current) ? ReviewWording::statusLine($current, 'plain') : (string) ($state['status_line'] ?? '');
     }

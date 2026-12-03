@@ -118,16 +118,28 @@ it('keeps the text table with links to the inline comments when the pills are mi
         ->not->toContain('<sub>Red blocks the merge');
 });
 
-it('gives a first review that a deeper review follows neither card nor table, only the maps', function (string $status) {
+it('gives a first review that a deeper review follows neither card nor table, only the maps under its status line', function (string $status, string $line) {
     $state = composerState(['is_final' => false, 'status_line' => COMPOSER_RUNNING, 'applied' => ['card' => composerCard(), 'pills' => true, 'maps' => [composerMap('files', '9 files changed')], 'at' => 'now']]);
+    $state['parts']['before'] = '**Status of prior findings:** 1 fixed.';
 
     $body = ReviewBodyComposer::compose(composerReview($state, deepReview: ['status' => $status]), 'first');
+    $mapsRow = '<picture><source media="(prefers-color-scheme: dark)" srcset="https://yak.test/files-dark.png"><img src="https://yak.test/files-light.png" alt="9 files changed" width="480" align="top"></picture>';
 
-    expect($body)->toStartWith(COMPOSER_RUNNING . "\n\n" . COMPOSER_VERDICT . "\n\n<picture>")
-        ->toContain('alt="9 files changed"')
-        ->not->toContain('| File | Findings |')
-        ->not->toContain('card-light');
-})->with(['pending', 'running', 'done']);
+    expect($body)->toBe($line . "\n\n" . $mapsRow . "\n\n**Status of prior findings:** 1 fixed.\n\n" . COMPOSER_VERDICT . "\n\n" . COMPOSER_AFTER);
+})->with([
+    'pending' => ['pending', COMPOSER_RUNNING],
+    'running' => ['running', COMPOSER_RUNNING],
+    'done' => ['done', '**First pass.** The deeper review is finished. See the review below.'],
+]);
+
+it('keeps the maps after the findings table on a final first review', function () {
+    $state = composerState(['applied' => ['card' => null, 'pills' => false, 'maps' => [composerMap('files', '9 files changed')], 'at' => 'now']]);
+
+    expect(ReviewBodyComposer::compose(composerReview($state), 'first'))
+        ->toStartWith(COMPOSER_VERDICT . "\n\n| File | Findings |")
+        ->toContain(" should fix |\n\n<picture>")
+        ->toEndWith("</picture>\n\n" . COMPOSER_AFTER);
+});
 
 it('gives a first review whose deeper review failed the card and the table', function () {
     $state = composerState(['is_final' => false, 'status_line' => COMPOSER_RUNNING, 'applied' => ['card' => composerCard(), 'pills' => true, 'maps' => [], 'at' => 'now']]);
@@ -144,7 +156,7 @@ it('gives a failed first review the text table before any graphics are applied',
 
     $body = ReviewBodyComposer::compose(composerReview($state, deepReview: ['status' => 'failed']), 'first');
 
-    expect($body)->toBe(COMPOSER_RUNNING . "\n\n" . COMPOSER_VERDICT . "\n\n" . FindingsTable::text(composerItems(), COMPOSER_PULL_URL) . "\n\n" . COMPOSER_AFTER);
+    expect($body)->toBe(ReviewWording::statusLine('failed', 'plain') . "\n\n" . COMPOSER_VERDICT . "\n\n" . FindingsTable::text(composerItems(), COMPOSER_PULL_URL) . "\n\n" . COMPOSER_AFTER);
 });
 
 it('opens a first review with its current status line', function (?string $current, string $line) {
@@ -156,6 +168,16 @@ it('opens a first review with its current status line', function (?string $curre
     'running' => [null, COMPOSER_RUNNING],
     'posted' => ['posted', '**First pass.** The deeper review is finished. See the review below.'],
     'failed' => ['failed', '**First pass.** The deeper review did not finish, so this review stands alone.'],
+]);
+
+it('takes the status line from the deep review state when the status edit has not written one', function (string $status, string $line) {
+    $state = composerState(['is_final' => false, 'status_line' => COMPOSER_RUNNING]);
+
+    expect(ReviewBodyComposer::compose(composerReview($state, deepReview: ['status' => $status, 'fast' => []]), 'first'))->toStartWith($line . "\n\n" . COMPOSER_VERDICT);
+})->with([
+    'done' => ['done', '**First pass.** The deeper review is finished. See the review below.'],
+    'failed' => ['failed', '**First pass.** The deeper review did not finish, so this review stands alone.'],
+    'running' => ['running', COMPOSER_RUNNING],
 ]);
 
 it('gives the deep review no status line and the graphics', function () {
@@ -195,3 +217,25 @@ it('writes the alt text of a clean card without counts', function () {
     expect(ReviewBodyComposer::cardAlt(composerState(['counts' => ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]])))
         ->toBe('No problems found. Commit a1b2c3d.');
 });
+
+it('names on the card the same counts as the check title, under the verdict headline', function (int $blocking, int $shouldFix, int $questions, int $nits) {
+    $props = ReviewBodyComposer::cardProps(composerState(['counts' => ['blocking' => $blocking, 'should_fix' => $shouldFix, 'questions' => $questions, 'nits' => $nits]]));
+    $title = ReviewWording::checkTitle($blocking, $shouldFix, $questions, $nits);
+    $titleCounts = $title === 'Done · no problems found' ? [] : explode(', ', substr($title, strlen('Done · ')));
+    $cardCounts = array_column($props['counts'], 'label');
+    sort($titleCounts);
+    sort($cardCounts);
+
+    expect($cardCounts)->toBe($titleCounts)
+        ->and($props['headline'])->toBe(ReviewWording::plainVerdict($blocking, $shouldFix))
+        ->and(ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, true))->toStartWith('**' . $props['headline'] . '.**');
+})->with([
+    'clean' => [0, 0, 0, 0],
+    'one of each' => [1, 1, 1, 1],
+    'plural' => [2, 3, 2, 4],
+    'blocking only' => [1, 0, 0, 0],
+    'should fix only' => [0, 2, 0, 0],
+    'questions only' => [0, 0, 3, 0],
+    'nits only' => [0, 0, 0, 1],
+    'blocking and nits' => [3, 0, 0, 2],
+]);

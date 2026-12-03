@@ -9,7 +9,6 @@ use App\Models\PrReview;
 use App\Models\Repository;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Support\ReviewWording;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -41,10 +40,15 @@ class FirstReviewStatus
                 return;
             }
 
+            $isDone = false;
+
             try {
-                $this->finishPlain($review, $state);
-            } catch (LockTimeoutException) {
-                FinishFirstReviewStatusJob::dispatch($review->id, $state)->delay(now()->addSeconds(self::RETRY_DELAY_SECONDS));
+                $isDone = $this->finishPlain($review, $state);
+            } finally {
+                // A busy lock, a refused edit or an error: the same edit runs again later from the queue.
+                if (! $isDone) {
+                    FinishFirstReviewStatusJob::dispatch($review->id, $state)->delay(now()->addSeconds(self::RETRY_DELAY_SECONDS));
+                }
             }
         } catch (\Throwable $exception) {
             Log::warning('Could not update the status line of the first review', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
@@ -53,34 +57,39 @@ class FirstReviewStatus
 
     /**
      * The edit of a plain first review under its body lock, then the graphics job when the deep review failed.
-     * Throws `LockTimeoutException` when the lock stays busy; an edit already made is not made again.
+     * True when the line is written, now or before; false when GitHub refused the edit. Throws
+     * `LockTimeoutException` when the lock stays busy.
      *
      * @param  'posted'|'failed'  $state
      */
-    public function finishPlain(PrReview $review, string $state): void
+    public function finishPlain(PrReview $review, string $state): bool
     {
-        ReviewBodyComposer::lock($review->id)->block(self::LOCK_WAIT_SECONDS, fn () => $this->editPlain($review, $state));
+        $isDone = (bool) ReviewBodyComposer::lock($review->id)->block(self::LOCK_WAIT_SECONDS, fn (): bool => $this->editPlain($review, $state));
 
-        if ($state === 'failed') {
+        if ($isDone && $state === 'failed') {
             try {
                 AddReviewGraphicsJob::dispatch($review->id, 'first');
             } catch (\Throwable $exception) {
                 Log::warning('Could not queue the graphics of the first review', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
             }
         }
+
+        return $isDone;
     }
 
     /**
+     * False only when GitHub refused the edit.
+     *
      * @param  'posted'|'failed'  $state
      */
-    private function editPlain(PrReview $review, string $state): void
+    private function editPlain(PrReview $review, string $state): bool
     {
         $review->refresh();
         $repository = Repository::where('slug', $review->repo)->first();
         $firstReviewId = $review->deep_review['fast_github_review_id'] ?? $review->github_review_id;
 
         if ($repository === null || $firstReviewId === null || ! isset($review->graphics['first']) || isset($review->deep_review['fast']['status_line'])) {
-            return;
+            return true;
         }
 
         $current = $review->deep_review;
@@ -90,9 +99,13 @@ class FirstReviewStatus
         $body = (string) ReviewBodyComposer::compose($review, 'first');
         $review->deep_review = $current;
 
-        if ($this->update($review, $repository, (int) $firstReviewId, $body)) {
-            $review->update(['deep_review' => $deepReview]);
+        if (! $this->update($review, $repository, (int) $firstReviewId, $body)) {
+            return false;
         }
+
+        $review->update(['deep_review' => $deepReview]);
+
+        return true;
     }
 
     /**
