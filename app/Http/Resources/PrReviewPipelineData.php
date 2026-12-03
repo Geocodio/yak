@@ -61,7 +61,7 @@ final class PrReviewPipelineData
         $plan = $review->deep_review;
         $hasDeep = is_array($plan);
         $deep = is_array($pipeline['deep'] ?? null) ? $pipeline['deep'] : null;
-        $planStatus = $hasDeep ? (string) ($plan['status'] ?? 'pending') : null;
+        $planStatus = $hasDeep ? (self::string($plan['status'] ?? null) ?? 'pending') : null;
         $leadState = self::leadState($hasDeep, $planStatus, $deep, $isLive);
         $isEnded = in_array($leadState, ['done', 'failed'], true);
         $candidates = $review->relationLoaded('candidates') ? $review->candidates : $review->candidates()->orderBy('id')->get();
@@ -74,11 +74,11 @@ final class PrReviewPipelineData
                 'state' => 'done',
                 'model' => self::string($pipeline['first']['model'] ?? null),
                 'steps' => self::integer($pipeline['first']['steps'] ?? null),
-                'costUsd' => isset($pipeline['first']['cost_usd']) ? (float) $pipeline['first']['cost_usd'] : null,
+                'costUsd' => self::decimal($pipeline['first']['cost_usd'] ?? null),
                 'startedAt' => self::string($pipeline['first']['started_at'] ?? null),
                 'finishedAt' => self::string($pipeline['first']['finished_at'] ?? null),
             ],
-            'decision' => self::decision($pipeline['decision'] ?? []),
+            'decision' => self::decision(is_array($pipeline['decision'] ?? null) ? $pipeline['decision'] : []),
             'postFirst' => [
                 'state' => 'done',
                 'at' => self::string($pipeline['posted_first_at'] ?? null),
@@ -89,11 +89,17 @@ final class PrReviewPipelineData
             'merge' => self::merge($hasDeep, $isStored, $deep, $leadState, $candidates),
             'prove' => self::prove($hasDeep, $isStored, $deep, $leadState === 'failed' || ! $isLive ? 'failed' : $leadState, $candidates),
             'postDeep' => [
-                'state' => ! $hasDeep ? 'skipped' : ($isStored ? 'done' : ($leadState === 'failed' ? 'skipped' : ($leadState === 'done' && $isLive ? 'running' : 'waiting'))),
+                'state' => match (true) {
+                    ! $hasDeep => 'skipped',
+                    $isStored => 'done',
+                    $leadState === 'failed' || ! $isLive => 'skipped',
+                    $leadState === 'done' => 'running',
+                    default => 'waiting',
+                },
                 'at' => $isStored ? self::string($review->updated_at?->toIso8601String()) : null,
                 'event' => $isStored ? self::string($review->risk_assessment['event'] ?? null) : null,
             ],
-            'check' => self::check($hasCheck, $isCheckCompleted, $isLive, $planStatus, $plan, $review),
+            'check' => self::check($hasCheck, $isCheckCompleted, $isLive, $hasFailed, $plan, $review),
         ];
     }
 
@@ -187,8 +193,8 @@ final class PrReviewPipelineData
             'state' => $state,
             'model' => $hasDeep ? (self::string($deep['lead']['model'] ?? null) ?? (string) config('yak.pr_review.deep.lead_model')) : null,
             'steps' => self::integer($deep['lead']['steps'] ?? null),
-            'stepLimit' => (int) ($deep['lead']['step_limit'] ?? config('yak.max_turns')),
-            'costUsd' => isset($deep['cost_usd']) ? (float) $deep['cost_usd'] : null,
+            'stepLimit' => self::integer($deep['lead']['step_limit'] ?? null) ?? (int) config('yak.max_turns'),
+            'costUsd' => self::decimal($deep['cost_usd'] ?? null),
             'startedAt' => self::string($deep['started_at'] ?? null),
             'finishedAt' => self::string($deep['finished_at'] ?? null),
             'failure' => $failure,
@@ -221,13 +227,13 @@ final class PrReviewPipelineData
                 'run' => $run,
                 'state' => $state,
                 'steps' => self::integer($agent['steps'] ?? null),
-                'stepLimit' => (int) ($agent['step_limit'] ?? $stepLimit),
+                'stepLimit' => self::integer($agent['step_limit'] ?? null) ?? $stepLimit,
                 'startedAt' => self::string($agent['started_at'] ?? null),
                 'finishedAt' => self::string($agent['finished_at'] ?? null),
                 'candidates' => $isStored ? $candidates->filter(fn (PrReviewCandidate $candidate): bool => in_array($key, $candidate->raised_by, true))->count() : null,
             ];
         };
-        $findAgent = fn (string $name, int $run): ?array => collect($agents)->first(fn (array $agent): bool => ($agent['name'] ?? null) === $name && (int) ($agent['run'] ?? 0) === $run);
+        $findAgent = fn (string $name, int $run): ?array => collect($agents)->first(fn (array $agent): bool => ($agent['name'] ?? null) === $name && self::integer($agent['run'] ?? null) === $run);
 
         foreach ((array) ($plan['specialists'] ?? []) as $specialist) {
             $name = (string) $specialist['name'];
@@ -240,15 +246,15 @@ final class PrReviewPipelineData
             $started = array_values(array_filter($agents, fn (array $agent): bool => ($agent['name'] ?? null) === $name));
 
             if ($started === []) {
-                // While the lead still runs it may yet pick this specialist, so the entry waits for the end.
-                if ($isEnded) {
+                // The lead dispatches every specialist in one message: once one has started, the others were not selected.
+                if ($isEnded || $agents !== []) {
                     $entries[] = ['name' => $name, 'model' => (string) ($specialist['model'] ?? ''), 'state' => 'skipped', 'reason' => self::NOT_SELECTED, 'runs' => []];
                 }
 
                 continue;
             }
 
-            $runs = array_map(fn (array $agent): array => $runFor($name, (int) ($agent['run'] ?? 1), $agent), $started);
+            $runs = array_map(fn (array $agent): array => $runFor($name, self::integer($agent['run'] ?? null) ?? 1, $agent), $started);
             $entries[] = ['name' => $name, 'model' => (string) ($specialist['model'] ?? ''), 'state' => self::aggregate($runs), 'reason' => null, 'runs' => $runs];
         }
 
@@ -275,7 +281,12 @@ final class PrReviewPipelineData
      */
     private static function settle(string $state, string $leadState): string
     {
-        return $leadState === 'failed' ? ($state === 'running' ? 'failed' : ($state === 'done' ? 'done' : 'skipped')) : $state;
+        return match (true) {
+            $leadState !== 'failed' => $state,
+            in_array($state, ['running', 'failed'], true) => 'failed',
+            $state === 'done' => 'done',
+            default => 'skipped',
+        };
     }
 
     /**
@@ -331,13 +342,13 @@ final class PrReviewPipelineData
             }
 
             $outcome = self::string($row['outcome'] ?? null);
-            $number = (int) ($row['n'] ?? 0);
+            $number = self::integer($row['n'] ?? null) ?? 0;
             $rows[] = [
                 'n' => $number,
-                'severity' => (string) ($row['severity'] ?? ''),
-                'file' => (string) ($row['file'] ?? ''),
+                'severity' => self::string($row['severity'] ?? null) ?? '',
+                'file' => self::string($row['file'] ?? null) ?? '',
                 'line' => self::integer($row['line'] ?? null),
-                'claim' => (string) ($row['claim'] ?? ''),
+                'claim' => self::string($row['claim'] ?? null) ?? '',
                 'outcome' => $outcome,
                 'state' => match (true) {
                     $outcome !== null => 'done',
@@ -361,7 +372,7 @@ final class PrReviewPipelineData
      * @param  array<string, mixed>|null  $plan
      * @return array{state: string, conclusion: ?string, title: ?string}
      */
-    private static function check(bool $hasCheck, bool $isCompleted, bool $isLive, ?string $planStatus, ?array $plan, PrReview $review): array
+    private static function check(bool $hasCheck, bool $isCompleted, bool $isLive, bool $hasFailed, ?array $plan, PrReview $review): array
     {
         if (! $hasCheck) {
             return ['state' => 'skipped', 'conclusion' => null, 'title' => null];
@@ -371,7 +382,7 @@ final class PrReviewPipelineData
             return ['state' => $isLive ? 'running' : 'failed', 'conclusion' => null, 'title' => null];
         }
 
-        if ($planStatus === 'failed') {
+        if ($hasFailed) {
             return ['state' => 'done', 'conclusion' => 'neutral', 'title' => ReviewWording::CHECK_DEEP_FAILED[0]];
         }
 
@@ -395,6 +406,11 @@ final class PrReviewPipelineData
     private static function string(mixed $value): ?string
     {
         return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    private static function decimal(mixed $value): ?float
+    {
+        return is_int($value) || is_float($value) ? (float) $value : null;
     }
 
     private static function integer(mixed $value): ?int

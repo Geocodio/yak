@@ -141,7 +141,8 @@ test('a deep review in progress shows done, running and not started runs', funct
         ->and($logic['runs'][1]['steps'])->toBe(7)
         ->and($logic['runs'][0]['candidates'])->toBeNull()
         ->and($pipeline['specialists'][1]['state'])->toBe('done')
-        ->and(count($pipeline['specialists']))->toBe(2)
+        ->and(count($pipeline['specialists']))->toBe(3)
+        ->and($pipeline['specialists'][2])->toMatchArray(['name' => 'data', 'state' => 'skipped', 'reason' => 'Not selected by the lead for this change.'])
         ->and($pipeline['check']['state'])->toBe('running');
 
     $planned = pipelineReview(pipelineTask(['status' => TaskStatus::Running]), ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep(['agents' => [pipelineAgent('logic', 1, 'running')]]));
@@ -265,4 +266,71 @@ test('proof rows of a deep run that ended without being stored are failed or ski
         expect(array_column($prove['candidates'], 'state'))->toBe(['done', 'failed', 'skipped'])
             ->and($prove['current'])->toBeNull();
     }
+});
+
+test('an optional specialist is left out until an agent has started', function () {
+    $task = pipelineTask(['status' => TaskStatus::Running]);
+    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep());
+
+    expect(array_column(PrReviewPipelineData::for($task, $review)['specialists'], 'name'))->toBe(['logic', 'security']);
+});
+
+test('a dead task with a running deep run skips proof rows that are not the current one', function () {
+    $task = pipelineTask(['status' => TaskStatus::Failed]);
+    $rows = [
+        ['n' => 1, 'severity' => 'consider', 'file' => 'a.php', 'line' => null, 'claim' => 'One', 'outcome' => null],
+        ['n' => 2, 'severity' => 'consider', 'file' => 'b.php', 'line' => null, 'claim' => 'Two', 'outcome' => null],
+    ];
+    $deep = pipelineDeep(['prove' => ['state' => 'running', 'total' => 2, 'current' => 1, 'candidates' => $rows]]);
+    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], $deep);
+
+    $pipeline = PrReviewPipelineData::for($task, $review);
+
+    expect(array_column($pipeline['prove']['candidates'], 'state'))->toBe(['failed', 'skipped'])
+        ->and($pipeline['postDeep']['state'])->toBe('skipped');
+});
+
+test('a stored failed merge or prove node stays failed when the lead failed', function () {
+    $task = pipelineTask();
+    $deep = pipelineDeep(['state' => 'failed', 'merge' => ['state' => 'failed', 'candidates' => null], 'prove' => ['state' => 'failed', 'total' => null, 'current' => null, 'candidates' => []]]);
+    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('failed')], $deep);
+
+    $pipeline = PrReviewPipelineData::for($task, $review);
+
+    expect($pipeline['merge']['state'])->toBe('failed')
+        ->and($pipeline['prove']['state'])->toBe('failed');
+});
+
+test('a completed check of a killed run reads as failed even when the plan still says running', function () {
+    $task = pipelineTask(['status' => TaskStatus::Failed], ['review_check_run_id' => 77, 'review_check_completed' => true]);
+    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep());
+
+    expect(PrReviewPipelineData::for($task, $review)['check'])->toBe(['state' => 'done', 'conclusion' => 'neutral', 'title' => 'First review posted. The deep review did not finish.']);
+});
+
+test('garbage in the stored deep state never breaks the pipeline', function () {
+    $task = pipelineTask(['status' => TaskStatus::Running]);
+    $garbage = [['x' => ['y' => 1]], 'z'];
+    $deep = pipelineDeep([
+        'cost_usd' => $garbage,
+        'finished_at' => $garbage,
+        'failure' => $garbage,
+        'lead' => ['model' => $garbage, 'steps' => $garbage, 'step_limit' => $garbage],
+        'agents' => [['name' => $garbage, 'run' => $garbage, 'state' => $garbage, 'steps' => $garbage, 'step_limit' => $garbage], $garbage, 'text'],
+        'merge' => ['state' => $garbage, 'candidates' => $garbage],
+        'prove' => ['state' => $garbage, 'total' => $garbage, 'current' => $garbage, 'candidates' => [
+            ['n' => 1, 'severity' => $garbage, 'file' => $garbage, 'line' => $garbage, 'claim' => $garbage, 'outcome' => $garbage],
+            ['n' => $garbage, 'severity' => $garbage, 'file' => $garbage, 'claim' => $garbage],
+            'text',
+        ]],
+    ]);
+    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], $deep);
+    $review->pipeline = [...$review->pipeline, 'first' => ['model' => $garbage, 'steps' => $garbage, 'cost_usd' => $garbage], 'decision' => $garbage];
+
+    $pipeline = PrReviewPipelineData::for($task, $review);
+
+    expect($pipeline['lead']['costUsd'])->toBeNull()
+        ->and($pipeline['prove']['candidates'][0]['file'])->toBe('')
+        ->and($pipeline['first']['costUsd'])->toBeNull()
+        ->and(json_encode($pipeline))->not->toBeFalse();
 });
