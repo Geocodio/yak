@@ -11,9 +11,9 @@ use App\Services\Teleport\TeleportAuthorizer;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Device-facing wrapper over the session store. Every call needs an open teleport of the calling device.
@@ -120,7 +120,7 @@ class SessionFileController extends Controller
         return response()->json(['files' => $this->store->files($thread, $data['session_id'])]);
     }
 
-    public function read(Request $request, string $thread): Response|JsonResponse
+    public function read(Request $request, string $thread): StreamedResponse|JsonResponse
     {
         $thread = $this->authorized($request, $thread, false);
         $data = $this->validatedPath($request) + $request->validate(['offset' => ['nullable', 'integer', 'min:0'], 'limit' => ['nullable', 'integer', 'min:1']]);
@@ -134,16 +134,22 @@ class SessionFileController extends Controller
             return CliError::make('file_not_found', 'That session file does not exist.', 404);
         }
 
-        $body = substr(
-            $this->store->read($thread, $data['session_id'], $data['rel_path']),
-            (int) ($data['offset'] ?? 0),
-            isset($data['limit']) ? (int) $data['limit'] : null,
-        );
+        $offset = (int) ($data['offset'] ?? 0);
+        $limit = isset($data['limit']) ? (int) $data['limit'] : null;
+        $available = max(0, $this->store->length($thread, $data['session_id'], $data['rel_path']) - $offset);
 
-        return response($body, 200, [
-            'Content-Type' => 'application/octet-stream',
-            'Content-Length' => (string) strlen($body),
-        ]);
+        return response()->stream(
+            function () use ($thread, $data, $offset, $limit): void {
+                foreach ($this->store->readChunks($thread, $data['session_id'], $data['rel_path'], $offset, $limit) as $chunk) {
+                    echo $chunk;
+                }
+            },
+            200,
+            [
+                'Content-Type' => 'application/octet-stream',
+                'Content-Length' => (string) ($limit === null ? $available : min($limit, $available)),
+            ],
+        );
     }
 
     public function tree(Request $request, string $thread): JsonResponse
