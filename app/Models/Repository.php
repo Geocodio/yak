@@ -282,9 +282,17 @@ class Repository extends Model
             return null;
         }
 
-        return self::where('github_full_name', $fullName)->first()
+        $byName = self::where('github_full_name', $fullName)->first()
             ?? self::whereNull('github_full_name')->where('slug', $fullName)->first()
             ?? self::findBySlugOrAlias($fullName);
+
+        // A name match only counts when the payload's immutable id agrees: after a rename, a new GitHub
+        // repository can take the old name, and its webhooks must not reach the renamed repository.
+        if ($byName !== null && $githubRepoId !== null && $githubRepoId > 0 && $byName->github_repo_id !== null && (int) $byName->github_repo_id !== $githubRepoId) {
+            return null;
+        }
+
+        return $byName;
     }
 
     public function githubUrl(): ?string

@@ -197,6 +197,16 @@ it('renames the slug and moves tasks, threads and the old URL to the new slug', 
         ->assertOk();
 });
 
+it('does not route a webhook from a new repository that took the old name to the renamed one', function () {
+    $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
+
+    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
+
+    expect(Repository::resolveFromGitHub(999, 'acme/old-name'))->toBeNull()
+        ->and(Repository::resolveFromGitHub(555, 'acme/old-name')?->id)->toBe($repo->id)
+        ->and(Repository::resolveFromGitHub(null, 'acme/old-name')?->id)->toBe($repo->id);
+});
+
 it('keeps the old slug when the new name belongs to another repository', function () {
     $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
     Repository::factory()->create(['slug' => 'acme/new-name', 'github_repo_id' => 777, 'github_full_name' => 'acme/other']);
