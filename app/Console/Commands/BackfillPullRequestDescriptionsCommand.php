@@ -18,7 +18,7 @@ class BackfillPullRequestDescriptionsCommand extends Command
 {
     public function handle(GitHubAppService $github): int
     {
-        $repoSlug = $this->option('repo') !== null ? (string) $this->option('repo') : null;
+        $repoSlug = is_string($this->option('repo')) ? $this->option('repo') : null;
         $prNumber = $this->option('pr') !== null ? (int) $this->option('pr') : null;
 
         if ($prNumber !== null && $repoSlug === null) {
