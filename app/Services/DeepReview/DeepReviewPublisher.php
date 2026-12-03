@@ -70,6 +70,9 @@ class DeepReviewPublisher
         $combined = $this->combinedFindings($deepReview, $result, $fast['refutedNumbers']);
         $verdict = $this->verdict($combined);
         $tally = ReviewWording::tally(array_column($combined, 'severity'), count($this->specialistQuestions($result)));
+        // Only the nits that are posted count; a nit left out by the cap is not mentioned.
+        $cappedNits = count(array_filter(array_keys($placements), fn (int $index): bool => $placements[$index] === 'capped' && $result->candidates[$index]->severity === 'consider'));
+        $tally['nits'] = max(0, $tally['nits'] - $cappedNits);
 
         // A question is an inline comment in plain style; one on an excluded path stays in the summary.
         $questionIndexes = $style === 'plain' ? $this->postableQuestions($result, $excludes) : [];
@@ -354,13 +357,22 @@ class DeepReviewPublisher
         });
 
         $limit = max(0, (int) config('yak.pr_review.max_findings_per_review', 10));
-        $cut = array_slice($others, $limit);
-        foreach ($cut as $index) {
-            $placements[$index] = 'capped';
-        }
-        $leftOut = count($cut);
+        $maxNits = max(0, (int) config('yak.pr_review.deep.max_nits', 3));
+        $kept = [];
+        $nitCount = 0;
+        foreach ($others as $index) {
+            $isNit = $result->candidates[$index]->severity === 'consider';
+            if (count($kept) >= $limit || ($isNit && $nitCount >= $maxNits)) {
+                $placements[$index] = 'capped';
+                $leftOut++;
 
-        return [...$mustFix, ...array_slice($others, 0, $limit)];
+                continue;
+            }
+            $kept[] = $index;
+            $nitCount += $isNit ? 1 : 0;
+        }
+
+        return [...$mustFix, ...$kept];
     }
 
     /**

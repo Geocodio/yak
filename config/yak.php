@@ -641,6 +641,8 @@ return [
             'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
             'repeat_runs' => (int) env('YAK_PR_REVIEW_DEEP_REPEAT_RUNS', 3),
             'specialist_max_turns' => 50,
+            // The deep review posts at most this many nits (`consider` findings).
+            'max_nits' => (int) env('YAK_PR_REVIEW_DEEP_MAX_NITS', 3),
             'specialists' => [
                 'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'repeat_on_critical' => true],
                 'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'fable'), 'always' => true, 'repeat_on_critical' => true],

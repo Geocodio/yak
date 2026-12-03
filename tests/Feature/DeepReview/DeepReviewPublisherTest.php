@@ -803,3 +803,51 @@ it('replies on a first review thread in plain words', function () {
     expect($replies)->toHaveCount(1)
         ->and($replies[0][4])->toStartWith("**Confirmed.** Yak reproduced this in the sandbox.\n\n<details><summary>Reproduced in the sandbox</summary>");
 });
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function publisherNitsAndFixes(): array
+{
+    $candidates = [];
+    foreach (range(1, 5) as $number) {
+        $candidates[] = publisherCandidate(['severity' => 'consider', 'claim' => "nit: Nit {$number}.", 'line' => 80 + $number]);
+    }
+    $candidates[] = publisherCandidate(['claim' => 'Fix one.', 'line' => 86]);
+    $candidates[] = publisherCandidate(['claim' => 'Fix two.', 'line' => 87]);
+
+    return $candidates;
+}
+
+it('posts at most three nits and every should-fix, and says how many were left out', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+
+    ($this->publish)($review = publisherReview($this->task), publisherResult(publisherNitsAndFixes()));
+
+    $bodies = implode("\n", array_column($this->posted[0][5], 'body'));
+    expect($this->posted[0][5])->toHaveCount(5)
+        ->and($bodies)->toContain('Fix one.')->toContain('Fix two.')->toContain('Nit 1.')->toContain('Nit 3.')->not->toContain('Nit 4.')
+        ->and($this->posted[0][3])->toContain('2 more findings were left out')
+        ->toStartWith('**Nothing blocks this merge.** 2 things should be fixed. There are also 3 nits.')
+        ->and($review->candidates()->where('placement', 'capped')->count())->toBe(2)
+        ->and($review->candidates()->where('placement', 'inline')->count())->toBe(5)
+        ->and($review->fresh()->deep_review['tally']['nits'])->toBe(3);
+});
+
+it('applies the nit limit in the labels style too', function () {
+    ($this->publish)($review = publisherReview($this->task), publisherResult(publisherNitsAndFixes()));
+
+    expect($this->posted[0][5])->toHaveCount(5)->and($review->candidates()->where('placement', 'capped')->count())->toBe(2);
+});
+
+it('posts no nit when the nit limit is zero, and never limits a must-fix', function () {
+    config()->set('yak.pr_review.deep.max_nits', 0);
+    $candidates = [...publisherNitsAndFixes(), publisherCandidate(['severity' => 'must_fix', 'claim' => 'Blocker.', 'line' => 88])];
+
+    ($this->publish)($review = publisherReview($this->task), publisherResult($candidates));
+
+    $bodies = implode("\n", array_column($this->posted[0][5], 'body'));
+    expect($this->posted[0][5])->toHaveCount(3)
+        ->and($bodies)->toContain('Blocker.')->not->toContain('Nit 1.')
+        ->and($review->candidates()->where('placement', 'capped')->count())->toBe(5);
+});
