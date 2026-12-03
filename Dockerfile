@@ -154,6 +154,10 @@ RUN mkdir -p /home/yak/.claude
 
 EXPOSE 80
 
+# Set last so a new commit does not invalidate the cached layers above.
+ARG YAK_COMMIT=""
+ENV SENTRY_RELEASE=${YAK_COMMIT}
+
 VOLUME ["/data", "/home/yak/.claude"]
 
 ENTRYPOINT ["entrypoint.sh"]
