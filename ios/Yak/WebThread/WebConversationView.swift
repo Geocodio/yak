@@ -218,7 +218,10 @@ final class WebConversationPageView: NSObject, WebConversationPage, WKNavigation
             isUserInitiated: type == .linkActivated || type == .formSubmitted,
             isRedeemPending: model?.isRedeemPending ?? false)
         switch decision {
-        case .allow: return target == nil ? .cancel : .allow
+        case .allow:
+            guard target != nil else { return .cancel }
+            if navigationAction.request.url?.path == EmbedRedeem.redeemPath { model?.consumeRedeemPending() }
+            return .allow
         case .cancel: return .cancel
         case .openFile(let url):
             model?.handleRequest(.file(url))

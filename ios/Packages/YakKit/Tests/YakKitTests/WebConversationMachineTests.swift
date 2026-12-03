@@ -590,3 +590,41 @@ func aPageLeavesTheAnswerForAnotherPageWhenTheShownPageSaysReady(status: Int) {
     // Nothing is skipped when no mint is waiting.
     #expect(machine.handle(.mintSkipped, at: later(5)) == [])
 }
+
+@Test func aThreadQueuedBehindAnotherViewsTurnStillGetsItsFullWindowAfterTheTurnIsGranted() {
+    var machine = Machine(supportsEmbeddedThread: true)
+    _ = machine.handle(.begin, at: start)
+    // 25 s behind a slow frame: the wait is not a slow load.
+    _ = machine.handle(.turnGranted, at: later(25))
+    #expect(machine.phase == .loading(.minting))
+    _ = machine.handle(.tick, at: later(29))
+    #expect(machine.phase == .loading(.minting))
+    #expect(machine.handle(.mintSucceeded, at: later(26)) == [.redeem])
+    _ = machine.handle(.navigation(.committed), at: later(27))
+    #expect(machine.nextDeadline == later(33))
+    _ = machine.handle(.tick, at: later(33))
+    #expect(machine.phase == .slow)
+    _ = machine.handle(.tick, at: later(55))
+    #expect(machine.phase == .failed(.timeout))
+}
+
+@Test func withoutTheEventTheWaitForATurnWouldCountAgainstTheClock() {
+    var machine = Machine(supportsEmbeddedThread: true)
+    _ = machine.handle(.begin, at: start)
+    _ = machine.handle(.tick, at: later(30))
+    #expect(machine.phase == .failed(.timeout))
+}
+
+@Test func aTurnGrantedWhenNothingIsMintingChangesNothing() {
+    var machine = waitingPage()
+    #expect(machine.handle(.turnGranted, at: later(5)) == [])
+    #expect(machine.nextDeadline == later(8))
+}
+
+@Test func aSkippedMintStartsTheClockAgain() {
+    var machine = waitingPage()
+    _ = machine.handle(.page(pageReady), at: later(1))
+    _ = machine.handle(.page(.authExpired), at: later(2))
+    _ = machine.handle(.mintSkipped, at: later(20))
+    #expect(machine.nextDeadline == later(28))
+}

@@ -46,6 +46,8 @@ actor MintGate {
         await withCheckedContinuation { waiting.append($0) }
     }
 
+    func close() { isOpen = false }
+
     func open() {
         isOpen = true
         for continuation in waiting { continuation.resume() }
@@ -1219,10 +1221,11 @@ private actor LookupGate {
                 return nil
             }
             let first = await group.next() ?? nil
+            // The waiting task must end before the group does: the group waits for its children.
+            task.cancel()
             group.cancelAll()
             return first
         }
-        task.cancel()
         guard case .mint(let grant)? = result else { return false }
         await broker.finishTurn(token: grant.token, established: false)
         return true
@@ -1233,8 +1236,8 @@ private actor LookupGate {
         let harness = Harness(sessions: broker)
         harness.model.show(thread: "d0e515ef")
         #expect(await harness.waitForRedeems(1))
-        // The turn is held while the code is redeemed.
-        #expect(await broker.epoch == 0)
+        // The turn is held while the code is redeemed: nobody else can take it.
+        #expect(!(await isTurnFree(broker)))
         harness.model.navigationCommitted()
         harness.model.receive(Harness.ready("d0e515ef"))
         #expect(harness.model.phase == .ready)
@@ -1306,5 +1309,73 @@ private actor LookupGate {
         #expect(harness.model.phase == .ready)
         #expect(harness.paths.count == 1)
         #expect(await isTurnFree(broker))
+    }
+
+    @Test func aRedeemThatWasReplacedLeavesNoPendingFlagBehind() async {
+        let broker = EmbedSessionBroker()
+        let gate = MintGate()
+        await gate.open()
+        let harness = Harness(sessions: broker, gate: gate)
+        harness.model.show(thread: "d0e515ef")
+        #expect(await harness.waitForRedeems(1))
+        #expect(harness.model.isRedeemPending)
+        // The page's process ends while the redeem loads: the session starts over with a new mint that is still out.
+        await gate.close()
+        harness.model.pageProcessEnded()
+        #expect(await TestTimeScale.poll { harness.paths.count == 2 })
+        #expect(!harness.model.isRedeemPending)
+        await gate.open()
+        #expect(await harness.waitForRedeems(2))
+        #expect(harness.model.isRedeemPending)
+        // The web view asks about its redeem POST once.
+        harness.model.consumeRedeemPending()
+        #expect(!harness.model.isRedeemPending)
+    }
+
+    @Test func unpairingGivesTheTurnBackAtOnce() async {
+        let broker = EmbedSessionBroker()
+        let gate = MintGate()
+        let harness = Harness(sessions: broker, gate: gate)
+        harness.model.show(thread: "d0e515ef")
+        #expect(await TestTimeScale.poll { await gate.count == 1 })
+        harness.model.sessionEnded()
+        #expect(await isTurnFree(broker))
+        await gate.open()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(harness.page.redeems.isEmpty)
+    }
+
+    @Test func aServerThatStopsOfferingThePageGivesTheTurnBack() async {
+        let broker = EmbedSessionBroker()
+        let gate = MintGate()
+        let harness = Harness(sessions: broker, gate: gate)
+        harness.model.show(thread: "d0e515ef")
+        #expect(await TestTimeScale.poll { await gate.count == 1 })
+        harness.model.configure(supportsEmbeddedThread: false)
+        #expect(await isTurnFree(broker))
+        await gate.open()
+    }
+
+    /// Two thread views of one instance with one expiry: the one whose session another renewed loads again, the other
+    /// mints, and exactly one code is made.
+    @Test func twoThreadViewsWithOneExpiryMintOnceAndBothRecover() async {
+        let broker = EmbedSessionBroker()
+        let first = Harness(sessions: broker)
+        let second = Harness(sessions: broker)
+        await first.open("d0e515ef")
+        await second.open("a1b2c3d4")
+        #expect(await TestTimeScale.poll { await broker.epoch == 2 })
+        let before = first.paths.count + second.paths.count
+        first.model.receive(.authExpired)
+        second.model.receive(.authExpired)
+        #expect(await TestTimeScale.poll { first.page.reloads + second.page.redeems.count >= 2 })
+        #expect(first.paths.count + second.paths.count - before == 1)
+        #expect(first.page.reloads == 1)
+        #expect(second.page.redeems.count == 2)
+        first.model.navigationCommitted()
+        first.model.receive(Harness.ready("d0e515ef"))
+        second.model.navigationCommitted()
+        second.model.receive(Harness.ready("a1b2c3d4"))
+        #expect(first.model.phase == .ready && second.model.phase == .ready)
     }
 }

@@ -44,11 +44,17 @@ final class EmbedTurnKeeper {
     }
 
     private let hold: TurnHold
+    /// A page frame gives the turn back when its redeem turns slow, so a thread behind it is not held up for the whole
+    /// time the server takes. (The session then counts as established only when the page says so itself.)
+    private let releasesWhenSlow: Bool
     /// How many sessions the instance had established when this view's session was made.
     private(set) var epoch: Int?
     private var isRenewal = false
 
-    init(broker: EmbedSessionBroker?) { hold = TurnHold(broker: broker) }
+    init(broker: EmbedSessionBroker?, releasesWhenSlow: Bool = false) {
+        hold = TurnHold(broker: broker)
+        self.releasesWhenSlow = releasesWhenSlow
+    }
 
     /// A view that goes away holds no turn.
     deinit { Self.giveBackWhenGone(hold) }
@@ -65,11 +71,15 @@ final class EmbedTurnKeeper {
     /// Waits for the turn. Without a broker the view always may mint.
     func takeTurn() async -> Turn {
         guard let broker = hold.broker else { return .mint(.init(token: 0, epoch: 0)) }
-        let seen = isRenewal ? epoch : nil
+        let wasRenewal = isRenewal
+        let seen = wasRenewal ? epoch : nil
         isRenewal = false
         abandonAll()
         switch await broker.takeTurn(seenEpoch: seen) {
-        case .cancelled: return .cancelled
+        case .cancelled:
+            // The wait ended without a session made: the next turn is still for a renewal.
+            isRenewal = wasRenewal
+            return .cancelled
         case .renewedByAnother:
             epoch = await broker.epoch
             return .renewed
@@ -85,7 +95,9 @@ final class EmbedTurnKeeper {
     func settle(_ phase: WebConversationMachine.Phase) {
         guard hold.current != nil else { return }
         switch phase {
-        case .loading(.minting), .loading(.redeeming), .signedOut, .slow: return
+        case .slow:
+            if releasesWhenSlow { finish(established: false) }
+        case .loading(.minting), .loading(.redeeming), .signedOut: return
         case .loading(.waitingForReady), .ready: finish(established: true)
         default: finish(established: false)
         }

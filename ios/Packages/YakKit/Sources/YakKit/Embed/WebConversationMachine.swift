@@ -94,6 +94,9 @@ public struct WebConversationMachine: Equatable, Sendable {
         /// Another view of the same instance already made the new session this view needed, so no code is minted: the
         /// page loads again with the session the web view's cookies hold.
         case mintSkipped
+        /// This view got its turn to mint after waiting for another view's. The time spent waiting for the turn is not a
+        /// load that is slow: the clock starts again.
+        case turnGranted
     }
 
     public enum Effect: Equatable, Sendable {
@@ -242,7 +245,12 @@ public struct WebConversationMachine: Equatable, Sendable {
         case .mintSkipped:
             guard isMintInFlight else { return [] }
             phase = .loading(.redeeming)
+            waitingSince = now
             return [.reload]
+        case .turnGranted:
+            guard isMintInFlight, waitingSince != nil else { return [] }
+            waitingSince = now
+            return []
         case .opened(let newThreadID):
             guard !isPage else { return [] }
             switch phase {

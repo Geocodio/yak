@@ -114,6 +114,8 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
 
     func reload() { webView.reload() }
 
+    func stopLoading() { webView.stopLoading() }
+
     func goBack() { webView.goBack() }
 
     func deliver(_ message: EmbedAppMessage) {
@@ -152,7 +154,10 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
             isUserInitiated: type == .linkActivated || type == .formSubmitted, policy: policy,
             isRedeemPending: model?.isRedeemPending ?? false)
         switch decision {
-        case .allow: return target == nil ? .cancel : .allow
+        case .allow:
+            guard target != nil else { return .cancel }
+            if navigationAction.request.url?.path == EmbedRedeem.redeemPath { model?.consumeRedeemPending() }
+            return .allow
         case .cancel: return .cancel
         case .loadInFrame(let route):
             model?.open(route: route)

@@ -264,6 +264,7 @@ final class WebConversationModel {
         mode = chosen
         if chosen == .unsupported { pendingFocus.clear() }
         mintTask?.cancel()
+        turns.abandonAll()
         switchTask?.cancel()
         tickTask?.cancel()
         tickTask = nil
@@ -415,6 +416,8 @@ final class WebConversationModel {
 
     private func startMint() {
         mintTask?.cancel()
+        // A redeem of an earlier mint that the web view has not asked about yet is not wanted any more.
+        isRedeemPending = false
         guard isOnline else { return apply(.mintFailed(.network)) }
         guard let threadID, let path = EmbedRedeem.threadPath(threadID) else {
             apply(.mintFailed(.rejected))
@@ -428,6 +431,7 @@ final class WebConversationModel {
                 return apply(.mintSkipped)
             }
             guard !Task.isCancelled else { return turns.abandon(grant) }
+            apply(.turnGranted)
             let result = await mint(path)
             guard !Task.isCancelled else { return turns.abandon(grant) }
             switch result {
@@ -478,15 +482,12 @@ final class WebConversationModel {
 
     // MARK: From the web view
 
-    func navigationCommitted() {
-        isRedeemPending = false
-        apply(.navigation(.committed))
-    }
+    func navigationCommitted() { apply(.navigation(.committed)) }
 
-    func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome) {
-        isRedeemPending = false
-        apply(.navigation(outcome))
-    }
+    func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome) { apply(.navigation(outcome)) }
+
+    /// The web view asked whether its redeem POST may load: the one the app started is answered once.
+    func consumeRedeemPending() { isRedeemPending = false }
 
     /// The web view's page process ended; a new session loads the page again, unless it also ended within the
     /// re-mint interval before, which fails with Retry instead of looping.
@@ -801,6 +802,9 @@ extension WebConversationModel {
 
     /// The session ended (revoked, unpaired): nothing more is saved or read.
     func sessionEnded() {
+        mintTask?.cancel()
+        turns.abandonAll()
+        isRedeemPending = false
         captureTask?.cancel()
         copyTask?.cancel()
         readTask?.cancel()

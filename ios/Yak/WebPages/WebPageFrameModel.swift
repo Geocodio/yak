@@ -14,6 +14,8 @@ import YakKit
     func load(_ url: URL)
     /// Loads the page the web view is on again, with the session its cookies hold.
     func reload()
+    /// Stops whatever the web view is loading.
+    func stopLoading()
     func deliver(_ message: EmbedAppMessage)
     /// One step back in the frame's own history.
     func goBack()
@@ -71,6 +73,8 @@ final class WebPageFrameModel {
     @ObservationIgnored private(set) var isRedeemPending = false
     /// The page the web view shows has said ready at least once, so there is a page to return to.
     @ObservationIgnored private var hasShownPage = false
+    /// The route of the last `ready` of the page: the page shown, whatever address WebKit names while it loads another.
+    @ObservationIgnored private var lastReadyRoute: WebPageRoute?
     /// The page a failed navigation (404 or 403) was for. The web view stays on the page that was shown, because the
     /// app cancels that response.
     @ObservationIgnored private var failedRoute: WebPageRoute?
@@ -94,7 +98,7 @@ final class WebPageFrameModel {
         self.timing = timing
         self.now = now
         self.sleep = sleep
-        turns = EmbedTurnKeeper(broker: sessions)
+        turns = EmbedTurnKeeper(broker: sessions, releasesWhenSlow: true)
         route = area.listRoute
         policy = EmbedNavigationPolicy(instanceURL: instanceURL, allowsLoopbackHTTP: allowsLoopbackHTTP)
         machine = WebConversationMachine(page: isOffered, timing: timing)
@@ -164,6 +168,7 @@ final class WebPageFrameModel {
         mintTask?.cancel()
         tickTask?.cancel()
         turns.abandonAll()
+        page?.stopLoading()
         page = nil
     }
 
@@ -218,8 +223,11 @@ final class WebPageFrameModel {
 
     func timePassed() { apply(.tick) }
 
+    /// Waits until the mint task that is out has ended. Tests use it to know that nothing is left to happen.
+    func finishedMinting() async { await mintTask?.value }
+
     private func apply(_ event: WebConversationMachine.Event) {
-        guard !isClosed else { return }
+        guard !isClosed, !isWithdrawn else { return }
         switch event {
         case .navigation(.http(401)), .page(.authExpired): turns.sessionEnded()
         default: break
@@ -238,6 +246,8 @@ final class WebPageFrameModel {
     private func startMint() {
         mintTask?.cancel()
         failedRoute = nil
+        // A redeem of an earlier mint that the web view has not asked about yet is not wanted any more.
+        isRedeemPending = false
         guard isOnline else { return apply(.mintFailed(.network)) }
         let path = route.path
         mintTask = Task { [weak self] in
@@ -248,6 +258,7 @@ final class WebPageFrameModel {
                 return apply(.mintSkipped)
             }
             guard !Task.isCancelled, !isClosed else { return turns.abandon(grant) }
+            apply(.turnGranted)
             let result = await mint(path)
             guard !Task.isCancelled, !isClosed else { return turns.abandon(grant) }
             switch result {
@@ -285,16 +296,17 @@ final class WebPageFrameModel {
 
     // MARK: From the web view
 
-    func navigationCommitted() {
-        isRedeemPending = false
-        apply(.navigation(.committed))
-    }
+    func navigationCommitted() { apply(.navigation(.committed)) }
+
+    /// The web view asked whether its redeem POST may load: the one the app started is answered once.
+    func consumeRedeemPending() { isRedeemPending = false }
 
     /// A navigation of the main frame failed. `url` is what the answer was for, when the web view knows it.
     func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome, url: URL? = nil) {
-        isRedeemPending = false
         if case .http(let status) = outcome, status == 404 || status == 403, let url {
             failedRoute = WebPageRoute.route(for: url, policy: policy)
+            // WebKit names the page of the cancelled navigation as the address first: the page shown is the last that said ready.
+            if let failedRoute, route == failedRoute, let lastReadyRoute { route = lastReadyRoute }
         }
         apply(.navigation(outcome))
     }
@@ -344,6 +356,7 @@ final class WebPageFrameModel {
                 titles[readyRoute] = title
             }
             hasShownPage = true
+            lastReadyRoute = WebPageRoute(path: path)
             failedRoute = nil
             apply(.page(message))
         case .link(let url): open(link: url, isFromPage: true)
