@@ -360,7 +360,6 @@ it('does not promise a retry once the attempt cap is reached or the sandbox is s
     'stopped sandbox' => [['unpushed_commits_attempts' => 1, 'sandbox_state' => ThreadSandboxState::Stopped]],
 ]);
 
-
 it('says where conflicting work was saved and links the compare page', function () {
     Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
     $thread = Thread::factory()->create(['repo' => 'acme/app', 'wip_rescue' => ['repo' => 'acme/app', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]]);

@@ -99,17 +99,17 @@ final class ThreadNoticeData
             return self::notice('push_failed', 'Commits not pushed to GitHub', "Yak could not push the latest commits to GitHub. {$retry} {$thread->unpushed_commits_error}", $isOwnerOfAccount, false, $steps);
         }
 
-        return $thread->wip_rescue === null ? null : self::workRescued($thread);
+        return $thread->wip_rescue === null ? null : self::workRescued($thread->wip_rescue);
     }
 
     /**
      * Yak's last commits conflicted with new commits on the thread branch and were saved on a sibling branch.
      *
+     * @param  array{repo: string, branch: string, rescue_branch: string, remote_commit: string, at: string}  $rescue
      * @return Notice
      */
-    private static function workRescued(Thread $thread): array
+    private static function workRescued(array $rescue): array
     {
-        $rescue = (array) $thread->wip_rescue;
         $fullName = Repository::query()->where('slug', $rescue['repo'])->value('github_full_name');
         $notice = self::notice('work_rescued', 'Saved on a separate branch', "Yak's last commits conflicted with new commits on {$rescue['branch']}. They are saved on {$rescue['rescue_branch']}.", false, false, []);
         $notice['rescueCompareUrl'] = $fullName === null ? null : "https://github.com/{$fullName}/compare/" . rawurlencode($rescue['branch']) . '...' . rawurlencode($rescue['rescue_branch']);
