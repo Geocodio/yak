@@ -588,6 +588,14 @@ class YakTask extends Model
         return $root;
     }
 
+    /** Whether some task of the conversation has a pull request that is neither merged nor closed. */
+    public function conversationHasOpenPullRequest(): bool
+    {
+        return $this->conversation()->contains(
+            fn (self $run): bool => $run->pr_url !== null && $run->pr_closed_at === null && $run->pr_merged_at === null
+        );
+    }
+
     /**
      * The whole follow-up conversation this task belongs to: the chain's
      * root plus every descendant, ordered oldest-first. Each follow-up's

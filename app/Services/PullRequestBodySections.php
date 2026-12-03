@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\MarkdownText;
+
 /**
  * Yak owns a few HTML-comment-delimited blocks inside a pull request body.
  * Each block is replaced wholesale by whichever job owns it, and nothing
@@ -18,6 +20,16 @@ final class PullRequestBodySections
 
     public const string SIBLINGS = 'siblings';
 
+    public const string HEADER = 'header';
+
+    public const string RISK = 'risk';
+
+    public const string NOTES = 'notes';
+
+    public const string CHANGES = 'changes';
+
+    public const string CLOSING = 'closing';
+
     public static function startMarker(string $name): string
     {
         return "<!-- yak:{$name} -->";
@@ -28,9 +40,10 @@ final class PullRequestBodySections
         return "<!-- /yak:{$name} -->";
     }
 
+    /** Markers inside the content are escaped, so no text a block carries can open or close a block. */
     public static function wrap(string $name, string $content): string
     {
-        return self::startMarker($name) . "\n{$content}\n" . self::endMarker($name);
+        return self::startMarker($name) . "\n" . MarkdownText::withoutYakMarkers($content) . "\n" . self::endMarker($name);
     }
 
     public static function has(string $body, string $name): bool
@@ -53,5 +66,30 @@ final class PullRequestBodySections
         // preg_replace_callback (not preg_replace) so a literal '$1' or a
         // trailing backslash in the section is never read as a backreference.
         return preg_replace_callback($pattern, fn (): string => $section, $body, 1) ?? $body;
+    }
+
+    /**
+     * A body written with the media layout has both the header and the walkthrough blocks. Only such a body
+     * gets the media rows; a body of an older shape keeps the blocks it has.
+     */
+    public static function hasMediaLayout(string $body): bool
+    {
+        return self::has($body, self::HEADER) && self::has($body, self::WALKTHROUGH);
+    }
+
+    /**
+     * Like `replace`, but a screenshots block the media layout lacks is inserted right after the walkthrough
+     * block, where the builder puts it.
+     */
+    public static function replaceMediaBlock(string $body, string $name, string $section): string
+    {
+        if ($name !== self::SCREENSHOTS || self::has($body, $name) || ! self::hasMediaLayout($body)) {
+            return self::replace($body, $name, $section);
+        }
+
+        $anchor = self::endMarker(self::WALKTHROUGH);
+        $insertAt = (int) strpos($body, $anchor) + strlen($anchor);
+
+        return substr($body, 0, $insertAt) . "\n\n{$section}" . substr($body, $insertAt);
     }
 }

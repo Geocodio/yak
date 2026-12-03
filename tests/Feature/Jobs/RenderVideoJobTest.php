@@ -4,6 +4,7 @@ use App\Enums\NotificationType;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
+use App\Models\Thread;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\PullRequestBodyUpdater;
@@ -105,7 +106,7 @@ test('no-op when raw artifact has wrong type', function () {
 test('patches the PR body with the rendered cut', function () {
     Storage::fake('artifacts');
 
-    $task = YakTask::factory()->success()->create([
+    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',
         'pr_url' => 'https://github.com/acme/web/pull/88',
     ]);
@@ -142,21 +143,18 @@ test('patches the PR body with the rendered cut', function () {
         });
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
         ->withArgs(function (
             string $repo,
             int $prNumber,
-            string $url,
-            string $filename,
+            YakTask $publishedTask,
             ?string $thumbnailUrl,
-            ?string $gifUrl,
             float $durationSeconds,
-        ): bool {
+        ) use ($task): bool {
             return $repo === 'acme/web'
                 && $prNumber === 88
-                && str_contains($url, 'walkthrough.mp4')
-                && $filename === 'walkthrough.mp4'
+                && $publishedTask->is($task)
                 && $thumbnailUrl !== null
                 // Spec §8: embedded images use the permanent unsigned
                 // route, never an expiring signed URL.
@@ -171,10 +169,35 @@ test('patches the PR body with the rendered cut', function () {
     expect(Artifact::thumbnail()->where('yak_task_id', $task->id)->exists())->toBeTrue();
 });
 
+test('links the player page when the task has no thread', function () {
+    Storage::fake('artifacts');
+
+    $task = YakTask::factory()->success()->create(['thread_id' => null, 'repo' => 'acme/web', 'pr_url' => 'https://github.com/acme/web/pull/99']);
+    $raw = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
+    Storage::disk('artifacts')->put("{$task->id}/walkthrough.webm", 'webm');
+    Storage::disk('artifacts')->put("{$task->id}/storyboard.json", json_encode(['version' => 1, 'plan' => (object) [], 'events' => []]));
+
+    $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('render')->once()->andReturnUsing(function ($w, $s, $out) {
+        file_put_contents($out, 'mp4');
+
+        return $out;
+    });
+    $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
+    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()->andThrow(new RuntimeException('ffmpeg missing'));
+
+    $this->mock(PullRequestBodyUpdater::class)
+        ->shouldReceive('setWalkthroughMedia')
+        ->once()
+        ->withArgs(fn (string $repo, int $pr, YakTask $publishedTask): bool => $publishedTask->is($task));
+
+    (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
+});
+
 test('still publishes the mp4 link (without thumbnail) when thumbnail generation fails', function () {
     Storage::fake('artifacts');
 
-    $task = YakTask::factory()->success()->create([
+    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',
         'pr_url' => 'https://github.com/acme/web/pull/99',
     ]);
@@ -207,9 +230,9 @@ test('still publishes the mp4 link (without thumbnail) when thumbnail generation
         ->andThrow(new RuntimeException('ffmpeg missing'));
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
-        ->withArgs(fn (string $repo, int $pr, string $url, string $filename, ?string $thumbnailUrl): bool => $thumbnailUrl === null);
+        ->withArgs(fn (string $repo, int $pr, YakTask $publishedTask, ?string $thumbnailUrl): bool => $thumbnailUrl === null);
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
 
@@ -219,7 +242,7 @@ test('still publishes the mp4 link (without thumbnail) when thumbnail generation
 test('render still completes if PR body patch throws', function () {
     Storage::fake('artifacts');
 
-    $task = YakTask::factory()->success()->create([
+    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',
         'pr_url' => 'https://github.com/acme/web/pull/77',
     ]);
@@ -256,7 +279,7 @@ test('render still completes if PR body patch throws', function () {
         });
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
         ->andThrow(new RuntimeException('GitHub rejected PATCH'));
 
@@ -268,7 +291,7 @@ test('render still completes if PR body patch throws', function () {
 test('skips PR body patch when task has no pr_url', function () {
     Storage::fake('artifacts');
 
-    $task = YakTask::factory()->success()->create([
+    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',
         'pr_url' => null,
     ]);
@@ -304,7 +327,7 @@ test('skips PR body patch when task has no pr_url', function () {
             return $out;
         });
 
-    $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthrough');
+    $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughMedia');
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
 
@@ -385,13 +408,13 @@ test('records a failed metric and rethrows when the render throws', function () 
 
 test('failed() notifies the task channel and marks the PR video line unavailable', function () {
     Queue::fake();
-    $task = YakTask::factory()->success()->create(['repo' => 'geocodio-website', 'pr_url' => 'https://github.com/Geocodio/geocodio-website/pull/42']);
+    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id, 'repo' => 'web', 'pr_url' => 'https://github.com/acme/web/pull/42']);
     $rawVideo = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm"]);
 
     $this->mock(PullRequestBodyUpdater::class)
         ->shouldReceive('setWalkthroughUnavailable')
         ->once()
-        ->withArgs(fn (string $repo, int $pr, string $reason): bool => $pr === 42 && str_contains($reason, 'Permission denied'));
+        ->withArgs(fn (string $repo, int $pr, YakTask $failedTask): bool => $pr === 42 && $failedTask->is($task));
 
     (new RenderVideoJob($rawVideo->id))->failed(new ErrorException('copy(/app/video/public/x.webm): Failed to open stream: Permission denied'));
 
@@ -418,7 +441,7 @@ test('failed() survives a task with no PR and a PR patch failure', function () {
 test('the rendered cut and thumbnail carry their artifact roles', function () {
     Storage::fake('artifacts');
 
-    $task = YakTask::factory()->success()->create([
+    $task = YakTask::factory()->success()->create(['thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',
         'pr_url' => 'https://github.com/acme/web/pull/88',
     ]);
@@ -455,7 +478,7 @@ test('the rendered cut and thumbnail carry their artifact roles', function () {
         });
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once();
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));

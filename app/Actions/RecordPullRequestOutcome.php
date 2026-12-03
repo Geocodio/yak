@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Facades\Telemetry;
 use App\Jobs\Deployments\ResolvePreviewRepairJob;
+use App\Models\Artifact;
 use App\Models\CiFailureClaim;
 use App\Models\PreviewRepair;
 use App\Models\PrReview;
@@ -65,6 +66,14 @@ class RecordPullRequestOutcome
             $column => $merged ? $mergedAt : $closedAt,
             'pr_state_checked_at' => now(),
         ]);
+
+        // A screenshot link lasts only while its pull request is open.
+        Artifact::query()
+            ->whereIn('yak_task_id', $tasks->flatMap(fn (YakTask $task) => $task->conversation())->pluck('id')->unique())
+            ->where('role', 'screenshot')
+            ->whereNotNull('public_token')
+            ->get()
+            ->each(fn (Artifact $artifact) => $artifact->revokePublicToken());
 
         if ($humanCommits !== null) {
             YakTask::where('pr_url', $prUrl)->update(['human_commits' => $humanCommits]);

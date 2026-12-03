@@ -114,22 +114,21 @@ describe('collection', function () {
         config()->set('yak.channels.github.installation_id', 77);
         Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'default_branch' => 'main']);
         $task = YakTask::factory()->create(['repo' => 'acme/web', 'branch_name' => 'yak/census', 'pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9, 'result_summary' => 'Summary']);
-        Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'form.png', 'disk_path' => "{$task->id}/form.png", 'size_bytes' => 1]);
+        $screenshot = Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'form.png', 'disk_path' => "{$task->id}/form.png", 'size_bytes' => 1]);
         $shared = putSharedFile($task, 'chart.png');
 
         $github = $this->mock(GitHubAppService::class);
         $github->shouldReceive('findOpenPullRequestForBranch')->once()->andReturn(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9']);
         $captured = null;
-        $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setSections')->once()
-            ->withArgs(function (string $repo, int $number, array $sections) use (&$captured) {
-                $captured = $sections[PullRequestBodySections::SCREENSHOTS] ?? '';
+        $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setSectionsUsing')->once()->withArgs(buildsSections(function (string $repo, int $number, array $sections) use (&$captured) {
+            $captured = $sections[PullRequestBodySections::SCREENSHOTS] ?? '';
 
-                return true;
-            })->andReturn([PullRequestBodySections::SCREENSHOTS]);
+            return true;
+        }))->andReturn([PullRequestBodySections::SCREENSHOTS]);
 
         (new CreatePullRequestJob($task, refreshOnly: true))->handle($github);
 
-        expect($captured)->toContain('form.png')->not->toContain('chart.png')->not->toContain($shared->public_id);
+        expect($captured)->toContain((string) $screenshot->refresh()->publicUrl())->not->toContain('chart.png')->not->toContain($shared->public_id);
     });
 
     it('lists shared files with the right fields and never lists walkthrough files', function () {

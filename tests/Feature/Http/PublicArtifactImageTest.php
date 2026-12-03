@@ -36,6 +36,42 @@ it('serves a thumbnail by token', function (): void {
     $this->get($artifact->publicUrl())->assertOk()->assertHeader('Content-Type', 'image/jpeg');
 });
 
+it('serves description images by token', function (): void {
+    Storage::fake('artifacts');
+    $artifact = makePublicArtifact('pr-image', 'image.png');
+
+    $this->get($artifact->publicUrl())->assertOk()->assertHeader('Content-Type', 'image/png');
+});
+
+it('gives a new screenshot no token', function (): void {
+    Storage::fake('artifacts');
+
+    expect(makePublicArtifact('screenshot', 'image.png')->public_token)->toBeNull();
+});
+
+it('serves a screenshot that has a token and 404s one without', function (): void {
+    Storage::fake('artifacts');
+    $artifact = makePublicArtifact('screenshot', 'image.png');
+    $artifact->task->update(['pr_url' => 'https://github.com/acme/web/pull/1']);
+
+    $this->get(route('artifacts.public', ['token' => str_repeat('a', 26)]))->assertNotFound();
+
+    $artifact->issuePublicToken();
+    $this->get($artifact->publicUrl())->assertOk()->assertHeader('Content-Type', 'image/png');
+
+    $url = $artifact->publicUrl();
+    $artifact->revokePublicToken();
+    $this->get($url)->assertNotFound();
+});
+
+it('still 404s a cut with a forced token', function (): void {
+    Storage::fake('artifacts');
+    $artifact = makePublicArtifact('cut', 'reviewer-cut.mp4');
+    $artifact->update(['public_token' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']);
+
+    $this->get(route('artifacts.public', ['token' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']))->assertNotFound();
+});
+
 it('404s a token whose row is not a public role', function (): void {
     Storage::fake('artifacts');
     $artifact = makePublicArtifact('preview');

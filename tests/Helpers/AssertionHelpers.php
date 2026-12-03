@@ -99,6 +99,18 @@ function assertLinearStateUpdate(?string $stateId = null): void
 }
 
 /**
+ * A `withArgs` matcher for `PullRequestBodyUpdater::setSectionsUsing`: builds the sections from `$liveBody`, as
+ * the updater does inside its lock, and matches when `$check` accepts them (always without a check).
+ *
+ * @param  (Closure(string, int, array<string, string>): bool)|null  $check
+ * @return Closure(string, int, Closure(string): array<string, string>): bool
+ */
+function buildsSections(?Closure $check = null, string $liveBody = ''): Closure
+{
+    return fn (string $repo, int $number, Closure $build): bool => $check === null ? $build($liveBody) !== null : $check($repo, $number, $build($liveBody));
+}
+
+/**
  * Every process the Process fake recorded, in order.
  * Process::assertRan() stops at the first match, so it cannot collect them; a callback that
  * never matches makes assertNotRan() visit every recorded process.

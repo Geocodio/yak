@@ -5,6 +5,7 @@ import Threads from './Threads'
 import Deployments from './Deployments'
 import PrReviews from './PrReviews'
 import Auth from './Auth'
+import WalkthroughController from './WalkthroughController'
 import Tasks from './Tasks'
 import TaskAttachmentController from './TaskAttachmentController'
 import CostDashboardController from './CostDashboardController'
@@ -37,6 +38,7 @@ const Controllers = {
     Deployments: Object.assign(Deployments, Deployments),
     PrReviews: Object.assign(PrReviews, PrReviews),
     Auth: Object.assign(Auth, Auth),
+    WalkthroughController: Object.assign(WalkthroughController, WalkthroughController),
     Tasks: Object.assign(Tasks, Tasks),
     TaskAttachmentController: Object.assign(TaskAttachmentController, TaskAttachmentController),
     CostDashboardController: Object.assign(CostDashboardController, CostDashboardController),

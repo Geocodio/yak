@@ -126,9 +126,7 @@ it('refreshes only the screenshots of an open pull request', function () {
     $github = $this->mock(GitHubAppService::class);
     $github->shouldReceive('findOpenPullRequestForBranch')->once()->andReturn(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9']);
     $github->shouldNotReceive('commentOnPullRequest', 'createPullRequest');
-    $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setSections')->once()
-        ->withArgs(fn (string $repo, int $number, array $sections) => array_keys($sections) === [PullRequestBodySections::SCREENSHOTS])
-        ->andReturn([PullRequestBodySections::SCREENSHOTS]);
+    $this->mock(PullRequestBodyUpdater::class)->shouldReceive('setSectionsUsing')->once()->withArgs(buildsSections(fn (string $repo, int $number, array $sections) => array_keys($sections) === [PullRequestBodySections::SCREENSHOTS]))->andReturn([PullRequestBodySections::SCREENSHOTS]);
 
     (new CreatePullRequestJob($task, refreshOnly: true))->handle($github);
 });

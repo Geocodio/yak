@@ -51,7 +51,7 @@ beforeEach(function () {
     decisionFakes();
 });
 
-it('opens the PR with the co-owner line, label and reviewer on approve', function () {
+it('opens the PR with the co-owner sentence, label and reviewer on approve', function () {
     $task = app(CoOwnerDecisions::class)->approve($this->request, $this->approver);
 
     expect($task->status)->toBe(TaskStatus::Success)
@@ -60,8 +60,9 @@ it('opens the PR with the co-owner line, label and reviewer on approve', functio
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
         ->and($this->request->fresh()->decided_by_user_id)->toBe($this->approver->id);
     Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls')
-        && str_contains($r['body'], "CI passed before a co-owner approved this change.\n\n**Source:**")
-        && str_contains($r['body'], '**Co-owner:** Mathias Hansen, approved because it touches API middleware and HTTP kernel (high)'));
+        && str_contains($r['body'], "### Where the risk is\n\n{$this->approver->name} approved the high-risk areas before this PR opened.")
+        && ! str_contains($r['body'], 'CI passed before a co-owner approved')
+        && ! str_contains($r['body'], '**Co-owner:**'));
     Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/issues/7/labels') && in_array('yak-co-owned', $r['labels'], true));
     Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/pulls/7/requested_reviewers') && $r['reviewers'] === ['mhansen']);
     Bus::assertDispatched(SendNotificationJob::class, fn ($job): bool => $job->message === 'Approved by Mathias Hansen. PR created: https://github.com/o/r/pull/7');
@@ -244,12 +245,12 @@ it('does not supersede a task whose approval is in flight', function () {
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved);
 });
 
-it('escapes the responsible name in the PR body', function () {
+it('escapes the approver name in the PR body', function () {
     $this->approver->update(['name' => 'Ann *Bold*']);
 
     app(CoOwnerDecisions::class)->approve($this->request, $this->approver);
 
-    Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && str_contains($r['body'], '**Responsible:** Ann \*Bold\*'));
+    Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && str_contains($r['body'], 'Ann \*Bold\* approved the high-risk areas') && ! str_contains($r['body'], 'Ann *Bold*'));
 });
 
 it('reverts a failed approval even when the task carries a stale PR URL', function () {
