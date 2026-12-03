@@ -103,19 +103,47 @@ final class ReviewWording
     }
 
     /**
+     * The lead sentence of a verdict without its bold marks and full stop.
+     */
+    public static function plainVerdict(int $blocking, int $shouldFix): string
+    {
+        return match (true) {
+            $blocking === 1 => '1 problem blocks this merge',
+            $blocking > 1 => "{$blocking} problems block this merge",
+            $shouldFix > 0 => 'Nothing blocks this merge',
+            default => 'No problems found',
+        };
+    }
+
+    /**
      * The sentence that opens a review: how many problems block the merge, what else needs doing,
      * the nits, and, when something needs doing and there are inline comments, where to find them.
      */
     public static function verdict(int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments): string
     {
+        return implode(' ', array_filter([
+            '**' . self::plainVerdict($blocking, $shouldFix) . '.**',
+            self::verdictRest($blocking, $shouldFix, $questions, $nits, $hasInlineComments),
+        ]));
+    }
+
+    /**
+     * The verdict without its bold lead sentence, for a card that shows the lead as its headline.
+     */
+    public static function restSentence(int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments): string
+    {
+        $rest = (string) preg_replace('/(\d+) more should be fixed/', '$1 more ' . ($shouldFix === 1 ? 'thing' : 'things') . ' should be fixed', self::verdictRest($blocking, $shouldFix, $questions, $nits, $hasInlineComments));
+
+        return ucfirst($rest);
+    }
+
+    private static function verdictRest(int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments): string
+    {
         if ($blocking > 0) {
-            $lead = $blocking === 1 ? '**1 problem blocks this merge.**' : "**{$blocking} problems block this merge.**";
             $fixes = $shouldFix > 0 ? "{$shouldFix} more should be fixed" : '';
         } elseif ($shouldFix > 0) {
-            $lead = '**Nothing blocks this merge.**';
             $fixes = $shouldFix === 1 ? '1 thing should be fixed' : "{$shouldFix} things should be fixed";
         } else {
-            $lead = '**No problems found.**';
             $fixes = '';
         }
 
@@ -136,7 +164,6 @@ final class ReviewWording
         };
 
         return implode(' ', array_filter([
-            $lead,
             $rest === '' ? '' : "{$rest}.",
             $nitSentence,
             $hasItems && $hasInlineComments ? 'The details are inline below, and each proven one shows how it was checked.' : '',

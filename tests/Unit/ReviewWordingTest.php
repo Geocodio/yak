@@ -64,3 +64,23 @@ it('titles a completed check by what is left to do', function (int $blocking, in
     'one nit' => [0, 0, 0, 1, 'Done · 1 nit', 'success'],
     'nothing' => [0, 0, 0, 0, 'Done · no problems found', 'success'],
 ]);
+
+it('words the lead sentence of a verdict without marks', function (int $blocking, int $shouldFix, string $expected) {
+    expect(ReviewWording::plainVerdict($blocking, $shouldFix))->toBe($expected);
+})->with([
+    'one blocking' => [1, 0, '1 problem blocks this merge'],
+    'two blocking' => [2, 3, '2 problems block this merge'],
+    'should fix only' => [0, 2, 'Nothing blocks this merge'],
+    'nothing' => [0, 0, 'No problems found'],
+]);
+
+it('words the verdict without its lead sentence', function (int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments, string $expected) {
+    expect(ReviewWording::restSentence($blocking, $shouldFix, $questions, $nits, $hasInlineComments))->toBe($expected);
+})->with([
+    'blocking with should fix, questions and nits' => [1, 3, 2, 4, true, '3 more things should be fixed, and 2 questions need an answer from a person. There are also 4 nits. The details are inline below, and each proven one shows how it was checked.'],
+    'one more thing' => [2, 1, 0, 0, false, '1 more thing should be fixed.'],
+    'should fix only' => [0, 2, 0, 0, false, '2 things should be fixed.'],
+    'nits only' => [0, 0, 0, 3, true, '3 nits, inline below.'],
+    'clean' => [0, 0, 0, 0, true, ''],
+    'blocking alone' => [1, 0, 0, 0, false, ''],
+]);
