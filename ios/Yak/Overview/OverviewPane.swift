@@ -68,42 +68,68 @@ private struct OverviewScroll: View {
     let thread: ThreadModel
 
     @Environment(SceneModel.self) private var scene
+    @Environment(\.webConversation) private var web
+    @Environment(\.previewDefaults) private var previewDefaults
+    @Environment(\.inputBlocked) private var inputBlocked
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(SystemFeatures.self) private var system
     @State private var browserTarget: BrowserTarget?
+    @State private var fileViewer: OverviewFileViewerItem?
+    @State private var errorLog: RunDetailsPresentation.ErrorLog?
     @State private var outputRow: RepositoryRow?
     @State private var isAddOpen = false
     @State private var isShareOpen = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let content = model.content
         let isCompact = horizontalSizeClass == .compact
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                topLines
-                if let request = thread.snapshot?.show?.request {
-                    RequestGroupView(request: request, open: { browserTarget = BrowserTarget(url: $0) })
-                    if let progress = thread.snapshot?.show?.progress { ProgressGroupView(progress: progress) }
-                }
-                if let content {
-                    if content.subThreads != nil || shouldShowSubThreadsPlaceholder {
-                        SubThreadsGroupView(
-                            group: content.subThreads, load: stackLoad, model: model, retry: retry,
-                            openThreads: openThreads,
-                            onAdd: thread.snapshot?.show?.canDrive == true ? { isAddOpen = true } : nil)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    topLines
+                    if let brief {
+                        BriefGroupView(brief: brief).id(OverviewGroupKind.brief)
+                    } else if let request = thread.snapshot?.show?.request {
+                        RequestGroupView(request: request, open: { browserTarget = BrowserTarget(url: $0) })
                     }
-                    StatusGroupView(status: content.status)
-                    LinksGroupView(
-                        links: content.links, load: environmentLoad, model: model,
-                        openURL: { browserTarget = BrowserTarget(url: $0) }, showOutput: { outputRow = $0 },
-                        retry: retry,
-                        openThreads: openThreads)
-                    AccessGroupView(access: content.access, model: model)
-                    PeopleGroupView(people: content.people, now: Date()) { isShareOpen = true }
+                    if let progress = thread.snapshot?.show?.progress { ProgressGroupView(progress: progress) }
+                    if !fileRows.isEmpty {
+                        FilesGroupView(
+                            rows: fileRows, isOffline: model.isOffline, open: openFile,
+                            copy: { UIPasteboard.general.string = $0.url }
+                        )
+                        .id(OverviewGroupKind.files)
+                    }
+                    if let content {
+                        if content.subThreads != nil || shouldShowSubThreadsPlaceholder {
+                            SubThreadsGroupView(
+                                group: content.subThreads, load: stackLoad, model: model, retry: retry,
+                                openThreads: openThreads,
+                                onAdd: thread.snapshot?.show?.canDrive == true ? { isAddOpen = true } : nil
+                            )
+                            .id(OverviewGroupKind.subThreads)
+                        }
+                        StatusGroupView(status: content.status)
+                        LinksGroupView(
+                            links: content.links, load: environmentLoad, model: model,
+                            openURL: { browserTarget = BrowserTarget(url: $0) }, showOutput: { outputRow = $0 },
+                            retry: retry,
+                            openThreads: openThreads)
+                        if let runDetails = runDetails(content) {
+                            RunDetailsGroupView(details: runDetails, model: model) { errorLog = $0 }
+                                .id(OverviewGroupKind.runDetails)
+                        }
+                        AccessGroupView(access: content.access, model: model)
+                        PeopleGroupView(people: content.people, now: Date()) { isShareOpen = true }
+                    }
                 }
+                .padding(.horizontal, Design.Space.groupInset).padding(.top, Design.Space.medium)
+                .padding(.bottom, Design.Space.large)
+                .frame(maxWidth: 640).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, Design.Space.groupInset).padding(.top, Design.Space.medium)
-            .padding(.bottom, Design.Space.large)
-            .frame(maxWidth: 640).frame(maxWidth: .infinity)
+            .onChange(of: thread.overviewSectionRequest, initial: true) { scrollToRequestedSection(proxy) }
         }
         .scrollEdgeEffectHidden(true, for: .top)
         // An opaque strip under the status bar and the navigation bar keeps scrolled text from showing through them.
@@ -133,7 +159,59 @@ private struct OverviewScroll: View {
         .sheet(isPresented: $isShareOpen) {
             ShareSheet(session: thread.session, threadID: thread.threadID) { await thread.engine?.refreshShow() }
         }
+        .sheet(item: $errorLog) { ErrorLogSheet(log: $0).presentationDetents([.large]) }
+        .sheet(item: $fileViewer) { item in
+            FileViewerSheet(
+                model: item.model,
+                dataStore: PreviewWebData.store(
+                    for: thread.session.instance.id, purpose: .embed, defaults: previewDefaults),
+                version: thread.session.appVersion, isOffline: thread.isOffline, isCovered: isCovered,
+                openThread: { scene.open(thread: $0, isCompactWidth: isCompact) })
+        }
         .sheet(item: $outputRow) { SetupOutputSheet(row: $0).presentationDetents([.large]) }
+    }
+
+    private var brief: BriefPresentation? {
+        BriefPresentation.make(thread.snapshot?.show?.brief, parent: thread.snapshot?.show?.stackParent)
+    }
+
+    private var fileRows: [SharedFileRow] {
+        SharedFileRows.make(thread.snapshot?.show?.sharedFiles ?? [], now: Date())
+    }
+
+    /// Nil from a server that does not send run details.
+    private func runDetails(_ content: OverviewContent) -> RunDetailsPresentation? {
+        thread.snapshot?.show?.runDetails.map {
+            RunDetailsPresentation.make($0, isRunning: content.activity == .working)
+        }
+    }
+
+    private var isCovered: Bool {
+        inputBlocked || system.appLock.coversContent(sceneIsActive: scenePhase == .active)
+    }
+
+    /// A shared file's page opens in the viewer, which is signed in through the conversation's own session.
+    private func openFile(_ row: SharedFileRow) {
+        guard let url = URL(string: row.url) else { return }
+        guard let web,
+            let policy = FileViewerPolicy(
+                fileURL: url, instanceURL: web.instanceURL, allowsLoopbackHTTP: web.allowsLoopbackHTTP)
+        else {
+            browserTarget = BrowserTarget(url: url)
+            return
+        }
+        fileViewer = OverviewFileViewerItem(
+            model: FileViewerModel(
+                url: url, policy: policy, isOnline: !thread.isOffline, renewSession: { await web.renewSession() }))
+    }
+
+    /// The conversation asked for a group: the pane scrolls to it once, then forgets the request.
+    private func scrollToRequestedSection(_ proxy: ScrollViewProxy) {
+        guard let section = thread.overviewSectionRequest else { return }
+        thread.overviewSectionRequest = nil
+        withAnimation(Motion.resolve(Motion.content, reduceMotion: reduceMotion)) {
+            proxy.scrollTo(section.group, anchor: .top)
+        }
     }
 
     private var isOwner: Bool { thread.snapshot?.show?.thread.isOwner == true }
@@ -185,6 +263,11 @@ private struct OverviewScroll: View {
         if horizontalSizeClass != .compact { scene.closeThread() }
         scene.setDrawerOpen(true)
     }
+}
+
+private struct OverviewFileViewerItem: Identifiable {
+    let model: FileViewerModel
+    var id: String { model.url.absoluteString }
 }
 
 private struct BrowserTarget: Identifiable {

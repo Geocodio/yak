@@ -124,7 +124,8 @@ public enum RunDetailsPresentation: Equatable, Sendable {
     case empty
     case rows([RunDetailRow], errorLog: ErrorLog?)
 
-    public struct ErrorLog: Equatable, Sendable {
+    public struct ErrorLog: Equatable, Sendable, Identifiable {
+        public var id: String { text }
         public let text: String
         public let isTruncated: Bool
     }
@@ -133,7 +134,9 @@ public enum RunDetailsPresentation: Equatable, Sendable {
     public static func make(_ details: ThreadRunDetails, isRunning: Bool) -> RunDetailsPresentation {
         guard details.runCount > 0 else { return .empty }
         var rows = [RunDetailRow(kind: .turns, value: .turns(runs: details.runCount, steps: max(0, details.stepCount)))]
-        if let attempts = nonEmpty(details.attempts) { rows.append(RunDetailRow(kind: .attempts, value: .text(attempts))) }
+        if let attempts = nonEmpty(details.attempts) {
+            rows.append(RunDetailRow(kind: .attempts, value: .text(attempts)))
+        }
         if let started = OverviewFormat.date(details.startedAt) {
             rows.append(RunDetailRow(kind: .started, value: .date(started)))
         }
