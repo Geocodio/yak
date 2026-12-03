@@ -38,6 +38,7 @@ final class ThreadNoticeData
     {
         $account = $thread->claudeAccount;
         $accountName = $account !== null ? $account->name : 'the account';
+        $sentenceAccountName = ucfirst($accountName);
         $isOwnerOfAccount = $viewer !== null && $account !== null && $account->owner_user_id === $viewer->id;
         $ownerName = $account?->owner?->name;
         $ownerFirstName = Str::before((string) $ownerName, ' ');
@@ -56,8 +57,8 @@ final class ThreadNoticeData
         if ($thread->blocked_reason !== null) {
             [$title, $body] = match ($thread->blocked_reason) {
                 ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName),
-                ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$accountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
-                ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$accountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
+                ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
+                ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after 5 idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository => ['Waiting for repository setup', "Yak is still setting up {$thread->repo}. This thread starts by itself as soon as setup finishes, and your description is saved."],
                 ThreadBlockReason::RepositorySetupFailed => ["Setup failed for {$thread->repo}", 'Yak could not set the repository up, so this thread has not started. Open the repository to see why and re-run setup. This thread starts by itself once setup succeeds.'],
@@ -196,7 +197,7 @@ final class ThreadNoticeData
         if ($isOwnerOfAccount) {
             return [
                 $reason === ThreadBlockReason::AccountExpired ? 'Your token has expired' : 'Your token stopped working',
-                "{$accountName} {$verb}, so Yak stopped this thread. Replace the secret and the thread picks up where it left off. Yak never switches to another account on its own.",
+                ucfirst($accountName) . " {$verb}, so Yak stopped this thread. Replace the secret and the thread picks up where it left off. Yak never switches to another account on its own.",
             ];
         }
 
@@ -204,7 +205,7 @@ final class ThreadNoticeData
 
         return [
             "{$owner}'s token " . ($reason === ThreadBlockReason::AccountExpired ? 'has expired' : 'stopped working'),
-            "{$accountName}, the account this thread runs on, {$verb}. Only {$owner} can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.",
+            ucfirst($accountName) . ", the account this thread runs on, {$verb}. Only {$owner} can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.",
         ];
     }
 

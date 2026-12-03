@@ -379,3 +379,10 @@ it('hides the rescue notice once it is dismissed', function () {
 
     expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
 });
+
+it('starts the sentence with a capital when the thread has no account yet', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::UsageLimit, 'claude_account_id' => null]);
+
+    expect(ThreadNoticeData::for($thread)['body'])->toStartWith('The account has used its Claude limit');
+});
