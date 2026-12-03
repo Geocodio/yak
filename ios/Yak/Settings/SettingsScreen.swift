@@ -6,6 +6,8 @@ import YakKit
 /// this device.
 struct SettingsScreen: View {
     let app: AppModel
+    /// The Debug test mode lets the web rows go to the test server on this device.
+    let allowsLoopbackHTTP: Bool
     let onClose: () -> Void
 
     @State private var model: SettingsModel
@@ -18,8 +20,12 @@ struct SettingsScreen: View {
     @Environment(\.openURL) private var openURL
     @Environment(SystemFeatures.self) private var system
 
-    init(app: AppModel, push: PushController, active: Instance, onClose: @escaping () -> Void) {
+    init(
+        app: AppModel, push: PushController, active: Instance, allowsLoopbackHTTP: Bool = false,
+        onClose: @escaping () -> Void
+    ) {
         self.app = app
+        self.allowsLoopbackHTTP = allowsLoopbackHTTP
         self.onClose = onClose
         _model = State(
             initialValue: SettingsModel(
@@ -35,7 +41,7 @@ struct SettingsScreen: View {
                 NotificationSwitchesView(model: model)
                 permission
                 if model.canPush { TestNotificationRow(model: model) }
-                SettingsWebSection(instanceURL: model.active.url)
+                SettingsWebSection(instanceURL: model.active.url, allowsLoopbackHTTP: allowsLoopbackHTTP)
                 SettingsPrivacySection(app: app, active: model.active, model: model)
                 SettingsAboutSection()
             }

@@ -48,6 +48,12 @@ struct AgentsReport: Equatable {
     /// Starts an archive of the page as it is now and calls `completion` with it; nil when the web view cannot make
     /// one. The archive is requested before this returns, so a message sent right after it cannot change what it holds.
     func captureArchive(_ completion: @escaping @MainActor (Data?) -> Void)
+    /// Loads the page the web view is on again, with the session its cookies hold.
+    func reload()
+}
+
+extension WebConversationPage {
+    func reload() {}
 }
 
 /// The last loaded copy of a thread's page, kept on the phone for reading offline.
@@ -110,6 +116,8 @@ final class WebConversationModel {
     /// The thread of the page's last `ready`: the cover over the page lifts only once this is the shown thread.
     private(set) var readyThreadID: String?
     private(set) var isOnline = true
+    /// A redeem the app started is loading in the web view; a redeem POST that no request of the app asked for is refused.
+    @ObservationIgnored private(set) var isRedeemPending = false
     /// A short line about something that went wrong beside the page, such as a file that could not be opened. It
     /// goes away by itself.
     private(set) var noticeLine: String?
@@ -137,6 +145,7 @@ final class WebConversationModel {
     private var isShownByPane: Bool { requestOwner != nil }
     @ObservationIgnored private(set) var page: (any WebConversationPage)?
     @ObservationIgnored private let mint: Mint
+    @ObservationIgnored private let turns: EmbedTurnKeeper
     @ObservationIgnored private let copies: Copies
     @ObservationIgnored private var copyThreadIDs: Set<String> = []
     @ObservationIgnored private var copyTask: Task<Void, Never>?
@@ -170,9 +179,11 @@ final class WebConversationModel {
 
     init(
         instanceURL: URL, allowsLoopbackHTTP: Bool, mint: @escaping Mint, copies: @escaping Copies = { nil },
+        sessions: EmbedSessionBroker? = nil,
         now: @escaping () -> WebConversationInstant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
+        turns = EmbedTurnKeeper(broker: sessions)
         self.instanceURL = instanceURL
         self.allowsLoopbackHTTP = allowsLoopbackHTTP
         self.mint = mint
@@ -205,7 +216,7 @@ final class WebConversationModel {
                     return .failed(Self.mintFailure(of: error))
                 }
             },
-            copies: { [weak session] in await session?.offlineCopies() })
+            copies: { [weak session] in await session?.offlineCopies() }, sessions: session.embedSessions)
     }
 
     nonisolated static func mintFailure(of failure: APIFailure) -> WebConversationMachine.MintFailure {
@@ -253,6 +264,7 @@ final class WebConversationModel {
         mode = chosen
         if chosen == .unsupported { pendingFocus.clear() }
         mintTask?.cancel()
+        turns.abandonAll()
         switchTask?.cancel()
         tickTask?.cancel()
         tickTask = nil
@@ -384,13 +396,19 @@ final class WebConversationModel {
     var phase: WebConversationMachine.Phase { machine.phase }
 
     private func apply(_ event: WebConversationMachine.Event) {
+        switch event {
+        case .navigation(.http(401)), .page(.authExpired): turns.sessionEnded()
+        default: break
+        }
         let effects = machine.handle(event, at: now())
         for effect in effects {
             switch effect {
             case .mint: startMint()
             case .redeem: redeem()
+            case .reload: page?.reload()
             }
         }
+        turns.settle(machine.phase)
         scheduleTick()
         updateSavedCopy()
         deliverPendingFocus()
@@ -398,6 +416,8 @@ final class WebConversationModel {
 
     private func startMint() {
         mintTask?.cancel()
+        // A redeem of an earlier mint that the web view has not asked about yet is not wanted any more.
+        isRedeemPending = false
         guard isOnline else { return apply(.mintFailed(.network)) }
         guard let threadID, let path = EmbedRedeem.threadPath(threadID) else {
             apply(.mintFailed(.rejected))
@@ -405,8 +425,15 @@ final class WebConversationModel {
         }
         mintTask = Task { [weak self] in
             guard let self else { return }
+            let turn = await turns.takeTurn()
+            guard case .mint(let grant) = turn else {
+                guard turn == .renewed, !Task.isCancelled else { return }
+                return apply(.mintSkipped)
+            }
+            guard !Task.isCancelled else { return turns.abandon(grant) }
+            apply(.turnGranted)
             let result = await mint(path)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return turns.abandon(grant) }
             switch result {
             case .failed(let failure): apply(.mintFailed(failure))
             case .minted(let session):
@@ -424,6 +451,7 @@ final class WebConversationModel {
     private func redeem() {
         guard let request = redeemRequest, let page else { return }
         redeemRequest = nil
+        isRedeemPending = true
         pageThreadID = nil
         readyThreadID = nil
         openedThreadID = nil
@@ -457,6 +485,9 @@ final class WebConversationModel {
     func navigationCommitted() { apply(.navigation(.committed)) }
 
     func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome) { apply(.navigation(outcome)) }
+
+    /// The web view asked whether its redeem POST may load: the one the app started is answered once.
+    func consumeRedeemPending() { isRedeemPending = false }
 
     /// The web view's page process ended; a new session loads the page again, unless it also ended within the
     /// re-mint interval before, which fails with Retry instead of looping.
@@ -771,6 +802,9 @@ extension WebConversationModel {
 
     /// The session ended (revoked, unpaired): nothing more is saved or read.
     func sessionEnded() {
+        mintTask?.cancel()
+        turns.abandonAll()
+        isRedeemPending = false
         captureTask?.cancel()
         copyTask?.cancel()
         readTask?.cancel()

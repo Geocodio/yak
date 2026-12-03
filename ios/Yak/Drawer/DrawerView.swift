@@ -18,6 +18,10 @@ struct DrawerView: View {
     let retry: () -> Void
     /// Shows or hides the Observations list in place of the thread screen.
     let setObservationsOpen: (Bool) -> Void
+    /// The embedded pages the server offers; each has a tile beside Observations.
+    let webPages: [WebPageArea]
+    /// Shows one of those pages in place of the thread screen.
+    let openWebPage: (WebPageArea) -> Void
     /// Opens a task that has no thread; the shell finds where it lives.
     let openTask: (String) -> Void
     /// The task a tap is looking up, shown as a spinner on its row.
@@ -36,7 +40,7 @@ struct DrawerView: View {
             }
             if let name = scene.justPairedUserName { banner(name) }
             if !(isSearching && isShortOfRoom) {
-                tiles
+                if !headerScrollsWithList { tiles }
                 // The server's search covers everything whatever the tab, so no tab or filter shows while it does.
                 if drawer?.showsServerResults != true {
                     tabRow.transition(.opacity)
@@ -120,6 +124,15 @@ struct DrawerView: View {
         if drawer?.state?.list != nil, drawer?.content != nil { return true }
         if case .failed? = drawer?.state?.load { return true }
         return false
+    }
+
+    /// What scrolls away with the list at accessibility sizes: the header and the entry tiles, which would otherwise
+    /// take the room the list needs.
+    private var scrollingHeader: some View {
+        VStack(spacing: 0) {
+            header
+            tiles
+        }
     }
 
     /// The name, then the account. When the name and the account do not fit side by side at an accessibility size,
@@ -210,29 +223,63 @@ struct DrawerView: View {
 
     // MARK: Tiles
 
-    /// The Observations tile above the list.
-    private var tiles: some View {
-        Button {
-            setObservationsOpen(true)
-        } label: {
-            // At accessibility sizes the icon sits above the name, which then keeps its whole width.
+    /// The entry tiles above the list: Observations, and the embedded pages the server offers. Each is an icon over a
+    /// label, in one row of equal tiles. At accessibility sizes the tiles become a column of rows with the icon beside the
+    /// label, which keeps their height down so the thread rows stay near the top.
+    @ViewBuilder private var tiles: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: Design.Space.compact) { tileButtons }
+                .padding(.horizontal, Design.Space.pageInset).padding(.vertical, Design.Space.small)
+        } else {
+            HStack(spacing: Design.Space.compact) { tileButtons }
+                .padding(.horizontal, Design.Space.pageInset).padding(.vertical, Design.Space.small)
+        }
+    }
+
+    @ViewBuilder private var tileButtons: some View {
+        tile(
+            "drawer.tile.observations", systemImage: "eye", identifier: "drawer.tile.observations"
+        ) { setObservationsOpen(true) }
+        ForEach(webPages, id: \.rawValue) { area in
+            tile(
+                LocalizedStringKey(area == .deployments ? "webPage.area.deployments" : "webPage.area.prReviews"),
+                systemImage: area == .deployments ? "paperplane" : "text.bubble",
+                identifier: "drawer.tile.\(area.rawValue)"
+            ) { openWebPage(area) }
+        }
+    }
+
+    private func tile(
+        _ title: LocalizedStringKey, systemImage: String, identifier: String, action: @escaping () -> Void
+    ) -> some View {
+        let isAccessibility = dynamicTypeSize.isAccessibilitySize
+        return Button(action: action) {
             let layout =
-                dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+                isAccessibility
+                ? AnyLayout(HStackLayout(spacing: Design.Space.medium))
+                : AnyLayout(VStackLayout(spacing: Design.Space.tight))
             layout {
-                Image(systemName: "eye").font(.system(.body, weight: .light)).accessibilityHidden(true)
-                Text("drawer.tile.observations").font(.yak(.subheadline, .medium))
+                // The icon keeps its size at accessibility sizes: the label is what has to grow.
+                Image(systemName: systemImage).font(.system(size: Design.Size.tileIcon, weight: .light))
+                    .frame(width: Design.Size.tileIcon, height: Design.Size.tileIcon).accessibilityHidden(true)
+                Text(title).font(.yak(.footnote, .medium))
+                    .multilineTextAlignment(isAccessibility ? .leading : .center)
                     .fixedSize(horizontal: false, vertical: true)
+                if isAccessibility { Spacer(minLength: 0) }
             }
-            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
+            .padding(.vertical, Design.Space.compact)
+            .padding(.horizontal, isAccessibility ? Design.Space.large : Design.Space.nudge)
             .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(
+                maxWidth: .infinity, minHeight: isAccessibility ? Design.Size.control : Design.Size.drawerTile,
+                alignment: .center
+            )
+            .fixedSize(horizontal: false, vertical: true)
             .yakCardSurface(in: .rect(cornerRadius: Design.Radius.card))
             .contentShape(.rect(cornerRadius: Design.Radius.card))
         }
         .buttonStyle(.pressable)
-        .accessibilityIdentifier("drawer.tile.observations")
-        .padding(.horizontal, 16).padding(.vertical, 6)
+        .accessibilityIdentifier(identifier)
     }
 
     // MARK: Tabs
@@ -334,7 +381,7 @@ struct DrawerView: View {
                 if headerScrollsWithList {
                     Section {
                     } header: {
-                        header.textCase(nil).foregroundStyle(Color.primary).listRowInsets(.init())
+                        scrollingHeader.textCase(nil).foregroundStyle(Color.primary).listRowInsets(.init())
                     }
                 }
                 ForEach(sections) { section in
@@ -996,7 +1043,7 @@ struct DrawerView: View {
             if isShort {
                 VStack(spacing: isCompact ? 4 : 12) {
                     ScrollView {
-                        if headerScrollsWithList { header.frame(maxWidth: .infinity, alignment: .leading) }
+                        if headerScrollsWithList { scrollingHeader.frame(maxWidth: .infinity, alignment: .leading) }
                         message.padding(.top, isCompact ? 4 : 8)
                     }
                     .scrollBounceBehavior(.basedOnSize)

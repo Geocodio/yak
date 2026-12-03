@@ -153,6 +153,8 @@ final class WebConversationPageView: NSObject, WebConversationPage, WKNavigation
 
     func loadRedeem(_ request: URLRequest) { webView.load(request) }
 
+    func reload() { webView.reload() }
+
     func deliver(_ message: EmbedAppMessage) {
         guard let dictionary = message.dictionary() else { return }
         webView.callAsyncJavaScript(
@@ -213,9 +215,13 @@ final class WebConversationPageView: NSObject, WebConversationPage, WKNavigation
         let decision = policy.decide(
             url: navigationAction.request.url, method: navigationAction.request.httpMethod,
             isMainFrame: target?.isMainFrame ?? navigationAction.sourceFrame.isMainFrame,
-            isUserInitiated: type == .linkActivated || type == .formSubmitted)
+            isUserInitiated: type == .linkActivated || type == .formSubmitted,
+            isRedeemPending: model?.isRedeemPending ?? false)
         switch decision {
-        case .allow: return target == nil ? .cancel : .allow
+        case .allow:
+            guard target != nil else { return .cancel }
+            if navigationAction.request.url?.path == EmbedRedeem.redeemPath { model?.consumeRedeemPending() }
+            return .allow
         case .cancel: return .cancel
         case .openFile(let url):
             model?.handleRequest(.file(url))

@@ -5,7 +5,8 @@ import Testing
 
 @Test func meDecodesTheEmbedSupport() throws {
     let me = try JSONDecoder().decode(Me.self, from: Fixtures.data("me"))
-    #expect(me.web == Me.WebSupport(embed: 1) && me.supportsEmbeddedThread)
+    #expect(me.web == Me.WebSupport(embed: 1, pages: ["deployments", "pr-reviews"]) && me.supportsEmbeddedThread)
+    #expect(me.offeredPageAreas == [.deployments, .prReviews])
 }
 
 @Test func meWithoutWebMeansNoEmbeddedThread() throws {
