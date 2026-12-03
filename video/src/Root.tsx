@@ -10,6 +10,9 @@ import v3Script from '../fixtures/v3/script.json';
 import { SAMPLE_PROPS } from './preview/sample';
 import { PrHeaderCard, type PrHeaderCardProps } from './compositions/pr/PrHeaderCard';
 import { PrHeaderBanner } from './compositions/pr/PrHeaderBanner';
+import { PrVerdictCard, verdictCardMetadata, type PrVerdictCardProps } from './compositions/pr/PrVerdictCard';
+import prVerdictFixture from '../fixtures/pr/verdict-blocks-light.json';
+import { PrLinePill, linePillMetadata, type PrLinePillProps } from './compositions/pr/PrLinePill';
 import { PrPoster, type PrPosterProps } from './compositions/pr/PrPoster';
 import { PrRiskMap, riskMapMetadata, type PrRiskMapProps } from './compositions/pr/PrRiskMap';
 import { PrFilesMap, filesMapMetadata, type PrFilesMapProps } from './compositions/pr/PrFilesMap';
@@ -93,6 +96,26 @@ export const RemotionRoot = () => (
       height={68}
       durationInFrames={1}
       defaultProps={prHeaderFixture as PrHeaderCardProps}
+    />
+    <Composition
+      id="PrVerdictCard"
+      component={PrVerdictCard}
+      fps={FPS}
+      width={840}
+      height={300}
+      durationInFrames={1}
+      defaultProps={prVerdictFixture as PrVerdictCardProps}
+      calculateMetadata={verdictCardMetadata}
+    />
+    <Composition
+      id="PrLinePill"
+      component={PrLinePill}
+      fps={FPS}
+      width={80}
+      height={40}
+      durationInFrames={1}
+      defaultProps={{ theme: 'light', kind: 'blocks', label: 'L88' } as PrLinePillProps}
+      calculateMetadata={linePillMetadata}
     />
     <Composition
       id="PrPoster"

@@ -1,0 +1,1 @@
+{"theme": "light", "verdict": "should_fix", "headline": "Nothing blocks this merge", "commit": "a1b2c3d", "counts": [{"kind": "should_fix", "label": "2 should fix"}, {"kind": "nit", "label": "1 nit"}], "details": []}
