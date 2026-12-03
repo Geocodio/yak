@@ -109,13 +109,13 @@ class ReviewCheck
     }
 
     /**
-     * @param  array{blocking: int, should_fix: int, questions: int}  $tally
+     * @param  array{blocking: int, should_fix: int, questions: int, nits?: int}  $tally
      */
     private function completeWith(YakTask $task, array $tally): void
     {
         $this->finish($task, $this->completed(
             ReviewWording::checkConclusion($tally['blocking'], $tally['should_fix'], $tally['questions']),
-            ReviewWording::checkTitle($tally['blocking'], $tally['should_fix'], $tally['questions']),
+            ReviewWording::checkTitle($tally['blocking'], $tally['should_fix'], $tally['questions'], $tally['nits'] ?? 0),
             ReviewWording::CHECK_DONE_SUMMARY,
         ));
     }

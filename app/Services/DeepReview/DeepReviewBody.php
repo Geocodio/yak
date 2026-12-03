@@ -128,7 +128,7 @@ final class DeepReviewBody
      * @param  list<DeepReviewCandidate>  $postedFindings  findings posted as line comments
      * @param  list<DeepReviewCandidate>  $bodyFindings  findings that could not be line comments
      * @param  list<DeepReviewCandidate>  $fastOutcomesWithoutComment  first-pass findings that have no thread to reply on
-     * @param  array{blocking: int, should_fix: int, questions: int}|null  $tally  the counts of the whole review, for the plain style's verdict sentence
+     * @param  array{blocking: int, should_fix: int, questions: int, nits: int}|null  $tally  the counts of the whole review, for the plain style's verdict sentence
      */
     public static function review(
         DeepReviewPlan $plan,
@@ -146,7 +146,7 @@ final class DeepReviewBody
         bool $hasInlineComments = false,
     ): string {
         if ($style === 'plain') {
-            return self::plainReview($plan, $result, $bodyFindings, $leftOut, $fastOutcomesWithoutComment, $policyNote, $staleCommit, $footer, $withdrewBlockingReview, $tally ?? ['blocking' => 0, 'should_fix' => 0, 'questions' => 0], $hasInlineComments);
+            return self::plainReview($plan, $result, $bodyFindings, $leftOut, $fastOutcomesWithoutComment, $policyNote, $staleCommit, $footer, $withdrewBlockingReview, $tally ?? ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0], $hasInlineComments);
         }
 
         $questions = array_values(array_filter(
@@ -225,7 +225,7 @@ final class DeepReviewBody
     /**
      * @param  list<DeepReviewCandidate>  $bodyFindings
      * @param  list<DeepReviewCandidate>  $fastOutcomesWithoutComment
-     * @param  array{blocking: int, should_fix: int, questions: int}  $tally
+     * @param  array{blocking: int, should_fix: int, questions: int, nits: int}  $tally
      */
     private static function plainReview(
         DeepReviewPlan $plan,
@@ -245,7 +245,7 @@ final class DeepReviewBody
             fn (DeepReviewCandidate $candidate): bool => $candidate->source === 'specialist',
         ));
 
-        $parts = [ReviewWording::verdict($tally['blocking'], $tally['should_fix'], $tally['questions'], $hasInlineComments)];
+        $parts = [ReviewWording::verdict($tally['blocking'], $tally['should_fix'], $tally['questions'], $tally['nits'], $hasInlineComments)];
 
         if ($questions !== []) {
             $items = [];

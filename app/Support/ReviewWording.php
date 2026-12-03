@@ -103,9 +103,9 @@ final class ReviewWording
 
     /**
      * The sentence that opens a review: how many problems block the merge, what else needs doing,
-     * and, when there are inline comments, where to find them.
+     * the nits, and, when something needs doing and there are inline comments, where to find them.
      */
-    public static function verdict(int $blocking, int $shouldFix, int $questions, bool $hasInlineComments): string
+    public static function verdict(int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments): string
     {
         if ($blocking > 0) {
             $lead = $blocking === 1 ? '**1 problem blocks this merge.**' : "**{$blocking} problems block this merge.**";
@@ -124,12 +124,21 @@ final class ReviewWording
             default => "{$questions} questions need an answer from a person",
         };
 
-        $rest = implode(' and ', array_filter([$fixes, $asks]));
+        $rest = implode(', and ', array_filter([$fixes, $asks]));
+        $hasItems = $blocking + $shouldFix + $questions > 0;
+        $nounNits = $nits === 1 ? '1 nit' : "{$nits} nits";
+
+        $nitSentence = match (true) {
+            $nits === 0 => '',
+            ! $hasItems => $nounNits . ($hasInlineComments ? ', inline below.' : '.'),
+            default => ($nits === 1 ? 'There is also 1 nit.' : "There are also {$nits} nits."),
+        };
 
         return implode(' ', array_filter([
             $lead,
             $rest === '' ? '' : "{$rest}.",
-            $hasInlineComments ? 'All are inline below, and each proven one shows how it was checked.' : '',
+            $nitSentence,
+            $hasItems && $hasInlineComments ? 'The details are inline below, and each proven one shows how it was checked.' : '',
         ]));
     }
 
@@ -176,24 +185,25 @@ final class ReviewWording
      * The blocking, should-fix and question counts of a review.
      *
      * @param  array<int, string>  $severities  the severity of each finding
-     * @return array{blocking: int, should_fix: int, questions: int}
+     * @return array{blocking: int, should_fix: int, questions: int, nits: int}
      */
     public static function tally(array $severities, int $questions = 0): array
     {
         $counts = array_count_values($severities);
 
-        return ['blocking' => $counts['must_fix'] ?? 0, 'should_fix' => $counts['should_fix'] ?? 0, 'questions' => $questions];
+        return ['blocking' => $counts['must_fix'] ?? 0, 'should_fix' => $counts['should_fix'] ?? 0, 'questions' => $questions, 'nits' => $counts['consider'] ?? 0];
     }
 
     /**
      * The title of a completed check: only the counts that are not zero.
      */
-    public static function checkTitle(int $blocking, int $shouldFix, int $questions): string
+    public static function checkTitle(int $blocking, int $shouldFix, int $questions, int $nits = 0): string
     {
         $parts = array_filter([
             $blocking === 0 ? '' : ($blocking === 1 ? '1 blocks merge' : "{$blocking} block merge"),
             $shouldFix === 0 ? '' : "{$shouldFix} should fix",
             $questions === 0 ? '' : ($questions === 1 ? '1 question' : "{$questions} questions"),
+            $nits === 0 ? '' : ($nits === 1 ? '1 nit' : "{$nits} nits"),
         ]);
 
         return 'Done · ' . ($parts === [] ? 'no problems found' : implode(', ', $parts));

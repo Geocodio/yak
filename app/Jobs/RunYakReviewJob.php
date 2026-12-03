@@ -1080,7 +1080,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         if ($isPlain) {
             $tally = ReviewWording::tally(array_column($parsed->findings, 'severity'));
-            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $hasInlineComments);
+            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $tally['nits'], $hasInlineComments);
         } elseif ($parsed->findings === []) {
             $parts[] = 'LGTM';
         }
@@ -1135,7 +1135,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         if ($style === 'plain') {
             $tally = ReviewWording::tally(array_column($findings, 'severity'));
-            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, false);
+            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $tally['nits'], false);
         } elseif ($findings === []) {
             $parts[] = 'LGTM';
         }

@@ -2,19 +2,25 @@
 
 use App\Support\ReviewWording;
 
-it('builds the verdict sentence for each combination', function (int $blocking, int $shouldFix, int $questions, bool $hasInlineComments, string $expected) {
-    expect(ReviewWording::verdict($blocking, $shouldFix, $questions, $hasInlineComments))->toBe($expected);
+it('builds the verdict sentence for each combination', function (int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments, string $expected) {
+    expect(ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, $hasInlineComments))->toBe($expected);
 })->with([
-    'one blocking, inline' => [1, 0, 0, true, '**1 problem blocks this merge.** All are inline below, and each proven one shows how it was checked.'],
-    'two blocking' => [2, 0, 0, false, '**2 problems block this merge.**'],
-    'blocking and should fix' => [1, 2, 0, false, '**1 problem blocks this merge.** 2 more should be fixed.'],
-    'one more should be fixed' => [3, 1, 0, false, '**3 problems block this merge.** 1 more should be fixed.'],
-    'blocking, should fix and a question' => [1, 1, 1, true, '**1 problem blocks this merge.** 1 more should be fixed and 1 question needs an answer from a person. All are inline below, and each proven one shows how it was checked.'],
-    'blocking and questions' => [1, 0, 2, false, '**1 problem blocks this merge.** 2 questions need an answer from a person.'],
-    'nothing blocks, one thing' => [0, 1, 0, false, '**Nothing blocks this merge.** 1 thing should be fixed.'],
-    'nothing blocks, things and questions' => [0, 3, 2, false, '**Nothing blocks this merge.** 3 things should be fixed and 2 questions need an answer from a person.'],
-    'no problems' => [0, 0, 0, false, '**No problems found.**'],
-    'no problems but questions, inline' => [0, 0, 2, true, '**No problems found.** 2 questions need an answer from a person. All are inline below, and each proven one shows how it was checked.'],
+    'nothing' => [0, 0, 0, 0, false, '**No problems found.**'],
+    'nothing, inline' => [0, 0, 0, 0, true, '**No problems found.**'],
+    'one nit, inline' => [0, 0, 0, 1, true, '**No problems found.** 1 nit, inline below.'],
+    'nits, not inline' => [0, 0, 0, 3, false, '**No problems found.** 3 nits.'],
+    'one blocking, inline' => [1, 0, 0, 0, true, '**1 problem blocks this merge.** The details are inline below, and each proven one shows how it was checked.'],
+    'two blocking' => [2, 0, 0, 0, false, '**2 problems block this merge.**'],
+    'blocking and should fix' => [1, 2, 0, 0, false, '**1 problem blocks this merge.** 2 more should be fixed.'],
+    'one more should be fixed' => [3, 1, 0, 0, false, '**3 problems block this merge.** 1 more should be fixed.'],
+    'blocking, should fix and a question' => [1, 1, 1, 0, true, '**1 problem blocks this merge.** 1 more should be fixed, and 1 question needs an answer from a person. The details are inline below, and each proven one shows how it was checked.'],
+    'two questions' => [1, 2, 2, 0, true, '**1 problem blocks this merge.** 2 more should be fixed, and 2 questions need an answer from a person. The details are inline below, and each proven one shows how it was checked.'],
+    'blocking and questions' => [1, 0, 2, 0, false, '**1 problem blocks this merge.** 2 questions need an answer from a person.'],
+    'nothing blocks, one thing, inline' => [0, 1, 0, 0, true, '**Nothing blocks this merge.** 1 thing should be fixed. The details are inline below, and each proven one shows how it was checked.'],
+    'nothing blocks, things and nits' => [0, 6, 0, 5, true, '**Nothing blocks this merge.** 6 things should be fixed. There are also 5 nits. The details are inline below, and each proven one shows how it was checked.'],
+    'one nit besides a problem' => [1, 0, 0, 1, false, '**1 problem blocks this merge.** There is also 1 nit.'],
+    'things and questions' => [0, 3, 2, 0, false, '**Nothing blocks this merge.** 3 things should be fixed, and 2 questions need an answer from a person.'],
+    'no problems but questions, inline' => [0, 0, 2, 0, true, '**No problems found.** 2 questions need an answer from a person. The details are inline below, and each proven one shows how it was checked.'],
 ]);
 
 it('has a lead for each severity and for a question', function () {
@@ -45,13 +51,16 @@ it('drops a leading nit prefix from a consider comment and capitalises the rest'
     'the word inside' => ['This is a nit: not a prefix', 'This is a nit: not a prefix'],
 ]);
 
-it('titles a completed check by what is left to do', function (int $blocking, int $shouldFix, int $questions, string $title, string $conclusion) {
-    expect(ReviewWording::checkTitle($blocking, $shouldFix, $questions))->toBe($title)
+it('titles a completed check by what is left to do', function (int $blocking, int $shouldFix, int $questions, int $nits, string $title, string $conclusion) {
+    expect(ReviewWording::checkTitle($blocking, $shouldFix, $questions, $nits))->toBe($title)
         ->and(ReviewWording::checkConclusion($blocking, $shouldFix, $questions))->toBe($conclusion);
 })->with([
-    'everything' => [1, 2, 2, 'Done · 1 blocks merge, 2 should fix, 2 questions', 'neutral'],
-    'several blocking' => [3, 0, 0, 'Done · 3 block merge', 'neutral'],
-    'one question' => [0, 0, 1, 'Done · 1 question', 'neutral'],
-    'should fix only' => [0, 4, 0, 'Done · 4 should fix', 'neutral'],
-    'nothing' => [0, 0, 0, 'Done · no problems found', 'success'],
+    'everything' => [1, 2, 2, 0, 'Done · 1 blocks merge, 2 should fix, 2 questions', 'neutral'],
+    'several blocking' => [3, 0, 0, 0, 'Done · 3 block merge', 'neutral'],
+    'one question' => [0, 0, 1, 0, 'Done · 1 question', 'neutral'],
+    'should fix only' => [0, 4, 0, 0, 'Done · 4 should fix', 'neutral'],
+    'should fix and nits' => [0, 6, 0, 5, 'Done · 6 should fix, 5 nits', 'neutral'],
+    'only nits' => [0, 0, 0, 3, 'Done · 3 nits', 'success'],
+    'one nit' => [0, 0, 0, 1, 'Done · 1 nit', 'success'],
+    'nothing' => [0, 0, 0, 0, 'Done · no problems found', 'success'],
 ]);

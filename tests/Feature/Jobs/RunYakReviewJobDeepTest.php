@@ -706,7 +706,7 @@ it('posts the first review in plain words when the repository asks for it', func
         "**Should fix.** The loop reads twice.\n\n<sub>Data</sub>",
         "**Nit.** Rename this.\n\n<sub>Conventions</sub>",
     ])
-        ->and($body)->toStartWith('**1 problem blocks this merge.** 2 more should be fixed. All are inline below, and each proven one shows how it was checked.')
+        ->and($body)->toStartWith('**1 problem blocks this merge.** 2 more should be fixed. There is also 1 nit. The details are inline below, and each proven one shows how it was checked.')
         ->toContain("## Findings outside the diff\n\n")
         ->toContain('- `app/Foo.php:99` **Should fix.** No test covers the retry.')
         ->toContain('<summary>For the reviewer</summary>')

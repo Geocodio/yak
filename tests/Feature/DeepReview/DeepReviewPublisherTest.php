@@ -704,7 +704,7 @@ it('posts a plain inline comment, a verdict summary and no deep review label whe
         ->toContain('<details><summary>Reproduced in the sandbox</summary>')
         ->toEndWith('<sub>Correctness · found by logic and security</sub>')
         ->not->toContain('**[')
-        ->and($body)->toStartWith('**1 problem blocks this merge.** All are inline below, and each proven one shows how it was checked.')
+        ->and($body)->toStartWith('**1 problem blocks this merge.** The details are inline below, and each proven one shows how it was checked.')
         ->toContain('<details><summary>How this review was done</summary>')
         ->toContain('<details><summary>For the reviewer</summary>')
         ->not->toContain('**Deep review.**')
@@ -727,7 +727,7 @@ it('posts an unproven candidate on a diff line as an inline question and lists i
         ->and($comments[0]['body'])->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · Yak could not prove this either way</sub>")
         ->and($row->severity)->toBe('consider')->and($row->proof_status)->toBe('unproven')->and($row->category)->toBe('Correctness')
         ->and($candidate->placement)->toBe('inline')->and($candidate->pr_review_comment_id)->toBe($row->id)
-        ->and($body)->toStartWith('**No problems found.** 1 question needs an answer from a person. All are inline below')
+        ->and($body)->toStartWith('**No problems found.** 1 question needs an answer from a person. The details are inline below')
         ->toContain("**Questions**\n\n1. `" . DEEP_FILE . ':86` Is the webhook retried?');
 });
 
@@ -743,7 +743,7 @@ it('lists a question outside the diff in the summary only', function () {
     expect($comments)->toBe([])
         ->and($body)->toContain("**Questions**\n\n1. `" . DEEP_FILE . ':400` Is the webhook retried?')
         ->and($body)->toStartWith('**No problems found.** 1 question needs an answer from a person.')
-        ->not->toContain('All are inline below')
+        ->not->toContain('The details are inline below')
         ->and($review->candidates()->sole()->placement)->toBe('question')
         ->and(PrReviewComment::count())->toBe(0);
 });
@@ -784,7 +784,7 @@ it('counts the verdict over the whole review and says what the first review did'
 
     expect($this->posted[0][3])->toStartWith('**1 problem blocks this merge.** 1 more should be fixed.')
         ->toContain('From the first review: 1 finding confirmed, 1 withdrawn.')
-        ->and($review->fresh()->deep_review['tally'])->toBe(['blocking' => 1, 'should_fix' => 1, 'questions' => 0]);
+        ->and($review->fresh()->deep_review['tally'])->toBe(['blocking' => 1, 'should_fix' => 1, 'questions' => 0, 'nits' => 1]);
 });
 
 it('replies on a first review thread in plain words', function () {
