@@ -7,6 +7,7 @@ import ci from './ci'
 import clarificationAnswers from './clarification-answers'
 import coOwner from './co-owner'
 import queuedMessages from './queued-messages'
+import wipRescue from './wip-rescue'
 import restore from './restore'
 import draft from './draft'
 import title from './title'
@@ -1128,6 +1129,7 @@ const threads = {
     coOwner: Object.assign(coOwner, coOwner),
     queuedMessages: Object.assign(queuedMessages, queuedMessages),
     continue: Object.assign(continueMethod, continueMethod),
+    wipRescue: Object.assign(wipRescue, wipRescue),
     restore: Object.assign(restore, restore),
     log: Object.assign(log, log),
     new: Object.assign(newMethod, newMethod),

@@ -10,6 +10,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
@@ -315,4 +316,21 @@ it('leaves the pending request of a still-held task alone when the gate passes',
 
     expect(app(CoOwnerGate::class)->hold($request->task, $this->repository))->toBeNull()
         ->and($request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+});
+
+it('closes the held request when new commits land and runs the gate again on the next CI result', function () {
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('app/Http/Kernel.php')]) + ['*' => Http::response([])]);
+    $first = app(CoOwnerGate::class)->hold($this->task, $this->repository);
+
+    app(CoOwnerDecisions::class)->reopenForCi($this->task->fresh());
+
+    expect($this->task->fresh()->status)->toBe(TaskStatus::AwaitingCi)
+        ->and($first->fresh()->status)->toBe(CoOwnerRequestStatus::Superseded);
+    Bus::assertDispatched(SendCoOwnerMessagesJob::class, fn ($job) => $job->event === 'resolved');
+
+    CreatePullRequestJob::dispatchSync($this->task->fresh());
+
+    $second = CoOwnerRequest::where('status', CoOwnerRequestStatus::Pending)->first();
+    expect($this->task->fresh()->status)->toBe(TaskStatus::AwaitingCoOwner)
+        ->and($second->id)->not->toBe($first->id);
 });

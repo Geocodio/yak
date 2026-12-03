@@ -506,7 +506,8 @@ return [
                 : env('YAK_GITHUB_PRIVATE_KEY', ''),
             'installation_id' => (int) env('YAK_GITHUB_INSTALLATION_ID'),
             'webhook_secret' => env('YAK_GITHUB_WEBHOOK_SECRET'),
-            'app_bot_login' => env('GITHUB_APP_BOT_LOGIN', 'yak-bot[bot]'),
+            'app_bot_login' => env('GITHUB_APP_BOT_LOGIN') ?: 'yak-bot[bot]',
+            'app_bot_login_override' => (string) env('GITHUB_APP_BOT_LOGIN', ''),
         ],
 
     ],

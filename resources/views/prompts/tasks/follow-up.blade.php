@@ -2,6 +2,10 @@ The pull request for this task is already open. The user has reviewed it and is 
 
 **Feedback:**
 {{ $instructions }}
+@if ($answerOnly)
+
+**This run answers only.** The reviewer asked questions or asked for evidence, and asked for no code change. Answer every question. You may read the code, run the app, and capture and post screenshots to show what you describe. Do not edit, commit or push code: another run may be changing this branch right now, and anything you commit here is discarded. If answering shows that a change is needed, say so in the answer and leave the change to the reviewer's next request.
+@endif
 
 Inline comments are tagged `[c:<id>]`. Some feedback may be a question or a disagreement rather than a change request: read the relevant code first, answer it in your reply for that comment, and do not change code for them. Change code only where a change is asked for. Every reply is posted on that comment's thread, so write each one as a direct answer to that reviewer, in one to three sentences, naming the commit when you changed something.
 
@@ -25,7 +29,7 @@ Omit comments that need no reply (praise, acknowledgements). Use only the ids sh
 
 If the pull request description still accurately describes what the PR does after your changes, write exactly the single line `Unchanged.` and nothing else under this heading.
 
-Otherwise write the full replacement description in the FINAL SUMMARY FORMAT structure (## Summary, ## Changes), describing the PR as it now stands. A reviewer reading only this should understand the whole PR, not just this run. Rewrite; do not append a changelog.
+Otherwise write the full replacement description in the FINAL SUMMARY FORMAT structure (## Summary, ## What to check, ## Verified, ## Changes), describing the PR as it now stands. A reviewer reading only this should understand the whole PR, not just this run. Rewrite; do not append a changelog.
 
 A description is out of date when the follow-up added, removed, or changed a feature, a file group, a behaviour, or a decision that the description mentions or should mention. Renames, refactors that keep behaviour, test-only changes, and small fixes inside an already-described change do not require a rewrite.
 @include('prompts.partials.clarification-contract')

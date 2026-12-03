@@ -92,6 +92,14 @@ class RunFollowUpJob implements ShouldQueue
 
     private function runFollowUp(): void
     {
+        // A copy of this job can outlive its run: the task ended or moved
+        // on while the job waited or was retried. It has nothing to start.
+        if ($this->task->status !== TaskStatus::Running && ! $this->task->status->canTransitionTo(TaskStatus::Running)) {
+            TaskLogger::info($this->task, 'Follow-up skipped; the task is no longer startable', ['status' => $this->task->status->value]);
+
+            return;
+        }
+
         $repository = Repository::where('slug', $this->task->repo)->firstOrFail();
 
         // started_at is what makes the run visible in the conversation
@@ -119,7 +127,7 @@ class RunFollowUpJob implements ShouldQueue
         $this->startThreadTurn(
             $repository,
             TaskRunKind::FollowUp,
-            fn (): string => $this->promptFor(fn (): string => YakPromptBuilder::followUpPrompt((string) $this->task->description)),
+            fn (): string => $this->promptFor(fn (): string => YakPromptBuilder::followUpPrompt((string) $this->task->description, $this->task->answer_only)),
             fn (SandboxShell $shell) => $this->prepareExistingBranch($shell, '', $repository, $branchName),
             $this->task->attachments->all(),
             statusWhileWaiting: TaskStatus::Pending,

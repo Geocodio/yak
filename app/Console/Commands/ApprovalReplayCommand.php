@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Channels\GitHub\AppService;
+use App\Console\Concerns\ReadsTypedInput;
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
 use App\DataTransferObjects\ParsedPriorFinding;
@@ -37,24 +38,26 @@ use Throwable;
 #[Description('Replay recent stored reviews through the approval policy (read-only; live pull request state and required status checks are assumed to pass)')]
 class ApprovalReplayCommand extends Command
 {
+    use ReadsTypedInput;
+
     public function handle(AppService $github, ReviewApprovalPolicy $policy): int
     {
-        $repository = Repository::where('slug', $this->argument('slug'))->first();
+        $repository = Repository::where('slug', $this->stringArgument('slug'))->first();
         if ($repository === null) {
             $this->components->error('Unknown repository.');
 
             return self::FAILURE;
         }
 
-        $level = $this->option('level');
-        if ($level !== null && (! ctype_digit((string) $level) || (int) $level < 1 || (int) $level > 5)) {
+        $level = $this->stringOption('level');
+        if ($level !== null && (! ctype_digit($level) || (int) $level < 1 || (int) $level > 5)) {
             $this->components->error('The level must be 1 to 5.');
 
             return self::FAILURE;
         }
 
-        $limit = $this->option('limit');
-        if (! ctype_digit((string) $limit) || (int) $limit < 1) {
+        $limit = $this->stringOption('limit');
+        if ($limit === null || ! ctype_digit($limit) || (int) $limit < 1) {
             $this->components->error('The limit must be a positive integer.');
 
             return self::FAILURE;
@@ -74,8 +77,9 @@ class ApprovalReplayCommand extends Command
     private function replayAll(AppService $github, ReviewApprovalPolicy $policy, Repository $repository, int $level): int
     {
         $snapshot = $this->laravel->make(RepositoryConfig::class)->snapshot($repository);
-        if ($this->option('concerns') !== null) {
-            $file = $this->concernsFile((string) $this->option('concerns'));
+        $concernsPath = $this->stringOption('concerns');
+        if ($concernsPath !== null) {
+            $file = $this->concernsFile($concernsPath);
             if ($file === null) {
                 return self::FAILURE;
             }

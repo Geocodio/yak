@@ -19,18 +19,18 @@ function lifecycleLine(string $uuid, string $state): array
 
 it('moves message states and starts the turn when the prompt is read', function () {
     Event::fake([TurnStarted::class]);
-    [$thread, $run] = runningTurnFor(['turn_state' => TurnState::WaitingForSandbox, 'prompt_uuid' => 'prompt-1']);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'prompt-1']);
+    [$thread, $run] = runningTurnFor(['turn_state' => TurnState::WaitingForSandbox, 'prompt_uuid' => '00000000-0000-4000-8000-000000000002']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002']);
 
-    pushRunnerLine($thread, 1, lifecycleLine('prompt-1', 'queued'));
+    pushRunnerLine($thread, 1, lifecycleLine('00000000-0000-4000-8000-000000000002', 'queued'));
 
-    expect(ThreadTurnMessage::query()->where('uuid', 'prompt-1')->value('state'))->toBe(TurnMessageState::Queued)
+    expect(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000002')->value('state'))->toBe(TurnMessageState::Queued)
         ->and($run->refresh()->turn_state)->toBe(TurnState::WaitingForSandbox);
 
-    pushRunnerLine($thread, 2, lifecycleLine('prompt-1', 'started'));
-    pushRunnerLine($thread, 3, lifecycleLine('prompt-1', 'started'));
+    pushRunnerLine($thread, 2, lifecycleLine('00000000-0000-4000-8000-000000000002', 'started'));
+    pushRunnerLine($thread, 3, lifecycleLine('00000000-0000-4000-8000-000000000002', 'started'));
 
-    expect(ThreadTurnMessage::query()->where('uuid', 'prompt-1')->value('state'))->toBe(TurnMessageState::Started)
+    expect(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000002')->value('state'))->toBe(TurnMessageState::Started)
         ->and($run->refresh()->turn_state)->toBe(TurnState::Running)
         ->and($run->agent_started_at)->not->toBeNull();
     Event::assertDispatchedTimes(TurnStarted::class, 1);
@@ -43,20 +43,20 @@ it('marks steers delivered then absorbed', function () {
         'text' => 'also the footer',
         'source' => 'web',
         'mode' => 'steer',
-        'uuid' => 'steer-1',
+        'uuid' => '00000000-0000-4000-8000-000000000003',
     ]);
     ThreadTurnMessage::factory()->steer()->create([
         'task_run_id' => $run->id,
-        'uuid' => 'steer-1',
+        'uuid' => '00000000-0000-4000-8000-000000000003',
         'pending_steering_message_id' => $steer->id,
     ]);
 
-    pushRunnerLine($thread, 1, lifecycleLine('steer-1', 'queued'));
+    pushRunnerLine($thread, 1, lifecycleLine('00000000-0000-4000-8000-000000000003', 'queued'));
 
     expect($steer->refresh()->delivered_at)->not->toBeNull()
         ->and($steer->absorbed_at)->toBeNull();
 
-    pushRunnerLine($thread, 2, lifecycleLine('steer-1', 'started'));
+    pushRunnerLine($thread, 2, lifecycleLine('00000000-0000-4000-8000-000000000003', 'started'));
 
     expect($steer->refresh()->absorbed_at)->not->toBeNull();
 });

@@ -130,7 +130,9 @@ use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
+use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\VideoThemeAssetController;
+use App\Http\Controllers\WalkthroughController;
 use App\Http\Middleware\ClientProtocol;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
@@ -170,6 +172,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware(['auth'])->group(function () {
+    Route::get('walkthroughs/{task}', [WalkthroughController::class, 'show'])->name('walkthroughs.show');
+    Route::get('walkthroughs/{task}/video', [WalkthroughController::class, 'video'])->name('walkthroughs.video');
     Route::get('tasks', [TaskRedirectController::class, 'index'])->name('tasks');
     Route::get('tasks/{task}', [TaskRedirectController::class, 'show'])->name('tasks.show');
     Route::get('tasks/{task}/pr-images/{asset}', PullRequestImageController::class)
@@ -380,6 +384,8 @@ Route::middleware(['auth'])->group(function () {
     });
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');
+    Route::post('threads/{thread}/wip-rescue/dismiss', WipRescueDismissController::class)
+        ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');

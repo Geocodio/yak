@@ -465,7 +465,7 @@ Also save the affected thread's page (`https://{your-domain}/threads/{id}`) as a
 
 ## Walkthrough videos are raw webm instead of the rendered cut
 
-The health page's **Video Render** row shows failed renders in the last 24 h. A final failure also notifies the task's channel and rewrites the PR's video line to "_Video walkthrough unavailable_". To inspect, run `php artisan queue:failed` or query `video_metrics` where `status = 'failed'`. Renders stage under `storage/app/private/render` (`YAK_VIDEO_RENDER_STAGING_PATH`), the image bakes Remotion's browser at build time (`npx remotion browser ensure`), and `node_modules/.remotion` and `node_modules/.cache` under `video/` must be owned by `www-data`. After fixing the cause, re-run the renders with `php artisan yak:video:rerender --failed-since=<date>`.
+The health page's **Video Render** row shows failed renders in the last 24 h. A final failure also notifies the task's channel and empties the PR's walkthrough section. To inspect, run `php artisan queue:failed` or query `video_metrics` where `status = 'failed'`. Renders stage under `storage/app/private/render` (`YAK_VIDEO_RENDER_STAGING_PATH`), the image bakes Remotion's browser at build time (`npx remotion browser ensure`), and `node_modules/.remotion` and `node_modules/.cache` under `video/` must be owned by `www-data`. After fixing the cause, re-run the renders with `php artisan yak:video:rerender --failed-since=<date>`.
 
 ## Walkthrough video did not appear
 

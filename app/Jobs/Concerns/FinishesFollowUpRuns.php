@@ -13,11 +13,13 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\GitOperations;
+use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
 use App\Models\Repository;
 use App\Services\ArtifactPersister;
+use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpSummaryParser;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewReplyPoster;
@@ -86,7 +88,19 @@ trait FinishesFollowUpRuns
 
         $recorder->gitStats(GitOperations::changeStats($sandbox, $containerName, IncusSandboxManager::workspacePath(), "origin/{$branchName}"));
 
-        if (! $this->hasNewCommits($sandbox, $containerName, $branchName)) {
+        $hasNewCommits = $this->hasNewCommits($sandbox, $containerName, $branchName);
+
+        if ($hasNewCommits && $this->task->answer_only) {
+            TaskLogger::warning($this->task, 'Answer-only follow-up produced commits; discarding them without pushing');
+            $sandbox->run(
+                $containerName,
+                'cd ' . IncusSandboxManager::workspacePath() . ' && git reset --hard ' . escapeshellarg("origin/{$branchName}"),
+                timeout: 15,
+            );
+            $hasNewCommits = false;
+        }
+
+        if (! $hasNewCommits) {
             app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
 
             // The follow-up prompt allows answering a question without
@@ -97,7 +111,7 @@ trait FinishesFollowUpRuns
             // dropped so no "pushed changes" comment follows them.
             $this->task->update([
                 'result_summary' => $parsed->changes !== '' && $parsed->replies === [] ? $parsed->changes : null,
-                'pr_body_update' => $parsed->description,
+                'pr_body_update' => $this->task->answer_only ? null : $parsed->description,
                 'review_replies' => $parsed->replies !== [] ? $parsed->replies : null,
                 'model_used' => config('yak.default_model'),
             ]);
@@ -117,6 +131,10 @@ trait FinishesFollowUpRuns
             return;
         }
 
+        if ($this->task->status === TaskStatus::AwaitingCoOwner) {
+            app(CoOwnerDecisions::class)->reopenForCi($this->task);
+        }
+
         $update = [
             'result_summary' => $parsed->changes !== '' ? $parsed->changes : null,
             'pr_body_update' => $parsed->description,
@@ -126,7 +144,8 @@ trait FinishesFollowUpRuns
 
         $ciSystem = $repository->settings()->ciSystem();
 
-        if ($ciSystem !== 'none') {
+        // A held change was already moved to awaiting CI above; any other status that cannot wait on CI keeps its status.
+        if ($ciSystem !== 'none' && $this->task->status->canTransitionTo(TaskStatus::AwaitingCi)) {
             $update['status'] = TaskStatus::AwaitingCi;
         }
 
@@ -136,6 +155,10 @@ trait FinishesFollowUpRuns
         app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
         $recorder->mark('post_agent');
         TaskLogger::info($this->task, 'Follow-up pushed', ['branch' => $branchName]);
+
+        // Feedback that arrived while this run worked starts now that its
+        // commits are on the branch, without waiting for CI.
+        FlushSteeringMessagesJob::dispatchIfQueued($this->task);
 
         // Replies answer the reviewer's questions and do not depend on CI,
         // so they go out as soon as the commits they cite are pushed. The
@@ -171,7 +194,7 @@ trait FinishesFollowUpRuns
 
         $pushedSha = null;
 
-        if ($this->hasNewCommits($sandbox, $containerName, $branchName)) {
+        if ($this->hasNewCommits($sandbox, $containerName, $branchName) && ! $this->task->answer_only) {
             $this->pushOntoExternalBranch($sandbox, $containerName, $repository, $branchName);
             $recorder->mark('post_agent');
             TaskLogger::info($this->task, 'Pushed onto the PR branch', ['branch' => $branchName]);
@@ -297,11 +320,15 @@ trait FinishesFollowUpRuns
             return;
         }
 
-        $this->task->update([
-            'status' => TaskStatus::Failed,
-            'error_log' => $errorMessage,
-            'completed_at' => now(),
-        ]);
+        // A change held for a co-owner stays held when a follow-up turn on it fails:
+        // the failure is reported below, and the hold's own decision still applies.
+        if ($this->task->status->canTransitionTo(TaskStatus::Failed)) {
+            $this->task->update([
+                'status' => TaskStatus::Failed,
+                'error_log' => $errorMessage,
+                'completed_at' => now(),
+            ]);
+        }
 
         TaskLogger::error($this->task, 'Follow-up failed', ['error' => $errorMessage]);
 

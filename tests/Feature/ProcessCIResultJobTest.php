@@ -142,7 +142,7 @@ test('green path creates PR via GitHub API with correct payload', function () {
 
         return $request['head'] === 'yak/FIX-99'
             && $request['base'] === 'main'
-            && str_contains($request['title'], 'Yak Fix:');
+            && ! str_contains($request['title'], 'Yak');
     });
 });
 
@@ -152,7 +152,7 @@ test('green path creates PR via GitHub API with correct payload', function () {
 |--------------------------------------------------------------------------
 */
 
-test('PR body contains source, repo, and result summary', function () {
+test('PR body contains the header and result summary', function () {
     Http::fake([
         'api.github.com/repos/*/pulls' => Http::response([
             'number' => 1,
@@ -191,8 +191,9 @@ test('PR body contains source, repo, and result summary', function () {
 
         $body = $request['body'];
 
-        return str_contains($body, '**Source:** linear')
-            && str_contains($body, '**Repository:** org/test-repo')
+        return str_contains($body, '<!-- yak:header -->')
+            && ! str_contains($body, '**Source:**')
+            && ! str_contains($body, '**Repository:**')
             && str_contains($body, 'Refactored authentication flow');
     });
 });
@@ -403,26 +404,19 @@ test('green path generates signed URLs with HMAC-SHA256 for artifacts', function
     $job = new ProcessCIResultJob($task, true);
     $job->handle();
 
-    // Verify artifact was created with signed URL in PR body
-    Http::assertSent(function ($request) {
+    // The screenshot embeds as a permanent link, not a signed one.
+    $token = (string) Artifact::where('yak_task_id', $task->id)->value('public_token');
+    expect($token)->not->toBe('');
+
+    Http::assertSent(function ($request) use ($token) {
         if ($request->method() !== 'POST' || ! str_contains($request->url(), '/pulls')) {
             return false;
         }
 
         $body = $request['body'];
 
-        return str_contains($body, 'capture.png')
-            && str_contains($body, 'expires=')
-            && str_contains($body, 'signature=');
+        return str_contains($body, $token) && ! str_contains($body, 'signature=');
     });
-
-    // Verify the signed URL uses HMAC-SHA256
-    $artifact = Artifact::where('yak_task_id', $task->id)->first();
-    $expires = now()->addDays(7)->timestamp;
-    $payload = "{$artifact->id}:{$expires}";
-    $expectedSignature = hash_hmac('sha256', $payload, (string) config('app.key'));
-
-    expect(strlen($expectedSignature))->toBe(64); // SHA-256 hex digest
 });
 
 // Video-pipeline dispatch tests moved to ArtifactPersisterTest — the

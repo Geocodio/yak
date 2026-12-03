@@ -267,11 +267,13 @@ test('a device-owned thread shows the teleport command only to its owner', funct
     $ownThread = Thread::factory()->ownedByDevice(Device::factory()->create(['user_id' => $user->id])->id)->create();
     $page = visit(route('threads.show', $ownThread));
     openTerminalTab($page);
-    $page->assertPresent('[data-testid="terminal-device"]')->assertPresent('[data-testid="terminal-teleport-command"]');
+    waitUntilPresent($page, '[data-testid="terminal-device"]');
+    $page->assertPresent('[data-testid="terminal-teleport-command"]');
 
     $page = visit(route('threads.show', Thread::factory()->ownedByDevice()->create()));
     openTerminalTab($page);
-    $page->assertPresent('[data-testid="terminal-device"]')->assertMissing('[data-testid="terminal-teleport-command"]');
+    waitUntilPresent($page, '[data-testid="terminal-device"]');
+    $page->assertMissing('[data-testid="terminal-teleport-command"]');
 });
 
 test('a full per person share is named on the waiting screen', function () {

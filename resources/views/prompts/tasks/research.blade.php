@@ -1,4 +1,4 @@
-Research the following topic. Do NOT make any code changes.
+Research the following topic. Do NOT make any code changes. Research work must not open pull requests, and any temporary commit it pushes ends its subject with `[skip ci]`.
 
 **Topic:**
 {{ $description }}

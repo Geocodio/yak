@@ -4,6 +4,7 @@ namespace App\Jobs\AfterTurn;
 
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\AgentRunResult;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
@@ -14,7 +15,6 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Telemetry\RunRecorder;
-use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
@@ -25,6 +25,7 @@ use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\TurnResult;
+use App\Services\Threads\UnpushedCommits;
 use App\Support\TaskContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -103,6 +104,12 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 return;
             }
 
+            // A turn that waited for the thread (or a sandbox) leaves its task pending; the turn has run,
+            // so the task is running before any step moves it on to CI.
+            if ($this->task->status === TaskStatus::Pending) {
+                $this->task->update(['status' => TaskStatus::Running]);
+            }
+
             $result = TurnResult::toAgentRunResult($run);
             $recorder->recordOutcome($result);
 
@@ -134,7 +141,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             // The turn may have added or changed .yak/preview.yml, so the cached dev server state is stale.
             app(ThreadPreviewDevServer::class)->forgetState($thread);
 
-            if (! $isReleased && ! $this->task->targets_external_pr && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
+            if (! $isReleased && ! $this->task->targets_external_pr && ! $this->task->answer_only && $run->refresh()->getAttribute('turn_state') === TurnState::Completed) {
                 $this->pushUnpushedCommits($thread);
             }
 
@@ -202,11 +209,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
      */
     private function pushUnpushedCommits(Thread $thread): void
     {
-        try {
-            app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread);
-        } catch (\Throwable $e) {
-            Log::channel('yak')->warning('Could not push the thread branch after the turn', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
-        }
+        app(UnpushedCommits::class)->push($thread);
     }
 
     private function captureDiff(Thread $thread): void

@@ -3,7 +3,7 @@
 use App\Ai\Agents\ReviewStructurer;
 use App\Services\ReviewOutputParser;
 use Laravel\Ai\Responses\Data\Meta;
-use Laravel\Ai\Responses\Data\Usage;
+use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 
 /**
@@ -17,7 +17,7 @@ function fakeStructurer(array ...$structuredResponses): ReviewStructurer
             invocationId: 'inv-test',
             structured: $structured,
             text: '',
-            usage: new Usage(0, 0, 0, 0),
+            usage: new TextUsage,
             meta: new Meta(model: 'claude-haiku-4-5-20251001', provider: 'anthropic'),
         ),
         $structuredResponses,

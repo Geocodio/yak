@@ -4,6 +4,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\RunFollowUpJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
 use App\Models\Repository;
@@ -244,4 +245,14 @@ it('requests no review when review is off for the repository', function () {
     runExternal(externalTask(), (new FakeSandboxManager)->setHeadSha(str_repeat('a1', 20)), "## What changed in this run\n\nDid it.");
 
     expect(YakTask::where('mode', TaskMode::Review)->exists())->toBeFalse();
+});
+
+it('leaves a task that already failed alone when a stale follow-up job runs', function () {
+    $task = externalTask();
+    $task->update(['status' => TaskStatus::Failed, 'error_log' => 'Retry made no changes to the branch.']);
+
+    (new RunFollowUpJob($task))->handle();
+
+    expect($task->refresh()->status)->toBe(TaskStatus::Failed)
+        ->and($task->error_log)->toBe('Retry made no changes to the branch.');
 });

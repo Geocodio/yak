@@ -166,9 +166,24 @@ class CoOwnerDecisions
      */
     public function supersede(YakTask $heldTask): void
     {
+        $this->closeHold($heldTask, TaskStatus::Success);
+    }
+
+    /**
+     * New commits landed on a held task: the open request no longer matches the
+     * code, so it is closed and the task waits on CI again. The CI result runs
+     * the gate, which opens a new request when one is still needed.
+     */
+    public function reopenForCi(YakTask $heldTask): void
+    {
+        $this->closeHold($heldTask, TaskStatus::AwaitingCi);
+    }
+
+    private function closeHold(YakTask $heldTask, TaskStatus $next): void
+    {
         $request = null;
 
-        DB::transaction(function () use ($heldTask, &$request): void {
+        DB::transaction(function () use ($heldTask, $next, &$request): void {
             $task = YakTask::whereKey($heldTask->id)->lockForUpdate()->firstOrFail();
 
             if ($task->status !== TaskStatus::AwaitingCoOwner) {
@@ -182,7 +197,7 @@ class CoOwnerDecisions
 
             $request = CoOwnerRequest::where('task_id', $task->id)->where('status', CoOwnerRequestStatus::Pending)->lockForUpdate()->latest('id')->first();
             $request?->update(['status' => CoOwnerRequestStatus::Superseded, 'decided_at' => now()]);
-            $task->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+            $task->update($next === TaskStatus::Success ? ['status' => $next, 'completed_at' => now()] : ['status' => $next]);
             $heldTask->refresh();
         });
 

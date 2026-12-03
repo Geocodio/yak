@@ -67,12 +67,22 @@ it('links the latest walkthrough from the overview sidebar', function () {
         ->assertSeeIn('[data-testid="environment-walkthrough"]', 'Version 2')
         ->assertSeeIn('[data-testid="environment-walkthrough-earlier"]', '1 earlier');
 
+    // The smooth scroll takes longer on a busy runner, so the check polls until the card is in view.
     $page->click('[data-testid="environment-walkthrough-show"]')
-        ->wait(1)
-        ->assertScript("(() => {
-            const rect = document.querySelector('[data-testid=\"thread-walkthrough\"]').getBoundingClientRect();
+        ->assertScript("new Promise((resolve) => {
+            const startedAt = Date.now();
+            const check = () => {
+                const rect = document.querySelector('[data-testid=\"thread-walkthrough\"]').getBoundingClientRect();
 
-            return rect.top >= 0 && rect.bottom <= window.innerHeight;
-        })()", true)
+                if (rect.top >= 0 && rect.bottom <= window.innerHeight) {
+                    resolve(true);
+                } else if (Date.now() - startedAt > 5000) {
+                    resolve(false);
+                } else {
+                    requestAnimationFrame(check);
+                }
+            };
+            check();
+        })", true)
         ->assertNoJavaScriptErrors();
 });

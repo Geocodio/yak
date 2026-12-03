@@ -45,7 +45,7 @@ it('stores entries but not deltas', function () {
 
     expect(DB::table('thread_events')->where('thread_id', $thread->id)->pluck('type')->all())->toBe(['entry']);
 
-    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100);
+    $window = app(ThreadEventWindow::class)->since($thread->id, 0, 100)['events'];
 
     expect(array_column($window, 'type'))->toBe(['entry', 'delta'])
         ->and(array_column($window, 'sequence'))->toBe([1, 2]);
@@ -133,14 +133,14 @@ it('window returns null when it no longer covers after', function () {
 
     $window->push(7, 1, 'entry', ['a' => 1], $at);
     $window->push(7, 2, 'entry', ['a' => 2], $at);
-    expect($window->since(7, 0, 10))->toHaveCount(2)
-        ->and($window->since(7, 1, 10))->toHaveCount(1);
+    expect($window->since(7, 0, 10)['events'])->toHaveCount(2)
+        ->and($window->since(7, 1, 10)['events'])->toHaveCount(1);
 
     $this->travel(11)->minutes();
     $window->push(7, 3, 'entry', ['a' => 3], now()->toImmutable());
 
     expect($window->since(7, 0, 10))->toBeNull()
-        ->and($window->since(7, 2, 10))->toHaveCount(1);
+        ->and($window->since(7, 2, 10)['events'])->toHaveCount(1);
 
     $window->forget(7);
 });

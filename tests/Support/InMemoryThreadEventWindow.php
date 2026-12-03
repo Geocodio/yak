@@ -32,7 +32,10 @@ class InMemoryThreadEventWindow extends ThreadEventWindow
             return null;
         }
 
-        return array_slice(array_values(array_filter($events, fn (array $event): bool => $event['sequence'] > $after)), 0, $limit);
+        return [
+            'events' => array_slice(array_values(array_filter($events, fn (array $event): bool => $event['sequence'] > $after)), 0, $limit),
+            'newestSequence' => array_key_last($events),
+        ];
     }
 
     public function forget(int $threadId): void

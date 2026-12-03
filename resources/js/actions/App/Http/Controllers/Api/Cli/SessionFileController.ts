@@ -343,7 +343,7 @@ read.head = (args: { thread: string | number } | [thread: string | number ] | st
 
 /**
 * @see \App\Http\Controllers\Api\Cli\SessionFileController::tree
-* @see app/Http/Controllers/Api/Cli/SessionFileController.php:149
+* @see app/Http/Controllers/Api/Cli/SessionFileController.php:155
 * @route '/api/cli/v1/threads/{thread}/session/tree'
 */
 export const tree = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -358,7 +358,7 @@ tree.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\Cli\SessionFileController::tree
-* @see app/Http/Controllers/Api/Cli/SessionFileController.php:149
+* @see app/Http/Controllers/Api/Cli/SessionFileController.php:155
 * @route '/api/cli/v1/threads/{thread}/session/tree'
 */
 tree.url = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -385,7 +385,7 @@ tree.url = (args: { thread: string | number } | [thread: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\Api\Cli\SessionFileController::tree
-* @see app/Http/Controllers/Api/Cli/SessionFileController.php:149
+* @see app/Http/Controllers/Api/Cli/SessionFileController.php:155
 * @route '/api/cli/v1/threads/{thread}/session/tree'
 */
 tree.get = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -395,7 +395,7 @@ tree.get = (args: { thread: string | number } | [thread: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\Api\Cli\SessionFileController::tree
-* @see app/Http/Controllers/Api/Cli/SessionFileController.php:149
+* @see app/Http/Controllers/Api/Cli/SessionFileController.php:155
 * @route '/api/cli/v1/threads/{thread}/session/tree'
 */
 tree.head = (args: { thread: string | number } | [thread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

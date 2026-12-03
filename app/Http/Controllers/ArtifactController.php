@@ -87,17 +87,26 @@ class ArtifactController extends Controller
     {
         $artifact = Artifact::query()
             ->where('public_token', $token)
-            ->whereIn('role', Artifact::PUBLIC_ROLES)
+            ->whereIn('role', Artifact::SERVED_ROLES)
             ->first();
 
         abort_if($artifact === null, 404);
+        $isScreenshot = $artifact->role === 'screenshot';
+        abort_if($isScreenshot && ! $artifact->conversationHasOpenPullRequest(), 404);
         abort_unless(Storage::disk('artifacts')->exists($artifact->disk_path), 404);
 
-        return ServedFile::response(
+        $response = ServedFile::response(
             Storage::disk('artifacts')->path($artifact->disk_path),
             $artifact->filename,
             inline: ServedFile::isInlineSafe($artifact->filename),
-            headers: ['Cache-Control' => 'public, max-age=31536000'],
+            headers: $isScreenshot ? [] : ['Cache-Control' => 'public, max-age=31536000'],
         );
+
+        if ($isScreenshot) {
+            $response->setPrivate();
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
+
+        return $response;
     }
 }

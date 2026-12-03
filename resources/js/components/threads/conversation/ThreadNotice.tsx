@@ -4,12 +4,17 @@ import { GuardStopCard } from './GuardStopCard';
 import { MovedCard } from './MovedCard';
 import { RepositorySetupCard } from './RepositorySetupCard';
 import { RebuildCard } from './RebuildCard';
+import { WorkRescuedCard } from './WorkRescuedCard';
 import { UsageLimitCard } from './UsageLimitCard';
 import { WaitingCard } from './WaitingCard';
 
 export function ThreadNotice({ notice, threadId, repo, branch, readonly = false }: { notice: ThreadNoticeData; threadId: string; repo: string; branch: string | null; readonly?: boolean }) {
     if (notice.kind === 'moved') {
         return <MovedCard notice={notice} />;
+    }
+
+    if (notice.kind === 'work_rescued') {
+        return <WorkRescuedCard notice={notice} threadId={threadId} readonly={readonly} />;
     }
 
     if (notice.kind === 'restoring' || notice.kind === 'restore_failed') {
@@ -24,7 +29,7 @@ export function ThreadNotice({ notice, threadId, repo, branch, readonly = false 
         return <WaitingCard notice={notice} threadId={threadId} readonly={readonly} />;
     }
 
-    if (notice.kind === 'account_invalid' || notice.kind === 'account_expired' || notice.kind === 'credential_exposure') {
+    if (notice.kind === 'account_invalid' || notice.kind === 'account_expired' || notice.kind === 'credential_exposure' || notice.kind === 'push_failed') {
         return <AccountProblemCard notice={notice} />;
     }
 

@@ -2,16 +2,16 @@
 
 namespace App\Services;
 
+use App\Models\VideoMetric;
 use App\Models\YakTask;
+use App\Services\PullRequestDescription\DescriptionSections;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * Builds the marker-delimited walkthrough block Yak owns inside a pull
  * request body. Everything between the two HTML comment markers is Yak's:
- * it is replaced wholesale on every update, so a GIF preview, the watch
- * link and a chapter line can all live in the same block without a
- * single-line regex trying to hold them together.
+ * it is replaced wholesale on every update.
  */
 final class WalkthroughPrSection
 {
@@ -24,53 +24,82 @@ final class WalkthroughPrSection
      * the single link-like line directly under it (a plain link, a
      * clickable thumbnail, the unavailable notice, or the pending notice).
      */
-    private const string LEGACY_SECTION_PATTERN = '/\n*### Video walkthrough\s*\n\s*\n(?:- \[[^\]]+\]\([^)]+\)|\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)|_Video walkthrough unavailable[^\n]*_|_Rendering[^\n]*_)\n?/';
+    public const string LEGACY_SECTION_PATTERN = '/\n*### Video walkthrough\s*\n\s*\n(?:- \[[^\]]+\]\([^)]+\)|\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)|_Video walkthrough unavailable[^\n]*_|_Rendering[^\n]*_)\n?/';
+
+    /** The player page every signed-in member can open, whatever the thread's visibility. */
+    public static function playerUrl(YakTask $task): string
+    {
+        return route('walkthroughs.show', $task);
+    }
+
+    /** The length of the task's newest rendered cut, 0 when no render recorded one. */
+    public static function durationSeconds(YakTask $task): float
+    {
+        return (float) (VideoMetric::where('yak_task_id', $task->id)
+            ->where('status', VideoMetric::STATUS_RENDERED)
+            ->latest('id')->value('duration_seconds') ?? 0.0);
+    }
+
+    /** The poster, else the thumbnail of the task that owns the cut; null when neither exists. */
+    public static function imageUrl(YakTask $cutOwner, ?string $posterUrl): ?string
+    {
+        $thumbnail = $cutOwner->artifacts()->thumbnail()->latest('id')->first();
+        $url = $posterUrl ?? $thumbnail?->publicUrl() ?? $thumbnail?->signedUrl();
+
+        return $url === '' ? null : $url;
+    }
+
+    /**
+     * The walkthrough image linked to the player, the first tile of the screenshots block's media rows; null
+     * when the walkthrough has no image.
+     */
+    public static function posterTile(YakTask $cutOwner, ?string $posterUrl): ?string
+    {
+        $url = self::imageUrl($cutOwner, $posterUrl);
+
+        return $url === null
+            ? null
+            : DescriptionSections::picture(['light' => $url, 'dark' => null], 'Walkthrough, ' . self::timestamp(self::durationSeconds($cutOwner)), self::playerUrl($cutOwner));
+    }
+
+    /**
+     * The walkthrough block of a finished walkthrough, in a body with the media layout. The image is a tile of
+     * the screenshots block, so this block is empty; without an image it is the plain link.
+     */
+    public static function readyFor(YakTask $cutOwner, ?string $posterUrl): string
+    {
+        return self::imageUrl($cutOwner, $posterUrl) === null
+            ? self::ready(null, self::playerUrl($cutOwner), self::durationSeconds($cutOwner))
+            : self::unavailable();
+    }
 
     public static function pending(): string
     {
-        return self::wrap('_Rendering, this section will update automatically._');
+        return self::wrap('_The walkthrough is rendering and will appear here._');
     }
 
-    public static function unavailable(string $reason): string
+    /** A failed render removes the content and keeps the markers. */
+    public static function unavailable(): string
     {
-        $reason = trim(preg_replace('/\s+/', ' ', $reason) ?? $reason);
+        return self::wrap('');
+    }
 
-        return self::wrap("_Video walkthrough unavailable (render failed: {$reason})._");
+    /** The block of a body of an older shape: the thumbnail linked to the walkthrough player, or a plain link when there is no thumbnail. */
+    public static function ready(?string $thumbnailUrl, string $playerUrl, float $durationSeconds): string
+    {
+        $label = 'Walkthrough, ' . self::timestamp($durationSeconds);
+
+        if ($thumbnailUrl !== null && $thumbnailUrl !== '') {
+            return self::wrap("[![{$label}]({$thumbnailUrl})]({$playerUrl})");
+        }
+
+        return self::wrap('[Watch the walkthrough (' . self::timestamp($durationSeconds) . ")]({$playerUrl})");
     }
 
     /**
-     * @param  array<int, array{title: string, startSeconds: float, url: string}>  $chapters
-     */
-    public static function ready(
-        string $videoUrl,
-        ?string $gifUrl,
-        ?string $thumbnailUrl,
-        float $durationSeconds,
-        array $chapters,
-    ): string {
-        $parts = [];
-
-        if ($gifUrl !== null && $gifUrl !== '') {
-            $parts[] = "![walkthrough preview]({$gifUrl})";
-        } elseif ($thumbnailUrl !== null && $thumbnailUrl !== '') {
-            $parts[] = "![walkthrough poster]({$thumbnailUrl})";
-        }
-
-        $parts[] = '▶ [Watch the full walkthrough (' . self::timestamp($durationSeconds) . ")]({$videoUrl})";
-
-        if ($chapters !== []) {
-            $parts[] = implode(' · ', array_map(
-                fn (array $chapter): string => '[' . self::timestamp($chapter['startSeconds']) . "]({$chapter['url']}) {$chapter['title']}",
-                $chapters,
-            ));
-        }
-
-        return self::wrap(implode("\n\n", $parts));
-    }
-
-    /**
-     * Read the task's `chapters` artifact and turn it into the PR body's
-     * chapter line entries, each deep-linking the thread page's player.
+     * Read the task's `chapters` artifact and turn it into the chapter list
+     * the thread page's walkthrough player shows, each entry deep-linking
+     * the player at its start.
      *
      * @return array<int, array{title: string, startSeconds: float, url: string}>
      */
@@ -95,18 +124,27 @@ final class WalkthroughPrSection
         ], array_filter($decoded, is_array(...))));
     }
 
-    /** Replace the marked block wholesale, or prepend it when absent. */
+    /**
+     * Replace the marked block wholesale. A body of the structured shape without the block gets it right after
+     * the description block (or the header block), where the builder places it, so the header stays first.
+     * A body of the old shape, which has no header block, gets it at the top in place of the old unmarked
+     * section, where the old code put it.
+     */
     public static function replaceIn(string $body, string $section): string
     {
         if (PullRequestBodySections::has($body, PullRequestBodySections::WALKTHROUGH)) {
             return PullRequestBodySections::replace($body, PullRequestBodySections::WALKTHROUGH, $section);
         }
 
+        if (PullRequestBodySections::has($body, PullRequestBodySections::HEADER)) {
+            $anchor = PullRequestBodySections::endMarker(PullRequestBodySections::has($body, PullRequestBodySections::DESCRIPTION) ? PullRequestBodySections::DESCRIPTION : PullRequestBodySections::HEADER);
+            $insertAt = (int) strpos($body, $anchor) + strlen($anchor);
+
+            return substr($body, 0, $insertAt) . "\n\n{$section}" . substr($body, $insertAt);
+        }
+
         $body = preg_replace(self::LEGACY_SECTION_PATTERN, "\n", $body, 1) ?? $body;
 
-        // The walkthrough opens the body: it is the fastest way for a
-        // reviewer to see what was built, so it sits above the screenshots
-        // and the written description rather than below them.
         return $section . "\n\n" . ltrim($body);
     }
 
@@ -120,31 +158,8 @@ final class WalkthroughPrSection
         return sprintf('%d:%02d', $minutes, $remainingSeconds);
     }
 
-    /**
-     * @param  array<int, array{caption: ?string, url: string}>  $screenshots
-     */
-    public static function screenshots(array $screenshots): string
-    {
-        $blocks = [];
-
-        foreach ($screenshots as $screenshot) {
-            $caption = $screenshot['caption'];
-            $alt = $caption ?? 'screenshot';
-
-            $block = "![{$alt}]({$screenshot['url']})\n\n";
-
-            if ($caption !== null) {
-                $block .= "_{$caption}_\n\n";
-            }
-
-            $blocks[] = $block;
-        }
-
-        return implode('', $blocks);
-    }
-
     private static function wrap(string $body): string
     {
-        return PullRequestBodySections::wrap(PullRequestBodySections::WALKTHROUGH, "### Video walkthrough\n\n{$body}");
+        return PullRequestBodySections::wrap(PullRequestBodySections::WALKTHROUGH, $body);
     }
 }

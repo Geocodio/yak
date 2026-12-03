@@ -32,7 +32,16 @@ class Artifact extends Model
      *
      * @var list<string>
      */
-    public const array PUBLIC_ROLES = ['preview', 'thumbnail'];
+    public const array PUBLIC_ROLES = ['preview', 'thumbnail', 'pr-image'];
+
+    /**
+     * Roles the permanent unsigned image route serves: the public roles plus screenshots. A screenshot only
+     * has a token while its pull request is open: the description builder issues it and the recorded merge
+     * or close revokes it, and a screenshot without a token is not served.
+     *
+     * @var list<string>
+     */
+    public const array SERVED_ROLES = [...self::PUBLIC_ROLES, 'screenshot'];
 
     /**
      * Roles that exist only as inputs to the walkthrough render: the
@@ -86,6 +95,41 @@ class Artifact extends Model
         }
 
         return route('artifacts.public', ['token' => $this->public_token]);
+    }
+
+    /**
+     * The token of this artifact's permanent link, created when it has none.
+     */
+    public function issuePublicToken(): string
+    {
+        if ($this->public_token === null || $this->public_token === '') {
+            $this->public_token = (string) Str::ulid();
+            $this->save();
+        }
+
+        return (string) $this->public_token;
+    }
+
+    /**
+     * Whether the pull request of this artifact's task conversation is still open: some task of the
+     * conversation has a pull request that is neither merged nor closed. A screenshot is served only then.
+     */
+    public function conversationHasOpenPullRequest(): bool
+    {
+        $task = YakTask::query()->withoutGlobalScopes()->find($this->yak_task_id);
+
+        return $task !== null && $task->conversationHasOpenPullRequest();
+    }
+
+    /**
+     * Ends the permanent link: the old URL answers 404 from now on.
+     */
+    public function revokePublicToken(): void
+    {
+        if ($this->public_token !== null) {
+            $this->public_token = null;
+            $this->save();
+        }
     }
 
     /**

@@ -1,246 +1,199 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Models\Artifact;
+use App\Models\VideoMetric;
+use App\Models\YakTask;
 use App\Services\PullRequestBodySections;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\WalkthroughPrSection;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 77);
 });
 
-test('swaps the raw webm fallback link for the rendered reviewer cut', function () {
+function walkthroughUpdaterWithBody(string $body, ?Closure $assertPatched): PullRequestBodyUpdater
+{
+    $github = Mockery::mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->once()->with(77, 'owner/repo', 42)->andReturn(['body' => $body]);
+
+    if ($assertPatched === null) {
+        $github->shouldNotReceive('updatePullRequest');
+    } else {
+        $github->shouldReceive('updatePullRequest')->once()->withArgs(fn (int $installationId, string $repo, int $number, array $data): bool => $assertPatched($data['body']))->andReturn([]);
+    }
+
+    return new PullRequestBodyUpdater($github);
+}
+
+function bodyUpdaterMediaTask(int $screenshotCount = 0): YakTask
+{
+    $task = YakTask::factory()->create(['source' => 'manual', 'pr_url' => 'https://github.com/owner/repo/pull/42', 'pr_number' => 42]);
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $task->id]);
+
+    foreach (range(1, $screenshotCount) as $number) {
+        Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => "s{$number}.png", 'disk_path' => "{$task->id}/s{$number}.png", 'size_bytes' => 1, 'caption' => "Shot {$number}"]);
+    }
+
+    return $task;
+}
+
+/** A body in the media layout: the header and the walkthrough blocks, and no screenshots block yet. */
+function mediaLayoutBody(string $walkthrough): string
+{
+    return implode("\n\n", [
+        PullRequestBodySections::wrap(PullRequestBodySections::HEADER, 'header'),
+        PullRequestBodySections::wrap(PullRequestBodySections::DESCRIPTION, 'summary'),
+        $walkthrough,
+        PullRequestBodySections::wrap(PullRequestBodySections::RISK, 'risk'),
+    ]);
+}
+
+test('swaps the legacy walkthrough link for the linked thumbnail', function () {
+    $task = bodyUpdaterMediaTask();
     $existing = "## Yak Automated PR\n\nSome summary\n\n### Video walkthrough\n\n- [walkthrough.webm](https://signed.example/webm?exp=1)\n\n### Files changed\n\n- `foo.php`";
 
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->with(77, 'owner/repo', 42)
-        ->andReturn(['body' => $existing]);
-
-    $github->shouldReceive('updatePullRequest')
-        ->once()
-        ->withArgs(function (int $installationId, string $repo, int $num, array $data): bool {
-            return $installationId === 77
-                && $repo === 'owner/repo'
-                && $num === 42
-                && str_contains($data['body'], WalkthroughPrSection::MARKER_START)
-                && str_contains($data['body'], '](https://signed.example/mp4)')
-                && ! str_contains($data['body'], 'walkthrough.webm')
-                && str_contains($data['body'], '### Files changed');
-        })
-        ->andReturn(['body' => 'ok']);
-
-    $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough(
-        repoFullName: 'owner/repo',
-        prNumber: 42,
-        walkthroughUrl: 'https://signed.example/mp4',
-    );
+    walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, WalkthroughPrSection::MARKER_START)
+        && str_contains($body, '[![Walkthrough, 1:28](https://signed.example/thumb)](' . route('walkthroughs.show', $task) . ')')
+        && ! str_contains($body, 'walkthrough.webm')
+        && ! str_contains($body, '### Video walkthrough')
+        && str_contains($body, '### Files changed'))
+        ->setWalkthroughMedia('owner/repo', 42, $task, 'https://signed.example/thumb', 88.0);
 });
 
-test('creates the Video walkthrough section if missing', function () {
-    $existing = "## Summary\n\nNo walkthrough yet\n\n### Files changed\n\n- `foo.php`";
+test('prepends the walkthrough section when the body has none', function () {
+    $task = bodyUpdaterMediaTask();
 
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->with(77, 'owner/repo', 42)
-        ->andReturn(['body' => $existing]);
-
-    $github->shouldReceive('updatePullRequest')
-        ->once()
-        ->withArgs(function (int $installationId, string $repo, int $num, array $data): bool {
-            return str_contains($data['body'], WalkthroughPrSection::MARKER_START)
-                && str_contains($data['body'], '### Video walkthrough')
-                && str_contains($data['body'], '](https://signed.example/mp4)')
-                && str_contains($data['body'], WalkthroughPrSection::MARKER_END);
-        })
-        ->andReturn(['body' => 'ok']);
-
-    $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough('owner/repo', 42, 'https://signed.example/mp4');
+    walkthroughUpdaterWithBody("## Summary\n\nNo walkthrough yet", fn (string $body): bool => str_starts_with($body, WalkthroughPrSection::MARKER_START)
+        && str_contains($body, '[Watch the walkthrough (0:00)](' . route('walkthroughs.show', $task) . ')')
+        && str_contains($body, 'No walkthrough yet'))
+        ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
-test('handles empty body by creating the Video walkthrough section', function () {
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->andReturn(['body' => null]);
+test('fills an empty body with the walkthrough section', function () {
+    $task = bodyUpdaterMediaTask();
+    $github = Mockery::mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => null]);
+    $github->shouldReceive('updatePullRequest')->once()->withArgs(fn ($i, $r, $n, array $data): bool => str_contains($data['body'], route('walkthroughs.show', $task)))->andReturn([]);
 
-    $github->shouldReceive('updatePullRequest')
-        ->once()
-        ->withArgs(function ($installationId, $repo, $num, array $data): bool {
-            return str_contains($data['body'], WalkthroughPrSection::MARKER_START)
-                && str_contains($data['body'], '### Video walkthrough')
-                && str_contains($data['body'], '](https://signed.example/mp4)');
-        })
-        ->andReturn(['body' => 'ok']);
-
-    $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough('owner/repo', 42, 'https://signed.example/mp4');
+    (new PullRequestBodyUpdater($github))->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
-test('is idempotent when the marked section already says exactly this', function () {
-    $existing = "Summary\n\n" . WalkthroughPrSection::ready(
-        videoUrl: 'https://signed.example/new?exp=2',
-        gifUrl: null,
-        thumbnailUrl: null,
-        durationSeconds: 0.0,
-        chapters: [],
-    );
+test('does not patch when the marked section already says exactly this', function () {
+    $task = bodyUpdaterMediaTask();
+    $existing = "Summary\n\n" . WalkthroughPrSection::ready(null, route('walkthroughs.show', $task), 0.0);
 
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->andReturn(['body' => $existing]);
-
-    $github->shouldNotReceive('updatePullRequest');
-
-    $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough('owner/repo', 42, 'https://signed.example/new?exp=2');
+    walkthroughUpdaterWithBody($existing, null)->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
-test('preserves content after the Video walkthrough section (no heading before the warning callout)', function () {
-    // Regression: when Files changed was empty so the Video walkthrough
-    // was the last heading, the previous regex greedy-matched all the
-    // way through the `---` divider and warning callout, leaving the
-    // thumbnail jammed against the warning.
-    $existing = "## Yak Automated PR\n\n### Video walkthrough\n\n- [walkthrough.webm](https://signed.example/webm)\n\n---\n> **Warning:** This PR was generated by Yak. Review before merging.";
+test('replaces the rendering line in a marked section and leaves the rest of the body alone', function () {
+    $task = bodyUpdaterMediaTask();
+    $existing = "Summary\n\n" . WalkthroughPrSection::pending() . "\n\n### What to check\n\n- a";
 
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->andReturn(['body' => $existing]);
-
-    $github->shouldReceive('updatePullRequest')
-        ->once()
-        ->withArgs(function ($i, $r, $n, array $data): bool {
-            return str_contains($data['body'], '![walkthrough poster](https://signed.example/thumb)')
-                && str_contains($data['body'], '> **Warning:**')
-                && str_contains($data['body'], "\n\n---\n> ") // blank line + divider + callout preserved
-                && ! str_contains($data['body'], 'walkthrough.webm');
-        })
-        ->andReturn(['body' => 'ok']);
-
-    $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough(
-        repoFullName: 'owner/repo',
-        prNumber: 42,
-        walkthroughUrl: 'https://signed.example/video',
-        thumbnailUrl: 'https://signed.example/thumb',
-    );
+    walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, '](' . route('walkthroughs.show', $task) . ')')
+        && ! str_contains($body, 'is rendering')
+        && str_contains($body, "\n\n### What to check\n\n- a")
+        && substr_count($body, WalkthroughPrSection::MARKER_START) === 1)
+        ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
-test('upgrades a legacy plain-text link to the marked section with a poster', function () {
-    $existing = "### Video walkthrough\n\n- [walkthrough.mp4](https://signed.example/video?exp=1)\n\n### Files changed\n\n- `foo.php`";
-
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->andReturn(['body' => $existing]);
-
-    $github->shouldReceive('updatePullRequest')
-        ->once()
-        ->withArgs(function ($i, $r, $n, array $data): bool {
-            return str_contains($data['body'], '![walkthrough poster](https://signed.example/thumb)')
-                && str_contains($data['body'], '](https://signed.example/video)')
-                && ! str_contains($data['body'], '- [walkthrough.mp4]')
-                && str_contains($data['body'], '### Files changed');
-        })
-        ->andReturn(['body' => 'ok']);
-
-    $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough(
-        repoFullName: 'owner/repo',
-        prNumber: 42,
-        walkthroughUrl: 'https://signed.example/video',
-        thumbnailUrl: 'https://signed.example/thumb',
-    );
-});
-
-test('replaces the legacy image-embed form with the marked section', function () {
+test('upgrades a legacy image-embed walkthrough', function () {
     $existing = "### Video walkthrough\n\n[![Watch walkthrough.mp4](https://signed.example/thumb?exp=1)](https://signed.example/video?exp=1)\n";
 
-    $github = $this->mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')
-        ->once()
-        ->andReturn(['body' => $existing]);
+    walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, WalkthroughPrSection::MARKER_START)
+        && str_contains($body, '(https://signed.example/thumb?exp=2)')
+        && ! str_contains($body, 'Watch walkthrough.mp4'))
+        ->setWalkthroughMedia('owner/repo', 42, bodyUpdaterMediaTask(), 'https://signed.example/thumb?exp=2', 0.0);
+});
 
-    $github->shouldReceive('updatePullRequest')
-        ->once()
-        ->withArgs(function ($i, $r, $n, array $data): bool {
-            return str_contains($data['body'], WalkthroughPrSection::MARKER_START)
-                && str_contains($data['body'], '![walkthrough poster](https://signed.example/thumb?exp=2)')
-                && ! str_contains($data['body'], '[![Watch walkthrough.mp4]');
-        })
-        ->andReturn(['body' => 'ok']);
+test('setWalkthroughUnavailable empties the block and keeps the markers', function () {
+    $existing = "Summary\n\n" . WalkthroughPrSection::pending() . "\n\n### What to check\n- a\n";
 
+    walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, WalkthroughPrSection::MARKER_START . "\n\n" . WalkthroughPrSection::MARKER_END)
+        && ! str_contains($body, 'rendering')
+        && str_contains($body, "### What to check\n- a"))
+        ->setWalkthroughUnavailable('owner/repo', 42);
+});
+
+test('setWalkthroughUnavailable is idempotent and prepends an empty block when none exists', function () {
+    walkthroughUpdaterWithBody("Summary only\n", fn (string $body): bool => str_starts_with($body, WalkthroughPrSection::unavailable() . "\n\n"))
+        ->setWalkthroughUnavailable('owner/repo', 42);
+
+    walkthroughUpdaterWithBody("Summary only\n\n" . WalkthroughPrSection::unavailable(), null)->setWalkthroughUnavailable('owner/repo', 42);
+});
+
+test('a finished walkthrough becomes the first tile of a new screenshots block and every screenshot stays', function () {
+    $task = bodyUpdaterMediaTask(3);
+    VideoMetric::create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_RENDERED, 'render_ms' => 1, 'duration_seconds' => 88.0]);
+    $player = route('walkthroughs.show', $task);
+
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), function (string $body) use ($player): bool {
+        $screenshots = Str::between($body, '<!-- yak:screenshots -->', '<!-- /yak:screenshots -->');
+        $rows = explode("\n\n", trim($screenshots));
+
+        return trim(Str::between($body, WalkthroughPrSection::MARKER_START, WalkthroughPrSection::MARKER_END)) === ''
+            && count($rows) === 2
+            && str_starts_with($rows[0], '<a href="' . $player . '"><img src="https://yak.test/poster.png" alt="Walkthrough, 1:28" width="480" align="top"></a>&emsp;<img')
+            && substr_count($screenshots, 'title="Shot ') === 3
+            && ! str_contains($body, '<details>')
+            && strpos($body, '<!-- yak:screenshots -->') > strpos($body, WalkthroughPrSection::MARKER_END)
+            && strpos($body, '<!-- yak:screenshots -->') < strpos($body, '<!-- yak:risk -->');
+    })->setWalkthroughMedia('owner/repo', 42, $task, 'https://yak.test/poster.png', 88.0);
+});
+
+test('a finished walkthrough with no image stays a plain link and the screenshots stay rows', function () {
+    $task = bodyUpdaterMediaTask(1);
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, '[Watch the walkthrough (0:00)](')
+        && ! str_contains($body, 'width="480" align="top"></a>')
+        && substr_count($body, 'title="Shot 1"') === 1)
+        ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
+});
+
+test('a failed render empties the walkthrough block and keeps the screenshot rows', function () {
+    $task = bodyUpdaterMediaTask(2);
+    $task->artifacts()->cut()->delete();
+    $before = mediaLayoutBody(WalkthroughPrSection::pending());
+
+    walkthroughUpdaterWithBody($before, fn (string $body): bool => trim(Str::between($body, WalkthroughPrSection::MARKER_START, WalkthroughPrSection::MARKER_END)) === ''
+        && ! str_contains($body, 'rendering')
+        && substr_count($body, 'title="Shot ') === 2)
+        ->setWalkthroughUnavailable('owner/repo', 42, $task);
+});
+
+test('a render that finishes after the pull request closed writes nothing and issues no screenshot link', function (array $closed) {
+    $task = bodyUpdaterMediaTask(2);
+    $task->update($closed);
+    $github = Mockery::mock(GitHubAppService::class);
+    $github->shouldNotReceive('getPullRequest');
+    $github->shouldNotReceive('updatePullRequest');
     $updater = new PullRequestBodyUpdater($github);
-    $updater->setWalkthrough(
-        repoFullName: 'owner/repo',
-        prNumber: 42,
-        walkthroughUrl: 'https://signed.example/video?exp=2',
-        thumbnailUrl: 'https://signed.example/thumb?exp=2',
-    );
-});
 
-test('setWalkthrough replaces a previous unavailable line with the cut', function () {
-    $body = "Summary\n\n### Video walkthrough\n\n_Video walkthrough unavailable (render failed: boom)._\n\n### Files changed\n- a.php\n";
-    $github = Mockery::mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => $body]);
-    $github->shouldReceive('updatePullRequest')->once()->withArgs(function (int $inst, string $repo, int $pr, array $payload): bool {
-        return str_contains($payload['body'], '](https://example.test/cut.mp4)')
-            && str_contains($payload['body'], WalkthroughPrSection::MARKER_START)
-            && ! str_contains($payload['body'], 'unavailable')
-            && str_contains($payload['body'], "### Files changed\n- a.php");
-    })->andReturn([]);
+    $updater->setWalkthroughMedia('owner/repo', 42, $task, 'https://yak.test/poster.png', 88.0);
+    $updater->setWalkthroughUnavailable('owner/repo', 42, $task);
 
-    (new PullRequestBodyUpdater($github))->setWalkthrough('o/r', 1, 'https://example.test/cut.mp4', 'walkthrough.mp4', null);
-});
+    expect(Artifact::where('yak_task_id', $task->id)->where('role', 'screenshot')->whereNotNull('public_token')->count())->toBe(0);
+})->with([
+    'merged' => [['pr_merged_at' => now()]],
+    'closed' => [['pr_closed_at' => now()]],
+]);
 
-test('setWalkthroughUnavailable replaces the raw webm link line with an explanatory line', function () {
-    $body = "Summary\n\n### Video walkthrough\n\n- [walkthrough.webm](https://example.test/signed)\n\n### Files changed\n- a.php\n";
-    $github = Mockery::mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => $body]);
-    $github->shouldReceive('updatePullRequest')->once()->withArgs(function (int $inst, string $repo, int $pr, array $payload): bool {
-        return str_contains($payload['body'], "### Video walkthrough\n\n_Video walkthrough unavailable (render failed: Remotion exited 1)._\n")
-            && str_contains($payload['body'], WalkthroughPrSection::MARKER_END)
-            && ! str_contains($payload['body'], 'walkthrough.webm')
-            && str_contains($payload['body'], "### Files changed\n- a.php");
-    })->andReturn([]);
+test('a rerender of the root links the root poster only when the root owns the cut the tile shows', function () {
+    $root = bodyUpdaterMediaTask(0);
+    $followUp = YakTask::factory()->create(['source' => 'manual', 'parent_task_id' => $root->id, 'pr_url' => $root->pr_url, 'pr_number' => 42, 'created_at' => now()->addMinute()]);
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $followUp->id]);
+    $thumbnail = Artifact::factory()->videoThumbnail()->create(['yak_task_id' => $followUp->id]);
 
-    (new PullRequestBodyUpdater($github))->setWalkthroughUnavailable('Geocodio/geocodio-website', 42, 'Remotion exited 1');
-});
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, 'href="' . route('walkthroughs.show', $followUp) . '"><img src="' . $thumbnail->publicUrl() . '"')
+        && ! str_contains($body, 'root-poster.png')
+        && ! str_contains($body, route('walkthroughs.show', $root)))
+        ->setWalkthroughMedia('owner/repo', 42, $root, 'https://yak.test/root-poster.png', 10.0);
 
-test('setWalkthroughUnavailable is idempotent and prepends a section when none exists', function () {
-    $github = Mockery::mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => "Summary only\n"]);
-    $github->shouldReceive('updatePullRequest')->once()->withArgs(function (int $inst, string $repo, int $pr, array $payload): bool {
-        return str_starts_with($payload['body'], WalkthroughPrSection::unavailable('boom') . "\n\n");
-    })->andReturn([]);
-    (new PullRequestBodyUpdater($github))->setWalkthroughUnavailable('o/r', 1, 'boom');
-
-    $github2 = Mockery::mock(GitHubAppService::class);
-    $github2->shouldReceive('getPullRequest')->once()->andReturn(['body' => "Summary only\n\n" . WalkthroughPrSection::unavailable('boom')]);
-    $github2->shouldNotReceive('updatePullRequest');
-    (new PullRequestBodyUpdater($github2))->setWalkthroughUnavailable('o/r', 1, 'boom');
-});
-
-test('setWalkthroughUnavailable keeps a reason containing regex backreferences and special characters literal', function () {
-    $body = "Summary\n\n### Video walkthrough\n\n- [walkthrough.webm](https://example.test/signed)\n\n### Files changed\n- a.php\n";
-    $reason = "boom \\1 broke \$1 star * \nend";
-    $github = Mockery::mock(GitHubAppService::class);
-    $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => $body]);
-    $github->shouldReceive('updatePullRequest')->once()->withArgs(function (int $inst, string $repo, int $pr, array $payload): bool {
-        return str_contains($payload['body'], "### Video walkthrough\n\n_Video walkthrough unavailable (render failed: boom \\1 broke \$1 star * end)._\n")
-            && ! str_contains($payload['body'], 'walkthrough.webm')
-            && str_contains($payload['body'], "### Files changed\n- a.php");
-    })->andReturn([]);
-
-    (new PullRequestBodyUpdater($github))->setWalkthroughUnavailable('Geocodio/geocodio-website', 42, $reason);
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, 'href="' . route('walkthroughs.show', $followUp) . '"')
+        && str_contains($body, 'https://yak.test/follow-up-poster.png'))
+        ->setWalkthroughMedia('owner/repo', 42, $followUp, 'https://yak.test/follow-up-poster.png', 10.0);
 });
 
 /**
@@ -270,31 +223,28 @@ function fakeGitHubPrWithBody(string $body): Closure
 it('replaces the whole marked section on success', function (): void {
     $captured = fakeGitHubPrWithBody("Intro\n\n" . WalkthroughPrSection::pending() . "\n\n### Files changed");
 
-    app(PullRequestBodyUpdater::class)->setWalkthrough(
+    $task = bodyUpdaterMediaTask();
+
+    app(PullRequestBodyUpdater::class)->setWalkthroughMedia(
         repoFullName: 'acme/site',
         prNumber: 7,
-        walkthroughUrl: 'https://yak.test/mp4',
-        filename: 'walkthrough.mp4',
-        thumbnailUrl: 'https://yak.test/jpg',
-        gifUrl: 'https://yak.test/gif',
+        task: $task,
+        imageUrl: 'https://yak.test/jpg',
         durationSeconds: 84.0,
-        chapters: [['title' => 'Levels', 'startSeconds' => 4.0, 'url' => 'https://yak.test/tasks/5?t=4']],
     );
 
     expect($captured())
-        ->toContain('![walkthrough preview](https://yak.test/gif)')
-        ->toContain('▶ [Watch the full walkthrough (1:24)](https://yak.test/mp4)')
-        ->toContain('[0:04](https://yak.test/tasks/5?t=4) Levels')
+        ->toContain('[![Walkthrough, 1:24](https://yak.test/jpg)](' . route('walkthroughs.show', $task) . ')')
         ->toContain('### Files changed')
-        ->not->toContain('_Rendering,');
+        ->not->toContain('is rendering');
 });
 
-it('replaces the marked section with the unavailable line on failure', function (): void {
+it('empties the marked section on failure', function (): void {
     $captured = fakeGitHubPrWithBody("Intro\n\n" . WalkthroughPrSection::pending());
 
-    app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable('acme/site', 7, 'QA: caption too long');
+    app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable('acme/site', 7);
 
-    expect($captured())->toContain('_Video walkthrough unavailable (render failed: QA: caption too long)._');
+    expect($captured())->toBe("Intro\n\n" . WalkthroughPrSection::unavailable());
 });
 
 test('setSections replaces several named sections with one read and one write', function () {
@@ -314,7 +264,7 @@ test('setSections replaces several named sections with one read and one write', 
                 && str_contains($data['body'], 'new shots')
                 && ! str_contains($data['body'], 'old description')
                 && ! str_contains($data['body'], 'old shots')
-                && str_contains($data['body'], '_Rendering, this section will update automatically._')
+                && str_contains($data['body'], 'is rendering and will appear here')
                 && str_contains($data['body'], '**Source:** github');
         })
         ->andReturn(['body' => 'ok']);
@@ -439,4 +389,50 @@ test('insertSectionBefore leaves the body untouched when the section already has
     );
 
     expect($inserted)->toBeFalse();
+});
+
+test('builds the sections from the live body inside the body lock', function () {
+    $body = PullRequestBodySections::wrap('risk', 'old') . "\n" . PullRequestBodySections::wrap('notes', 'keep');
+    $seen = null;
+
+    walkthroughUpdaterWithBody($body, fn (string $patched): bool => str_contains($patched, 'new risk') && str_contains($patched, 'keep'))
+        ->setSectionsUsing('owner/repo', 42, function (string $liveBody) use (&$seen): array {
+            $seen = $liveBody;
+
+            return ['risk' => PullRequestBodySections::wrap('risk', 'new risk')];
+        });
+
+    expect($seen)->toBe($body);
+});
+
+test('rewriteUsing patches what the closure returns from the live pull request', function () {
+    $github = Mockery::mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->once()->with(77, 'owner/repo', 42)->andReturn(['title' => 'Old', 'body' => 'old body']);
+    $github->shouldReceive('updatePullRequest')->once()->with(77, 'owner/repo', 42, ['title' => 'Old!', 'body' => 'new body'])->andReturn([]);
+
+    $isWritten = (new PullRequestBodyUpdater($github))->rewriteUsing('owner/repo', 42, fn (array $live): array => ['title' => $live['title'] . '!', 'body' => 'new body']);
+
+    expect($isWritten)->toBeTrue();
+});
+
+test('rewriteUsing writes nothing when the closure returns null', function () {
+    $github = Mockery::mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => 'x']);
+    $github->shouldNotReceive('updatePullRequest');
+
+    expect((new PullRequestBodyUpdater($github))->rewriteUsing('owner/repo', 42, fn (): ?array => null))->toBeFalse();
+});
+
+test('rewriteUsing waits on the same body lock as the section writers', function () {
+    $held = Cache::lock('pr-body:owner/repo#42', 30);
+    $held->get();
+
+    try {
+        $github = $this->mock(GitHubAppService::class);
+        $github->shouldNotReceive('getPullRequest');
+
+        expect(fn () => (new PullRequestBodyUpdater($github))->rewriteUsing('owner/repo', 42, fn (): array => ['body' => 'x']))->toThrow(LockTimeoutException::class);
+    } finally {
+        $held->release();
+    }
 });

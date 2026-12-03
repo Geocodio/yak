@@ -84,7 +84,7 @@ it('renders with the saved theme row layered over the defaults', function (): vo
         outputPath: $out,
     );
 
-    Process::assertRan(function ($process): bool {
+    foreach (ranProcesses() as $process) {
         $command = $process->command;
 
         $props = null;
@@ -97,9 +97,7 @@ it('renders with the saved theme row layered over the defaults', function (): vo
         expect($props)->not->toBeNull()
             ->and($props['theme']['colors']['accent'])->toBe('#112233')
             ->and($props['theme']['colors']['background'])->toBe('#f5f0e8');
-
-        return true;
-    });
+    }
 });
 
 it('throws naming the manifest shots whose clip is missing', function (): void {
@@ -188,7 +186,7 @@ it('stages voiceover mp3s and hands Remotion public-dir relative paths', functio
 
     expect($staged)->toBe(['intro.mp3']);
 
-    Process::assertRan(function ($process): bool {
+    foreach (ranProcesses() as $process) {
         $props = null;
         foreach ($process->command as $argument) {
             if (str_starts_with($argument, '--props=')) {
@@ -198,7 +196,5 @@ it('stages voiceover mp3s and hands Remotion public-dir relative paths', functio
 
         expect($props['voiceover']['intro']['file'])->toBe('vo/intro.mp3')
             ->and($props['voiceover']['intro']['durationSeconds'])->toBe(1.5);
-
-        return true;
-    });
+    }
 });

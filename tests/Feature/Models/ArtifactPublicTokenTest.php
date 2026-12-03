@@ -3,7 +3,7 @@
 use App\Models\Artifact;
 use App\Models\YakTask;
 
-it('generates a public token for preview and thumbnail artifacts', function (string $role): void {
+it('generates a public token for preview, thumbnail and pr-image artifacts', function (string $role): void {
     $artifact = Artifact::create([
         'yak_task_id' => YakTask::factory()->create()->id,
         'type' => 'video_thumbnail',
@@ -15,7 +15,20 @@ it('generates a public token for preview and thumbnail artifacts', function (str
 
     expect($artifact->public_token)->toBeString()->toHaveLength(26)
         ->and($artifact->publicUrl())->toBe(route('artifacts.public', ['token' => $artifact->public_token]));
-})->with(['preview', 'thumbnail']);
+})->with(['preview', 'thumbnail', 'pr-image']);
+
+it('leaves screenshots without a public token', function (): void {
+    $artifact = Artifact::create([
+        'yak_task_id' => YakTask::factory()->create()->id,
+        'type' => 'screenshot',
+        'role' => 'screenshot',
+        'filename' => 'x.png',
+        'disk_path' => '1/x.png',
+        'size_bytes' => 1,
+    ]);
+
+    expect($artifact->public_token)->toBeNull()->and($artifact->publicUrl())->toBeNull();
+});
 
 it('leaves other roles without a public token', function (): void {
     $artifact = Artifact::create([

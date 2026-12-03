@@ -59,6 +59,21 @@ it('expires legacy apex-scoped session cookies on bounce', function () {
     expect($cookies['XSRF-TOKEN']->getExpiresTime())->toBeLessThan(time());
 });
 
+it('bounces when the session cookie uses the __Host- prefix', function () {
+    BranchDeployment::factory()->running()->create(['hostname' => 'foo.yak.example.com']);
+    config()->set('session.cookie', '__Host-yak-session');
+
+    $response = $this->actingAs(User::factory()->create())
+        ->get(bounceUrl('https://foo.yak.example.com/path'));
+
+    $response->assertRedirect();
+    $domainCookieNames = collect($response->headers->getCookies())
+        ->filter(fn ($c) => $c->getDomain() === 'yak.example.com')
+        ->map(fn ($c) => $c->getName());
+    expect($domainCookieNames)->toContain('yak-session', 'XSRF-TOKEN')
+        ->not->toContain('__Host-yak-session');
+});
+
 it('stores url.intended and redirects anonymous users to login', function () {
     $response = $this->get(bounceUrl('https://foo.yak.example.com/path'));
 

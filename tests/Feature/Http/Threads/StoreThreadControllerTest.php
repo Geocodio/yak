@@ -32,6 +32,18 @@ it('starts a thread and redirects to it', function () {
     expect($thread->claude_account_id)->toBe($account->id)->and($thread->model)->toBe('haiku');
 });
 
+it('starts a thread from a former slug on the current slug', function () {
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
+    $repository = Repository::query()->where('slug', 'acme/widgets')->firstOrFail();
+    $repository->slugAliases()->create(['slug' => 'acme/gadgets']);
+
+    $this->actingAs($this->user)->post(route('threads.store'), [
+        'repo' => 'acme/gadgets', 'mode' => 'fix', 'description' => 'Fix the bug', 'claude_account_id' => $account->id,
+    ]);
+
+    expect(Thread::query()->latest('id')->firstOrFail()->repo)->toBe('acme/widgets');
+});
+
 it('stores the files of a new thread against its first task', function () {
     Storage::fake('artifacts');
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);

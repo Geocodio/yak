@@ -20,17 +20,21 @@ class ThreadEventFeed
     public function since(Thread $thread, int $after, int $limit): array
     {
         try {
-            $events = $this->window->since($thread->id, $after, $limit);
+            $window = $this->window->since($thread->id, $after, $limit);
         } catch (Throwable $exception) {
             report($exception);
-            $events = null;
+            $window = null;
         }
 
         $source = 'window';
-        $events = $events === null ? null : array_map(fn (array $event): array => [...$event, 'data' => $this->objectWhenEmpty($event['data'])], $events);
+        $events = $window === null ? null : array_map(fn (array $event): array => [...$event, 'data' => $this->objectWhenEmpty($event['data'])], $window['events']);
+        // The window's own newest sequence is what a catch-up may call latest: the database can already hold an
+        // event whose commit has not reached the window yet, and a client told to skip to it would never see it.
+        $latestSequence = $window['newestSequence'] ?? 0;
 
         if ($events === null) {
             $source = 'database';
+            $latestSequence = (int) Thread::withoutGlobalScopes()->whereKey($thread->id)->value('event_sequence');
             $events = array_values(ThreadEvent::query()
                 ->where('thread_id', $thread->id)
                 ->where('sequence', '>', $after)
@@ -43,7 +47,7 @@ class ThreadEventFeed
 
         return [
             'events' => $events,
-            'latestSequence' => (int) Thread::withoutGlobalScopes()->whereKey($thread->id)->value('event_sequence'),
+            'latestSequence' => $latestSequence,
             'source' => $source,
         ];
     }

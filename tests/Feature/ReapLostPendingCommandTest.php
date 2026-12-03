@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\RunYakJob;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use Illuminate\Bus\UniqueLock;
@@ -171,4 +173,21 @@ test('is a no-op while the drain flag is set', function () {
         ->assertSuccessful();
 
     Queue::assertNothingPushed();
+});
+
+test('cancels a stale pending task whose thread is closed and that no job will pick up', function () {
+    Queue::fake();
+
+    $thread = Thread::factory()->create(['status' => ThreadStatus::Closed]);
+    $task = YakTask::factory()->pending()->create(['thread_id' => $thread->id, 'dispatched_at' => null, 'started_at' => null]);
+    $task->forceFill(['updated_at' => now()->subHour()])->saveQuietly();
+    $openThread = Thread::factory()->create();
+    $openTask = YakTask::factory()->pending()->create(['thread_id' => $openThread->id, 'dispatched_at' => null, 'started_at' => null]);
+    $openTask->forceFill(['updated_at' => now()->subHour()])->saveQuietly();
+
+    $this->artisan('yak:reap-lost-pending', ['--minutes' => 10])->assertSuccessful();
+
+    expect($task->refresh()->status)->toBe(TaskStatus::Cancelled)
+        ->and($task->error_log)->toContain('thread was closed')
+        ->and($openTask->refresh()->status)->toBe(TaskStatus::Pending);
 });

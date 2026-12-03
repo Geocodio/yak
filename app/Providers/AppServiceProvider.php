@@ -8,6 +8,7 @@ use App\Models\Device;
 use App\Models\User;
 use App\Services\AppDiskUsage;
 use App\Services\IncusSandboxManager;
+use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\SandboxPoolUsage;
 use App\Services\Settings\EditableSettings;
 use App\Services\Telemetry\Contracts\TelemetrySink;
@@ -71,6 +72,8 @@ class AppServiceProvider extends ServiceProvider
         // RenderVideoJob fails to instantiate and every walkthrough ships
         // as the raw browser webm with no Remotion composite.
         $this->app->bind(VideoRenderer::class, fn () => new VideoRenderer(videoDir: base_path('video')));
+
+        $this->app->bind(ImageRenderer::class, fn () => new ImageRenderer(videoDir: base_path('video')));
 
         $this->app->bind(VideoThumbnailer::class, fn () => new VideoThumbnailer(
             overlayPath: base_path('video/fixtures/play-overlay.png'),

@@ -14,8 +14,8 @@ require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 it('interrupts a running turn once', function () {
     Event::fake([TurnFailed::class]);
-    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'p-1']);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => 'p-1']);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000001']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000001']);
     $fakes = fakeTurnCollaborators();
     $fakes['concurrency']->shouldReceive('release')->once();
     $fakes['commands']->shouldReceive('interrupt')->once();
@@ -26,7 +26,7 @@ it('interrupts a running turn once', function () {
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
         ->and($run->completion_event_emitted_at)->not->toBeNull()
         ->and($thread->refresh()->lock_holder)->toBe(ThreadLockHolder::None)
-        ->and(ThreadTurnMessage::query()->where('uuid', 'p-1')->value('state'))->toBe(TurnMessageState::Cancelled);
+        ->and(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000001')->value('state'))->toBe(TurnMessageState::Cancelled);
     Event::assertDispatchedTimes(TurnFailed::class, 1);
 });
 

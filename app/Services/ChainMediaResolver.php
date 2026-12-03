@@ -45,4 +45,13 @@ class ChainMediaResolver
 
         return ['artifacts' => new Collection, 'run' => null];
     }
+
+    /**
+     * The newest task of the task's follow-up chain that has an artifact with this role, or null. A follow-up
+     * that recorded nothing leaves the media of an earlier run in place.
+     */
+    public function newestWithRole(YakTask $task, string $role): ?YakTask
+    {
+        return $task->conversation()->reverse()->first(fn (YakTask $run): bool => $run->artifacts()->role($role)->exists());
+    }
 }
