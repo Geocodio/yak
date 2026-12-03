@@ -33,7 +33,11 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     /** Lock timeouts release the job too, so there is room for them besides the one wait for comment ids. */
     public int $tries = 6;
 
-    public int $timeout = 300;
+    /**
+     * Drawing: two card renders, the pills (a 60 second budget that one render can overrun) and four map renders,
+     * each up to 30 seconds; then a lock wait of 10 seconds and up to four GitHub calls of up to 30 seconds each.
+     */
+    public int $timeout = 600;
 
     /** @var list<int> */
     public array $backoff = [30, 60, 120, 300, 600];
@@ -46,10 +50,12 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /**
      * @param  'first'|'deep'  $which
+     * @param  array<string, mixed>|null  $state  the review's graphics state, stored by the job when the row has none yet
      */
     public function __construct(
         public readonly int $prReviewId,
         public readonly string $which,
+        public readonly ?array $state = null,
     ) {
         $this->onQueue('default');
     }
@@ -70,13 +76,21 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         $installationId = (int) config('yak.channels.github.installation_id');
-        $pullRequest = $github->getPullRequest($installationId, $repository->github_full_name, (int) $review->pr_number);
 
-        if (($pullRequest['state'] ?? null) !== 'open') {
+        try {
+            $pullRequest = $github->getPullRequestOrFail($installationId, $repository->github_full_name, (int) $review->pr_number);
+        } catch (\Throwable $exception) {
+            // Could not read the pull request: that is not the same as closed.
+            $this->retryLater('the pull request could not be read: ' . $exception->getMessage());
+
             return;
         }
 
-        $state = (array) ($review->graphics[$this->which] ?? []);
+        if ($pullRequest === null || ($pullRequest['state'] ?? null) !== 'open') {
+            return;
+        }
+
+        $state = (array) ($review->graphics[$this->which] ?? $this->state ?? []);
         $task = $review->task;
         $commit = (string) ($state['commit'] ?? '');
         $isFinal = ReviewBodyComposer::isFinal($review, $this->which);
@@ -85,6 +99,13 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ? $images->verdict($task, $this->which . '-' . ReviewBodyComposer::shortCommit($state), ReviewBodyComposer::cardProps($state))
             : null;
         $hasPills = $isFinal && $pills->ensure($this->pills(ReviewBodyComposer::items($state)));
+
+        // Pills drawn so far stay on disk, so the next attempt goes on where this one stopped.
+        if ($isFinal && ! $hasPills && $this->attempts() < $this->tries) {
+            $this->retryLater('not every pill could be drawn yet');
+
+            return;
+        }
         $maps = $this->which === 'first' && ($state['yak_opened'] ?? true) === false && $task !== null && $commit !== ''
             ? $this->maps($github, $images, $riskReporter, $repository, $review, $installationId, $commit)
             : [];
@@ -94,8 +115,23 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $this->edit($review, $github, $installationId, $repository, $isFinal, $card, $hasPills, $maps);
             });
         } catch (LockTimeoutException) {
-            $this->release(self::LOCK_WAIT_SECONDS);
+            $this->retryLater('the body lock is busy');
         }
+    }
+
+    /**
+     * Releases the job for another attempt after its backoff, while attempts remain; the last attempt ends
+     * quietly, leaving the review as it is.
+     */
+    private function retryLater(string $reason): void
+    {
+        if ($this->attempts() >= $this->tries) {
+            Log::warning('Gave up adding the graphics to the review', ['review_id' => $this->prReviewId, 'which' => $this->which, 'reason' => $reason]);
+
+            return;
+        }
+
+        $this->release($this->backoff[$this->attempts() - 1] ?? 600);
     }
 
     /**
@@ -109,12 +145,17 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     {
         $review->refresh();
 
+        if (! is_array($review->graphics[$this->which] ?? null) && is_array($this->state)) {
+            $review->update(['graphics' => [...($review->graphics ?? []), $this->which => $this->state]]);
+        }
+
         if (! $this->isStillCurrent($review)) {
             return;
         }
 
         // The row remembers the one wait for comment ids, so lock timeouts before it do not use it up.
-        if ($isFinal && ! $this->fillCommentIds($review) && ($review->graphics[$this->which]['waited_for_comment_ids'] ?? false) !== true) {
+        if ($isFinal && ! $this->fillCommentIds($review) && ($review->graphics[$this->which]['waited_for_comment_ids'] ?? false) !== true
+            && $this->attempts() < $this->tries) {
             $graphics = $review->graphics ?? [];
             $graphics[$this->which]['waited_for_comment_ids'] = true;
             $review->update(['graphics' => $graphics]);
@@ -154,8 +195,11 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $review->save();
             } else {
                 $review->refresh();
-                Log::warning('Could not add the graphics to the review', ['review_id' => $review->id, 'which' => $this->which]);
             }
+        }
+
+        if (! $isEdited) {
+            $this->retryLater('GitHub refused the edit');
         }
     }
 
@@ -165,7 +209,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
      */
     private function isStillCurrent(PrReview $review): bool
     {
-        return is_array($review->graphics[$this->which] ?? null)
+        return (is_array($review->graphics[$this->which] ?? null) || is_array($this->state))
             && $review->dismissed_at === null
             && ! PrReview::query()
                 ->where('repo', $review->repo)

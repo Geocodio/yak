@@ -20,7 +20,6 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
 use App\Services\ReviewGraphics\FindingsTable;
-use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\TaskLogger;
@@ -219,37 +218,35 @@ class DeepReviewPublisher
             ],
         ]);
 
-        if ($isPlain) {
-            $this->attempt($task, 'store the deep review graphics state', fn () => $this->updateGraphics($review, fn (array $graphics): array => [...$graphics, 'deep' => [
-                'github_review_id' => $deepReviewId,
-                'is_final' => true,
-                'status_line' => '',
-                'parts' => $parts->toArray(),
-                'counts' => $tally,
-                'has_inline_comments' => $hasInlineComments,
-                'items' => array_map(fn (ReviewItem $item): array => $item->toArray(), [...$fastItems, ...array_values($candidateItems)]),
-                'details' => [
-                    'proof' => $this->proofDetail($result, $posting),
-                    'earlier' => $graphics['first']['details']['earlier'] ?? null,
-                    'checked_by' => $this->checkedBy($result),
-                ],
-                'commit' => $headSha,
-                // Who opened the pull request is decided once, with the first review.
-                'yak_opened' => (bool) ($graphics['first']['yak_opened'] ?? true),
-                'applied' => null,
-            ]]));
-        }
+        // The graphics job stores this state under the review's body lock, so the publisher never waits for it.
+        $firstGraphics = $review->graphics['first'] ?? [];
+        $deepGraphics = $isPlain ? [
+            'github_review_id' => $deepReviewId,
+            'is_final' => true,
+            'status_line' => '',
+            'parts' => $parts->toArray(),
+            'counts' => $tally,
+            'has_inline_comments' => $hasInlineComments,
+            'items' => array_map(fn (ReviewItem $item): array => $item->toArray(), [...$fastItems, ...array_values($candidateItems)]),
+            'details' => [
+                'proof' => $this->proofDetail($result, $posting),
+                'earlier' => $firstGraphics['details']['earlier'] ?? null,
+                'checked_by' => $this->checkedBy($result),
+            ],
+            'commit' => $headSha,
+            // Who opened the pull request is decided once, with the first review.
+            'yak_opened' => (bool) ($firstGraphics['yak_opened'] ?? true),
+            'applied' => null,
+        ] : null;
 
         // The review is on GitHub and recorded as done. Everything below is best effort: a
         // failure is logged and never changes the status, so a retry cannot post a second review.
         $this->attempt($task, 'check the approval against the live head', fn () => $this->guardApproval($github, $review, $task, $decision, $deepReviewId, $installationId, $repositoryName, $prNumber, $headSha));
 
         $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $placeable, $response, $installationId, $repositoryName, $prNumber)) ?? [];
-        if ($isPlain && $commentRows !== []) {
-            $this->attempt($task, 'store the comment ids of the review items', fn () => $this->storeItemCommentIds($review, count($fastItems), array_keys($candidateItems), $commentRows));
-        }
-        if ($isPlain) {
-            $this->attempt($task, 'queue the graphics of the deep review', fn () => AddReviewGraphicsJob::dispatch($review->id, 'deep'));
+        if ($deepGraphics !== null) {
+            $deepGraphics['items'] = $this->withCommentIds($deepGraphics['items'], count($fastItems), array_keys($candidateItems), $commentRows);
+            $this->attempt($task, 'queue the graphics of the deep review', fn () => AddReviewGraphicsJob::dispatch($review->id, 'deep', $deepGraphics));
         }
         $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber, $style): void {
             $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber, $style);
@@ -309,35 +306,22 @@ class DeepReviewPublisher
     }
 
     /**
-     * Fills in the GitHub comment id of each deep finding and question that became a line comment.
+     * The items with the GitHub comment id of each deep finding and question that became a line comment.
      *
+     * @param  list<array<string, mixed>>  $items
      * @param  list<int>  $candidateIndexes  the candidate behind each item after the first review's items
      * @param  array<int, PrReviewComment>  $commentRows  the stored comment of each inline candidate, by candidate index
+     * @return list<array<string, mixed>>
      */
-    private function storeItemCommentIds(PrReview $review, int $fastItemCount, array $candidateIndexes, array $commentRows): void
+    private function withCommentIds(array $items, int $fastItemCount, array $candidateIndexes, array $commentRows): array
     {
-        $this->updateGraphics($review, function (array $graphics) use ($fastItemCount, $candidateIndexes, $commentRows): array {
-            foreach ($candidateIndexes as $position => $candidateIndex) {
-                if (isset($commentRows[$candidateIndex], $graphics['deep']['items'][$fastItemCount + $position])) {
-                    $graphics['deep']['items'][$fastItemCount + $position]['comment_id'] = $commentRows[$candidateIndex]->github_comment_id;
-                }
+        foreach ($candidateIndexes as $position => $candidateIndex) {
+            if (isset($commentRows[$candidateIndex], $items[$fastItemCount + $position])) {
+                $items[$fastItemCount + $position]['comment_id'] = $commentRows[$candidateIndex]->github_comment_id;
             }
+        }
 
-            return $graphics;
-        });
-    }
-
-    /**
-     * Changes the review's `graphics` under its body lock, on the row as it is now, so no other writer's key is lost.
-     *
-     * @param  \Closure(array<string, mixed>): array<string, mixed>  $change
-     */
-    private function updateGraphics(PrReview $review, \Closure $change): void
-    {
-        ReviewBodyComposer::lock($review->id)->block(10, function () use ($review, $change): void {
-            $review->refresh();
-            $review->update(['graphics' => $change($review->graphics ?? [])]);
-        });
+        return $items;
     }
 
     /**

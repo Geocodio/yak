@@ -876,6 +876,17 @@ function publisherGraphicsReview(YakTask $task): PrReview
 }
 
 /**
+ * Stores the deep review's graphics state that the publisher handed to the queued graphics job, as that job does.
+ */
+function publisherStoreDeepGraphics(PrReview $review): PrReview
+{
+    $job = Queue::pushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->prReviewId === $review->id && $job->which === 'deep')->sole();
+    $review->update(['graphics' => [...($review->graphics ?? []), 'deep' => $job->state]]);
+
+    return $review->fresh();
+}
+
+/**
  * @return list<array<string, mixed>>
  */
 function publisherGraphicsCandidates(): array
@@ -895,7 +906,7 @@ it('posts the plain deep review with the text table over what the verdict counts
 
     ($this->publish)($review = publisherGraphicsReview($this->task), publisherResult(publisherGraphicsCandidates()));
 
-    $review->refresh();
+    $review = publisherStoreDeepGraphics($review);
     $deep = $review->graphics['deep'];
     $parts = ReviewBodyParts::fromArray($deep['parts']);
 
@@ -933,7 +944,8 @@ it('stores the deep review items without its own comment ids when GitHub rejects
 
     ($this->publish)($review = publisherGraphicsReview($this->task), publisherResult(publisherGraphicsCandidates()));
 
-    $deep = $review->fresh()->graphics['deep'];
+    $review = publisherStoreDeepGraphics($review);
+    $deep = $review->graphics['deep'];
     $parts = ReviewBodyParts::fromArray($deep['parts']);
 
     expect($this->posted[1][3])->toBe($parts->text())
@@ -942,7 +954,7 @@ it('stores the deep review items without its own comment ids when GitHub rejects
         ->and($deep['github_review_id'])->toBe(9002)
         ->and($deep['has_inline_comments'])->toBeFalse()
         ->and(array_column($deep['items'], 'comment_id'))->toBe([901, null, null, null])
-        ->and(ReviewBodyComposer::compose($review->fresh(), 'deep'))->toBe($this->posted[1][3]);
+        ->and(ReviewBodyComposer::compose($review, 'deep'))->toBe($this->posted[1][3]);
 });
 
 it('treats the pull request as opened by Yak when the first review stored no answer', function () {
@@ -950,13 +962,16 @@ it('treats the pull request as opened by Yak when the first review stored no ans
 
     ($this->publish)($review = publisherReview($this->task), publisherResult([publisherCandidate()]));
 
-    expect($review->fresh()->graphics)->toHaveKeys(['deep'])->not->toHaveKey('first')
-        ->and($review->fresh()->graphics['deep']['yak_opened'])->toBeTrue()
-        ->and($review->fresh()->graphics['deep']['details']['earlier'])->toBeNull();
+    $review = publisherStoreDeepGraphics($review);
+
+    expect($review->graphics)->toHaveKeys(['deep'])->not->toHaveKey('first')
+        ->and($review->graphics['deep']['yak_opened'])->toBeTrue()
+        ->and($review->graphics['deep']['details']['earlier'])->toBeNull();
 });
 
 it('stores no graphics for a labels deep review', function () {
     ($this->publish)($review = publisherReview($this->task), publisherResult([publisherCandidate()]));
 
     expect($review->fresh()->graphics)->toBeNull()->and($this->posted[0][3])->not->toContain('| File | Findings |');
+    Queue::assertNotPushed(AddReviewGraphicsJob::class);
 });

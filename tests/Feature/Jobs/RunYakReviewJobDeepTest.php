@@ -238,6 +238,17 @@ function deepJobSetup(array $options = []): array
     return ['task' => $task, 'repository' => $repository, 'agent' => $agent, 'state' => $state];
 }
 
+/**
+ * Stores the deep review's graphics state that the publisher handed to the queued graphics job, as that job does.
+ */
+function deepJobStoreDeepGraphics(PrReview $review): PrReview
+{
+    $job = Queue::pushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->prReviewId === $review->id && $job->which === 'deep')->sole();
+    $review->update(['graphics' => [...($review->graphics ?? []), 'deep' => $job->state]]);
+
+    return $review->fresh();
+}
+
 function deepJobRun(array $setup): void
 {
     (new RunYakReviewJob($setup['task']))->handle($setup['agent']);
@@ -1228,7 +1239,7 @@ it('posts the deep review with the text table over the combined items and stores
 
     deepJobRun($setup);
 
-    $graphics = PrReview::where('yak_task_id', $setup['task']->id)->sole()->graphics;
+    $graphics = deepJobStoreDeepGraphics(PrReview::where('yak_task_id', $setup['task']->id)->sole())->graphics;
     $deep = $graphics['deep'];
     $parts = ReviewBodyParts::fromArray($deep['parts']);
 
@@ -1377,8 +1388,8 @@ it('builds the text forms of a plain first and deep review exactly as they were 
 
     deepJobRun($setup);
 
-    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
-    $running = (clone $review)->forceFill(['deep_review' => [...$review->deep_review, 'fast' => array_diff_key($review->deep_review['fast'], ['status_line' => true])]]);
+    $review = deepJobStoreDeepGraphics(PrReview::where('yak_task_id', $setup['task']->id)->sole());
+    $running = (clone $review)->forceFill(['deep_review' => [...$review->deep_review, 'status' => 'running', 'fast' => array_diff_key($review->deep_review['fast'], ['status_line' => true])]]);
 
     expect(ReviewBodyComposer::compose($review, 'deep'))->toBe($setup['state']->reviews[1][3])
         ->and(ReviewBodyComposer::compose($running, 'first'))->toBe($setup['state']->reviews[0][3])
@@ -1400,4 +1411,41 @@ it('adds the text table to a plain first review whose deeper review failed', fun
         ->and($table)->toStartWith('| File | Findings |')
         ->and($setup['state']->statusEdits[0][4])->toBe('**First pass.** The deeper review did not finish, so this review stands alone.' . "\n\n" . $parts->with($parts->verdict, $table))
         ->and(ReviewBodyComposer::compose($review, 'first'))->toBe($setup['state']->statusEdits[0][4]);
+});
+
+it('marks a plain deep review that died with the job failed, so the first review becomes final', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true, 'queueDeep' => false]);
+    $setup['agent']->queueException(new AccountSlotUnavailable('no slot'));
+    try {
+        deepJobRun($setup);
+    } catch (AccountSlotUnavailable) {
+    }
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $review->update(['deep_review' => [...$review->deep_review, 'status' => 'running']]);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('The job timed out.'));
+
+    $review->refresh();
+
+    expect($review->deep_review['status'])->toBe('failed')
+        ->and($review->deep_review['fast']['status_line'])->toBe('failed')
+        ->and(end($setup['state']->statusEdits)[4])->toStartWith('**First pass.** The deeper review did not finish, so this review stands alone.')
+        ->and(ReviewBodyComposer::isFinal($review, 'first'))->toBeTrue();
+    Queue::assertPushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->which === 'first');
+});
+
+it('leaves a labels deep review that died with the job as it is', function () {
+    $setup = deepJobSetup(['enforce' => true, 'queueDeep' => false]);
+    $setup['agent']->queueException(new AccountSlotUnavailable('no slot'));
+    try {
+        deepJobRun($setup);
+    } catch (AccountSlotUnavailable) {
+    }
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $review->update(['deep_review' => [...$review->deep_review, 'status' => 'running']]);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('The job timed out.'));
+
+    expect($review->fresh()->deep_review['status'])->toBe('running')
+        ->and($setup['state']->statusEdits)->toBe([]);
 });
