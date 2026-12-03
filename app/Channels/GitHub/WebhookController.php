@@ -4,6 +4,7 @@ namespace App\Channels\GitHub;
 
 use App\Actions\EnqueuePrReview;
 use App\Actions\RecordPullRequestOutcome;
+use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
 use App\Actions\WithdrawApprovalOnPush;
 use App\Enums\DeploymentStatus;
@@ -1118,9 +1119,10 @@ class WebhookController extends Controller
     /**
      * Track GitHub renames and transfers so inbound webhooks keep resolving.
      *
-     * Only the GitHub-side coordinates move. The slug stays put — it is the
-     * FK for `tasks.repo`, the preview hostname base, the incus template
-     * alias, and the on-disk clone path.
+     * The GitHub-side coordinates move. A slug that mirrored the old GitHub
+     * name is renamed to the new one (the old slug stays resolvable as an
+     * alias); plain slugs are left alone. Preview hostnames, the clone path
+     * and the stored sandbox snapshot keep their creation-time values.
      */
     private function handleRepositoryEvent(Request $request): JsonResponse
     {
@@ -1160,6 +1162,10 @@ class WebhookController extends Controller
         }
 
         $repository->update($updates);
+
+        if (strcasecmp($repository->slug, $previousFullName) === 0) {
+            app(RenameRepositorySlug::class)->handle($repository, $newFullName);
+        }
 
         Log::info('GitHub repository ' . $action, [
             'repository_id' => $repository->id,

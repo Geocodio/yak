@@ -99,10 +99,10 @@ class ThreadRepository extends Model
         return ! $this->isPrimary();
     }
 
-    /** The part of the slug after the owner. */
+    /** The part of the repository's GitHub name after the owner. */
     public function shortName(): string
     {
-        return Str::afterLast($this->repo, '/');
+        return Str::afterLast(Repository::githubNameFor($this->repo), '/');
     }
 
     public function getsPullRequest(): bool
