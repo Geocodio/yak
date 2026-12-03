@@ -27,10 +27,30 @@ private let instanceURL = URL(string: "https://yak.example.com")!
     }
 
     func loadRedeem(_ request: URLRequest) { redeems.append(request) }
+    var reloads = 0
+    func reload() { reloads += 1 }
     func deliver(_ message: EmbedAppMessage) { messages.append(message) }
     func quickLook(url: URL, name: String) { quickLooks.append(url) }
     func setHidden(_ isHidden: Bool) { self.isHidden = isHidden }
     func pauseMedia() { pauses += 1 }
+}
+
+/// A mint that waits until the test lets it answer.
+actor MintGate {
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+    var count: Int { waiting.count }
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        for continuation in waiting { continuation.resume() }
+        waiting = []
+    }
 }
 
 /// A sleep the test releases by hand: no real time passes, and a cancelled sleep ends at once.
@@ -82,7 +102,8 @@ private actor SleepGate {
     }
 
     init(
-        supports: Bool = true, attachesPage: Bool = true, hasPane: Bool = true,
+        supports: Bool = true, attachesPage: Bool = true, hasPane: Bool = true, sessions: EmbedSessionBroker? = nil,
+        gate: MintGate? = nil,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in try await Task.sleep(for: .seconds(3600)) }
     ) {
         var box: Harness?
@@ -93,9 +114,10 @@ private actor SleepGate {
             mint: { path in
                 guard let harness = box else { return .failed(.network) }
                 harness.paths.append(path)
+                await gate?.wait()
                 return harness.outcomes.isEmpty ? .minted(Self.session()) : harness.outcomes.removeFirst()
             },
-            copies: { store },
+            copies: { store }, sessions: sessions,
             now: { box?.now ?? ContinuousClock.now }, sleep: sleep)
         box = self
         if attachesPage { model.attach(page) }
@@ -1183,5 +1205,106 @@ private actor LookupGate {
         isOpen = true
         for continuation in waiting { continuation.resume() }
         waiting = []
+    }
+}
+
+/// The thread's web view goes through the shared session turns in production, so its flows run with a broker too.
+@MainActor @Suite struct WebConversationModelWithBrokerTests {
+    private func isTurnFree(_ broker: EmbedSessionBroker) async -> Bool {
+        let task = Task { await broker.takeTurn(seenEpoch: nil) }
+        let result = await withTaskGroup(of: EmbedSessionBroker.Turn?.self) { group in
+            group.addTask { await task.value }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        task.cancel()
+        guard case .mint(let grant)? = result else { return false }
+        await broker.finishTurn(token: grant.token, established: false)
+        return true
+    }
+
+    @Test func theNormalFlowMintsRedeemsGetsReadyAndGivesTheTurnBack() async {
+        let broker = EmbedSessionBroker()
+        let harness = Harness(sessions: broker)
+        harness.model.show(thread: "d0e515ef")
+        #expect(await harness.waitForRedeems(1))
+        // The turn is held while the code is redeemed.
+        #expect(await broker.epoch == 0)
+        harness.model.navigationCommitted()
+        harness.model.receive(Harness.ready("d0e515ef"))
+        #expect(harness.model.phase == .ready)
+        #expect(await TestTimeScale.poll { await broker.epoch == 1 })
+        #expect(await isTurnFree(broker))
+        #expect(harness.paths == ["/app/embed/threads/d0e515ef"])
+    }
+
+    @Test func aPreparedPageGoesThroughTheTurnsAndIsReadyBeforeAPaneShowsIt() async {
+        let broker = EmbedSessionBroker()
+        let harness = Harness(attachesPage: false, hasPane: false, sessions: broker)
+        harness.model.makePage = { [page = harness.page] _ in page }
+        harness.model.prewarm(
+            WebPrewarmPolicy(
+                isActive: true, isLocked: false, isSessionActive: true, isOnline: true, isLowDataMode: false,
+                serverOffersPage: true, hasPreparedPage: false, candidateThreadID: "d0e515ef"))
+        #expect(await harness.waitForRedeems(1))
+        harness.model.navigationCommitted()
+        harness.model.receive(Harness.ready("d0e515ef"))
+        harness.model.show(thread: "d0e515ef")
+        #expect(harness.model.loadPresentation == .conversation)
+        #expect(await TestTimeScale.poll { await broker.epoch == 1 })
+        #expect(harness.paths.count == 1)
+    }
+
+    @Test func aSessionThatEndsIsRenewedWithOneNewCodeAndTheTurnIsGivenBack() async {
+        let broker = EmbedSessionBroker()
+        let harness = Harness(sessions: broker)
+        await harness.open("d0e515ef")
+        #expect(await TestTimeScale.poll { await broker.epoch == 1 })
+        harness.model.receive(.authExpired)
+        #expect(await harness.waitForRedeems(2))
+        #expect(harness.paths.count == 2)
+        harness.model.navigationCommitted()
+        harness.model.receive(Harness.ready("d0e515ef"))
+        #expect(harness.model.phase == .ready)
+        #expect(await TestTimeScale.poll { await broker.epoch == 2 })
+        #expect(await isTurnFree(broker))
+    }
+
+    @Test func aLostNetworkShowsTheSavedCopyAndGivesTheTurnBack() async {
+        let broker = EmbedSessionBroker()
+        let harness = Harness(sessions: broker)
+        harness.outcomes = [.failed(.network)]
+        harness.model.show(thread: "d0e515ef")
+        #expect(await TestTimeScale.poll { harness.model.phase == .failed(.network) })
+        #expect(await isTurnFree(broker))
+        // The connection returns: a new session is made, and the page loads.
+        harness.model.connectivityChanged(isOnline: false)
+        harness.model.connectivityChanged(isOnline: true)
+        #expect(await harness.waitForRedeems(1))
+    }
+
+    @Test func aSwitchOfThreadWhileTheCodeIsBeingMintedStartsOverWithoutBlockingTheTurn() async {
+        let broker = EmbedSessionBroker()
+        let gate = MintGate()
+        let harness = Harness(sessions: broker, gate: gate)
+        harness.model.show(thread: "d0e515ef")
+        #expect(await TestTimeScale.poll { harness.paths.count == 1 })
+        // The code is still being minted when the person opens another thread.
+        harness.model.show(thread: "a1b2c3d4")
+        await gate.open()
+        #expect(await harness.waitForRedeems(1))
+        harness.model.navigationCommitted()
+        harness.model.receive(Harness.ready("d0e515ef"))
+        // The loaded page is asked for the thread now shown; no second code is made for it.
+        #expect(harness.page.messages.contains(.open(threadID: "a1b2c3d4", fragment: nil)))
+        harness.model.receive(Harness.ready("a1b2c3d4"))
+        #expect(harness.model.phase == .ready)
+        #expect(harness.paths.count == 1)
+        #expect(await isTurnFree(broker))
     }
 }

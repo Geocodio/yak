@@ -231,3 +231,12 @@ import Testing
         #expect(QuickLookFile.isWithinLimit(bytes: QuickLookFile.maximumBytes + 1) == false)
     }
 }
+
+@Test func aRedeemThatTheAppDidNotStartIsRefused() {
+    let policy = EmbedNavigationPolicy(instanceURL: URL(string: "https://yak.example.com")!)
+    let redeem = URL(string: "https://yak.example.com/app/embed/session")
+    #expect(policy.decide(url: redeem, method: "POST", isMainFrame: true, isUserInitiated: false) == .allow)
+    #expect(
+        policy.decide(url: redeem, method: "POST", isMainFrame: true, isUserInitiated: false, isRedeemPending: false)
+            == .cancel)
+}

@@ -115,6 +115,28 @@ import XCTest
         XCTAssertTrue(element("webPage.frame").exists)
     }
 
+    /// A deployment that is gone, opened from the list: the response is cancelled, the web view stays on the list, and Back
+    /// returns to the list without closing the frame.
+    func testAGonePageSaysSoAndBackReturnsToTheListThatIsStillShown() throws {
+        try launch("pages-basic")
+        open("deployments")
+        waitForPage("Deployments")
+        app.webViews.links["Open a deployment that is gone"].firstMatch.tap()
+        XCTAssertTrue(element("webPage.notFound").waitForExistence(timeout: Wait.firstLoad))
+        XCTAssertTrue(app.staticTexts["Page not found"].exists)
+        // The list is what the header still names, and Back is a step back, not a way out of the frame.
+        waitForTitle("Deployments")
+        try audit()
+        element("webPage.back").tap()
+        XCTAssertTrue(element("webPage.notFound").waitForNonExistence(timeout: Wait.appear))
+        waitForPage("Deployments")
+        XCTAssertTrue(element("webPage.frame").exists)
+        XCTAssertFalse(app.otherElements["drawer"].isHittable)
+        // The same page works on: its links still open pages.
+        app.webViews.links["Open the deployment Retry failed rows"].firstMatch.tap()
+        waitForTitle("Retry failed rows deployment")
+    }
+
     func testAnOutsideLinkOpensTheBrowserSheet() throws {
         try launch("pages-basic")
         open("deployments")

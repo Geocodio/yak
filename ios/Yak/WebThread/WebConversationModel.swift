@@ -116,6 +116,8 @@ final class WebConversationModel {
     /// The thread of the page's last `ready`: the cover over the page lifts only once this is the shown thread.
     private(set) var readyThreadID: String?
     private(set) var isOnline = true
+    /// A redeem the app started is loading in the web view; a redeem POST that no request of the app asked for is refused.
+    @ObservationIgnored private(set) var isRedeemPending = false
     /// A short line about something that went wrong beside the page, such as a file that could not be opened. It
     /// goes away by itself.
     private(set) var noticeLine: String?
@@ -420,13 +422,14 @@ final class WebConversationModel {
         }
         mintTask = Task { [weak self] in
             guard let self else { return }
-            guard await turns.takeTurn() else {
-                guard !Task.isCancelled else { return }
+            let turn = await turns.takeTurn()
+            guard case .mint(let grant) = turn else {
+                guard turn == .renewed, !Task.isCancelled else { return }
                 return apply(.mintSkipped)
             }
-            guard !Task.isCancelled else { return turns.abandon() }
+            guard !Task.isCancelled else { return turns.abandon(grant) }
             let result = await mint(path)
-            guard !Task.isCancelled else { return turns.abandon() }
+            guard !Task.isCancelled else { return turns.abandon(grant) }
             switch result {
             case .failed(let failure): apply(.mintFailed(failure))
             case .minted(let session):
@@ -444,6 +447,7 @@ final class WebConversationModel {
     private func redeem() {
         guard let request = redeemRequest, let page else { return }
         redeemRequest = nil
+        isRedeemPending = true
         pageThreadID = nil
         readyThreadID = nil
         openedThreadID = nil
@@ -474,9 +478,15 @@ final class WebConversationModel {
 
     // MARK: From the web view
 
-    func navigationCommitted() { apply(.navigation(.committed)) }
+    func navigationCommitted() {
+        isRedeemPending = false
+        apply(.navigation(.committed))
+    }
 
-    func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome) { apply(.navigation(outcome)) }
+    func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome) {
+        isRedeemPending = false
+        apply(.navigation(outcome))
+    }
 
     /// The web view's page process ended; a new session loads the page again, unless it also ended within the
     /// re-mint interval before, which fails with Retry instead of looping.

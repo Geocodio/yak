@@ -156,11 +156,12 @@ public enum WebPageLink {
         return String(match.1)
     }
 
-    /// The main frame may make the redeem POST and load an `/app/embed/` page of the two areas with a GET, and nothing
+    /// The main frame may make the redeem POST (only while the app has a redeem pending) and load an `/app/embed/` page of the two areas with a GET, and nothing
     /// else: the web app's own address of a page (`/deployments/...`) is never loaded with the embed session, it is
     /// opened in the frame through its embed path. A tap on a link follows `decide`; every other navigation is cancelled.
     public static func navigation(
-        url: URL?, method: String?, isMainFrame: Bool, isUserInitiated: Bool, policy: EmbedNavigationPolicy
+        url: URL?, method: String?, isMainFrame: Bool, isUserInitiated: Bool, policy: EmbedNavigationPolicy,
+        isRedeemPending: Bool = false
     ) -> Navigation {
         guard let url else { return .cancel }
         guard isMainFrame else {
@@ -169,7 +170,10 @@ public enum WebPageLink {
         }
         let verb = (method ?? "GET").uppercased()
         if policy.isInstanceOrigin(url) {
-            if url.path == EmbedRedeem.redeemPath { return verb == "POST" && url.query == nil ? .allow : .cancel }
+            // The redeem is the app's own request: a page that starts one by itself gets nothing.
+            if url.path == EmbedRedeem.redeemPath {
+                return isRedeemPending && verb == "POST" && url.query == nil ? .allow : .cancel
+            }
             if url.path.hasPrefix(EmbedNavigationPolicy.embedPathPrefix),
                 WebPageRoute.route(for: url, policy: policy) != nil
             {

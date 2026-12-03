@@ -83,16 +83,17 @@ func aLinkIsDecidedByWhereItPoints(text: String, decision: WebPageLink.Decision)
     #expect(WebPageLink.decide(URL(string: text)!, policy: policy) == decision)
 }
 
-private func navigate(_ text: String, method: String? = nil, main: Bool = true, tap: Bool = false)
-    -> WebPageLink.Navigation
-{
+private func navigate(
+    _ text: String, method: String? = nil, main: Bool = true, tap: Bool = false, redeem: Bool = false
+) -> WebPageLink.Navigation {
     WebPageLink.navigation(
-        url: URL(string: text), method: method, isMainFrame: main, isUserInitiated: tap, policy: policy)
+        url: URL(string: text), method: method, isMainFrame: main, isUserInitiated: tap, policy: policy,
+        isRedeemPending: redeem)
 }
 
 @Test func theFramesNavigationAllowsOnlyItsOwnEmbedPagesAndTheRedeem() {
-    #expect(navigate("https://yak.example.com/app/embed/session", method: "POST") == .allow)
-    #expect(navigate("https://yak.example.com/app/embed/session") == .cancel)
+    #expect(navigate("https://yak.example.com/app/embed/session", method: "POST", redeem: true) == .allow)
+    #expect(navigate("https://yak.example.com/app/embed/session", redeem: true) == .cancel)
     #expect(navigate("https://yak.example.com/app/embed/deployments") == .allow)
     #expect(navigate("https://yak.example.com/app/embed/pr-reviews/example/web/2301") == .allow)
     #expect(navigate("https://yak.example.com/app/embed/deployments", method: "POST") == .cancel)
@@ -110,6 +111,14 @@ private func navigate(_ text: String, method: String? = nil, main: Bool = true, 
     #expect(
         WebPageLink.navigation(url: nil, method: nil, isMainFrame: true, isUserInitiated: true, policy: policy)
             == .cancel)
+}
+
+@Test func aPageCannotStartARedeemTheAppDidNotAskFor() {
+    for method in ["POST", "GET", nil] {
+        for tap in [false, true] {
+            #expect(navigate("https://yak.example.com/app/embed/session", method: method, tap: tap) == .cancel)
+        }
+    }
 }
 
 @Test func aWebFormAddressOfAPageIsReopenedThroughItsEmbedPathNeverLoaded() {

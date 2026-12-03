@@ -76,6 +76,10 @@ import Testing
         #expect(status(try mint(StubEmbed(), "pages-basic", path: path)) == 422)
     }
 
+    @Test func aDeploymentThatIsGoneAnswers404() throws {
+        #expect(status(try load(StubEmbed(), "pages-basic", path: "/app/embed/deployments/g0ne0001")) == 404)
+    }
+
     @Test func aPageNeedsTheSession() throws {
         let request = StubRequest(method: "GET", path: deployments, headers: [:])
         #expect(status(StubEmbed().web(request, context: try context("pages-basic"))) == 401)

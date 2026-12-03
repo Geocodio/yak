@@ -149,7 +149,8 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
         let decision = WebPageLink.navigation(
             url: navigationAction.request.url, method: navigationAction.request.httpMethod,
             isMainFrame: target?.isMainFrame ?? navigationAction.sourceFrame.isMainFrame,
-            isUserInitiated: type == .linkActivated || type == .formSubmitted, policy: policy)
+            isUserInitiated: type == .linkActivated || type == .formSubmitted, policy: policy,
+            isRedeemPending: model?.isRedeemPending ?? false)
         switch decision {
         case .allow: return target == nil ? .cancel : .allow
         case .cancel: return .cancel
@@ -173,7 +174,7 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
             let outcome = policy.outcome(
                 ofResponseFrom: url, status: status, isMainFrame: navigationResponse.isForMainFrame)
         else { return .allow }
-        model?.navigationFailed(outcome)
+        model?.navigationFailed(outcome, url: url)
         return .cancel
     }
 

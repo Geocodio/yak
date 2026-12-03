@@ -102,12 +102,18 @@ public struct EmbedNavigationPolicy: Equatable, Sendable {
     }
 
     /// `method` is the request's HTTP method; nil reads as GET. `isUserInitiated` is a tap on a link or a form.
-    public func decide(url: URL?, method: String?, isMainFrame: Bool, isUserInitiated: Bool) -> Decision {
+    /// `isRedeemPending` is false when the app has no redeem of its own loading: a POST to the redeem path is then not its
+    /// own and gets nothing.
+    public func decide(
+        url: URL?, method: String?, isMainFrame: Bool, isUserInitiated: Bool, isRedeemPending: Bool = true
+    ) -> Decision {
         guard let url else { return .cancel }
         guard isMainFrame else { return Self.isBlank(url) ? .allow : .cancel }
         let verb = (method ?? "GET").uppercased()
         if isInstanceOrigin(url) {
-            if url.path == EmbedRedeem.redeemPath { return verb == "POST" && url.query == nil ? .allow : .cancel }
+            if url.path == EmbedRedeem.redeemPath {
+                return isRedeemPending && verb == "POST" && url.query == nil ? .allow : .cancel
+            }
             if isEmbedPage(url) { return verb == "GET" ? .allow : .cancel }
         }
         guard isUserInitiated else { return .cancel }

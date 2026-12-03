@@ -7,6 +7,8 @@ import YakKit
 /// the drawer.)
 struct SettingsWebSection: View {
     let instanceURL: URL
+    /// True only in the app's Debug test mode, where the instance may be the test server on plain http at 127.0.0.1.
+    let allowsLoopbackHTTP: Bool
     @State private var browserLink: BrowserLink?
 
     var body: some View {
@@ -36,14 +38,10 @@ struct SettingsWebSection: View {
         }
     }
 
-    /// The page on the instance, if it passes the link rule. A Debug build also takes the test server on this device.
+    /// The page on the instance, if it passes the link rule. The test mode's loopback server is taken too.
     private func pageURL(_ path: String) -> URL? {
         let address = instanceURL.appending(path: path)
         if let safe = WebLinkRule.safeURL(address.absoluteString) { return safe }
-        #if DEBUG
-            return address.host() == "127.0.0.1" ? address : nil
-        #else
-            return nil
-        #endif
+        return allowsLoopbackHTTP && address.host() == "127.0.0.1" ? address : nil
     }
 }

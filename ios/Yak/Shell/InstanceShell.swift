@@ -90,6 +90,7 @@ struct InstanceShell: View {
             case .starting, .active: layout
             case .needsPairing:
                 Color.yakBackground.task {
+                    closeWebPage()
                     webConversation.sessionEnded()
                     await model.markRevoked(instance)
                 }
@@ -131,16 +132,22 @@ struct InstanceShell: View {
         }
         .onChange(of: status) { _, new in if new == .active { taskOpener.sessionBecameActive() } }
         .onChange(of: scene.state.threadID) { taskOpener.cancel() }
-        .onDisappear { taskOpener.cancel() }
+        .onDisappear {
+            taskOpener.cancel()
+            closeWebPage()
+        }
         .onChange(of: sizeClass, initial: true) { model.isCompactWidth = isCompactWidth }
         .onChange(of: model.push?.pending, initial: true) { showPending() }
         .onChange(of: inputBlocked) { showPending() }
         .sheet(isPresented: showsAccount) {
             if let push = model.push {
-                SettingsScreen(app: model, push: push, active: instance, onClose: { scene.isSettingsOpen = false })
-                    .linkPairingStatus(model, sheetDepth: 1)
-                    .countsAsOpenSheet(model)
-                    .presentationBackground(Color.yakBackground)
+                SettingsScreen(
+                    app: model, push: push, active: instance, allowsLoopbackHTTP: session.allowsLoopbackHTTP,
+                    onClose: { scene.isSettingsOpen = false }
+                )
+                .linkPairingStatus(model, sheetDepth: 1)
+                .countsAsOpenSheet(model)
+                .presentationBackground(Color.yakBackground)
             }
         }
         .sheet(isPresented: $showsSwitcher) {
@@ -302,7 +309,7 @@ struct InstanceShell: View {
 
     private func setObservationsOpen(_ isOpen: Bool) {
         isObservationsOpen = isOpen
-        webPageFrame = nil
+        closeWebPage()
         observationsOverThreadID = scene.state.threadID
         if isOpen, isCompactWidth { scene.setDrawerOpen(false) }
     }
@@ -312,12 +319,16 @@ struct InstanceShell: View {
         isObservationsOpen = false
         observationsOverThreadID = scene.state.threadID
         if webPageFrame?.area != area {
+            closeWebPage()
             webPageFrame = WebPageFrameModel(session: session, area: area, isOffered: webPageAreas.contains(area))
         }
         if isCompactWidth { scene.setDrawerOpen(false) }
     }
 
-    private func closeWebPage() { webPageFrame = nil }
+    private func closeWebPage() {
+        webPageFrame?.close()
+        webPageFrame = nil
+    }
 
     /// The pages the server offers now; a frame that is open for a page it stopped offering says so.
     private func setWebPageAreas(_ areas: [WebPageArea]) {

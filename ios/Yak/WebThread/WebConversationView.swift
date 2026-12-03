@@ -215,7 +215,8 @@ final class WebConversationPageView: NSObject, WebConversationPage, WKNavigation
         let decision = policy.decide(
             url: navigationAction.request.url, method: navigationAction.request.httpMethod,
             isMainFrame: target?.isMainFrame ?? navigationAction.sourceFrame.isMainFrame,
-            isUserInitiated: type == .linkActivated || type == .formSubmitted)
+            isUserInitiated: type == .linkActivated || type == .formSubmitted,
+            isRedeemPending: model?.isRedeemPending ?? false)
         switch decision {
         case .allow: return target == nil ? .cancel : .allow
         case .cancel: return .cancel

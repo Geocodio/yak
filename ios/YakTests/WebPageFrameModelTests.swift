@@ -30,7 +30,10 @@ private let instanceURL = URL(string: "https://yak.example.com")!
     let page = FakeFramePage()
     let model: WebPageFrameModel
 
-    init(area: WebPageArea = .deployments, isOffered: Bool = true, sessions: EmbedSessionBroker? = nil) {
+    init(
+        area: WebPageArea = .deployments, isOffered: Bool = true, sessions: EmbedSessionBroker? = nil,
+        gate: MintGate? = nil
+    ) {
         let box = Box()
         model = WebPageFrameModel(
             area: area, isOffered: isOffered, instanceURL: instanceURL, allowsLoopbackHTTP: false,
@@ -38,6 +41,7 @@ private let instanceURL = URL(string: "https://yak.example.com")!
                 guard let harness = box.harness else { return .failed(.network) }
                 harness.paths.append(path)
                 await Task.yield()
+                await gate?.wait()
                 if !harness.outcomes.isEmpty { return harness.outcomes.removeFirst() }
                 return .minted(
                     WebSession(
@@ -134,22 +138,91 @@ private let instanceURL = URL(string: "https://yak.example.com")!
         #expect(model.pendingRequest == nil)
     }
 
-    @Test func aGonePageTheFrameWasSentToDoesNotStickWhenTheShownPageIsReturnedTo() async {
+    /// WebKit does not move the web view when the app cancels the 404: it stays on the page it showed.
+    @Test func aGonePageOpenedFromTheListSaysSoAndBackReturnsToTheListWithoutNavigating() async {
         let harness = FrameHarness()
         await harness.openToReady()
-        harness.model.receive(.pageReady(path: "/app/embed/deployments/a1B2c3D4", title: "Retry failed rows"))
-        harness.model.navigationFailed(.http(404))
+        let gone = URL(string: "https://yak.example.com/app/embed/deployments/g0ne0001")!
+        harness.model.navigationFailed(.http(404), url: gone)
         #expect(harness.model.presentation == .notFound)
+        #expect(harness.model.route == .deployments)
+        #expect(harness.model.canReturnToShownPage)
         harness.model.goBack()
-        #expect(harness.page.backs == 1)
-        harness.model.addressChanged(URL(string: "https://yak.example.com/app/embed/deployments"))
+        #expect(harness.page.backs == 0)
         #expect(harness.model.presentation == .page)
         #expect(harness.model.route == .deployments)
-        // The refresh of a page that stayed failed loads it again.
-        harness.model.navigationFailed(.http(403))
+        // A refused page works the same, and refresh while it is shown loads the shown page again.
+        harness.model.navigationFailed(.http(403), url: gone)
         #expect(harness.model.presentation == .refused)
         harness.model.refresh()
         #expect(await TestTimeScale.poll { harness.paths.count == 2 })
+    }
+
+    @Test func aGoneListPageIsAPageTheServerDoesNotHaveAndNothingIsShownToReturnTo() async {
+        let harness = FrameHarness()
+        harness.model.begin()
+        #expect(await harness.waitForRedeems(1))
+        harness.model.navigationFailed(.http(404), url: URL(string: "https://yak.example.com/app/embed/deployments")!)
+        #expect(harness.model.presentation == .updateNeeded)
+        #expect(!harness.model.canReturnToShownPage)
+    }
+
+    @Test func aRefreshWhileTheCodeIsBeingMintedDoesNotLoseTheMint() async {
+        let gate = MintGate()
+        let harness = FrameHarness(gate: gate)
+        harness.model.begin()
+        #expect(await TestTimeScale.poll { harness.paths.count == 1 })
+        harness.model.refresh()
+        harness.model.refresh()
+        await gate.open()
+        #expect(await harness.waitForRedeems(1))
+        #expect(harness.paths.count == 1)
+        #expect(harness.model.phase == .loading(.redeeming))
+    }
+
+    @Test func closingWhileTheCodeIsBeingMintedGivesTheTurnBackAtOnceAndRedeemsNothing() async {
+        let broker = EmbedSessionBroker()
+        let gate = MintGate()
+        let harness = FrameHarness(sessions: broker, gate: gate)
+        harness.model.begin()
+        #expect(await TestTimeScale.poll { harness.paths.count == 1 })
+        // The thread's web view waits for its turn.
+        let thread = Task { await broker.takeTurn(seenEpoch: nil) }
+        #expect(await TestTimeScale.poll { await broker.waitingCount == 1 })
+        harness.model.close()
+        guard case .mint(let grant) = await thread.value else {
+            Issue.record("the waiting view did not get the turn")
+            return
+        }
+        await broker.finishTurn(token: grant.token, established: false)
+        // The mint the closed frame had out answers late: nothing is redeemed.
+        await gate.open()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(harness.page.redeems.isEmpty)
+        #expect(harness.model.isClosed)
+        harness.model.retry()
+        harness.model.refresh()
+        #expect(harness.paths.count == 1)
+    }
+
+    @Test func aLinkToAThreadNeedsNoTouchButOneThatLeavesTheAppDoes() {
+        let model = WebPageFrameModel(
+            area: .deployments, isOffered: true, instanceURL: instanceURL, allowsLoopbackHTTP: false,
+            mint: { _ in .failed(.network) })
+        model.receive(.link(URL(string: "https://yak.example.com/threads/d0e515ef")!))
+        #expect(model.pendingRequest?.request == .openThread("d0e515ef"))
+        model.receive(.link(URL(string: "https://example.com/docs")!))
+        #expect(model.pendingRequest?.request == .openThread("d0e515ef"))
+    }
+
+    @Test func theRedeemPostIsAcceptedOnlyWhileTheAppHasOnePending() async {
+        let harness = FrameHarness()
+        #expect(!harness.model.isRedeemPending)
+        harness.model.begin()
+        #expect(await harness.waitForRedeems(1))
+        #expect(harness.model.isRedeemPending)
+        harness.model.navigationCommitted()
+        #expect(!harness.model.isRedeemPending)
     }
 
     @Test func aFrameThatTheServerStoppedOfferingSaysSoAndLoadsNothingMore() async {
@@ -277,5 +350,70 @@ private let instanceURL = URL(string: "https://yak.example.com")!
         model.navigationCommitted()
         model.receive(.ready(threadID: "d0e515ef", path: "/app/embed/threads/d0e515ef", latestSequence: 2, title: "t"))
         #expect(model.phase == .ready)
+    }
+}
+
+@MainActor @Suite struct TurnKeeperTests {
+    private func openKeeper(_ broker: EmbedSessionBroker) -> EmbedTurnKeeper { EmbedTurnKeeper(broker: broker) }
+
+    @Test func aTurnIsNotEstablishedUntilTheRedeemCommits() async {
+        let broker = EmbedSessionBroker()
+        let keeper = openKeeper(broker)
+        guard case .mint = await keeper.takeTurn() else {
+            Issue.record("no turn")
+            return
+        }
+        keeper.settle(.loading(.minting))
+        keeper.settle(.loading(.redeeming))
+        // A slow answer to the redeem is still the redeem.
+        keeper.settle(.slow)
+        #expect(keeper.holdsTurn)
+        #expect(keeper.epoch == nil)
+        keeper.settle(.ready)
+        #expect(!keeper.holdsTurn)
+        #expect(keeper.epoch == 1)
+        #expect(await TestTimeScale.poll { await broker.epoch == 1 })
+    }
+
+    @Test func aStaleTaskThatGivesBackItsTurnLeavesTheNewerTasksTurnAlone() async {
+        let broker = EmbedSessionBroker()
+        let keeper = openKeeper(broker)
+        guard case .mint(let first) = await keeper.takeTurn() else {
+            Issue.record("no first turn")
+            return
+        }
+        // A newer task starts: it gives back what is held, then takes its own turn.
+        guard case .mint(let second) = await keeper.takeTurn() else {
+            Issue.record("no second turn")
+            return
+        }
+        #expect(second.token != first.token)
+        // The older task, cancelled late, gives its turn back: the newer turn stays.
+        keeper.abandon(first)
+        #expect(keeper.holdsTurn)
+        let third = Task { await broker.takeTurn(seenEpoch: nil) }
+        #expect(await TestTimeScale.poll { await broker.waitingCount == 1 })
+        keeper.abandon(second)
+        guard case .mint = await third.value else {
+            Issue.record("the turn was not given back")
+            return
+        }
+    }
+
+    @Test func aKeeperThatGoesAwayGivesItsTurnBack() async {
+        let broker = EmbedSessionBroker()
+        var keeper: EmbedTurnKeeper? = openKeeper(broker)
+        let turn = await keeper?.takeTurn()
+        guard case .mint? = turn else {
+            Issue.record("no turn")
+            return
+        }
+        let waiting = Task { await broker.takeTurn(seenEpoch: nil) }
+        #expect(await TestTimeScale.poll { await broker.waitingCount == 1 })
+        keeper = nil
+        guard case .mint = await waiting.value else {
+            Issue.record("the turn was held after the keeper went away")
+            return
+        }
     }
 }

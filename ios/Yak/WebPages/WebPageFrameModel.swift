@@ -47,6 +47,8 @@ final class WebPageFrameModel {
     private(set) var isOnline = true
     /// The server stopped offering the page while the frame was open.
     private(set) var isWithdrawn = false
+    /// The frame was closed: it loads and redeems nothing more.
+    private(set) var isClosed = false
     private(set) var pendingRequest: PendingRequest?
     let instanceURL: URL
     let policy: EmbedNavigationPolicy
@@ -65,7 +67,13 @@ final class WebPageFrameModel {
     @ObservationIgnored private var lastProcessEndAt: WebConversationInstant?
     @ObservationIgnored private var hasBegun = false
     @ObservationIgnored private var requestSerial = 0
-    @ObservationIgnored private var isRecoveringFromBack = false
+    /// A redeem the app started is loading; a redeem POST that no request of the app asked for is refused.
+    @ObservationIgnored private(set) var isRedeemPending = false
+    /// The page the web view shows has said ready at least once, so there is a page to return to.
+    @ObservationIgnored private var hasShownPage = false
+    /// The page a failed navigation (404 or 403) was for. The web view stays on the page that was shown, because the
+    /// app cancels that response.
+    @ObservationIgnored private var failedRoute: WebPageRoute?
     /// A `link` message of the page counts only right after a touch of the person: script in a page can post one on a timer.
     @ObservationIgnored private var touches = RecentTouchGate()
     /// The titles the pages gave, by route, so a step back in the frame's history finds its title again.
@@ -118,7 +126,9 @@ final class WebPageFrameModel {
 
     var presentation: WebPageFramePresentation {
         if isWithdrawn { return .notOffered }
-        return .make(phase: machine.phase, isOnline: isOnline, isList: route.isList)
+        let isFailedForAnotherPage = machine.phase == .failed(.notFound) || machine.phase == .failed(.forbidden)
+        let answered = isFailedForAnotherPage ? (failedRoute ?? route) : route
+        return .make(phase: machine.phase, isOnline: isOnline, isList: answered.isList)
     }
 
     /// The title the header shows: the area's name on a list page, the page's own title on a page inside it.
@@ -135,7 +145,7 @@ final class WebPageFrameModel {
 
     /// Starts the first load; later calls do nothing.
     func begin() {
-        guard !hasBegun, !isWithdrawn else { return }
+        guard !hasBegun, !isWithdrawn, !isClosed else { return }
         hasBegun = true
         apply(.begin)
     }
@@ -145,21 +155,34 @@ final class WebPageFrameModel {
         if machine.phase == .loading(.redeeming) { redeem() }
     }
 
+    /// The frame is closed: its work stops, its turn at the shared session is given back, and nothing is redeemed in its
+    /// web view any more.
+    func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        isRedeemPending = false
+        mintTask?.cancel()
+        tickTask?.cancel()
+        turns.abandonAll()
+        page = nil
+    }
+
     /// The server stopped offering the page: the frame says so and loads nothing more.
     func serverStoppedOffering() {
         guard !isWithdrawn else { return }
         isWithdrawn = true
         mintTask?.cancel()
         tickTask?.cancel()
-        turns.abandon()
+        turns.abandonAll()
     }
 
     /// Retry: a new session and a new load of the page the person is on. The machine keeps its record of earlier
     /// re-mints, so Retry cannot start a loop of them.
     func retry() {
-        guard !isWithdrawn, machine.phase != .unsupported else { return }
-        mintTask?.cancel()
+        guard !isWithdrawn, !isClosed, machine.phase != .unsupported else { return }
         hasBegun = true
+        failedRoute = nil
+        // The machine says when a new mint replaces the one in flight; a refresh while one is under way changes nothing.
         apply(.retry)
     }
 
@@ -172,16 +195,31 @@ final class WebPageFrameModel {
         }
     }
 
-    /// One step back in the frame's history. When the last page the frame was sent to was gone or refused, the page
-    /// the step returns to is the one that works.
+    /// Whether the last navigation the frame was sent to was gone or refused while the page before it is still shown.
+    var canReturnToShownPage: Bool {
+        hasShownPage && (machine.phase == .failed(.notFound) || machine.phase == .failed(.forbidden))
+    }
+
+    /// Back from the answer for a page that is gone: the web view never left the page it shows, so nothing navigates.
+    func returnToShownPage() {
+        guard canReturnToShownPage else { return }
+        failedRoute = nil
+        apply(.page(.pageReady(path: route.path, title: titles[route] ?? "")))
+    }
+
+    /// One step back in the frame's history, or back to the page that is still shown after a failed navigation.
     func goBack() {
-        isRecoveringFromBack = machine.phase == .failed(.notFound) || machine.phase == .failed(.forbidden)
-        page?.goBack()
+        if canReturnToShownPage {
+            returnToShownPage()
+        } else {
+            page?.goBack()
+        }
     }
 
     func timePassed() { apply(.tick) }
 
     private func apply(_ event: WebConversationMachine.Event) {
+        guard !isClosed else { return }
         switch event {
         case .navigation(.http(401)), .page(.authExpired): turns.sessionEnded()
         default: break
@@ -199,17 +237,19 @@ final class WebPageFrameModel {
 
     private func startMint() {
         mintTask?.cancel()
+        failedRoute = nil
         guard isOnline else { return apply(.mintFailed(.network)) }
         let path = route.path
         mintTask = Task { [weak self] in
             guard let self else { return }
-            guard await turns.takeTurn() else {
-                guard !Task.isCancelled else { return }
+            let turn = await turns.takeTurn()
+            guard case .mint(let grant) = turn else {
+                guard turn == .renewed, !Task.isCancelled, !isClosed else { return }
                 return apply(.mintSkipped)
             }
-            guard !Task.isCancelled else { return turns.abandon() }
+            guard !Task.isCancelled, !isClosed else { return turns.abandon(grant) }
             let result = await mint(path)
-            guard !Task.isCancelled else { return turns.abandon() }
+            guard !Task.isCancelled, !isClosed else { return turns.abandon(grant) }
             switch result {
             case .failed(let failure): apply(.mintFailed(failure))
             case .minted(let session):
@@ -225,8 +265,9 @@ final class WebPageFrameModel {
     }
 
     private func redeem() {
-        guard let request = redeemRequest, let page else { return }
+        guard !isClosed, let request = redeemRequest, let page else { return }
         redeemRequest = nil
+        isRedeemPending = true
         page.loadRedeem(request)
     }
 
@@ -244,18 +285,24 @@ final class WebPageFrameModel {
 
     // MARK: From the web view
 
-    func navigationCommitted() { apply(.navigation(.committed)) }
+    func navigationCommitted() {
+        isRedeemPending = false
+        apply(.navigation(.committed))
+    }
 
-    func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome) { apply(.navigation(outcome)) }
+    /// A navigation of the main frame failed. `url` is what the answer was for, when the web view knows it.
+    func navigationFailed(_ outcome: WebConversationMachine.NavigationOutcome, url: URL? = nil) {
+        isRedeemPending = false
+        if case .http(let status) = outcome, status == 404 || status == 403, let url {
+            failedRoute = WebPageRoute.route(for: url, policy: policy)
+        }
+        apply(.navigation(outcome))
+    }
 
     /// The web view's address changed, by the page's own navigation or by a step back.
     func addressChanged(_ url: URL?) {
         guard let url, let changed = WebPageRoute.route(for: url, policy: policy) else { return }
         route = changed
-        if isRecoveringFromBack {
-            isRecoveringFromBack = false
-            apply(.page(.pageReady(path: changed.path, title: titles[changed] ?? "")))
-        }
     }
 
     func backStateChanged(canGoBack: Bool) {
@@ -293,10 +340,10 @@ final class WebPageFrameModel {
                 route = readyRoute
                 titles[readyRoute] = title
             }
+            hasShownPage = true
+            failedRoute = nil
             apply(.page(message))
-        case .link(let url):
-            guard touches.takesAction(at: now()) else { return Self.log("A page link without a touch was ignored") }
-            open(link: url)
+        case .link(let url): open(link: url, isFromPage: true)
         case .authExpired, .error: apply(.page(message))
         default: break
         }
@@ -304,17 +351,25 @@ final class WebPageFrameModel {
 
     /// A link the page or a tap named: a thread opens natively, a page of the two areas stays in the frame, and an
     /// outside address that passed the link rule opens in the browser sheet.
-    func open(link url: URL) {
+    /// An address that leaves the app, from a message of the page, needs a touch just before it: script in a page can
+    /// post one on a timer. A thread and a page of the two areas stay inside the app, so a link to them needs none (a
+    /// VoiceOver activation or a key press has no touch).
+    func open(link url: URL, isFromPage: Bool = false) {
         switch WebPageLink.decide(url, policy: policy) {
         case .openThread(let id): request(.openThread(id))
         case .samePage(let target): open(route: target)
-        case .openBrowser(let link): request(.openBrowser(link))
+        case .openBrowser(let link):
+            if isFromPage, !touches.takesAction(at: now()) {
+                return Self.log("A page link without a touch was ignored")
+            }
+            request(.openBrowser(link))
         case .refuse: Self.log("A page link was refused")
         }
     }
 
     /// Opens a page of the two areas in the frame, always through its embed path.
     func open(route target: WebPageRoute) {
+        guard !isClosed else { return }
         page?.load(instanceURL.appending(path: target.path))
     }
 

@@ -34,6 +34,10 @@ extension StubEmbed {
                 answer: .reply(status: 401, contentType: "text/html", body: Data("<p>Unauthenticated.</p>".utf8)),
                 headers: ["Cache-Control": "no-store"])
         }
+        // A deployment that is gone: the page is not there, whatever the scenario.
+        if request.path.hasSuffix("/g0ne0001") {
+            return StubReply(answer: .reply(status: 404, contentType: "text/plain", body: Data("Not found".utf8)))
+        }
         switch context.scenario {
         case "pages-failed":
             return StubReply(answer: .reply(status: 500, contentType: "text/plain", body: Data("Server error".utf8)))
@@ -94,6 +98,7 @@ extension StubEmbed {
             <ul>
             <li><a href="/app/embed/deployments/a1B2c3D4" data-testid="link-deployment">Open the deployment Retry failed rows</a></li>
             <li><a href="/app/embed/pr-reviews/example/web/2301" data-testid="link-review">Open the review of example/web #2301</a></li>
+            <li><a href="/app/embed/deployments/g0ne0001" data-testid="link-gone">Open a deployment that is gone</a></li>
             <li><a href="/app/embed/pr-reviews/web/2301" data-testid="link-review-short">Open the short review</a></li>
             <li><a href="/deployments/a1B2c3D4" data-testid="link-web-form">Open the deployment by its web address</a></li>
             <li><a href="/threads/d0e515ef" data-testid="link-thread">Open the thread of this deployment</a></li>

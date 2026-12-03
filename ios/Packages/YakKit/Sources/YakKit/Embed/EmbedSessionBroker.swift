@@ -9,12 +9,19 @@ public actor EmbedSessionBroker {
     public struct Grant: Sendable, Equatable {
         public let token: Int
         public let epoch: Int
+
+        public init(token: Int, epoch: Int) {
+            self.token = token
+            self.epoch = epoch
+        }
     }
 
     public enum Turn: Sendable, Equatable {
         case mint(Grant)
         /// Another view established a newer session than the one this view had: load the page again, mint nothing.
         case renewedByAnother
+        /// The waiting task was cancelled; it holds no turn.
+        case cancelled
     }
 
     /// The most a view may keep the turn, so a view that goes away before it finishes cannot block the others.
@@ -23,7 +30,8 @@ public actor EmbedSessionBroker {
     public private(set) var epoch = 0
     private var holder: Int?
     private var nextToken = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var nextWaiterID = 0
     private var holdTimer: Task<Void, Never>?
     private let holdLimit: Duration
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -40,8 +48,10 @@ public actor EmbedSessionBroker {
     /// the turn comes, the answer is `.renewedByAnother`. A view that has no session yet passes nil and always mints.
     public func takeTurn(seenEpoch: Int?) async -> Turn {
         while holder != nil {
-            await withCheckedContinuation { waiters.append($0) }
+            await waitForFinish()
+            if Task.isCancelled { return .cancelled }
         }
+        if Task.isCancelled { return .cancelled }
         if let seenEpoch, epoch > seenEpoch { return .renewedByAnother }
         nextToken += 1
         let token = nextToken
@@ -62,6 +72,34 @@ public actor EmbedSessionBroker {
         holdTimer?.cancel()
         holdTimer = nil
         if established { epoch += 1 }
-        if !waiters.isEmpty { waiters.removeFirst().resume() }
+        // Every waiter looks again: one takes the turn, the others see it taken, and a waiter that finds the session
+        // renewed leaves the turn free for the next.
+        let waiting = waiters
+        waiters = [:]
+        for continuation in waiting.values { continuation.resume() }
     }
+
+    /// Waits until a turn finishes or the task is cancelled; a cancelled waiter is taken out of the queue at once.
+    private func waitForFinish() async {
+        nextWaiterID += 1
+        let id = nextWaiterID
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: Int) {
+        waiters.removeValue(forKey: id)?.resume()
+    }
+
+    /// How many tasks wait for a turn.
+    public var waitingCount: Int { waiters.count }
 }

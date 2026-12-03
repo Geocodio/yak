@@ -43,6 +43,7 @@ import Testing
             await broker.finishTurn(token: grant.token, established: true)
             return true
         case .renewedByAnother: return true
+        case .cancelled: return false
         }
     }
     async let first = renew()
@@ -90,4 +91,48 @@ private actor Order {
 private actor Counter {
     var count = 0
     func add() { count += 1 }
+}
+
+@Test func threeWaitersOneCancelledOneStaleEveryLiveWaiterIsServedAtOnce() async {
+    let broker = EmbedSessionBroker()
+    guard case .mint(let holder) = await broker.takeTurn(seenEpoch: nil) else {
+        Issue.record("no turn")
+        return
+    }
+    // The stale one lost its session at epoch 0; the live one needs a mint; the third is cancelled while it waits.
+    let stale = Task { await broker.takeTurn(seenEpoch: 0) }
+    let live = Task { await broker.takeTurn(seenEpoch: nil) }
+    let cancelled = Task { await broker.takeTurn(seenEpoch: nil) }
+    while await broker.waitingCount < 3 { try? await Task.sleep(for: .milliseconds(5)) }
+    cancelled.cancel()
+    #expect(await cancelled.value == .cancelled)
+    #expect(await broker.waitingCount == 2)
+    await broker.finishTurn(token: holder.token, established: true)
+    // The stale waiter finds the session renewed and wakes nobody by itself; the live one still gets its turn.
+    #expect(await stale.value == .renewedByAnother)
+    guard case .mint(let next) = await live.value else {
+        Issue.record("the live waiter got no turn")
+        return
+    }
+    #expect(next.epoch == 1)
+    await broker.finishTurn(token: next.token, established: false)
+    #expect(await broker.waitingCount == 0)
+}
+
+@Test func aTaskCancelledBeforeItWaitsHoldsNothing() async {
+    let broker = EmbedSessionBroker()
+    guard case .mint(let holder) = await broker.takeTurn(seenEpoch: nil) else {
+        Issue.record("no turn")
+        return
+    }
+    let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await broker.takeTurn(seenEpoch: nil)
+    }
+    #expect(await task.value == .cancelled)
+    await broker.finishTurn(token: holder.token, established: false)
+    guard case .mint = await broker.takeTurn(seenEpoch: nil) else {
+        Issue.record("the turn is blocked")
+        return
+    }
 }
