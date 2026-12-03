@@ -52,3 +52,15 @@ it('counts withdrawn separately', function () {
         '**Status of prior findings:** 1 fixed, 1 withdrawn. See thread replies for detail.',
     );
 });
+
+it('words the earlier findings for the verdict card from the same counts', function () {
+    $rollup = new PriorFindingsRollup;
+
+    expect($rollup->detail([
+        new ParsedPriorFinding(1, 'fixed', 'a'),
+        new ParsedPriorFinding(2, 'fixed', 'b'),
+        new ParsedPriorFinding(3, 'still_outstanding', 'c'),
+    ]))->toBe('2 findings fixed, 1 still open')
+        ->and($rollup->detail([new ParsedPriorFinding(1, 'untouched', ''), new ParsedPriorFinding(2, 'withdrawn', 'd')]))->toBe('1 finding untouched, 1 withdrawn')
+        ->and($rollup->detail([]))->toBeNull();
+});

@@ -28,6 +28,7 @@ import Cli from './Cli'
 import Api from './Api'
 import Internal from './Internal'
 import ArtifactController from './ArtifactController'
+import ReviewPillController from './ReviewPillController'
 import VideoThemeAssetController from './VideoThemeAssetController'
 
 const Controllers = {
@@ -61,6 +62,7 @@ const Controllers = {
     Api: Object.assign(Api, Api),
     Internal: Object.assign(Internal, Internal),
     ArtifactController: Object.assign(ArtifactController, ArtifactController),
+    ReviewPillController: Object.assign(ReviewPillController, ReviewPillController),
     VideoThemeAssetController: Object.assign(VideoThemeAssetController, VideoThemeAssetController),
 }
 

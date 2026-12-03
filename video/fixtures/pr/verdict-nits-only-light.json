@@ -1,0 +1,1 @@
+{"theme": "light", "verdict": "clean", "headline": "No problems found", "commit": "a1b2c3d", "counts": [{"kind": "nit", "label": "2 nits"}], "details": [{"label": "Checked by", "value": "logic, security, data and tests"}]}

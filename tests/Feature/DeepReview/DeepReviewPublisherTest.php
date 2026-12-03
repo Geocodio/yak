@@ -6,6 +6,7 @@ use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Facades\Telemetry;
+use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -13,7 +14,10 @@ use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPublisher;
+use App\Services\ReviewGraphics\ReviewBodyComposer;
+use App\Services\ReviewGraphics\ReviewBodyParts;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
 
 const DEEP_FILE = 'app/Billing/Refunds.php';
@@ -119,6 +123,8 @@ beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.pr_review.max_findings_per_review', 10);
     fakeYakFiles([]);
+    // The graphics job has its own tests; here it is only queued.
+    Queue::fake([AddReviewGraphicsJob::class]);
 
     $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'pr_review_enabled' => true, 'is_active' => true]);
     $this->task = YakTask::factory()->create(['repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/42']);
@@ -850,4 +856,122 @@ it('posts no nit when the nit limit is zero, and never limits a must-fix', funct
     expect($this->posted[0][5])->toHaveCount(3)
         ->and($bodies)->toContain('Blocker.')->not->toContain('Nit 1.')
         ->and($review->candidates()->where('placement', 'capped')->count())->toBe(5);
+});
+
+/**
+ * A first review with two standing findings, one withdrawn by the deep review, and its stored graphics.
+ */
+function publisherGraphicsReview(YakTask $task): PrReview
+{
+    $review = publisherReview($task);
+    $review->update([
+        'deep_review' => [...$review->deep_review, 'fast' => ['findings' => [
+            publisherFastFinding($review, 1, 900, 'should_fix'),
+            publisherFastFinding($review, 2, 901, 'must_fix'),
+        ], 'summary' => 'x', 'decision' => ['event' => 'COMMENT']]],
+        'graphics' => ['first' => ['is_final' => false, 'yak_opened' => false, 'details' => ['proof' => null, 'earlier' => '1 finding fixed', 'checked_by' => null]]],
+    ]);
+
+    return $review->fresh();
+}
+
+/**
+ * Stores the deep review's graphics state that the publisher handed to the queued graphics job, as that job does.
+ */
+function publisherStoreDeepGraphics(PrReview $review): PrReview
+{
+    $job = Queue::pushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->prReviewId === $review->id && $job->which === 'deep')->sole();
+    $review->update(['graphics' => [...($review->graphics ?? []), 'deep' => $job->state]]);
+
+    return $review->fresh();
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function publisherGraphicsCandidates(): array
+{
+    return [
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]),
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 2, 'outcome' => 'reproduced']),
+        publisherCandidate(['claim' => 'Another.', 'line' => 87]),
+        publisherCandidate(['claim' => 'Traced one.', 'line' => 88, 'outcome' => 'traced', 'proof_command' => null, 'proof_output' => null]),
+        publisherCandidate(['outcome' => 'unproven', 'evidence' => null, 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 86]),
+    ];
+}
+
+it('posts the plain deep review with the text table over what the verdict counts and stores its state', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+
+    ($this->publish)($review = publisherGraphicsReview($this->task), publisherResult(publisherGraphicsCandidates()));
+
+    $review = publisherStoreDeepGraphics($review);
+    $deep = $review->graphics['deep'];
+    $parts = ReviewBodyParts::fromArray($deep['parts']);
+
+    expect($this->posted[0][3])->toBe($parts->text())
+        ->and($parts->verdict)->toStartWith('**1 problem blocks this merge.** 2 more should be fixed, and 1 question needs an answer from a person.')
+        ->and($parts->table)->toStartWith("| File | Findings |\n| --- | --- |\n| `" . DEEP_FILE . '` | [L85]')
+        ->and(substr_count($parts->table, '](https://github.com/acme/widgets/pull/42/files#diff-'))->toBe(4)
+        ->and($parts->after)->toStartWith('**Questions**')
+        ->and($deep)->toMatchArray([
+            'github_review_id' => 9001, 'is_final' => true, 'status_line' => '',
+            'counts' => $review->deep_review['tally'],
+            'has_inline_comments' => true, 'commit' => DEEP_HEAD, 'yak_opened' => false, 'applied' => null,
+            'details' => ['proof' => '1 reproduced by running code, 1 traced', 'earlier' => '1 finding fixed', 'checked_by' => 'logic'],
+        ])
+        ->and($deep['items'])->toBe([
+            ['file' => DEEP_FILE, 'line' => 85, 'kind' => 'blocks', 'comment_id' => 901],
+            ['file' => DEEP_FILE, 'line' => 87, 'kind' => 'should_fix', 'comment_id' => 5000],
+            ['file' => DEEP_FILE, 'line' => 88, 'kind' => 'should_fix', 'comment_id' => 5001],
+            ['file' => DEEP_FILE, 'line' => 86, 'kind' => 'question', 'comment_id' => 5002],
+        ])
+        ->and($review->graphics['first']['is_final'])->toBeFalse();
+});
+
+it('stores the deep review items without its own comment ids when GitHub rejects the line comments', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+    $this->github->shouldReceive('createPullRequestReview')->twice()->andReturnUsing(function (...$arguments) {
+        $this->posted[] = $arguments;
+        if (count($this->posted) === 1) {
+            throw new RuntimeException('Unprocessable');
+        }
+
+        return ['id' => 9002];
+    });
+
+    ($this->publish)($review = publisherGraphicsReview($this->task), publisherResult(publisherGraphicsCandidates()));
+
+    $review = publisherStoreDeepGraphics($review);
+    $deep = $review->graphics['deep'];
+    $parts = ReviewBodyParts::fromArray($deep['parts']);
+
+    expect($this->posted[1][3])->toBe($parts->text())
+        ->and($parts->table)->toContain('| `' . DEEP_FILE . '` |')
+        ->and($parts->after)->toEndWith('GitHub rejected the original review; posted as a comment only.')
+        ->and($deep['github_review_id'])->toBe(9002)
+        ->and($deep['has_inline_comments'])->toBeFalse()
+        ->and(array_column($deep['items'], 'comment_id'))->toBe([901, null, null, null])
+        ->and(ReviewBodyComposer::compose($review, 'deep'))->toBe($this->posted[1][3]);
+});
+
+it('treats the pull request as opened by Yak when the first review stored no answer', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+
+    ($this->publish)($review = publisherReview($this->task), publisherResult([publisherCandidate()]));
+
+    $review = publisherStoreDeepGraphics($review);
+
+    expect($review->graphics)->toHaveKeys(['deep'])->not->toHaveKey('first')
+        ->and($review->graphics['deep']['yak_opened'])->toBeTrue()
+        ->and($review->graphics['deep']['details']['earlier'])->toBeNull();
+});
+
+it('stores no graphics for a labels deep review', function () {
+    ($this->publish)($review = publisherReview($this->task), publisherResult([publisherCandidate()]));
+
+    expect($review->fresh()->graphics)->toBeNull()->and($this->posted[0][3])->not->toContain('| File | Findings |');
+    Queue::assertNotPushed(AddReviewGraphicsJob::class);
 });

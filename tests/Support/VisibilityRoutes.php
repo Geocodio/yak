@@ -242,6 +242,8 @@ class VisibilityRoutes
             // Creates a task; reads nothing of another person's thread.
             // Token-only public image roles for PR bodies; the route lists nothing and resolves by a 26 character token.
             'artifacts.public',
+            // Review line pills: a kind and a line label only, no task or pull request data.
+            'review-pills.show',
             // One shared file by its 26 character id: thread readers, or any signed-in user once the file is shared with the team; everyone else gets the missing-file 404.
             'shared-files.show', 'shared-files.raw',
             // Host-only protocol for the broker and the CLI behind the session-store token: no signed-in user exists to filter for.

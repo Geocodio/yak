@@ -87,3 +87,17 @@ export function riskHeadline(attentionFiles: number, fileCount: number): string 
   }
   return `${attentionFiles} of ${fileCount} files ${attentionFiles === 1 ? 'needs' : 'need'} a careful look`;
 }
+
+/**
+ * Height of the verdict card: 4 for borders and 60 for padding, a 48px header, an 18px gap plus
+ * a 32px counts line when there are counts, then a 22px gap, 2px divider and 21px gap (45) plus
+ * 32px per detail line with 8px between lines (40 each, less the last gap) when there are details.
+ */
+export function verdictCardHeight(counts: number, details: number): number {
+  return 4 + 60 + 48 + (counts > 0 ? 18 + 32 : 0) + (details > 0 ? 45 + 40 * details - 8 : 0);
+}
+
+/** Width of a line pill: 28 for padding plus 15 per character of its monospace label. */
+export function linePillWidth(label: string): number {
+  return 28 + label.length * 15;
+}

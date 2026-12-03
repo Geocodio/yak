@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barShares, legendLineCount, baseName, filesMapHeight, formatCount, riskHeadline, riskMapHeight } from '../lib/pr/layout';
+import { barShares, legendLineCount, baseName, filesMapHeight, formatCount, linePillWidth, riskHeadline, riskMapHeight, verdictCardHeight } from '../lib/pr/layout';
 
 describe('pr layout', () => {
   it('computes the risk map height from area rows and the more line', () => {
@@ -15,6 +15,18 @@ describe('pr layout', () => {
     expect(filesMapHeight(5)).toBe(324);
     expect(filesMapHeight(3)).toBe(247);
     expect(filesMapHeight(7)).toBe(400);
+  });
+
+  it('computes the verdict card height from counts and detail lines', () => {
+    expect(verdictCardHeight(0, 0)).toBe(112);
+    expect(verdictCardHeight(2, 0)).toBe(162);
+    expect(verdictCardHeight(4, 3)).toBe(162 + 45 + 120 - 8);
+  });
+
+  it('computes the line pill width from the label length', () => {
+    expect(linePillWidth('L8')).toBe(58);
+    expect(linePillWidth('L88')).toBe(73);
+    expect(linePillWidth('L12345')).toBe(118);
   });
 
   it('gives every non-zero value at least the minimum share and sums to one', () => {

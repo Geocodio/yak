@@ -111,6 +111,8 @@ Required checks match by name. A check run or commit status counts if its name e
 
 Path globs may contain letters, digits, `_`, `.`, `/`, `-`, `*` and `?`.
 
+With `review.comment_style: plain`, Yak posts each review as text first, so a review is never late because of an image. Right after, it edits that review to add graphics: once in the normal case, and a second time only when the pills could not all be drawn at the first try, so the verdict card never waits for them. The final review (the deep review when one runs, else the first review, also when the deep review does not finish) gets a verdict card with the counts and the reviewed commit in place of its bold verdict sentence, and a findings table with one row per file and one small linked pill per finding, which opens the finding's inline comment. On a pull request that Yak did not open, the first review also gets the risk map and the files changed map. An image that cannot be drawn leaves its part as text: the verdict sentence stays, or the table keeps its text links.
+
 ### Datasets
 
 The `data` block gives a repository a large read-only dataset, such as a database fixture. An admin configures the S3-compatible store on the host (see [Operations](operations.md)). Yak fetches the dataset once, when the version named in `version_key` changes, and clones it into every sandbox and preview of the repository at `mount_path`. A missing or failed dataset never blocks a sandbox from starting.

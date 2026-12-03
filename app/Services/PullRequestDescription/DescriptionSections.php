@@ -258,13 +258,11 @@ final class DescriptionSections
         $tiles = [];
 
         if ($map !== null && $report->status !== 'failed') {
-            $tiles[] = self::picture($map, Str::ucfirst((string) $report->level) . ' risk: ' . self::riskHeadline(count($report->attentionFiles()), $report->fileCount));
+            $tiles[] = self::picture($map, self::riskMapAlt($report));
         }
 
         if ($filesMap !== null) {
-            $tiles[] = self::picture($filesMap, $changeReport === null
-                ? 'Files changed'
-                : ($changeReport->fileCount === 1 ? '1 file' : "{$changeReport->fileCount} files") . " changed, {$changeReport->additions} lines added and {$changeReport->deletions} removed");
+            $tiles[] = self::picture($filesMap, self::filesMapAlt($changeReport));
         }
 
         $paragraphs = $tiles === [] ? [] : [self::rows($tiles)];
@@ -286,6 +284,18 @@ final class DescriptionSections
         }
 
         return PullRequestBodySections::wrap(PullRequestBodySections::RISK, ($tiles === [] ? self::RISK_HEADING . "\n\n" : '') . implode("\n\n", $paragraphs));
+    }
+
+    public static function riskMapAlt(PullRequestRiskReport $report): string
+    {
+        return Str::ucfirst((string) $report->level) . ' risk: ' . self::riskHeadline(count($report->attentionFiles()), $report->fileCount);
+    }
+
+    public static function filesMapAlt(?PullRequestChangeReport $changeReport): string
+    {
+        return $changeReport === null
+            ? 'Files changed'
+            : ($changeReport->fileCount === 1 ? '1 file' : "{$changeReport->fileCount} files") . " changed, {$changeReport->additions} lines added and {$changeReport->deletions} removed";
     }
 
     /** The risk block of a PR that has no report yet but was approved by a co-owner. */

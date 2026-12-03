@@ -73,6 +73,7 @@ use App\Http\Controllers\Repositories\RepositoryController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\RiskProfileController;
+use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\McpLoginController;
 use App\Http\Controllers\Settings\McpServerController;
 use App\Http\Controllers\SharedFileController;
@@ -655,6 +656,11 @@ Route::middleware(['restrict-to-ingress'])->group(function (): void {
 Route::get('artifacts/public/{token}', [ArtifactController::class, 'publicImage'])
     ->name('artifacts.public')
     ->where('token', '[0-9A-Za-z]{26}');
+
+Route::get('review-pills/{kind}/{label}.png', [ReviewPillController::class, 'show'])
+    ->name('review-pills.show')
+    ->where('kind', '[a-z_]+')
+    ->where('label', 'L[0-9]{1,6}');
 
 Route::get('video-theme/logo', [VideoThemeAssetController::class, 'logo'])
     ->name('video-theme.logo');
