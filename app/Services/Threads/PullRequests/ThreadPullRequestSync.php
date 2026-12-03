@@ -69,6 +69,21 @@ class ThreadPullRequestSync
     }
 
     /**
+     * A reopened pull request goes back to open on its row and on every task that recorded its end.
+     */
+    public function recordReopened(string $pullRequestUrl): void
+    {
+        $rows = ThreadRepository::query()->where('pull_request_url', $pullRequestUrl)->get();
+
+        foreach ($rows as $row) {
+            $row->forceFill(['pull_request_state' => 'open', 'pull_request_closed_at' => null])->save();
+            RefreshSiblingBlocksJob::dispatch($row->thread_id);
+        }
+
+        YakTask::query()->where('pr_url', $pullRequestUrl)->update(['pr_merged_at' => null, 'pr_closed_at' => null]);
+    }
+
+    /**
      * Context rows never carry a PR and are ignored. The reason is
      * `pr_merged` when at least one pull request merged, else `pr_closed`.
      */

@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Actions\RecordPullRequestOutcome;
 use App\Channels\GitHub\AppService;
-use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
@@ -123,14 +122,15 @@ class ReconcilePullRequestStateCommand extends Command
     }
 
     /**
-     * Pull requests of extra repos have a thread repository row and no task.
+     * Every thread repository row still recorded as open is checked, so a row
+     * whose task already carries the outcome, or whose thread is already
+     * closed, still catches up.
      */
     private function reconcileRepositoryRows(AppService $github, RecordPullRequestOutcome $outcome, int $installationId, int $limit): int
     {
         $closed = 0;
 
         $rows = ThreadRepository::query()->openPullRequests()
-            ->where('role', '!=', RepositoryRole::Primary->value)
             ->whereNotNull('pull_request_number')
             ->limit($limit)
             ->get();

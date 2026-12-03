@@ -65,6 +65,9 @@ function copyThreadLink(threadId: string): void {
     );
 }
 
+const PULL_REQUEST_STATE_LABEL = { open: 'Open', merged: 'Merged', closed: 'Closed' } as const;
+const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-accent-text', closed: 'text-muted' } as const;
+
 /** The thread page header: title and status, the repo line, the three views, the one Open PR action, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onOpenOverview, onMove, failedStepLabel = null, isLegacy = false }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped } = page;
@@ -278,7 +281,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
                             <GitPullRequest size={13} aria-hidden />
                             #{pullRequest.number}
-                            <span className="inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-ok">Open</span>
+                            <span className={`inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] ${PULL_REQUEST_STATE_TEXT[pullRequest.state]}`} data-testid="thread-header-pr-state">{PULL_REQUEST_STATE_LABEL[pullRequest.state]}</span>
                         </a>
                     )
                 ) : isDesktop && isHeldForCoOwner ? (
