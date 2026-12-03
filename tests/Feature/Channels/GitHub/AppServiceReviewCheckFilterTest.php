@@ -1,0 +1,79 @@
+<?php
+
+use App\Channels\GitHub\AppService as GitHubAppService;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function () {
+    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($keyPair, $privateKey);
+
+    config()->set('yak.channels.github.installation_id', 12345);
+    config()->set('yak.channels.github.app_id', '999');
+    config()->set('yak.channels.github.private_key', $privateKey);
+    config()->set('yak.channels.github.app_bot_login_override', 'yak-app[bot]');
+
+    $yakApp = ['id' => 999, 'slug' => 'yak-app'];
+    $runs = [
+        ['name' => 'tests', 'status' => 'completed', 'conclusion' => 'failure', 'html_url' => 'https://example.test/1', 'output' => ['title' => 'Tests failed', 'summary' => 'boom'], 'app' => ['id' => 1, 'slug' => 'circle-ci']],
+        ['name' => 'Yak review', 'status' => 'in_progress', 'conclusion' => 'failure', 'html_url' => 'https://example.test/2', 'output' => ['title' => 'Reviewing', 'summary' => 'own'], 'app' => $yakApp],
+        ['name' => 'Yak review', 'status' => 'completed', 'conclusion' => 'success', 'html_url' => 'https://example.test/3', 'app' => ['id' => 5, 'slug' => 'other-ci']],
+        ['name' => 'yak / config', 'status' => 'completed', 'conclusion' => 'success', 'html_url' => 'https://example.test/4', 'app' => $yakApp],
+    ];
+
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/widgets/commits/*/check-runs*' => Http::response(['check_runs' => $runs, 'total_count' => count($runs)]),
+    ]);
+
+    $this->github = app(GitHubAppService::class);
+});
+
+it('leaves Yak\'s own review check out of the check run list and keeps every other run', function () {
+    $names = array_column($this->github->listCheckRuns(12345, 'acme/widgets', 'abc'), 'name');
+
+    expect($names)->toBe(['tests', 'Yak review', 'yak / config'])
+        ->and(array_column($this->github->listCheckRuns(12345, 'acme/widgets', 'abc'), 'status'))->toBe(['completed', 'completed', 'completed']);
+});
+
+it('leaves Yak\'s own review check out of the check run summaries', function () {
+    expect(array_column($this->github->getCheckRunSummaries(12345, 'acme/widgets', 'abc'), 'name'))->toBe(['tests', 'Yak review', 'yak / config']);
+});
+
+it('leaves Yak\'s own review check out of the failed check output', function () {
+    $output = $this->github->getFailedCheckRunOutput(12345, 'acme/widgets', 'abc');
+
+    expect($output)->toContain('tests')->toContain('boom')->not->toContain('Reviewing')->not->toContain('own');
+});
+
+it('does not count Yak\'s own review check as an unfinished check run', function () {
+    expect($this->github->allCheckRunsCompleted(12345, 'acme/widgets', 'abc'))->toBeTrue();
+});
+
+it('still waits for a run named like the review check from another app', function () {
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/widgets/commits/*/check-runs*' => Http::response(['check_runs' => [
+            ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 5, 'slug' => 'other-ci']],
+        ]]),
+    ]);
+
+    expect($this->github->allCheckRunsCompleted(12345, 'acme/widgets', 'abc'))->toBeFalse();
+});
+
+it('leaves Yak\'s own review check out of the approval evidence', function () {
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false]]]]]]),
+        'api.github.com/repos/acme/widgets/commits/*/check-runs*' => Http::response(['total_count' => 2, 'check_runs' => [
+            ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 999, 'slug' => 'yak-app']],
+            ['name' => 'tests', 'status' => 'completed', 'conclusion' => 'success'],
+        ]]),
+        'api.github.com/repos/acme/widgets/commits/*/status*' => Http::response(['statuses' => [], 'total_count' => 0]),
+    ]);
+
+    expect(array_column($this->github->approvalEvidence(12345, 'acme/widgets', 7, 'abc', 'main')['check_runs'], 'name'))->toBe(['tests']);
+});

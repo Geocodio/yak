@@ -961,3 +961,13 @@ it('does not fail the review when the check cannot be updated', function () {
         ->and($setup['state']->reviews)->toHaveCount(2)
         ->and(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done');
 });
+
+it('leaves the watch-the-check sentence out of the plain status line when no check exists', function () {
+    $setup = deepJobSetup(['style' => 'plain', 'enforce' => true, 'checkRunId' => null]);
+
+    deepJobRun($setup);
+
+    $line = strstr($setup['state']->reviews[0][3], "\n\n", true);
+
+    expect($line)->toBe(str_replace(' Watch the *Yak review* check.', '', STATUS_RUNNING_PLAIN));
+});

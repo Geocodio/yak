@@ -533,3 +533,32 @@ test('a failed check_suite on a sibling changes repo stores its checks on that r
         ->and($checks['tests']['excerpt'])->toContain('3 tests failed')
         ->and($checks['lint']['state'])->toBe('passing');
 });
+
+test('GitHub check_suite.completed of Yak\'s own app is not a CI result', function () {
+    Queue::fake();
+
+    $secret = 'github-webhook-secret';
+    config()->set('yak.channels.github.webhook_secret', $secret);
+    bootGitHubRoutes();
+
+    Repository::factory()->create(['slug' => 'org/my-repo', 'ci_system' => 'github_actions']);
+    YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/fix-login']);
+
+    $payload = [
+        'action' => 'completed',
+        'check_suite' => [
+            'head_branch' => 'yak/fix-login',
+            'conclusion' => 'neutral',
+            'head_sha' => 'abc123',
+            'app' => ['id' => 123, 'slug' => 'yak-app'],
+        ],
+        'repository' => ['full_name' => 'org/my-repo'],
+    ];
+
+    $this->postJson('/webhooks/ci/github', $payload, [
+        'X-Hub-Signature-256' => signGitHubPayload($payload, $secret),
+        'X-GitHub-Event' => 'check_suite',
+    ])->assertOk()->assertJson(['ok' => true, 'skipped' => 'check suite of Yak itself']);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});

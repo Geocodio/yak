@@ -768,7 +768,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $decision['event'] = $decision['candidate'] = 'COMMENT';
                 $decision['reasons'][] = 'A deep review is still running.';
             }
-            $deepLine = ReviewWording::statusLine('running', $style, $plan->reasonSentence());
+            $deepLine = ReviewWording::statusLine('running', $style, $plan->reasonSentence(), isset($metadata['review_check_run_id']));
             $body = $deepLine . "\n\n" . $body;
         }
 

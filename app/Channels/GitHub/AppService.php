@@ -4,6 +4,7 @@ namespace App\Channels\GitHub;
 
 use App\Models\GitHubInstallationToken;
 use App\Services\RepositoryConfigParser;
+use App\Support\ReviewWording;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -449,7 +450,7 @@ class AppService
         }
 
         /** @var array<int, array{id: int, name: string, conclusion: ?string, html_url: string, app?: array{slug?: string}, output?: array{title?: ?string, summary?: ?string, text?: ?string}}> $runs */
-        $runs = $response->json('check_runs', []);
+        $runs = $this->withoutReviewCheck((array) $response->json('check_runs', []));
 
         $sections = [];
         foreach ($runs as $run) {
@@ -500,7 +501,7 @@ class AppService
 
         $summaries = [];
 
-        foreach ((array) $response->json('check_runs', []) as $run) {
+        foreach ($this->withoutReviewCheck((array) $response->json('check_runs', [])) as $run) {
             $started = isset($run['started_at']) ? strtotime((string) $run['started_at']) : false;
             $completed = isset($run['completed_at']) ? strtotime((string) $run['completed_at']) : false;
 
@@ -524,10 +525,10 @@ class AppService
      */
     public function listCheckRuns(int $installationId, string $repoSlug, string $ref, bool $isTimeBounded = false): array
     {
-        $runs = $this->installationClient($installationId, $isTimeBounded)
+        $runs = $this->withoutReviewCheck((array) $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/check-runs", ['per_page' => 100])
             ->throw()
-            ->json('check_runs', []);
+            ->json('check_runs', []));
 
         return array_values(array_map(fn (array $run): array => [
             'name' => (string) ($run['name'] ?? ''),
@@ -885,6 +886,41 @@ class AppService
     }
 
     /**
+     * Leaves Yak's own review check out of a list of check runs: it is not CI, so it must
+     * never decide anything or show up beside the CI results. A run with that name from
+     * another app stays in, and so does the `yak / config` check.
+     *
+     * @param  array<int, array<string, mixed>>  $runs
+     * @return array<int, array<string, mixed>>
+     */
+    private function withoutReviewCheck(array $runs): array
+    {
+        return array_values(array_filter($runs, fn (array $run): bool => ! $this->isReviewCheck($run)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $run
+     */
+    private function isReviewCheck(array $run): bool
+    {
+        if (($run['name'] ?? null) !== ReviewWording::CHECK_NAME) {
+            return false;
+        }
+
+        $app = $run['app'] ?? null;
+        if (! is_array($app)) {
+            return true;
+        }
+
+        $appId = (string) config('yak.channels.github.app_id');
+        if ($appId !== '' && (string) ($app['id'] ?? '') === $appId) {
+            return true;
+        }
+
+        return isset($app['slug']) && $this->appBotLogin() === $app['slug'] . '[bot]';
+    }
+
+    /**
      * Patches a check run. Best effort: a refusal or a lost connection is logged and answered with false.
      *
      * @param  array<string, mixed>  $checkRun  the fields to change
@@ -1029,7 +1065,7 @@ class AppService
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$sha}/check-runs", ['per_page' => 100, 'filter' => 'latest'])
             ->throw()->json();
 
-        foreach ((array) ($checks['check_runs'] ?? []) as $run) {
+        foreach ($this->withoutReviewCheck((array) ($checks['check_runs'] ?? [])) as $run) {
             if (($run['status'] ?? null) !== 'completed') {
                 return false;
             }
@@ -1079,7 +1115,7 @@ GRAPHQL;
         }
 
         return [
-            'check_runs' => $checks['check_runs'] ?? [],
+            'check_runs' => $this->withoutReviewCheck((array) ($checks['check_runs'] ?? [])),
             'total_count' => $checks['total_count'] ?? -1,
             'statuses' => $statuses['statuses'] ?? [],
             'status_count' => $statuses['total_count'] ?? -1,
