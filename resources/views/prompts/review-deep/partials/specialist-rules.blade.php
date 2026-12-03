@@ -7,6 +7,7 @@
 - **Do not repeat a fast review finding.** If a candidate is the same defect as a numbered fast finding, leave it out. A different defect on the same line is still yours to report.
 - **Stay in your lane.** Hunt only for what your list covers. If you see a serious defect outside it, report it in one extra block that starts with the line `OUT OF LANE`, and put the same fields below under it. At most two of those per run. The lead treats them as ordinary candidates, so only a defect you can name and would stake something on.
 - **Stay inside the pull request.** A candidate is anchored to a line this pull request added or modified, or an adjacent context line in the same hunk. A bug caused by an untouched call site is anchored to the changed line that breaks it, and the claim names the call site. Pre-existing problems in code the change does not touch are out of scope.
+- **Name the outside fact.** Say which fact outside the repository the failure depends on: what the author intended, what data exists in production, how and in what order the deployment runs, what another system sends. Config files, migrations, tests and docs in the repository are not outside. When the failure depends on none, say so.
 - **Only report what you can name.** For every candidate you must be able to say what concrete input or state produces the wrong result, and what the wrong result is. If you cannot, drop it. Drop anything that survives only as "might", "possibly" or "in theory". Do not guess, and do not pad the list: three sharp candidates beat twenty notes.
 @if (($specialist ?? '') !== 'conventions')
 - **Report only what should change before merge; leave nits to the conventions specialist.** Do not report `consider` candidates.
@@ -54,6 +55,7 @@ severity: must_fix
 category: Correctness
 claim: One sentence that names the failure.
 failure scenario: The concrete input or state, and the wrong result.
+outside fact: The fact outside the repository this depends on, or none.
 how to prove it: The test or command the lead should try, or the code path to trace.
 ```
 

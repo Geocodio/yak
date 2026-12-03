@@ -189,6 +189,21 @@ it('keeps the model question when a traced candidate without evidence is downgra
     expect($parsed->outcome)->toBe('unproven')->and($parsed->question)->toBe('Is retry on?');
 });
 
+it('keeps the question of an unproven candidate that also has a trace as evidence', function () {
+    $result = DeepReviewResult::fromJson(deepResultJson([deepCandidate([
+        'outcome' => 'unproven',
+        'evidence' => 'refund() at app/Billing/Refunds.php:88 reads the balance before the lock.',
+        'proof_command' => null,
+        'proof_output' => null,
+        'question' => 'Do two refund requests for one charge ever arrive together? If yes, the customer is paid twice.',
+    ])]));
+
+    expect($result->candidates[0]->outcome)->toBe('unproven')
+        ->and($result->candidates[0]->evidence)->toContain('Refunds.php:88')
+        ->and($result->questions())->toHaveCount(1)
+        ->and($result->questions()[0]->question)->toStartWith('Do two refund requests');
+});
+
 it('downgrades a reproduced candidate with neither a command nor evidence all the way to unproven', function () {
     $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'reproduced', 'proof_command' => null, 'evidence' => null])]))->candidates[0];
 

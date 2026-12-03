@@ -260,9 +260,19 @@ it('defines the outcomes strictly in the lead prompt', function () {
 
     expect($prompt)
         ->toContain('`reproduced`: the command that was run shows the failure scenario itself (the stated input or state, and the wrong result) in this codebase.')
-        ->toContain('`traced`: the code path was followed and cited, and it may include a run that shows only part of the mechanism; say in the evidence what was and was not run.')
-        ->toContain('say so once in the summary, do not spend steps trying to repair the environment, and use `traced`')
+        ->toContain('`traced`: every step of the failure scenario is in this repository, the code path was followed and cited, and it may include a run that shows only part of the mechanism; say in the evidence what was and was not run.')
+        ->toContain('the failure depends on a fact outside this repository')
+        ->toContain('"Does X happen? If yes, Y breaks."')
+        ->toContain('Never use a question to skip a run or a trace you could do.')
+        ->toContain('use `traced` when every step of the failure is in the repository')
         ->toContain('Never call a finding `reproduced` because some command ran.');
+});
+
+it('asks each specialist to name the outside fact a candidate depends on', function () {
+    $agents = DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), []);
+
+    expect($agents['review-logic']['prompt'])
+        ->toContain('outside fact: The fact outside the repository this depends on, or none.');
 });
 
 it('reports only what should change before merge, and leaves nits to the conventions specialist', function () {
