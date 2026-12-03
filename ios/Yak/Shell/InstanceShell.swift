@@ -308,18 +308,18 @@ struct InstanceShell: View {
         isObservationsOpen = false
         observationsOverThreadID = scene.state.threadID
         if webPageFrame?.area != area {
-            let frame = WebPageFrameModel(session: session, area: area, isOffered: webPageAreas.contains(area))
-            frame.openThread = { [weak scene] threadID in
-                closeWebPage()
-                scene?.open(thread: threadID, isCompactWidth: model.isCompactWidth)
-            }
-            frame.openBrowser = { model.browserURL = $0 }
-            webPageFrame = frame
+            webPageFrame = WebPageFrameModel(session: session, area: area, isOffered: webPageAreas.contains(area))
         }
         if isCompactWidth { scene.setDrawerOpen(false) }
     }
 
     private func closeWebPage() { webPageFrame = nil }
+
+    /// The pages the server offers now; a frame that is open for a page it stopped offering says so.
+    private func setWebPageAreas(_ areas: [WebPageArea]) {
+        if webPageAreas != areas { webPageAreas = areas }
+        if let webPageFrame, !areas.contains(webPageFrame.area) { webPageFrame.serverStoppedOffering() }
+    }
 
     private var taskProblemBinding: Binding<Bool> {
         Binding(get: { taskOpener.problem != nil }, set: { if !$0 { taskOpener.problem = nil } })
@@ -358,7 +358,7 @@ struct InstanceShell: View {
         if let latest = await model.instances.all().first(where: { $0.id == routedInstance.id }) {
             storedInstance = latest
         }
-        webPageAreas = await session.me()?.offeredPageAreas ?? []
+        if let me = await session.me() { setWebPageAreas(me.offeredPageAreas) }
     }
 
     private var showsAccount: Binding<Bool> {
@@ -434,7 +434,7 @@ struct InstanceShell: View {
             await drawer.configure(
                 serverFilters: await session.threadFilters(), viewerID: await session.me()?.user.id.value)
             listState = state
-            webPageAreas = await session.me()?.offeredPageAreas ?? []
+            if let me = await session.me() { setWebPageAreas(me.offeredPageAreas) }
             await model.push?.refreshBadge()
             if state.isWholeMine, let list = state.list {
                 model.widgets?.listLoaded(instance: instance, list: list)

@@ -153,6 +153,8 @@ final class WebConversationPageView: NSObject, WebConversationPage, WKNavigation
 
     func loadRedeem(_ request: URLRequest) { webView.load(request) }
 
+    func reload() { webView.reload() }
+
     func deliver(_ message: EmbedAppMessage) {
         guard let dictionary = message.dictionary() else { return }
         webView.callAsyncJavaScript(

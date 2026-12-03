@@ -14,9 +14,9 @@ import XCTest
 
     private func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
 
-    private func launch(_ scenario: String) throws {
+    private func launch(_ scenario: String, extraArguments: [String] = []) throws {
         try stub.play(scenario)
-        app.launchArguments = ["-yakTestInstance", stub.url, "-yakTestToken", "stub-token"]
+        app.launchArguments = ["-yakTestInstance", stub.url, "-yakTestToken", "stub-token"] + extraArguments
         app.launchRetryingOnce()
         if !app.otherElements["drawer"].waitForExistence(timeout: 10) { app.buttons["threads.button"].tap() }
         XCTAssertTrue(element("drawer.tile.observations").waitForExistence(timeout: Wait.firstLoad))
@@ -119,9 +119,30 @@ import XCTest
         try launch("pages-basic")
         open("deployments")
         waitForPage("Deployments")
-        app.webViews.buttons["Open the documentation"].firstMatch.tap()
+        app.webViews.links["Open the documentation"].firstMatch.tap()
         let sheet = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
         XCTAssertTrue(sheet.wait(for: .runningForeground, timeout: Wait.appear))
+    }
+
+    func testALinkMessageOfThePageOpensTheBrowserSheet() throws {
+        try launch("pages-basic")
+        open("deployments")
+        waitForPage("Deployments")
+        app.webViews.buttons["Post a link message"].firstMatch.tap()
+        let sheet = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        XCTAssertTrue(sheet.wait(for: .runningForeground, timeout: Wait.appear))
+    }
+
+    /// The web app's own address of a page is never loaded with the embed session: it opens in the frame through its
+    /// embed path.
+    func testAWebAddressOfAPageOpensInTheFrameThroughItsEmbedPath() throws {
+        try launch("pages-basic")
+        open("deployments")
+        waitForPage("Deployments")
+        app.webViews.links["Open the deployment by its web address"].firstMatch.tap()
+        waitForTitle("Retry failed rows deployment")
+        waitForPage("/app/embed/deployments/a1B2c3D4")
+        XCTAssertTrue(try embedState().contains("loads=2"))
     }
 
     func testTheOpenInBrowserButtonOpensThePageOnTheWeb() throws {
@@ -204,7 +225,8 @@ import XCTest
     }
 
     func testASlowPageShowsTheSlowStateThenThePageOnceTheServerAnswers() throws {
-        try launch("pages-slow")
+        // The page may wait as long as the test needs: the audit of the slow state cannot race the timeout.
+        try launch("pages-slow", extraArguments: ["-yakTestWebPageFailAfter", "600"])
         open("deployments")
         XCTAssertTrue(element("webPage.loading").waitForExistence(timeout: Wait.appear))
         XCTAssertTrue(element("webPage.slow").waitForExistence(timeout: Wait.appear))
@@ -216,13 +238,14 @@ import XCTest
 
     // MARK: Settings
 
-    func testSettingsNoLongerHasTheStopgapLinks() throws {
+    func testSettingsKeepsOnlyTheSetupRunsLink() throws {
         try launch("pages-basic")
         element("drawer.account").tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Wait.appear))
+        // PR reviews has its tile in the drawer; the setup runs row is the only way to that page.
         XCTAssertFalse(element("settings.web.reviews").exists)
-        XCTAssertFalse(element("settings.web.setup").exists)
-        XCTAssertFalse(app.staticTexts["On the web"].exists)
+        XCTAssertTrue(element("settings.web.setup").waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(app.staticTexts["On the web"].exists)
     }
 
     private func audit() throws {

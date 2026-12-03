@@ -80,6 +80,7 @@ public actor InstanceSession {
     }
 
     public nonisolated let instance: Instance
+    nonisolated let embedSessionBroker = EmbedSessionBroker()
 
     private let instances: InstanceStore
     private let tokens: any TokenStore

@@ -1,8 +1,10 @@
 import Foundation
 
 /// The Deployments and PR reviews pages of the embedded app, as the stub serves them: a fixture page that speaks the
-/// script bridge's page form of `ready` and carries one link of each kind (a thread, a page of the same area, a page
-/// of the other area, and an outside address).
+/// script bridge's page form of `ready` and carries the links the real pages have: plain anchors to a page of the same
+/// area and of the other area, an anchor to a thread, an outside anchor that opens a new window (`target="_blank"`), and
+/// a button that posts a `link` message as the bridge does for an address outside `/app/embed/`. The real pages draw
+/// their thread link with an Inertia `<Link>`, which the app cannot see; this page draws a plain anchor.
 extension StubEmbed {
     /// How long `pages-slow` holds a page load before the stub gives up waiting for the release.
     static let slowPageLimit = Duration.seconds(120)
@@ -92,8 +94,11 @@ extension StubEmbed {
             <ul>
             <li><a href="/app/embed/deployments/a1B2c3D4" data-testid="link-deployment">Open the deployment Retry failed rows</a></li>
             <li><a href="/app/embed/pr-reviews/example/web/2301" data-testid="link-review">Open the review of example/web #2301</a></li>
+            <li><a href="/app/embed/pr-reviews/web/2301" data-testid="link-review-short">Open the short review</a></li>
+            <li><a href="/deployments/a1B2c3D4" data-testid="link-web-form">Open the deployment by its web address</a></li>
             <li><a href="/threads/d0e515ef" data-testid="link-thread">Open the thread of this deployment</a></li>
-            <li><button id="outside" data-testid="link-outside">Open the documentation</button></li>
+            <li><a href="https://example.com/docs" target="_blank" rel="noopener" data-testid="link-outside">Open the documentation</a></li>
+            <li><button id="message" data-testid="link-message">Post a link message</button></li>
             <li><button id="expire" data-testid="page-expire">Expire the session</button></li>
             </ul>
             </main>
@@ -104,7 +109,7 @@ extension StubEmbed {
                 var handlers = window.webkit && window.webkit.messageHandlers;
                 if (handlers && handlers.yak) { handlers.yak.postMessage(message); }
               }
-              document.getElementById("outside").addEventListener("click", function () {
+              document.getElementById("message").addEventListener("click", function () {
                 post({ type: "link", url: "https://example.com/docs" });
               });
               document.getElementById("expire").addEventListener("click", function () {

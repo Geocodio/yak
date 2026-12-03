@@ -5,8 +5,8 @@ import XCTest
 @MainActor final class WebPagesWalkthroughTests: WalkthroughCase {
     private func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
 
-    private func launch(_ scenario: String) throws {
-        try start(scenario, paired: true)
+    private func launch(_ scenario: String, extraArguments: [String] = []) throws {
+        try start(scenario, paired: true, extraArguments: extraArguments)
         // A cold start with no thread shows the new thread screen, the drawer being one tap away.
         _ = app.otherElements["drawer"].waitForExistence(timeout: 10)
         if !app.buttons["drawer.account"].isHittable, app.buttons["threads.button"].exists {
@@ -55,7 +55,7 @@ import XCTest
     }
 
     func testLoadingAndSlow() throws {
-        try launch("pages-slow")
+        try launch("pages-slow", extraArguments: ["-yakTestWebPageFailAfter", "600"])
         open("deployments")
         XCTAssertTrue(element("webPage.loading").waitForExistence(timeout: Wait.appear))
         try shoot("pages-loading")

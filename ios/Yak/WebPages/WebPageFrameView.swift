@@ -13,6 +13,8 @@ struct WebPageFrameView: View {
     /// Leaves the frame: the drawer on a compact phone, the empty detail on a wide screen.
     let close: () -> Void
     let openBrowser: (URL) -> Void
+    /// Opens a thread of this instance in the app.
+    let openThread: (String) -> Void
 
     @Environment(\.previewDefaults) private var defaults
 
@@ -45,6 +47,14 @@ struct WebPageFrameView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("webPage.frame")
         .task { model.begin() }
+        .onChange(of: model.pendingRequest, initial: true) { _, pending in
+            guard let pending else { return }
+            model.requestHandled(serial: pending.serial)
+            switch pending.request {
+            case .openThread(let id): openThread(id)
+            case .openBrowser(let url): openBrowser(url)
+            }
+        }
         .onChange(of: isOffline, initial: true) { model.connectivityChanged(isOnline: !isOffline) }
     }
 
@@ -96,6 +106,10 @@ struct WebPageFrameView: View {
             StateMessage(
                 title: Text("webPage.notFound.title"), detail: Text("webPage.notFound.body"),
                 systemImage: "questionmark.folder", identifier: "webPage.notFound", actions: { EmptyView() })
+        case .notOffered:
+            StateMessage(
+                title: Text("webPage.notOffered.title \(areaName)"), detail: Text("webPage.notOffered.body"),
+                systemImage: "exclamationmark.triangle", identifier: "webPage.notOffered", actions: { EmptyView() })
         case .updateNeeded:
             StateMessage(
                 title: Text("load.update.title"), detail: Text("webPage.update.body \(areaName)"),

@@ -7,6 +7,9 @@ extension InstanceSession {
         return try await client.send(.webSession(path: path))
     }
 
+    /// Turns for making the embed session every web view of this instance shares.
+    public nonisolated var embedSessions: EmbedSessionBroker { embedSessionBroker }
+
     /// True only in the app's Debug test mode, where the embedded page may be on plain http at 127.0.0.1.
     public nonisolated var allowsLoopbackHTTP: Bool { environment.allowsInsecureRealtime }
 

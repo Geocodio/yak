@@ -62,7 +62,9 @@ import Testing
         let html = body(reply)
         #expect(html.contains(#"post({ type: "ready", url: location.pathname + location.search"#))
         #expect(!html.contains("threadId"))
-        #expect(html.contains("/threads/d0e515ef") && html.contains("https://example.com/docs"))
+        #expect(
+            html.contains("/threads/d0e515ef") && html.contains(#"href="https://example.com/docs" target="_blank""#))
+        #expect(html.contains("/deployments/a1B2c3D4") && html.contains("Post a link message"))
     }
 
     @Test(arguments: [

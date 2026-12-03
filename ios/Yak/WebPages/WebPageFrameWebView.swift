@@ -27,6 +27,28 @@ struct WebPageFrameWebView: UIViewRepresentable {
     }
 }
 
+/// Records when a finger touches the web view, and gets in the way of nothing: the touch goes on to the page.
+private final class FrameTouchRecorder: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var onTouch: () -> Void = {}
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch()
+        state = .failed
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
+}
+
 /// The web view of a page frame and everything it reports. It accepts messages only from the main frame on the
 /// instance's origin, and the page may navigate only to the redeem and to the pages of the two areas.
 @MainActor
@@ -65,6 +87,9 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
         webView.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: WKWebView, _) in
             view.pageZoom = WebPageZoom.value(for: view.traitCollection.preferredContentSizeCategory)
         }
+        let recorder = FrameTouchRecorder(target: nil, action: nil)
+        recorder.onTouch = { [weak model] in MainActor.assumeIsolated { model?.touched() } }
+        webView.addGestureRecognizer(recorder)
         observations = [
             webView.observe(\.canGoBack) { [weak model] view, _ in
                 MainActor.assumeIsolated { model?.backStateChanged(canGoBack: view.canGoBack) }
@@ -79,10 +104,15 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
 
     func loadRedeem(_ request: URLRequest) { webView.load(request) }
 
+    /// Only an `/app/embed/` page of the two areas is loaded, whoever asks.
     func load(_ url: URL) {
-        guard policy.isInstanceOrigin(url) else { return }
+        guard policy.isInstanceOrigin(url), WebPageRoute.route(for: url, policy: policy) != nil,
+            url.path.hasPrefix(EmbedNavigationPolicy.embedPathPrefix)
+        else { return }
         webView.load(URLRequest(url: url))
     }
+
+    func reload() { webView.reload() }
 
     func goBack() { webView.goBack() }
 
@@ -122,12 +152,15 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
             isUserInitiated: type == .linkActivated || type == .formSubmitted, policy: policy)
         switch decision {
         case .allow: return target == nil ? .cancel : .allow
-        case .cancel, .openFile: return .cancel
+        case .cancel: return .cancel
+        case .loadInFrame(let route):
+            model?.open(route: route)
+            return .cancel
         case .openLink(let url):
-            model?.open(link: url)
+            model?.request(.openBrowser(url))
             return .cancel
         case .openThread(let id):
-            model?.openThread(id)
+            model?.request(.openThread(id))
             return .cancel
         }
     }
@@ -167,7 +200,8 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
 
     // MARK: Windows
 
-    /// A link that asks for a new window opens as the same link would in the frame; no window is made.
+    /// A script's request for a new window opens a page of the two areas in the frame and nothing else; no window is
+    /// made, and no other address (the redeem path least of all) is opened from here.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
@@ -177,11 +211,12 @@ final class WebPageFramePageView: NSObject, WebPageFramePage, WKNavigationDelega
             url: navigationAction.request.url, method: navigationAction.request.httpMethod, isMainFrame: true,
             isUserInitiated: type == .linkActivated || type == .formSubmitted, policy: policy)
         switch decision {
-        case .openLink(let url): model?.open(link: url)
-        case .openThread(let id): model?.openThread(id)
+        case .loadInFrame(let route): model?.open(route: route)
         case .allow:
-            if let url = navigationAction.request.url { model?.open(link: url) }
-        case .cancel, .openFile: break
+            if let url = navigationAction.request.url, let route = WebPageRoute.route(for: url, policy: policy) {
+                model?.open(route: route)
+            }
+        default: break
         }
         return nil
     }

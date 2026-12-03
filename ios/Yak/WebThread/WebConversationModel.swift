@@ -48,6 +48,12 @@ struct AgentsReport: Equatable {
     /// Starts an archive of the page as it is now and calls `completion` with it; nil when the web view cannot make
     /// one. The archive is requested before this returns, so a message sent right after it cannot change what it holds.
     func captureArchive(_ completion: @escaping @MainActor (Data?) -> Void)
+    /// Loads the page the web view is on again, with the session its cookies hold.
+    func reload()
+}
+
+extension WebConversationPage {
+    func reload() {}
 }
 
 /// The last loaded copy of a thread's page, kept on the phone for reading offline.
@@ -137,6 +143,7 @@ final class WebConversationModel {
     private var isShownByPane: Bool { requestOwner != nil }
     @ObservationIgnored private(set) var page: (any WebConversationPage)?
     @ObservationIgnored private let mint: Mint
+    @ObservationIgnored private let turns: EmbedTurnKeeper
     @ObservationIgnored private let copies: Copies
     @ObservationIgnored private var copyThreadIDs: Set<String> = []
     @ObservationIgnored private var copyTask: Task<Void, Never>?
@@ -170,9 +177,11 @@ final class WebConversationModel {
 
     init(
         instanceURL: URL, allowsLoopbackHTTP: Bool, mint: @escaping Mint, copies: @escaping Copies = { nil },
+        sessions: EmbedSessionBroker? = nil,
         now: @escaping () -> WebConversationInstant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
+        turns = EmbedTurnKeeper(broker: sessions)
         self.instanceURL = instanceURL
         self.allowsLoopbackHTTP = allowsLoopbackHTTP
         self.mint = mint
@@ -205,7 +214,7 @@ final class WebConversationModel {
                     return .failed(Self.mintFailure(of: error))
                 }
             },
-            copies: { [weak session] in await session?.offlineCopies() })
+            copies: { [weak session] in await session?.offlineCopies() }, sessions: session.embedSessions)
     }
 
     nonisolated static func mintFailure(of failure: APIFailure) -> WebConversationMachine.MintFailure {
@@ -384,13 +393,19 @@ final class WebConversationModel {
     var phase: WebConversationMachine.Phase { machine.phase }
 
     private func apply(_ event: WebConversationMachine.Event) {
+        switch event {
+        case .navigation(.http(401)), .page(.authExpired): turns.sessionEnded()
+        default: break
+        }
         let effects = machine.handle(event, at: now())
         for effect in effects {
             switch effect {
             case .mint: startMint()
             case .redeem: redeem()
+            case .reload: page?.reload()
             }
         }
+        turns.settle(machine.phase)
         scheduleTick()
         updateSavedCopy()
         deliverPendingFocus()
@@ -405,8 +420,13 @@ final class WebConversationModel {
         }
         mintTask = Task { [weak self] in
             guard let self else { return }
+            guard await turns.takeTurn() else {
+                guard !Task.isCancelled else { return }
+                return apply(.mintSkipped)
+            }
+            guard !Task.isCancelled else { return turns.abandon() }
             let result = await mint(path)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return turns.abandon() }
             switch result {
             case .failed(let failure): apply(.mintFailed(failure))
             case .minted(let session):

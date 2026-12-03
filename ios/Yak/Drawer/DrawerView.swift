@@ -229,10 +229,10 @@ struct DrawerView: View {
     @ViewBuilder private var tiles: some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(spacing: Design.Space.compact) { tileButtons }
-                .padding(.horizontal, 16).padding(.vertical, 6)
+                .padding(.horizontal, Design.Space.pageInset).padding(.vertical, Design.Space.small)
         } else {
             HStack(spacing: Design.Space.compact) { tileButtons }
-                .padding(.horizontal, 16).padding(.vertical, 6)
+                .padding(.horizontal, Design.Space.pageInset).padding(.vertical, Design.Space.small)
         }
     }
 

@@ -10,9 +10,11 @@ import YakKit
 @MainActor protocol WebPageFramePage: AnyObject {
     /// Loads the POST that redeems a code; the server answers with a redirect to the page.
     func loadRedeem(_ request: URLRequest)
-    func deliver(_ message: EmbedAppMessage)
-    /// Loads a page of the two areas with a GET in the same web view.
+    /// Loads an `/app/embed/` page of the two areas with a GET in the same web view.
     func load(_ url: URL)
+    /// Loads the page the web view is on again, with the session its cookies hold.
+    func reload()
+    func deliver(_ message: EmbedAppMessage)
     /// One step back in the frame's own history.
     func goBack()
 }
@@ -21,24 +23,40 @@ import YakKit
 /// thread's conversation, driven by the page mode of `WebConversationMachine`. Nothing of these pages is saved for
 /// offline reading, so a lost network is a state the person can retry, and the page loads again by itself when the
 /// connection returns.
+///
+/// The model holds no closure of the screen that shows it: what the page asks for (a thread, the browser sheet) is a
+/// value in `pendingRequest` that the view carries out. A model that kept the shell alive through a closure would keep
+/// its web view, and the web view keeps the embed data store from being erased.
 @MainActor @Observable
 final class WebPageFrameModel {
+    enum Request: Equatable {
+        case openThread(String)
+        case openBrowser(URL)
+    }
+
+    struct PendingRequest: Equatable {
+        let serial: Int
+        let request: Request
+    }
+
     let area: WebPageArea
     /// The page the web view shows now; it follows the page's own `ready` and the web view's address.
     private(set) var route: WebPageRoute
     private(set) var machine: WebConversationMachine
     private(set) var canGoBack = false
     private(set) var isOnline = true
+    /// The server stopped offering the page while the frame was open.
+    private(set) var isWithdrawn = false
+    private(set) var pendingRequest: PendingRequest?
     let instanceURL: URL
     let policy: EmbedNavigationPolicy
 
-    /// Carries out what the page asks for that the frame cannot: a thread opens natively, an outside link in the sheet.
-    @ObservationIgnored var openThread: @MainActor (String) -> Void = { _ in }
-    @ObservationIgnored var openBrowser: @MainActor (URL) -> Void = { _ in }
     @ObservationIgnored private(set) var page: (any WebPageFramePage)?
     @ObservationIgnored private let allowsLoopbackHTTP: Bool
     @ObservationIgnored private let mint: WebConversationModel.Mint
     @ObservationIgnored private let isOffered: Bool
+    @ObservationIgnored private let timing: WebConversationMachine.Timing
+    @ObservationIgnored private let turns: EmbedTurnKeeper
     @ObservationIgnored private let now: () -> WebConversationInstant
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var tickTask: Task<Void, Never>?
@@ -46,12 +64,17 @@ final class WebPageFrameModel {
     @ObservationIgnored private var redeemRequest: URLRequest?
     @ObservationIgnored private var lastProcessEndAt: WebConversationInstant?
     @ObservationIgnored private var hasBegun = false
+    @ObservationIgnored private var requestSerial = 0
+    @ObservationIgnored private var isRecoveringFromBack = false
+    /// A `link` message of the page counts only right after a touch of the person: script in a page can post one on a timer.
+    @ObservationIgnored private var touches = RecentTouchGate()
     /// The titles the pages gave, by route, so a step back in the frame's history finds its title again.
     @ObservationIgnored private var titles: [WebPageRoute: String] = [:]
 
     init(
         area: WebPageArea, isOffered: Bool, instanceURL: URL, allowsLoopbackHTTP: Bool,
-        mint: @escaping WebConversationModel.Mint,
+        mint: @escaping WebConversationModel.Mint, sessions: EmbedSessionBroker? = nil,
+        timing: WebConversationMachine.Timing = .init(),
         now: @escaping () -> WebConversationInstant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -60,15 +83,21 @@ final class WebPageFrameModel {
         self.instanceURL = instanceURL
         self.allowsLoopbackHTTP = allowsLoopbackHTTP
         self.mint = mint
+        self.timing = timing
         self.now = now
         self.sleep = sleep
+        turns = EmbedTurnKeeper(broker: sessions)
         route = area.listRoute
         policy = EmbedNavigationPolicy(instanceURL: instanceURL, allowsLoopbackHTTP: allowsLoopbackHTTP)
-        machine = WebConversationMachine(page: isOffered)
+        machine = WebConversationMachine(page: isOffered, timing: timing)
     }
 
     /// A model that mints through the session's web-session endpoint.
     convenience init(session: InstanceSession, area: WebPageArea, isOffered: Bool) {
+        var timing = WebConversationMachine.Timing()
+        #if DEBUG
+            if let failAfter = TestMode.pageFailAfter() { timing.failAfter = failAfter }
+        #endif
         self.init(
             area: area, isOffered: isOffered,
             instanceURL: session.instance.url, allowsLoopbackHTTP: session.allowsLoopbackHTTP,
@@ -80,7 +109,7 @@ final class WebPageFrameModel {
                 } catch {
                     return .failed(WebConversationModel.mintFailure(of: error))
                 }
-            })
+            }, sessions: session.embedSessions, timing: timing)
     }
 
     // MARK: What the frame draws
@@ -88,7 +117,8 @@ final class WebPageFrameModel {
     var phase: WebConversationMachine.Phase { machine.phase }
 
     var presentation: WebPageFramePresentation {
-        .make(phase: machine.phase, isOnline: isOnline, isList: route.isList)
+        if isWithdrawn { return .notOffered }
+        return .make(phase: machine.phase, isOnline: isOnline, isList: route.isList)
     }
 
     /// The title the header shows: the area's name on a list page, the page's own title on a page inside it.
@@ -105,7 +135,7 @@ final class WebPageFrameModel {
 
     /// Starts the first load; later calls do nothing.
     func begin() {
-        guard !hasBegun else { return }
+        guard !hasBegun, !isWithdrawn else { return }
         hasBegun = true
         apply(.begin)
     }
@@ -115,13 +145,22 @@ final class WebPageFrameModel {
         if machine.phase == .loading(.redeeming) { redeem() }
     }
 
-    /// Retry: a new session and a new load of the page the person is on.
+    /// The server stopped offering the page: the frame says so and loads nothing more.
+    func serverStoppedOffering() {
+        guard !isWithdrawn else { return }
+        isWithdrawn = true
+        mintTask?.cancel()
+        tickTask?.cancel()
+        turns.abandon()
+    }
+
+    /// Retry: a new session and a new load of the page the person is on. The machine keeps its record of earlier
+    /// re-mints, so Retry cannot start a loop of them.
     func retry() {
-        guard presentation.offersRetry || presentation == .offline else { return }
-        machine = WebConversationMachine(page: isOffered)
+        guard !isWithdrawn, machine.phase != .unsupported else { return }
         mintTask?.cancel()
         hasBegun = true
-        apply(.begin)
+        apply(.retry)
     }
 
     /// The page reloads its data in place; a page that is not ready loads again instead.
@@ -133,17 +172,28 @@ final class WebPageFrameModel {
         }
     }
 
-    func goBack() { page?.goBack() }
+    /// One step back in the frame's history. When the last page the frame was sent to was gone or refused, the page
+    /// the step returns to is the one that works.
+    func goBack() {
+        isRecoveringFromBack = machine.phase == .failed(.notFound) || machine.phase == .failed(.forbidden)
+        page?.goBack()
+    }
 
     func timePassed() { apply(.tick) }
 
     private func apply(_ event: WebConversationMachine.Event) {
+        switch event {
+        case .navigation(.http(401)), .page(.authExpired): turns.sessionEnded()
+        default: break
+        }
         for effect in machine.handle(event, at: now()) {
             switch effect {
             case .mint: startMint()
             case .redeem: redeem()
+            case .reload: page?.reload()
             }
         }
+        turns.settle(machine.phase)
         scheduleTick()
     }
 
@@ -153,8 +203,13 @@ final class WebPageFrameModel {
         let path = route.path
         mintTask = Task { [weak self] in
             guard let self else { return }
+            guard await turns.takeTurn() else {
+                guard !Task.isCancelled else { return }
+                return apply(.mintSkipped)
+            }
+            guard !Task.isCancelled else { return turns.abandon() }
             let result = await mint(path)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return turns.abandon() }
             switch result {
             case .failed(let failure): apply(.mintFailed(failure))
             case .minted(let session):
@@ -197,21 +252,28 @@ final class WebPageFrameModel {
     func addressChanged(_ url: URL?) {
         guard let url, let changed = WebPageRoute.route(for: url, policy: policy) else { return }
         route = changed
+        if isRecoveringFromBack {
+            isRecoveringFromBack = false
+            apply(.page(.pageReady(path: changed.path, title: titles[changed] ?? "")))
+        }
     }
 
     func backStateChanged(canGoBack: Bool) {
         if self.canGoBack != canGoBack { self.canGoBack = canGoBack }
     }
 
+    /// A finger went down on the page.
+    func touched() { touches.touched(at: now()) }
+
     func pageProcessEnded() {
         let at = now()
         let previous = lastProcessEndAt
         lastProcessEndAt = at
-        if let previous, previous.duration(to: at) < machine.timing.reMintInterval {
+        if let previous, previous.duration(to: at) < timing.reMintInterval {
             mintTask?.cancel()
             apply(.pageCrashLoop)
         } else {
-            machine = WebConversationMachine(page: isOffered)
+            machine = WebConversationMachine(page: isOffered, timing: timing)
             mintTask?.cancel()
             apply(.begin)
         }
@@ -232,7 +294,9 @@ final class WebPageFrameModel {
                 titles[readyRoute] = title
             }
             apply(.page(message))
-        case .link(let url): open(link: url)
+        case .link(let url):
+            guard touches.takesAction(at: now()) else { return Self.log("A page link without a touch was ignored") }
+            open(link: url)
         case .authExpired, .error: apply(.page(message))
         default: break
         }
@@ -242,12 +306,26 @@ final class WebPageFrameModel {
     /// outside address that passed the link rule opens in the browser sheet.
     func open(link url: URL) {
         switch WebPageLink.decide(url, policy: policy) {
-        case .openThread(let id): openThread(id)
-        case .samePage(let target):
-            page?.load(instanceURL.appending(path: target.path))
-        case .openBrowser(let link): openBrowser(link)
+        case .openThread(let id): request(.openThread(id))
+        case .samePage(let target): open(route: target)
+        case .openBrowser(let link): request(.openBrowser(link))
         case .refuse: Self.log("A page link was refused")
         }
+    }
+
+    /// Opens a page of the two areas in the frame, always through its embed path.
+    func open(route target: WebPageRoute) {
+        page?.load(instanceURL.appending(path: target.path))
+    }
+
+    func request(_ request: Request) {
+        requestSerial += 1
+        pendingRequest = PendingRequest(serial: requestSerial, request: request)
+    }
+
+    /// The view carried the request out.
+    func requestHandled(serial: Int) {
+        if pendingRequest?.serial == serial { pendingRequest = nil }
     }
 
     private static func log(_ message: String) {

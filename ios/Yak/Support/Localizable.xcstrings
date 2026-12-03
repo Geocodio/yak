@@ -31,6 +31,26 @@
         }
       }
     },
+    "settings.web.header" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the web"
+          }
+        }
+      }
+    },
+    "settings.web.setup" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repositories and setup runs"
+          }
+        }
+      }
+    },
     "subThread.definition" : {
       "localizations" : {
         "en" : {
@@ -13090,6 +13110,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Page not found"
+          }
+        }
+      }
+    },
+    "webPage.notOffered.body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Yak server no longer offers this page."
+          }
+        }
+      }
+    },
+    "webPage.notOffered.title %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not available"
           }
         }
       }
