@@ -267,3 +267,52 @@ it('keeps a hostile claim from forming a link, an image, a mention or a tag', fu
         ->and($modelText)->not->toContain('](')->not->toContain(']:')->not->toContain('![')->not->toContain('][')
         ->not->toMatch('/<[A-Za-z\/!?]/')->not->toMatch('/(?<![A-Za-z0-9])@\w/')->not->toMatch("/^[ \t>*+-]*(`{3,}|~{3,})/m");
 });
+
+it('renders a plain comment: the lead and claim, the fold with the proof, and the footer', function () {
+    $expected = "**Blocks merge.** A second refund request pays out twice.\n\n"
+        . "<details><summary>Reproduced in the sandbox</summary>\n\n```\nphp artisan test --filter=RefundTwiceTest\n```\n\n```\nFAILED: expected 1 payout, got 2\n```\n\n</details>\n\n"
+        . '<sub>Correctness · found by logic (3 of 3 runs) and security</sub>';
+
+    expect(DeepReviewBody::comment(bodyCandidate(), bodyPlan(), style: 'plain'))->toBe($expected);
+});
+
+it('renders a plain traced comment with the evidence in the fold and no command', function () {
+    $candidate = bodyCandidate(['severity' => 'should_fix', 'outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => 'refund() never reads refunded_at.', 'raised_by' => ['logic#1']]);
+
+    expect(DeepReviewBody::comment($candidate, style: 'plain'))
+        ->toBe("**Should fix.** A second refund request pays out twice.\n\n<details><summary>Traced through the code</summary>\n\nrefund() never reads refunded_at.\n\n</details>\n\n<sub>Correctness · found by logic</sub>");
+});
+
+it('puts a suggestion between the claim and the fold in a plain comment', function () {
+    $suggestion = "```original\n\$a = 1;\n```\n\n```suggestion\n\$a = 2;\n```";
+    $comment = DeepReviewBody::comment(bodyCandidate(['suggestion' => $suggestion]), bodyPlan(), style: 'plain');
+
+    expect($comment)->toContain("pays out twice.\n\n{$suggestion}\n\n<details><summary>Reproduced in the sandbox");
+});
+
+it('leaves the nit prefix off a plain consider comment', function () {
+    $comment = DeepReviewBody::comment(bodyCandidate(['severity' => 'consider', 'claim' => 'nit: rename this variable.']), bodyPlan(), style: 'plain');
+
+    expect($comment)->toStartWith('**Nit.** Rename this variable.');
+});
+
+it('renders a plain question with its footer, no fold and no suggestion', function () {
+    $candidate = bodyCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'suggestion' => "```original\nx\n```\n\n```suggestion\ny\n```"]);
+
+    expect(DeepReviewBody::comment($candidate, bodyPlan(), style: 'plain'))
+        ->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · Yak could not prove this either way</sub>");
+});
+
+it('keeps the labels comment as it was', function () {
+    expect(DeepReviewBody::comment(bodyCandidate(), bodyPlan(), style: 'labels'))->toBe(DeepReviewBody::comment(bodyCandidate(), bodyPlan()));
+});
+
+it('renders a plain reply on a first review thread', function () {
+    $reproduced = DeepReviewBody::fastReply(bodyCandidate(), 'plain');
+    $traced = DeepReviewBody::fastReply(bodyCandidate(['outcome' => 'traced', 'proof_command' => null, 'proof_output' => null, 'evidence' => 'Read the code.']), 'plain');
+    $refuted = bodyCandidate(['outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]);
+
+    expect($reproduced)->toStartWith("**Confirmed.** Yak reproduced this in the sandbox.\n\n<details><summary>Reproduced in the sandbox</summary>")
+        ->and($traced)->toBe("**Confirmed.** Yak traced this through the code.\n\n<details><summary>Traced through the code</summary>\n\nRead the code.\n\n</details>")
+        ->and(DeepReviewBody::fastReply($refuted, 'plain'))->toBe(DeepReviewBody::fastReply($refuted));
+});

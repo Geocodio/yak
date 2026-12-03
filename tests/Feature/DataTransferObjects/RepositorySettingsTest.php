@@ -85,3 +85,20 @@ it('reports a preview script whenever its data is present', function () {
 
     expect((new RepositorySettings($repository, $snapshot))->hasPreviewScript())->toBeTrue();
 });
+
+it('has the labels comment style by default', function () {
+    expect(yakSettingsWith(Repository::factory()->make(), [])->reviewCommentStyle())->toBe('labels');
+});
+
+it('the config file key wins over the column for the comment style', function () {
+    $repository = Repository::factory()->make(['pr_review_comment_style' => 'plain']);
+
+    expect(yakSettingsWith($repository, ['config.yml' => "version: 1\nreview:\n  comment_style: labels\n"])->reviewCommentStyle())->toBe('labels')
+        ->and(yakSettingsWith(Repository::factory()->make(), ['config.yml' => "version: 1\nreview:\n  comment_style: plain\n"])->reviewCommentStyle())->toBe('plain');
+});
+
+it('the column sets the comment style when the file has no key', function () {
+    $repository = Repository::factory()->make(['pr_review_comment_style' => 'plain']);
+
+    expect(yakSettingsWith($repository, ['config.yml' => "version: 1\n"])->reviewCommentStyle())->toBe('plain');
+});

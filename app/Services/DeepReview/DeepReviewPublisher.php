@@ -22,6 +22,7 @@ use App\Services\TaskLogger;
 use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
+use App\Support\ReviewWording;
 
 /**
  * Turns a valid deep review result into the second GitHub review of a pull
@@ -56,6 +57,7 @@ class DeepReviewPublisher
         $excludes = $repository->settings()->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         $deepReview = $review->deep_review ?? [];
         $previousReviewId = $review->github_review_id;
+        $style = $repository->settings()->reviewCommentStyle();
 
         $liveHead = $this->liveHead($github, $installationId, $repositoryName, $prNumber);
         $isStale = $liveHead !== $headSha;
@@ -67,8 +69,13 @@ class DeepReviewPublisher
         $fast = $this->fastOutcomes($review, $result, $deepReview, $isStale, $placements);
         $combined = $this->combinedFindings($deepReview, $result, $fast['refutedNumbers']);
         $verdict = $this->verdict($combined);
+        $tally = ReviewWording::tally($combined, count($this->specialistQuestions($result)));
 
-        $postingFindings = array_map(fn (int $index): ReviewFinding => $this->findingFor($result->candidates[$index], $plan), $posting);
+        // A question is an inline comment in plain style; one on an excluded path stays in the summary.
+        $questionIndexes = $style === 'plain' ? $this->postableQuestions($result, $excludes) : [];
+        $placeable = [...$posting, ...$questionIndexes];
+
+        $postingFindings = array_map(fn (int $index): ReviewFinding => $this->findingFor($result->candidates[$index], $plan, $style), $placeable);
 
         try {
             $files = $github->listPullRequestFilesOrFail($installationId, $repositoryName, $prNumber);
@@ -81,11 +88,12 @@ class DeepReviewPublisher
             $postingFindings,
             GitHubDiffLines::buildMap($files),
             $readFileAtHead,
-            implode("\n", array_filter(array_map(fn (int $index): ?string => $result->candidates[$index]->suggestion, $posting))),
-            fn (ReviewFinding $finding, int $position): string => DeepReviewBody::label($result->candidates[$posting[$position]]),
+            implode("\n", array_filter(array_map(fn (int $index): ?string => $result->candidates[$index]->suggestion, $placeable))),
+            fn (ReviewFinding $finding, int $position): string => DeepReviewBody::label($result->candidates[$placeable[$position]]),
             $task,
+            $style === 'plain' ? fn (ReviewFinding $finding, string $body): string => $body : null,
         );
-        $inlineIndexes = array_map(fn (int $position): int => $posting[$position], $placed->indexes);
+        $inlineIndexes = array_map(fn (int $position): int => $placeable[$position], $placed->indexes);
         $bodyIndexes = array_values(array_diff($posting, $inlineIndexes));
 
         foreach ($inlineIndexes as $index) {
@@ -116,7 +124,7 @@ class DeepReviewPublisher
             $renderBody = fn (array $inline, array $folded): string => DeepReviewBody::review(
                 $plan,
                 $result,
-                $this->candidatesAt($result, $inline),
+                $this->candidatesAt($result, array_values(array_diff($inline, $questionIndexes))),
                 $this->candidatesAt($result, $folded),
                 $leftOut,
                 $fast['withoutComment'],
@@ -124,6 +132,9 @@ class DeepReviewPublisher
                 $isStale ? substr($headSha, 0, 7) : null,
                 $footer,
                 $this->withdrewBlockingReview($deepReview, $fast['refutedNumbers']),
+                $style,
+                $tally,
+                $inline !== [],
             );
 
             try {
@@ -140,6 +151,9 @@ class DeepReviewPublisher
                 $placed = new PlacedReviewComments;
                 $inlineIndexes = [];
                 $bodyIndexes = $posting;
+                foreach ($questionIndexes as $index) {
+                    $placements[$index] = 'question';
+                }
                 // A rejected submission is never retried as an approval.
                 $decision['event'] = 'COMMENT';
                 $response = $github->createPullRequestReview(
@@ -180,6 +194,7 @@ class DeepReviewPublisher
                 'counts' => $result->counts(),
                 'left_out' => $leftOut,
                 'stale' => $isStale,
+                'tally' => $tally,
             ],
         ]);
 
@@ -187,9 +202,9 @@ class DeepReviewPublisher
         // failure is logged and never changes the status, so a retry cannot post a second review.
         $this->attempt($task, 'check the approval against the live head', fn () => $this->guardApproval($github, $review, $task, $decision, $deepReviewId, $installationId, $repositoryName, $prNumber, $headSha));
 
-        $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $posting, $response, $installationId, $repositoryName, $prNumber)) ?? [];
-        $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber): void {
-            $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber);
+        $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $placeable, $response, $installationId, $repositoryName, $prNumber)) ?? [];
+        $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber, $style): void {
+            $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber, $style);
         });
         $this->attempt($task, 'update the candidate rows', function () use ($storedCandidates, $placements, $commentRows): void {
             foreach ($storedCandidates as $index => $stored) {
@@ -463,9 +478,43 @@ class DeepReviewPublisher
         };
     }
 
-    private function findingFor(DeepReviewCandidate $candidate, DeepReviewPlan $plan): ReviewFinding
+    /**
+     * A question is stored as a `consider` comment so that readers holding approval on serious comments leave it alone.
+     */
+    private function findingFor(DeepReviewCandidate $candidate, DeepReviewPlan $plan, string $style): ReviewFinding
     {
-        return new ReviewFinding($candidate->file, $candidate->line, $candidate->severity, $candidate->category, DeepReviewBody::comment($candidate, $plan));
+        $severity = $candidate->outcome === 'unproven' ? 'consider' : $candidate->severity;
+
+        return new ReviewFinding($candidate->file, $candidate->line, $severity, $candidate->category, DeepReviewBody::comment($candidate, $plan, style: $style));
+    }
+
+    /**
+     * @return list<DeepReviewCandidate>
+     */
+    private function specialistQuestions(DeepReviewResult $result): array
+    {
+        return array_values(array_filter(
+            $result->questions(),
+            fn (DeepReviewCandidate $candidate): bool => $candidate->source === 'specialist',
+        ));
+    }
+
+    /**
+     * The unproven specialist candidates that may become an inline question: not on an excluded path.
+     *
+     * @param  array<int, string>  $excludes
+     * @return list<int> candidate indexes
+     */
+    private function postableQuestions(DeepReviewResult $result, array $excludes): array
+    {
+        $indexes = [];
+        foreach ($result->candidates as $index => $candidate) {
+            if ($candidate->source === 'specialist' && $candidate->outcome === 'unproven' && ! PathMatcher::matches($candidate->file, $excludes)) {
+                $indexes[] = $index;
+            }
+        }
+
+        return $indexes;
     }
 
     /**
@@ -553,7 +602,7 @@ class DeepReviewPublisher
      * GitHub's create-review response holds only the review, so the inline
      * comments (and the ids reaction polling needs) are fetched separately.
      *
-     * @param  list<int>  $posting
+     * @param  list<int>  $placeable  the candidate indexes handed to the placer, in order
      * @param  array<string, mixed>  $response
      * @return array<int, PrReviewComment> the stored comment of each inline candidate, by candidate index
      */
@@ -563,7 +612,7 @@ class DeepReviewPublisher
         YakTask $task,
         PlacedReviewComments $placed,
         DeepReviewResult $result,
-        array $posting,
+        array $placeable,
         array $response,
         int $installationId,
         string $repositoryName,
@@ -583,7 +632,7 @@ class DeepReviewPublisher
             return [];
         }
 
-        $candidateIndexes = array_map(fn (int $position): int => $posting[$position], $placed->indexes);
+        $candidateIndexes = array_map(fn (int $position): int => $placeable[$position], $placed->indexes);
         $records = ReviewLineComments::record(
             $review,
             $placed,
@@ -612,10 +661,11 @@ class DeepReviewPublisher
         int $installationId,
         string $repositoryName,
         int $prNumber,
+        string $style,
     ): void {
         foreach ($replies as $index => $row) {
             $candidate = $result->candidates[$index];
-            $replyBody = DeepReviewBody::fastReply($candidate);
+            $replyBody = DeepReviewBody::fastReply($candidate, $style);
             if ($replyBody === null) {
                 continue;
             }

@@ -6,6 +6,7 @@ use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Support\ModelText;
+use App\Support\ReviewWording;
 
 /**
  * Every piece of text the deep review puts on GitHub, so the look of a
@@ -17,8 +18,12 @@ final class DeepReviewBody
      * The text of an inline comment after its label: the claim, the optional
      * suggestion fences and the collapsed proof.
      */
-    public static function comment(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan = null, bool $withSuggestion = true): string
+    public static function comment(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan = null, bool $withSuggestion = true, string $style = 'labels'): string
     {
+        if ($style === 'plain') {
+            return self::plainComment($candidate, $plan, $withSuggestion);
+        }
+
         $parts = [ModelText::prose($candidate->claim)];
 
         if ($withSuggestion && $candidate->suggestion !== null) {
@@ -43,6 +48,14 @@ final class DeepReviewBody
      */
     public static function raisedBy(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan = null): string
     {
+        return implode(', ', self::raisedByNames($candidate, $plan));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function raisedByNames(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan): array
+    {
         $runsRaised = [];
         foreach ($candidate->raisedBy as $entry) {
             $name = ModelText::plain(explode('#', $entry)[0]);
@@ -60,13 +73,62 @@ final class DeepReviewBody
             $names[] = $planned > 1 ? "{$name} ({$raised} of {$planned} runs)" : $name;
         }
 
-        return implode(', ', $names);
+        return $names;
+    }
+
+    /**
+     * A comment in plain style: the lead and the claim in one paragraph, the
+     * suggestion fences, the fold with the proof, and the footer. A question
+     * has the question and a footer only.
+     */
+    private static function plainComment(DeepReviewCandidate $candidate, ?DeepReviewPlan $plan, bool $withSuggestion): string
+    {
+        if ($candidate->outcome === 'unproven') {
+            return ReviewWording::QUESTION_LEAD . ' ' . ModelText::prose((string) $candidate->question) . "\n\n" . ReviewWording::questionFooter($candidate->category);
+        }
+
+        $claim = ModelText::prose($candidate->claim);
+        $parts = [ReviewWording::lead($candidate->severity) . ' ' . ($candidate->severity === 'consider' ? ReviewWording::withoutNitPrefix($claim) : $claim)];
+
+        if ($withSuggestion && $candidate->suggestion !== null) {
+            $parts[] = trim($candidate->suggestion);
+        }
+
+        $parts[] = self::plainFold($candidate);
+        $parts[] = ReviewWording::footer($candidate->category, ReviewWording::joinNames(self::raisedByNames($candidate, $plan)));
+
+        return implode("\n\n", array_filter($parts, fn (string $part): bool => $part !== ''));
+    }
+
+    /**
+     * The collapsed proof: the command and its output for a reproduced
+     * finding, the evidence for a traced one.
+     */
+    private static function plainFold(DeepReviewCandidate $candidate): string
+    {
+        $lines = [];
+
+        if ($candidate->outcome === 'reproduced') {
+            $lines[] = ModelText::fenced(trim((string) $candidate->proofCommand));
+            if ($candidate->proofOutput !== null) {
+                $lines[] = ModelText::fenced(trim($candidate->proofOutput));
+            }
+        } elseif (trim($candidate->evidence) !== '') {
+            $lines[] = ModelText::prose($candidate->evidence);
+        }
+
+        if ($lines === []) {
+            return '';
+        }
+
+        return '<details><summary>' . ReviewWording::proofLabel($candidate->outcome) . "</summary>\n\n" . implode("\n\n", $lines) . "\n\n</details>";
     }
 
     /**
      * @param  list<DeepReviewCandidate>  $postedFindings  findings posted as line comments
      * @param  list<DeepReviewCandidate>  $bodyFindings  findings that could not be line comments
      * @param  list<DeepReviewCandidate>  $fastOutcomesWithoutComment  first-pass findings that have no thread to reply on
+     * @param  array{blocking: int, should_fix: int, questions: int}|null  $tally  the counts of the whole review, for the plain style's verdict sentence
      */
     public static function review(
         DeepReviewPlan $plan,
@@ -79,7 +141,14 @@ final class DeepReviewBody
         ?string $staleCommit,
         string $footer,
         bool $withdrewBlockingReview = false,
+        string $style = 'labels',
+        ?array $tally = null,
+        bool $hasInlineComments = false,
     ): string {
+        if ($style === 'plain') {
+            return self::plainReview($plan, $result, $bodyFindings, $leftOut, $fastOutcomesWithoutComment, $policyNote, $staleCommit, $footer, $withdrewBlockingReview, $tally ?? ['blocking' => 0, 'should_fix' => 0, 'questions' => 0], $hasInlineComments);
+        }
+
         $questions = array_values(array_filter(
             $result->questions(),
             fn (DeepReviewCandidate $candidate): bool => $candidate->source === 'specialist',
@@ -154,10 +223,125 @@ final class DeepReviewBody
     }
 
     /**
+     * @param  list<DeepReviewCandidate>  $bodyFindings
+     * @param  list<DeepReviewCandidate>  $fastOutcomesWithoutComment
+     * @param  array{blocking: int, should_fix: int, questions: int}  $tally
+     */
+    private static function plainReview(
+        DeepReviewPlan $plan,
+        DeepReviewResult $result,
+        array $bodyFindings,
+        int $leftOut,
+        array $fastOutcomesWithoutComment,
+        ?string $policyNote,
+        ?string $staleCommit,
+        string $footer,
+        bool $withdrewBlockingReview,
+        array $tally,
+        bool $hasInlineComments,
+    ): string {
+        $questions = array_values(array_filter(
+            $result->questions(),
+            fn (DeepReviewCandidate $candidate): bool => $candidate->source === 'specialist',
+        ));
+
+        $parts = [ReviewWording::verdict($tally['blocking'], $tally['should_fix'], $tally['questions'], $hasInlineComments)];
+
+        if ($questions !== []) {
+            $items = [];
+            foreach ($questions as $position => $candidate) {
+                $items[] = ($position + 1) . '. ' . ModelText::span("{$candidate->file}:{$candidate->line}") . ' ' . ModelText::prose((string) $candidate->question);
+            }
+            $parts[] = "**Questions**\n\n" . implode("\n", $items);
+        }
+
+        [$confirmed, $withdrawn] = self::firstReviewCounts($result);
+        if (($firstReview = ReviewWording::firstReviewSentence($confirmed, $withdrawn)) !== '') {
+            $parts[] = $firstReview;
+        }
+
+        if ($bodyFindings !== []) {
+            $parts[] = "**Findings outside the diff**\n\n" . implode("\n\n", array_map(
+                fn (DeepReviewCandidate $candidate): string => ModelText::span("{$candidate->file}:{$candidate->line}") . "\n\n" . self::comment($candidate, $plan, withSuggestion: false, style: 'plain'),
+                $bodyFindings,
+            ));
+        }
+
+        if ($fastOutcomesWithoutComment !== []) {
+            $parts[] = "**Earlier findings**\n\n" . implode("\n", array_map(
+                fn (DeepReviewCandidate $candidate): string => '- ' . ModelText::span("{$candidate->file}:{$candidate->line}") . ' ' . ModelText::prose($candidate->claim) . ' ' . self::fastOutcomeSentence($candidate),
+                $fastOutcomesWithoutComment,
+            ));
+        }
+
+        if ($leftOut > 0) {
+            $parts[] = $leftOut === 1
+                ? '1 more finding was left out to keep this review short. It is stored with the review.'
+                : "{$leftOut} more findings were left out to keep this review short. They are stored with the review.";
+        }
+
+        if ($withdrewBlockingReview) {
+            $parts[] = 'The first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.';
+        }
+
+        if ($staleCommit !== null) {
+            $parts[] = "New commits arrived while this review ran, so Yak posted it as a comment on `{$staleCommit}`. Request a re-review for the latest changes.";
+        }
+
+        $howItWasDone = ["The deep review ran because {$plan->reasonSentence()}."];
+        if ($result->specialists !== []) {
+            $howItWasDone[] = self::specialistsLine($result);
+        }
+        if ($result->candidates !== []) {
+            $counts = $result->counts();
+            $howItWasDone[] = 'It checked ' . count($result->candidates) . ' candidates: '
+                . "{$counts['reproduced']} reproduced, {$counts['traced']} traced, {$counts['refuted']} refuted, {$counts['unproven']} unproven.";
+        }
+        $parts[] = "<details><summary>How this review was done</summary>\n\n" . implode("\n\n", $howItWasDone) . "\n</details>";
+
+        $parts[] = "<details><summary>For the reviewer</summary>\n\n" . ModelText::prose($result->summary) . "\n</details>";
+
+        if ($policyNote !== null && $policyNote !== '') {
+            $parts[] = $policyNote;
+        }
+
+        if ($footer !== '') {
+            $parts[] = $footer;
+        }
+
+        return implode("\n\n", $parts);
+    }
+
+    /**
+     * What the deep pass did with the first review's findings.
+     *
+     * @return array{0: int, 1: int} the confirmed and the withdrawn count
+     */
+    private static function firstReviewCounts(DeepReviewResult $result): array
+    {
+        $confirmed = $withdrawn = 0;
+        foreach ($result->candidates as $candidate) {
+            if ($candidate->source !== 'fast') {
+                continue;
+            }
+            $confirmed += in_array($candidate->outcome, ['reproduced', 'traced'], true) ? 1 : 0;
+            $withdrawn += $candidate->outcome === 'refuted' ? 1 : 0;
+        }
+
+        return [$confirmed, $withdrawn];
+    }
+
+    /**
      * The reply on a first-pass finding's thread, or null when there is nothing to say.
      */
-    public static function fastReply(DeepReviewCandidate $candidate): ?string
+    public static function fastReply(DeepReviewCandidate $candidate, string $style = 'labels'): ?string
     {
+        if ($style === 'plain' && in_array($candidate->outcome, ['reproduced', 'traced'], true)) {
+            $sentence = $candidate->outcome === 'reproduced' ? 'Yak reproduced this in the sandbox.' : 'Yak traced this through the code.';
+
+            return trim("**Confirmed.** {$sentence}\n\n" . self::plainFold($candidate));
+        }
+
         return match ($candidate->outcome) {
             'reproduced' => "**Reproduced.** The deep review confirmed this finding by running it.\n\n" . self::proofBlock($candidate),
             'traced' => "**Confirmed by tracing.** The deep review followed the code path and this finding holds.\n\n" . self::proofBlock($candidate),
@@ -176,14 +360,7 @@ final class DeepReviewBody
      */
     private static function firstReviewSentence(DeepReviewResult $result): string
     {
-        $confirmed = $withdrawn = 0;
-        foreach ($result->candidates as $candidate) {
-            if ($candidate->source !== 'fast') {
-                continue;
-            }
-            $confirmed += in_array($candidate->outcome, ['reproduced', 'traced'], true) ? 1 : 0;
-            $withdrawn += $candidate->outcome === 'refuted' ? 1 : 0;
-        }
+        [$confirmed, $withdrawn] = self::firstReviewCounts($result);
 
         $noun = fn (int $count): string => $count === 1 ? '1 finding' : "{$count} findings";
 

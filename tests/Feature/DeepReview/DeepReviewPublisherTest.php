@@ -693,3 +693,113 @@ it('records review.deep_submitted', function () {
             'github_event' => 'COMMENT', 'stale' => false, 'counts' => ['reproduced' => 1, 'traced' => 0, 'refuted' => 0, 'unproven' => 1],
         ]);
 });
+
+it('posts a plain inline comment, a verdict summary and no deep review label when the style is plain', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+
+    ($this->publish)(publisherReview($this->task), publisherResult([publisherCandidate(['severity' => 'must_fix'])]));
+
+    [, , , $body, , $comments] = $this->posted[0];
+    expect($comments[0]['body'])->toStartWith('**Blocks merge.** A second refund request pays out twice.')
+        ->toContain('<details><summary>Reproduced in the sandbox</summary>')
+        ->toEndWith('<sub>Correctness · found by logic and security</sub>')
+        ->not->toContain('**[')
+        ->and($body)->toStartWith('**1 problem blocks this merge.** All are inline below, and each proven one shows how it was checked.')
+        ->toContain('<details><summary>How this review was done</summary>')
+        ->toContain('<details><summary>For the reviewer</summary>')
+        ->not->toContain('**Deep review.**')
+        ->and(PrReviewComment::where('github_comment_id', 5000)->sole()->proof_status)->toBe('reproduced');
+});
+
+it('posts an unproven candidate on a diff line as an inline question and lists it in the summary', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+
+    ($this->publish)($review = publisherReview($this->task), publisherResult([
+        publisherCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 86, 'severity' => 'must_fix']),
+    ]));
+
+    [, , , $body, , $comments] = $this->posted[0];
+    $row = PrReviewComment::where('pr_review_id', $review->id)->sole();
+    $candidate = $review->candidates()->sole();
+
+    expect($comments)->toHaveCount(1)
+        ->and($comments[0]['line'])->toBe(86)
+        ->and($comments[0]['body'])->toBe("**Question.** Is the webhook retried?\n\n<sub>Correctness · Yak could not prove this either way</sub>")
+        ->and($row->severity)->toBe('consider')->and($row->proof_status)->toBe('unproven')->and($row->category)->toBe('Correctness')
+        ->and($candidate->placement)->toBe('inline')->and($candidate->pr_review_comment_id)->toBe($row->id)
+        ->and($body)->toStartWith('**No problems found.** 1 question needs an answer from a person. All are inline below')
+        ->toContain("**Questions**\n\n1. `" . DEEP_FILE . ':86` Is the webhook retried?');
+});
+
+it('lists a question outside the diff in the summary only', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+
+    ($this->publish)($review = publisherReview($this->task), publisherResult([
+        publisherCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 400]),
+    ]));
+
+    [, , , $body, , $comments] = $this->posted[0];
+
+    expect($comments)->toBe([])
+        ->and($body)->toContain("**Questions**\n\n1. `" . DEEP_FILE . ':400` Is the webhook retried?')
+        ->and($body)->toStartWith('**No problems found.** 1 question needs an answer from a person.')
+        ->not->toContain('All are inline below')
+        ->and($review->candidates()->sole()->placement)->toBe('question')
+        ->and(PrReviewComment::count())->toBe(0);
+});
+
+it('posts no inline question on an excluded path', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain', 'pr_review_path_excludes' => ['app/Billing/**']]);
+
+    ($this->publish)(publisherReview($this->task), publisherResult([
+        publisherCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 86]),
+    ]));
+
+    expect($this->posted[0][5])->toBe([])->and($this->posted[0][3])->toContain('**Questions**');
+});
+
+it('leaves an unproven candidate out of the inline comments in labels style', function () {
+    ($this->publish)(publisherReview($this->task), publisherResult([
+        publisherCandidate(['outcome' => 'unproven', 'proof_command' => null, 'proof_output' => null, 'question' => 'Is the webhook retried?', 'line' => 86]),
+    ]));
+
+    expect($this->posted[0][5])->toBe([])->and(PrReviewComment::count())->toBe(0);
+});
+
+it('counts the verdict over the whole review and says what the first review did', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [
+        publisherFastFinding($review, 1, 900, 'should_fix'),
+        publisherFastFinding($review, 2, 901, 'must_fix'),
+        publisherFastFinding($review, 3, null, 'consider'),
+    ], 'summary' => 'x', 'decision' => ['event' => 'COMMENT']]]]);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 777]);
+
+    ($this->publish)($review->fresh(), publisherResult([
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]),
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 2, 'outcome' => 'reproduced']),
+        publisherCandidate(['claim' => 'Another.', 'line' => 87]),
+    ]));
+
+    expect($this->posted[0][3])->toStartWith('**1 problem blocks this merge.** 1 more should be fixed.')
+        ->toContain('From the first review: 1 finding confirmed, 1 withdrawn.')
+        ->and($review->fresh()->deep_review['tally'])->toBe(['blocking' => 1, 'should_fix' => 1, 'questions' => 0]);
+});
+
+it('replies on a first review thread in plain words', function () {
+    $this->repository->update(['pr_review_comment_style' => 'plain']);
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, 900)], 'summary' => 'x', 'decision' => ['event' => 'COMMENT']]]]);
+    $replies = [];
+    $this->github->shouldReceive('replyToReviewComment')->andReturnUsing(function (...$arguments) use (&$replies) {
+        $replies[] = $arguments;
+
+        return ['id' => 777];
+    });
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'reproduced'])]));
+
+    expect($replies)->toHaveCount(1)
+        ->and($replies[0][4])->toStartWith("**Confirmed.** Yak reproduced this in the sandbox.\n\n<details><summary>Reproduced in the sandbox</summary>");
+});

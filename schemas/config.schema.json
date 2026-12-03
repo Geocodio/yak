@@ -148,6 +148,11 @@
             }
           }
         },
+        "comment_style": {
+          "type": "string",
+          "enum": ["labels", "plain"],
+          "description": "How Yak words its pull request comments: labels (a bracketed label first) or plain (the severity in words, then the sentence)."
+        },
         "exclude_paths": {
           "type": "array",
           "description": "Path globs Yak leaves out of reviews.",

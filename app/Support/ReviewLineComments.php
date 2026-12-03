@@ -16,6 +16,7 @@ class ReviewLineComments
      * @param  array<string, array<int, true>>  $validLines  file => RIGHT-side lines inside a diff hunk
      * @param  \Closure(string): ?string  $readFileAtHead
      * @param  (\Closure(ReviewFinding, int): string)|null  $labelFor  the bold header inside the brackets
+     * @param  (\Closure(ReviewFinding, string, int): string)|null  $commentFor  the whole comment body, given the finding, its resolved text and its index; replaces the label header
      */
     public static function place(
         array $findings,
@@ -24,6 +25,7 @@ class ReviewLineComments
         string $agentOutput,
         ?\Closure $labelFor = null,
         ?YakTask $task = null,
+        ?\Closure $commentFor = null,
     ): PlacedReviewComments {
         $lineComments = [];
         $lineCommentFindings = [];
@@ -64,13 +66,18 @@ class ReviewLineComments
                 continue;
             }
 
-            $severityLabel = $f->severity === 'consider' ? 'NITPICK' : strtoupper($f->severity);
-            $label = $labelFor !== null ? $labelFor($f, $index) : "{$f->category} · {$severityLabel}";
+            if ($commentFor !== null) {
+                $body = $commentFor($f, $suggestion->body, $index);
+            } else {
+                $severityLabel = $f->severity === 'consider' ? 'NITPICK' : strtoupper($f->severity);
+                $label = $labelFor !== null ? $labelFor($f, $index) : "{$f->category} · {$severityLabel}";
+                $body = "**[{$label}]**\n\n{$suggestion->body}";
+            }
 
             $comment = [
                 'path' => $f->file,
                 'line' => $suggestion->line,
-                'body' => "**[{$label}]**\n\n{$suggestion->body}",
+                'body' => $body,
             ];
 
             if ($suggestion->startLine !== null) {

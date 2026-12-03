@@ -88,6 +88,7 @@ function deepJobSetup(array $options = []): array
         'concerns' => false,
         'failDismiss' => [],
         'verdict' => 'Approve with suggestions',
+        'style' => 'labels',
     ];
 
     config()->set('yak.channels.github.installation_id', 12345);
@@ -101,7 +102,7 @@ function deepJobSetup(array $options = []): array
     $repository = Repository::factory()->create([
         'slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'pr_review_enabled' => true,
         'default_branch' => 'main', 'ci_system' => 'none', 'is_active' => true,
-        'pr_review_deep_enabled' => $options['deepEnabled'],
+        'pr_review_deep_enabled' => $options['deepEnabled'], 'pr_review_comment_style' => $options['style'],
     ]);
     if ($options['enforce']) {
         $repository->setApproval(2, 'enforce', null);
@@ -658,4 +659,45 @@ it('reads the result from the reply, wrapped in prose and a fence, and never fro
 
     expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done')
         ->and(array_filter($setup['state']->commands, fn (string $command): bool => str_contains($command, 'cat ')))->toBe([]);
+});
+
+it('posts the first review in plain words when the repository asks for it', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => [
+        ['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.'],
+        ['file' => 'app/Foo.php', 'line' => 13, 'severity' => 'should_fix', 'category' => 'Data', 'body' => 'The loop reads twice.'],
+        ['file' => 'app/Foo.php', 'line' => 14, 'severity' => 'consider', 'category' => 'Conventions', 'body' => 'nit: rename this.'],
+        ['file' => 'app/Foo.php', 'line' => 99, 'severity' => 'should_fix', 'category' => 'Tests', 'body' => 'No test covers the retry.'],
+    ]]);
+
+    deepJobRun($setup);
+
+    [, , , $body, , $comments] = $setup['state']->reviews[0];
+
+    expect(array_column($comments, 'body'))->toBe([
+        "**Blocks merge.** Null check missing.\n\n<sub>Correctness</sub>",
+        "**Should fix.** The loop reads twice.\n\n<sub>Data</sub>",
+        "**Nit.** Rename this.\n\n<sub>Conventions</sub>",
+    ])
+        ->and($body)->toStartWith('**1 problem blocks this merge.** 2 more should be fixed. All are inline below, and each proven one shows how it was checked.')
+        ->toContain("## Findings outside the diff\n\n")
+        ->toContain('- `app/Foo.php:99` **Should fix.** No test covers the retry.')
+        ->toContain('<summary>For the reviewer</summary>')
+        ->not->toContain('LGTM')
+        ->not->toContain('**[');
+});
+
+it('says no problems found in plain words when the first review has no findings', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => []]);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->reviews[0][3])->toStartWith('**No problems found.**')->not->toContain('LGTM');
+});
+
+it('keeps the labels first review when the style is labels', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'findings' => []]);
+
+    deepJobRun($setup);
+
+    expect($setup['state']->reviews[0][3])->toStartWith('LGTM');
 });

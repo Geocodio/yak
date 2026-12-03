@@ -43,6 +43,7 @@ use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
 use App\Support\ReviewSuggestion;
+use App\Support\ReviewWording;
 use App\Support\TaskContext;
 use App\Support\TaskPageUrl;
 use App\YakPromptBuilder;
@@ -701,7 +702,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
         $validLines = GitHubDiffLines::buildMap($prFiles);
 
-        $placed = ReviewLineComments::place($findings, $validLines, $readFileAtHead, $agentOutput, task: $this->task);
+        $style = $repository->settings()->reviewCommentStyle();
+        $placed = ReviewLineComments::place(
+            $findings, $validLines, $readFileAtHead, $agentOutput,
+            task: $this->task,
+            commentFor: $style === 'plain' ? fn (ReviewFinding $finding, string $body): string => ReviewWording::fastComment($finding, $body) : null,
+        );
 
         if ($placed->outOfDiff !== []) {
             TaskLogger::info($this->task, 'Some findings landed outside the diff hunks — folded into review body', [
@@ -710,7 +716,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             ]);
         }
 
-        $body = $this->renderReviewBody($parsed, $placed->nitpicks, $placed->outOfDiff);
+        $body = $this->renderReviewBody($parsed, $placed->nitpicks, $placed->outOfDiff, $style, $placed->lineComments !== []);
         if ($rollupLine !== '') {
             $body = $rollupLine . "\n\n" . $body;
         }
@@ -790,7 +796,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $findings,
                 fn (ReviewFinding $f): bool => $f->severity === 'consider',
             ));
-            $body = $this->renderReviewBodyWithInlineFindings($parsed, $findings, $allNitpicks);
+            $body = $this->renderReviewBodyWithInlineFindings($parsed, $findings, $allNitpicks, $style);
             if ($rollupLine !== '') {
                 $body = $rollupLine . "\n\n" . $body;
             }
@@ -1041,11 +1047,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * @param  array<int, ReviewFinding>  $nitpicks
      * @param  array<int, ReviewFinding>  $outOfDiff
      */
-    private function renderReviewBody(ParsedReview $parsed, array $nitpicks, array $outOfDiff = []): string
+    private function renderReviewBody(ParsedReview $parsed, array $nitpicks, array $outOfDiff = [], string $style = 'labels', bool $hasInlineComments = false): string
     {
+        $isPlain = $style === 'plain';
         $parts = [];
 
-        if ($parsed->findings === []) {
+        if ($isPlain) {
+            $tally = ReviewWording::tally($parsed->findings);
+            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, $hasInlineComments);
+        } elseif ($parsed->findings === []) {
             $parts[] = 'LGTM';
         }
 
@@ -1058,7 +1068,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $blocks = [];
             foreach ($byFile as $file => $items) {
                 $lines = array_map(
-                    fn (ReviewFinding $f): string => "- **[{$f->category} · " . strtoupper($f->severity) . "]** `{$f->file}:{$f->line}` — {$f->body}",
+                    fn (ReviewFinding $f): string => $isPlain
+                        ? "- `{$f->file}:{$f->line}` " . ReviewWording::lead($f->severity) . " {$f->body}"
+                        : "- **[{$f->category} · " . strtoupper($f->severity) . "]** `{$f->file}:{$f->line}` — {$f->body}",
                     $items,
                 );
                 $blocks[] = implode("\n", $lines);
@@ -1091,11 +1103,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * @param  array<int, ReviewFinding>  $findings  all findings (including consider)
      * @param  array<int, ReviewFinding>  $nitpicks  already-separated consider findings
      */
-    private function renderReviewBodyWithInlineFindings(ParsedReview $parsed, array $findings, array $nitpicks): string
+    private function renderReviewBodyWithInlineFindings(ParsedReview $parsed, array $findings, array $nitpicks, string $style = 'labels'): string
     {
         $parts = [];
 
-        if ($findings === []) {
+        if ($style === 'plain') {
+            $tally = ReviewWording::tally($findings);
+            $parts[] = ReviewWording::verdict($tally['blocking'], $tally['should_fix'], 0, false);
+        } elseif ($findings === []) {
             $parts[] = 'LGTM';
         }
 

@@ -78,3 +78,13 @@ it('records comment rows in the returned order and applies extra attributes', fu
         ->and($rows[1]->proof_status)->toBe('status-1')
         ->and(PrReviewComment::where('pr_review_id', $review->id)->count())->toBe(2);
 });
+
+it('builds the whole comment body with a comment closure and leaves the labels output alone', function () {
+    $finding = lineCommentFinding('should_fix');
+    $validLines = ['src/Widget.php' => [10 => true]];
+
+    $placed = ReviewLineComments::place([$finding], $validLines, fn (string $path): ?string => null, '', commentFor: fn (ReviewFinding $found, string $body, int $index): string => "**Should fix.** {$body} [{$index}]");
+
+    expect($placed->lineComments[0]['body'])->toBe('**Should fix.** Something is off. [0]')
+        ->and(ReviewLineComments::place([$finding], $validLines, fn (string $path): ?string => null, '')->lineComments[0]['body'])->toBe("**[Correctness · SHOULD_FIX]**\n\nSomething is off.");
+});

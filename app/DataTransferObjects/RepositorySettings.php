@@ -42,6 +42,16 @@ final readonly class RepositorySettings
         return (bool) ($this->config()['review']['deep']['enabled'] ?? $this->repository->pr_review_deep_enabled);
     }
 
+    /**
+     * How Yak words its pull request comments: `labels` (the default) or `plain`.
+     */
+    public function reviewCommentStyle(): string
+    {
+        $style = $this->config()['review']['comment_style'] ?? $this->repository->pr_review_comment_style;
+
+        return $style === 'plain' ? 'plain' : 'labels';
+    }
+
     /** @return array<int, string>|null */
     public function reviewPathExcludes(): ?array
     {

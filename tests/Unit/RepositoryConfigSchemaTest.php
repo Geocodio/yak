@@ -50,6 +50,7 @@ it('matches the parser limits for every bounded value', function () {
         ->and($approval['max_risk_score'])->toMatchArray(['minimum' => 0, 'maximum' => 30])
         ->and($approval['min_confidence'])->toMatchArray(['minimum' => 80, 'maximum' => 100])
         ->and($approval['mode']['enum'])->toBe(['off', 'shadow', 'enforce'])
+        ->and($schema['properties']['review']['properties']['comment_style']['enum'])->toBe(['labels', 'plain'])
         ->and($schema['properties']['ci']['enum'])->toBe(['github_actions', 'drone', 'none'])
         ->and($schema['properties']['co_owner_gate']['properties']['mode']['enum'])->toBe(['off', 'enforce']);
 

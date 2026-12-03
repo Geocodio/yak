@@ -1,0 +1,180 @@
+<?php
+
+namespace App\Support;
+
+use App\DataTransferObjects\ReviewFinding;
+
+/**
+ * The words of the `plain` comment style: how serious a comment is, in
+ * words, the verdict sentence of a review, and the titles of the "Yak
+ * review" check. Pure text, so a wording change happens in this one class.
+ */
+final class ReviewWording
+{
+    public const QUESTION_LEAD = '**Question.**';
+
+    private const QUESTION_FOOTER = 'Yak could not prove this either way';
+
+    private const PROOF_LABELS = [
+        'reproduced' => 'Reproduced in the sandbox',
+        'traced' => 'Traced through the code',
+    ];
+
+    /**
+     * The bold lead that opens a comment of the given severity.
+     */
+    public static function lead(string $severity): string
+    {
+        return match ($severity) {
+            'must_fix' => '**Blocks merge.**',
+            'should_fix' => '**Should fix.**',
+            default => '**Nit.**',
+        };
+    }
+
+    /**
+     * The summary line of the fold that holds a finding's proof.
+     */
+    public static function proofLabel(string $outcome): string
+    {
+        return self::PROOF_LABELS[$outcome] ?? 'Proof';
+    }
+
+    /**
+     * Names in running text: `a`, `a and b`, `a, b and c`.
+     *
+     * @param  list<string>  $names
+     */
+    public static function joinNames(array $names): string
+    {
+        if (count($names) < 2) {
+            return implode('', $names);
+        }
+
+        return implode(', ', array_slice($names, 0, -1)) . ' and ' . end($names);
+    }
+
+    /**
+     * The small line that closes a comment: the category, then who found it.
+     */
+    public static function footer(string $category, string $foundBy = ''): string
+    {
+        return '<sub>' . $category . ($foundBy === '' ? '' : " · found by {$foundBy}") . '</sub>';
+    }
+
+    public static function questionFooter(string $category): string
+    {
+        return '<sub>' . $category . ' · ' . self::QUESTION_FOOTER . '</sub>';
+    }
+
+    /**
+     * A `nit:` prefix would read "Nit. nit: ..." after the lead, so it goes and the sentence starts with a capital.
+     */
+    public static function withoutNitPrefix(string $text): string
+    {
+        if (preg_match('/^\s*nit:\s*(\S.*)$/is', $text, $match) !== 1) {
+            return $text;
+        }
+
+        return mb_strtoupper(mb_substr($match[1], 0, 1)) . mb_substr($match[1], 1);
+    }
+
+    /**
+     * A first review's comment in plain style: lead and text in one paragraph, then the category.
+     */
+    public static function fastComment(ReviewFinding $finding, string $body): string
+    {
+        $text = $finding->severity === 'consider' ? self::withoutNitPrefix($body) : $body;
+
+        return self::lead($finding->severity) . ' ' . $text . "\n\n" . self::footer($finding->category);
+    }
+
+    /**
+     * The sentence that opens a review: how many problems block the merge, what else needs doing,
+     * and, when there are inline comments, where to find them.
+     */
+    public static function verdict(int $blocking, int $shouldFix, int $questions, bool $hasInlineComments): string
+    {
+        if ($blocking > 0) {
+            $lead = $blocking === 1 ? '**1 problem blocks this merge.**' : "**{$blocking} problems block this merge.**";
+            $fixes = $shouldFix > 0 ? "{$shouldFix} more should be fixed" : '';
+        } elseif ($shouldFix > 0) {
+            $lead = '**Nothing blocks this merge.**';
+            $fixes = $shouldFix === 1 ? '1 thing should be fixed' : "{$shouldFix} things should be fixed";
+        } else {
+            $lead = '**No problems found.**';
+            $fixes = '';
+        }
+
+        $asks = match (true) {
+            $questions === 0 => '',
+            $questions === 1 => '1 question needs an answer from a person',
+            default => "{$questions} questions need an answer from a person",
+        };
+
+        $rest = implode(' and ', array_filter([$fixes, $asks]));
+
+        return implode(' ', array_filter([
+            $lead,
+            $rest === '' ? '' : "{$rest}.",
+            $hasInlineComments ? 'All are inline below, and each proven one shows how it was checked.' : '',
+        ]));
+    }
+
+    /**
+     * What the first review's findings came to, for the deep review's summary.
+     */
+    public static function firstReviewSentence(int $confirmed, int $withdrawn): string
+    {
+        $noun = fn (int $count): string => $count === 1 ? '1 finding' : "{$count} findings";
+        $parts = [];
+        if ($confirmed > 0) {
+            $parts[] = "{$noun($confirmed)} confirmed";
+        }
+        if ($withdrawn > 0) {
+            // Only the first part carries the noun: "1 finding confirmed, 1 withdrawn".
+            $parts[] = ($confirmed > 0 ? (string) $withdrawn : $noun($withdrawn)) . ' withdrawn';
+        }
+
+        return $parts === [] ? '' : 'From the first review: ' . implode(', ', $parts) . '.';
+    }
+
+    /**
+     * The blocking, should-fix and question counts of a review.
+     *
+     * @param  iterable<ReviewFinding>  $findings
+     * @return array{blocking: int, should_fix: int, questions: int}
+     */
+    public static function tally(iterable $findings, int $questions = 0): array
+    {
+        $tally = ['blocking' => 0, 'should_fix' => 0, 'questions' => $questions];
+        foreach ($findings as $finding) {
+            $tally['blocking'] += $finding->severity === 'must_fix' ? 1 : 0;
+            $tally['should_fix'] += $finding->severity === 'should_fix' ? 1 : 0;
+        }
+
+        return $tally;
+    }
+
+    /**
+     * The title of a completed check: only the counts that are not zero.
+     */
+    public static function checkTitle(int $blocking, int $shouldFix, int $questions): string
+    {
+        $parts = array_filter([
+            $blocking === 0 ? '' : ($blocking === 1 ? '1 blocks merge' : "{$blocking} block merge"),
+            $shouldFix === 0 ? '' : "{$shouldFix} should fix",
+            $questions === 0 ? '' : ($questions === 1 ? '1 question' : "{$questions} questions"),
+        ]);
+
+        return 'Done · ' . ($parts === [] ? 'no problems found' : implode(', ', $parts));
+    }
+
+    /**
+     * Never a failing conclusion: the check informs and does not fail a build.
+     */
+    public static function checkConclusion(int $blocking, int $shouldFix, int $questions): string
+    {
+        return $blocking + $shouldFix + $questions === 0 ? 'success' : 'neutral';
+    }
+}

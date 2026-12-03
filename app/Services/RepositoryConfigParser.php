@@ -41,7 +41,7 @@ class RepositoryConfigParser
             'co_owner_gate' => ['mode' => []],
             'data' => ['name' => [], 'prefix' => [], 'version_key' => [], 'mount_path' => [], 'size_gb' => []],
             'review' => [
-                'enabled' => [], 'exclude_paths' => [], 'deep' => ['enabled' => []],
+                'enabled' => [], 'exclude_paths' => [], 'comment_style' => [], 'deep' => ['enabled' => []],
                 'approval' => [
                     'mode' => [], 'allowed_paths' => [], 'blocked_paths' => [], 'required_checks' => [],
                     'max_files' => [], 'max_lines' => [], 'max_risk_score' => [], 'min_confidence' => [],
@@ -175,6 +175,7 @@ class RepositoryConfigParser
                 'review.enabled' => ['sometimes', 'boolean'],
                 'review.deep' => ['sometimes', 'array'],
                 'review.deep.enabled' => ['sometimes', 'boolean'],
+                'review.comment_style' => ['sometimes', Rule::in(['labels', 'plain'])],
                 'review.exclude_paths' => ['sometimes', 'array', 'max:100'],
                 'review.exclude_paths.*' => ['required', 'string', 'max:500', 'regex:' . self::PATH_GLOB],
                 'review.approval' => ['sometimes', 'array'],
