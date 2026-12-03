@@ -176,6 +176,7 @@ function useLiveNow(isLive: boolean): number {
         if (!isLive) {
             return;
         }
+        setNow(Date.now());
         const timer = window.setInterval(() => setNow(Date.now()), 1000);
 
         return () => window.clearInterval(timer);

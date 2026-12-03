@@ -886,6 +886,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'large_change_lines' => (int) config('yak.pr_review.deep.large_change_lines'),
                 ],
                 'posted_first_at' => now()->toIso8601String(),
+                'first_tally' => ReviewWording::tally(array_column($parsed->findings, 'severity')),
             ],
             'deep_review' => $plan->shouldRun ? [
                 ...$plan->toArray(),

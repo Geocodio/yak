@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 /**
  * The graph of one review run: the first review, the decision whether a deep review follows, the lead and its
  * specialists, the merge, the proof of each candidate, the two posts and the "Yak review" check. It is built from
- * the stored `pipeline`, the planned `deep_review`, the stored candidates and the task, and it never shows a
+ * the stored `pipeline` (`first`, `decision`, `posted_first_at`, `first_tally`: the counts the check was completed with, and `deep`), the planned `deep_review`, the stored candidates and the task, and it never shows a
  * running node for a task that is no longer live.
  *
  * @phpstan-type Pipeline array{
@@ -53,7 +53,7 @@ final class PrReviewPipelineData
             return self::withoutReview($task, $status, $isLive, $hasCheck, $isCheckCompleted);
         }
 
-        if ($review->pipeline === null) {
+        if (! is_array($review->pipeline['decision'] ?? null)) {
             return null;
         }
 
@@ -78,7 +78,7 @@ final class PrReviewPipelineData
                 'startedAt' => self::string($pipeline['first']['started_at'] ?? null),
                 'finishedAt' => self::string($pipeline['first']['finished_at'] ?? null),
             ],
-            'decision' => self::decision(is_array($pipeline['decision'] ?? null) ? $pipeline['decision'] : []),
+            'decision' => self::decision($pipeline['decision']),
             'postFirst' => [
                 'state' => 'done',
                 'at' => self::string($pipeline['posted_first_at'] ?? null),
@@ -96,10 +96,10 @@ final class PrReviewPipelineData
                     $leadState === 'done' => 'running',
                     default => 'waiting',
                 },
-                'at' => $isStored ? self::string($review->updated_at?->toIso8601String()) : null,
+                'at' => $isStored ? self::string($deep['finished_at'] ?? null) : null,
                 'event' => $isStored ? self::string($review->risk_assessment['event'] ?? null) : null,
             ],
-            'check' => self::check($hasCheck, $isCheckCompleted, $isLive, $hasFailed, $plan, $review),
+            'check' => self::check($hasCheck, $isCheckCompleted, $isLive, $hasFailed, $plan, $pipeline, $review),
         ];
     }
 
@@ -230,7 +230,7 @@ final class PrReviewPipelineData
                 'stepLimit' => self::integer($agent['step_limit'] ?? null) ?? $stepLimit,
                 'startedAt' => self::string($agent['started_at'] ?? null),
                 'finishedAt' => self::string($agent['finished_at'] ?? null),
-                'candidates' => $isStored ? $candidates->filter(fn (PrReviewCandidate $candidate): bool => in_array($key, $candidate->raised_by, true))->count() : null,
+                'candidates' => $isStored ? $candidates->filter(fn (PrReviewCandidate $candidate): bool => in_array($key, $candidate->raised_by, true) || ($run === 1 && in_array($name, $candidate->raised_by, true)))->count() : null,
             ];
         };
         $findAgent = fn (string $name, int $run): ?array => collect($agents)->first(fn (array $agent): bool => ($agent['name'] ?? null) === $name && self::integer($agent['run'] ?? null) === $run);
@@ -323,7 +323,7 @@ final class PrReviewPipelineData
                 'n' => $index + 1,
                 'severity' => (string) $candidate->severity,
                 'file' => (string) $candidate->file_path,
-                'line' => (int) $candidate->line_number,
+                'line' => (int) $candidate->line_number === 0 ? null : (int) $candidate->line_number,
                 'claim' => (string) $candidate->claim,
                 'outcome' => self::string($candidate->outcome),
                 'state' => 'done',
@@ -370,9 +370,10 @@ final class PrReviewPipelineData
 
     /**
      * @param  array<string, mixed>|null  $plan
+     * @param  array<string, mixed>  $pipeline
      * @return array{state: string, conclusion: ?string, title: ?string}
      */
-    private static function check(bool $hasCheck, bool $isCompleted, bool $isLive, bool $hasFailed, ?array $plan, PrReview $review): array
+    private static function check(bool $hasCheck, bool $isCompleted, bool $isLive, bool $hasFailed, ?array $plan, array $pipeline, PrReview $review): array
     {
         if (! $hasCheck) {
             return ['state' => 'skipped', 'conclusion' => null, 'title' => null];
@@ -386,7 +387,11 @@ final class PrReviewPipelineData
             return ['state' => 'done', 'conclusion' => 'neutral', 'title' => ReviewWording::CHECK_DEEP_FAILED[0]];
         }
 
-        $tally = is_array($plan['tally'] ?? null) ? $plan['tally'] : ReviewWording::tally($review->comments->pluck('severity')->all());
+        $tally = match (true) {
+            is_array($plan['tally'] ?? null) => $plan['tally'],
+            is_array($pipeline['first_tally'] ?? null) => $pipeline['first_tally'],
+            default => ReviewWording::tally($review->comments->pluck('severity')->all()),
+        };
         $blocking = (int) ($tally['blocking'] ?? 0);
         $shouldFix = (int) ($tally['should_fix'] ?? 0);
         $questions = (int) ($tally['questions'] ?? 0);

@@ -1088,7 +1088,8 @@ it('stores the decision and the first review numbers when no trigger fires', fun
         ->and($pipeline['first']['cost_usd'])->toBe(0.25)
         ->and($pipeline['first']['started_at'])->toBeString()
         ->and($pipeline['first']['finished_at'])->toBeString()
-        ->and($pipeline['posted_first_at'])->toBeString();
+        ->and($pipeline['posted_first_at'])->toBeString()
+        ->and($pipeline['first_tally'])->toBe(['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]);
 });
 
 it('stores the plan reasons when a deep review is planned', function () {

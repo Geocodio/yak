@@ -58,7 +58,7 @@ final class PrReviewRunData
      */
     public static function build(Collection $tasks, string $repoSlug, int $prNumber): array
     {
-        $reviews = PrReview::query()->whereIn('yak_task_id', $tasks->pluck('id'))->with(['comments', 'candidates' => fn ($query) => $query->orderBy('id')])->get()->keyBy('yak_task_id');
+        $reviews = PrReview::query()->whereIn('yak_task_id', $tasks->pluck('id'))->with(['comments', 'candidates' => fn ($query) => $query->select(['id', 'pr_review_id', 'raised_by', 'severity', 'file_path', 'line_number', 'claim', 'outcome'])->orderBy('id')])->get()->keyBy('yak_task_id');
 
         $usages = TaskRun::query()->whereIn('yak_task_id', $tasks->pluck('id'))->whereNotNull('model_usage')->orderBy('id')->get(['yak_task_id', 'model_usage'])->pluck('model_usage', 'yak_task_id');
 

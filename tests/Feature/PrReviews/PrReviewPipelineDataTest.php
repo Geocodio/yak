@@ -32,7 +32,7 @@ function pipelineReview(YakTask $task, array $decision, array $attributes = [], 
         ...($deep === null ? [] : ['deep' => $deep]),
     ];
 
-    return PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'geocodio/api', 'pr_number' => 50, 'risk_assessment' => ['event' => 'COMMENT'], 'pipeline' => $pipeline, ...$attributes]);
+    return PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/widgets', 'pr_number' => 50, 'risk_assessment' => ['event' => 'COMMENT'], 'pipeline' => $pipeline, ...$attributes]);
 }
 
 function pipelinePlan(string $status, array $extra = []): array
@@ -245,9 +245,37 @@ test('a killed worker never shows a running node', function () {
 
 test('a review stored before the pipeline existed gives no pipeline', function () {
     $task = pipelineTask();
-    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'geocodio/api', 'pr_number' => 50, 'pipeline' => null]);
+    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/widgets', 'pr_number' => 50, 'pipeline' => null]);
 
     expect(PrReviewPipelineData::for($task, $review))->toBeNull();
+});
+
+test('the check of a first review alone counts every finding, also one outside the diff', function () {
+    $task = pipelineTask([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
+    $review = pipelineReview($task, ['skip' => 'no_trigger']);
+    $review->pipeline = [...$review->pipeline, 'first_tally' => ['blocking' => 0, 'should_fix' => 1, 'questions' => 0, 'nits' => 0]];
+
+    expect(PrReviewPipelineData::for($task, $review)['check'])->toBe(['state' => 'done', 'conclusion' => 'neutral', 'title' => 'Done · 1 should fix']);
+});
+
+test('a stored pipeline without a decision gives no pipeline', function () {
+    $task = pipelineTask();
+    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/widgets', 'pr_number' => 50, 'pipeline' => ['deep' => pipelineDeep()]]);
+
+    expect(PrReviewPipelineData::for($task, $review))->toBeNull();
+});
+
+test('the deep post time is the finish time of the deep run, a line of 0 is no line and a bare name counts for run 1', function () {
+    $task = pipelineTask();
+    $deep = pipelineDeep(['state' => 'done', 'finished_at' => '2026-12-03T10:00:00+00:00', 'agents' => [pipelineAgent('security', 1, 'done')]]);
+    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('done', ['tally' => ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]])], $deep);
+    PrReviewCandidate::factory()->create(['pr_review_id' => $review->id, 'raised_by' => ['security'], 'line_number' => 0]);
+
+    $pipeline = PrReviewPipelineData::for($task, $review->fresh());
+
+    expect($pipeline['postDeep']['at'])->toBe('2026-12-03T10:00:00+00:00')
+        ->and($pipeline['prove']['candidates'][0]['line'])->toBeNull()
+        ->and($pipeline['specialists'][1]['runs'][0]['candidates'])->toBe(1);
 });
 
 test('proof rows of a deep run that ended without being stored are failed or skipped, never running or waiting', function () {
