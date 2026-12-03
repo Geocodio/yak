@@ -32,7 +32,7 @@ test('flush composes queued messages into one follow-up and clears them', functi
         ->withArgs(fn (YakTask $parent, string $instructions, string $source) => str_contains($instructions, 'first note')
             && str_contains($instructions, 'second note')
             && $source === 'steering')
-        ->andReturn(YakTask::factory()->create(['parent_task_id' => $root->id]));
+        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
 
     (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
 
@@ -109,7 +109,7 @@ test('flush renders a github_review message as its own paragraph, not a bullet',
                 && str_contains($instructions, "\n> Quoted summary\n\nInline comments:\n```\nsome hunk\n```\n")
                 && ! str_contains($instructions, '- > Quoted summary');
         })
-        ->andReturn(YakTask::factory()->create(['parent_task_id' => $root->id]));
+        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
 
     (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
 });
@@ -125,7 +125,7 @@ test('flush passes the distinct reviewer logins to the factory', function () {
         ->shouldReceive('create')
         ->once()
         ->withArgs(fn (YakTask $parent, string $instructions, string $source, ?string $authorName, array $reRequestReviewFrom) => $reRequestReviewFrom === ['alice', 'bob'])
-        ->andReturn(YakTask::factory()->create(['parent_task_id' => $root->id]));
+        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
 
     (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
 });
@@ -213,7 +213,7 @@ test('a steered message the run never took still flushes as a follow-up', functi
         ->shouldReceive('create')
         ->once()
         ->withArgs(fn (YakTask $parent, string $instructions) => str_contains($instructions, 'steered too late'))
-        ->andReturn(YakTask::factory()->create(['parent_task_id' => $root->id]));
+        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
 
     (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
 

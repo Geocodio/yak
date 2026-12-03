@@ -241,6 +241,11 @@ class PendingSteeringMessage extends Model
      */
     public static function takeableFor(YakTask $task): Collection
     {
+        // An answer-only run never changes code, so queued change requests wait for a code run.
+        if ($task->answer_only) {
+            return new Collection;
+        }
+
         return self::where('root_task_id', $task->rootTask()->id)
             ->unread()
             ->with('attachments')

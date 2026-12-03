@@ -130,6 +130,16 @@ class ProcessCIResultJob implements ShouldQueue
                 return;
             }
 
+            // A newer run's push includes this run's commits and its own CI
+            // loop fixes a failure, so this run no longer owns the result.
+            // An answer-only run pushes nothing and always finishes itself.
+            if (! $this->task->answer_only && $this->task->hasNewerCodeRun()) {
+                TaskLogger::info($this->task, 'CI result handed to a newer run', ['passed' => $this->passed]);
+                $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+
+                return;
+            }
+
             if (! $this->passed && app(HeldEvents::class)->holdIfDeviceOwned($this->task, HeldEventKind::CiFailed, 'CI failed on the pull request', Str::limit((string) $this->output, 500), ['commit_sha' => $this->commitSha])) {
                 return;
             }

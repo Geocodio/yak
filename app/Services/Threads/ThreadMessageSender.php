@@ -173,7 +173,7 @@ class ThreadMessageSender
 
         $root = YakTask::query()->withoutGlobalScopes()->find($thread->legacy_root_task_id)
             ?? throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
-        $head = $root->conversation()->last() ?? $root;
+        $head = YakTask::headOf($root->conversation()) ?? $root;
         $headThread = $head->thread_id === null || $head->thread_id === $thread->id
             ? null
             : Thread::query()->withoutVisibilityScope()->find($head->thread_id);

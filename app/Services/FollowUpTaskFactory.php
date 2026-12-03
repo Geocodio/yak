@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\Threads\ClearCommand;
+use App\Services\Threads\ThreadFactory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -33,14 +34,16 @@ class FollowUpTaskFactory
      * @param  User|null  $replier  The Yak user who wrote the message; stored as the task's author. The requester of the conversation stays the head's starter
      * @param  array<string, mixed>|null  $channelCard  Where a Slack or Linear message came from, which the thread shows as a card
      * @param  array<string, mixed>|null  $reviewFeedback  A GitHub review as structured data, which the thread shows in place of the instructions
+     * @param  bool  $answerOnly  The run only answers and never pushes. It starts in a thread of its own with no session to resume, so it runs beside a code run
      */
-    public function create(YakTask $parent, string $instructions, string $source, ?string $authorName = null, array $reRequestReviewFrom = [], ?int $summonReviewCommentId = null, ?string $summonQuote = null, ?string $slackFollowUpUserId = null, ?Collection $attachments = null, ?User $replier = null, ?array $reviewFeedback = null, ?array $channelCard = null): ?YakTask
+    public function create(YakTask $parent, string $instructions, string $source, ?string $authorName = null, array $reRequestReviewFrom = [], ?int $summonReviewCommentId = null, ?string $summonQuote = null, ?string $slackFollowUpUserId = null, ?Collection $attachments = null, ?User $replier = null, ?array $reviewFeedback = null, ?array $channelCard = null, bool $answerOnly = false): ?YakTask
     {
         // One conversation() walk gives us both ends of the chain: the root
-        // (stable base for external_id) and the head (newest task — its branch
-        // /session/PR state is what a follow-up continues from).
+        // (stable base for external_id) and the head (newest code-changing
+        // task -- its branch/session/PR state is what a follow-up continues
+        // from; an answer-only run never moves the branch on).
         $chain = $parent->conversation();
-        $head = $chain->last() ?? $parent;
+        $head = YakTask::headOf($chain) ?? $parent;
         $root = $chain->first() ?? $parent;
 
         if (! $head->acceptsFollowUp()) {
@@ -56,14 +59,14 @@ class FollowUpTaskFactory
 
         $isResearch = $head->mode === TaskMode::Research;
 
-        $child = DB::transaction(function () use ($head, $root, $isResearch, $instructions, $source, $authorName, $reRequestReviewFrom, $summonReviewCommentId, $summonQuote, $slackFollowUpUserId, $attachments, $replier, $reviewFeedback, $channelCard): YakTask {
+        $child = DB::transaction(function () use ($head, $root, $isResearch, $answerOnly, $instructions, $source, $authorName, $reRequestReviewFrom, $summonReviewCommentId, $summonQuote, $slackFollowUpUserId, $attachments, $replier, $reviewFeedback, $channelCard): YakTask {
             $child = YakTask::create([
                 'parent_task_id' => $head->id,
                 'source' => $source,
                 'repo' => $head->repo,
                 'mode' => $head->mode,
                 'branch_name' => $isResearch ? null : $head->branch_name,
-                'session_id' => $head->session_id,
+                'session_id' => $answerOnly ? null : $head->session_id,
                 'thread_id' => $head->thread_id,
                 'pr_url' => $isResearch ? null : $head->pr_url,
                 'pr_number' => $isResearch ? null : $head->pr_number,
@@ -86,8 +89,17 @@ class FollowUpTaskFactory
                 'summon_quote' => $summonQuote,
                 'review_feedback' => $reviewFeedback,
                 'channel_card' => $channelCard,
+                'answer_only' => $answerOnly,
                 'status' => TaskStatus::Pending,
             ]);
+
+            // The head's thread has one sandbox and one runner, so a second
+            // turn there would wait for the code run. A thread of its own
+            // gives the answer its own sandbox and a fresh session.
+            if ($answerOnly) {
+                $threads = app(ThreadFactory::class);
+                $threads->continuing($threads->forTask($head), $child);
+            }
 
             // Derive a collision-free, non-compounding external_id from the
             // chain root plus this row's own primary key — avoids the

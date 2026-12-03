@@ -3,9 +3,11 @@
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ReviewReplyPoster;
@@ -150,4 +152,33 @@ test('a follow-up resumed with answers sends only the answers prompt into the ex
     (new RunFollowUpJob($task->refresh()))->handle();
 
     expect($context['sent'][1]['text'])->toContain('A: Option A');
+});
+
+test('an answer-only follow-up with commits does not push and resolves like the no-commit path', function () {
+    $task = pendingFollowUpTask(['answer_only' => true]);
+    $shell = (new FakeSandboxManager)->setCommitCount(2);
+
+    finishTaskTurn(FinishFollowUpTurnJob::class, $task, $shell, "## What changed in this run\n\nThe email goes to the owner.\n\n## PR description\n\n## Summary\n\nRewritten.");
+
+    expect($shell->commandsMatching('git push'))->toBe([])
+        ->and($task->fresh()->pr_body_update)->toBeNull();
+    Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed);
+});
+
+test('a follow-up push dispatches the steering flush for the chain root when messages are queued', function () {
+    Queue::fake([ProcessCIResultJob::class, SendNotificationJob::class, FlushSteeringMessagesJob::class]);
+    $task = pendingFollowUpTask();
+    PendingSteeringMessage::queueFor($task, 'also do this', 'github_review');
+
+    finishTaskTurn(FinishFollowUpTurnJob::class, $task, new FakeSandboxManager, 'Addressed the feedback');
+
+    Queue::assertPushed(FlushSteeringMessagesJob::class, fn (FlushSteeringMessagesJob $job): bool => $job->rootTaskId === $task->id);
+});
+
+test('a follow-up push dispatches no flush when nothing is queued', function () {
+    Queue::fake([ProcessCIResultJob::class, SendNotificationJob::class, FlushSteeringMessagesJob::class]);
+
+    finishTaskTurn(FinishFollowUpTurnJob::class, pendingFollowUpTask(), new FakeSandboxManager, 'Addressed the feedback');
+
+    Queue::assertNotPushed(FlushSteeringMessagesJob::class);
 });

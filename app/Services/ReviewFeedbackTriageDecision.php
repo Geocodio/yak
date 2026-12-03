@@ -11,8 +11,11 @@ class ReviewFeedbackTriageDecision
 
     public const string NONE = 'none';
 
+    /** Questions, explanations or evidence only, with no code change asked for. */
+    public const string ANSWER = 'answer';
+
     /**
-     * Anything but a clean `none` resolves to `act`: a wasted sandbox run
+     * Anything but a clean `none` or `answer` resolves to `act`: a wasted sandbox run
      * is cheaper than a review that is silently dropped.
      */
     public function decide(string $taskDescription, string $feedback): string
@@ -23,7 +26,7 @@ class ReviewFeedbackTriageDecision
             $response = (new ReviewFeedbackTriage)->prompt($prompt);
             $word = strtolower(trim((string) $response));
 
-            return $word === self::NONE ? self::NONE : self::ACT;
+            return in_array($word, [self::NONE, self::ANSWER], true) ? $word : self::ACT;
         } catch (\Throwable $e) {
             Log::warning('ReviewFeedbackTriageDecision failed, falling back to act', [
                 'error' => $e->getMessage(),
