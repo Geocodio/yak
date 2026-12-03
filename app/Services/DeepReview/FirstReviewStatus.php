@@ -4,23 +4,28 @@ namespace App\Services\DeepReview;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Jobs\AddReviewGraphicsJob;
+use App\Jobs\FinishFirstReviewStatusJob;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Support\ReviewWording;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Brings the status line that opens the first review up to date once the deep
  * review has posted or failed. Only that line changes: the rest of the body is
  * the copy Yak kept when it posted the review. A plain review is built again
- * from its stored state, so the graphics it already carries stay, and when the
- * deep review failed the first review is final and gets its graphics next. The
- * edit takes the review's body lock, is best effort and never throws.
+ * from its stored state under the review's body lock, so the graphics it
+ * already carries stay; when the lock is busy the edit is queued to run again
+ * later, and when the deep review failed the first review is final and gets
+ * its graphics next. `finish` is best effort and never throws.
  */
 class FirstReviewStatus
 {
     private const LOCK_WAIT_SECONDS = 10;
+
+    private const RETRY_DELAY_SECONDS = 30;
 
     /**
      * @param  'posted'|'failed'  $state
@@ -28,12 +33,35 @@ class FirstReviewStatus
     public function finish(PrReview $review, Repository $repository, string $state): void
     {
         try {
-            ReviewBodyComposer::lock($review->id)->block(self::LOCK_WAIT_SECONDS, fn () => $this->edit($review, $repository, $state));
+            $review->refresh();
+
+            if (! isset($review->graphics['first'])) {
+                $this->editText($review, $repository, $state);
+
+                return;
+            }
+
+            try {
+                $this->finishPlain($review, $state);
+            } catch (LockTimeoutException) {
+                FinishFirstReviewStatusJob::dispatch($review->id, $state)->delay(now()->addSeconds(self::RETRY_DELAY_SECONDS));
+            }
         } catch (\Throwable $exception) {
             Log::warning('Could not update the status line of the first review', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
         }
+    }
 
-        if ($state === 'failed' && isset($review->graphics['first'])) {
+    /**
+     * The edit of a plain first review under its body lock, then the graphics job when the deep review failed.
+     * Throws `LockTimeoutException` when the lock stays busy; an edit already made is not made again.
+     *
+     * @param  'posted'|'failed'  $state
+     */
+    public function finishPlain(PrReview $review, string $state): void
+    {
+        ReviewBodyComposer::lock($review->id)->block(self::LOCK_WAIT_SECONDS, fn () => $this->editPlain($review, $state));
+
+        if ($state === 'failed') {
             try {
                 AddReviewGraphicsJob::dispatch($review->id, 'first');
             } catch (\Throwable $exception) {
@@ -45,39 +73,59 @@ class FirstReviewStatus
     /**
      * @param  'posted'|'failed'  $state
      */
-    private function edit(PrReview $review, Repository $repository, string $state): void
+    private function editPlain(PrReview $review, string $state): void
     {
         $review->refresh();
-        $body = $review->deep_review['fast']['body'] ?? null;
-        $hasGraphics = isset($review->graphics['first']);
+        $repository = Repository::where('slug', $review->repo)->first();
         $firstReviewId = $review->deep_review['fast_github_review_id'] ?? $review->github_review_id;
 
-        if (($body === null && ! $hasGraphics) || $firstReviewId === null || isset($review->deep_review['fast']['status_line'])) {
+        if ($repository === null || $firstReviewId === null || ! isset($review->graphics['first']) || isset($review->deep_review['fast']['status_line'])) {
             return;
         }
 
-        $deepReview = $review->deep_review ?? [];
+        $current = $review->deep_review;
+        $deepReview = $current ?? [];
         $deepReview['fast']['status_line'] = $state;
+        $review->deep_review = $deepReview;
+        $body = (string) ReviewBodyComposer::compose($review, 'first');
+        $review->deep_review = $current;
 
-        if ($hasGraphics) {
-            $current = $review->deep_review;
-            $review->deep_review = $deepReview;
-            $newBody = (string) ReviewBodyComposer::compose($review, 'first');
-            $review->deep_review = $current;
-        } else {
-            $newBody = ReviewWording::statusLine($state, $repository->settings()->reviewCommentStyle()) . "\n\n" . $body;
+        if ($this->update($review, $repository, (int) $firstReviewId, $body)) {
+            $review->update(['deep_review' => $deepReview]);
+        }
+    }
+
+    /**
+     * The status edit of a review without stored graphics: the new line above the body Yak kept.
+     *
+     * @param  'posted'|'failed'  $state
+     */
+    private function editText(PrReview $review, Repository $repository, string $state): void
+    {
+        $body = $review->deep_review['fast']['body'] ?? null;
+        $firstReviewId = $review->deep_review['fast_github_review_id'] ?? $review->github_review_id;
+
+        if ($body === null || $firstReviewId === null || isset($review->deep_review['fast']['status_line'])) {
+            return;
         }
 
-        $isEdited = app(GitHubAppService::class)->updatePullRequestReview(
+        $newBody = ReviewWording::statusLine($state, $repository->settings()->reviewCommentStyle()) . "\n\n" . $body;
+
+        if ($this->update($review, $repository, (int) $firstReviewId, $newBody)) {
+            $deepReview = $review->deep_review ?? [];
+            $deepReview['fast']['status_line'] = $state;
+            $review->update(['deep_review' => $deepReview]);
+        }
+    }
+
+    private function update(PrReview $review, Repository $repository, int $firstReviewId, string $body): bool
+    {
+        return app(GitHubAppService::class)->updatePullRequestReview(
             (int) config('yak.channels.github.installation_id'),
             $repository->github_full_name,
             (int) $review->pr_number,
-            (int) $firstReviewId,
-            $newBody,
+            $firstReviewId,
+            $body,
         );
-
-        if ($isEdited) {
-            $review->update(['deep_review' => $deepReview]);
-        }
     }
 }
