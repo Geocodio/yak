@@ -7,6 +7,7 @@ use App\Services\PullRequestBodySections;
 use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\WalkthroughPrSection;
+use Illuminate\Support\Str;
 
 /**
  * The body of a new pull request is built without any GitHub call, so the
@@ -48,7 +49,7 @@ it('links the thumbnail to the walkthrough player and drops the gif, the chapter
     $body = walkthroughNewPrBody($task);
 
     expect($body)
-        ->toContain("[![Walkthrough, 0:00]({$thumbnail->publicUrl()})](" . route('walkthroughs.show', $task) . ')')
+        ->toContain('<a href="' . route('walkthroughs.show', $task) . "\"><img src=\"{$thumbnail->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>")
         ->not->toContain('walkthrough preview')
         ->not->toContain('### Video walkthrough')
         ->not->toContain('Watch the full walkthrough');
@@ -68,11 +69,55 @@ it('wraps every owned section in markers, in reading order', function (): void {
     expect($positions)->each->not->toBeFalse()
         ->and($positions)->toBe(collect($positions)->sort()->values()->all())
         ->and($body)->toContain("<!-- yak:description -->\nAdds export.\n<!-- /yak:description -->")
-        ->toContain('_Export page_');
+        ->toContain('title="Export page"');
 });
 
-it('omits the screenshots markers when there are no screenshots', function (): void {
-    expect(walkthroughNewPrBody(walkthroughBodyTask()))->not->toContain(PullRequestBodySections::startMarker(PullRequestBodySections::SCREENSHOTS));
+it('writes an empty screenshots block when there is no media, so a later write can fill it', function (): void {
+    expect(walkthroughNewPrBody(walkthroughBodyTask()))->toContain("<!-- yak:screenshots -->\n\n<!-- /yak:screenshots -->");
+});
+
+function walkthroughMediaTask(int $screenshotCount, bool $hasCut): YakTask
+{
+    $task = walkthroughBodyTask();
+
+    if ($hasCut) {
+        Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 1]);
+        Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'thumbnail', 'filename' => 'walkthrough.jpg', 'disk_path' => "{$task->id}/walkthrough.jpg", 'size_bytes' => 1]);
+    }
+
+    foreach (range(1, $screenshotCount) as $number) {
+        Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => "s{$number}.png", 'disk_path' => "{$task->id}/screenshots/s{$number}.png", 'size_bytes' => 1, 'caption' => $number === 1 ? 'The "export" <page>' : null]);
+    }
+
+    return $task;
+}
+
+function walkthroughBlock(string $body, string $name): string
+{
+    return Str::between($body, PullRequestBodySections::startMarker($name), PullRequestBodySections::endMarker($name));
+}
+
+it('lays the poster and three screenshots out in two rows and leaves the walkthrough block empty', function (): void {
+    $task = walkthroughMediaTask(3, hasCut: true);
+    $body = walkthroughNewPrBody($task);
+    $rows = explode("\n\n", trim(walkthroughBlock($body, 'screenshots')));
+
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0])->toStartWith('<a href="' . route('walkthroughs.show', $task) . '"><img')
+        ->and(substr_count($rows[0], '&emsp;'))->toBe(1)
+        ->and($rows[0])->toContain('alt="The &quot;export&quot; &lt;page&gt;" title="The &quot;export&quot; &lt;page&gt;"')
+        ->and(substr_count($rows[1], '<img'))->toBe(2)
+        ->and(substr_count($rows[1], '&emsp;'))->toBe(1)
+        ->and($body)->not->toContain('<details>')
+        ->and(trim(walkthroughBlock($body, 'walkthrough')))->toBe('');
+});
+
+it('lays five screenshots out in three rows, the last with one tile', function (): void {
+    $rows = explode("\n\n", trim(walkthroughBlock(walkthroughNewPrBody(walkthroughMediaTask(5, hasCut: false)), 'screenshots')));
+
+    expect($rows)->toHaveCount(3)
+        ->and(substr_count($rows[2], '<img'))->toBe(1)
+        ->and($rows[2])->not->toContain('&emsp;');
 });
 
 it('links the player page when the task has no thread', function (): void {
@@ -93,9 +138,9 @@ it('takes the walkthrough and the screenshots from the newest task in the chain 
     $body = walkthroughNewPrBody($followUp);
 
     expect($body)
-        ->toContain("[![Walkthrough, 0:00]({$thumbnail->publicUrl()})](" . route('walkthroughs.show', $root) . ')')
-        ->toContain('_First shot_')
-        ->toContain('_Second shot_');
+        ->toContain('<a href="' . route('walkthroughs.show', $root) . "\"><img src=\"{$thumbnail->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>&emsp;")
+        ->toContain('title="First shot"')
+        ->toContain('title="Second shot"');
 });
 
 it('never renders while building a body: it uses a poster that exists, else the thumbnail', function (): void {
@@ -118,10 +163,21 @@ it('never renders while building a body: it uses a poster that exists, else the 
     $cut = Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 1]);
     $thumbnail = Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'thumbnail', 'filename' => 'walkthrough.jpg', 'disk_path' => "{$task->id}/walkthrough.jpg", 'size_bytes' => 1]);
 
-    expect(walkthroughNewPrBody($task))->toContain("[![Walkthrough, 0:00]({$thumbnail->publicUrl()})]");
+    expect(walkthroughNewPrBody($task))->toContain('alt="Walkthrough, 0:00"')->toContain($thumbnail->publicUrl());
 
     $poster = Artifact::create(['yak_task_id' => $task->id, 'type' => 'image', 'role' => 'pr-image', 'filename' => "poster-light-cut{$cut->id}.png", 'disk_path' => "{$task->id}/poster.png", 'size_bytes' => 1]);
 
-    expect(walkthroughNewPrBody($task))->toContain("[![Walkthrough, 0:00]({$poster->publicUrl()})]")
+    expect(walkthroughNewPrBody($task))->toContain($poster->publicUrl())->not->toContain($thumbnail->publicUrl())
         ->and($stills->getArrayCopy())->toBe([]);
+});
+
+it('keeps the rendering line in the walkthrough block while the rows hold only screenshots', function (): void {
+    $task = walkthroughMediaTask(2, hasCut: false);
+    Artifact::create(['yak_task_id' => $task->id, 'type' => 'script', 'role' => 'script', 'filename' => 'script.json', 'disk_path' => "{$task->id}/script.json", 'size_bytes' => 1]);
+    Artifact::create(['yak_task_id' => $task->id, 'type' => 'manifest', 'role' => 'manifest', 'filename' => 'manifest.json', 'disk_path' => "{$task->id}/manifest.json", 'size_bytes' => 1]);
+    $body = walkthroughNewPrBody($task);
+
+    expect(walkthroughBlock($body, 'walkthrough'))->toContain('The walkthrough is rendering')
+        ->and(walkthroughBlock($body, 'screenshots'))->not->toContain('Walkthrough, ')
+        ->and(substr_count(walkthroughBlock($body, 'screenshots'), '<img'))->toBe(2);
 });

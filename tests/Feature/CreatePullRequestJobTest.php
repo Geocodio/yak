@@ -791,7 +791,7 @@ test('PR body splits the agent summary into its description and a collapsed chan
         $body = $request['body'];
 
         return str_contains($body, "<!-- yak:description -->\nAdded a foo.\n<!-- /yak:description -->")
-            && str_contains($body, "### What changed\n\n<details><summary>Changes in detail</summary>\n\n- **foo** — did the thing\n\n</details>")
+            && str_contains($body, "<!-- yak:changes -->\n<details><summary>Changes in detail</summary>\n\n- **foo** — did the thing\n\n</details>")
             && ! str_contains($body, '## Summary')
             && ! str_contains($body, '## Yak Automated PR');
     });
@@ -927,7 +927,8 @@ test('PR body includes permanent screenshot URLs', function () {
 
         return str_contains($body, '<!-- yak:screenshots -->')
             && ! str_contains($body, '### Screenshots')
-            && str_contains($body, '<details><summary>1 more screenshot</summary>')
+            && ! str_contains($body, '<details><summary>1 more screenshot</summary>')
+            && substr_count($body, '&emsp;<img src=') === 1
             && substr_count($body, '/artifacts/public/') === 2
             && ! str_contains($body, 'signature=');
     });

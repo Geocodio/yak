@@ -16,8 +16,8 @@ use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\DescriptionImages;
 use App\Services\PullRequestDescription\DescriptionSections;
 use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\PullRequestDescription\RiskReporter;
-use App\Services\WalkthroughPrSection;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * Recomputes the parts of a pull request description that depend on its
  * diff: the risk and changes sections and the risk label, and places the
- * header card and the walkthrough poster. The text goes in first, with the
+ * header image, the media rows with the walkthrough poster, and the maps row. The text goes in first, with the
  * images that already exist for this head, so the description is right even
  * when an image cannot be drawn; missing images are drawn after it and
  * written in a second write. The job syncs the head the pull request has
@@ -125,7 +125,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             : null;
         $existing = $this->images($images, $owned, $cutOwner, $body, $headSha, $context, render: false);
 
-        $updater->setSectionsUsing($fullName, $this->prNumber, fn (string $liveBody): array => $this->sections($owned, $cutOwner, $existing, $context, $liveBody));
+        $updater->setSectionsUsing($fullName, $this->prNumber, fn (string $liveBody): array => $this->sections($owned, $existing, $context, $liveBody));
         $github->replaceRiskLabel(
             $installationId,
             $fullName,
@@ -144,7 +144,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             $isHeadCurrent = ($github->getPullRequest($installationId, $fullName, $this->prNumber)['head']['sha'] ?? null) === $headSha;
 
             if ($isHeadCurrent) {
-                $updater->setSectionsUsing($fullName, $this->prNumber, fn (string $liveBody): array => $this->sections($owned, $cutOwner, $rendered, $context, $liveBody));
+                $updater->setSectionsUsing($fullName, $this->prNumber, fn (string $liveBody): array => $this->sections($owned, $rendered, $context, $liveBody));
             }
         } catch (\Throwable $exception) {
             Log::channel('yak')->warning('SyncPullRequestDescriptionJob: adding the images failed', [
@@ -159,7 +159,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
      * The images of the sections the body has markers for. With `$render` false they are only looked up.
      *
      * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, pullRequestUrl: string, riskProfileUrl: string}  $context
-     * @return array{header: array{light: string, dark: ?string}|null, risk: array{light: string, dark: ?string}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}
+     * @return array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, risk: array{light: string, dark: ?string}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}
      */
     private function images(DescriptionImages $images, OwnedPullRequest $owned, ?YakTask $cutOwner, string $body, string $headSha, array $context, bool $render): array
     {
@@ -174,7 +174,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
         return [
             'header' => $has(PullRequestBodySections::HEADER) ? $images->header($owned->task ?? $owned->imageOwner, $render) : null,
             'risk' => $has(PullRequestBodySections::RISK) ? $images->risk($owned->imageOwner, $headSha, $context['riskReport'], $render) : null,
-            'changes' => $has(PullRequestBodySections::CHANGES) ? $images->changes($owned->imageOwner, $headSha, $context['changeReport'], $render) : null,
+            'changes' => $has(PullRequestBodySections::RISK) ? $images->changes($owned->imageOwner, $headSha, $context['changeReport'], $render) : null,
             'poster' => match (true) {
                 $cutOwner === null => null,
                 $render => $images->poster($cutOwner),
@@ -184,13 +184,15 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
     }
 
     /**
-     * The wrapped sections to write; the header is left out without a card, the walkthrough without a poster.
+     * The wrapped sections to write; the header is left out without an image. A body with the media layout gets
+     * both media blocks in the same update, the poster being the first tile of the screenshots block, and the
+     * risk block holds both maps.
      *
-     * @param  array{header: array{light: string, dark: ?string}|null, risk: array{light: string, dark: ?string}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}  $images
+     * @param  array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, risk: array{light: string, dark: ?string}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}  $images
      * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, pullRequestUrl: string, riskProfileUrl: string}  $context
      * @return array<string, string>
      */
-    private function sections(OwnedPullRequest $owned, ?YakTask $cutOwner, array $images, array $context, string $liveBody): array
+    private function sections(OwnedPullRequest $owned, array $images, array $context, string $liveBody): array
     {
         $detailBlock = DescriptionSections::changesDetail($liveBody);
         $headerTask = $owned->task ?? $owned->imageOwner;
@@ -200,12 +202,12 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             $sections[PullRequestBodySections::HEADER] = DescriptionSections::header($headerTask, $images['header'], $owned->threadRepository);
         }
 
-        if ($images['poster'] !== null && $cutOwner !== null) {
-            $sections[PullRequestBodySections::WALKTHROUGH] = WalkthroughPrSection::readyFor($cutOwner, $images['poster']['light']);
+        if ($owned->task !== null && PullRequestBodySections::hasMediaLayout($liveBody)) {
+            $sections = [...$sections, ...app(PullRequestBodyBuilder::class)->mediaBlocks($owned->task, $images['poster']['light'] ?? null, onlyReady: true)];
         }
 
-        $sections[PullRequestBodySections::RISK] = $this->riskSection($context['riskReport'], $context['pullRequestUrl'], $context['riskProfileUrl'], $images['risk'], $context['coOwnerName']);
-        $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes($context['changeReport'], new AgentSummaryParts('', null, null, null), $images['changes'], $detailBlock)
+        $sections[PullRequestBodySections::RISK] = $this->riskSection($context['riskReport'], $context['pullRequestUrl'], $context['riskProfileUrl'], $images['risk'], $images['changes'], $context['changeReport'], $context['coOwnerName']);
+        $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes(new AgentSummaryParts('', null, null, null), $detailBlock)
             ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, '');
 
         return array_map(fn (string $section): string => mb_convert_encoding($section, 'UTF-8', 'UTF-8'), $sections);
@@ -213,10 +215,11 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
 
     /**
      * @param  array{light: string, dark: ?string}|null  $map
+     * @param  array{light: string, dark: ?string}|null  $filesMap
      */
-    private function riskSection(PullRequestRiskReport $report, string $pullRequestUrl, string $riskProfileUrl, ?array $map, ?string $coOwnerName): string
+    private function riskSection(PullRequestRiskReport $report, string $pullRequestUrl, string $riskProfileUrl, ?array $map, ?array $filesMap, PullRequestChangeReport $changeReport, ?string $coOwnerName): string
     {
-        return DescriptionSections::risk($report, $pullRequestUrl, $riskProfileUrl, $map, $coOwnerName)
+        return DescriptionSections::risk($report, $pullRequestUrl, $riskProfileUrl, $map, $coOwnerName, $filesMap, $changeReport)
             ?: ($coOwnerName !== null
                 ? DescriptionSections::coOwnerApproval($coOwnerName)
                 : PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''));

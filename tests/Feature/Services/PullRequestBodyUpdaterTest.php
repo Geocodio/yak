@@ -1,11 +1,15 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Models\Artifact;
+use App\Models\VideoMetric;
+use App\Models\YakTask;
 use App\Services\PullRequestBodySections;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\WalkthroughPrSection;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 77);
@@ -25,46 +29,75 @@ function walkthroughUpdaterWithBody(string $body, ?Closure $assertPatched): Pull
     return new PullRequestBodyUpdater($github);
 }
 
+function mediaTask(int $screenshotCount = 0): YakTask
+{
+    $task = YakTask::factory()->create(['source' => 'manual']);
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $task->id]);
+
+    foreach (range(1, $screenshotCount) as $number) {
+        Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => "s{$number}.png", 'disk_path' => "{$task->id}/s{$number}.png", 'size_bytes' => 1, 'caption' => "Shot {$number}"]);
+    }
+
+    return $task;
+}
+
+/** A body in the media layout: the header and the walkthrough blocks, and no screenshots block yet. */
+function mediaLayoutBody(string $walkthrough): string
+{
+    return implode("\n\n", [
+        PullRequestBodySections::wrap(PullRequestBodySections::HEADER, 'header'),
+        PullRequestBodySections::wrap(PullRequestBodySections::DESCRIPTION, 'summary'),
+        $walkthrough,
+        PullRequestBodySections::wrap(PullRequestBodySections::RISK, 'risk'),
+    ]);
+}
+
 test('swaps the legacy walkthrough link for the linked thumbnail', function () {
+    $task = mediaTask();
     $existing = "## Yak Automated PR\n\nSome summary\n\n### Video walkthrough\n\n- [walkthrough.webm](https://signed.example/webm?exp=1)\n\n### Files changed\n\n- `foo.php`";
 
     walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, WalkthroughPrSection::MARKER_START)
-        && str_contains($body, '[![Walkthrough, 1:28](https://signed.example/thumb)](https://yak.test/threads/abc?walkthrough=0)')
+        && str_contains($body, '[![Walkthrough, 1:28](https://signed.example/thumb)](' . route('walkthroughs.show', $task) . ')')
         && ! str_contains($body, 'walkthrough.webm')
         && ! str_contains($body, '### Video walkthrough')
         && str_contains($body, '### Files changed'))
-        ->setWalkthrough('owner/repo', 42, 'https://yak.test/threads/abc?walkthrough=0', 'https://signed.example/thumb', 88.0);
+        ->setWalkthroughMedia('owner/repo', 42, $task, 'https://signed.example/thumb', 88.0);
 });
 
 test('prepends the walkthrough section when the body has none', function () {
+    $task = mediaTask();
+
     walkthroughUpdaterWithBody("## Summary\n\nNo walkthrough yet", fn (string $body): bool => str_starts_with($body, WalkthroughPrSection::MARKER_START)
-        && str_contains($body, '[Watch the walkthrough (0:00)](https://yak.test/p)')
+        && str_contains($body, '[Watch the walkthrough (0:00)](' . route('walkthroughs.show', $task) . ')')
         && str_contains($body, 'No walkthrough yet'))
-        ->setWalkthrough('owner/repo', 42, 'https://yak.test/p');
+        ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
 test('fills an empty body with the walkthrough section', function () {
+    $task = mediaTask();
     $github = Mockery::mock(GitHubAppService::class);
     $github->shouldReceive('getPullRequest')->once()->andReturn(['body' => null]);
-    $github->shouldReceive('updatePullRequest')->once()->withArgs(fn ($i, $r, $n, array $data): bool => str_contains($data['body'], '](https://yak.test/p)'))->andReturn([]);
+    $github->shouldReceive('updatePullRequest')->once()->withArgs(fn ($i, $r, $n, array $data): bool => str_contains($data['body'], route('walkthroughs.show', $task)))->andReturn([]);
 
-    (new PullRequestBodyUpdater($github))->setWalkthrough('owner/repo', 42, 'https://yak.test/p');
+    (new PullRequestBodyUpdater($github))->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
 test('does not patch when the marked section already says exactly this', function () {
-    $existing = "Summary\n\n" . WalkthroughPrSection::ready(null, 'https://yak.test/p', 0.0);
+    $task = mediaTask();
+    $existing = "Summary\n\n" . WalkthroughPrSection::ready(null, route('walkthroughs.show', $task), 0.0);
 
-    walkthroughUpdaterWithBody($existing, null)->setWalkthrough('owner/repo', 42, 'https://yak.test/p');
+    walkthroughUpdaterWithBody($existing, null)->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
 test('replaces the rendering line in a marked section and leaves the rest of the body alone', function () {
+    $task = mediaTask();
     $existing = "Summary\n\n" . WalkthroughPrSection::pending() . "\n\n### What to check\n\n- a";
 
-    walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, '](https://yak.test/p)')
+    walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, '](' . route('walkthroughs.show', $task) . ')')
         && ! str_contains($body, 'is rendering')
         && str_contains($body, "\n\n### What to check\n\n- a")
         && substr_count($body, WalkthroughPrSection::MARKER_START) === 1)
-        ->setWalkthrough('owner/repo', 42, 'https://yak.test/p');
+        ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
 
 test('upgrades a legacy image-embed walkthrough', function () {
@@ -73,7 +106,7 @@ test('upgrades a legacy image-embed walkthrough', function () {
     walkthroughUpdaterWithBody($existing, fn (string $body): bool => str_contains($body, WalkthroughPrSection::MARKER_START)
         && str_contains($body, '(https://signed.example/thumb?exp=2)')
         && ! str_contains($body, 'Watch walkthrough.mp4'))
-        ->setWalkthrough('owner/repo', 42, 'https://yak.test/p', 'https://signed.example/thumb?exp=2');
+        ->setWalkthroughMedia('owner/repo', 42, mediaTask(), 'https://signed.example/thumb?exp=2', 0.0);
 });
 
 test('setWalkthroughUnavailable empties the block and keeps the markers', function () {
@@ -90,6 +123,47 @@ test('setWalkthroughUnavailable is idempotent and prepends an empty block when n
         ->setWalkthroughUnavailable('owner/repo', 42);
 
     walkthroughUpdaterWithBody("Summary only\n\n" . WalkthroughPrSection::unavailable(), null)->setWalkthroughUnavailable('owner/repo', 42);
+});
+
+test('a finished walkthrough becomes the first tile of a new screenshots block and every screenshot stays', function () {
+    $task = mediaTask(3);
+    VideoMetric::create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_RENDERED, 'render_ms' => 1, 'duration_seconds' => 88.0]);
+    $player = route('walkthroughs.show', $task);
+
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), function (string $body) use ($player): bool {
+        $screenshots = Str::between($body, '<!-- yak:screenshots -->', '<!-- /yak:screenshots -->');
+        $rows = explode("\n\n", trim($screenshots));
+
+        return trim(Str::between($body, WalkthroughPrSection::MARKER_START, WalkthroughPrSection::MARKER_END)) === ''
+            && count($rows) === 2
+            && str_starts_with($rows[0], '<a href="' . $player . '"><img src="https://yak.test/poster.png" alt="Walkthrough, 1:28" width="480" align="top"></a>&emsp;<img')
+            && substr_count($screenshots, 'title="Shot ') === 3
+            && ! str_contains($body, '<details>')
+            && strpos($body, '<!-- yak:screenshots -->') > strpos($body, WalkthroughPrSection::MARKER_END)
+            && strpos($body, '<!-- yak:screenshots -->') < strpos($body, '<!-- yak:risk -->');
+    })->setWalkthroughMedia('owner/repo', 42, $task, 'https://yak.test/poster.png', 88.0);
+});
+
+test('a finished walkthrough with no image stays a plain link and the screenshots stay rows', function () {
+    $task = mediaTask(1);
+    $task->artifacts()->cut()->delete();
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $task->id]);
+
+    walkthroughUpdaterWithBody(mediaLayoutBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, '[Watch the walkthrough (0:00)](')
+        && ! str_contains($body, 'width="480" align="top"></a>')
+        && substr_count($body, 'title="Shot 1"') === 1)
+        ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
+});
+
+test('a failed render empties the walkthrough block and keeps the screenshot rows', function () {
+    $task = mediaTask(2);
+    $task->artifacts()->cut()->delete();
+    $before = mediaLayoutBody(WalkthroughPrSection::pending());
+
+    walkthroughUpdaterWithBody($before, fn (string $body): bool => trim(Str::between($body, WalkthroughPrSection::MARKER_START, WalkthroughPrSection::MARKER_END)) === ''
+        && ! str_contains($body, 'rendering')
+        && substr_count($body, 'title="Shot ') === 2)
+        ->setWalkthroughUnavailable('owner/repo', 42, $task);
 });
 
 /**
@@ -119,16 +193,18 @@ function fakeGitHubPrWithBody(string $body): Closure
 it('replaces the whole marked section on success', function (): void {
     $captured = fakeGitHubPrWithBody("Intro\n\n" . WalkthroughPrSection::pending() . "\n\n### Files changed");
 
-    app(PullRequestBodyUpdater::class)->setWalkthrough(
+    $task = mediaTask();
+
+    app(PullRequestBodyUpdater::class)->setWalkthroughMedia(
         repoFullName: 'acme/site',
         prNumber: 7,
-        playerUrl: 'https://yak.test/threads/abc?walkthrough=0',
-        thumbnailUrl: 'https://yak.test/jpg',
+        task: $task,
+        imageUrl: 'https://yak.test/jpg',
         durationSeconds: 84.0,
     );
 
     expect($captured())
-        ->toContain('[![Walkthrough, 1:24](https://yak.test/jpg)](https://yak.test/threads/abc?walkthrough=0)')
+        ->toContain('[![Walkthrough, 1:24](https://yak.test/jpg)](' . route('walkthroughs.show', $task) . ')')
         ->toContain('### Files changed')
         ->not->toContain('is rendering');
 });

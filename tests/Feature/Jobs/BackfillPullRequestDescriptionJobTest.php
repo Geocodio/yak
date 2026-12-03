@@ -121,10 +121,10 @@ it('rebuilds an old body with the writer notes, keeps what a person added and dr
     $patch = $github->patches[0];
     $poster = Artifact::where('yak_task_id', $root->id)->where('filename', 'like', 'poster-%')->sole();
 
-    expect($patch['body'])->toContain("[![Walkthrough, 0:00]({$poster->publicUrl()})](" . route('walkthroughs.show', $root) . ')')
-        ->and($patch['body'])->toContain('_Orders page with the Export CSV button_')
-        ->and($patch['body'])->toContain('more screenshot')
-        ->and($patch['body'])->toContain('_Downloaded orders file open in a spreadsheet_');
+    expect($patch['body'])->toContain('<a href="' . route('walkthroughs.show', $root) . "\"><img src=\"{$poster->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>&emsp;<img")
+        ->and($patch['body'])->toContain('title="Orders page with the Export CSV button"')
+        ->and($patch['body'])->toContain('title="Downloaded orders file open in a spreadsheet"')
+        ->and($patch['body'])->not->toContain('more screenshot');
 
     expect($github->patches)->toHaveCount(1)
         ->and($patch['title'])->toBe('Add orders export')

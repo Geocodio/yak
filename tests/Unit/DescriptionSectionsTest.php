@@ -152,17 +152,30 @@ it('writes the summary as the description block', function (): void {
     expect(DescriptionSections::summary(AgentSummaryParts::fromMarkdown('Adds export.')))->toBe(wrapped('description', 'Adds export.'));
 });
 
-it('shows the first screenshot and folds the rest', function (): void {
+it('lays the poster and every screenshot out in rows of two', function (): void {
     $screenshots = [
-        ['caption' => 'Export page', 'url' => 'https://a.png'],
+        ['caption' => 'Export "page" <new>', 'url' => 'https://a.png'],
         ['caption' => null, 'url' => 'https://b.png'],
         ['caption' => 'Third', 'url' => 'https://c.png'],
     ];
+    $poster = '<a href="https://player"><img src="https://p.png" alt="Walkthrough, 1:28" width="480" align="top"></a>';
+    $block = DescriptionSections::screenshots($screenshots, $poster);
 
-    expect(DescriptionSections::screenshots($screenshots))->toBe(wrapped('screenshots', "![Export page](https://a.png)\n\n_Export page_\n\n<details><summary>2 more screenshots</summary>\n\n![screenshot](https://b.png)\n\n![Third](https://c.png)\n\n_Third_\n\n</details>"))
-        ->and(DescriptionSections::screenshots(array_slice($screenshots, 0, 2)))->toContain('<details><summary>1 more screenshot</summary>')
-        ->and(DescriptionSections::screenshots(array_slice($screenshots, 0, 1)))->not->toContain('<details>')
-        ->and(DescriptionSections::screenshots([]))->toBe('');
+    expect($block)->toBe(wrapped('screenshots', $poster . '&emsp;<img src="https://a.png" alt="Export &quot;page&quot; &lt;new&gt;" title="Export &quot;page&quot; &lt;new&gt;" width="480" align="top">'
+        . "\n\n" . '<img src="https://b.png" alt="Screenshot" width="480" align="top">&emsp;<img src="https://c.png" alt="Third" title="Third" width="480" align="top">'))
+        ->not->toContain('<details>')
+        ->and(DescriptionSections::screenshots($screenshots))->toContain("align=\"top\">\n\n<img src=\"https://c.png\"")
+        ->and(DescriptionSections::screenshots([]))->toBe(wrapped('screenshots', ''));
+});
+
+it('keeps the old screenshots block for a body written before the media rows', function (): void {
+    $screenshots = [
+        ['caption' => 'Export page', 'url' => 'https://a.png'],
+        ['caption' => null, 'url' => 'https://b.png'],
+    ];
+
+    expect(DescriptionSections::legacyScreenshots($screenshots))->toBe(wrapped('screenshots', "![Export page](https://a.png)\n\n_Export page_\n\n<details><summary>1 more screenshot</summary>\n\n![screenshot](https://b.png)\n\n</details>"))
+        ->and(DescriptionSections::legacyScreenshots([]))->toBe('');
 });
 
 it('writes the risk sentence for every state', function (): void {
@@ -221,11 +234,25 @@ it('adds the co-owner approval after the risk sentence', function (): void {
         ->toBe(wrapped('risk', "### Where the risk is\n\nJane Doe approved the high-risk areas before this PR opened."));
 });
 
-it('places the risk map above the sentence', function (): void {
-    $block = DescriptionSections::risk(riskReport('high', 1, ['a.php']), 'https://github.com/o/r/pull/1', 'https://p', ['light' => 'https://l.png', 'dark' => 'https://d.png']);
+it('puts the risk map and the files map in one row above the sentence, without the heading', function (): void {
+    $report = PullRequestChangeReport::fromFiles([['filename' => 'A.php', 'additions' => 4, 'deletions' => 1]]);
+    $block = DescriptionSections::risk(riskReport('high', 1, ['a.php']), 'https://github.com/o/r/pull/1', 'https://p', ['light' => 'https://l.png', 'dark' => 'https://d.png'], null, ['light' => 'https://fl.png', 'dark' => null], $report);
 
-    expect($block)->toContain('<picture><source media="(prefers-color-scheme: dark)" srcset="https://d.png"><img src="https://l.png" alt="High risk: 1 of 1 files needs a careful look"></picture>')
+    expect($block)->toContain('<picture><source media="(prefers-color-scheme: dark)" srcset="https://d.png"><img src="https://l.png" alt="High risk: 1 of 1 files needs a careful look" width="480" align="top"></picture>'
+        . '&emsp;<img src="https://fl.png" alt="1 file changed, 4 lines added and 1 removed" width="480" align="top">' . "\n\n" . 'Start with the file')
+        ->not->toContain('### Where the risk is')
         ->not->toContain('<a href');
+});
+
+it('shows the files map alone when there is no risk map or the risk report failed', function (): void {
+    $filesMap = ['light' => 'https://fl.png', 'dark' => null];
+    $url = 'https://github.com/o/r/pull/1';
+    $noProfile = DescriptionSections::risk(riskReport(null, 2, status: 'no-profile'), $url, 'https://p', null, null, $filesMap);
+    $failed = DescriptionSections::risk(riskReport(null, 2, status: 'failed'), $url, 'https://p', null, 'Jane Doe', $filesMap);
+
+    expect($noProfile)->toBe(wrapped('risk', '<img src="https://fl.png" alt="Files changed" width="480" align="top">' . "\n\n" . 'This repository has no risk profile, so there is no risk map. [Set one up in Yak](https://p).'))
+        ->and($failed)->toBe(wrapped('risk', '<img src="https://fl.png" alt="Files changed" width="480" align="top">' . "\n\n" . 'Jane Doe approved the high-risk areas before this PR opened.'))
+        ->and(DescriptionSections::risk(riskReport(null, 2, status: 'failed'), $url, 'https://p'))->toBe('');
 });
 
 it('writes the risk map alt text the way the image reads', function (): void {
@@ -244,15 +271,13 @@ it('writes the notes with the verified line as its own paragraph', function (): 
         ->and(DescriptionSections::notes(AgentSummaryParts::fromMarkdown('Only a summary.')))->toBe('');
 });
 
-it('collapses the change list', function (): void {
+it('collapses the change list and holds nothing else', function (): void {
     $parts = AgentSummaryParts::fromMarkdown("## Changes\n\n- `A.php`: adds export");
-    $report = PullRequestChangeReport::fromFiles([['filename' => 'A.php', 'additions' => 4, 'deletions' => 1]]);
+    $detail = "<details><summary>Changes in detail</summary>\n\n- `A.php`: adds export\n\n</details>";
 
-    expect(DescriptionSections::changes($report, $parts))
-        ->toBe(wrapped('changes', "### What changed\n\n<details><summary>Changes in detail</summary>\n\n- `A.php`: adds export\n\n</details>"))
-        ->and(DescriptionSections::changes($report, AgentSummaryParts::fromMarkdown('Summary only.')))->toBe('')
-        ->and(DescriptionSections::changes($report, AgentSummaryParts::fromMarkdown('Summary only.'), ['light' => 'https://l.png', 'dark' => null]))
-        ->toBe(wrapped('changes', "### What changed\n\n<img src=\"https://l.png\" alt=\"1 file changed, 4 lines added and 1 removed\">"));
+    expect(DescriptionSections::changes($parts))->toBe(wrapped('changes', $detail))
+        ->and(DescriptionSections::changes(AgentSummaryParts::fromMarkdown('Summary only.')))->toBe('')
+        ->and(DescriptionSections::changes(AgentSummaryParts::fromMarkdown('Summary only.'), $detail))->toBe(wrapped('changes', $detail));
 });
 
 it('writes the closing line', function (): void {
@@ -260,19 +285,28 @@ it('writes the closing line', function (): void {
         ->and(DescriptionSections::closing('yak-bot[bot]'))->toContain('Mention @yak-bot in a comment');
 });
 
-it('renders a picture with and without a dark variant', function (): void {
-    expect(DescriptionSections::picture(['light' => 'https://l.png', 'dark' => null], 'Alt "text"'))->toBe('<img src="https://l.png" alt="Alt &quot;text&quot;">')
+it('renders a tile with and without a dark variant', function (): void {
+    expect(DescriptionSections::picture(['light' => 'https://l.png', 'dark' => null], 'Alt "text"'))->toBe('<img src="https://l.png" alt="Alt &quot;text&quot;" width="480" align="top">')
         ->and(DescriptionSections::picture(['light' => 'https://l.png', 'dark' => 'https://d.png'], 'Alt', 'https://t'))
-        ->toBe('<a href="https://t"><picture><source media="(prefers-color-scheme: dark)" srcset="https://d.png"><img src="https://l.png" alt="Alt"></picture></a>');
+        ->toBe('<a href="https://t"><picture><source media="(prefers-color-scheme: dark)" srcset="https://d.png"><img src="https://l.png" alt="Alt" width="480" align="top"></picture></a>')
+        ->and(DescriptionSections::rows(['a', 'b', 'c']))->toBe("a&emsp;b\n\nc");
 });
 
-it('places the header card above the sentence, linked to the thread', function (): void {
+it('places the header banner above the sentence, with the card for narrow screens, linked to the thread', function (): void {
     $author = User::factory()->create(['name' => 'Jane Doe']);
     $task = descriptionTask(['external_id' => 'LINEAR-PROJ-123', 'external_url' => 'https://linear.app/acme/issue/PROJ-123'], $author);
-    $block = DescriptionSections::header($task, ['light' => 'https://l.png', 'dark' => 'https://d.png']);
+    $images = ['light' => 'https://bl.png', 'dark' => 'https://bd.png', 'narrow' => ['light' => 'https://cl.png', 'dark' => 'https://cd.png'], 'isCard' => false];
+    $url = TaskPageUrl::for($task);
 
-    expect($block)->toContain('<a href="' . TaskPageUrl::for($task) . '"><picture>')
-        ->toContain('alt="Started by Jane Doe from PROJ-123"')
+    expect(DescriptionSections::header($task, $images))->toContain('<a href="' . $url . '"><picture>'
+        . '<source media="(prefers-color-scheme: dark) and (max-width: 699px)" srcset="https://cd.png">'
+        . '<source media="(max-width: 699px)" srcset="https://cl.png">'
+        . '<source media="(prefers-color-scheme: dark)" srcset="https://bd.png">'
+        . '<img src="https://bl.png" alt="Started by Jane Doe from PROJ-123" width="974"></picture></a>' . "\n\n" . '**[Yak thread](')
+        ->and(DescriptionSections::header($task, ['light' => 'https://bl.png', 'dark' => null, 'narrow' => null, 'isCard' => false]))
+        ->toContain('<a href="' . $url . '"><picture><img src="https://bl.png" alt="Started by Jane Doe from PROJ-123" width="974"></picture></a>')
+        ->and(DescriptionSections::header($task, ['light' => 'https://cl.png', 'dark' => 'https://cd.png', 'narrow' => null, 'isCard' => true]))
+        ->toContain('<a href="' . $url . '"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cd.png"><img src="https://cl.png" alt="Started by Jane Doe from PROJ-123" width="480"></picture></a>')
         ->and(DescriptionSections::header($task))->not->toContain('<img');
 });
 
@@ -281,6 +315,13 @@ it('describes an automated run on the header card', function (): void {
 
     expect(DescriptionSections::headerCardText($task))->toMatchArray(['title' => 'Sentry alert', 'subtitle' => 'TypeError in StatusBadge', 'icon' => 'alert'])
         ->and(DescriptionSections::headerCardAlt($task))->toBe('Sentry alert: TypeError in StatusBadge');
+});
+
+it('reads the detail element of a changes block in the new shape', function () {
+    $detail = "<details><summary>Changes in detail</summary>\n\nA\n\n</details>";
+
+    expect(DescriptionSections::changesDetail("<!-- yak:changes -->\n{$detail}\n<!-- /yak:changes -->"))->toBe($detail)
+        ->and(DescriptionSections::changesDetail("<!-- yak:changes -->\n\n<!-- /yak:changes -->"))->toBeNull();
 });
 
 it('reads the detail element of a changes block with a nested details element and a closing tag in a code span', function () {
@@ -339,5 +380,5 @@ it('keeps a file name and a caption from closing their block', function (): void
         ->and($risk)->toEndWith('<!-- /yak:risk -->')
         ->and(substr_count($screenshots, '<!-- /yak:screenshots -->'))->toBe(1)
         ->and($screenshots)->toEndWith('<!-- /yak:screenshots -->')
-        ->and($screenshots)->not->toContain('[x](https://evil.test)');
+        ->and($screenshots)->not->toContain('<!-- /yak:screenshots --> [x]');
 });

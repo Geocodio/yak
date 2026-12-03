@@ -380,9 +380,9 @@ class CreatePullRequestJob implements ShouldQueue
     private function refreshOwnedSections(string $repoFullName, int $prNumber, bool $includeDescription = true): void
     {
         $update = $includeDescription && trim((string) $this->task->pr_body_update) !== '' ? (string) $this->task->pr_body_update : null;
-        $screenshots = app(PullRequestBodyBuilder::class)->screenshots($this->task);
+        $builder = app(PullRequestBodyBuilder::class);
 
-        if ($update === null && $screenshots === '') {
+        if ($update === null && ! $builder->hasMedia($this->task)) {
             return;
         }
 
@@ -392,9 +392,9 @@ class CreatePullRequestJob implements ShouldQueue
         $updater = app(PullRequestBodyUpdater::class);
 
         try {
-            $applied = $updater->setSectionsUsing($repoFullName, $prNumber, function (string $body) use ($update, $screenshots, &$sections, &$insertions, &$liveBody): array {
+            $applied = $updater->setSectionsUsing($repoFullName, $prNumber, function (string $body) use ($update, $builder, &$sections, &$insertions, &$liveBody): array {
                 $liveBody = $body;
-                [$sections, $insertions] = $this->ownedSections($body, $update, $screenshots);
+                [$sections, $insertions] = $this->ownedSections($body, $update, $this->mediaSections($builder, $body));
 
                 return $sections;
             });
@@ -431,13 +431,32 @@ class CreatePullRequestJob implements ShouldQueue
     }
 
     /**
+     * The media blocks a follow-up writes into this body. A body with the media layout gets both blocks, the
+     * poster being the first tile of the screenshots block; a body of an older shape gets the screenshots
+     * block it always had, and never rows. A screenshots block without media is left out, so a refresh never
+     * empties one.
+     *
+     * @return array<string, string>
+     */
+    private function mediaSections(PullRequestBodyBuilder $builder, string $body): array
+    {
+        $empty = DescriptionSections::screenshots([]);
+        $blocks = PullRequestBodySections::hasMediaLayout($body)
+            ? $builder->mediaBlocks($this->task, onlyReady: true)
+            : [PullRequestBodySections::SCREENSHOTS => $builder->legacyScreenshots($this->task)];
+
+        return array_filter($blocks, fn (string $block, string $name): bool => $block !== '' && ! ($name === PullRequestBodySections::SCREENSHOTS && $block === $empty), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
      * The sections a follow-up writes into this body, and the blocks to insert where the body has no markers
      * for them. The builder always writes the header block, so a body without it has the old shape and gets
      * the whole rewrite as its description.
      *
+     * @param  array<string, string>  $media
      * @return array{0: array<string, string>, 1: array<string, array{0: string, 1: string}>}
      */
-    private function ownedSections(string $body, ?string $update, string $screenshots): array
+    private function ownedSections(string $body, ?string $update, array $media): array
     {
         $sections = [];
         $insertions = [];
@@ -456,12 +475,10 @@ class CreatePullRequestJob implements ShouldQueue
                 $insertions[PullRequestBodySections::NOTES] = [PullRequestBodySections::CHANGES, $notes];
             }
 
-            $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes(null, $parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, '');
+            $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes($parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, '');
         }
 
-        if ($screenshots !== '') {
-            $sections[PullRequestBodySections::SCREENSHOTS] = $screenshots;
-        }
+        $sections = [...$sections, ...$media];
 
         return [array_map(fn (string $section): string => mb_convert_encoding($section, 'UTF-8', 'UTF-8'), $sections), $insertions];
     }

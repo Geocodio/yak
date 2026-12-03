@@ -23,7 +23,7 @@ class DescriptionImages
     public const string ROLE = 'pr-image';
 
     /** @var array<string, string> */
-    private const array COMPOSITIONS = ['header' => 'PrHeaderCard', 'poster' => 'PrPoster', 'risk' => 'PrRiskMap', 'changes' => 'PrFilesMap'];
+    private const array COMPOSITIONS = ['header' => 'PrHeaderCard', 'banner' => 'PrHeaderBanner', 'poster' => 'PrPoster', 'risk' => 'PrRiskMap', 'changes' => 'PrFilesMap'];
 
     private const int MINIMUM_FILES_FOR_CHANGES_MAP = 8;
 
@@ -35,11 +35,13 @@ class DescriptionImages
     public function __construct(private readonly ImageRenderer $renderer) {}
 
     /**
-     * The header card, stored under `$task` and describing the root task of its chain. When the render fails
-     * with the starter's avatar, it is tried once more without it, so the card shows the initials. With
-     * `$render` false it only looks the card up.
+     * The header images, stored under `$task` and describing the root task of its chain: the slim banner as
+     * `light` and `dark`, and the taller card, which narrow screens show, as `narrow`. When only the card
+     * renders it is returned as `light` and `dark` with `narrow` null and `isCard` true; when neither renders
+     * the result is null. When a render fails with the starter's avatar, the missing images are tried once more
+     * without it, so they show the initials. With `$render` false the images are only looked up.
      *
-     * @return array{light: string, dark: ?string}|null
+     * @return array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null
      */
     public function header(YakTask $task, bool $render = true): ?array
     {
@@ -55,16 +57,32 @@ class DescriptionImages
                 ? mb_strtoupper(mb_substr($words[0], 0, 1) . (count($words) > 1 ? mb_substr($words[array_key_last($words)], 0, 1) : ''))
                 : null;
             $avatarUrl = $card['isPerson'] ? self::httpsUrlOrNull($task->rootTask()->author?->avatar_url) : null;
-            $draw = fn (?string $avatarUrl): ?array => $this->images($task, 'header', null, [
-                'title' => $card['title'],
-                'subtitle' => $card['subtitle'],
-                'avatarUrl' => $avatarUrl,
-                'initials' => $initials,
-                'icon' => $card['icon'],
-                'mascot' => 'mascot.png',
-            ], ['mascot.png' => public_path('mascot.png')], render: $render);
+            $draw = function (?string $avatarUrl) use ($task, $card, $initials, $render): ?array {
+                $props = [
+                    'title' => $card['title'],
+                    'subtitle' => $card['subtitle'],
+                    'avatarUrl' => $avatarUrl,
+                    'initials' => $initials,
+                    'icon' => $card['icon'],
+                    'mascot' => 'mascot.png',
+                ];
+                $staged = ['mascot.png' => public_path('mascot.png')];
+                $banner = $this->images($task, 'banner', null, $props, $staged, render: $render);
+                $narrow = $this->images($task, 'header', null, $props, $staged, render: $render);
 
-            return $draw($avatarUrl) ?? ($avatarUrl === null || ! $render ? null : $draw(null));
+                return match (true) {
+                    $banner !== null => [...$banner, 'narrow' => $narrow, 'isCard' => false],
+                    $narrow !== null => [...$narrow, 'narrow' => null, 'isCard' => true],
+                    default => null,
+                };
+            };
+            $images = $draw($avatarUrl);
+
+            if ($avatarUrl === null || ! $render || ($images !== null && ! $images['isCard'] && $images['narrow'] !== null)) {
+                return $images;
+            }
+
+            return $draw(null) ?? $images;
         } catch (Throwable $e) {
             return $this->failed($task, 'header', $e);
         }

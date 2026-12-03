@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\VideoMetric;
 use App\Models\YakTask;
+use App\Services\PullRequestDescription\DescriptionSections;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Storage;
 
@@ -39,12 +40,37 @@ final class WalkthroughPrSection
             ->latest('id')->value('duration_seconds') ?? 0.0);
     }
 
-    /** The finished walkthrough of the task that owns the cut: the poster, else the thumbnail, linked to the player. */
-    public static function readyFor(YakTask $cutOwner, ?string $posterUrl): string
+    /** The poster, else the thumbnail of the task that owns the cut; null when neither exists. */
+    public static function imageUrl(YakTask $cutOwner, ?string $posterUrl): ?string
     {
         $thumbnail = $cutOwner->artifacts()->thumbnail()->latest('id')->first();
+        $url = $posterUrl ?? $thumbnail?->publicUrl() ?? $thumbnail?->signedUrl();
 
-        return self::ready($posterUrl ?? $thumbnail?->publicUrl() ?? $thumbnail?->signedUrl(), self::playerUrl($cutOwner), self::durationSeconds($cutOwner));
+        return $url === '' ? null : $url;
+    }
+
+    /**
+     * The walkthrough image linked to the player, the first tile of the screenshots block's media rows; null
+     * when the walkthrough has no image.
+     */
+    public static function posterTile(YakTask $cutOwner, ?string $posterUrl): ?string
+    {
+        $url = self::imageUrl($cutOwner, $posterUrl);
+
+        return $url === null
+            ? null
+            : DescriptionSections::picture(['light' => $url, 'dark' => null], 'Walkthrough, ' . self::timestamp(self::durationSeconds($cutOwner)), self::playerUrl($cutOwner));
+    }
+
+    /**
+     * The walkthrough block of a finished walkthrough, in a body with the media layout. The image is a tile of
+     * the screenshots block, so this block is empty; without an image it is the plain link.
+     */
+    public static function readyFor(YakTask $cutOwner, ?string $posterUrl): string
+    {
+        return self::imageUrl($cutOwner, $posterUrl) === null
+            ? self::ready(null, self::playerUrl($cutOwner), self::durationSeconds($cutOwner))
+            : self::unavailable();
     }
 
     public static function pending(): string
@@ -58,7 +84,7 @@ final class WalkthroughPrSection
         return self::wrap('');
     }
 
-    /** The thumbnail linked to the walkthrough player, or a plain link when there is no thumbnail. */
+    /** The block of a body of an older shape: the thumbnail linked to the walkthrough player, or a plain link when there is no thumbnail. */
     public static function ready(?string $thumbnailUrl, string $playerUrl, float $durationSeconds): string
     {
         $label = 'Walkthrough, ' . self::timestamp($durationSeconds);

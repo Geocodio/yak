@@ -17,7 +17,7 @@ use App\Services\WalkthroughPrSection;
 /**
  * Assembles the body of a new pull request from the marked sections, in
  * reading order. A section with nothing to say is left out, except the
- * header, walkthrough, risk and changes blocks, which later writes fill in.
+ * header, walkthrough, screenshots, risk and changes blocks, which later writes fill in.
  * Building a body never renders an image.
  */
 class PullRequestBodyBuilder
@@ -37,11 +37,10 @@ class PullRequestBodyBuilder
         $blocks = [
             DescriptionSections::header($task),
             DescriptionSections::summary($parts),
-            $this->walkthrough($task),
-            $this->screenshots($task),
+            ...array_values($this->mediaBlocks($task)),
             $coOwnerName !== null ? DescriptionSections::coOwnerApproval($coOwnerName) : PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''),
             DescriptionSections::notes($parts),
-            DescriptionSections::changes(null, $parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, ''),
+            DescriptionSections::changes($parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, ''),
             $task->thread_id !== null ? PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, '') : '',
             DescriptionSections::closing($this->gitHub->appBotLogin()),
         ];
@@ -63,7 +62,7 @@ class PullRequestBodyBuilder
             DescriptionSections::summary($parts),
             PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''),
             DescriptionSections::notes($parts),
-            DescriptionSections::changes(null, $parts),
+            DescriptionSections::changes($parts),
             PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $siblings),
             DescriptionSections::closing($this->gitHub->appBotLogin()),
         ];
@@ -72,23 +71,65 @@ class PullRequestBodyBuilder
     }
 
     /**
-     * The owned screenshots block, from the newest task of the chain that captured any, or an empty string
-     * when no task of the chain captured one.
+     * The walkthrough and the screenshots blocks of a task, keyed by section name. The screenshots block holds
+     * the media rows: the walkthrough poster first, then every screenshot of the chain, so one place lays
+     * out both and the poster can share a row with a screenshot. The walkthrough block then holds text only:
+     * the "rendering" line, the plain link when the walkthrough has no image, or nothing.
+     *
+     * The walkthrough is the one of the newest task of the chain that has a cut, shown with `$posterUrl`, else
+     * its stored poster, else its thumbnail. The PR opens on green CI, usually before the render finishes, so a
+     * task waiting on its render gets a placeholder the render replaces. With `$onlyReady` the walkthrough
+     * block is left out unless a cut exists, so a refresh never replaces a text state it does not know.
+     *
+     * @return array<string, string>
      */
-    public function screenshots(YakTask $task): string
+    public function mediaBlocks(YakTask $task, ?string $posterUrl = null, bool $onlyReady = false): array
+    {
+        $resolver = app(ChainMediaResolver::class);
+        $cutOwner = $resolver->newestWithRole($task, 'cut');
+        $screenshotOwner = $resolver->newestWithRole($task, 'screenshot');
+        $blocks = [];
+
+        if ($cutOwner !== null) {
+            $posterUrl ??= $this->images->existingPoster($cutOwner)['light'] ?? null;
+            $blocks[PullRequestBodySections::WALKTHROUGH] = WalkthroughPrSection::readyFor($cutOwner, $posterUrl);
+        } elseif (! $onlyReady) {
+            $blocks[PullRequestBodySections::WALKTHROUGH] = $this->hasRenderableCapture($task) ? WalkthroughPrSection::pending() : WalkthroughPrSection::unavailable();
+        }
+
+        $blocks[PullRequestBodySections::SCREENSHOTS] = DescriptionSections::screenshots(
+            $screenshotOwner === null ? [] : $this->screenshotEntries($screenshotOwner),
+            $cutOwner === null ? null : WalkthroughPrSection::posterTile($cutOwner, $posterUrl),
+        );
+
+        return $blocks;
+    }
+
+    /** The screenshots block of a body written before the media rows; an empty string without screenshots. */
+    public function legacyScreenshots(YakTask $task): string
     {
         $owner = app(ChainMediaResolver::class)->newestWithRole($task, 'screenshot');
 
-        if ($owner === null) {
-            return '';
-        }
+        return $owner === null ? '' : DescriptionSections::legacyScreenshots($this->screenshotEntries($owner));
+    }
 
-        return DescriptionSections::screenshots(
-            $owner->artifacts()->role('screenshot')->orderBy('id')->get()->map(fn (Artifact $artifact): array => [
-                'caption' => $artifact->caption,
-                'url' => $this->permanentUrl($artifact),
-            ])->all(),
-        );
+    /** Whether the chain has a screenshot or a walkthrough cut. */
+    public function hasMedia(YakTask $task): bool
+    {
+        $resolver = app(ChainMediaResolver::class);
+
+        return $resolver->newestWithRole($task, 'screenshot') !== null || $resolver->newestWithRole($task, 'cut') !== null;
+    }
+
+    /**
+     * @return array<int, array{caption: ?string, url: string}>
+     */
+    private function screenshotEntries(YakTask $owner): array
+    {
+        return $owner->artifacts()->role('screenshot')->orderBy('id')->get()->map(fn (Artifact $artifact): array => [
+            'caption' => $artifact->caption,
+            'url' => $this->permanentUrl($artifact),
+        ])->all();
     }
 
     /**
@@ -100,22 +141,6 @@ class PullRequestBodyBuilder
         $artifact->issuePublicToken();
 
         return (string) $artifact->publicUrl();
-    }
-
-    /**
-     * The walkthrough of the newest task of the chain that has a cut, with its poster when one is drawn. The
-     * PR opens on green CI, usually before the render finishes, so a task waiting on its render gets a
-     * placeholder the render replaces. Without either the block is empty, so a later render fills it in place.
-     */
-    private function walkthrough(YakTask $task): string
-    {
-        $owner = app(ChainMediaResolver::class)->newestWithRole($task, 'cut');
-
-        if ($owner === null) {
-            return $this->hasRenderableCapture($task) ? WalkthroughPrSection::pending() : WalkthroughPrSection::unavailable();
-        }
-
-        return WalkthroughPrSection::readyFor($owner, $this->images->existingPoster($owner)['light'] ?? null);
     }
 
     /**

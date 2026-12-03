@@ -18,6 +18,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
 const SYNC_DETAIL = "<details><summary>Changes in detail</summary>\n\n- Agent wrote this\n\n</details>";
@@ -115,7 +116,8 @@ it('replaces the risk and changes sections and sets the risk label', function ()
     runSync();
 
     expect($github->body)->toContain('Start with the file in a high-risk area')
-        ->and($github->body)->toContain('### What changed')
+        ->and($github->body)->not->toContain('### What changed')
+        ->and(sectionOf($github->body, 'changes'))->toBe("<!-- yak:changes -->\n" . SYNC_DETAIL . "\n<!-- /yak:changes -->")
         ->and($github->labels)->toBe(['high']);
 });
 
@@ -124,9 +126,10 @@ it('adds the images after the text', function () {
 
     runSync();
 
-    expect(sectionOf($github->body, 'risk'))->toContain('<img')
-        ->and(sectionOf($github->body, 'changes'))->toContain('<img')
-        ->and(sectionOf($github->body, 'header'))->toContain('<img')
+    expect(substr_count(sectionOf($github->body, 'risk'), '<img'))->toBe(2)
+        ->and(sectionOf($github->body, 'risk'))->not->toContain('### Where the risk is')
+        ->and(sectionOf($github->body, 'changes'))->not->toContain('<img')
+        ->and(sectionOf($github->body, 'header'))->toContain('width="974"')->toContain('(max-width: 699px)')
         ->and($github->patches)->toBe(2);
 });
 
@@ -273,19 +276,43 @@ it('writes once with the images that exist when only the text changed', function
         ->and(sectionOf($github->body, 'risk'))->toContain('<img');
 });
 
-it('replaces a thumbnail walkthrough with the poster', function () {
+/** A body in the media layout: the header and the walkthrough blocks, no screenshots block yet. */
+function syncMediaBody(string $walkthrough): string
+{
+    return str_replace('<!-- yak:description -->', "{$walkthrough}\n\n<!-- yak:description -->", syncBody());
+}
+
+it('writes the poster as the first tile of a new screenshots block and empties the walkthrough block', function () {
     Storage::disk('artifacts')->put("{$this->task->id}/walkthrough-thumbnail.jpg", 'jpeg');
     Artifact::factory()->videoCut()->create(['yak_task_id' => $this->task->id]);
     $thumbnail = Artifact::factory()->videoThumbnail()->create(['yak_task_id' => $this->task->id, 'disk_path' => "{$this->task->id}/walkthrough-thumbnail.jpg"]);
+    foreach (['a.png' => 'Orders page', 'b.png' => null] as $filename => $caption) {
+        Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => $filename, 'disk_path' => "{$this->task->id}/{$filename}", 'size_bytes' => 1, 'caption' => $caption]);
+    }
     $walkthrough = "<!-- yak:walkthrough -->\n[![Walkthrough, 0:00]({$thumbnail->publicUrl()})](" . route('walkthroughs.show', $this->task) . ")\n<!-- /yak:walkthrough -->";
-    $github = syncGitHub(str_replace('<!-- yak:risk -->', "{$walkthrough}\n\n<!-- yak:risk -->", syncBody()));
+    $github = syncGitHub(syncMediaBody($walkthrough));
 
     runSync();
 
     $poster = Artifact::where('yak_task_id', $this->task->id)->where('filename', 'like', 'poster-%')->sole();
+    $rows = explode("\n\n", trim(Str::between(sectionOf($github->body, 'screenshots'), '<!-- yak:screenshots -->', '<!-- /yak:screenshots -->')));
 
-    expect(sectionOf($github->body, 'walkthrough'))->toContain("[![Walkthrough, 0:00]({$poster->publicUrl()})](" . route('walkthroughs.show', $this->task) . ')')
-        ->not->toContain($thumbnail->publicUrl());
+    expect(trim(Str::between(sectionOf($github->body, 'walkthrough'), '<!-- yak:walkthrough -->', '<!-- /yak:walkthrough -->')))->toBe('')
+        ->and($rows)->toHaveCount(2)
+        ->and($rows[0])->toStartWith('<a href="' . route('walkthroughs.show', $this->task) . "\"><img src=\"{$poster->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>&emsp;<img")
+        ->and($rows[0])->toContain('title="Orders page"')
+        ->and($rows[1])->toStartWith('<img')
+        ->and($github->body)->not->toContain($thumbnail->publicUrl())
+        ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeGreaterThan(strpos($github->body, '<!-- /yak:walkthrough -->'))
+        ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeLessThan(strpos($github->body, '<!-- yak:description -->'));
+});
+
+it('leaves a body of the older shape without media rows', function () {
+    $github = syncGitHub(syncBody());
+
+    runSync();
+
+    expect($github->body)->not->toContain('yak:screenshots')->not->toContain('yak:walkthrough');
 });
 
 it('writes nothing for a pull request Yak did not open', function () {
@@ -341,19 +368,20 @@ it('keeps what a person left in the changes block when it holds no detail elemen
 
     runSync();
 
-    expect(sectionOf($github->body, 'changes'))->toContain('A note a person wrote')->toContain('<img');
+    expect(sectionOf($github->body, 'changes'))->toContain('A note a person wrote')->not->toContain('<img')
+        ->and(sectionOf($github->body, 'risk'))->toContain('<img');
 });
 
 it('renders no image for a section whose markers are missing', function () {
-    $body = preg_replace('/<!-- yak:(header|changes) -->.*?<!-- \/yak:\1 -->\n?\n?/s', '', syncBody());
+    $body = preg_replace('/<!-- yak:(header|risk) -->.*?<!-- \/yak:\1 -->\n?\n?/s', '', syncBody());
     $github = syncGitHub($body);
 
     runSync();
 
     expect(Artifact::where('filename', 'like', 'header-%')->count())->toBe(0)
         ->and(Artifact::where('filename', 'like', 'changes-%')->count())->toBe(0)
-        ->and(Artifact::where('filename', 'like', 'risk-%')->count())->toBeGreaterThan(0)
-        ->and($github->body)->not->toContain('yak:changes');
+        ->and(Artifact::where('filename', 'like', 'risk-%')->count())->toBe(0)
+        ->and($github->body)->not->toContain('yak:risk');
 });
 
 it('never overlaps with another sync of the same pull request and may wait', function () {

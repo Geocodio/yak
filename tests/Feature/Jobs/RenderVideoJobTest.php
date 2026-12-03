@@ -143,18 +143,18 @@ test('patches the PR body with the rendered cut', function () {
         });
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
         ->withArgs(function (
             string $repo,
             int $prNumber,
-            string $playerUrl,
+            YakTask $publishedTask,
             ?string $thumbnailUrl,
             float $durationSeconds,
         ) use ($task): bool {
             return $repo === 'acme/web'
                 && $prNumber === 88
-                && $playerUrl === route('walkthroughs.show', $task)
+                && $publishedTask->is($task)
                 && $thumbnailUrl !== null
                 // Spec §8: embedded images use the permanent unsigned
                 // route, never an expiring signed URL.
@@ -187,9 +187,9 @@ test('links the player page when the task has no thread', function () {
     $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->once()->andThrow(new RuntimeException('ffmpeg missing'));
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
-        ->withArgs(fn (string $repo, int $pr, string $playerUrl): bool => $playerUrl === route('walkthroughs.show', $task));
+        ->withArgs(fn (string $repo, int $pr, YakTask $publishedTask): bool => $publishedTask->is($task));
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
 });
@@ -230,9 +230,9 @@ test('still publishes the mp4 link (without thumbnail) when thumbnail generation
         ->andThrow(new RuntimeException('ffmpeg missing'));
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
-        ->withArgs(fn (string $repo, int $pr, string $playerUrl, ?string $thumbnailUrl): bool => $thumbnailUrl === null);
+        ->withArgs(fn (string $repo, int $pr, YakTask $publishedTask, ?string $thumbnailUrl): bool => $thumbnailUrl === null);
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
 
@@ -279,7 +279,7 @@ test('render still completes if PR body patch throws', function () {
         });
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once()
         ->andThrow(new RuntimeException('GitHub rejected PATCH'));
 
@@ -327,7 +327,7 @@ test('skips PR body patch when task has no pr_url', function () {
             return $out;
         });
 
-    $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthrough');
+    $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughMedia');
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));
 
@@ -414,7 +414,7 @@ test('failed() notifies the task channel and marks the PR video line unavailable
     $this->mock(PullRequestBodyUpdater::class)
         ->shouldReceive('setWalkthroughUnavailable')
         ->once()
-        ->withArgs(fn (string $repo, int $pr): bool => $pr === 42);
+        ->withArgs(fn (string $repo, int $pr, YakTask $failedTask): bool => $pr === 42 && $failedTask->is($task));
 
     (new RenderVideoJob($rawVideo->id))->failed(new ErrorException('copy(/app/video/public/x.webm): Failed to open stream: Permission denied'));
 
@@ -478,7 +478,7 @@ test('the rendered cut and thumbnail carry their artifact roles', function () {
         });
 
     $this->mock(PullRequestBodyUpdater::class)
-        ->shouldReceive('setWalkthrough')
+        ->shouldReceive('setWalkthroughMedia')
         ->once();
 
     (new RenderVideoJob($raw->id))->handle(app(VideoRenderer::class));

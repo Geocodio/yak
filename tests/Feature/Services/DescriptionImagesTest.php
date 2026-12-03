@@ -19,6 +19,9 @@ class RecordingImageRenderer extends ImageRenderer
 
     public bool $fails = false;
 
+    /** @var list<string> */
+    public array $failingCompositions = [];
+
     /** @var (Closure(array<string, mixed>): bool)|null */
     public ?Closure $failsWhen = null;
 
@@ -29,7 +32,7 @@ class RecordingImageRenderer extends ImageRenderer
 
     public function render(string $composition, array $props, array $stagedFiles = []): string
     {
-        if ($this->fails || ($this->failsWhen !== null && ($this->failsWhen)($props))) {
+        if ($this->fails || in_array($composition, $this->failingCompositions, true) || ($this->failsWhen !== null && ($this->failsWhen)($props))) {
             throw new RuntimeException('remotion exploded');
         }
 
@@ -150,24 +153,52 @@ it('returns null and logs when the renderer fails', function (): void {
         ->and($task->artifacts()->role('pr-image')->count())->toBe(0);
 });
 
-it('renders the header card for the person who started the run', function (): void {
+it('renders the header banner and card for the person who started the run', function (): void {
     [$images, $renderer] = descriptionImages();
     $author = User::factory()->create(['name' => 'Jane Doe', 'avatar_url' => 'https://avatars.example/m.png']);
     $task = YakTask::factory()->create([
         'author_user_id' => $author->id, 'source' => 'linear', 'external_id' => 'LINEAR-PROJ-123', 'external_url' => 'https://linear.app/acme/issue/PROJ-123',
     ]);
 
-    $images->header($task);
+    $header = $images->header($task);
     $props = $renderer->calls[0]['props'];
 
-    expect($renderer->calls[0]['composition'])->toBe('PrHeaderCard')
+    expect($renderer->calls[0]['composition'])->toBe('PrHeaderBanner')
+        ->and(array_column($renderer->calls, 'composition'))->toBe(['PrHeaderBanner', 'PrHeaderBanner', 'PrHeaderCard', 'PrHeaderCard'])
         ->and($props)->toMatchArray([
             'title' => 'Jane Doe', 'subtitle' => 'started this from PROJ-123', 'avatarUrl' => 'https://avatars.example/m.png',
             'initials' => 'JD', 'icon' => 'person', 'mascot' => 'mascot.png',
         ])
         ->and(sortedKeys($props))->toBe(fixtureKeys('header-person-light'))
         ->and($renderer->calls[0]['stagedFiles'])->toBe(['mascot.png' => public_path('mascot.png')])
+        ->and($task->artifacts()->role('pr-image')->pluck('filename')->all())->toBe(['banner-light-static.png', 'banner-dark-static.png', 'header-light-static.png', 'header-dark-static.png'])
+        ->and($header['isCard'])->toBeFalse()
+        ->and($header['light'])->toContain('/artifacts/public/')
+        ->and($header['dark'])->not->toBeNull()
+        ->and($header['narrow']['light'])->not->toBe($header['light'])
+        ->and($header['narrow']['dark'])->not->toBeNull();
+});
+
+it('returns the card alone when the banner fails to render, and the banner alone when the card fails', function (): void {
+    [$images, $renderer] = descriptionImages();
+    $task = YakTask::factory()->create(['source' => 'sentry', 'external_id' => '99', 'context' => json_encode(['error' => 'TypeError in StatusBadge'])]);
+    $renderer->failingCompositions = ['PrHeaderBanner'];
+
+    $cardOnly = $images->header($task);
+
+    expect($cardOnly['isCard'])->toBeTrue()
+        ->and($cardOnly['narrow'])->toBeNull()
         ->and($task->artifacts()->role('pr-image')->pluck('filename')->all())->toBe(['header-light-static.png', 'header-dark-static.png']);
+
+    [$images, $renderer] = descriptionImages();
+    $task = YakTask::factory()->create(['source' => 'sentry', 'external_id' => '99', 'context' => json_encode(['error' => 'TypeError in StatusBadge'])]);
+    $renderer->failingCompositions = ['PrHeaderCard'];
+
+    $bannerOnly = $images->header($task);
+
+    expect($bannerOnly['isCard'])->toBeFalse()
+        ->and($bannerOnly['narrow'])->toBeNull()
+        ->and($task->artifacts()->role('pr-image')->pluck('filename')->all())->toBe(['banner-light-static.png', 'banner-dark-static.png']);
 });
 
 it('renders the header card for an automated run', function (): void {
@@ -257,7 +288,7 @@ it('passes only https avatar addresses to the header card', function (?string $a
     'none' => [null, null],
 ]);
 
-it('draws the header card again without the avatar when the render with it fails', function (): void {
+it('draws the header images again without the avatar when the render with it fails', function (): void {
     [$images, $renderer] = descriptionImages();
     $renderer->failsWhen = fn (array $props): bool => $props['avatarUrl'] !== null;
     $author = User::factory()->create(['name' => 'Jane Doe', 'avatar_url' => 'https://avatars.example/m.png']);
@@ -266,8 +297,8 @@ it('draws the header card again without the avatar when the render with it fails
     $card = $images->header($task);
 
     expect($card)->not->toBeNull()
-        ->and($renderer->calls)->toHaveCount(2)
-        ->and(array_column(array_column($renderer->calls, 'props'), 'avatarUrl'))->toBe([null, null])
+        ->and($renderer->calls)->toHaveCount(4)
+        ->and(array_column(array_column($renderer->calls, 'props'), 'avatarUrl'))->toBe([null, null, null, null])
         ->and($renderer->calls[0]['props']['initials'])->toBe('JD');
 });
 
@@ -281,7 +312,7 @@ it('draws the header card of a follow-up from the root task', function (): void 
     $images->header($followUp);
 
     expect($renderer->calls[0]['props'])->toMatchArray(['title' => 'Jane Doe', 'subtitle' => 'started this from PROJ-123', 'avatarUrl' => 'https://avatars.example/m.png'])
-        ->and($followUp->artifacts()->role('pr-image')->count())->toBe(2);
+        ->and($followUp->artifacts()->role('pr-image')->count())->toBe(4);
 });
 
 it('returns null and logs when building the header text throws', function (): void {

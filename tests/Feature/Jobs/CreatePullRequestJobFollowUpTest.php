@@ -11,6 +11,7 @@ use App\Services\PullRequestBodyUpdater;
 use App\Services\ReviewReplyPoster;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
 beforeEach(function () {
@@ -255,4 +256,35 @@ it('decides the body shape from the live body inside the lock', function () {
         ->toContain("<!-- yak:notes -->\n### What to check\n\n- the cache key\n<!-- /yak:notes -->")
         ->toContain('<details><summary>Changes in detail</summary>')
         ->not->toContain("\n## What to check");
+});
+
+it('keeps the poster as the first tile when a follow-up refreshes the media rows', function () {
+    $github = existingPrGitHub();
+    $live = implode("\n\n", [
+        PullRequestBodySections::wrap(PullRequestBodySections::HEADER, 'h'),
+        PullRequestBodySections::wrap(PullRequestBodySections::DESCRIPTION, 'old'),
+        PullRequestBodySections::wrap(PullRequestBodySections::WALKTHROUGH, ''),
+        PullRequestBodySections::wrap(PullRequestBodySections::SCREENSHOTS, 'old rows'),
+        PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''),
+    ]);
+    $github->shouldReceive('getPullRequest')->andReturn(['body' => $live]);
+    $written = null;
+    $github->shouldReceive('updatePullRequest')->once()->andReturnUsing(function (int $installation, string $repo, int $number, array $data) use (&$written): array {
+        $written = $data['body'];
+
+        return [];
+    });
+
+    $task = followUpTask();
+    $root = YakTask::find($task->parent_task_id);
+    Artifact::factory()->videoCut()->create(['yak_task_id' => $root->id]);
+    $thumbnail = Artifact::factory()->videoThumbnail()->create(['yak_task_id' => $root->id]);
+    Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'b.png', 'disk_path' => "{$task->id}/screenshots/b.png", 'size_bytes' => 1, 'caption' => 'After the fix']);
+
+    (new CreatePullRequestJob($task))->handle($github);
+
+    expect($written)->toContain('<!-- yak:screenshots -->' . "\n" . '<a href="' . route('walkthroughs.show', $root) . '"><img src="' . $thumbnail->publicUrl() . '" alt="Walkthrough, 0:00" width="480" align="top"></a>&emsp;<img')
+        ->toContain('title="After the fix"')
+        ->not->toContain('old rows')
+        ->and(trim(Str::between($written, '<!-- yak:walkthrough -->', '<!-- /yak:walkthrough -->')))->toBe('');
 });

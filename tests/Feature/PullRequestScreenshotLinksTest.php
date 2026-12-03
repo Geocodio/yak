@@ -44,7 +44,7 @@ it('issues tokens to the screenshots a follow-up refresh embeds', function (): v
     $followUp = YakTask::factory()->success()->create(['source' => 'manual', 'parent_task_id' => $root->id]);
     $shot = screenshotFor($followUp, 'c.png');
 
-    $block = app(PullRequestBodyBuilder::class)->screenshots($followUp);
+    $block = app(PullRequestBodyBuilder::class)->mediaBlocks($followUp)['screenshots'];
 
     expect($shot->refresh()->public_token)->not->toBeNull()
         ->and($block)->toContain($shot->publicUrl())->not->toContain('signature=');
@@ -76,11 +76,11 @@ it('issues a different token when the body is built again after a revoke', funct
     $url = 'https://github.com/acme/widgets/pull/9';
     $task = YakTask::factory()->success()->create(['source' => 'manual', 'pr_url' => $url, 'pr_number' => 9]);
     $shot = screenshotFor($task, 'a.png');
-    app(PullRequestBodyBuilder::class)->screenshots($task);
+    app(PullRequestBodyBuilder::class)->mediaBlocks($task)['screenshots'];
     $oldToken = $shot->refresh()->public_token;
 
     app(RecordPullRequestOutcome::class)->record($url, merged: false);
-    app(PullRequestBodyBuilder::class)->screenshots($task);
+    app(PullRequestBodyBuilder::class)->mediaBlocks($task)['screenshots'];
 
     expect($shot->refresh()->public_token)->not->toBeNull()->not->toBe($oldToken);
 });

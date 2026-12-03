@@ -67,4 +67,29 @@ final class PullRequestBodySections
         // trailing backslash in the section is never read as a backreference.
         return preg_replace_callback($pattern, fn (): string => $section, $body, 1) ?? $body;
     }
+
+    /**
+     * A body written with the media layout has both the header and the walkthrough blocks. Only such a body
+     * gets the media rows; a body of an older shape keeps the blocks it has.
+     */
+    public static function hasMediaLayout(string $body): bool
+    {
+        return self::has($body, self::HEADER) && self::has($body, self::WALKTHROUGH);
+    }
+
+    /**
+     * Like `replace`, but a screenshots block the media layout lacks is inserted right after the walkthrough
+     * block, where the builder puts it.
+     */
+    public static function replaceMediaBlock(string $body, string $name, string $section): string
+    {
+        if ($name !== self::SCREENSHOTS || self::has($body, $name) || ! self::hasMediaLayout($body)) {
+            return self::replace($body, $name, $section);
+        }
+
+        $anchor = self::endMarker(self::WALKTHROUGH);
+        $insertAt = (int) strpos($body, $anchor) + strlen($anchor);
+
+        return substr($body, 0, $insertAt) . "\n\n{$section}" . substr($body, $insertAt);
+    }
 }

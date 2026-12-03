@@ -67,3 +67,19 @@ it('keeps the walkthrough markers identical to the legacy constants', function (
     expect(PullRequestBodySections::startMarker(PullRequestBodySections::WALKTHROUGH))->toBe(WalkthroughPrSection::MARKER_START)
         ->and(PullRequestBodySections::endMarker(PullRequestBodySections::WALKTHROUGH))->toBe(WalkthroughPrSection::MARKER_END);
 });
+
+it('inserts a missing screenshots block after the walkthrough block only in a body with the media layout', function (): void {
+    $block = PullRequestBodySections::wrap(PullRequestBodySections::SCREENSHOTS, 'rows');
+    $layout = implode("\n\n", [
+        PullRequestBodySections::wrap(PullRequestBodySections::HEADER, 'h'),
+        PullRequestBodySections::wrap(PullRequestBodySections::WALKTHROUGH, ''),
+        PullRequestBodySections::wrap(PullRequestBodySections::RISK, 'r'),
+    ]);
+    $older = PullRequestBodySections::wrap(PullRequestBodySections::WALKTHROUGH, '') . "\n\ntext";
+
+    expect(PullRequestBodySections::replaceMediaBlock($layout, PullRequestBodySections::SCREENSHOTS, $block))
+        ->toContain(PullRequestBodySections::endMarker(PullRequestBodySections::WALKTHROUGH) . "\n\n" . $block . "\n\n" . PullRequestBodySections::startMarker(PullRequestBodySections::RISK))
+        ->and(PullRequestBodySections::replaceMediaBlock($older, PullRequestBodySections::SCREENSHOTS, $block))->toBe($older)
+        ->and(PullRequestBodySections::hasMediaLayout($layout))->toBeTrue()
+        ->and(PullRequestBodySections::hasMediaLayout($older))->toBeFalse();
+});

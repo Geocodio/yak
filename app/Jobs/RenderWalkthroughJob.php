@@ -18,7 +18,6 @@ use App\Services\RenderQaFailure;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Services\VoiceoverGenerator;
-use App\Services\WalkthroughPrSection;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\File;
@@ -387,13 +386,11 @@ class RenderWalkthroughJob implements ShouldQueue
         }
 
         try {
-            $playerUrl = WalkthroughPrSection::playerUrl($task);
-
-            app(PullRequestBodyUpdater::class)->setWalkthrough(
+            app(PullRequestBodyUpdater::class)->setWalkthroughMedia(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
-                playerUrl: $playerUrl,
-                thumbnailUrl: $poster['light'] ?? $thumbnailArtifact?->publicUrl() ?? $thumbnailArtifact?->signedUrl(),
+                task: $task,
+                imageUrl: $poster['light'] ?? $thumbnailArtifact?->publicUrl() ?? $thumbnailArtifact?->signedUrl(),
                 durationSeconds: $durationSeconds,
             );
         } catch (Throwable $e) {
@@ -448,6 +445,7 @@ class RenderWalkthroughJob implements ShouldQueue
             app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable(
                 repoFullName: Repository::githubNameFor((string) $task->repo),
                 prNumber: $prNumber,
+                task: $task,
             );
         } catch (Throwable $patchError) {
             Log::channel('yak')->warning('RenderWalkthroughJob: failed to mark walkthrough unavailable on PR', [

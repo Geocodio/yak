@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Models\YakTask;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -70,7 +72,7 @@ class PullRequestBodyUpdater
             $applied = [];
 
             foreach ($sections($body) as $name => $section) {
-                $next = PullRequestBodySections::replace($updated, $name, $section);
+                $next = PullRequestBodySections::replaceMediaBlock($updated, $name, $section);
 
                 if ($next !== $updated) {
                     $applied[] = $name;
@@ -170,24 +172,63 @@ class PullRequestBodyUpdater
         });
     }
 
-    /** Publish the finished walkthrough: the thumbnail linked to the player page. */
-    public function setWalkthrough(
-        string $repoFullName,
-        int $prNumber,
-        string $playerUrl,
-        ?string $thumbnailUrl = null,
-        float $durationSeconds = 0.0,
-    ): void {
-        $this->setWalkthroughSection($repoFullName, $prNumber, WalkthroughPrSection::ready($thumbnailUrl, $playerUrl, $durationSeconds));
+    /**
+     * Publish the finished walkthrough of `$task` into a body. A body with the media layout gets both media
+     * blocks from the builder in one write, the poster being the first tile of the screenshots block; a body
+     * of an older shape gets the thumbnail link in the walkthrough block, as before.
+     */
+    public function setWalkthroughMedia(string $repoFullName, int $prNumber, YakTask $task, ?string $imageUrl, float $durationSeconds): void
+    {
+        $this->setMediaBlocks(
+            $repoFullName,
+            $prNumber,
+            fn (): array => app(PullRequestBodyBuilder::class)->mediaBlocks($task, $imageUrl),
+            WalkthroughPrSection::ready($imageUrl, WalkthroughPrSection::playerUrl($task), $durationSeconds),
+        );
     }
 
     /**
      * Empty the walkthrough section so a PR never keeps a "rendering"
-     * placeholder after the render has failed for good.
+     * placeholder after the render has failed for good. With the media layout the screenshots block is
+     * written in the same update.
      */
-    public function setWalkthroughUnavailable(string $repoFullName, int $prNumber): void
+    public function setWalkthroughUnavailable(string $repoFullName, int $prNumber, ?YakTask $task = null): void
     {
-        $this->setWalkthroughSection($repoFullName, $prNumber, WalkthroughPrSection::unavailable());
+        $unavailable = WalkthroughPrSection::unavailable();
+
+        $this->setMediaBlocks(
+            $repoFullName,
+            $prNumber,
+            fn (): array => $task === null ? [] : [...app(PullRequestBodyBuilder::class)->mediaBlocks($task), PullRequestBodySections::WALKTHROUGH => $unavailable],
+            $unavailable,
+        );
+    }
+
+    /**
+     * @param  \Closure(): array<string, string>  $mediaBlocks  section name => wrapped block, used when the body has the media layout
+     * @param  string  $legacyWalkthrough  the walkthrough block for a body of an older shape
+     */
+    private function setMediaBlocks(string $repoFullName, int $prNumber, \Closure $mediaBlocks, string $legacyWalkthrough): void
+    {
+        $this->withBodyLock($repoFullName, $prNumber, function () use ($repoFullName, $prNumber, $mediaBlocks, $legacyWalkthrough): void {
+            $installationId = (int) config('yak.channels.github.installation_id');
+
+            $body = (string) ($this->github->getPullRequest($installationId, $repoFullName, $prNumber)['body'] ?? '');
+            $blocks = PullRequestBodySections::hasMediaLayout($body) ? $mediaBlocks() : [];
+            $updated = $body;
+
+            if ($blocks === []) {
+                $updated = WalkthroughPrSection::replaceIn($body, $legacyWalkthrough);
+            }
+
+            foreach ($blocks as $name => $block) {
+                $updated = PullRequestBodySections::replaceMediaBlock($updated, $name, $block);
+            }
+
+            if ($updated !== $body) {
+                $this->github->updatePullRequest($installationId, $repoFullName, $prNumber, ['body' => $updated]);
+            }
+        });
     }
 
     /**

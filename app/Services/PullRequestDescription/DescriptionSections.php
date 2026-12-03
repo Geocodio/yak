@@ -26,6 +26,18 @@ final class DescriptionSections
 {
     public const string RISK_HEADING = '### Where the risk is';
 
+    /** The width of every tile in a row of images; two tiles and the gap fit GitHub's description column. */
+    public const int TILE_WIDTH = 480;
+
+    /** The width of the header banner, which fills the description column. */
+    public const int BANNER_WIDTH = 974;
+
+    /** An em space; GitHub strips `style` and `class`, so a space is all that separates two tiles. */
+    public const string TILE_GAP = '&emsp;';
+
+    /** The widest screen on which GitHub shows the header card instead of the banner. */
+    private const int NARROW_SCREEN_WIDTH = 699;
+
     private const int MAXIMUM_ATTENTION_FILES = 5;
 
     /** @var array<string, string> */
@@ -45,14 +57,14 @@ final class DescriptionSections
     ];
 
     /**
-     * The sentence that opens the description. `$card` is the header image, placed above it once images exist.
+     * The sentence that opens the description. `$images` is the header image, placed above it once images exist.
      * The starter and the trigger are the root task's, because a follow-up's author is whoever asked for the
      * follow-up; the responsible person is the task's own, which the chain carries forward and a co-owner's
      * approval can change. `$row` is the extra repository of a thread, whose branch the preview link names.
      *
-     * @param  array{light: string, dark: ?string}|null  $card
+     * @param  array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null  $images  see `DescriptionImages::header`
      */
-    public static function header(YakTask $task, ?array $card = null, ?ThreadRepository $row = null): string
+    public static function header(YakTask $task, ?array $images = null, ?ThreadRepository $row = null): string
     {
         $root = $task->rootTask();
         $threadUrl = TaskPageUrl::for($task);
@@ -77,11 +89,49 @@ final class DescriptionSections
 
         $content = $sentence . ($row === null ? self::previewSentence($task->repo, $task->branch_name) : self::previewSentence($row->repo, $row->branch));
 
-        if ($card !== null) {
-            $content = self::picture($card, (string) self::headerCardAlt($task), $threadUrl) . "\n\n" . $content;
+        if ($images !== null) {
+            $content = self::headerImage($images, (string) self::headerCardAlt($task), $threadUrl) . "\n\n" . $content;
         }
 
         return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, $content);
+    }
+
+    /**
+     * The banner for wide screens with the card as its narrow-screen source, linked to the thread. The order of
+     * the sources matters: the first one that matches wins. Without a banner the card stands alone as a tile.
+     *
+     * @param  array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}  $images
+     */
+    private static function headerImage(array $images, string $alt, ?string $href): string
+    {
+        if ($images['isCard']) {
+            return self::picture($images, $alt, $href, align: null);
+        }
+
+        $source = fn (string $media, string $url): string => '<source media="' . $media . '" srcset="' . htmlspecialchars($url, ENT_QUOTES) . '">';
+        $narrowQuery = '(max-width: ' . self::NARROW_SCREEN_WIDTH . 'px)';
+        $sources = '';
+
+        if ($images['narrow'] !== null) {
+            $sources .= ($images['narrow']['dark'] === null ? '' : $source("(prefers-color-scheme: dark) and {$narrowQuery}", $images['narrow']['dark']))
+                . $source($narrowQuery, $images['narrow']['light']);
+        }
+
+        $sources .= $images['dark'] === null ? '' : $source('(prefers-color-scheme: dark)', $images['dark']);
+        $picture = '<picture>' . $sources . '<img src="' . htmlspecialchars($images['light'], ENT_QUOTES) . '" alt="' . htmlspecialchars($alt, ENT_QUOTES) . '" width="' . self::BANNER_WIDTH . '"></picture>';
+
+        return $href === null ? $picture : '<a href="' . htmlspecialchars($href, ENT_QUOTES) . "\">{$picture}</a>";
+    }
+
+    /**
+     * Rows of two tiles, each row one paragraph, so GitHub keeps its two tiles side by side; an odd last tile
+     * stands alone.
+     *
+     * @param  list<string>  $tiles
+     */
+    public static function rows(array $tiles): string
+    {
+        return implode("\n\n", array_map(fn (array $row): string => implode(self::TILE_GAP, $row), array_chunk($tiles, 2)));
     }
 
     /** Users are compared by id; the names are compared only when the starter or the responsible person has no user. */
@@ -154,11 +204,30 @@ final class DescriptionSections
     }
 
     /**
-     * The first screenshot with its caption, the rest in one collapsed section.
+     * The media rows: the walkthrough poster first when there is one, then every screenshot, two to a row. A
+     * caption is the image's `alt` and `title`. The block is empty, with its markers, when there is no media,
+     * so a later write can fill it.
+     *
+     * @param  array<int, array{caption: ?string, url: string}>  $screenshots
+     * @param  string|null  $posterTile  the walkthrough's tile, from `WalkthroughPrSection::posterTile`
+     */
+    public static function screenshots(array $screenshots, ?string $posterTile = null): string
+    {
+        $tiles = array_map(
+            fn (array $screenshot): string => self::picture(['light' => $screenshot['url'], 'dark' => null], $screenshot['caption'] ?? 'Screenshot', title: $screenshot['caption']),
+            $screenshots,
+        );
+
+        return PullRequestBodySections::wrap(PullRequestBodySections::SCREENSHOTS, self::rows(array_values($posterTile === null ? $tiles : [$posterTile, ...$tiles])));
+    }
+
+    /**
+     * The first screenshot with its caption, the rest in one collapsed section: the block of a body written
+     * before the media rows.
      *
      * @param  array<int, array{caption: ?string, url: string}>  $screenshots
      */
-    public static function screenshots(array $screenshots): string
+    public static function legacyScreenshots(array $screenshots): string
     {
         if ($screenshots === []) {
             return '';
@@ -184,31 +253,47 @@ final class DescriptionSections
     }
 
     /**
-     * @param  array{light: string, dark: ?string}|null  $map
+     * The risk block holds the maps row, the risk map and then the files changed map, and the sentences under
+     * it. The row is one paragraph, so both maps must be in this one block. A block with a map has no
+     * heading; a block with text only keeps it. Without a risk map, or when the risk report failed, the files
+     * changed map stands alone.
+     *
+     * @param  array{light: string, dark: ?string}|null  $map  the risk map
+     * @param  array{light: string, dark: ?string}|null  $filesMap
      */
-    public static function risk(PullRequestRiskReport $report, string $pullRequestUrl, string $riskProfileUrl, ?array $map = null, ?string $coOwnerName = null): string
+    public static function risk(PullRequestRiskReport $report, string $pullRequestUrl, string $riskProfileUrl, ?array $map = null, ?string $coOwnerName = null, ?array $filesMap = null, ?PullRequestChangeReport $changeReport = null): string
     {
-        if ($report->status === 'failed') {
-            return '';
+        $tiles = [];
+
+        if ($map !== null && $report->status !== 'failed') {
+            $tiles[] = self::picture($map, Str::ucfirst((string) $report->level) . ' risk: ' . self::riskHeadline(count($report->attentionFiles()), $report->fileCount));
         }
 
-        $paragraphs = [];
-
-        if ($map !== null) {
-            $paragraphs[] = self::picture($map, Str::ucfirst((string) $report->level) . ' risk: ' . self::riskHeadline(count($report->attentionFiles()), $report->fileCount));
+        if ($filesMap !== null) {
+            $tiles[] = self::picture($filesMap, $changeReport === null
+                ? 'Files changed'
+                : ($changeReport->fileCount === 1 ? '1 file' : "{$changeReport->fileCount} files") . " changed, {$changeReport->additions} lines added and {$changeReport->deletions} removed");
         }
 
-        $paragraphs[] = match ($report->status) {
-            'no-profile' => "This repository has no risk profile, so there is no risk map. [Set one up in Yak]({$riskProfileUrl}).",
-            'too-large' => 'This PR changes more than 200 files, so Yak did not classify its risk.',
-            default => self::profiledSentence($report, $pullRequestUrl),
-        };
+        $paragraphs = $tiles === [] ? [] : [self::rows($tiles)];
+
+        if ($report->status !== 'failed') {
+            $paragraphs[] = match ($report->status) {
+                'no-profile' => "This repository has no risk profile, so there is no risk map. [Set one up in Yak]({$riskProfileUrl}).",
+                'too-large' => 'This PR changes more than 200 files, so Yak did not classify its risk.',
+                default => self::profiledSentence($report, $pullRequestUrl),
+            };
+        }
 
         if ($coOwnerName !== null) {
             $paragraphs[] = self::coOwnerSentence($coOwnerName);
         }
 
-        return PullRequestBodySections::wrap(PullRequestBodySections::RISK, self::RISK_HEADING . "\n\n" . implode("\n\n", $paragraphs));
+        if ($paragraphs === []) {
+            return '';
+        }
+
+        return PullRequestBodySections::wrap(PullRequestBodySections::RISK, ($tiles === [] ? self::RISK_HEADING . "\n\n" : '') . implode("\n\n", $paragraphs));
     }
 
     /** The risk block of a PR that has no report yet but was approved by a co-owner. */
@@ -229,38 +314,25 @@ final class DescriptionSections
     }
 
     /**
-     * @param  array{light: string, dark: ?string}|null  $map
+     * The changes block holds only the collapsed "Changes in detail" element; the files changed map is in the
+     * risk block.
+     *
      * @param  string|null  $detailBlock  An already rendered "Changes in detail" element, kept as it is instead of being built from the agent's part.
      */
-    public static function changes(?PullRequestChangeReport $report, AgentSummaryParts $parts, ?array $map = null, ?string $detailBlock = null): string
+    public static function changes(AgentSummaryParts $parts, ?string $detailBlock = null): string
     {
         $changes = $parts->changes !== null && trim($parts->changes) !== '' ? $parts->changes : null;
 
-        if ($changes === null && $detailBlock === null && $map === null) {
-            return '';
+        if ($detailBlock === null && $changes !== null) {
+            $detailBlock = "<details><summary>Changes in detail</summary>\n\n{$changes}\n\n</details>";
         }
 
-        $paragraphs = ['### What changed'];
-
-        if ($map !== null) {
-            $alt = $report === null
-                ? 'Files changed'
-                : ($report->fileCount === 1 ? '1 file' : "{$report->fileCount} files") . " changed, {$report->additions} lines added and {$report->deletions} removed";
-            $paragraphs[] = self::picture($map, $alt);
-        }
-
-        if ($detailBlock !== null) {
-            $paragraphs[] = $detailBlock;
-        } elseif ($changes !== null) {
-            $paragraphs[] = "<details><summary>Changes in detail</summary>\n\n{$changes}\n\n</details>";
-        }
-
-        return PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, implode("\n\n", $paragraphs));
+        return $detailBlock === null ? '' : PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, $detailBlock);
     }
 
     /**
-     * What the body's changes block holds besides the heading and the map Yak draws: the agent's
-     * "Changes in detail" element, or whatever else a person left there. Null when nothing else is there.
+     * What the body's changes block holds besides the heading and the map a body of the previous shape has: the
+     * agent's "Changes in detail" element, or whatever else a person left there. Null when nothing else is there.
      */
     public static function changesDetail(string $body): ?string
     {
@@ -285,21 +357,19 @@ final class DescriptionSections
     }
 
     /**
-     * An image that follows the reader's colour scheme, optionally linked.
+     * A tile of a row of images, following the reader's colour scheme, optionally linked. `$align` is `top` so
+     * two tiles of different heights share a top edge. A `$title` shows on hover.
      *
      * @param  array{light: string, dark: ?string}  $image
      */
-    public static function picture(array $image, string $alt, ?string $href = null): string
+    public static function picture(array $image, string $alt, ?string $href = null, ?string $align = 'top', ?string $title = null): string
     {
-        $alternative = htmlspecialchars($alt, ENT_QUOTES);
-        $light = htmlspecialchars($image['light'], ENT_QUOTES);
-
-        if (($image['dark'] ?? null) === null) {
-            $picture = "<img src=\"{$light}\" alt=\"{$alternative}\">";
-        } else {
-            $dark = htmlspecialchars($image['dark'], ENT_QUOTES);
-            $picture = "<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"{$dark}\"><img src=\"{$light}\" alt=\"{$alternative}\"></picture>";
-        }
+        $img = '<img src="' . htmlspecialchars($image['light'], ENT_QUOTES) . '" alt="' . htmlspecialchars($alt, ENT_QUOTES) . '"'
+            . ($title === null ? '' : ' title="' . htmlspecialchars($title, ENT_QUOTES) . '"')
+            . ' width="' . self::TILE_WIDTH . '"' . ($align === null ? '' : " align=\"{$align}\"") . '>';
+        $picture = ($image['dark'] ?? null) === null
+            ? $img
+            : '<picture><source media="(prefers-color-scheme: dark)" srcset="' . htmlspecialchars($image['dark'], ENT_QUOTES) . "\">{$img}</picture>";
 
         return $href === null ? $picture : '<a href="' . htmlspecialchars($href, ENT_QUOTES) . "\">{$picture}</a>";
     }
