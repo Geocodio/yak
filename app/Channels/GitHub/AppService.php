@@ -388,6 +388,39 @@ class AppService
     }
 
     /**
+     * React to a GraphQL node, such as a review summary that has no REST
+     * reactions endpoint. Returns whether GitHub accepted the reaction; a
+     * failure never throws. $content is a ReactionContent value, e.g. EYES.
+     */
+    public function addNodeReaction(int $installationId, string $nodeId, string $content): bool
+    {
+        return $this->mutateNodeReaction($installationId, 'addReaction', $nodeId, $content);
+    }
+
+    public function removeNodeReaction(int $installationId, string $nodeId, string $content): bool
+    {
+        return $this->mutateNodeReaction($installationId, 'removeReaction', $nodeId, $content);
+    }
+
+    private function mutateNodeReaction(int $installationId, string $mutation, string $nodeId, string $content): bool
+    {
+        $query = "mutation(\$subjectId: ID!, \$content: ReactionContent!) { {$mutation}(input: {subjectId: \$subjectId, content: \$content}) { reaction { id } } }";
+
+        try {
+            $response = Http::withToken($this->getInstallationToken($installationId))
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->post('https://api.github.com/graphql', [
+                    'query' => $query,
+                    'variables' => ['subjectId' => $nodeId, 'content' => $content],
+                ]);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $response->successful() && empty($response->json('errors'));
+    }
+
+    /**
      * Ask the given users to review the PR again. GitHub answers 422 when a
      * login is the PR author or lacks access; the caller decides whether
      * that is worth more than a warning.

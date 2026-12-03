@@ -28,7 +28,7 @@ use Illuminate\Support\Str;
 class PendingSteeringMessage extends Model
 {
     /** Sources whose text belongs to the channel it came from. */
-    public const array CHANNEL_SOURCES = ['slack', 'linear', 'github_review'];
+    public const array CHANNEL_SOURCES = ['slack', 'linear', 'github_review', 'ci'];
 
     protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions'];
 
@@ -241,6 +241,11 @@ class PendingSteeringMessage extends Model
      */
     public static function takeableFor(YakTask $task): Collection
     {
+        // An answer-only run never changes code, so queued change requests wait for a code run.
+        if ($task->answer_only) {
+            return new Collection;
+        }
+
         return self::where('root_task_id', $task->rootTask()->id)
             ->unread()
             ->with('attachments')

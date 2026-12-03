@@ -11,7 +11,8 @@ use Stringable;
 
 /**
  * Decides whether a submitted GitHub review on one of Yak's PRs needs a
- * follow-up run (`act`) or is praise and acknowledgement only (`none`).
+ * follow-up run that may change code (`act`), a run that only answers (`answer`),
+ * or is praise and acknowledgement only (`none`).
  * The prompt asks for a single bare word; ReviewFeedbackTriageDecision
  * handles normalisation and the fallback.
  */

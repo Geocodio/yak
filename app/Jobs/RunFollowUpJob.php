@@ -127,7 +127,7 @@ class RunFollowUpJob implements ShouldQueue
         $this->startThreadTurn(
             $repository,
             TaskRunKind::FollowUp,
-            fn (): string => $this->promptFor(fn (): string => YakPromptBuilder::followUpPrompt((string) $this->task->description)),
+            fn (): string => $this->promptFor(fn (): string => YakPromptBuilder::followUpPrompt((string) $this->task->description, $this->task->answer_only)),
             fn (SandboxShell $shell) => $this->prepareExistingBranch($shell, '', $repository, $branchName),
             $this->task->attachments->all(),
             statusWhileWaiting: TaskStatus::Pending,
