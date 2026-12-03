@@ -204,18 +204,46 @@ it('keeps the text table with links to the inline comments when a pill cannot be
         ->not->toContain('<sub>Red blocks the merge');
 });
 
-it('tries again later without an edit while not every pill is drawn and attempts remain', function () {
+it('puts the card in at once and lets only the pills wait', function () {
     $setup = graphicsJobSetup();
     $setup['renderer']->failing = ['PrLinePill'];
 
-    graphicsJobRun($setup['review'], attempt: 5)->assertReleased(600);
+    graphicsJobRun($setup['review'])->assertReleased(30);
 
-    expect($setup['edits'])->toHaveCount(0);
+    expect($setup['edits'])->toHaveCount(1)
+        ->and($setup['edits'][0][4])->toStartWith('<picture>')
+        ->toContain('[L12](' . GRAPHICS_JOB_PULL_URL . '#discussion_r7101) blocks merge')
+        ->not->toContain('<sub>Red blocks the merge');
+
+    graphicsJobRun($setup['review'], attempt: 2)->assertReleased(60);
+
+    expect($setup['edits'])->toHaveCount(1);
 
     $setup['renderer']->failing = [];
-    graphicsJobRun($setup['review'], attempt: 6)->assertNotReleased();
+    graphicsJobRun($setup['review'], attempt: 3)->assertNotReleased();
 
-    expect($setup['edits'][0][4])->toContain('<sub>Red blocks the merge');
+    expect($setup['edits'])->toHaveCount(2)
+        ->and($setup['edits'][1][4])->toStartWith('<picture>')
+        ->toContain('<sub>Red blocks the merge')
+        ->and($setup['review']->fresh()->graphics['first']['applied']['pills'])->toBeTrue();
+
+    graphicsJobRun($setup['review'], attempt: 4)->assertNotReleased();
+
+    expect($setup['edits'])->toHaveCount(2);
+});
+
+it('keeps the text table for good and never waits when a pill label cannot be served', function () {
+    $setup = graphicsJobSetup(['items' => [
+        ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7101],
+        ['file' => 'app/Foo.php', 'line' => 1000000, 'kind' => 'should_fix', 'comment_id' => null],
+    ]]);
+
+    graphicsJobRun($setup['review'])->assertNotReleased();
+
+    expect($setup['edits'])->toHaveCount(1)
+        ->and($setup['edits'][0][4])->toStartWith('<picture>')
+        ->toContain('[L1000000](')
+        ->and($setup['renderer']->compositions)->not->toContain('PrLinePill');
 });
 
 it('makes no GitHub call when nothing could be drawn and no link changed', function () {
@@ -617,3 +645,23 @@ it('keeps the stored deep review state over the one it was handed', function () 
 
     expect($setup['edits'][0][3])->toBe(7002);
 });
+
+it('ends the status retry quietly on its last attempt and queues the graphics after a failed deep review', function (bool $busyLock) {
+    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'failed', 'fast' => []], editWorks: false);
+    Queue::fake([AddReviewGraphicsJob::class]);
+    if ($busyLock) {
+        graphicsJobBusyLock();
+    }
+
+    $job = (new FinishFirstReviewStatusJob($setup['review']->id, 'failed'))->withFakeQueueInteractions();
+    $job->job->attempts = 5;
+    app()->call([$job, 'handle']);
+
+    $job->assertNotReleased();
+    $job->assertNotFailed();
+    Queue::assertPushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $graphicsJob): bool => $graphicsJob->which === 'first');
+    expect($setup['edits'])->toHaveCount($busyLock ? 0 : 1);
+})->with([
+    'refused edit' => [false],
+    'busy lock' => [true],
+]);

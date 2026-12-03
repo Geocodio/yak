@@ -98,24 +98,26 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $card = $isFinal && $task !== null
             ? $images->verdict($task, $this->which . '-' . ReviewBodyComposer::shortCommit($state), ReviewBodyComposer::cardProps($state))
             : null;
-        $hasPills = $isFinal && $pills->ensure($this->pills(ReviewBodyComposer::items($state)));
-
-        // Pills drawn so far stay on disk, so the next attempt goes on where this one stopped.
-        if ($isFinal && ! $hasPills && $this->attempts() < $this->tries) {
-            $this->retryLater('not every pill could be drawn yet');
-
-            return;
-        }
+        $neededPills = $this->pills(ReviewBodyComposer::items($state));
+        // A label the pill route cannot serve never becomes a pill: that review keeps the text table for good.
+        $hasInvalidPill = array_filter($neededPills, fn (array $pill): bool => ! ReviewPills::isValid($pill[0], $pill[1])) !== [];
+        $hasPills = $isFinal && ! $hasInvalidPill && $pills->ensure($neededPills);
         $maps = $this->which === 'first' && ($state['yak_opened'] ?? true) === false && $task !== null && $commit !== ''
             ? $this->maps($github, $images, $riskReporter, $repository, $review, $installationId, $commit)
             : [];
 
         try {
-            ReviewBodyComposer::lock($review->id)->block(self::LOCK_WAIT_SECONDS, function () use ($review, $github, $installationId, $repository, $isFinal, $card, $hasPills, $maps): void {
-                $this->edit($review, $github, $installationId, $repository, $isFinal, $card, $hasPills, $maps);
-            });
+            $isCurrent = (bool) ReviewBodyComposer::lock($review->id)->block(self::LOCK_WAIT_SECONDS, fn (): bool => $this->edit($review, $github, $installationId, $repository, $isFinal, $card, $hasPills, $maps));
         } catch (LockTimeoutException) {
             $this->retryLater('the body lock is busy');
+
+            return;
+        }
+
+        // The card, the maps and the text table are in already; only the pills wait. Pills drawn so far stay on
+        // disk, so the next attempt goes on where this one stopped, and edits again only when the body changes.
+        if ($isCurrent && $isFinal && ! $hasPills && ! $hasInvalidPill && ! $this->job?->isReleased() && $this->attempts() < $this->tries) {
+            $this->retryLater('not every pill could be drawn yet');
         }
     }
 
@@ -141,7 +143,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
      * @param  array{light: string, dark: ?string}|null  $card
      * @param  list<array{image: array{light: string, dark: ?string}, alt: string}>|null  $maps  null when the maps could not be worked out
      */
-    private function edit(PrReview $review, GitHubAppService $github, int $installationId, Repository $repository, bool $isFinal, ?array $card, bool $hasPills, ?array $maps): void
+    private function edit(PrReview $review, GitHubAppService $github, int $installationId, Repository $repository, bool $isFinal, ?array $card, bool $hasPills, ?array $maps): bool
     {
         $review->refresh();
 
@@ -150,7 +152,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         if (! $this->isStillCurrent($review)) {
-            return;
+            return false;
         }
 
         // The row remembers the one wait for comment ids, so lock timeouts before it do not use it up.
@@ -161,7 +163,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $review->update(['graphics' => $graphics]);
             $this->release(self::COMMENT_IDS_DELAY_SECONDS);
 
-            return;
+            return true;
         }
 
         $graphics = $review->graphics ?? [];
@@ -182,7 +184,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         if ($reviewId === null || $body === $textForm || $isAlreadyApplied) {
             $review->refresh();
 
-            return;
+            return true;
         }
 
         // `applied` is stored only once GitHub has the new body, so a run that stops before that is done again.
@@ -201,6 +203,8 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         if (! $isEdited) {
             $this->retryLater('GitHub refused the edit');
         }
+
+        return true;
     }
 
     /**
