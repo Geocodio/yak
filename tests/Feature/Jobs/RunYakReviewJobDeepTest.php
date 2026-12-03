@@ -86,6 +86,7 @@ function deepJobSetup(array $options = []): array
         'reply' => deepJobResultJson(),
         'findings' => [['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.']],
         'deepAgent' => null,
+        'deepStreamLines' => [],
         'queueDeep' => true,
         'metadata' => [],
         'concerns' => false,
@@ -156,7 +157,7 @@ function deepJobSetup(array $options = []): array
     if ($options['queueDeep']) {
         $options['deepAgent'] instanceof Throwable
             ? $agent->queueException($options['deepAgent'])
-            : $agent->queueResult($options['deepAgent']);
+            : $agent->queueResult($options['deepAgent'], $options['deepStreamLines']);
     }
 
     fakeReviewParser(findings: $options['findings'], summary: 'Adds retry.', verdict: $options['verdict']);
@@ -249,6 +250,30 @@ it('runs the deep pass after the fast review on a deep-enabled repository with a
         ->and($task->result_summary)->toEndWith(', deep review done')
         ->and($task->session_id)->toBe('s-fast')
         ->and((float) $task->cost_usd)->toBe(0.5);
+});
+
+it('stores the lead and its specialists on the pipeline while the deep run streams', function () {
+    $lines = [];
+    foreach (file(base_path('tests/Fixtures/runner-streams/deep-review-specialists.jsonl'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $raw) {
+        $line = json_decode($raw, true);
+        if (! isset($line['fixture'])) {
+            $lines[] = $line;
+        }
+    }
+    $setup = deepJobSetup(['deepStreamLines' => $lines]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $deep = $review->pipeline['deep'];
+
+    expect($deep['state'])->toBe('done')
+        ->and($deep['finished_at'])->not->toBeNull()
+        ->and($deep['cost_usd'])->toBe(0.25)
+        ->and($deep['lead']['model'])->toBe(config('yak.pr_review.deep.lead_model'))
+        ->and($deep['lead']['steps'])->toBe(4)
+        ->and(array_column($deep['agents'], 'state', 'id'))->toBe(['toolu_logic_1' => 'done', 'toolu_logic_2' => 'failed', 'toolu_tests_1' => 'done'])
+        ->and($review->pipeline['first'])->not->toBeNull();
 });
 
 it('records the diff size on the fast run when deep review is available', function () {

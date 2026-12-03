@@ -53,9 +53,17 @@ class DeepReviewRunner
         string $footer,
     ): void {
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
+        $progress = null;
+        $costUsd = null;
 
         try {
             $this->setPlanState($review, ['status' => 'running', 'task_run_id' => $recorder->id()]);
+            $progress = new DeepReviewProgress(
+                $review,
+                (string) config('yak.pr_review.deep.lead_model'),
+                (int) config('yak.max_turns'),
+                (int) config('yak.pr_review.deep.specialist_max_turns'),
+            );
 
             $this->prepareWorkspace($containerName, $metadata, $promptContext);
 
@@ -72,11 +80,13 @@ class DeepReviewRunner
                 mcpConfigPath: config('yak.mcp_config_path'),
                 task: $task,
                 agents: DeepReviewPrompts::agents($plan, $promptContext, $fastFindings),
+                onStreamLine: $progress->observe(...),
             );
 
             $recorder->agentStarted($request);
             $result = $agent->run($request);
             $recorder->agentFinished($result);
+            $costUsd = $result->costUsd;
 
             TaskMetricsAccumulator::record($task, $result, keepSession: true);
             DailyCost::accumulate($result->costUsd);
@@ -90,17 +100,19 @@ class DeepReviewRunner
             $deepResult = $this->readResult($result->resultSummary, $task);
 
             app(DeepReviewPublisher::class)->publish($review, $repository, $task, $plan, $deepResult, $metadata, $readFileAtHead, $footer);
+            $progress->finish('done', null, $costUsd);
             app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
             app(ReviewCheck::class)->complete($task, $review->refresh());
             $recorder->mark('post_agent');
         } catch (AccountSlotUnavailable $exception) {
             $this->setPlanState($review, ['status' => 'pending']);
+            $progress?->finish('failed', 'Waiting for a free Claude account slot.', $costUsd);
             $recorder->failed($exception, 'account_slot_unavailable');
 
             throw $exception;
         } catch (\Throwable $exception) {
             $recorder->failed($exception);
-            $this->fail($task, $repository, $review, $metadata, $exception);
+            $this->fail($task, $repository, $review, $metadata, $exception, $progress, $costUsd);
         } finally {
             $recorder->finish();
         }
@@ -174,7 +186,7 @@ class DeepReviewRunner
     /**
      * @param  array<string, mixed>  $metadata
      */
-    private function fail(YakTask $task, Repository $repository, PrReview $review, array $metadata, \Throwable $exception): void
+    private function fail(YakTask $task, Repository $repository, PrReview $review, array $metadata, \Throwable $exception, ?DeepReviewProgress $progress, ?float $costUsd): void
     {
         $reason = match (true) {
             $exception instanceof DeepReviewFailed => $exception->getMessage(),
@@ -187,6 +199,7 @@ class DeepReviewRunner
         // A review that is already posted and recorded as done is never turned into a failure.
         try {
             if (($review->refresh()->deep_review['status'] ?? null) === 'done') {
+                $progress?->finish('done', null, $costUsd);
                 app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
                 app(ReviewCheck::class)->complete($task, $review);
 
@@ -195,6 +208,8 @@ class DeepReviewRunner
         } catch (\Throwable $stateException) {
             TaskLogger::warning($task, 'Could not read the deep review state', ['error' => $stateException->getMessage()]);
         }
+
+        $progress?->finish('failed', $reason, $costUsd);
 
         try {
             $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);

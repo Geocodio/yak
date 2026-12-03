@@ -15,8 +15,15 @@ class FakeAgentRunner implements AgentRunner
     /** @var array<int, AgentRunResult|\Throwable> */
     private array $queue = [];
 
-    public function queueResult(AgentRunResult $result): self
+    /** @var array<int, list<array<string, mixed>>> */
+    private array $streamLines = [];
+
+    /**
+     * @param  list<array<string, mixed>>  $streamLines  Lines handed to the request's stream observer before the result returns
+     */
+    public function queueResult(AgentRunResult $result, array $streamLines = []): self
     {
+        $this->streamLines[] = $streamLines;
         $this->queue[] = $result;
 
         return $this;
@@ -24,6 +31,7 @@ class FakeAgentRunner implements AgentRunner
 
     public function queueException(\Throwable $exception): self
     {
+        $this->streamLines[] = [];
         $this->queue[] = $exception;
 
         return $this;
@@ -38,6 +46,10 @@ class FakeAgentRunner implements AgentRunner
         }
 
         $next = array_shift($this->queue);
+
+        foreach (array_shift($this->streamLines) ?? [] as $line) {
+            $request->onStreamLine?->__invoke($line);
+        }
 
         if ($next instanceof \Throwable) {
             throw $next;

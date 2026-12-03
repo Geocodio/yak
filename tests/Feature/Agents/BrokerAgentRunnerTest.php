@@ -394,3 +394,39 @@ it('names the operator variables the runner forwards to Claude', function () {
     $start = collect(($this->sentTo)($this->channel))->firstWhere('type', 'start_runner');
     expect($start['start']['passthroughEnv'])->toBe(['NODE_AUTH_TOKEN', 'COMPOSER_AUTH']);
 });
+
+it('hands every runner line to the stream observer', function () {
+    ($this->feed)('natural-turn-end');
+    $seen = [];
+    $base = ($this->makeRequest)();
+    $request = new AgentRunRequest(
+        prompt: $base->prompt, systemPrompt: $base->systemPrompt, containerName: $base->containerName,
+        timeoutSeconds: $base->timeoutSeconds, maxBudgetUsd: $base->maxBudgetUsd, maxTurns: $base->maxTurns,
+        model: $base->model, task: $base->task, account: $base->account,
+        onStreamLine: function (array $line) use (&$seen): void {
+            $seen[] = $line['type'];
+        },
+    );
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeFalse()
+        ->and($seen)->toContain('system', 'assistant', 'result');
+});
+
+it('keeps the run result when the stream observer throws', function () {
+    ($this->feed)('natural-turn-end');
+    $base = ($this->makeRequest)();
+    $request = new AgentRunRequest(
+        prompt: $base->prompt, systemPrompt: $base->systemPrompt, containerName: $base->containerName,
+        timeoutSeconds: $base->timeoutSeconds, maxBudgetUsd: $base->maxBudgetUsd, maxTurns: $base->maxTurns,
+        model: $base->model, task: $base->task, account: $base->account,
+        onStreamLine: fn (array $line) => throw new RuntimeException('observer broke'),
+    );
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->resultSummary)->toBe('scrubbed result 2')
+        ->and(TaskLog::where('yak_task_id', $this->task->id)->where('message', 'A stream observer failed')->count())->toBe(1);
+});

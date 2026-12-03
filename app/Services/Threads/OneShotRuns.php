@@ -16,6 +16,7 @@ use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\IncusSandboxManager;
+use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
@@ -103,6 +104,7 @@ class OneShotRuns
         $assistantMessages = 0;
         $countsEveryAssistantLine = $request->agents === [];
         $ended = false;
+        $observerFailed = false;
         $lastHeartbeat = $startedAt;
 
         while (! $ended) {
@@ -127,6 +129,18 @@ class OneShotRuns
                         $exitCode = (int) ($line['exit_code'] ?? 0);
                     } else {
                         $handler->handle($line);
+
+                        if ($request->onStreamLine !== null) {
+                            try {
+                                ($request->onStreamLine)($line);
+                            } catch (\Throwable $exception) {
+                                if (! $observerFailed) {
+                                    $observerFailed = true;
+                                    TaskLogger::warning($request->task, 'A stream observer failed', ['error' => $exception->getMessage()]);
+                                }
+                            }
+                        }
+
                         $runnerError ??= StreamEventHandler::runnerError($line);
                         $assistantMessages += ($line['type'] ?? null) === 'assistant' && ($countsEveryAssistantLine || (! isset($line['parent_tool_use_id']) && ! isset($line['agent_id']))) ? 1 : 0;
                         $resultEvent = ($line['type'] ?? null) === 'result' ? $line : $resultEvent;
