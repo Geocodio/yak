@@ -87,7 +87,7 @@ final class PrReviewPipelineData
             'lead' => self::lead($leadState, $deep, $plan, $hasDeep),
             'specialists' => $hasDeep ? self::specialists($plan, $deep, $leadState, $isEnded, $isStored, $candidates) : [],
             'merge' => self::merge($hasDeep, $isStored, $deep, $leadState, $candidates),
-            'prove' => self::prove($hasDeep, $isStored, $deep, $leadState, $candidates),
+            'prove' => self::prove($hasDeep, $isStored, $deep, $leadState === 'failed' || ! $isLive ? 'failed' : $leadState, $candidates),
             'postDeep' => [
                 'state' => ! $hasDeep ? 'skipped' : ($isStored ? 'done' : ($leadState === 'failed' ? 'skipped' : ($leadState === 'done' && $isLive ? 'running' : 'waiting'))),
                 'at' => $isStored ? self::string($review->updated_at?->toIso8601String()) : null,
@@ -321,7 +321,8 @@ final class PrReviewPipelineData
             return ['state' => 'done', 'total' => count($rows), 'done' => count(array_filter($rows, fn (array $row): bool => $row['outcome'] !== null)), 'current' => null, 'candidates' => $rows];
         }
 
-        $current = $leadState === 'failed' ? null : self::integer($deep['prove']['current'] ?? null);
+        $storedCurrent = self::integer($deep['prove']['current'] ?? null);
+        $current = $leadState === 'failed' ? null : $storedCurrent;
         $rows = [];
 
         foreach ((array) ($deep['prove']['candidates'] ?? []) as $row) {
@@ -340,6 +341,7 @@ final class PrReviewPipelineData
                 'outcome' => $outcome,
                 'state' => match (true) {
                     $outcome !== null => 'done',
+                    $leadState === 'failed' => $number === $storedCurrent ? 'failed' : 'skipped',
                     $number === $current => 'running',
                     default => 'waiting',
                 },

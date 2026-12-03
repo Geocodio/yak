@@ -237,7 +237,7 @@ test('a killed worker never shows a running node', function () {
         ->and($pipeline['lead']['failure'])->not->toBeNull()
         ->and($pipeline['specialists'][0]['runs'][0]['state'])->toBe('failed')
         ->and($pipeline['prove']['state'])->toBe('failed')
-        ->and($pipeline['prove']['candidates'][0]['state'])->toBe('waiting')
+        ->and($pipeline['prove']['candidates'][0]['state'])->toBe('failed')
         ->and($pipeline['merge']['state'])->toBe('skipped')
         ->and($pipeline['check']['state'])->toBe('failed');
 });
@@ -247,4 +247,22 @@ test('a review stored before the pipeline existed gives no pipeline', function (
     $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'geocodio/api', 'pr_number' => 50, 'pipeline' => null]);
 
     expect(PrReviewPipelineData::for($task, $review))->toBeNull();
+});
+
+test('proof rows of a deep run that ended without being stored are failed or skipped, never running or waiting', function () {
+    $rows = [];
+    foreach ([1 => 'traced', 2 => null, 3 => null] as $n => $outcome) {
+        $rows[] = ['n' => $n, 'severity' => 'consider', 'file' => "a{$n}.php", 'line' => null, 'claim' => "Claim {$n}", 'outcome' => $outcome];
+    }
+    $deep = pipelineDeep(['state' => 'failed', 'prove' => ['state' => 'running', 'total' => 3, 'current' => 2, 'candidates' => $rows]]);
+
+    foreach ([TaskStatus::Success, TaskStatus::Running] as $status) {
+        $task = pipelineTask(['status' => $status]);
+        $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('failed')], $deep);
+
+        $prove = PrReviewPipelineData::for($task, $review)['prove'];
+
+        expect(array_column($prove['candidates'], 'state'))->toBe(['done', 'failed', 'skipped'])
+            ->and($prove['current'])->toBeNull();
+    }
 });
