@@ -60,16 +60,14 @@ it('fetches, clones, swaps versions and retires the old snapshot', function () {
 
     $snapshotDeletes = 0;
     $secretInputTargets = [];
-    Process::assertRan(function ($process) use (&$snapshotDeletes, &$secretInputTargets) {
+    foreach (ranProcesses() as $process) {
         $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
         $snapshotDeletes += str_contains($command, 'snapshot delete tank yak-data-demo v1') ? 1 : 0;
         expect($command)->not->toContain('sekrit-value')->not->toContain('--no-verify-ssl');
         if (str_contains((string) $process->input, 'sekrit-value')) {
             $secretInputTargets[] = $command;
         }
-
-        return true;
-    });
+    }
 
     expect($snapshotDeletes)->toBe(1)
         ->and($secretInputTargets)->not->toBeEmpty()

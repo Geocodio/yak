@@ -12,6 +12,7 @@ it('opens the add sub-thread dialog with quiet password-manager attributes, kind
     $this->actingAs($user);
 
     $page = visit(route('threads.show', $parent));
+    waitUntilPresent($page, '[data-testid="stack-add"]');
     $page->click('[data-testid="stack-add"]')
         ->assertPresent('[data-testid="stack-add-dialog"]')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Sub-thread of Broadcast thread state')

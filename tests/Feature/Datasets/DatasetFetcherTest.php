@@ -35,14 +35,7 @@ beforeEach(function () {
 /** @return list<string> */
 function recordedDatasetCommands(): array
 {
-    $commands = [];
-    Process::assertRan(function ($process) use (&$commands) {
-        $commands[] = implode(' ', $process->command);
-
-        return true;
-    });
-
-    return $commands;
+    return ranProcessCommands();
 }
 
 function commandIndex(array $commands, string $needle): int|false
