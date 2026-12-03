@@ -101,6 +101,12 @@ final class ThreadEnvironmentData
      */
     private static function pullRequest(Thread $thread): ?array
     {
+        $webPullRequest = ThreadPageData::webPullRequest($thread);
+
+        if ($webPullRequest !== null) {
+            return $webPullRequest;
+        }
+
         $task = $thread->tasks()->whereNotNull('pr_url')->latest('id')->first();
         $number = $task?->pullRequestNumber();
 

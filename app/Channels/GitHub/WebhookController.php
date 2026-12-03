@@ -43,6 +43,7 @@ use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\PullRequests\RoutedPullRequest;
 use App\Services\Threads\PullRequests\SiblingFeedbackGate;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -141,6 +142,10 @@ class WebhookController extends Controller
                 (string) $request->input('repository.full_name'),
                 (int) $request->input('pull_request.number'),
             ));
+        }
+
+        if ($action === 'reopened') {
+            app(ThreadPullRequestSync::class)->recordReopened((string) $request->input('pull_request.html_url', ''));
         }
 
         if ($action === 'closed') {
