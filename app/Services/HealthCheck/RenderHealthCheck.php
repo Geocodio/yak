@@ -5,7 +5,7 @@ namespace App\Services\HealthCheck;
 use App\Models\VideoMetric;
 
 /**
- * Surfaces RenderVideoJob failures on the health page. Notification on
+ * Surfaces RenderVideoJob failures, unless a later render of the same task succeeded, on the health page. Notification on
  * failure is RenderVideoJob::failed()'s job; this row only displays, so
  * the two never double-fire.
  */
@@ -31,7 +31,11 @@ class RenderHealthCheck implements HealthCheck
         $since = now()->subDay();
 
         $rendered = VideoMetric::query()->where('status', VideoMetric::STATUS_RENDERED)->where('created_at', '>=', $since)->count();
-        $failed = VideoMetric::query()->where('status', VideoMetric::STATUS_FAILED)->where('created_at', '>=', $since);
+        $failed = VideoMetric::query()->where('status', VideoMetric::STATUS_FAILED)->where('created_at', '>=', $since)
+            ->whereNotExists(fn ($query) => $query->from('video_metrics as later')
+                ->whereColumn('later.yak_task_id', 'video_metrics.yak_task_id')
+                ->where('later.status', VideoMetric::STATUS_RENDERED)
+                ->whereColumn('later.created_at', '>', 'video_metrics.created_at'));
         $failedCount = (clone $failed)->count();
 
         if ($rendered === 0 && $failedCount === 0) {
