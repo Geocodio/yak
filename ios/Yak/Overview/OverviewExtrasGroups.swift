@@ -40,6 +40,7 @@ struct FilesGroupView: View {
 }
 
 private struct FileRowView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let row: SharedFileRow
     let isOffline: Bool
     let open: (SharedFileRow) -> Void
@@ -75,11 +76,17 @@ private struct FileRowView: View {
 
     private var content: some View {
         HStack(spacing: Design.Space.medium) {
-            tile
+            if !dynamicTypeSize.isAccessibilitySize { tile }
             VStack(alignment: .leading, spacing: Design.Space.nudge) {
                 Text(verbatim: row.name).font(.yak(.body)).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: Design.Space.compact) {
+                // At accessibility sizes the size, the age and the Team badge stack so no word breaks apart.
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Design.Space.tight))
+                    : AnyLayout(HStackLayout(spacing: Design.Space.compact))
+                layout {
                     Text(verbatim: row.detail).font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                     if row.sharedWithTeam {
                         TonePill(text: String(localized: "overview.files.team"), tone: .warn)
                     }
@@ -141,6 +148,7 @@ private struct FileRowView: View {
 
 /// What the runs took: turns, attempts, times, cost and the session; an error log of a failed run opens in a sheet.
 struct RunDetailsGroupView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let details: RunDetailsPresentation
     let model: OverviewModel
     let showErrorLog: (RunDetailsPresentation.ErrorLog) -> Void
@@ -181,13 +189,26 @@ struct RunDetailsGroupView: View {
         }
     }
 
-    private func runRow(_ row: RunDetailRow) -> some View {
-        OverviewRow(title: Text(title(row.kind))) {
-            EmptyView()
-        } trailing: {
-            value(row).font(.yak(.body)).multilineTextAlignment(.trailing)
+    @ViewBuilder private func runRow(_ row: RunDetailRow) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // The title sits over its value so a long value never squeezes the title into single letters.
+            VStack(alignment: .leading, spacing: Design.Space.tight) {
+                Text(title(row.kind)).font(.yak(.body)).fixedSize(horizontal: false, vertical: true)
+                value(row).font(.yak(.body)).foregroundStyle(Color.yakMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, Design.Space.rowInset).padding(.vertical, Design.Space.snug)
+            .frame(maxWidth: .infinity, minHeight: Design.Size.control, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
+        } else {
+            OverviewRow(title: Text(title(row.kind))) {
+                EmptyView()
+            } trailing: {
+                value(row).font(.yak(.body)).multilineTextAlignment(.trailing)
+            }
+            .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
         }
-        .accessibilityIdentifier("overview.run.\(row.kind.rawValue)")
     }
 
     private func title(_ kind: RunDetailRow.Kind) -> LocalizedStringKey {
@@ -274,6 +295,7 @@ struct ErrorLogSheet: View {
 /// What the parent asked this sub-thread to do, in the place of the request. A long brief shows its first lines and
 /// "Show more".
 struct BriefGroupView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let brief: BriefPresentation
     @State private var isExpanded = false
 
@@ -314,7 +336,11 @@ struct BriefGroupView: View {
                 Text("overview.brief.from \(title)").font(.yak(.subheadline, .semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: Design.Space.compact) {
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Design.Space.compact))
+                : AnyLayout(HStackLayout(spacing: Design.Space.compact))
+            layout {
                 TonePill(text: brief.kind.text)
                 if let model = brief.model { TonePill(text: model) }
             }
