@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { StackData } from '@/types/stack';
-import type { SharedFile, TeleportData, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
+import type { SharedFile, TeleportData, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
 
 export type PanelProps = {
@@ -13,6 +13,8 @@ export type PanelProps = {
     sharedFiles?: SharedFile[];
     /** The latest walkthrough recording; null when the thread has none. */
     walkthrough?: ThreadWalkthrough | null;
+    /** The newest research report; null when the thread has none. */
+    researchReport?: ThreadResearchReport | null;
     /** How many archived walkthrough versions sit earlier in the conversation. */
     earlierWalkthroughCount?: number;
     /** Where the request came from and how far it got; undefined shows the group's skeleton. */

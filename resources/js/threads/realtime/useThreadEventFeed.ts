@@ -41,8 +41,16 @@ export function useThreadEventFeed(threadId: string, isPresenceJoined = true): T
         };
 
         setLink({ kind: 'ok', since: null });
+        // A tab that was hidden may have missed events; look again as soon as it is shown.
+        const catchUpWhenVisible = (): void => {
+            if (document.visibilityState === 'visible') {
+                void runner.request();
+            }
+        };
+
         window.addEventListener('online', refreshLink);
         window.addEventListener('offline', refreshLink);
+        document.addEventListener('visibilitychange', catchUpWhenVisible);
         dispatch({ kind: 'reset' });
         lastSequence.current = 0;
 
@@ -103,6 +111,7 @@ export function useThreadEventFeed(threadId: string, isPresenceJoined = true): T
                 stopPolling();
                 window.removeEventListener('online', refreshLink);
                 window.removeEventListener('offline', refreshLink);
+                document.removeEventListener('visibilitychange', catchUpWhenVisible);
             };
         }
 
@@ -152,6 +161,7 @@ export function useThreadEventFeed(threadId: string, isPresenceJoined = true): T
             stopPolling();
             window.removeEventListener('online', refreshLink);
             window.removeEventListener('offline', refreshLink);
+            document.removeEventListener('visibilitychange', catchUpWhenVisible);
             connection.unbind('state_change', onStateChange);
             echo.leave(`thread.${threadId}`);
             if (presence !== null) {

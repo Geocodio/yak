@@ -49,9 +49,11 @@ class ThreadEventWindow
     }
 
     /**
-     * Events with a sequence after `$after`, or null when the window no longer covers it.
+     * Events with a sequence after `$after` and the newest sequence the window holds, or null when the window no
+     * longer covers `$after`. The newest sequence is what the window has received, which can trail the database
+     * while an event waits for its commit to publish.
      *
-     * @return list<array{sequence: int, type: string, data: array<string, mixed>, createdAt: string}>|null
+     * @return array{events: list<array{sequence: int, type: string, data: array<string, mixed>, createdAt: string}>, newestSequence: int}|null
      */
     public function since(int $threadId, int $after, int $limit): ?array
     {
@@ -66,11 +68,18 @@ class ThreadEventWindow
 
         $members = $client->zRangeByScore($key, '(' . $after, '+inf', ['limit' => [0, $limit]]);
 
-        /** @var list<array{sequence: int, type: string, data: array<string, mixed>, createdAt: string}> */
-        return array_map(
+        $newest = $client->zRange($key, -1, -1, true);
+
+        /** @var list<array{sequence: int, type: string, data: array<string, mixed>, createdAt: string}> $events */
+        $events = array_map(
             fn (string $member): array => json_decode($member, true, 512, JSON_THROW_ON_ERROR),
             array_values((array) $members),
         );
+
+        return [
+            'events' => $events,
+            'newestSequence' => (int) array_values((array) $newest)[0],
+        ];
     }
 
     public function forget(int $threadId): void

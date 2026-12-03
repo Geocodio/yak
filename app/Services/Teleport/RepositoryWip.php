@@ -19,7 +19,7 @@ use Illuminate\Contracts\Process\ProcessResult;
  */
 class RepositoryWip
 {
-    private const SUBJECT = 'WIP: teleport to local machine';
+    private const SUBJECT = 'WIP: teleport to local machine [skip ci]';
 
     public function __construct(private readonly SandboxManager $sandboxes) {}
 

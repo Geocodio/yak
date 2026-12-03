@@ -126,3 +126,11 @@ it('flags the thread when the push after a turn fails, and clears the flag once 
 
     expect($thread->fresh())->unpushed_commits_error->toBeNull()->unpushed_commits_attempts->toBe(0);
 });
+
+it('does not push a branch that has no commits beyond the default branch', function () {
+    [, , $thread] = endedTurn(repositoryAttributes: ['default_branch' => 'main']);
+    threadWithWorkspace($this, $thread);
+
+    expect(app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toBeFalse()
+        ->and($this->git->git(['branch', '--list', $this->git->branch]))->toBe('');
+});

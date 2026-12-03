@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Actions\Repositories;
+
+use App\Models\Repository;
+use App\Models\RepositorySlugAlias;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+class RenameRepositorySlug
+{
+    /**
+     * Every table whose `repo` column stores a repository slug. A test fails
+     * when a table with a `repo` column is missing here.
+     *
+     * @var list<string>
+     */
+    public const REPO_TABLES = [
+        'tasks',
+        'threads',
+        'thread_repositories',
+        'thread_diff_repositories',
+        'pr_reviews',
+        'risk_profiles',
+        'user_repository_settings',
+        'task_runs',
+        'telemetry_events',
+        'observations',
+        'flaky_test_claims',
+        'ci_job_failures',
+        'ci_failure_claims',
+        'ci_default_branch_greens',
+    ];
+
+    /**
+     * Rename the repository's slug everywhere it is stored and keep the old
+     * slug as an alias. Returns false, changing nothing, when the new slug is
+     * the current one or belongs to another repository.
+     */
+    public function handle(Repository $repository, string $newSlug): bool
+    {
+        $renamed = DB::transaction(function () use ($repository, $newSlug): bool {
+            $locked = Repository::query()->lockForUpdate()->findOrFail($repository->id);
+            $oldSlug = $locked->slug;
+
+            if ($oldSlug === $newSlug) {
+                return false;
+            }
+
+            $takenByOther = Repository::query()->where('slug', $newSlug)->where('id', '!=', $locked->id)->exists()
+                || RepositorySlugAlias::query()->where('slug', $newSlug)->where('repository_id', '!=', $locked->id)->exists();
+
+            if ($takenByOther) {
+                return false;
+            }
+
+            RepositorySlugAlias::query()->where('repository_id', $locked->id)->where('slug', $newSlug)->delete();
+            RepositorySlugAlias::query()->firstOrCreate(['slug' => $oldSlug], ['repository_id' => $locked->id]);
+
+            foreach (self::REPO_TABLES as $table) {
+                DB::table($table)->where('repo', $oldSlug)->update(['repo' => $newSlug]);
+            }
+
+            $locked->update(['slug' => $newSlug]);
+
+            return true;
+        });
+
+        if ($renamed) {
+            $repository->refresh();
+        } else {
+            Log::warning('Repository slug rename skipped', [
+                'repository_id' => $repository->id,
+                'slug' => $repository->slug,
+                'requested' => $newSlug,
+            ]);
+        }
+
+        return $renamed;
+    }
+}

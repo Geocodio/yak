@@ -290,6 +290,7 @@
             "tone": "warn"
         }
     },
+    "researchReport": null,
     "runDetails": {
         "apiSpendUsd": 0,
         "attempts": null,

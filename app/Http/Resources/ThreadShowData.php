@@ -29,6 +29,7 @@ use App\Support\TaskPageUrl;
  * @phpstan-import-type ThreadProgress from ThreadRequestData
  * @phpstan-import-type ThreadRunDetails from ThreadRequestData
  * @phpstan-import-type ThreadMilestone from ThreadMilestonesData
+ * @phpstan-import-type ThreadResearchReport from ThreadResearchReportData
  *
  * @phpstan-type ThreadShow array{
  *     thread: array{
@@ -80,6 +81,7 @@ use App\Support\TaskPageUrl;
  *     progress: ?ThreadProgress,
  *     runDetails: ThreadRunDetails,
  *     milestones: list<ThreadMilestone>,
+ *     researchReport: ThreadResearchReport|null,
  *     question: ?array{taskId: string, expiresAt: ?string, questions: list<array{id: string, header: string, question: string, options: list<array{label: string, description: string}>, multiSelect: bool}>},
  *     repositoryQuestion: array{prompt: string, options: list<string>, selected: ?string, canAnswer: bool}|null,
  *     earlyWarning: Notice|null,
@@ -98,7 +100,11 @@ final class ThreadShowData
     {
         $legacy = $thread->is_legacy ? LegacyConversation::for($thread) : null;
 
-        return array_merge(ThreadPageData::build($thread, $viewer), [
+        $page = ThreadPageData::build($thread, $viewer);
+        // The page build refreshes the thread, so the milestones come after it and keep the run boundaries they cache.
+        $milestones = ThreadMilestonesData::for($thread);
+
+        return array_merge($page, [
             'isLegacy' => $legacy !== null,
             'legacyAnswers' => $legacy['answers'] ?? [],
             'messages' => $legacy['messages'] ?? ThreadMessagesData::for($thread, $viewer),
@@ -113,7 +119,8 @@ final class ThreadShowData
             'modelLabels' => app(ClaudeModelCatalog::class)->labels(),
             'stackParent' => self::stackParent($thread),
             'question' => ThreadQuestionData::for($thread),
-            'milestones' => ThreadMilestonesData::for($thread),
+            'milestones' => $milestones,
+            'researchReport' => ThreadResearchReportData::for($thread, $milestones),
             ...ThreadRequestData::for($thread, $viewer),
             ...ThreadCardsData::for($thread, $viewer, $isTimeBounded),
         ]);
