@@ -304,3 +304,31 @@ it('keeps the real patch of a rename that changed content, and still leaves out 
         && ! str_contains((string) $prompt->prompt, 'renamed from')
         && ! str_contains((string) $prompt->prompt, 'b.png'));
 });
+
+it('names every touched concern in one reason clause', function (array $names, string $expected) {
+    $yaml = "version: 2\nconcerns:\n" . implode('', array_map(fn (string $name): string => "  - name: {$name}\n    approval: always_human\n    description: Something.\n", $names));
+    fakeYakFiles(['risk-profile.yml' => $yaml]);
+
+    $plan = plannerPlan(classification: plannerClassification(array_map(fn (string $name): array => ['name' => $name, 'evidence' => 'x'], $names)));
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area'])
+        ->and($plan->reasons[0]['text'])->toBe($expected)
+        ->and($plan->reasonSentence())->toBe($expected);
+})->with([
+    'one' => [['Alpha'], 'the change touches "Alpha"'],
+    'two' => [['Alpha', 'Beta'], 'the change touches "Alpha" and "Beta"'],
+    'three' => [['Alpha', 'Beta', 'Gamma'], 'the change touches "Alpha", "Beta" and "Gamma"'],
+    'seven' => [['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7'], 'the change touches "A1", "B2", "C3", "D4", "E5" and 2 more'],
+]);
+
+it('names the touched areas of a risk profile in one reason clause', function () {
+    $yaml = "version: 1\nareas:\n"
+        . "  - name: Billing\n    risk: high\n    paths: [\"app/Billing/**\"]\n    symbols: []\n    rationale: x\n    evidence: [\"x\"]\n"
+        . "  - name: Auth\n    risk: critical\n    paths: [\"app/Auth/**\"]\n    symbols: []\n    rationale: x\n    evidence: [\"x\"]\n";
+    fakeYakFiles(['risk-profile.yml' => $yaml]);
+
+    $plan = plannerPlan(files: ['app/Billing/A.php', 'app/Auth/B.php']);
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area'])
+        ->and($plan->reasons[0]['text'])->toBe('the change touches "Billing" and "Auth"');
+});

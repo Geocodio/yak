@@ -12,6 +12,7 @@ use App\Services\ReviewApprovalPolicy;
 use App\Services\RiskProfileMatcher;
 use App\Support\ModelText;
 use App\Support\PathMatcher;
+use App\Support\ReviewWording;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -131,7 +132,7 @@ class DeepReviewPlanner
             }
         }
 
-        $reasons = array_map(fn (string $name): array => $this->touchesReason($name), array_map('strval', array_keys($names)));
+        $reasons = $names === [] ? [] : [$this->touchesReason(array_map('strval', array_keys($names)))];
 
         return [$isUnclassified ? [...$reasons, $unclassified] : $reasons, $isCritical];
     }
@@ -158,15 +159,23 @@ class DeepReviewPlanner
             $isCritical = $isCritical || ($approvals[$name] ?? 'always_human') === 'always_human';
         }
 
-        return [array_map(fn (string $name): array => $this->touchesReason($name), $names), $isCritical];
+        return [[$this->touchesReason($names)], $isCritical];
     }
 
     /**
+     * One clause for every touched concern or area: up to five names, then "and N more".
+     *
+     * @param  list<string>  $names
      * @return array{code: string, text: string}
      */
-    private function touchesReason(string $name): array
+    private function touchesReason(array $names): array
     {
-        return ['code' => 'risk_area', 'text' => 'the change touches "' . ModelText::plain($name) . '"'];
+        $quoted = array_map(fn (string $name): string => '"' . ModelText::plain($name) . '"', $names);
+        $listed = count($quoted) > 5
+            ? implode(', ', array_slice($quoted, 0, 5)) . ' and ' . (count($quoted) - 5) . ' more'
+            : ReviewWording::joinNames($quoted);
+
+        return ['code' => 'risk_area', 'text' => "the change touches {$listed}"];
     }
 
     /**
