@@ -274,6 +274,14 @@ class PromptFixtures
                     'label' => 'Requested change',
                     'data' => [
                         'instructions' => 'Can you also add a test for the case where the webhook payload is missing the customer_id?',
+                        'answerOnly' => false,
+                    ],
+                ],
+                [
+                    'label' => 'Question only',
+                    'data' => [
+                        'instructions' => 'Why does the retry stop after three attempts instead of five?',
+                        'answerOnly' => true,
                     ],
                 ],
             ],

@@ -2,6 +2,10 @@ The pull request for this task is already open. The user has reviewed it and is 
 
 **Feedback:**
 {{ $instructions }}
+@if ($answerOnly)
+
+**This run answers only.** The reviewer asked questions or asked for evidence, and asked for no code change. Answer every question. You may read the code, run the app, and capture and post screenshots to show what you describe. Do not edit, commit or push code: another run may be changing this branch right now, and anything you commit here is discarded. If answering shows that a change is needed, say so in the answer and leave the change to the reviewer's next request.
+@endif
 
 Inline comments are tagged `[c:<id>]`. Some feedback may be a question or a disagreement rather than a change request: read the relevant code first, answer it in your reply for that comment, and do not change code for them. Change code only where a change is asked for. Every reply is posted on that comment's thread, so write each one as a direct answer to that reviewer, in one to three sentences, naming the commit when you changed something.
 

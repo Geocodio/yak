@@ -88,6 +88,7 @@ class VisibilityRoutes
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],
         'threads.request-review' => ['POST', '/threads/{thread}/request-review', [], 502],
         'threads.retry-render' => ['POST', '/threads/{thread}/retry-render'],
+        'threads.wip-rescue.dismiss' => ['POST', '/threads/{thread}/wip-rescue/dismiss', [], 302],
         'threads.clarification-answers.store' => ['POST', '/threads/{thread}/clarification-answers', ['answers' => []]],
         'threads.co-owner.approve' => ['POST', '/threads/{thread}/co-owner/approve'],
         'threads.co-owner.request-changes' => ['POST', '/threads/{thread}/co-owner/request-changes', ['feedback' => 'x']],

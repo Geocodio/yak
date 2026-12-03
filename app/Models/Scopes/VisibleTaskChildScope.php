@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Scope;
  * own scope (VisibleTaskScope) decides, so the thread rules live in one place.
  * Rows with no task stay visible. Jobs and commands, which have no signed-in
  * user, see everything.
+ *
+ * @implements Scope<Model>
  */
 class VisibleTaskChildScope implements Scope
 {

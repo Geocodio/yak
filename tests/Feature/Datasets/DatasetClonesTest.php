@@ -28,28 +28,12 @@ beforeEach(function () {
 
 function ranCommands(): array
 {
-    $commands = [];
-    Process::assertRan(function ($process) use (&$commands) {
-        $commands[] = implode(' ', $process->command);
-
-        return true;
-    });
-
-    return $commands;
+    return ranProcessCommands();
 }
 
 function countRan(string $needle): int
 {
-    $count = 0;
-    Process::assertRan(function ($process) use (&$count, $needle) {
-        if (str_contains(implode(' ', $process->command), $needle)) {
-            $count++;
-        }
-
-        return true;
-    });
-
-    return $count;
+    return count(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, $needle)));
 }
 
 it('clones the current version and attaches it writable', function () {

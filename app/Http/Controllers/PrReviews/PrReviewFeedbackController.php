@@ -59,6 +59,7 @@ class PrReviewFeedbackController extends Controller
     }
 
     /**
+     * @param  'asc'|'desc'  $dir
      * @return ScrollProp<LengthAwarePaginator<int, array{
      *     id: int,
      *     repoSlug: ?string,

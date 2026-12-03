@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ReadsTypedInput;
 use App\Models\Repository;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -12,9 +13,11 @@ use InvalidArgumentException;
 #[Description("Set a repository's approval level and mode")]
 class ApprovalLevelCommand extends Command
 {
+    use ReadsTypedInput;
+
     public function handle(): int
     {
-        $repository = Repository::query()->where('slug', $this->argument('slug'))->first();
+        $repository = Repository::query()->where('slug', $this->stringArgument('slug'))->first();
 
         if ($repository === null) {
             $this->components->error('Repository not found.');
@@ -23,7 +26,7 @@ class ApprovalLevelCommand extends Command
         }
 
         try {
-            $repository->setApproval((int) $this->argument('level'), (string) $this->option('mode'), null);
+            $repository->setApproval((int) $this->argument('level'), $this->stringOption('mode') ?? '', null);
         } catch (InvalidArgumentException $exception) {
             $this->components->error($exception->getMessage());
 

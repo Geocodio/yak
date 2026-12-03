@@ -427,7 +427,8 @@ export type ThreadNoticeKind =
     | 'guard_time'
     | 'restoring'
     | 'moved'
-    | 'push_failed';
+    | 'push_failed'
+    | 'work_rescued';
 
 export type ThreadWaiting = {
     position: number | null;
@@ -459,6 +460,8 @@ export type ThreadNotice = {
     accountSettingsUrl: string | null;
     startOnOwnAccountUrl: string | null;
     repositoryUrl?: string | null;
+    /** GitHub compare page of the rescue branch against the thread branch; set with `kind: 'work_rescued'`. */
+    rescueCompareUrl?: string | null;
     /** The stopped task can be marked to continue once the repository's setup finishes; set on the repository setup notices. */
     canContinueAfterSetup?: boolean;
     /** The page of the setup run that failed, when the repository's setup failed. */

@@ -130,6 +130,7 @@ use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
+use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
 use App\Http\Middleware\ClientProtocol;
@@ -383,6 +384,8 @@ Route::middleware(['auth'])->group(function () {
     });
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');
+    Route::post('threads/{thread}/wip-rescue/dismiss', WipRescueDismissController::class)
+        ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');

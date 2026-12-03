@@ -47,12 +47,10 @@ it('gives every incus command in a promotion more than the 60s default', functio
 
     app(IncusSandboxManager::class)->promoteToTemplate('task-5511', $repository);
 
-    Process::assertRan(function ($process) {
+    foreach (ranProcesses() as $process) {
         expect($process->timeout)
             ->not->toBe(60, "`{$process->command}` is still on the Process facade's 60s default");
-
-        return true;
-    });
+    }
 });
 
 it('bounds the graceful window when hibernating a preview container', function () {

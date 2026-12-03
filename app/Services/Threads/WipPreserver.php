@@ -97,29 +97,14 @@ class WipPreserver
 
     private function push(Thread $thread): void
     {
-        $branch = (string) $thread->branch;
-        $target = "HEAD:refs/heads/{$branch}";
-
-        $first = $this->git($thread, ['push', 'origin', $target]);
-
-        if ($first->successful()) {
-            return;
-        }
-
-        // No remote branch to rebase onto means the rejection is not a divergence.
-        if ($this->git($thread, ['fetch', 'origin', $branch])->failed()) {
-            throw $this->failure($thread, 'push', $first);
-        }
-
-        $rebase = $this->git($thread, [...$this->identityArguments($thread), 'rebase', 'FETCH_HEAD']);
-
-        if ($rebase->failed()) {
-            $this->git($thread, ['rebase', '--abort']);
-
-            throw $this->failure($thread, 'rebase', $rebase);
-        }
-
-        $this->mustGit($thread, ['push', 'origin', $target], 'push');
+        app(WipPush::class)->push(
+            $thread,
+            $thread->repo,
+            (string) $thread->branch,
+            fn (array $arguments): ProcessResult => $this->git($thread, $arguments),
+            fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $operation, $result),
+            $this->identityArguments($thread),
+        );
     }
 
     /**

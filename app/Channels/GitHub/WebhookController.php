@@ -7,6 +7,7 @@ use App\Actions\RecordPullRequestOutcome;
 use App\Actions\StartSecondRound;
 use App\Actions\WithdrawApprovalOnPush;
 use App\Enums\DeploymentStatus;
+use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -299,9 +300,13 @@ class WebhookController extends Controller
             return $this->handleSiblingCheckSuite($request, $github, $routed);
         }
 
-        // Follow-ups push to their parent's branch, so the newest task on the
-        // branch is the one that pushed the commit CI just reported on.
-        $task = YakTask::where('branch_name', $branch)->latest('id')->first();
+        // Follow-ups push to their parent's branch. A newer run can start while
+        // an older one waits on CI, and it has not pushed yet, so the result
+        // belongs to the newest run waiting on CI; ProcessCIResultJob hands it
+        // on to the newer run. With no run waiting, the newest run gets it.
+        $codeRuns = YakTask::where('branch_name', $branch)->where('answer_only', false);
+        $task = (clone $codeRuns)->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Retrying])->latest('id')->first()
+            ?? $codeRuns->latest('id')->first();
 
         if (! $task) {
             return response()->json(['ok' => true, 'skipped' => 'no task found for branch']);
@@ -994,6 +999,7 @@ class WebhookController extends Controller
             reviewState: $state,
             reviewBody: $body,
             reviewerLogin: $reviewerLogin,
+            reviewNodeId: isset($review['node_id']) ? (string) $review['node_id'] : null,
         );
 
         return response()->json(['ok' => true]);

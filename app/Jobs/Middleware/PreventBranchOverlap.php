@@ -18,7 +18,9 @@ class PreventBranchOverlap extends WithoutOverlapping
 {
     public function __construct(YakTask $task)
     {
-        $key = $task->repo . ':' . ($task->branch_name ?? 'task-' . $task->id);
+        // An answer-only run works in its own sandbox and never pushes, so it
+        // does not queue behind the code run on the branch.
+        $key = $task->repo . ':' . ($task->branch_name !== null && ! $task->answer_only ? $task->branch_name : 'task-' . $task->id);
 
         parent::__construct($key);
 

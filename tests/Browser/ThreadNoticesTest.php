@@ -280,7 +280,7 @@ it('shows the environment note and side-switch divider after a teleport up and a
 
 it('shows the usage limit notice with a new thread button and the composer placeholder', function () {
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::UsageLimit]);
+    $thread = Thread::factory()->create(['title' => 'Usage limit check', 'created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::UsageLimit]);
     $this->actingAs($user);
 
     visit("/threads/{$thread->public_id}")
@@ -302,5 +302,16 @@ it('shows the push failed notice and status pill', function () {
         ->assertSee('Push failed')
         ->assertSee('Yak could not push the latest commits to GitHub')
         ->screenshot(filename: 'push-failed-notice')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows where conflicting work was saved', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'repo' => 'acme/site', 'wip_rescue' => ['repo' => 'acme/site', 'branch' => 'yak/fix', 'rescue_branch' => 'yak/fix-yak-wip', 'remote_commit' => 'abc1234', 'at' => now()->toIso8601String()]]);
+    $this->actingAs($user);
+
+    visit("/threads/{$thread->public_id}")
+        ->assertVisible('[data-testid="thread-notice"][data-kind="work_rescued"]')
+        ->assertSee('They are saved on yak/fix-yak-wip.')
         ->assertNoJavaScriptErrors();
 });
