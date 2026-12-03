@@ -145,6 +145,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
     }
 
+    /**
+     * Called when the job fails for good, a timeout included: the review check must not stay running.
+     */
+    public function failed(\Throwable $exception): void
+    {
+        app(ReviewCheck::class)->failed($this->task);
+    }
+
     private function runTask(AgentRunner $agent): void
     {
         $repository = Repository::where('slug', $this->task->repo)->first();

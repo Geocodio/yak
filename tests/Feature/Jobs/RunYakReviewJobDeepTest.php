@@ -17,6 +17,8 @@ use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewPrompts;
 use App\Services\DeepReview\DeepReviewPublisher;
+use App\Services\DeepReview\FirstReviewStatus;
+use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewOutputParser;
 use App\Support\TaskPageUrl;
@@ -970,4 +972,74 @@ it('leaves the watch-the-check sentence out of the plain status line when no che
     $line = strstr($setup['state']->reviews[0][3], "\n\n", true);
 
     expect($line)->toBe(str_replace(' Watch the *Yak review* check.', '', STATUS_RUNNING_PLAIN));
+});
+
+it('completes a running check when the job fails for good', function () {
+    $setup = deepJobSetup(['queueDeep' => false, 'metadata' => ['review_check_run_id' => 8800]]);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('The job timed out.'));
+
+    expect($setup['state']->checkUpdates)->toHaveCount(1)
+        ->and($setup['state']->checkUpdates[0][2])->toBe(8800)
+        ->and($setup['state']->checkUpdates[0][3])->toMatchArray(['status' => 'completed', 'conclusion' => 'neutral'])
+        ->and($setup['state']->checkUpdates[0][3]['output']['title'])->toBe('The review did not finish.')
+        ->and(json_decode((string) $setup['task']->fresh()->context, true)['review_check_completed'])->toBeTrue();
+});
+
+it('does nothing when the job fails for good and the check is already completed', function () {
+    $setup = deepJobSetup(['queueDeep' => false, 'metadata' => ['review_check_run_id' => 8800, 'review_check_completed' => true]]);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('The job timed out.'));
+
+    expect($setup['state']->checkUpdates)->toBe([]);
+});
+
+it('does nothing when the job fails for good for a repository with the deep review off', function () {
+    $setup = deepJobSetup(['deepEnabled' => false, 'queueDeep' => false]);
+
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('The job timed out.'));
+
+    expect($setup['state']->checkUpdates)->toBe([]);
+});
+
+it('does not complete the check twice when the job handled its own failure', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $setup['agent'] = (new FakeAgentRunner)->queueResult(deepJobAgentResult('s-fast', isError: true));
+
+    deepJobRun($setup);
+    (new RunYakReviewJob($setup['task']->fresh()))->failed(new RuntimeException('again'));
+
+    expect($setup['state']->checkUpdates)->toHaveCount(1);
+});
+
+it('still completes the check when something throws after the deep review posted', function () {
+    $setup = deepJobSetup(['enforce' => true]);
+    $calls = 0;
+    $status = mock(FirstReviewStatus::class);
+    $status->shouldReceive('finish')->andReturnUsing(function () use (&$calls): void {
+        if (++$calls === 1) {
+            throw new RuntimeException('something after the post');
+        }
+    });
+    app()->instance(FirstReviewStatus::class, $status);
+
+    deepJobRun($setup);
+
+    $last = end($setup['state']->checkUpdates);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done')
+        ->and($last[3]['status'])->toBe('completed')
+        ->and($last[3]['output']['title'])->toBe('Done · 2 block merge')
+        ->and($setup['task']->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('never lets a failing settings read stop the review or create a check', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $repository = Mockery::mock(Repository::class)->makePartial();
+    $repository->shouldReceive('settings')->andThrow(new RuntimeException('config unreadable'));
+    $metadata = ['head_sha' => 'abc123'];
+
+    app(ReviewCheck::class)->start($setup['task'], $repository, $metadata);
+
+    expect($metadata)->toBe(['head_sha' => 'abc123'])->and($setup['state']->checkCreates)->toBe([]);
 });

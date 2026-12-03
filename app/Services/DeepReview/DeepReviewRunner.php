@@ -178,6 +178,9 @@ class DeepReviewRunner
         // A review that is already posted and recorded as done is never turned into a failure.
         try {
             if (($review->refresh()->deep_review['status'] ?? null) === 'done') {
+                app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
+                app(ReviewCheck::class)->complete($task, $review);
+
                 return;
             }
         } catch (\Throwable $stateException) {

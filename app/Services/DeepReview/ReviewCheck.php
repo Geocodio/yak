@@ -23,6 +23,8 @@ class ReviewCheck
 {
     private const CONTEXT_KEY = 'review_check_run_id';
 
+    private const COMPLETED_KEY = 'review_check_completed';
+
     /**
      * Creates the check when the review job starts. A retried job keeps the check of the earlier attempt.
      *
@@ -30,11 +32,11 @@ class ReviewCheck
      */
     public function start(YakTask $task, Repository $repository, array &$metadata): void
     {
-        if (! $repository->settings()->deepReviewEnabled() || isset($metadata[self::CONTEXT_KEY])) {
-            return;
-        }
-
         try {
+            if (! $repository->settings()->deepReviewEnabled() || isset($metadata[self::CONTEXT_KEY])) {
+                return;
+            }
+
             [$title, $summary] = ReviewWording::CHECK_REVIEWING;
             $checkRunId = app(GitHubAppService::class)->createCheckRun(
                 $this->installationId(),
@@ -83,7 +85,11 @@ class ReviewCheck
      */
     public function complete(YakTask $task, PrReview $review): void
     {
-        $this->completeWith($task, $review->deep_review['tally'] ?? ReviewWording::tally($review->comments()->pluck('severity')->all()));
+        try {
+            $this->completeWith($task, $review->deep_review['tally'] ?? ReviewWording::tally($review->comments()->pluck('severity')->all()));
+        } catch (\Throwable $exception) {
+            Log::warning('Could not complete the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**
@@ -91,11 +97,15 @@ class ReviewCheck
      */
     public function failed(YakTask $task): void
     {
-        [$title, $summary] = PrReview::where('yak_task_id', $task->id)->exists()
-            ? ReviewWording::CHECK_DEEP_FAILED
-            : ReviewWording::CHECK_REVIEW_FAILED;
+        try {
+            [$title, $summary] = PrReview::where('yak_task_id', $task->id)->exists()
+                ? ReviewWording::CHECK_DEEP_FAILED
+                : ReviewWording::CHECK_REVIEW_FAILED;
 
-        $this->update($task, $this->completed('neutral', $title, $summary));
+            $this->finish($task, $this->completed('neutral', $title, $summary));
+        } catch (\Throwable $exception) {
+            Log::warning('Could not complete the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**
@@ -103,7 +113,7 @@ class ReviewCheck
      */
     private function completeWith(YakTask $task, array $tally): void
     {
-        $this->update($task, $this->completed(
+        $this->finish($task, $this->completed(
             ReviewWording::checkConclusion($tally['blocking'], $tally['should_fix'], $tally['questions']),
             ReviewWording::checkTitle($tally['blocking'], $tally['should_fix'], $tally['questions']),
             ReviewWording::CHECK_DONE_SUMMARY,
@@ -124,9 +134,31 @@ class ReviewCheck
     }
 
     /**
+     * Completes the check once: the context remembers that it was completed.
+     *
      * @param  array<string, mixed>  $changes
      */
-    private function update(YakTask $task, array $changes): void
+    private function finish(YakTask $task, array $changes): void
+    {
+        try {
+            $context = json_decode((string) $task->context, true);
+            if (! is_array($context) || ($context[self::COMPLETED_KEY] ?? false)) {
+                return;
+            }
+
+            if ($this->update($task, $changes)) {
+                $context[self::COMPLETED_KEY] = true;
+                $task->update(['context' => json_encode($context)]);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Could not complete the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $changes
+     */
+    private function update(YakTask $task, array $changes): bool
     {
         try {
             $context = json_decode((string) $task->context, true);
@@ -134,12 +166,14 @@ class ReviewCheck
             $repositoryName = Repository::where('slug', $task->repo)->value('github_full_name');
 
             if ($checkRunId === null || $repositoryName === null) {
-                return;
+                return false;
             }
 
-            app(GitHubAppService::class)->updateCheckRun($this->installationId(), (string) $repositoryName, (int) $checkRunId, $changes);
+            return app(GitHubAppService::class)->updateCheckRun($this->installationId(), (string) $repositoryName, (int) $checkRunId, $changes);
         } catch (\Throwable $exception) {
             Log::warning('Could not update the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
+
+            return false;
         }
     }
 
