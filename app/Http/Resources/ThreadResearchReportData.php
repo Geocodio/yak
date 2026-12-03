@@ -7,6 +7,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -59,7 +60,7 @@ final class ThreadResearchReportData
         return [
             ...$parsed,
             'url' => $url,
-            'writtenAt' => $report->created_at?->toIso8601String() ?? $task->created_at->toIso8601String(),
+            'writtenAt' => $report->created_at?->toIso8601String() ?? $task->created_at?->toIso8601String() ?? now()->toIso8601String(),
             'runId' => $milestone['runId'],
             'afterSequence' => $milestone['afterSequence'],
         ];
@@ -78,14 +79,17 @@ final class ThreadResearchReportData
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
         $xpath = new DOMXPath($document);
-        $text = fn (string $query): ?string => self::clean($xpath->query($query)?->item(0)?->textContent);
+        $elements = fn (string $query, ?DOMElement $context = null): array => array_values(array_filter(
+            iterator_to_array($xpath->query($query, $context) ?: []),
+            fn (mixed $node): bool => $node instanceof DOMElement,
+        ));
+        $text = fn (string $query, ?DOMElement $context = null): ?string => self::clean(($elements($query, $context)[0] ?? null)?->textContent);
 
         $title = $text('//header//h1') ?? $text('//h1') ?? $text('//title') ?? Str::limit($task->headline(), 120, '');
         $summary = $text('//*[contains(concat(" ", normalize-space(@class), " "), " bottom-line ")]//p');
-        $byline = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " byline ")]/span');
         $readingTime = null;
 
-        foreach ($byline ?: [] as $span) {
+        foreach ($elements('//*[contains(concat(" ", normalize-space(@class), " "), " byline ")]/span') as $span) {
             if (preg_match('/\bmin(ute)?s?\b/i', $span->textContent) === 1) {
                 $readingTime = self::clean($span->textContent);
             }
@@ -93,15 +97,15 @@ final class ThreadResearchReportData
 
         $figures = [];
 
-        foreach ($xpath->query('//dl[contains(concat(" ", normalize-space(@class), " "), " figures ")]/div') ?: [] as $figure) {
-            $label = self::clean($xpath->query('dt', $figure)?->item(0)?->textContent);
-            $value = $xpath->query('dd', $figure)?->item(0);
+        foreach ($elements('//dl[contains(concat(" ", normalize-space(@class), " "), " figures ")]/div') as $figure) {
+            $label = $text('dt', $figure);
+            $value = $elements('dd', $figure)[0] ?? null;
 
             if ($value === null) {
                 continue;
             }
 
-            foreach (iterator_to_array($xpath->query('small', $value) ?: []) as $qualifier) {
+            foreach ($elements('small', $value) as $qualifier) {
                 $value->removeChild($qualifier);
             }
 
