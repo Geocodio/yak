@@ -311,7 +311,7 @@ class ApprovalReplayCommand extends Command
 
         $result = (new RepositoryConfigParser)->parse('risk-profile.yml', $content);
         if ($result['errors'] !== [] || ($result['data']['version'] ?? null) !== 2) {
-            $this->components->error('Not a valid risk-profile.yml version 2: ' . implode('; ', $result['errors']));
+            $this->components->error('Not a valid concerns file (.yak/risk-profile.yml): ' . implode('; ', $result['errors']));
 
             return null;
         }

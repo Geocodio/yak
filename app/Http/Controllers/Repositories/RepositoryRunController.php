@@ -52,7 +52,7 @@ class RepositoryRunController extends Controller
             'isRunOpen' => $task !== null,
             'modelLabels' => fn () => app(ClaudeModelCatalog::class)->labels(),
             'rerunSetupUrl' => route('repos.rerun-setup', $repository),
-            'researchUrl' => route('repos.risk-profile', $repository),
+            'researchUrl' => route('repos.concerns.draft', $repository),
             'settingsUrl' => RepositorySettingsData::sectionUrl($repository, 'sandbox'),
             'listUrl' => route('repos.runs.index', ['repository' => $repository, ...array_filter($filters)]),
             'canResearch' => (bool) $repository->is_active,

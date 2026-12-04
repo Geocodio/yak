@@ -111,7 +111,7 @@ it('holds when not every pull request commit could be read', function (callable 
 it('holds without a concerns file', function () {
     fakeYakFiles([]);
     expect(policyEvaluate(policyFiles(), policyReview())['reasons'])
-        ->toBe(['No concerns file (risk-profile.yml version 2) on the default branch.']);
+        ->toBe(['No concerns file (.yak/risk-profile.yml) on the default branch.']);
 });
 
 it('holds without required status checks', function () {

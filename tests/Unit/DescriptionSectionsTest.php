@@ -235,9 +235,9 @@ it('escapes concern names and evidence', function (): void {
 
 it('adds the co-owner approval after the risk sentence', function (): void {
     expect(DescriptionSections::risk(riskReport('clear'), 'https://u', 'Jane Doe'))
-        ->toEndWith("Jane Doe approved the high-risk areas before this PR opened.\n<!-- /yak:risk -->")
+        ->toEndWith("Jane Doe approved the touched concerns before this PR opened.\n<!-- /yak:risk -->")
         ->and(DescriptionSections::coOwnerApproval('Jane Doe'))
-        ->toBe(wrapped('risk', "### Where the risk is\n\nJane Doe approved the high-risk areas before this PR opened."));
+        ->toBe(wrapped('risk', "### Where the risk is\n\nJane Doe approved the touched concerns before this PR opened."));
 });
 
 it('puts the files map above the sentence, without the heading', function (): void {

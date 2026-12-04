@@ -59,7 +59,7 @@ export function ProtectedAssets({ repository, concerns, github }: { repository: 
                     <p>
                         {concerns.state === 'invalid'
                             ? <>The concerns file on {repository.defaultBranch} has errors. Yak approves nothing until it is fixed.</>
-                            : <>No version 2 concerns file on {repository.defaultBranch}. Yak approves nothing until one is merged.</>}
+                            : <>No concerns file on {repository.defaultBranch}. Yak approves nothing until one is merged.</>}
                     </p>
                     <DraftConcernsButton url={repository.draftConcernsUrl} />
                 </Callout>

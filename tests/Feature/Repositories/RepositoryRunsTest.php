@@ -207,7 +207,7 @@ test('running setup or research again lands on the new run', function () {
     $this->post(route('repos.rerun-setup', $this->repository));
     $setup = YakTask::where('repo', 'acme/site')->where('mode', TaskMode::Setup)->latest('id')->first();
 
-    $this->post(route('repos.risk-profile', $this->repository))
+    $this->post(route('repos.concerns.draft', $this->repository))
         ->assertRedirect(route('repos.runs.show', [$this->repository, YakTask::where('mode', TaskMode::Research)->latest('id')->first()]));
 
     expect($setup)->not->toBeNull();

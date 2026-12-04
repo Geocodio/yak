@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barShares, legendLineCount, baseName, filesMapHeight, formatCount, linePillWidth, verdictCardHeight } from '../lib/pr/layout';
+import { barShares, baseName, filesMapHeight, formatCount, linePillWidth, verdictCardHeight } from '../lib/pr/layout';
 
 describe('pr layout', () => {
   it('computes the files map height from kinds', () => {
@@ -31,11 +31,6 @@ describe('pr layout', () => {
     const shares = barShares(Array(10).fill(5), 0.2);
     expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
     expect(barShares([0, 0, 0], 0.05)).toEqual([0, 0, 0]);
-  });
-
-  it('wraps the legend only when the entries do not fit', () => {
-    expect(legendLineCount(['3 high', '18 medium', '11 low', '3 in no area'])).toBe(1);
-    expect(legendLineCount(['12 critical', '13 high', '14 unknown', '18 medium', '11 low', '13 in no area'])).toBe(2);
   });
 
   it('formats counts and base names', () => {

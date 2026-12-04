@@ -387,7 +387,7 @@ final class DescriptionSections
 
     private static function coOwnerSentence(string $coOwnerName): string
     {
-        return MarkdownText::inline($coOwnerName) . ' approved the high-risk areas before this PR opened.';
+        return MarkdownText::inline($coOwnerName) . ' approved the touched concerns before this PR opened.';
     }
 
     /** `@login` when the person linked GitHub, else their plain name in bold. */

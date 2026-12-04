@@ -62,7 +62,7 @@ it('opens the PR with the co-owner sentence, label and reviewer on approve', fun
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
         ->and($this->request->fresh()->decided_by_user_id)->toBe($this->approver->id);
     Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls')
-        && str_contains($r['body'], "### Where the risk is\n\n{$this->approver->name} approved the high-risk areas before this PR opened.")
+        && str_contains($r['body'], "### Where the risk is\n\n{$this->approver->name} approved the touched concerns before this PR opened.")
         && ! str_contains($r['body'], 'CI passed before a co-owner approved')
         && ! str_contains($r['body'], '**Co-owner:**'));
     Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/issues/7/labels') && in_array('yak-co-owned', $r['labels'], true));
@@ -252,7 +252,7 @@ it('escapes the approver name in the PR body', function () {
 
     app(CoOwnerDecisions::class)->approve($this->request, $this->approver);
 
-    Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && str_contains($r['body'], 'Ann \*Bold\* approved the high-risk areas') && ! str_contains($r['body'], 'Ann *Bold*'));
+    Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && str_contains($r['body'], 'Ann \*Bold\* approved the touched concerns') && ! str_contains($r['body'], 'Ann *Bold*'));
 });
 
 it('reverts a failed approval even when the task carries a stale PR URL', function () {

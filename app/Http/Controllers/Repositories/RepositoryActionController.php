@@ -6,7 +6,6 @@ use App\Actions\ApplyPrReviewToOpenPulls;
 use App\Actions\DispatchRepositorySetupTask;
 use App\Actions\OpenConfigMigrationPullRequest;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Repositories\RiskProfileRequest;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\Repository;
 use App\Services\ConcernsDraft;
@@ -16,7 +15,7 @@ use Illuminate\Http\Request;
 
 class RepositoryActionController extends Controller
 {
-    public function riskProfile(RiskProfileRequest $request, Repository $repository, ConcernsDraft $concernsDraft): RedirectResponse
+    public function draftConcerns(Repository $repository, ConcernsDraft $concernsDraft): RedirectResponse
     {
         abort_unless($repository->is_active, 422, 'Repository is inactive.');
         $task = $concernsDraft->start($repository, 'dashboard');

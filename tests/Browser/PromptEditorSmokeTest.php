@@ -6,16 +6,16 @@ use App\Models\User;
 test('repository risk prompt uses the existing prompt editor', function () {
     $this->actingAs(User::factory()->create());
     visit(route('prompts.show', 'tasks-risk-profile'))
-        ->assertSee('Repository Risk Profile')
+        ->assertSee('Repository Concerns')
         ->assertPresent('[data-testid="prompt-editor"]')
         ->assertNoJavaScriptErrors();
 });
 
-test('repository review settings link to the risk profile prompt', function () {
+test('repository review settings link to the concerns prompt', function () {
     $this->actingAs(User::factory()->create());
     $repo = Repository::factory()->create(['pr_review_enabled' => true]);
     visit(route('repos.settings.show', ['repository' => $repo, 'section' => 'review']))
-        ->assertSee('Edit risk profile prompt')
+        ->assertSee('Edit concerns prompt')
         ->assertNoJavaScriptErrors();
 });
 

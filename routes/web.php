@@ -134,7 +134,6 @@ use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
 use App\Http\Middleware\ClientProtocol;
-use App\Models\Repository;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
 use Illuminate\Support\Facades\Route;
@@ -248,8 +247,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('repos/{repository}/review-open-prs', [RepositoryActionController::class, 'reviewOpenPrs'])
         ->name('repos.review-open-prs')
         ->where('repository', '.+');
-    Route::post('repos/{repository}/risk-profile', [RepositoryActionController::class, 'riskProfile'])
-        ->name('repos.risk-profile')
+    Route::post('repos/{repository}/concerns/draft', [RepositoryActionController::class, 'draftConcerns'])
+        ->name('repos.concerns.draft')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rebuild-deployments', [RepositoryActionController::class, 'rebuildDeployments'])
         ->name('repos.rebuild-deployments')

@@ -18,9 +18,7 @@ class AppService
 
     /** Label colours of the `risk: <level>` labels, without the leading `#`. */
     private const RISK_LABEL_COLORS = [
-        'critical' => 'c0262d',
         'high' => 'eb6834',
-        'unknown' => '4a3aa7',
         'medium' => '2572cc',
         'low' => '1a9e8f',
     ];

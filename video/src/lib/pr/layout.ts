@@ -1,22 +1,3 @@
-/**
- * How many lines the legend wraps onto in the 768px card interior. Each entry is a 20px swatch,
- * a 10px gap and its label at a conservative 14px per character; entries are 28px apart.
- */
-export function legendLineCount(labels: string[]): number {
-  let lines = 1;
-  let used = 0;
-  for (const label of labels) {
-    const width = 30 + label.length * 14;
-    if (used > 0 && used + 28 + width > 768) {
-      lines++;
-      used = width;
-    } else {
-      used += (used > 0 ? 28 : 0) + width;
-    }
-  }
-  return lines;
-}
-
 /** Height of the files map: 171 for borders, padding, header, bar and two 26px gaps, plus 76.4px per legend row. */
 export function filesMapHeight(kinds: number): number {
   return Math.round(171 + 76.4 * Math.ceil(kinds / 3));

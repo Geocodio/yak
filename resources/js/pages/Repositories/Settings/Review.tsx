@@ -135,7 +135,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
                 <SettingRow label="Review prompts" description="The prompts are shared by every repository.">
                     <div className="flex flex-wrap gap-3 text-[12px]">
                         <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-review')}>Edit PR review prompt</Link>
-                        <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-risk-profile')}>Edit risk profile prompt</Link>
+                        <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-risk-profile')}>Edit concerns prompt</Link>
                     </div>
                 </SettingRow>
             </SettingsCard>

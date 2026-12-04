@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
-* @see routes/web.php:197
+* @see \App\Http\Controllers\Repositories\RepositoryActionController::show
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:27
 * @route '/repos/{repository}/risk-profile'
 */
 export const show = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -14,7 +15,8 @@ show.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:197
+* @see \App\Http\Controllers\Repositories\RepositoryActionController::show
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:27
 * @route '/repos/{repository}/risk-profile'
 */
 show.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -46,7 +48,8 @@ show.url = (args: { repository: string | number | { slug: string | number } } | 
 }
 
 /**
-* @see routes/web.php:197
+* @see \App\Http\Controllers\Repositories\RepositoryActionController::show
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:27
 * @route '/repos/{repository}/risk-profile'
 */
 show.get = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -55,7 +58,8 @@ show.get = (args: { repository: string | number | { slug: string | number } } | 
 })
 
 /**
-* @see routes/web.php:197
+* @see \App\Http\Controllers\Repositories\RepositoryActionController::show
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:27
 * @route '/repos/{repository}/risk-profile'
 */
 show.head = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -63,3 +67,8 @@ show.head = (args: { repository: string | number | { slug: string | number } } |
     method: 'head',
 })
 
+const riskProfile = {
+    show: Object.assign(show, show),
+}
+
+export default riskProfile

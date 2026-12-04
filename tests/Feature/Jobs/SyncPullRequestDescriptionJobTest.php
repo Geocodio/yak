@@ -341,7 +341,7 @@ it('names the approving co-owner in the risk section', function () {
 
     runSync();
 
-    expect(sectionOf($github->body, 'risk'))->toContain('Grace Hopper approved the high-risk areas');
+    expect(sectionOf($github->body, 'risk'))->toContain('Grace Hopper approved the touched concerns');
 });
 
 it('never treats a review task or an external pull request task as the owner', function () {
