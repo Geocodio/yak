@@ -19,7 +19,7 @@ class YakPromptBuilder
     /**
      * Build the system prompt with channel-conditional sections.
      */
-    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', bool $canEditPullRequests = false): string
+    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', bool $isThread = false): string
     {
         $channelRules = self::buildChannelRules();
         $repoInstructions = self::resolveRepoInstructions($task);
@@ -30,7 +30,7 @@ class YakPromptBuilder
             'channelRules' => $channelRules,
             'repoInstructions' => $repoInstructions,
             'testCommand' => self::resolveTestCommand($task),
-            'canEditPullRequests' => $canEditPullRequests,
+            'isThread' => $isThread,
         ]);
     }
 
@@ -49,7 +49,7 @@ class YakPromptBuilder
     /** The standing instructions of a thread's runner: the system prompt plus the thread's repository section. */
     public static function threadSystemPrompt(YakTask $task, Thread $thread): string
     {
-        return trim(self::systemPrompt($task, canEditPullRequests: true) . "\n\n" . ThreadRepositoryPrompt::section($thread));
+        return trim(self::systemPrompt($task, isThread: true) . "\n\n" . ThreadRepositoryPrompt::section($thread));
     }
 
     /**

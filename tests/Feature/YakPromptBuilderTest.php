@@ -40,11 +40,24 @@ test('only a thread prompt lets Claude edit its own pull request', function () {
         ->toContain('Its token is read-only.')
         ->not->toContain('gh pr edit');
 
-    expect(YakPromptBuilder::systemPrompt($task, canEditPullRequests: true))
+    expect(YakPromptBuilder::systemPrompt($task, isThread: true))
         ->toContain('gh pr edit')
         ->toContain('<!-- yak:description -->')
         ->toContain('Never edit, comment on, review, or close any other pull request.')
         ->not->toContain('Its token is read-only.');
+});
+
+test('only a thread prompt lets Claude push another branch, through a separate worktree', function () {
+    $task = YakTask::factory()->pending()->create();
+
+    expect(YakPromptBuilder::systemPrompt($task))
+        ->toContain('Do not create additional branches or modify other branches.')
+        ->not->toContain('git worktree');
+
+    expect(YakPromptBuilder::systemPrompt($task, isThread: true))
+        ->toContain('use a separate `git worktree` outside this checkout')
+        ->toContain("Never push the repository's default branch, and never force push.")
+        ->not->toContain('Do not create additional branches or modify other branches.');
 });
 
 test('system prompt sends same-branch parallel work to the Agent tool and separate work to sub-threads', function () {
