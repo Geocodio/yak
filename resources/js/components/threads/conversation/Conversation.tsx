@@ -20,6 +20,7 @@ import { useStickToBottom } from './useStickToBottom';
 import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
 import { ReviewCommentsContext } from './RunSummaryCard';
+import { SharedImagesContext } from '@/components/Prose';
 import { PendingStep } from '@/components/activity/CurrentStep';
 import { DayDivider } from './DayDivider';
 import { EditsBlock } from './EditsBlock';
@@ -260,7 +261,10 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     const openingStints = localTurns.filter((stint) => stint.movedAt === null || !movedAts.has(stint.movedAt));
     const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
 
+    const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file.url])), [sharedFiles]);
+
     return (
+        <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
             <div ref={content} className="mx-auto flex max-w-[760px] flex-col gap-4">
@@ -357,5 +361,6 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
         </div>
         <ConnectionStrip link={link} />
         </ReviewCommentsContext.Provider>
+        </SharedImagesContext.Provider>
     );
 }
