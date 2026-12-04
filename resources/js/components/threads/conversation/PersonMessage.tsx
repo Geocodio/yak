@@ -9,6 +9,7 @@ import { ChannelCard } from '@/components/threads/conversation/ChannelCard';
 import { ReviewFeedback, ReviewStateBadge } from '@/components/threads/conversation/ReviewFeedback';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import type { MediaItem } from '@/types/tasks';
+import { Timestamp } from './Timestamp';
 import type { ThreadMessage } from '@/types/threads';
 
 /** A phone folds a message longer than this many characters behind a button. */
@@ -24,7 +25,6 @@ const INTENT_CAPTIONS: Record<NonNullable<ThreadMessage['intent']>, string> = {
 export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, isRequest = false }: { isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const isLong = !message.review && !message.answeredQuestions && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
-    const time = new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
     const avatarUrl = message.review?.avatarUrl ?? message.channelCard?.avatarUrl ?? null;
     const body = (
@@ -38,7 +38,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             <div className="flex items-center gap-2 pl-9 text-[12px] text-faint" data-testid="thread-message-retry">
                 <RotateCw className="size-3" aria-hidden />
                 <span>Retry {message.retryNumber}</span>
-                <span>{time}</span>
+                <Timestamp at={message.sentAt} />
             </div>
         );
     }
@@ -66,7 +66,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                         </span>
                     )}
                     {message.review && <ReviewStateBadge state={message.review.state} />}
-                    <span className="text-faint">{time}</span>
+                    <Timestamp at={message.sentAt} className="text-faint" />
                     {origin === 'local' && (
                         <span className="inline-flex items-center gap-1 rounded-pill bg-panel-2 py-px pr-2 pl-1.5 text-[11px] text-muted" title="This turn ran on your computer" data-testid="thread-message-origin-local">
                             <Laptop className="size-[11px]" aria-hidden />
