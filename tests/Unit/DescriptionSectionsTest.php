@@ -30,11 +30,12 @@ function descriptionTask(array $attributes = [], ?User $author = null): YakTask
     ]);
 }
 
-function riskReport(?string $level, int $fileCount, array $attentionFiles = [], string $status = 'profiled', ?array $levels = null): PullRequestRiskReport
+function riskReport(string $status, int $concernCount = 6, array $touched = [], ?string $failure = null): PullRequestRiskReport
 {
-    return $status === 'profiled'
-        ? PullRequestRiskReport::profiled($level, $fileCount, $levels ?? ($level === null ? [] : [['level' => $level, 'files' => $fileCount, 'lines' => 1]]), $attentionFiles === [] ? [] : [['name' => 'Area', 'level' => 'high', 'additions' => 1, 'deletions' => 0, 'files' => $attentionFiles]])
-        : PullRequestRiskReport::withoutReport($status, $fileCount);
+    return match ($status) {
+        'touched', 'clear', 'unsure' => PullRequestRiskReport::judged($status, 'high', 3, $concernCount, $touched),
+        default => PullRequestRiskReport::withoutReport($status, 3, $failure),
+    };
 }
 
 function wrapped(string $name, string $content): string
@@ -192,88 +193,48 @@ it('keeps the old screenshots block for a body written before the media rows', f
 });
 
 it('writes the risk sentence for every state', function (): void {
-    $url = 'https://github.com/o/r/pull/1';
-    $profile = 'https://yak.test/repos/r/risk-profile';
+    $url = 'https://yak.test/repos/acme/app/approvals';
+    $touched = [
+        ['name' => 'Billing', 'approval' => 'always_human', 'evidence' => 'Changes how overage credits are charged.'],
+        ['name' => 'Public API responses', 'approval' => 'when_tested', 'evidence' => 'Adds a field to the response.'],
+    ];
 
-    expect(DescriptionSections::risk(riskReport('low', 3), $url, $profile))
-        ->toBe(wrapped('risk', "### Where the risk is\n\n**Low risk.** All 3 changed files are in low-risk areas."))
-        ->and(DescriptionSections::risk(riskReport('low', 1), $url, $profile))->toContain('The changed file is in a low-risk area.')
-        ->and(DescriptionSections::risk(riskReport(null, 2), $url, $profile))->toContain('No changed file is in a risk area.')
-        ->and(DescriptionSections::risk(riskReport(null, 2, status: 'no-profile'), $url, $profile))
-        ->toContain("This repository has no risk profile, so there is no risk map. [Set one up in Yak]({$profile}).")
-        ->and(DescriptionSections::risk(riskReport(null, 300, status: 'too-large'), $url, $profile))
-        ->toContain('This PR changes more than 200 files, so Yak did not classify its risk.')
-        ->and(DescriptionSections::risk(riskReport(null, 2, status: 'failed'), $url, $profile))->toBe('');
+    expect(DescriptionSections::risk(riskReport('touched', 6, $touched), $url))
+        ->toBe(wrapped('risk', "### Where the risk is\n\nThis change touches 2 of this repository's 6 [concerns]({$url}):\n\n"
+            . "- **Billing**, always needs a human. Changes how overage credits are charged.\n"
+            . '- **Public API responses**, needs a test change. Adds a field to the response.'))
+        ->and(DescriptionSections::risk(riskReport('clear'), $url))->toContain("This change touches none of this repository's 6 [concerns]({$url}).")
+        ->and(DescriptionSections::risk(riskReport('clear', 0), $url))->toContain("This change touches none of this repository's [concerns]({$url}).")
+        ->and(DescriptionSections::risk(riskReport('unsure'), $url))
+        ->toContain("Yak could not tell whether this change touches one of this repository's [concerns]({$url}), so a human should look before merging.")
+        ->and(DescriptionSections::risk(riskReport('failed', failure: 'Diff is too large to classify.'), $url))
+        ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (diff is too large to classify).")
+        ->and(DescriptionSections::risk(riskReport('too-large'), $url))
+        ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (this PR changes more than 200 files).")
+        ->and(DescriptionSections::risk(riskReport('no-concerns'), $url))
+        ->toContain("This repository has no concerns file yet, so Yak did not check this change for risk. [Draft one in Yak]({$url}).");
 });
 
-it('does not claim every file is low risk when some are in no area', function (): void {
-    $report = riskReport('low', 5, levels: [['level' => 'low', 'files' => 3, 'lines' => 9], ['level' => 'none', 'files' => 2, 'lines' => 4]]);
+it('escapes concern names and evidence', function (): void {
+    $block = DescriptionSections::risk(riskReport('touched', 2, [['name' => 'A [b](x)', 'approval' => 'always_human', 'evidence' => '<!-- /yak:risk -->']]), 'https://u');
 
-    expect(DescriptionSections::risk($report, 'https://github.com/o/r/pull/1', 'https://p'))
-        ->toContain('**Low risk.** No changed file is in a high-risk area.')
-        ->not->toContain('All 5 changed files');
-});
-
-it('links each attention file to its diff', function (): void {
-    $url = 'https://github.com/o/r/pull/1';
-    $block = DescriptionSections::risk(riskReport('high', 3, ['a.php', 'b.php', 'c.php']), $url, 'https://p');
-
-    expect($block)->toContain('Start with the 3 files in high-risk areas: ')
-        ->toContain('[`a.php`](' . $url . '/files#diff-' . hash('sha256', 'a.php') . '), ')
-        ->toContain(' and [`c.php`](' . $url . '/files#diff-' . hash('sha256', 'c.php') . ').')
-        ->and(DescriptionSections::risk(riskReport('high', 1, ['a.php']), $url, 'https://p'))->toContain('Start with the file in a high-risk area: [`a.php`]');
-});
-
-it('stops at five attention files and counts the rest', function (): void {
-    $files = array_map(fn (int $number): string => "f{$number}.php", range(1, 8));
-    $block = DescriptionSections::risk(riskReport('high', 8, $files), 'https://github.com/o/r/pull/1', 'https://p');
-
-    expect($block)->toContain('Start with the 8 files in high-risk areas: ')
-        ->toContain('`f5.php`](https://github.com/o/r/pull/1/files#diff-' . hash('sha256', 'f5.php') . ') and 3 more.')
-        ->not->toContain('f6.php');
-});
-
-it('escapes a file name that tries to break out of its link', function (): void {
-    $path = 'a`b|c](x).php';
-    $block = DescriptionSections::risk(riskReport('high', 1, [$path]), 'https://github.com/o/r/pull/1', 'https://p');
-
-    expect($block)->toContain("[`a'b\\|c](x).php`](https://github.com/o/r/pull/1/files#diff-" . hash('sha256', $path) . ')');
+    expect($block)->toContain('**A \\[b\\]\\(x\\)**')
+        ->and(substr_count($block, '<!-- /yak:risk -->'))->toBe(1);
 });
 
 it('adds the co-owner approval after the risk sentence', function (): void {
-    expect(DescriptionSections::risk(riskReport('high', 1, ['a.php']), 'https://github.com/o/r/pull/1', 'https://p', null, 'Jane Doe'))
+    expect(DescriptionSections::risk(riskReport('clear'), 'https://u', 'Jane Doe'))
         ->toEndWith("Jane Doe approved the high-risk areas before this PR opened.\n<!-- /yak:risk -->")
         ->and(DescriptionSections::coOwnerApproval('Jane Doe'))
         ->toBe(wrapped('risk', "### Where the risk is\n\nJane Doe approved the high-risk areas before this PR opened."));
 });
 
-it('puts the risk map and the files map in one row above the sentence, without the heading', function (): void {
+it('puts the files map above the sentence, without the heading', function (): void {
     $report = PullRequestChangeReport::fromFiles([['filename' => 'A.php', 'additions' => 4, 'deletions' => 1]]);
-    $block = DescriptionSections::risk(riskReport('high', 1, ['a.php']), 'https://github.com/o/r/pull/1', 'https://p', ['light' => 'https://l.png', 'dark' => 'https://d.png'], null, ['light' => 'https://fl.png', 'dark' => null], $report);
+    $block = DescriptionSections::risk(riskReport('clear'), 'https://u', null, ['light' => 'https://fl.png', 'dark' => null], $report);
 
-    expect($block)->toContain('<picture><source media="(prefers-color-scheme: dark)" srcset="https://d.png"><img src="https://l.png" alt="High risk: 1 of 1 files needs a careful look" width="480" align="top"></picture>'
-        . '&emsp;<img src="https://fl.png" alt="1 file changed, 4 lines added and 1 removed" width="480" align="top">' . "\n\n" . 'Start with the file')
-        ->not->toContain('### Where the risk is')
-        ->not->toContain('<a href');
-});
-
-it('shows the files map alone when there is no risk map or the risk report failed', function (): void {
-    $filesMap = ['light' => 'https://fl.png', 'dark' => null];
-    $url = 'https://github.com/o/r/pull/1';
-    $noProfile = DescriptionSections::risk(riskReport(null, 2, status: 'no-profile'), $url, 'https://p', null, null, $filesMap);
-    $failed = DescriptionSections::risk(riskReport(null, 2, status: 'failed'), $url, 'https://p', null, 'Jane Doe', $filesMap);
-
-    expect($noProfile)->toBe(wrapped('risk', '<img src="https://fl.png" alt="Files changed" width="480" align="top">' . "\n\n" . 'This repository has no risk profile, so there is no risk map. [Set one up in Yak](https://p).'))
-        ->and($failed)->toBe(wrapped('risk', '<img src="https://fl.png" alt="Files changed" width="480" align="top">' . "\n\n" . 'Jane Doe approved the high-risk areas before this PR opened.'))
-        ->and(DescriptionSections::risk(riskReport(null, 2, status: 'failed'), $url, 'https://p'))->toBe('');
-});
-
-it('writes the risk map alt text the way the image reads', function (): void {
-    $map = ['light' => 'https://l.png', 'dark' => null];
-
-    expect(DescriptionSections::risk(riskReport('high', 35, ['a.php', 'b.php']), 'https://g', 'https://p', $map))->toContain('alt="High risk: 2 of 35 files need a careful look"')
-        ->and(DescriptionSections::risk(riskReport('high', 35, ['a.php']), 'https://g', 'https://p', $map))->toContain('alt="High risk: 1 of 35 files needs a careful look"')
-        ->and(DescriptionSections::risk(riskReport('medium', 35), 'https://g', 'https://p', $map))->toContain('alt="Medium risk: no file is in a high-risk area"');
+    expect($block)->toContain('<img src="https://fl.png" alt="1 file changed, 4 lines added and 1 removed" width="480" align="top">' . "\n\n" . 'This change touches none')
+        ->not->toContain('### Where the risk is');
 });
 
 it('writes the notes with the verified line as its own paragraph', function (): void {
@@ -385,8 +346,7 @@ it('compares the starter and the responsible person by user, and by name only wh
 });
 
 it('keeps a file name and a caption from closing their block', function (): void {
-    $path = 'app/<!-- /yak:risk -->Evil.php';
-    $risk = DescriptionSections::risk(riskReport('high', 1, [$path]), 'https://github.com/o/r/pull/1', 'https://p');
+    $risk = DescriptionSections::risk(riskReport('touched', 1, [['name' => 'app/<!-- /yak:risk -->Evil', 'approval' => 'always_human', 'evidence' => 'x']]), 'https://u');
     $screenshots = DescriptionSections::screenshots([['caption' => 'Done <!-- /yak:screenshots --> [x](https://evil.test)', 'url' => 'https://a.png']]);
 
     expect(substr_count($risk, '<!-- /yak:risk -->'))->toBe(1)

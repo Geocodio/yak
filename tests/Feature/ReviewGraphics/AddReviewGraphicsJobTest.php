@@ -1,7 +1,6 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
-use App\DataTransferObjects\PullRequestRiskReport;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\FinishFirstReviewStatusJob;
 use App\Models\PrReview;
@@ -10,7 +9,6 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\PullRequestDescription\ImageRenderer;
-use App\Services\PullRequestDescription\RiskReporter;
 use App\Services\ReviewGraphics\FindingsTable;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewItem;
@@ -117,15 +115,6 @@ function graphicsJobRun(PrReview $review, string $which = 'first', int $attempt 
     app()->call([$job, 'handle']);
 
     return $job;
-}
-
-function graphicsJobProfiledRisk(): void
-{
-    $reporter = mock(RiskReporter::class);
-    $reporter->shouldReceive('report')->andReturn(PullRequestRiskReport::profiled('high', 9, [['level' => 'high', 'files' => 2, 'lines' => 10], ['level' => 'none', 'files' => 7, 'lines' => 35]], [
-        ['name' => 'Billing', 'level' => 'high', 'additions' => 8, 'deletions' => 2, 'files' => ['app/File1.php', 'app/File2.php']],
-    ]));
-    app()->instance(RiskReporter::class, $reporter);
 }
 
 it('adds the card and the pills to a final first review in one edit', function () {
@@ -412,30 +401,16 @@ it('adds the deep review graphics to the deep review', function () {
         ->and($setup['review']->fresh()->graphics['deep']['applied']['maps'])->toBe([]);
 });
 
-it('draws both maps on the first review of a pull request Yak did not open', function () {
-    graphicsJobProfiledRisk();
+it('draws the files map on the first review of a pull request Yak did not open', function () {
     $setup = graphicsJobSetup(['yak_opened' => false]);
 
     graphicsJobRun($setup['review']);
 
     $maps = $setup['review']->fresh()->graphics['first']['applied']['maps'];
 
-    expect(array_column($maps, 'alt'))->toBe(['High risk: 2 of 9 files need a careful look', '9 files changed, 36 lines added and 9 removed'])
-        ->and($setup['edits'][0][4])->toContain('</picture>&emsp;<picture>')
-        ->toEndWith("\n\nThe rest of the review.")
-        ->and($setup['renderer']->compositions)->toContain('PrRiskMap')->toContain('PrFilesMap');
-});
-
-it('draws one map tile when only one map exists', function () {
-    $setup = graphicsJobSetup(['yak_opened' => false]);
-
-    graphicsJobRun($setup['review']);
-
-    $maps = $setup['review']->fresh()->graphics['first']['applied']['maps'];
-
-    expect($maps)->toHaveCount(1)
-        ->and($maps[0]['alt'])->toBe('9 files changed, 36 lines added and 9 removed')
-        ->and($setup['edits'][0][4])->not->toContain('&emsp;');
+    expect(array_column($maps, 'alt'))->toBe(['9 files changed, 36 lines added and 9 removed'])
+        ->and($setup['edits'][0][4])->toEndWith("\n\nThe rest of the review.")
+        ->and($setup['renderer']->compositions)->not->toContain('PrRiskMap')->toContain('PrFilesMap');
 });
 
 it('adds no maps row when no map exists', function () {

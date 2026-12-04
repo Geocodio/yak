@@ -84,11 +84,12 @@ function syncGitHub(string $body, array $overrides = [], int $fileCount = 9): ob
 
 function syncRiskReport(string $level = 'high'): void
 {
-    test()->mock(RiskReporter::class)->shouldReceive('report')->andReturn(PullRequestRiskReport::profiled(
+    test()->mock(RiskReporter::class)->shouldReceive('report')->andReturn(PullRequestRiskReport::judged(
+        'touched',
         $level,
         9,
-        [['level' => $level, 'files' => 1, 'lines' => 5], ['level' => 'none', 'files' => 8, 'lines' => 40]],
-        [['name' => 'Billing', 'level' => $level, 'additions' => 4, 'deletions' => 1, 'files' => ['app/File1.php']]],
+        3,
+        [['name' => 'Billing', 'approval' => 'always_human', 'evidence' => 'Changes charges.']],
     ));
 }
 
@@ -115,7 +116,7 @@ it('replaces the risk and changes sections and sets the risk label', function ()
 
     runSync();
 
-    expect($github->body)->toContain('Start with the file in a high-risk area')
+    expect($github->body)->toContain("This change touches 1 of this repository's 3 [concerns]")
         ->and($github->body)->not->toContain('### What changed')
         ->and(sectionOf($github->body, 'changes'))->toBe("<!-- yak:changes -->\n" . SYNC_DETAIL . "\n<!-- /yak:changes -->")
         ->and($github->labels)->toBe(['high']);
@@ -126,7 +127,7 @@ it('adds the images after the text', function () {
 
     runSync();
 
-    expect(substr_count(sectionOf($github->body, 'risk'), '<img'))->toBe(2)
+    expect(substr_count(sectionOf($github->body, 'risk'), '<img'))->toBe(1)
         ->and(sectionOf($github->body, 'risk'))->not->toContain('### Where the risk is')
         ->and(sectionOf($github->body, 'changes'))->not->toContain('<img')
         ->and(sectionOf($github->body, 'header'))->toContain('width="974"')->toContain('(max-width: 699px)')
@@ -163,7 +164,7 @@ it('skips the image write when the head moved while the images rendered', functi
     runSync();
 
     expect($github->patches)->toBe(1)
-        ->and($github->body)->toContain('high-risk area')
+        ->and($github->body)->toContain('This change touches 1 of')
         ->and($github->body)->not->toContain('<img');
 });
 
@@ -190,7 +191,7 @@ it('leaves the text sections in place and succeeds when the renderer throws', fu
 
     runSync();
 
-    expect($github->body)->toContain('Start with the file in a high-risk area')
+    expect($github->body)->toContain("This change touches 1 of this repository's 3 [concerns]")
         ->and($github->body)->not->toContain('<img')
         ->and($github->patches)->toBe(1);
 });
@@ -204,7 +205,7 @@ it('syncs a pull request of a thread repository that has no task and places its 
 
     runSync();
 
-    expect($github->body)->toContain('high-risk area')
+    expect($github->body)->toContain('This change touches 1 of')
         ->and(sectionOf($github->body, 'risk'))->toContain('<img')
         ->and(sectionOf($github->body, 'header'))->toContain('<img')
         ->and(sectionOf($github->body, 'header'))->toContain('started by **Ada**');
@@ -266,13 +267,13 @@ it('sends no write on a second sync of the same head', function () {
 it('writes once with the images that exist when only the text changed', function () {
     $github = syncGitHub(syncBody());
     runSync();
-    $github->body = str_replace('Start with the file', 'Stale sentence', $github->body);
+    $github->body = str_replace('This change touches 1 of', 'Stale sentence', $github->body);
     $patches = $github->patches;
 
     runSync();
 
     expect($github->patches - $patches)->toBe(1)
-        ->and($github->body)->toContain('Start with the file')
+        ->and($github->body)->toContain('This change touches 1 of')
         ->and(sectionOf($github->body, 'risk'))->toContain('<img');
 });
 
@@ -306,8 +307,8 @@ it('writes the poster as the first tile of a new screenshots block and empties t
         ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeGreaterThan(strpos($github->body, '<!-- /yak:walkthrough -->'))
         ->and(strpos($github->body, '<!-- yak:screenshots -->'))->toBeLessThan(strpos($github->body, '<!-- yak:description -->'))
         ->and(sectionOf($github->body, 'header'))->toContain('width="974"')->toContain('(max-width: 699px)')
-        ->and(substr_count(sectionOf($github->body, 'risk'), '<img'))->toBe(2)
-        ->and(sectionOf($github->body, 'risk'))->not->toContain('### Where the risk is')->toContain('Start with the file in a high-risk area')
+        ->and(substr_count(sectionOf($github->body, 'risk'), '<img'))->toBe(1)
+        ->and(sectionOf($github->body, 'risk'))->not->toContain('### Where the risk is')->toContain("This change touches 1 of this repository's 3 [concerns]")
         ->and(sectionOf($github->body, 'changes'))->toBe("<!-- yak:changes -->\n" . SYNC_DETAIL . "\n<!-- /yak:changes -->");
 });
 

@@ -14,7 +14,6 @@ use App\Services\PullRequestBodySections;
 use App\Support\MarkdownText;
 use App\Support\TaskPageUrl;
 use App\Support\TaskTrigger;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -39,8 +38,6 @@ final class DescriptionSections
     private const int NARROW_SCREEN_WIDTH = 699;
 
     private const int MAXIMUM_CAPTION_LENGTH = 200;
-
-    private const int MAXIMUM_ATTENTION_FILES = 5;
 
     /** @var array<string, string> */
     private const array AUTOMATED_SOURCES = [
@@ -245,50 +242,21 @@ final class DescriptionSections
     }
 
     /**
-     * The risk block holds the maps row, the risk map and then the files changed map, and the sentences under
-     * it. The row is one paragraph, so both maps must be in this one block. A block with a map has no
-     * heading; a block with text only keeps it. Without a risk map, or when the risk report failed, the files
-     * changed map stands alone.
+     * The risk block holds the files changed map, when there is one, and the sentences under it. A block with a
+     * map has no heading; a block with text only keeps it.
      *
-     * @param  array{light: string, dark: ?string}|null  $map  the risk map
      * @param  array{light: string, dark: ?string}|null  $filesMap
      */
-    public static function risk(PullRequestRiskReport $report, string $pullRequestUrl, string $riskProfileUrl, ?array $map = null, ?string $coOwnerName = null, ?array $filesMap = null, ?PullRequestChangeReport $changeReport = null): string
+    public static function risk(PullRequestRiskReport $report, string $concernsUrl, ?string $coOwnerName = null, ?array $filesMap = null, ?PullRequestChangeReport $changeReport = null): string
     {
-        $tiles = [];
-
-        if ($map !== null && $report->status !== 'failed') {
-            $tiles[] = self::picture($map, self::riskMapAlt($report));
-        }
-
-        if ($filesMap !== null) {
-            $tiles[] = self::picture($filesMap, self::filesMapAlt($changeReport));
-        }
-
-        $paragraphs = $tiles === [] ? [] : [self::rows($tiles)];
-
-        if ($report->status !== 'failed') {
-            $paragraphs[] = match ($report->status) {
-                'no-profile' => "This repository has no risk profile, so there is no risk map. [Set one up in Yak]({$riskProfileUrl}).",
-                'too-large' => 'This PR changes more than 200 files, so Yak did not classify its risk.',
-                default => self::profiledSentence($report, $pullRequestUrl),
-            };
-        }
+        $paragraphs = $filesMap === null ? [] : [self::rows([self::picture($filesMap, self::filesMapAlt($changeReport))])];
+        $paragraphs[] = self::concernsSentence($report, $concernsUrl);
 
         if ($coOwnerName !== null) {
             $paragraphs[] = self::coOwnerSentence($coOwnerName);
         }
 
-        if ($paragraphs === []) {
-            return '';
-        }
-
-        return PullRequestBodySections::wrap(PullRequestBodySections::RISK, ($tiles === [] ? self::RISK_HEADING . "\n\n" : '') . implode("\n\n", $paragraphs));
-    }
-
-    public static function riskMapAlt(PullRequestRiskReport $report): string
-    {
-        return Str::ucfirst((string) $report->level) . ' risk: ' . self::riskHeadline(count($report->attentionFiles()), $report->fileCount);
+        return PullRequestBodySections::wrap(PullRequestBodySections::RISK, ($filesMap === null ? self::RISK_HEADING . "\n\n" : '') . implode("\n\n", $paragraphs));
     }
 
     public static function filesMapAlt(?PullRequestChangeReport $changeReport): string
@@ -386,46 +354,23 @@ final class DescriptionSections
         return $href === null ? $picture : '<a href="' . htmlspecialchars($href, ENT_QUOTES) . "\">{$picture}</a>";
     }
 
-    /** The risk map's headline, as the image draws it: "needs" only for exactly one file. */
-    private static function riskHeadline(int $attentionFiles, int $fileCount): string
+    private static function concernsSentence(PullRequestRiskReport $report, string $concernsUrl): string
     {
-        return match ($attentionFiles) {
-            0 => 'no file is in a high-risk area',
-            1 => "1 of {$fileCount} files needs a careful look",
-            default => "{$attentionFiles} of {$fileCount} files need a careful look",
-        };
-    }
+        $link = "[concerns]({$concernsUrl})";
+        $count = $report->concernCount === 0 ? '' : "{$report->concernCount} ";
 
-    private static function profiledSentence(PullRequestRiskReport $report, string $pullRequestUrl): string
-    {
-        $files = $report->attentionFiles();
-
-        if ($files !== []) {
-            $shown = array_map(
-                fn (string $path): string => '[' . MarkdownText::code($path) . "]({$pullRequestUrl}/files#diff-" . hash('sha256', $path) . ')',
-                array_slice($files, 0, self::MAXIMUM_ATTENTION_FILES),
-            );
-
-            if (count($files) > self::MAXIMUM_ATTENTION_FILES) {
-                $shown[] = (count($files) - self::MAXIMUM_ATTENTION_FILES) . ' more';
-            }
-
-            $lead = count($files) === 1 ? 'Start with the file in a high-risk area: ' : 'Start with the ' . count($files) . ' files in high-risk areas: ';
-
-            return $lead . Arr::join($shown, ', ', ' and ') . '.';
-        }
-
-        $filesInNoArea = array_sum(array_map(
-            fn (array $level): int => $level['level'] === 'none' ? $level['files'] : 0,
-            $report->levels,
-        ));
-
-        return match (true) {
-            $report->level === null => 'No changed file is in a risk area.',
-            $report->level === 'low' && $filesInNoArea === 0 => $report->fileCount === 1
-                ? '**Low risk.** The changed file is in a low-risk area.'
-                : "**Low risk.** All {$report->fileCount} changed files are in low-risk areas.",
-            default => '**' . Str::ucfirst((string) $report->level) . ' risk.** No changed file is in a high-risk area.',
+        return match ($report->status) {
+            'touched' => 'This change touches ' . count($report->touched) . " of this repository's {$count}{$link}:\n\n" . implode("\n", array_map(
+                fn (array $concern): string => '- **' . MarkdownText::inline($concern['name']) . '**, '
+                    . ($concern['approval'] === 'when_tested' ? 'needs a test change' : 'always needs a human')
+                    . '. ' . MarkdownText::inline($concern['evidence']),
+                $report->touched,
+            )),
+            'clear' => "This change touches none of this repository's {$count}{$link}.",
+            'unsure' => "Yak could not tell whether this change touches one of this repository's {$link}, so a human should look before merging.",
+            'too-large' => "Yak could not check this change against the repository's {$link} (this PR changes more than 200 files).",
+            'failed' => "Yak could not check this change against the repository's {$link} (" . Str::of((string) $report->failure)->lcfirst()->chopEnd('.') . ').',
+            default => "This repository has no concerns file yet, so Yak did not check this change for risk. [Draft one in Yak]({$concernsUrl}).",
         };
     }
 
