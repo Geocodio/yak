@@ -33,7 +33,7 @@ it('treats an empty concerns list as valid', function () {
 });
 
 it('returns null concerns for a version 1 file', function () {
-    $settings = concernsSettings(riskProfileYaml());
+    $settings = concernsSettings("version: 1\nareas: []\n");
 
     expect($settings->concerns())->toBeNull()
         ->and($settings->concernsVersion())->toBeNull();

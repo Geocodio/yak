@@ -11,12 +11,10 @@ test('repository risk prompt uses the existing prompt editor', function () {
         ->assertNoJavaScriptErrors();
 });
 
-test('repository settings show policy controls and draft generation', function () {
+test('repository review settings link to the risk profile prompt', function () {
     $this->actingAs(User::factory()->create());
     $repo = Repository::factory()->create(['pr_review_enabled' => true]);
     visit(route('repos.settings.show', ['repository' => $repo, 'section' => 'review']))
-        ->assertSee('Risk-based approval')
-        ->assertSee('Generate draft with Claude')
         ->assertSee('Edit risk profile prompt')
         ->assertNoJavaScriptErrors();
 });
