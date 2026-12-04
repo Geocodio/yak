@@ -126,7 +126,7 @@ final class ReviewBodyComposer
                 $counts['should_fix'] > 0 => 'should_fix',
                 default => 'clean',
             },
-            'headline' => ReviewWording::plainVerdict($counts['blocking'], $counts['should_fix']),
+            'headline' => ReviewWording::plainVerdict($counts['blocking'], $counts['should_fix'], $counts['questions']),
             'commit' => self::shortCommit($state),
             'counts' => self::countLabels($counts),
             'details' => array_values(array_filter(array_map(
@@ -148,7 +148,7 @@ final class ReviewBodyComposer
         $labels = array_column(self::countLabels($counts), 'label');
 
         return implode(' ', array_filter([
-            ReviewWording::plainVerdict($counts['blocking'], $counts['should_fix']) . '.',
+            ReviewWording::plainVerdict($counts['blocking'], $counts['should_fix'], $counts['questions']) . '.',
             $labels === [] ? '' : implode(', ', $labels) . '.',
             'Commit ' . self::shortCommit($state) . '.',
         ]));

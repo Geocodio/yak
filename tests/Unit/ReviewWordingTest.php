@@ -5,10 +5,10 @@ use App\Support\ReviewWording;
 it('builds the verdict sentence for each combination', function (int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments, string $expected) {
     expect(ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, $hasInlineComments))->toBe($expected);
 })->with([
-    'nothing' => [0, 0, 0, 0, false, '**No problems found.**'],
-    'nothing, inline' => [0, 0, 0, 0, true, '**No problems found.**'],
-    'one nit, inline' => [0, 0, 0, 1, true, '**No problems found.** 1 nit, inline below.'],
-    'nits, not inline' => [0, 0, 0, 3, false, '**No problems found.** 3 nits.'],
+    'nothing' => [0, 0, 0, 0, false, 'LGTM'],
+    'nothing, inline' => [0, 0, 0, 0, true, 'LGTM'],
+    'one nit, inline' => [0, 0, 0, 1, true, '**LGTM.** 1 nit, inline below.'],
+    'nits, not inline' => [0, 0, 0, 3, false, '**LGTM.** 3 nits.'],
     'one blocking, inline' => [1, 0, 0, 0, true, '**1 problem blocks this merge.** The details are inline below, and each proven one shows how it was checked.'],
     'two blocking' => [2, 0, 0, 0, false, '**2 problems block this merge.**'],
     'blocking and should fix' => [1, 2, 0, 0, false, '**1 problem blocks this merge.** 2 more should be fixed.'],
@@ -71,8 +71,13 @@ it('words the lead sentence of a verdict without marks', function (int $blocking
     'one blocking' => [1, 0, '1 problem blocks this merge'],
     'two blocking' => [2, 3, '2 problems block this merge'],
     'should fix only' => [0, 2, 'Nothing blocks this merge'],
-    'nothing' => [0, 0, 'No problems found'],
+    'nothing' => [0, 0, 'LGTM'],
 ]);
+
+it('does not say LGTM while a question is open', function () {
+    expect(ReviewWording::plainVerdict(0, 0, 1))->toBe('No problems found')
+        ->and(ReviewWording::verdict(0, 0, 1, 0, false))->toStartWith('**No problems found.** 1 question');
+});
 
 it('words the verdict without its lead sentence', function (int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments, string $expected) {
     expect(ReviewWording::restSentence($blocking, $shouldFix, $questions, $nits, $hasInlineComments))->toBe($expected);
@@ -91,10 +96,12 @@ it('builds the verdict from the plain verdict and the rest sentence', function (
             foreach ([0, 1, 2] as $questions) {
                 foreach ([0, 1, 4] as $nits) {
                     foreach ([false, true] as $inline) {
-                        $lead = '**' . ReviewWording::plainVerdict($blocking, $shouldFix) . '.**';
+                        $lead = '**' . ReviewWording::plainVerdict($blocking, $shouldFix, $questions) . '.**';
                         $rest = ReviewWording::restSentence($blocking, $shouldFix, $questions, $nits, $inline);
                         // The rest sentence rewords "N more should be fixed" and capitalises its first letter.
                         $restAsVerdict = lcfirst((string) preg_replace('/(\d+) more things? should be fixed/', '$1 more should be fixed', $rest));
+                        // A review with nothing to say is the bare word, without bold or a full stop.
+                        $lead = $lead === '**LGTM.**' && $rest === '' ? 'LGTM' : $lead;
                         $expected = $rest === '' ? $lead : $lead . ' ' . $restAsVerdict;
                         $actual = ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, $inline);
 
