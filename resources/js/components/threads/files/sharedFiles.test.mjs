@@ -33,3 +33,18 @@ test('a later version sits after the event it changed after, and an unanchored o
     assert.deepEqual(trailing.map((update) => update.version.version), [3]);
     assert.equal(placeFileUpdates(entries, [{ id: 'b', versions: [] }]).after.size, 0);
 });
+
+import { linkSharedImages } from './sharedFiles.ts';
+
+const urls = new Map([['shot one.png', '/files/01A'], ['b.png', '/files/01B']]);
+
+test('a relative image source naming a shared file gets the file\'s url', () => {
+    assert.equal(linkSharedImages('<p><img src="shot%20one.png" alt="One"></p>', urls), '<p><img src="/files/01A" alt="One"></p>');
+    assert.equal(linkSharedImages('<img src=".yak-artifacts/shared/b.png" alt="">', urls), '<img src="/files/01B" alt="">');
+});
+
+test('absolute sources and unknown names stay as written', () => {
+    const html = '<img src="https://example.com/b.png"><img src="/b.png"><img src="other.png"><a href="b.png">b</a>';
+
+    assert.equal(linkSharedImages(html, urls), html);
+});

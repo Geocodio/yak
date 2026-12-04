@@ -76,3 +76,34 @@ export function placeFileUpdates(entries: ReadonlyArray<{ type: string; item?: {
 
     return { after, trailing };
 }
+
+/**
+ * Claude puts a shared file in its Markdown by a relative path (`![](report.png)`, `.yak-artifacts/shared/report.png`), which
+ * the browser would resolve against the thread page. Each relative image source whose file name is a shared file's name
+ * gets that file's URL; every other source is left as written.
+ */
+export function linkSharedImages(html: string, urls: ReadonlyMap<string, string>): string {
+    if (urls.size === 0 || !html.includes('<img')) {
+        return html;
+    }
+
+    return html.replace(/(<img\b[^>]*?\bsrc=")([^"]*)"/gi, (match, prefix: string, src: string) => {
+        if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(src)) {
+            return match;
+        }
+
+        const url = urls.get(fileName(src));
+
+        return url === undefined ? match : `${prefix}${url}"`;
+    });
+}
+
+function fileName(src: string): string {
+    const name = src.split(/[?#]/)[0].split('/').pop() ?? '';
+
+    try {
+        return decodeURIComponent(name);
+    } catch {
+        return name;
+    }
+}
