@@ -38,7 +38,7 @@ class ConcernCheck
         }
 
         // The prompt carries a random fence nonce, so the key hashes its inputs instead.
-        $cacheKey = 'concern-check:' . hash('sha256', json_encode([$concerns, $files], JSON_THROW_ON_ERROR));
+        $cacheKey = 'concern-check:' . hash('sha256', json_encode([$concerns, $files], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
         $cached = Cache::get($cacheKey);
 
         if (is_array($cached)) {

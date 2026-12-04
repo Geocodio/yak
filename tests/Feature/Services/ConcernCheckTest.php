@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\ConcernClassifier;
+use App\DataTransferObjects\ConcernCheckResult;
 use App\Services\ConcernCheck;
 use Laravel\Ai\Ai;
 
@@ -174,4 +175,12 @@ test('it does not cache a failed check', function (): void {
 
     expect($first->failure)->not->toBeNull()
         ->and($second->failure)->toBeNull();
+});
+
+test('it does not throw for a patch with invalid UTF-8', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer(), classifierAnswer()]);
+
+    $result = (new ConcernCheck)->check(concernList(), concernFiles("+\xB1\x31"));
+
+    expect($result)->toBeInstanceOf(ConcernCheckResult::class);
 });
