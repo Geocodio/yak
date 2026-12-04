@@ -175,7 +175,7 @@ class CoOwnerBlocks
                 . " Changes to areas like this get a second person with write access to {$repository}, whoever asks for them.";
 
         $asked = $request->asked_user_ids === []
-            ? "Nobody could be asked yet: no CODEOWNERS owner or fallback owner resolves to a linked user with write access. Anyone with write access to {$repository} can approve from the thread."
+            ? "Nobody could be asked yet: no tagged co-owner, earlier reviewer or fallback owner resolves to a linked user with write access. Anyone with write access to {$repository} can approve from the thread."
             : "I've asked " . Arr::join(array_map($escape, self::askedNames($request)), ', ', ' and ') . ". Anyone with write access to {$repository} can pick it up, so feel free to share the thread link.";
 
         $skippedTag = collect($request->ask_attempts)->first(fn (array $attempt): bool => $attempt['kind'] === 'tagged' && $attempt['outcome'] === 'no_write_access');

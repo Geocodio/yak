@@ -42,7 +42,7 @@ test('repository page with the gate status has no accessibility issues', functio
         $mock->shouldReceive('hasWriteAccess')->andReturn(true);
     });
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
-    fakeRiskMapGitHub([], "* @mathias\n");
+    fakeRiskMapGitHub([]);
     $this->actingAs($owner);
 
     visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'review']))->assertVisible('[data-testid="co-owner-gate-status"]')->assertNoAccessibilityIssues(0);

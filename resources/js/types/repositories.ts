@@ -143,9 +143,7 @@ export type CoOwnerGateStatus = {
     mode: string;
     source: 'file' | 'none';
     profile: { path: string; concernCount: number } | null;
-    owners: { resolvable: string[]; total: number; resolvedEntries: number; teamsSkipped: string[] };
     fallbackOwner: { name: string; resolves: boolean } | null;
-    appSettingsUrl: string | null;
 };
 
 /** Mirrors the array shape returned by App\Http\Resources\RepositoryClaudeAccountData. */

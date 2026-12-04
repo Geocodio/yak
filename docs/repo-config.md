@@ -12,10 +12,10 @@ A repository can keep Yak's settings in a `.yak/` directory on its default branc
   risk-profile.yml    # concerns used by the co-owner gate and the PR reviewer
   AGENTS.md           # Yak-only agent rules; general guidance stays in the root AGENTS.md / CLAUDE.md
 .github/
-  CODEOWNERS          # who is asked to co-own a held change
+  CODEOWNERS          # reviewer rules for GitHub; Yak treats it as a protected file
 ```
 
-The co-owner gate reads CODEOWNERS from the default branch (see [The co-owner gate](#the-co-owner-gate)). The file lives outside `.yak/`.
+Yak does not read CODEOWNERS to decide who co-owns a held change (see [The co-owner gate](#the-co-owner-gate)), but a change to it always needs a human. The file lives outside `.yak/`.
 
 ## Where config comes from
 
@@ -124,15 +124,17 @@ co_owner_gate:
   mode: enforce
 ```
 
-`mode` is `off` (the default) or `enforce`. The **PR review** section shows the gate's status: whether a concerns file is present, how many CODEOWNERS owners resolve to linked users with write access, and the fallback owner. If enforce is on but nobody can be asked, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
+`mode` is `off` (the default) or `enforce`. The **PR review** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
 
-**What is held.** With enforce on, a Yak PR waits for a code owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/**`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup, review and research modes, Sentry and flaky-test tasks) skip the concern check, but a change to a config file still holds them. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
+**What is held.** With enforce on, a Yak PR waits for a code owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup, review and research modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
 
 **Who is asked.** Up to three people, in this order:
 
-1. The person who requested changes last, if there was a round.
-2. CODEOWNERS owners for the touched paths: GitHub logins, teams (expanded with the app's Organization Members read permission) and emails. Only owners who have linked their GitHub account in Yak and have write access to the repository count.
+1. The co-owner tagged when the task was created, if any.
+2. The person who requested changes last, if there was a round.
 3. The repository's default responsible user (the fallback owner).
+
+Only people who have linked their GitHub account in Yak and have write access to the repository count. CODEOWNERS owners are not asked.
 
 Write access means an admin, maintain or write role, or the push permission. Yak checks it live on GitHub and caches the answer for 10 minutes.
 
@@ -252,25 +254,7 @@ guidance lives in the root CLAUDE.md.
 
 ## CODEOWNERS
 
-The co-owner gate asks CODEOWNERS owners to co-own a held change. Yak reads `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS` from the default branch, in standard GitHub syntax. Example:
-
-```
-# Last matching line wins.
-*                          @your-org/engineering
-
-# Billing needs someone from the billing team.
-/app/Billing/              @your-org/billing
-
-# Request pipeline
-/app/Http/Middleware/      @your-login @your-org/platform
-/bootstrap/app.php         @your-login
-
-# Changes to Yak's own rules
-/.yak/                     @your-login
-/.github/CODEOWNERS        @your-login
-```
-
-Only owners who linked their GitHub account in Yak and have write access count. See [The co-owner gate](#the-co-owner-gate).
+Yak does not use CODEOWNERS to choose who co-owns a held change; see [The co-owner gate](#the-co-owner-gate). GitHub still applies your CODEOWNERS rules to review requests, and a change to a CODEOWNERS file (`CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`) always needs a human.
 
 ## The yak / config check
 

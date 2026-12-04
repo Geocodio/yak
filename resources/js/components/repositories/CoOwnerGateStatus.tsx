@@ -1,5 +1,5 @@
-import { Badge, Button, Skeleton } from '@geocodio/console-ui';
-import { ExternalLink, TriangleAlert } from 'lucide-react';
+import { Badge, Skeleton } from '@geocodio/console-ui';
+import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { CoOwnerGateStatus as Status } from '@/types/repositories';
 
@@ -21,12 +21,6 @@ function Mono({ children }: { children: ReactNode }) {
     return <span className="font-mono">{children}</span>;
 }
 
-function ownerNames(names: string[]): string {
-    const rest = names.length - 2;
-
-    return rest > 0 ? `${names.slice(0, 2).join(', ')} and ${rest} more` : names.join(' and ');
-}
-
 export function CoOwnerGateStatusSkeleton({ branch }: { branch: string }) {
     return (
         <div data-testid="co-owner-gate-loading" className="space-y-2 rounded-card border border-hair bg-panel-2 p-4">
@@ -40,37 +34,9 @@ export function CoOwnerGateStatusSkeleton({ branch }: { branch: string }) {
 
 export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: string }) {
     const isEnforced = status.mode === 'enforce';
-    const { owners, profile, fallbackOwner } = status;
-    const resolvable = owners.resolvable.length;
-    const hasTeamsSkipped = isEnforced && owners.teamsSkipped.length > 0;
-    const hasNoOneToAsk = isEnforced && resolvable === 0 && !fallbackOwner?.resolves;
-    const isHealthy = isEnforced && !hasNoOneToAsk && !hasTeamsSkipped;
-    const callout = hasNoOneToAsk
-        ? {
-              title: 'Enforce is on, but nobody can be asked.',
-              body: (
-                  <>
-                      Held tasks in this repository stay held until an owner resolves. The <Mono>yak / config</Mono> check warns about this too.
-                  </>
-              ),
-          }
-        : hasTeamsSkipped
-          ? {
-                title: `${owners.teamsSkipped.length} team ${owners.teamsSkipped.length === 1 ? 'entry was' : 'entries were'} skipped.`,
-                body: (
-                    <>
-                        The GitHub App lacks the Organization Members read permission, so Yak cannot expand{' '}
-                        {owners.teamsSkipped.map((team, index) => (
-                            <span key={team}>
-                                {index > 0 && (index === owners.teamsSkipped.length - 1 ? ' and ' : ', ')}
-                                <Mono>{team}</Mono>
-                            </span>
-                        ))}
-                        . Individual owners still resolve.
-                    </>
-                ),
-            }
-          : null;
+    const { profile, fallbackOwner } = status;
+    const hasNoOneToAsk = isEnforced && !fallbackOwner?.resolves;
+    const isHealthy = isEnforced && !hasNoOneToAsk;
 
     return (
         <div data-testid="co-owner-gate-status" className="space-y-3 rounded-card border border-hair bg-panel-2 p-4">
@@ -91,18 +57,15 @@ export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: 
                 </div>
             )}
 
-            {callout && (
+            {hasNoOneToAsk && (
                 <div data-testid="co-owner-gate-callout" className="flex flex-wrap items-start gap-3 rounded-card border border-hair bg-warn-soft p-3">
                     <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />
                     <div className="min-w-0 flex-1 space-y-1">
-                        <div className="text-[13px] font-medium">{callout.title}</div>
-                        <p className="text-[12px] text-muted">{callout.body}</p>
+                        <div className="text-[13px] font-medium">Enforce is on, but no fallback owner is set.</div>
+                        <p className="text-[12px] text-muted">
+                            Held tasks go to the tagged co-owner or whoever last requested changes. Otherwise they wait for anyone with write access who linked GitHub. The <Mono>yak / config</Mono> check warns about this too.
+                        </p>
                     </div>
-                    {hasTeamsSkipped && status.appSettingsUrl && (
-                        <a href={status.appSettingsUrl} target="_blank" rel="noopener noreferrer">
-                            <Button icon={<ExternalLink size={13} />}>GitHub App settings</Button>
-                        </a>
-                    )}
                 </div>
             )}
 
@@ -118,32 +81,14 @@ export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: 
                     </Row>
                 )}
 
-                {!isEnforced ? (
-                    <Row tone="ok" title="Owners">
-                        {resolvable} CODEOWNERS {resolvable === 1 ? 'owner would resolve' : 'owners would resolve'}.
-                    </Row>
-                ) : hasNoOneToAsk || resolvable === 0 ? (
-                    <Row tone="warn" title="No owners resolve">
-                        {owners.resolvedEntries} of {owners.total} CODEOWNERS owners are linked users with write access.
-                    </Row>
-                ) : hasTeamsSkipped ? (
-                    <Row tone="warn" title="Owners partly resolvable">
-                        {owners.resolvedEntries} of {owners.total} CODEOWNERS owners {owners.resolvedEntries === 1 ? 'resolves' : 'resolve'}: {ownerNames(owners.resolvable)}. {owners.teamsSkipped.length} {owners.teamsSkipped.length === 1 ? 'team' : 'teams'} skipped.
-                    </Row>
-                ) : (
-                    <Row tone="ok" title="Owners resolvable">
-                        {resolvable} CODEOWNERS {resolvable === 1 ? 'owner resolves' : 'owners resolve'} to linked users with write access: {ownerNames(owners.resolvable)}.
-                    </Row>
-                )}
-
                 {isEnforced &&
                     (fallbackOwner?.resolves ? (
                         <Row tone="ok" title="Fallback owner">
-                            {fallbackOwner.name}, {hasTeamsSkipped ? 'asked when teams cannot be expanded' : 'used when CODEOWNERS gives nobody usable'}.
+                            {fallbackOwner.name}, asked when no co-owner is tagged and nobody requested changes.
                         </Row>
                     ) : (
                         <Row tone="warn" title="No fallback owner">
-                            Add owners to CODEOWNERS or set a fallback owner in this page's Automation section.
+                            Set a fallback owner in this page's Automation section.
                         </Row>
                     ))}
             </div>

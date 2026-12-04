@@ -1748,39 +1748,6 @@ GRAPHQL;
         return is_string($login) && $login !== '' ? $login : null;
     }
 
-    /**
-     * Logins on a team, read page by page (at most 10 pages of 100). Null when
-     * the app cannot read members (403) or the team does not exist (404).
-     *
-     * @return list<string>|null
-     */
-    public function listTeamMemberLogins(int $installationId, string $org, string $team): ?array
-    {
-        $logins = [];
-
-        for ($page = 1; $page <= 10; $page++) {
-            $response = $this->installationClient($installationId)->get(
-                'https://api.github.com/orgs/' . rawurlencode($org) . '/teams/' . rawurlencode($team) . '/members',
-                ['per_page' => 100, 'page' => $page],
-            );
-
-            if (in_array($response->status(), [403, 404], true)) {
-                return null;
-            }
-
-            $members = (array) $response->throw()->json();
-            foreach ($members as $member) {
-                $logins[] = (string) $member['login'];
-            }
-
-            if (count($members) < 100) {
-                break;
-            }
-        }
-
-        return $logins;
-    }
-
     /** Delete a branch. A branch that is already gone counts as deleted. */
     public function deleteBranch(int $installationId, string $repoSlug, string $branch): bool
     {

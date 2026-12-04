@@ -165,7 +165,7 @@ it('creates a follow-up on request changes and asks the same person next time', 
     Bus::assertDispatched(RunFollowUpJob::class);
     Bus::assertDispatched(SendCoOwnerMessagesJob::class, fn ($job): bool => $job->event === 'resolved');
 
-    $resolved = app(CoOwnerResolver::class)->resolve($this->repository, $followUp, []);
+    $resolved = app(CoOwnerResolver::class)->resolve($this->repository, $followUp);
     expect($resolved['users'][0]->id)->toBe($this->approver->id);
 });
 

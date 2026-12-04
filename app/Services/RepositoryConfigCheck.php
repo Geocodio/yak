@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Services\CoOwner\CoOwnerGateStatus;
-use App\Support\CodeOwners;
 use App\Support\Docs;
 use App\Support\MarkdownText;
 use App\Support\YamlKeyLocator;
@@ -39,9 +38,8 @@ class RepositoryConfigCheck
         $filenames = collect($this->github->listPullRequestFilesOrFail($installationId, $slug, $pullRequestNumber))
             ->map(fn (array $file): string => (string) ($file['filename'] ?? ''));
         $changesYak = $filenames->contains(fn (string $filename): bool => str_starts_with($filename, '.yak/'));
-        $changesCodeOwners = $filenames->contains(fn (string $filename): bool => in_array($filename, CodeOwners::LOCATIONS, true));
 
-        if (! $changesYak && ! $changesCodeOwners) {
+        if (! $changesYak) {
             return null;
         }
 
@@ -86,7 +84,7 @@ class RepositoryConfigCheck
             }
         }
 
-        $notes = $this->coOwnerWarnings($repository, $pullRequestNumber, $headSha, $dataByFile['config.yml']['co_owner_gate']['mode'] ?? null);
+        $notes = $this->coOwnerWarnings($repository, $dataByFile['config.yml']['co_owner_gate']['mode'] ?? null);
 
         $isValid = $failures === [];
         $hasNoFiles = $isValid && $contentByFile === [];
@@ -114,53 +112,27 @@ class RepositoryConfigCheck
     }
 
     /**
-     * Warnings about the CODEOWNERS file at the head commit. They never fail the check.
+     * Warnings about the co-owner gate. They never fail the check.
      *
      * @return list<string>
      */
-    private function coOwnerWarnings(Repository $repository, int $pullRequestNumber, string $headSha, ?string $headMode): array
+    private function coOwnerWarnings(Repository $repository, ?string $headMode): array
     {
-        $status = app(CoOwnerGateStatus::class);
+        $mode = $headMode ?? $repository->settings()->coOwnerGateMode();
+
+        if ($mode !== 'enforce') {
+            return [];
+        }
 
         try {
-            $owners = $status->ownersFor($repository, CodeOwners::forRepository($repository, $headSha));
+            $resolves = app(CoOwnerGateStatus::class)->fallbackOwner($repository)['resolves'] ?? false;
         } catch (\Throwable $exception) {
             report($exception);
 
             return [];
         }
 
-        $warnings = $this->isSameRepositoryPullRequest($repository, $pullRequestNumber)
-            ? array_map(
-                fn (string $entry): string => 'CODEOWNERS entry ' . MarkdownText::code($entry) . ' does not resolve to a linked Yak user with write access.',
-                array_values(array_filter($owners['unresolved'], fn (string $entry): bool => str_starts_with($entry, '@'))),
-            )
-            : [];
-        $mode = $headMode ?? $repository->settings()->coOwnerGateMode();
-
-        if ($mode === 'enforce' && $owners['resolvable'] === [] && ! ($status->fallbackOwner($repository)['resolves'] ?? false)) {
-            $warnings[] = 'co_owner_gate.mode is enforce, but no CODEOWNERS owner or fallback owner resolves, so held changes would wait for anyone with write access.';
-        }
-
-        return $warnings;
-    }
-
-    /**
-     * Per-entry warnings reveal which logins are linked Yak users with write
-     * access, so only a pull request from the base repository gets them. An
-     * unreadable pull request counts as a fork.
-     */
-    private function isSameRepositoryPullRequest(Repository $repository, int $pullRequestNumber): bool
-    {
-        try {
-            $pullRequest = $this->github->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $pullRequestNumber);
-        } catch (\Throwable) {
-            return false;
-        }
-
-        $head = $pullRequest['head']['repo']['full_name'] ?? null;
-
-        return is_string($head) && strcasecmp($head, $repository->github_full_name) === 0;
+        return $resolves ? [] : ['co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes would wait for anyone with write access.'];
     }
 
     /** @param array<string, int> $errorCounts */
