@@ -3,11 +3,13 @@
 namespace App\Jobs;
 
 use App\Channels\GitHub\AppService;
+use App\Enums\ConcernCheckFailure;
 use App\Enums\CoOwnerRequestStatus;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
+use App\Services\ReviewApprovalPolicy;
 use App\Services\TaskLogger;
 use App\Support\MarkdownText;
 use App\Support\PersonName;
@@ -27,12 +29,14 @@ class PostScopeWideningCommentJob implements ShouldQueue
 
     public int $tries = 3;
 
+    /** Two classifier runs plus the GitHub calls. */
+    public int $timeout = 150;
+
     public int $backoff = 300;
 
     public function __construct(
         public readonly YakTask $task,
         public readonly int $prNumber,
-        public readonly string $headSha,
     ) {
         $this->onQueue('default');
     }
@@ -62,8 +66,22 @@ class PostScopeWideningCommentJob implements ShouldQueue
         }
 
         try {
-            $changed = $github->listPullRequestFilesOrFail((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $this->prNumber);
+            $installationId = (int) config('yak.channels.github.installation_id');
+            $changed = $github->listPullRequestFilesOrFail($installationId, $repository->github_full_name, $this->prNumber);
+
+            if (array_filter($changed, fn (array $file): bool => ! is_string($file['patch'] ?? null)) !== []) {
+                $changed = app(ReviewApprovalPolicy::class)->withMissingPatches(
+                    $repository,
+                    $github->getPullRequestOrFail($installationId, $repository->github_full_name, $this->prNumber) ?? [],
+                    $changed,
+                );
+            }
+
             $result = $concernCheck->check($concerns, array_values($changed));
+
+            if ($result->failureCode === ConcernCheckFailure::ClassifierError) {
+                throw new \RuntimeException('The concern classifier failed: ' . $result->failure);
+            }
 
             if ($result->failure !== null || $result->isUncertain) {
                 TaskLogger::info($this->task, 'Scope-widening check skipped on PR #' . $this->prNumber . ': ' . ($result->failure ?? 'the classifier was unsure') . '.');
@@ -113,7 +131,7 @@ class PostScopeWideningCommentJob implements ShouldQueue
         $concernName = MarkdownText::inline($concern);
 
         if ($name === '') {
-            return "The latest push touches **{$concernName}**, which was not part of what the co-owner approved. The co-owner, can you take a look before this merges?";
+            return "The latest push touches **{$concernName}**, which was not part of what the co-owner approved. Can the co-owner take a look before this merges?";
         }
 
         $name = MarkdownText::inline($name);

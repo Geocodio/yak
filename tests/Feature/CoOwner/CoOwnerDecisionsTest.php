@@ -285,7 +285,7 @@ it('records the approver login so the scope-widening comment mentions them', fun
         '*' => Http::response([], 201),
     ]);
 
-    PostScopeWideningCommentJob::dispatchSync($task, 7, 'abcdef0123456');
+    PostScopeWideningCommentJob::dispatchSync($task, 7);
 
     $bodies = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))->map(fn ($pair) => $pair[0]['body'])->values()->all();
     expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('@mhansen');

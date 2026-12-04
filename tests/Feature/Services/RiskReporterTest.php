@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ConcernCheckResult;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ConcernCheckFailure;
 use App\Models\Repository;
 use App\Services\ConcernCheck;
 use App\Services\PullRequestDescription\RiskReporter;
@@ -58,7 +59,7 @@ it('reports no-concerns without a concerns file', function () {
 it('reports clear and low for an empty concerns list without calling the classifier', function () {
     fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns: []\n"]);
     $calls = new ArrayObject;
-    fakeConcernCheck(ConcernCheckResult::failed('should not run'), $calls);
+    fakeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::ClassifierError, 'should not run'), $calls);
 
     $report = reportFor();
 
@@ -75,13 +76,13 @@ it('reports too-large above 200 files', function () {
     expect($report->status)->toBe('too-large')->and($report->level)->toBeNull()->and($report->fileCount)->toBe(201);
 });
 
-it('reports failed with the failure text', function () {
+it('reports failed with the failure code', function () {
     concernsFile();
-    fakeConcernCheck(ConcernCheckResult::failed('No changed files to classify.'));
+    fakeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::NoFiles, 'No changed files to classify.'));
 
     $report = reportFor([['filename' => 'logo.png']]);
 
-    expect($report->status)->toBe('failed')->and($report->level)->toBeNull()->and($report->failure)->toBe('No changed files to classify.');
+    expect($report->status)->toBe('failed')->and($report->level)->toBeNull()->and($report->failure)->toBe(ConcernCheckFailure::NoFiles);
 });
 
 it('reports unsure at high when the check is uncertain', function () {
@@ -128,7 +129,7 @@ it('reports clear and low when nothing is touched', function () {
 it('reports clear for an empty concerns list even above 200 files, without calling the classifier', function () {
     fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns: []\n"]);
     $calls = new ArrayObject;
-    fakeConcernCheck(ConcernCheckResult::failed('should not run'), $calls);
+    fakeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::ClassifierError, 'should not run'), $calls);
 
     $report = reportFor(array_fill(0, 201, ['filename' => 'a.php', 'patch' => '@@']));
 

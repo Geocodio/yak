@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ConcernCheckFailure;
 use App\Enums\CoOwnerRequestStatus;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
@@ -18,6 +19,7 @@ use App\Services\PullRequestDescription\DescriptionSections;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\PullRequestDescription\RiskReporter;
+use App\Services\ReviewApprovalPolicy;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -112,11 +114,17 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
         }
 
         $files = array_values($github->listPullRequestFilesOrFail($installationId, $fullName, $this->prNumber));
+        $riskReport = $riskReporter->report($repository, array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files)));
+
+        // A classifier error is usually transient: the sync is retried, and only the last attempt writes the failed state.
+        if ($riskReport->failure === ConcernCheckFailure::ClassifierError && $this->attempts() < $this->maxExceptions) {
+            throw new \RuntimeException('The concern classifier failed, so the description sync is retried.');
+        }
+
         $context = [
             'changeReport' => PullRequestChangeReport::fromFiles($files),
-            'riskReport' => $riskReporter->report($repository, $files),
+            'riskReport' => $riskReport,
             'coOwnerName' => $this->coOwnerName($owned),
-            'pullRequestUrl' => (string) ($pullRequest['html_url'] ?? ''),
             'concernsUrl' => route('repos.approvals.show', $repository),
         ];
         $body = (string) ($pullRequest['body'] ?? '');
@@ -158,7 +166,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
     /**
      * The images of the sections the body has markers for. With `$render` false they are only looked up.
      *
-     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, pullRequestUrl: string, concernsUrl: string}  $context
+     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: string}  $context
      * @return array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}
      */
     private function images(DescriptionImages $images, OwnedPullRequest $owned, ?YakTask $cutOwner, string $body, string $headSha, array $context, bool $render): array
@@ -188,7 +196,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
      * risk block holds the files changed map.
      *
      * @param  array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}  $images
-     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, pullRequestUrl: string, concernsUrl: string}  $context
+     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: string}  $context
      * @return array<string, string>
      */
     private function sections(OwnedPullRequest $owned, array $images, array $context, string $liveBody): array

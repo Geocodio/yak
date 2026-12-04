@@ -10,7 +10,7 @@ class ApprovalFloor
 {
     /**
      * @param  array<int, array{filename?: string, previous_filename?: string}>  $files
-     * @param  list<string>|null  $patterns  Defaults to the veto paths plus the config floor paths
+     * @param  array<int, string>|null  $patterns  Defaults to the veto paths plus the config floor paths
      * @return list<string>
      */
     public static function heldPaths(array $files, ?array $patterns = null): array

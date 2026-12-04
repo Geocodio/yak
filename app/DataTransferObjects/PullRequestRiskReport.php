@@ -2,6 +2,8 @@
 
 namespace App\DataTransferObjects;
 
+use App\Enums\ConcernCheckFailure;
+
 final readonly class PullRequestRiskReport
 {
     /**
@@ -15,11 +17,11 @@ final readonly class PullRequestRiskReport
         public int $fileCount,
         public int $concernCount,
         public array $touched,
-        public ?string $failure = null,
+        public ?ConcernCheckFailure $failure = null,
     ) {}
 
     /** @param 'failed'|'too-large'|'no-concerns' $status */
-    public static function withoutReport(string $status, int $fileCount, ?string $failure = null): self
+    public static function withoutReport(string $status, int $fileCount, ?ConcernCheckFailure $failure = null): self
     {
         return new self($status, null, $fileCount, 0, [], $failure);
     }

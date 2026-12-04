@@ -9,7 +9,7 @@ use App\Services\ConcernCheck;
 /** Judges a pull request's files against the repository's concerns. */
 class RiskReporter
 {
-    private const MAX_FILES = 200;
+    public const MAX_FILES = 200;
 
     public function __construct(private ConcernCheck $concernCheck) {}
 
@@ -36,7 +36,7 @@ class RiskReporter
         $result = $this->concernCheck->check($concerns, $files);
 
         if ($result->failure !== null) {
-            return PullRequestRiskReport::withoutReport('failed', $fileCount, $result->failure);
+            return PullRequestRiskReport::withoutReport('failed', $fileCount, $result->failureCode);
         }
 
         if ($result->isUncertain) {

@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ConcernCheckFailure;
 use App\Enums\CoOwnerRequestStatus;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Models\Artifact;
@@ -57,7 +58,7 @@ function syncBody(): string
 /** Fakes GitHub with one live body; returns the state the test reads afterwards. */
 function syncGitHub(string $body, array $overrides = [], int $fileCount = 9): object
 {
-    $state = (object) ['body' => $body, 'patches' => 0, 'labels' => [], 'head' => 'sha-1', 'headAfterFirstPatch' => null, 'firstReadBody' => null, 'reads' => 0, 'botLogin' => 'yak-bot[bot]'];
+    $state = (object) ['body' => $body, 'patches' => 0, 'labels' => [], 'head' => 'sha-1', 'headAfterFirstPatch' => null, 'firstReadBody' => null, 'reads' => 0, 'botLogin' => 'yak-bot[bot]', 'compareDiff' => null];
     $files = array_map(fn (int $number): array => ['filename' => "app/File{$number}.php", 'additions' => 4, 'deletions' => 1], range(1, $fileCount));
 
     $github = test()->mock(GitHubAppService::class, function (MockInterface $mock) use ($state, $overrides, $files): void {
@@ -74,6 +75,7 @@ function syncGitHub(string $body, array $overrides = [], int $fileCount = 9): ob
 
             return [];
         });
+        $mock->shouldReceive('getCompareDiff')->andReturnUsing(fn (): ?string => $state->compareDiff);
         $mock->shouldReceive('replaceRiskLabel')->andReturnUsing(function (int $installation, string $repo, int $number, ?string $level) use ($state): void {
             $state->labels[] = $level;
         });
@@ -405,4 +407,28 @@ it('retries a real exception twice with a backoff instead of until the deadline'
 
     expect($job->maxExceptions)->toBe(3)
         ->and($job->backoff)->toBe([10, 60]);
+});
+
+it('fills a missing patch from the compare diff before the risk check', function () {
+    $seen = [];
+    test()->mock(RiskReporter::class)->shouldReceive('report')->andReturnUsing(function (Repository $repository, array $files) use (&$seen): PullRequestRiskReport {
+        $seen = $files;
+
+        return PullRequestRiskReport::judged('clear', 'low', count($files), 1, []);
+    });
+    $github = syncGitHub(syncBody(), ['base' => ['sha' => 'base1']], fileCount: 1);
+    $github->compareDiff = "diff --git a/app/File1.php b/app/File1.php\n--- a/app/File1.php\n+++ b/app/File1.php\n@@ -1 +1 @@\n-a\n+b\n";
+    $github->head = 'head1';
+
+    runSync();
+
+    expect($seen[0]['patch'])->toContain('@@ -1 +1 @@');
+});
+
+it('retries instead of writing the failed state when the classifier errors', function () {
+    test()->mock(RiskReporter::class)->shouldReceive('report')->andReturn(PullRequestRiskReport::withoutReport('failed', 9, ConcernCheckFailure::ClassifierError));
+    $github = syncGitHub(syncBody());
+
+    expect(fn () => runSync())->toThrow(RuntimeException::class);
+    expect($github->patches)->toBe(0)->and($github->labels)->toBe([]);
 });

@@ -3,6 +3,7 @@
 use App\DataTransferObjects\AgentSummaryParts;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ConcernCheckFailure;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -30,7 +31,7 @@ function descriptionTask(array $attributes = [], ?User $author = null): YakTask
     ]);
 }
 
-function riskReport(string $status, int $concernCount = 6, array $touched = [], ?string $failure = null): PullRequestRiskReport
+function riskReport(string $status, int $concernCount = 6, array $touched = [], ?ConcernCheckFailure $failure = null): PullRequestRiskReport
 {
     return match ($status) {
         'touched', 'clear', 'unsure' => PullRequestRiskReport::judged($status, 'high', 3, $concernCount, $touched),
@@ -207,7 +208,7 @@ it('writes the risk sentence for every state', function (): void {
         ->and(DescriptionSections::risk(riskReport('clear', 0), $url))->toContain("This change touches none of this repository's [concerns]({$url}).")
         ->and(DescriptionSections::risk(riskReport('unsure'), $url))
         ->toContain("Yak could not tell whether this change touches one of this repository's [concerns]({$url}), so a human should look before merging.")
-        ->and(DescriptionSections::risk(riskReport('failed', failure: 'Diff is too large to classify.'), $url))
+        ->and(DescriptionSections::risk(riskReport('failed', failure: ConcernCheckFailure::TooLarge), $url))
         ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (the diff is too large to classify).")
         ->and(DescriptionSections::risk(riskReport('too-large'), $url))
         ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (this PR changes more than 200 files).")
@@ -215,24 +216,15 @@ it('writes the risk sentence for every state', function (): void {
         ->toContain("This repository has no concerns file yet, so Yak did not check this change for risk. [Draft one in Yak]({$url}).");
 });
 
-it('prints a fixed reason for a failed check, never the failure text', function (string $failure, string $reason): void {
-    $block = DescriptionSections::risk(riskReport('failed', failure: $failure), 'https://u');
-
-    expect($block)->toContain("({$reason}).")
-        ->not->toContain($failure);
+it('prints a fixed reason for each failure code', function (ConcernCheckFailure $failure, string $reason): void {
+    expect(DescriptionSections::risk(riskReport('failed', failure: $failure), 'https://u'))->toContain("({$reason}).");
 })->with([
-    ['Diff is too large to classify.', 'the diff is too large to classify'],
-    ['Diff for a<!-- /yak:risk -->.php is not available.', "a file's diff is not available"],
-    ['No changed files to classify.', 'no changed file has a diff to classify'],
-    ['Classifier returned an unexpected answer.', 'the classifier did not give a usable answer'],
-    ['Classifier failed: <!-- /yak:risk --> [x](http://evil)', 'the classifier did not give a usable answer'],
+    [ConcernCheckFailure::TooLarge, 'the diff is too large to classify'],
+    [ConcernCheckFailure::PatchMissing, "a file's diff is not available"],
+    [ConcernCheckFailure::NoFiles, 'no changed file has a diff to classify'],
+    [ConcernCheckFailure::UnexpectedAnswer, 'the classifier did not give a usable answer'],
+    [ConcernCheckFailure::ClassifierError, 'the classifier did not give a usable answer'],
 ]);
-
-it('keeps a hostile failure string out of the block', function (): void {
-    $block = DescriptionSections::risk(riskReport('failed', failure: 'Classifier failed: <!-- /yak:risk --> [x](http://evil)'), 'https://u');
-
-    expect($block)->not->toContain('evil')->not->toContain('[x]')->and(substr_count($block, '<!-- /yak:risk -->'))->toBe(1);
-});
 
 it('escapes concern names and evidence', function (): void {
     $block = DescriptionSections::risk(riskReport('touched', 2, [['name' => 'A [b](x)', 'approval' => 'always_human', 'evidence' => '<!-- /yak:risk -->']]), 'https://u');
