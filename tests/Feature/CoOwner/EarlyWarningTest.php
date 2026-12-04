@@ -12,12 +12,12 @@ use App\Services\CoOwner\RiskAreaGuesser;
 use App\Services\CoOwner\TaskRequester;
 use Laravel\Ai\Ai;
 
-function earlyWarningFixture(array $taskAttributes = [], string $mode = 'enforce', ?string $guessed = 'API middleware and HTTP kernel'): array
+function earlyWarningFixture(array $taskAttributes = [], string $mode = 'enforce', ?string $guessed = 'Customer charges and Stripe writes'): array
 {
     configureFakeGitHubApp();
     $owner = User::factory()->create(['name' => 'Ada Lovelace']);
     $repository = Repository::factory()->create(['github_full_name' => 'o/r', 'default_branch' => 'main', 'default_responsible_user_id' => $owner->id]);
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: {$mode}\n", 'risk-profile.yml' => riskProfileYaml()]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: {$mode}\n", 'risk-profile.yml' => concernsYaml()]);
     $task = YakTask::factory()->create([
         'repo' => $repository->slug, 'source' => 'slack', 'mode' => TaskMode::Fix,
         'started_by_user_id' => null, 'slack_user_id' => null, 'description' => 'change the middleware',
@@ -42,7 +42,7 @@ it('warns an unlinked Slack requester about a held guessed area', function () {
     [$task] = earlyWarningFixture();
 
     expect(app(EarlyWarning::class)->evaluate($task))->toBe([
-        'areas' => [['name' => 'API middleware and HTTP kernel', 'risk' => 'high']],
+        'areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'critical']],
         'repoName' => 'o/r',
         'fallbackName' => 'Ada',
     ]);
@@ -83,7 +83,7 @@ it('stays quiet for a requester with write access or an unknown access result, w
     expect(app(EarlyWarning::class)->evaluate($task))->toBeNull();
 })->with(['write', 'error']);
 
-it('stays quiet without a risk profile', function () {
+it('stays quiet without a concerns file', function () {
     [$task] = earlyWarningFixture();
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n"]);
 
@@ -147,7 +147,7 @@ it('identifies the requester of a root', function () {
         ->and($requesters->isRequester($slack, $other, 'U9'))->toBeFalse();
 });
 
-it('guesses from concern names and descriptions for a version 2 file', function () {
+it('guesses from concern names and descriptions', function () {
     config(['ai.providers.anthropic.key' => 'sk-ant-test']);
     [$task] = earlyWarningFixture();
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);

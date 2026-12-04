@@ -175,23 +175,6 @@ final class RiskProfilePageData
             ?? app(RepositoryRiskProfiles::class)->activeFromDatabase($repository->slug);
     }
 
-    /** The CODEOWNERS file at a commit, or an empty one when the repository has none. */
-    public static function codeOwners(Repository $repository, string $sha): CodeOwners
-    {
-        $github = app(AppService::class);
-        $installationId = (int) config('yak.channels.github.installation_id');
-
-        foreach (CodeOwners::LOCATIONS as $location) {
-            $content = $github->getFileContents($installationId, $repository->github_full_name, $location, $sha);
-
-            if ($content !== null) {
-                return CodeOwners::parse($content);
-            }
-        }
-
-        return CodeOwners::empty();
-    }
-
     /**
      * @return array{validCommitSha: ?string, error: ?string, errorCommitSha: ?string, errorCommitUrl: ?string, errorPullRequest: array{number: int, title: string, url: string}|null, blobUrl: ?string, editUrl: ?string, changedIn: null}
      */
@@ -352,7 +335,7 @@ final class RiskProfilePageData
                 $tree,
                 $areas,
                 array_values((array) config('yak.pr_review.config_floor_paths')),
-                self::codeOwners($repository, $commitSha),
+                CodeOwners::forRepository($repository, $commitSha),
                 withGlobHits: true,
             );
 

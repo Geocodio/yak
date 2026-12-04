@@ -3,7 +3,6 @@
 namespace App\Services\CoOwner;
 
 use App\Channels\GitHub\AppService;
-use App\Http\Resources\RiskProfilePageData;
 use App\Models\Repository;
 use App\Services\RepositoryConfig;
 use App\Support\CodeOwners;
@@ -11,7 +10,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * The read-only co-owner gate status shown on the repository page: the mode
- * from `.yak/config.yml`, the risk profile in use, how many CODEOWNERS owners
+ * from `.yak/config.yml`, the concerns file in use, how many CODEOWNERS owners
  * resolve to linked users with write access, and whether the fallback owner
  * does. Cached per repository and default-branch commit for 10 minutes.
  */
@@ -30,7 +29,7 @@ class CoOwnerGateStatus
     ) {}
 
     /**
-     * @return array{mode: string, source: string, profile: ?array{path: ?string, areaCount: int}, owners: array{resolvable: list<string>, total: int, resolvedEntries: int, teamsSkipped: list<string>}, fallbackOwner: ?array{name: string, resolves: bool}, appSettingsUrl: ?string}
+     * @return array{mode: string, source: string, profile: ?array{path: string, concernCount: int}, owners: array{resolvable: list<string>, total: int, resolvedEntries: int, teamsSkipped: list<string>}, fallbackOwner: ?array{name: string, resolves: bool}, appSettingsUrl: ?string}
      */
     public function for(Repository $repository): array
     {
@@ -102,24 +101,23 @@ class CoOwnerGateStatus
     }
 
     /**
-     * @return array{mode: string, source: string, profile: ?array{path: ?string, areaCount: int}, owners: array{resolvable: list<string>, total: int, resolvedEntries: int, teamsSkipped: list<string>}, fallbackOwner: ?array{name: string, resolves: bool}, appSettingsUrl: ?string}
+     * @return array{mode: string, source: string, profile: ?array{path: string, concernCount: int}, owners: array{resolvable: list<string>, total: int, resolvedEntries: int, teamsSkipped: list<string>}, fallbackOwner: ?array{name: string, resolves: bool}, appSettingsUrl: ?string}
      */
     private function compute(Repository $repository, ?string $sha): array
     {
         $settings = $repository->settings();
-        $profile = RiskProfilePageData::effectiveProfile($repository, $settings);
-        $isFile = $settings->riskProfile() !== null;
+        $concerns = $settings->concerns();
         $owners = $sha === null
             ? ['resolvable' => [], 'total' => 0, 'resolvedEntries' => 0, 'teamsSkipped' => [], 'unresolved' => []]
-            : $this->ownersFor($repository, RiskProfilePageData::codeOwners($repository, $sha));
+            : $this->ownersFor($repository, CodeOwners::forRepository($repository, $sha));
         unset($owners['unresolved']);
 
         return [
             'mode' => $settings->coOwnerGateMode(),
-            'source' => $isFile ? 'file' : ($profile === null ? 'none' : 'database'),
-            'profile' => $profile === null ? null : [
-                'path' => $isFile ? '.yak/risk-profile.yml' : null,
-                'areaCount' => count($profile['areas'] ?? []),
+            'source' => $concerns === null ? 'none' : 'file',
+            'profile' => $concerns === null ? null : [
+                'path' => '.yak/risk-profile.yml',
+                'concernCount' => count($concerns),
             ],
             'owners' => $owners,
             'fallbackOwner' => null,

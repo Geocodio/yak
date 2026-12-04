@@ -28,7 +28,10 @@ function fakeGateStatus(string $mode, ?string $codeOwners, bool $withProfile = t
 {
     $files = ['config.yml' => "version: 1\nco_owner_gate:\n  mode: {$mode}\n"];
     if ($withProfile) {
-        $files['risk-profile.yml'] = riskProfileYaml();
+        $files['risk-profile.yml'] = "version: 2\nconcerns:\n" . implode('', array_map(
+            fn (int $number): string => "  - name: Concern {$number}\n    approval: always_human\n    description: Code in area {$number}.\n",
+            range(1, 6),
+        ));
     }
     fakeYakFiles($files);
     fakeRiskMapGitHub([], $codeOwners);
@@ -44,9 +47,17 @@ it('reports an enforced gate with resolvable owners and a fallback owner (frame 
 
     expect($status['mode'])->toBe('enforce')
         ->and($status['source'])->toBe('file')
-        ->and($status['profile'])->toBe(['path' => '.yak/risk-profile.yml', 'areaCount' => 2])
+        ->and($status['profile'])->toBe(['path' => '.yak/risk-profile.yml', 'concernCount' => 6])
         ->and($status['owners'])->toBe(['resolvable' => ['Mathias Hansen', 'Cory Mawhorter', 'Dana Whitfield'], 'total' => 4, 'resolvedEntries' => 3, 'teamsSkipped' => []])
         ->and($status['fallbackOwner'])->toBe(['name' => 'Dana Whitfield', 'resolves' => true]);
+});
+
+it('reports no profile and a none source without a concerns file', function () {
+    fakeGateStatus('enforce', "* @ghost\n", withProfile: false);
+
+    $status = app(CoOwnerGateStatus::class)->for($this->repository);
+
+    expect($status['profile'])->toBeNull()->and($status['source'])->toBe('none');
 });
 
 it('reports an enforced gate where nobody can be asked (frame 13b)', function () {
@@ -79,7 +90,7 @@ it('reports an off gate and still counts the owners that would resolve (frame 13
     $status = app(CoOwnerGateStatus::class)->for($this->repository);
 
     expect($status['mode'])->toBe('off')
-        ->and($status['profile']['areaCount'])->toBe(2)
+        ->and($status['profile']['concernCount'])->toBe(6)
         ->and($status['owners']['resolvable'])->toBe(['Mathias Hansen']);
 });
 

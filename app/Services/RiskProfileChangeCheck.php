@@ -101,7 +101,7 @@ class RiskProfileChangeCheck
             }
 
             $sha = $settings->snapshot->commitSha;
-            $codeOwners = $sha === null ? CodeOwners::empty() : RiskProfilePageData::codeOwners($repository, $sha);
+            $codeOwners = $sha === null ? CodeOwners::empty() : CodeOwners::forRepository($repository, $sha);
         } catch (Throwable $exception) {
             report($exception);
 

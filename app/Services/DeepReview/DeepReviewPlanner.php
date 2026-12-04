@@ -7,9 +7,7 @@ use App\DataTransferObjects\DeepReviewRequest;
 use App\DataTransferObjects\ParsedReview;
 use App\Models\Repository;
 use App\Services\ConcernCheck;
-use App\Services\RepositoryRiskProfiles;
 use App\Services\ReviewApprovalPolicy;
-use App\Services\RiskProfileMatcher;
 use App\Support\ModelText;
 use App\Support\PathMatcher;
 use App\Support\ReviewWording;
@@ -109,32 +107,7 @@ class DeepReviewPlanner
             return $this->riskFromClassification($concerns, $classification, $unclassified);
         }
 
-        $areas = app(RepositoryRiskProfiles::class)->active($repository->slug)['areas'] ?? [];
-        if ($areas === []) {
-            return [[], false];
-        }
-
-        $result = app(RiskProfileMatcher::class)->classify($changedFiles, $areas, []);
-        $names = [];
-        $isCritical = false;
-        $isUnclassified = $result['isCapped'];
-        foreach ($result['files'] as $file) {
-            $isUnclassified = $isUnclassified || $file['isUnchecked'];
-            if ($file['area'] === null) {
-                continue;
-            }
-            $area = $areas[$file['area']];
-            if ($area['risk'] === 'unknown') {
-                $isUnclassified = true;
-            } elseif (in_array($area['risk'], ['critical', 'high'], true)) {
-                $names[$area['name']] = true;
-                $isCritical = $isCritical || $area['risk'] === 'critical';
-            }
-        }
-
-        $reasons = $names === [] ? [] : [$this->touchesReason(array_map('strval', array_keys($names)))];
-
-        return [$isUnclassified ? [...$reasons, $unclassified] : $reasons, $isCritical];
+        return [[], false];
     }
 
     /**

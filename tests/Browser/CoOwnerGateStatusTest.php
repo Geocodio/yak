@@ -13,12 +13,12 @@ it('shows the co-owner gate status on the repository page', function () {
         $mock->shouldReceive('check')->andReturn('write');
         $mock->shouldReceive('hasWriteAccess')->andReturn(true);
     });
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => riskProfileYaml()]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
     fakeRiskMapGitHub([], "* @mathias\n");
     $this->actingAs($owner);
 
     visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'review']))
-        ->assertSee('Risk profile present')
+        ->assertSee('Concerns present')
         ->assertVisible('[data-testid="co-owner-gate-status"]')
         ->assertSee('1 CODEOWNERS owner resolves to linked users with write access: Mathias Hansen.')
         ->assertSee('No fallback owner')
@@ -35,7 +35,7 @@ function visitGateStatus(string $mode, string $codeOwners, ?User $fallback = nul
         $mock->shouldReceive('hasWriteAccess')->andReturn($canWrite);
     });
     $files = ['config.yml' => "version: 1\nco_owner_gate:\n  mode: {$mode}\n"];
-    $files['risk-profile.yml'] = riskProfileYaml();
+    $files['risk-profile.yml'] = concernsYaml();
     fakeYakFiles($files);
     Http::fake(['api.github.com/orgs/*' => Http::response([], 403), 'api.github.com/repos/acme/api' => Http::response(['owner' => ['type' => 'Organization']])]);
     fakeRiskMapGitHub([], $codeOwners);

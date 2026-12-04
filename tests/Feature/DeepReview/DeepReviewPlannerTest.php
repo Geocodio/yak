@@ -26,11 +26,6 @@ function plannerPlan(?ParsedReview $review = null, string $agentOutput = '', arr
     );
 }
 
-function plannerAreasYaml(string $risk): string
-{
-    return "version: 1\nareas:\n  - name: Billing\n    risk: {$risk}\n    paths: [\"app/Billing/**\"]\n    symbols: []\n    rationale: Charges cards.\n    evidence: [\"x\"]\n";
-}
-
 function plannerClassification(array $touched = [], string $kind = 'behavior_change', ?string $failure = null): array
 {
     return ['touched_concerns' => $touched, 'change_kind' => $kind, 'is_uncertain' => false, 'failure' => $failure];
@@ -80,33 +75,6 @@ it('runs at the large change threshold and not below it', function () {
     expect(array_column(plannerPlan(lines: 400)->reasons, 'code'))->toBe(['large_change']);
 });
 
-it('runs and is critical for a critical area', function () {
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('critical')]);
-    $plan = plannerPlan(files: ['app/Billing/Charge.php']);
-
-    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area'])->and($plan->isCritical)->toBeTrue();
-});
-
-it('runs but is not critical for a high area', function () {
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('high')]);
-    $plan = plannerPlan(files: ['app/Billing/Charge.php']);
-
-    expect($plan->shouldRun)->toBeTrue()->and($plan->isCritical)->toBeFalse();
-});
-
-it('does not run for a low area', function () {
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('low')]);
-
-    expect(plannerPlan(files: ['app/Billing/Charge.php'])->shouldRun)->toBeFalse();
-});
-
-it('runs with risk_unclassified for an unknown area', function () {
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('unknown')]);
-    $plan = plannerPlan(files: ['app/Billing/Charge.php']);
-
-    expect(array_column($plan->reasons, 'code'))->toBe(['risk_unclassified'])->and($plan->isCritical)->toBeFalse();
-});
-
 it('runs for a touched always_human concern with a behavior change', function () {
     fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
     $plan = plannerPlan(classification: plannerClassification([['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']]));
@@ -153,16 +121,16 @@ it('classifies itself when the policy gave no classification', function () {
 });
 
 it('runs logic and security three times on a critical change, with three different file orders', function () {
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('critical')]);
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
     $files = ['app/Billing/A.php', 'app/Billing/B.php', 'app/Billing/C.php', 'app/Billing/D.php', 'app/Billing/E.php'];
-    $specialists = collect(plannerPlan(files: $files)->specialists)->keyBy('name');
+    $specialists = collect(plannerPlan(files: $files, classification: plannerClassification([['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']]))->specialists)->keyBy('name');
 
     expect($specialists['logic']['runs'])->toBe(3)->and($specialists['security']['runs'])->toBe(3)->and($specialists['tests']['runs'])->toBe(1);
     $orders = $specialists['logic']['file_orders'];
     expect($orders)->toHaveCount(3)->and($orders[0])->toBe($files)->and($orders[1])->toBe(array_reverse($files))
         ->and($orders[2])->not->toBe($orders[0])->not->toBe($orders[1])->and($orders[2])->toEqualCanonicalizing($files)
         ->and($specialists['tests']['file_orders'])->toBe([$files])
-        ->and(plannerPlan(files: $files)->specialists[0]['file_orders'])->toBe($orders);
+        ->and(plannerPlan(files: $files, classification: plannerClassification([['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']]))->specialists[0]['file_orders'])->toBe($orders);
 });
 
 it('runs logic three times and the other specialists once when the change is not critical', function () {
@@ -195,14 +163,19 @@ it('joins the reason texts into one sentence', function () {
         ->and($plan->fastPassReason)->toBe('Money logic.');
 });
 
-it('words the other reasons as short clauses', function () {
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('critical')]);
+it('words a classifier failure as a short clause', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
 
-    expect(plannerPlan(files: ['app/Billing/Charge.php'])->reasonSentence())->toBe('the change touches "Billing"');
+    expect(plannerPlan(classification: plannerClassification([], 'behavior_change', 'Classifier returned an unexpected answer.'))->reasonSentence())->toBe('Yak could not tell how risky the change is');
+});
 
-    fakeYakFiles(['risk-profile.yml' => plannerAreasYaml('unknown')]);
+it('has no risk reasons when the repository has no concerns file', function () {
+    Ai::fakeAgent(ConcernClassifier::class, []);
 
-    expect(plannerPlan(files: ['app/Billing/Charge.php'])->reasonSentence())->toBe('Yak could not tell how risky the change is');
+    $plan = plannerPlan(files: ['app/Billing/Charge.php']);
+
+    expect($plan->shouldRun)->toBeFalse()->and($plan->reasons)->toBe([]);
+    Ai::assertAgentNotPrompted(ConcernClassifier::class, fn () => true);
 });
 
 it('loads an old stored plan that has no fast pass reason', function () {
@@ -323,18 +296,6 @@ it('names every touched concern in one reason clause', function (array $names, s
     'three' => [['Alpha', 'Beta', 'Gamma'], 'the change touches "Alpha", "Beta" and "Gamma"'],
     'seven' => [['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7'], 'the change touches "A1", "B2", "C3", "D4", "E5" and 2 more'],
 ]);
-
-it('names the touched areas of a risk profile in one reason clause', function () {
-    $yaml = "version: 1\nareas:\n"
-        . "  - name: Billing\n    risk: high\n    paths: [\"app/Billing/**\"]\n    symbols: []\n    rationale: x\n    evidence: [\"x\"]\n"
-        . "  - name: Auth\n    risk: critical\n    paths: [\"app/Auth/**\"]\n    symbols: []\n    rationale: x\n    evidence: [\"x\"]\n";
-    fakeYakFiles(['risk-profile.yml' => $yaml]);
-
-    $plan = plannerPlan(files: ['app/Billing/A.php', 'app/Auth/B.php']);
-
-    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area'])
-        ->and($plan->reasons[0]['text'])->toBe('the change touches "Billing" and "Auth"');
-});
 
 it('says why no plan runs', function () {
     $this->repo->update(['pr_review_deep_enabled' => false]);

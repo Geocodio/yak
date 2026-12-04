@@ -17,13 +17,13 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
-function warningJobFixture(array $taskAttributes = [], string $areaName = 'API middleware and HTTP kernel', string $githubName = 'o/r'): YakTask
+function warningJobFixture(array $taskAttributes = [], string $areaName = 'Customer charges and Stripe writes', string $githubName = 'o/r'): YakTask
 {
     config()->set('yak.channels.slack.bot_token', 'xoxb-test');
     configureFakeGitHubApp();
     $owner = User::factory()->create(['name' => 'Ada Lovelace']);
     $repository = Repository::factory()->create(['github_full_name' => $githubName, 'default_branch' => 'main', 'default_responsible_user_id' => $owner->id]);
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => riskProfileYaml()]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
 
     $guesser = Mockery::mock(RiskAreaGuesser::class);
     $guesser->shouldReceive('guess')->andReturn([$areaName])->byDefault();
@@ -45,10 +45,10 @@ it('posts the thread reply and stores the message and the shown state', function
 
     Http::assertSent(fn (Request $sent) => str_ends_with($sent->url(), 'chat.postMessage')
         && $sent['channel'] === 'C1' && $sent['thread_ts'] === '55.66'
-        && str_contains($sent['blocks'][0]['text']['text'], 'API middleware and HTTP kernel (high risk)'));
+        && str_contains($sent['blocks'][0]['text']['text'], 'Customer charges and Stripe writes (critical risk)'));
     expect($task->fresh()->early_warning)->toMatchArray([
         'state' => 'shown', 'slackChannel' => 'C1', 'slackTs' => '77.88',
-        'areas' => [['name' => 'API middleware and HTTP kernel', 'risk' => 'high']],
+        'areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'critical']],
     ]);
 });
 
@@ -71,7 +71,7 @@ it('sends Linear a Progress notification', function () {
     SendEarlyWarningJob::dispatchSync($task);
 
     Bus::assertDispatched(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->type === NotificationType::Progress
-        && $job->message === "On it. Heads up: this will likely touch API middleware and HTTP kernel (high risk), so it'll need a co-owner before I open a PR. You can tag someone on the thread.");
+        && $job->message === "On it. Heads up: this will likely touch Customer charges and Stripe writes (critical risk), so it'll need a co-owner before I open a PR. You can tag someone on the thread.");
     expect($task->fresh()->early_warning['state'])->toBe('shown');
 });
 
@@ -124,7 +124,7 @@ it('reports an unexpected failure instead of throwing', function () {
 it('escapes area, repository and fallback names for Slack', function () {
     Http::fake(['slack.com/api/*' => Http::response(['ok' => true, 'channel' => 'C1', 'ts' => '1.2'])]);
     $task = warningJobFixture(areaName: 'A<b>&c', githubName: 'o/<r>');
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => str_replace('API middleware and HTTP kernel', 'A<b>&c', riskProfileYaml())]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => str_replace('Customer charges and Stripe writes', 'A<b>&c', concernsYaml())]);
     $task->repository->defaultResponsibleUser->update(['name' => 'Ada<x> Lovelace']);
 
     SendEarlyWarningJob::dispatchSync($task);
@@ -133,7 +133,7 @@ it('escapes area, repository and fallback names for Slack', function () {
         $text = $sent['blocks'][0]['text']['text'];
         $button = $sent['blocks'][1]['elements'][1]['text']['text'];
 
-        return str_contains($text, 'A&lt;b&gt;&amp;c (high risk)') && str_contains($text, 'o/&lt;r&gt;') && ! str_contains($text, '<b>')
+        return str_contains($text, 'A&lt;b&gt;&amp;c (critical risk)') && str_contains($text, 'o/&lt;r&gt;') && ! str_contains($text, '<b>')
             && $button === 'No thanks, ask Ada<x> later';
     });
 });

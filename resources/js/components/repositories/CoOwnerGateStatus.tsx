@@ -108,12 +108,12 @@ export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: 
 
             <div className="space-y-2.5">
                 {profile ? (
-                    <Row tone="ok" title={isEnforced ? 'Risk profile present' : 'Risk profile'}>
-                        {profile.path ? <Mono>{profile.path}</Mono> : 'The approved profile stored in Yak'} on {branch}, {profile.areaCount} {profile.areaCount === 1 ? 'area' : 'areas'}.
+                    <Row tone="ok" title={isEnforced ? 'Concerns present' : 'Concerns'}>
+                        <Mono>{profile.path}</Mono> on {branch}, {profile.concernCount} {profile.concernCount === 1 ? 'concern' : 'concerns'}.
                         {!isEnforced && ' Not used while the gate is off.'}
                     </Row>
                 ) : (
-                    <Row tone="warn" title="No risk profile">
+                    <Row tone="warn" title="No concerns file">
                         {isEnforced ? 'Every change from a requester without write access is held.' : 'Not used while the gate is off.'}
                     </Row>
                 )}

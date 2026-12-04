@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Channels\GitHub\AppService;
-use App\Http\Resources\RiskProfilePageData;
 use App\Models\Repository;
 use App\Services\CoOwner\CoOwnerGateStatus;
 use App\Support\CodeOwners;
@@ -214,7 +213,7 @@ class RepositoryConfigCheck
         $status = app(CoOwnerGateStatus::class);
 
         try {
-            $owners = $status->ownersFor($repository, RiskProfilePageData::codeOwners($repository, $headSha));
+            $owners = $status->ownersFor($repository, CodeOwners::forRepository($repository, $headSha));
         } catch (\Throwable $exception) {
             report($exception);
 

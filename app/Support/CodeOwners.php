@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Channels\GitHub\AppService;
+use App\Models\Repository;
+
 /**
  * GitHub CODEOWNERS rules. The last matching line wins, and a line with no
  * owners leaves a path unowned. Each pattern compiles to its own regex with
@@ -25,6 +28,23 @@ final readonly class CodeOwners
 
     /** @param list<array{regex: string, owners: list<string>}> $rules */
     private function __construct(private array $rules) {}
+
+    /** The CODEOWNERS file at a commit, or an empty one when the repository has none. */
+    public static function forRepository(Repository $repository, string $sha): self
+    {
+        $github = app(AppService::class);
+        $installationId = (int) config('yak.channels.github.installation_id');
+
+        foreach (self::LOCATIONS as $location) {
+            $content = $github->getFileContents($installationId, $repository->github_full_name, $location, $sha);
+
+            if ($content !== null) {
+                return self::parse($content);
+            }
+        }
+
+        return self::empty();
+    }
 
     public static function empty(): self
     {
