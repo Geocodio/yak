@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Ai\Agents\ConcernClassifier;
 use App\DataTransferObjects\ConcernCheckResult;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 
@@ -34,6 +35,14 @@ class ConcernCheck
 
         if (mb_strlen($prompt) > (int) config('yak.pr_review.classifier_max_diff_characters')) {
             return ConcernCheckResult::failed('Diff is too large to classify.');
+        }
+
+        // The prompt carries a random fence nonce, so the key hashes its inputs instead.
+        $cacheKey = 'concern-check:' . hash('sha256', json_encode([$concerns, $files], JSON_THROW_ON_ERROR));
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached)) {
+            return new ConcernCheckResult($cached['touchedConcerns'], $cached['changeKind'], $cached['isUncertain']);
         }
 
         $names = array_column($concerns, 'name');
@@ -67,7 +76,15 @@ class ConcernCheck
             return ConcernCheckResult::failed('Classifier failed: ' . $exception->getMessage());
         }
 
-        return new ConcernCheckResult(array_values($touched), self::CHANGE_KINDS[$kindRank], $isUncertain);
+        $result = new ConcernCheckResult(array_values($touched), self::CHANGE_KINDS[$kindRank], $isUncertain);
+
+        Cache::put($cacheKey, [
+            'touchedConcerns' => $result->touchedConcerns,
+            'changeKind' => $result->changeKind,
+            'isUncertain' => $result->isUncertain,
+        ], now()->addDays(3));
+
+        return $result;
     }
 
     /**

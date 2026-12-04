@@ -144,3 +144,34 @@ test('either run being uncertain makes the result uncertain and the agent runs t
     });
     expect($promptCount)->toBe(2);
 });
+
+test('it reuses the result for the same concerns and diff', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer(), classifierAnswer()]);
+
+    $first = (new ConcernCheck)->check(concernList(), concernFiles());
+    $second = (new ConcernCheck)->check(concernList(), concernFiles());
+
+    expect($second)->toEqual($first);
+    ConcernClassifier::assertPromptedTimes(2);
+});
+
+test('it classifies again when the concerns change', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, array_fill(0, 4, classifierAnswer()));
+    $changed = concernList();
+    $changed[0]['description'] = 'Moves money and invoices';
+
+    (new ConcernCheck)->check(concernList(), concernFiles());
+    (new ConcernCheck)->check($changed, concernFiles());
+
+    ConcernClassifier::assertPromptedTimes(4);
+});
+
+test('it does not cache a failed check', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer([], 'other'), classifierAnswer(), classifierAnswer()]);
+
+    $first = (new ConcernCheck)->check(concernList(), concernFiles());
+    $second = (new ConcernCheck)->check(concernList(), concernFiles());
+
+    expect($first->failure)->not->toBeNull()
+        ->and($second->failure)->toBeNull();
+});
