@@ -43,7 +43,12 @@ it('replays stored reviews through the policy without writing or posting anythin
             'state' => 'closed', 'draft' => true,
         ]);
         $mock->shouldReceive('listPullRequestCommits')->andReturn([]);
-        $mock->shouldReceive('compareFilesOrFail')->andReturn([['filename' => 'src/a.php', 'status' => 'modified', 'patch' => '@@ -1 +1 @@']]);
+        $comparisons = 0;
+        $mock->shouldReceive('compareFilesOrFail')->andReturnUsing(function () use (&$comparisons) {
+            $comparisons++;
+
+            return [['filename' => 'src/a.php', 'status' => 'modified', 'patch' => "@@ -1 +1 @@\n+change {$comparisons}"]];
+        });
         $mock->shouldNotReceive('hasRequiredStatusChecks');
         $mock->shouldNotReceive('createPullRequestReview');
         $mock->shouldNotReceive('dismissPullRequestReview');

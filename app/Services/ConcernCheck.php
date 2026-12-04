@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Ai\Agents\ConcernClassifier;
 use App\DataTransferObjects\ConcernCheckResult;
+use App\Facades\Prompts;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Ai\Responses\StructuredAgentResponse;
@@ -31,14 +32,15 @@ class ConcernCheck
             }
         }
 
-        $prompt = $this->buildPrompt($concerns, $files);
+        $nonce = Str::lower(Str::random(16));
+        $prompt = $this->buildPrompt($concerns, $files, $nonce);
 
         if (mb_strlen($prompt) > (int) config('yak.pr_review.classifier_max_diff_characters')) {
             return ConcernCheckResult::failed('Diff is too large to classify.');
         }
 
-        // The prompt carries a random fence nonce, so the key hashes its inputs instead.
-        $cacheKey = 'concern-check:' . hash('sha256', json_encode([$concerns, $files], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        // The key covers the agent instructions and the prompt, with the random fence nonce neutralised.
+        $cacheKey = 'concern-check:' . hash('sha256', Prompts::render('agents-concern-classifier') . "\n" . str_replace($nonce, 'NONCE', $prompt));
         $cached = Cache::get($cacheKey);
 
         if (is_array($cached)) {
@@ -91,7 +93,7 @@ class ConcernCheck
      * @param  list<array{name: string, approval: string, description: string}>  $concerns
      * @param  list<array<string, mixed>>  $files
      */
-    private function buildPrompt(array $concerns, array $files): string
+    private function buildPrompt(array $concerns, array $files, string $nonce): string
     {
         $list = $concerns === []
             ? '(none)'
@@ -100,7 +102,6 @@ class ConcernCheck
                 $concerns,
             ));
 
-        $nonce = Str::lower(Str::random(16));
         $diff = implode("\n\n", array_map(
             fn (array $file): string => "### {$file['filename']} ({$file['status']})\n{$file['patch']}",
             $files,

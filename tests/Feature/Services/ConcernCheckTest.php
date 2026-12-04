@@ -2,6 +2,7 @@
 
 use App\Ai\Agents\ConcernClassifier;
 use App\DataTransferObjects\ConcernCheckResult;
+use App\Models\Prompt;
 use App\Services\ConcernCheck;
 use Laravel\Ai\Ai;
 
@@ -183,4 +184,14 @@ test('it does not throw for a patch with invalid UTF-8', function (): void {
     $result = (new ConcernCheck)->check(concernList(), concernFiles("+\xB1\x31"));
 
     expect($result)->toBeInstanceOf(ConcernCheckResult::class);
+});
+
+test('it classifies again when the classifier prompt changes', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, array_fill(0, 4, classifierAnswer()));
+
+    (new ConcernCheck)->check(concernList(), concernFiles());
+    Prompt::where('slug', 'agents-concern-classifier')->update(['content' => 'Be strict.', 'is_customized' => true]);
+    (new ConcernCheck)->check(concernList(), concernFiles());
+
+    ConcernClassifier::assertPromptedTimes(4);
 });
