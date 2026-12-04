@@ -126,7 +126,7 @@ class CoOwnerGate
             return $this->outcome(['listing'], true, changed: $changed, isEverythingHeld: true);
         }
 
-        $floorPaths = ApprovalFloor::heldPaths($changed);
+        $floorPaths = ApprovalFloor::heldPaths($changed, (array) config('yak.pr_review.config_floor_paths', []));
 
         if ($floorPaths === []) {
             return null;

@@ -48,7 +48,7 @@ function fakeScopeGitHub(int $commentStatus = 201, array $commentBody = [], stri
 
 function touching(string ...$names): ConcernCheckResult
 {
-    return new ConcernCheckResult(array_map(fn (string $name): array => ['name' => $name, 'evidence' => 'x'], $names), 'runtime_change', false);
+    return new ConcernCheckResult(array_map(fn (string $name): array => ['name' => $name, 'evidence' => 'x'], $names), 'behavior_change', false);
 }
 
 beforeEach(function () {
@@ -63,7 +63,8 @@ beforeEach(function () {
         'status' => CoOwnerRequestStatus::Approved,
         'decided_by_user_id' => $this->approver->id,
         'decided_by_login' => 'sam',
-        'matched_areas' => [['name' => 'Billing', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Billing.php']]],
+        'hold_reasons' => ['concern'],
+        'matched_areas' => [['name' => 'Billing', 'risk' => 'critical', 'rationale' => '', 'paths' => ['app/Billing.php']]],
     ]);
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
 });
@@ -109,7 +110,22 @@ it('says nothing and logs when the check fails or is unsure', function (ConcernC
         ->and($this->task->logs()->where('message', 'like', 'Scope-widening check skipped%')->exists())->toBeTrue();
 })->with([
     'failed' => fn () => ConcernCheckResult::failed('Diff is too large to classify.'),
-    'unsure' => fn () => new ConcernCheckResult([['name' => 'Authentication', 'evidence' => 'x']], 'runtime_change', true),
+    'unsure' => fn () => new ConcernCheckResult([['name' => 'Authentication', 'evidence' => 'x']], 'behavior_change', true),
+]);
+
+it('says nothing when the approval had no concern baseline', function (array $holdReasons, array $matchedAreas) {
+    $this->request->update(['hold_reasons' => $holdReasons, 'matched_areas' => $matchedAreas]);
+    fakeScopeConcernCheck(touching('Billing'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
+
+    expect(commentBodies())->toBe([])
+        ->and($this->request->fresh()->notified_areas)->toBe([])
+        ->and($this->task->logs()->where('message', 'like', 'Scope-widening check skipped%')->exists())->toBeTrue();
+})->with([
+    'floor hold' => [['floor'], []],
+    'concern hold whose check failed' => [['concern'], []],
 ]);
 
 it('returns without calling GitHub when there is no concerns file', function () {

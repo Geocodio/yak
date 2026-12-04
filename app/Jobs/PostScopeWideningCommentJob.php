@@ -49,6 +49,12 @@ class PostScopeWideningCommentJob implements ShouldQueue
             return;
         }
 
+        if (! in_array('concern', $request->hold_reasons, true) || $request->matched_areas === []) {
+            TaskLogger::info($this->task, 'Scope-widening check skipped on PR #' . $this->prNumber . ': the approval had no concern baseline.');
+
+            return;
+        }
+
         $concerns = $repository->settings()->concerns();
 
         if ($concerns === null) {

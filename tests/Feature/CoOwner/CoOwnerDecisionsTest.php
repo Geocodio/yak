@@ -269,7 +269,7 @@ it('records the approver login so the scope-widening comment mentions them', fun
 
     expect($this->request->fresh()->decided_by_login)->toBe('mhansen');
 
-    $this->request->update(['matched_areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
+    $this->request->update(['hold_reasons' => ['concern'], 'matched_areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'critical', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
     app()->instance(ConcernCheck::class, new class extends ConcernCheck
     {
@@ -277,7 +277,7 @@ it('records the approver login so the scope-widening comment mentions them', fun
 
         public function check(array $concerns, array $files): ConcernCheckResult
         {
-            return new ConcernCheckResult([['name' => 'Usage metering and credit accounting', 'evidence' => 'x']], 'runtime_change', false);
+            return new ConcernCheckResult([['name' => 'Usage metering and credit accounting', 'evidence' => 'x']], 'behavior_change', false);
         }
     });
     Http::fake(gitHubTokenFake() + [

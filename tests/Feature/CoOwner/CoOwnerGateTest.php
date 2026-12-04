@@ -160,6 +160,13 @@ it('opens the PR for an exempt task that touches no floor path', function () {
     expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
 });
 
+it('opens the PR for an exempt task that touches only a veto path', function () {
+    $this->task->update(['source' => 'sentry']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('.github/workflows/ci.yml')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+});
+
 it('holds an exempt task when the compare fails', function () {
     $this->task->update(['mode' => TaskMode::Research]);
     Http::fake(gitHubTokenFake() + ['api.github.com/repos/o/r/compare/*' => Http::response([], 500)]);
