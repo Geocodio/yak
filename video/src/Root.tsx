@@ -14,11 +14,9 @@ import { PrVerdictCard, verdictCardMetadata, type PrVerdictCardProps } from './c
 import prVerdictFixture from '../fixtures/pr/verdict-blocks-light.json';
 import { PrLinePill, linePillMetadata, type PrLinePillProps } from './compositions/pr/PrLinePill';
 import { PrPoster, type PrPosterProps } from './compositions/pr/PrPoster';
-import { PrRiskMap, riskMapMetadata, type PrRiskMapProps } from './compositions/pr/PrRiskMap';
 import { PrFilesMap, filesMapMetadata, type PrFilesMapProps } from './compositions/pr/PrFilesMap';
 import prHeaderFixture from '../fixtures/pr/header-person-light.json';
 import prPosterFixture from '../fixtures/pr/poster.json';
-import prRiskFixture from '../fixtures/pr/risk-light.json';
 import prFilesFixture from '../fixtures/pr/files-light.json';
 
 const FPS = 30;
@@ -125,16 +123,6 @@ export const RemotionRoot = () => (
       height={472}
       durationInFrames={1}
       defaultProps={prPosterFixture as PrPosterProps}
-    />
-    <Composition
-      id="PrRiskMap"
-      component={PrRiskMap}
-      fps={FPS}
-      width={840}
-      height={424}
-      durationInFrames={1}
-      defaultProps={prRiskFixture as PrRiskMapProps}
-      calculateMetadata={riskMapMetadata}
     />
     <Composition
       id="PrFilesMap"

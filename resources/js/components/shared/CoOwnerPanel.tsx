@@ -448,7 +448,7 @@ function NobodyAsked({ coOwner }: { coOwner: CoOwnerData }) {
                 </ul>
                 <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-faint">How to fix it</div>
                 <p className="mt-1 text-[13px] leading-normal">
-                    A repository admin can add owners who have linked GitHub to CODEOWNERS, or set a fallback owner in {coOwner.repoName}&apos;s repository settings in Yak. Anyone with write access can also approve this task directly from this page. Yak asks again as soon as an owner resolves.
+                    A repository admin can set a fallback owner in {coOwner.repoName}&apos;s repository settings in Yak. Anyone with write access can also approve this task directly from this page. Yak asks again as soon as an owner resolves.
                 </p>
             </div>
         </div>

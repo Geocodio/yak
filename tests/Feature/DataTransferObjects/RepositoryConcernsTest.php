@@ -25,20 +25,18 @@ it('returns the concerns of a version 2 file', function () {
 
     expect($settings->concerns())->toHaveCount(2)
         ->and($settings->concerns()[1]['approval'])->toBe('when_tested')
-        ->and($settings->concernsVersion())->toBe(hash('sha256', concernsYaml()))
-        ->and($settings->riskProfile())->toBeNull();
+        ->and($settings->concernsVersion())->toBe(hash('sha256', concernsYaml()));
 });
 
 it('treats an empty concerns list as valid', function () {
     expect(concernsSettings("version: 2\nconcerns: []\n")->concerns())->toBe([]);
 });
 
-it('returns null concerns for version 1 and keeps the risk profile', function () {
-    $settings = concernsSettings(riskProfileYaml());
+it('returns null concerns for a version 1 file', function () {
+    $settings = concernsSettings("version: 1\nareas: []\n");
 
     expect($settings->concerns())->toBeNull()
-        ->and($settings->concernsVersion())->toBeNull()
-        ->and($settings->riskProfile()['areas'])->toHaveCount(2);
+        ->and($settings->concernsVersion())->toBeNull();
 });
 
 it('rejects invalid concerns', function (string $yaml) {
@@ -49,7 +47,8 @@ it('rejects invalid concerns', function (string $yaml) {
     'unknown approval' => ["version: 2\nconcerns:\n  - {name: A, approval: never, description: d}\n"],
     'duplicate names' => ["version: 2\nconcerns:\n  - {name: A, approval: always_human, description: d}\n  - {name: A, approval: when_tested, description: d}\n"],
     'areas in version 2' => ["version: 2\nconcerns: []\nareas: []\n"],
-    'concerns in version 1' => ["version: 1\nconcerns: []\n"],
+    'version 1' => ["version: 1\nconcerns: []\n"],
+    'no version' => ["concerns: []\n"],
     'missing concerns' => ["version: 2\n"],
 ]);
 

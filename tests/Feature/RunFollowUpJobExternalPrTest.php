@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSandboxManager;
@@ -60,7 +61,8 @@ it('pushes without force or rebase when the branch has not moved, and links the 
 
     runExternal($task, $sandbox, "## What changed in this run\n\nScoped `_warnings` to the status schema.\n\n## PR description\n\nRewritten description.");
 
-    expect($sandbox->commandsMatching('git reset --hard HEAD && git clean -fd'))->toHaveCount(1)
+    expect($sandbox->commandsMatching('git reset --hard HEAD'))->toHaveCount(1)
+        ->and($sandbox->commandsMatching('git clean'))->toBe([])
         ->and($sandbox->commandsMatching("git fetch origin 'feature/warnings'"))->not->toBe([])
         ->and($sandbox->commandsMatching('git rebase'))->toBe([])
         ->and($sandbox->commandsMatching("git push origin 'HEAD:feature/warnings'"))->toHaveCount(1)
@@ -117,6 +119,20 @@ it('aborts the rebase, replies, and fails when the branch moved and the rebase c
         ->and($task->fresh()->status)->toBe(TaskStatus::Failed);
     Http::assertSent(fn (Request $request): bool => str_contains((string) $request['body'], 'changed while I was working')
         && ! str_contains((string) $request['body'], 'CONFLICT'));
+});
+
+it('logs the git error but keeps it off the PR when the branch cannot be fetched', function () {
+    Log::spy()->shouldReceive('channel')->andReturnSelf();
+    $sandbox = (new FakeSandboxManager)->failCommand("git fetch origin 'feature/warnings'", 'fatal: raw fetch stderr', 128);
+    $task = externalTask();
+
+    runExternal($task, $sandbox, "## What changed in this run\n\nDid it.");
+
+    expect($sandbox->commandsMatching('git push'))->toBe([])
+        ->and($task->fresh()->status)->toBe(TaskStatus::Failed);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => ($context['error'] ?? null) === 'fatal: raw fetch stderr');
+    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['body'], "couldn't update the branch")
+        && ! str_contains((string) $request['body'], 'raw fetch stderr'));
 });
 
 it('fails with a crafted reply when the push is rejected', function () {

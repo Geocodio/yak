@@ -49,7 +49,6 @@ final class YakConfigData
      *         reviewPolicy: array<string, mixed>|null,
      *         previewManifest: array<string, mixed>|null,
      *         previewScript: bool,
-     *         riskProfile: array{areas: int, unknowns: int, commitSha: ?string}|null,
      *         hasConcernsFile: bool,
      *     },
      * }
@@ -112,11 +111,6 @@ final class YakConfigData
                 'reviewApproval' => is_array($config['review']['approval'] ?? null) ? $config['review']['approval'] : null,
                 'previewManifest' => is_array($manifest) ? $manifest : null,
                 'previewScript' => $snapshot->data('preview.sh') !== null,
-                'riskProfile' => is_array($riskProfile) ? [
-                    'areas' => count($riskProfile['areas'] ?? []),
-                    'unknowns' => count($riskProfile['unknowns'] ?? []),
-                    'commitSha' => $snapshot->file('risk-profile.yml')?->validCommitSha,
-                ] : null,
                 'hasConcernsFile' => is_array($riskProfile) && ($riskProfile['version'] ?? null) === 2,
             ],
         ];

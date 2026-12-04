@@ -9,13 +9,13 @@ A repository can keep Yak's settings in a `.yak/` directory on its default branc
   config.yml          # behaviour: routing, CI, walkthrough, PR size, co-owner gate, review policy
   preview.yml         # how a branch preview is started and refreshed
   preview.sh          # optional, existing hook; wins over preview.yml's checkout_refresh
-  risk-profile.yml    # risk areas used by the co-owner gate and the PR reviewer
+  risk-profile.yml    # concerns used by the co-owner gate and the PR reviewer
   AGENTS.md           # Yak-only agent rules; general guidance stays in the root AGENTS.md / CLAUDE.md
 .github/
-  CODEOWNERS          # who is asked to co-own a held change
+  CODEOWNERS          # reviewer rules for GitHub; Yak treats it as a protected file
 ```
 
-The co-owner gate reads CODEOWNERS from the default branch (see [The co-owner gate](#the-co-owner-gate)). The file lives outside `.yak/`.
+Yak does not read CODEOWNERS to decide who co-owns a held change (see [The co-owner gate](#the-co-owner-gate)), but a change to it always needs a human. The file lives outside `.yak/`.
 
 ## Where config comes from
 
@@ -111,7 +111,7 @@ Required checks match by name. A check run or commit status counts if its name e
 
 Path globs may contain letters, digits, `_`, `.`, `/`, `-`, `*` and `?`.
 
-With `review.comment_style: plain`, Yak posts each review as text first, so a review is never late because of an image. Right after, it edits that review to add graphics: once in the normal case, and a second time only when the pills could not all be drawn at the first try, so the verdict card never waits for them. The final review (the deep review when one runs, else the first review, also when the deep review does not finish) gets a verdict card with the counts and the reviewed commit in place of its bold verdict sentence, and a findings table with one row per file and one small linked pill per finding, which opens the finding's inline comment. On a pull request that Yak did not open, the first review also gets the risk map and the files changed map. An image that cannot be drawn leaves its part as text: the verdict sentence stays, or the table keeps its text links.
+With `review.comment_style: plain`, Yak posts each review as text first, so a review is never late because of an image. Right after, it edits that review to add graphics: once in the normal case, and a second time only when the pills could not all be drawn at the first try, so the verdict card never waits for them. The final review (the deep review when one runs, else the first review, also when the deep review does not finish) gets a verdict card with the counts and the reviewed commit in place of its bold verdict sentence, and a findings table with one row per file and one small linked pill per finding, which opens the finding's inline comment. On a pull request that Yak did not open, the first review also gets the files changed map. An image that cannot be drawn leaves its part as text: the verdict sentence stays, or the table keeps its text links.
 
 ### Datasets
 
@@ -124,15 +124,17 @@ co_owner_gate:
   mode: enforce
 ```
 
-`mode` is `off` (the default) or `enforce`. The **PR review** section shows the gate's status: whether a risk profile is present, how many CODEOWNERS owners resolve to linked users with write access, and the fallback owner. If enforce is on but nobody can be asked, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
+`mode` is `off` (the default) or `enforce`. The **PR review** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
 
-**What is held.** With enforce on, a Yak PR waits for a code owner when it touches an area rated `critical`, `high` or `unknown` in the risk profile, or any of Yak's own config files (`.yak/**`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup, review and research modes, Sentry and flaky-test tasks) skip the area check, but a change to a config file still holds them. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
+**What is held.** With enforce on, a Yak PR waits for a code owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup, review and research modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
 
 **Who is asked.** Up to three people, in this order:
 
-1. The person who requested changes last, if there was a round.
-2. CODEOWNERS owners for the touched paths: GitHub logins, teams (expanded with the app's Organization Members read permission) and emails. Only owners who have linked their GitHub account in Yak and have write access to the repository count.
+1. The co-owner tagged when the task was created, if any.
+2. The person who requested changes last, if there was a round.
 3. The repository's default responsible user (the fallback owner).
+
+Only people who have linked their GitHub account in Yak and have write access to the repository count. CODEOWNERS owners are not asked.
 
 Write access means an admin, maintain or write role, or the push permission. Yak checks it live on GitHub and caches the answer for 10 minutes.
 
@@ -140,13 +142,13 @@ Write access means an admin, maintain or write role, or the push permission. Yak
 
 **Acting on a hold.** Co-owners act from Slack (Approve, Reject, and for the requester Withdraw) or from the card on the thread, which also lets them request changes with feedback. Approve opens the PR. Reject and Withdraw delete the branch. Request changes runs a follow-up task with the feedback.
 
-**Early warning.** On an enforced repository, when someone without write access starts a task from Slack (a single repository), the dashboard or Linear, Yak makes a quick guess from the request, using a small Haiku agent that reads the risk profile, about which `critical`, `high` or `unknown` areas the change will likely touch. If there are any, it tells the requester right away that a co-owner will be needed: a Slack thread reply with a co-owner picker and "No thanks", an early-warning card with a picker on the thread, or a message on Linear. The run never waits for a reply. The warning is a guess; the check at PR time is the actual rule. The picker lists only linked users with write access. A tagged co-owner is asked first if the change is held. If they have lost write access by then, Yak says so and asks others instead.
+**Early warning.** On an enforced repository, when someone without write access starts a task from Slack (a single repository), the dashboard or Linear, Yak makes a quick guess from the request, using a small Haiku agent that reads the concerns, about which of them the change will likely touch. If there are any, it tells the requester right away that a co-owner will be needed: a Slack thread reply with a co-owner picker and "No thanks", an early-warning card with a picker on the thread, or a message on Linear. The run never waits for a reply. The warning is a guess; the check at PR time is the actual rule. The picker lists only linked users with write access. A tagged co-owner is asked first if the change is held. If they have lost write access by then, Yak says so and asks others instead.
 
-There is no warning without a risk profile, for exempt tasks, for follow-ups, for multi-repository or clarification Slack requests, or when the requester already has write access.
+There is no warning without a concerns file, for exempt tasks, for follow-ups, for multi-repository or clarification Slack requests, or when the requester already has write access.
 
 **Timing.** Yak reminds the asked people after 2 days. After 7 days the request expires and the task stops; the branch is kept.
 
-**After approval.** Follow-ups on an approved PR push without a new approval. When a follow-up reaches a new risky area, Yak comments on the PR to say so. On repositories where the gate is enforced, Yak never approves its own PRs.
+**After approval.** Follow-ups on an approved PR push without a new approval. When a follow-up touches a concern the approval did not cover, Yak comments on the PR to say so. On repositories where the gate is enforced, Yak never approves its own PRs.
 
 ## preview.yml
 
@@ -195,69 +197,35 @@ See [Previews](previews.md#branch-deployments).
 
 ## risk-profile.yml
 
+The file lists the kinds of change a human must look at before Yak approves, in plain language. The co-owner gate, the PR reviewer and the PR description read it. The file is invalid without `version: 2`.
+
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Geocodio/yak/main/schemas/risk-profile.schema.json
-version: 1
+version: 2
 
-areas:                                         # 1 to 100 areas
-  - name: Billing and Stripe                    # max 200 characters
-    risk: critical                            # low | medium | high | critical | unknown
-    paths:                                    # 1 to 50 globs
-      - "app/Billing/**"
-      - "app/Http/Controllers/Webhooks/StripeWebhookController.php"
-    symbols:                                  # may be empty
-      - App\Billing\InvoiceCalculator::total
-    rationale: >-
-      Charges real cards. A wrong rounding rule or a missed webhook state bills
-      customers twice or not at all.
-    evidence:                                 # at least one
-      - "app/Billing/InvoiceCalculator.php:41 rounds per line item"
+concerns:                                      # up to 10 concerns, may be empty
+  - name: Customer charges and Stripe writes   # unique, max 120 characters
+    approval: always_human                     # always_human | when_tested
+    description: >-
+      Code that decides how much a customer is charged or credited, or that
+      writes to Stripe.
 
-  - name: API middleware and HTTP kernel
-    risk: high
-    paths:
-      - "app/Http/Middleware/**"
-      - "app/Http/Kernel.php"
-      - "bootstrap/app.php"
-    symbols: []
-    rationale: >-
-      Runs on every API request. New headers, throttling or auth changes here
-      affect every customer at once.
-    evidence:
-      - "bootstrap/app.php registers the API middleware group"
-
-  - name: Transport and CSP
-    risk: medium
-    paths: [ "config/cors.php", "app/Http/Middleware/ContentSecurityPolicy.php" ]
-    symbols: []
-    rationale: A wrong CORS or CSP rule breaks browser clients and the dashboard.
-    evidence: [ "config/cors.php allows the dashboard origin only" ]
-
-  - name: Marketing and docs pages
-    risk: low
-    paths: [ "resources/views/docs/**", "resources/views/marketing/**" ]
-    symbols: []
-    rationale: Static Blade views with no data access.
-    evidence: [ "No controllers under these views read customer data" ]
-
-# Questions the profile could not answer. Any entry here blocks Yak's auto-approval.
-unknowns:
-  - Is app/Legacy/** still reachable from any route?
+  - name: Usage metering and credit accounting
+    approval: when_tested
+    description: Counting and attributing billable requests to accounts.
 ```
 
 | Key | Meaning |
 |---|---|
-| `version` | Always `1`. Required. |
-| `areas` | The areas of the codebase and their risk. 1 to 100 entries. Required. |
-| `areas[].name` | A unique name for the area. Up to 200 characters. |
-| `areas[].paths` | Path globs that belong to the area. 1 to 50, each up to 500 characters. |
-| `areas[].symbols` | Functions or classes that belong to the area. May be empty. Up to 100. |
-| `areas[].risk` | `low`, `medium`, `high`, `critical` or `unknown`. |
-| `areas[].rationale` | Why the area has this risk level. Up to 4000 characters. |
-| `areas[].evidence` | Facts from the repository that support the rationale. 1 to 100 entries, each up to 1000 characters. |
-| `unknowns` | Questions Yak could not answer and a human should check. Up to 100, each up to 2000 characters. Any entry blocks auto-approval. |
+| `version` | Always `2`. Required. |
+| `concerns` | Kinds of change a human must look at. Up to 10 entries. Required, may be an empty list. |
+| `concerns[].name` | A unique name for the concern. Up to 120 characters. |
+| `concerns[].approval` | `always_human` never approves a change that touches the concern. `when_tested` approves only when the change includes a test. |
+| `concerns[].description` | What kind of change counts as touching the concern. Up to 1000 characters. |
 
-Yak can write this file for you. Starting risk profile generation in the repository's **PR review** section opens a PR on the `yak/risk-profile` branch, or updates the open one. Merging the PR approves the profile.
+Yak can write this file for you. Starting concerns generation opens a PR on the `yak/risk-profile` branch, or updates the open one. Merging the PR approves the concerns. The Approvals page lists them and is where you draft them; the old risk profile page address redirects there.
+
+**In the PR description.** The "Where the risk is" section lists the concerns the change touches and sets a risk label from them: a concern that always needs a human, or an unsure check, gives `risk: high`; a concern that needs a test change gives `risk: medium`; no touched concern gives `risk: low`. When the check fails, the change is too large or no file has a patch, the section says so and sets no label.
 
 ## AGENTS.md
 
@@ -286,29 +254,11 @@ guidance lives in the root CLAUDE.md.
 
 ## CODEOWNERS
 
-The co-owner gate asks CODEOWNERS owners to co-own a held change. Yak reads `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS` from the default branch, in standard GitHub syntax. Example:
-
-```
-# Last matching line wins.
-*                          @your-org/engineering
-
-# Billing needs someone from the billing team.
-/app/Billing/              @your-org/billing
-
-# Request pipeline
-/app/Http/Middleware/      @your-login @your-org/platform
-/bootstrap/app.php         @your-login
-
-# Changes to Yak's own rules
-/.yak/                     @your-login
-/.github/CODEOWNERS        @your-login
-```
-
-Only owners who linked their GitHub account in Yak and have write access count. See [The co-owner gate](#the-co-owner-gate).
+Yak does not use CODEOWNERS to choose who co-owns a held change; see [The co-owner gate](#the-co-owner-gate). GitHub still applies your CODEOWNERS rules to review requests, and a change to a CODEOWNERS file (`CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`) always needs a human.
 
 ## The yak / config check
 
-When a PR touches `.yak/**`, Yak adds a check run named `yak / config` to the PR head commit. It validates every `.yak/` file present at that commit, and for `risk-profile.yml` it also fails any path glob that matches no file. The check reads only the PR's head commit. Config used by Yak itself still comes only from the default branch.
+When a PR touches `.yak/**`, Yak adds a check run named `yak / config` to the PR head commit. It validates every `.yak/` file present at that commit, and it fails a `risk-profile.yml` that is not version 2. The check reads only the PR's head commit. Config used by Yak itself still comes only from the default branch.
 
 Make `yak / config` a required status check in branch protection, so a broken file cannot merge. This needs the Checks (Read & Write) permission. See [Accepting new permissions](channels.md#accepting-new-permissions).
 

@@ -1,22 +1,7 @@
 <?php
 
 use App\Models\Repository;
-use App\Models\RiskProfile;
-use App\Services\RepositoryConfigParser;
 use App\Services\YakConfigFiles;
-
-function migrationProfile(string $repo): array
-{
-    $profile = ['schema_version' => 1, 'repo' => $repo, 'source_sha' => str_repeat('a', 40),
-        'areas' => [['name' => 'Billing', 'paths' => ['app/Billing/**'], 'symbols' => [], 'risk' => 'high',
-            'rationale' => 'Handles money.', 'evidence' => ['app/Billing/Invoice.php']]],
-        'unknowns' => ['Is the legacy export used?']];
-    $profile['version'] = hash('sha256', json_encode([
-        $profile['schema_version'], $profile['repo'], $profile['source_sha'], $profile['areas'], $profile['unknowns'],
-    ]));
-
-    return $profile;
-}
 
 it('round trips every moved setting through fakeYakFiles', function () {
     $repository = Repository::factory()->create([
@@ -31,14 +16,11 @@ it('round trips every moved setting through fakeYakFiles', function () {
             'max_files' => 4, 'max_lines' => 120, 'max_risk_score' => 20, 'min_confidence' => 90,
         ],
     ]);
-    $profile = migrationProfile($repository->slug);
-    RiskProfile::create(['repo' => $repository->slug, 'version' => $profile['version'], 'profile' => $profile,
-        'approved_by' => 'Ada', 'approved_at' => now()]);
     $expectedPolicy = $repository->reviewPolicy();
 
     $result = app(YakConfigFiles::class)->forMigration($repository);
     expect(array_keys($result['files']))->toEqualCanonicalizing(
-        ['.yak/config.yml', '.yak/preview.yml', '.yak/AGENTS.md', '.yak/risk-profile.yml'],
+        ['.yak/config.yml', '.yak/preview.yml', '.yak/AGENTS.md'],
     );
     fakeYakFiles(collect($result['files'])->mapWithKeys(fn ($content, $path) => [basename($path) => $content])->all());
 
@@ -55,34 +37,17 @@ it('round trips every moved setting through fakeYakFiles', function () {
     expect($settings->reviewPolicy())->toBe($expectedPolicy)
         ->and($result['files']['.yak/config.yml'])->not->toContain('approval')
         ->and($result['checksLostAppPin'])->toBe(['tests', 'drone'])
-        ->and($result['riskProfileUnapproved'])->toBeFalse()
-        ->and($settings->riskProfile()['areas'][0]['name'])->toBe('Billing');
+        ->and($result['files'])->not->toHaveKey('.yak/risk-profile.yml');
 });
 
 it('starts every YAML file with the schema header', function () {
     $repository = Repository::factory()->create(['preview_manifest' => ['port' => 80, 'health_probe_path' => '/']]);
-    $profile = migrationProfile($repository->slug);
-
     $generator = app(YakConfigFiles::class);
-    $files = $generator->forMigration($repository)['files'] + ['.yak/risk-profile.yml' => $generator->riskProfile($profile)];
+    $files = $generator->forMigration($repository)['files'] + ['.yak/risk-profile.yml' => $generator->concerns([['name' => 'Billing', 'approval' => 'always_human', 'description' => 'Money moves here.']])];
 
     foreach ($files as $path => $content) {
         expect($content)->toStartWith('# yaml-language-server: $schema=https://');
     }
-    expect($generator->riskProfile($profile))->toContain("\nversion: 1\n");
-});
-
-it('reports an unapproved draft with its date', function () {
-    $repository = Repository::factory()->create();
-    $profile = migrationProfile($repository->slug);
-    RiskProfile::create(['repo' => $repository->slug, 'version' => $profile['version'], 'profile' => $profile,
-        'created_at' => '2026-03-04 10:00:00']);
-
-    $result = app(YakConfigFiles::class)->forMigration($repository);
-
-    expect($result['riskProfileUnapproved'])->toBeTrue()
-        ->and($result['riskProfileDate'])->toBe('2026-03-04')
-        ->and($result['files'])->toHaveKey('.yak/risk-profile.yml');
 });
 
 it('produces only config.yml when nothing else is set', function () {
@@ -91,7 +56,6 @@ it('produces only config.yml when nothing else is set', function () {
     $result = app(YakConfigFiles::class)->forMigration($repository);
 
     expect(array_keys($result['files']))->toBe(['.yak/config.yml'])
-        ->and($result['riskProfileUnapproved'])->toBeFalse()
         ->and($result['checksLostAppPin'])->toBe([])
         ->and($result['files']['.yak/config.yml'])->not->toContain('approval')->not->toContain('pull_requests');
 });
@@ -116,13 +80,6 @@ it('writes empty lists as YAML sequences', function () {
         'pr_review_enabled' => true, 'pr_review_path_excludes' => [],
         'pr_review_policy' => ['mode' => 'shadow', 'allowed_paths' => [], 'blocked_paths' => [], 'required_checks' => [], 'required_statuses' => []],
     ]);
-    $profile = migrationProfile($repository->slug);
-    $profile['areas'][0]['symbols'] = [];
-    $profile['unknowns'] = [];
-    $profile['version'] = hash('sha256', json_encode([
-        $profile['schema_version'], $profile['repo'], $profile['source_sha'], $profile['areas'], $profile['unknowns'],
-    ]));
-    RiskProfile::create(['repo' => $repository->slug, 'version' => $profile['version'], 'profile' => $profile]);
 
     $files = app(YakConfigFiles::class)->forMigration($repository)['files'];
 
@@ -142,14 +99,8 @@ it('omits exclude_paths when null and writes an empty list when empty', function
         ->and($generator->forMigration($empty)['files']['.yak/config.yml'])->toContain('exclude_paths: []');
 });
 
-it('expands brace globs and de-duplicates paths when writing risk-profile.yml', function () {
-    $profile = migrationProfile('acme/app');
-    $profile['areas'][0]['paths'] = ['app/Services/{A,B}.php', 'app/Services/A.php'];
+it('never writes a risk-profile.yml during migration', function () {
+    $repository = Repository::factory()->create();
 
-    $content = app(YakConfigFiles::class)->riskProfile($profile);
-    $parsed = app(RepositoryConfigParser::class)->parse('risk-profile.yml', $content);
-
-    expect($parsed['errors'])->toBe([])
-        ->and(substr_count($content, 'app/Services/A.php'))->toBe(1)
-        ->and(substr_count($content, 'app/Services/B.php'))->toBe(1);
+    expect(array_keys(app(YakConfigFiles::class)->forMigration($repository)['files']))->not->toContain('.yak/risk-profile.yml');
 });

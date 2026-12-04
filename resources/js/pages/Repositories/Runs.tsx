@@ -297,9 +297,9 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
 
             {run.kind === 'repository_research' && (
                 <div className="flex flex-wrap gap-2">
-                    {run.riskProfileUrl !== null && (
-                        <Link href={run.riskProfileUrl} className={linkButtonClass} data-testid="run-risk-profile">
-                            Open the risk profile
+                    {run.concernsUrl !== null && (
+                        <Link href={run.concernsUrl} className={linkButtonClass} data-testid="run-concerns">
+                            Open the concerns
                         </Link>
                     )}
                     {run.threadUrl !== null && (
@@ -362,7 +362,7 @@ export default function Runs({ header, runs, totalCount, selected, selectedUrl, 
 
     const buttons = (
         <div className="flex items-center gap-2">
-            <Button variant="secondary" disabled={!canResearch} pending={action.isPending('research')} pendingLabel="Starting…" onClick={() => action.run('research', 'post', researchUrl, { action: 'generate' })} data-testid="research-again">
+            <Button variant="secondary" disabled={!canResearch} pending={action.isPending('research')} pendingLabel="Starting…" onClick={() => action.run('research', 'post', researchUrl)} data-testid="research-again">
                 Research again
             </Button>
             <Button variant="primary" icon={<RefreshCw size={13} />} pending={action.isPending('rerun-setup')} pendingLabel="Dispatching…" onClick={() => action.run('rerun-setup', 'post', rerunSetupUrl)} data-testid="run-setup-again">

@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\ConcernCheckResult;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\PostScopeWideningCommentJob;
@@ -10,6 +11,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ConcernCheck;
 use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerResolver;
@@ -60,7 +62,7 @@ it('opens the PR with the co-owner sentence, label and reviewer on approve', fun
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
         ->and($this->request->fresh()->decided_by_user_id)->toBe($this->approver->id);
     Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls')
-        && str_contains($r['body'], "### Where the risk is\n\n{$this->approver->name} approved the high-risk areas before this PR opened.")
+        && str_contains($r['body'], "### Where the risk is\n\n{$this->approver->name} approved the touched concerns before this PR opened.")
         && ! str_contains($r['body'], 'CI passed before a co-owner approved')
         && ! str_contains($r['body'], '**Co-owner:**'));
     Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/issues/7/labels') && in_array('yak-co-owned', $r['labels'], true));
@@ -163,7 +165,7 @@ it('creates a follow-up on request changes and asks the same person next time', 
     Bus::assertDispatched(RunFollowUpJob::class);
     Bus::assertDispatched(SendCoOwnerMessagesJob::class, fn ($job): bool => $job->event === 'resolved');
 
-    $resolved = app(CoOwnerResolver::class)->resolve($this->repository, $followUp, []);
+    $resolved = app(CoOwnerResolver::class)->resolve($this->repository, $followUp);
     expect($resolved['users'][0]->id)->toBe($this->approver->id);
 });
 
@@ -250,7 +252,7 @@ it('escapes the approver name in the PR body', function () {
 
     app(CoOwnerDecisions::class)->approve($this->request, $this->approver);
 
-    Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && str_contains($r['body'], 'Ann \*Bold\* approved the high-risk areas') && ! str_contains($r['body'], 'Ann *Bold*'));
+    Http::assertSent(fn ($r): bool => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && str_contains($r['body'], 'Ann \*Bold\* approved the touched concerns') && ! str_contains($r['body'], 'Ann *Bold*'));
 });
 
 it('reverts a failed approval even when the task carries a stale PR URL', function () {
@@ -267,17 +269,26 @@ it('records the approver login so the scope-widening comment mentions them', fun
 
     expect($this->request->fresh()->decided_by_login)->toBe('mhansen');
 
-    $this->request->update(['matched_areas' => [['name' => 'API middleware and HTTP kernel', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => riskProfileYaml()]);
+    $this->request->update(['hold_reasons' => ['concern'], 'matched_areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'critical', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
+    app()->instance(ConcernCheck::class, new class extends ConcernCheck
+    {
+        public function __construct() {}
+
+        public function check(array $concerns, array $files): ConcernCheckResult
+        {
+            return new ConcernCheckResult([['name' => 'Usage metering and credit accounting', 'evidence' => 'x']], 'behavior_change', false);
+        }
+    });
     Http::fake(gitHubTokenFake() + [
-        'api.github.com/repos/o/r/pulls/7/files*' => Http::response([['filename' => 'lib/legacy-shim/a.php', 'status' => 'modified']]),
+        'api.github.com/repos/o/r/pulls/7/files*' => Http::response([['filename' => 'lib/a.php', 'status' => 'modified', 'patch' => '@@']]),
         '*' => Http::response([], 201),
     ]);
 
-    PostScopeWideningCommentJob::dispatchSync($task, 7, 'abcdef0123456');
+    PostScopeWideningCommentJob::dispatchSync($task, 7);
 
     $bodies = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))->map(fn ($pair) => $pair[0]['body'])->values()->all();
-    expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('Heads up @mhansen:');
+    expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('@mhansen');
 });
 
 it('clears the recorded login when a failed approval reverts', function () {

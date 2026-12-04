@@ -59,7 +59,7 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 | A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the parent thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
 | A thread you own | **Share**, which opens the Share dialog, and **Make private (only me)** on a thread the team can see |
 | A thread with sub-threads that failed | **Take over a sub-thread**, **Split a sub-thread**, **Drop a sub-thread**. Each picks the sub-thread first |
-| A repository | **New thread in this repository**, **Open on GitHub**, **Open the risk profile** |
+| A repository | **New thread in this repository**, **Open on GitHub**, **Open the concerns** |
 | Repositories | **Add repository** |
 | A PR review | **Open the pull request on GitHub**, **Re-run this review** |
 | A deployment | **Open the preview**, **Destroy the preview** |

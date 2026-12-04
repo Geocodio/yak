@@ -35,25 +35,6 @@ it('resolves the current login from a GitHub user id', function () {
         ->and(app(AppService::class)->loginForUserId(99999, 1))->toBeNull();
 });
 
-it('collects team members across pages', function () {
-    $firstPage = array_map(fn (int $i): array => ['login' => "user{$i}"], range(1, 100));
-    Http::fake(gitHubTokenFake() + [
-        'api.github.com/orgs/acme/teams/core/members*' => Http::sequence()
-            ->push($firstPage)
-            ->push([['login' => 'last']]),
-    ]);
-
-    $logins = app(AppService::class)->listTeamMemberLogins(99999, 'acme', 'core');
-
-    expect($logins)->toHaveCount(101)->and($logins[100])->toBe('last');
-});
-
-it('returns null for a team it cannot read', function (int $status) {
-    Http::fake(gitHubTokenFake() + ['api.github.com/orgs/*' => Http::response([], $status)]);
-
-    expect(app(AppService::class)->listTeamMemberLogins(99999, 'acme', 'core'))->toBeNull();
-})->with([403, 404]);
-
 it('encodes each segment of a deleted branch and keeps the slashes', function () {
     Http::fake(gitHubTokenFake() + ['api.github.com/repos/*' => Http::response('', 204)]);
 

@@ -1,8 +1,10 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
+import riskProfile from './risk-profile'
 import approvals from './approvals'
 import runs from './runs'
 import settings from './settings'
 import config from './config'
+import concerns from './concerns'
 import manifest from './manifest'
 import claudeAccount from './claude-account'
 import unattendedClaudeAccount from './unattended-claude-account'
@@ -358,7 +360,7 @@ destroy.delete = (args: { repository: string | number | { slug: string | number 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::toggleActive
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:46
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:32
 * @route '/repos/{repository}/toggle-active'
 */
 export const toggleActive = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -373,7 +375,7 @@ toggleActive.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::toggleActive
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:46
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:32
 * @route '/repos/{repository}/toggle-active'
 */
 toggleActive.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -406,7 +408,7 @@ toggleActive.url = (args: { repository: string | number | { slug: string | numbe
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::toggleActive
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:46
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:32
 * @route '/repos/{repository}/toggle-active'
 */
 toggleActive.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -416,7 +418,7 @@ toggleActive.post = (args: { repository: string | number | { slug: string | numb
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::rerunSetup
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:54
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:40
 * @route '/repos/{repository}/rerun-setup'
 */
 export const rerunSetup = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -431,7 +433,7 @@ rerunSetup.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::rerunSetup
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:54
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:40
 * @route '/repos/{repository}/rerun-setup'
 */
 rerunSetup.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -464,7 +466,7 @@ rerunSetup.url = (args: { repository: string | number | { slug: string | number 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::rerunSetup
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:54
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:40
 * @route '/repos/{repository}/rerun-setup'
 */
 rerunSetup.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -474,7 +476,7 @@ rerunSetup.post = (args: { repository: string | number | { slug: string | number
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::reviewOpenPrs
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:81
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:67
 * @route '/repos/{repository}/review-open-prs'
 */
 export const reviewOpenPrs = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -489,7 +491,7 @@ reviewOpenPrs.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::reviewOpenPrs
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:81
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:67
 * @route '/repos/{repository}/review-open-prs'
 */
 reviewOpenPrs.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -522,7 +524,7 @@ reviewOpenPrs.url = (args: { repository: string | number | { slug: string | numb
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::reviewOpenPrs
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:81
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:67
 * @route '/repos/{repository}/review-open-prs'
 */
 reviewOpenPrs.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -531,66 +533,8 @@ reviewOpenPrs.post = (args: { repository: string | number | { slug: string | num
 })
 
 /**
-* @see \App\Http\Controllers\Repositories\RepositoryActionController::riskProfile
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:19
-* @route '/repos/{repository}/risk-profile'
-*/
-export const riskProfile = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: riskProfile.url(args, options),
-    method: 'post',
-})
-
-riskProfile.definition = {
-    methods: ["post"],
-    url: '/repos/{repository}/risk-profile',
-} satisfies RouteDefinition<["post"]>
-
-/**
-* @see \App\Http\Controllers\Repositories\RepositoryActionController::riskProfile
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:19
-* @route '/repos/{repository}/risk-profile'
-*/
-riskProfile.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
-    if (typeof args === 'string' || typeof args === 'number') {
-        args = { repository: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'slug' in args) {
-        args = { repository: args.slug }
-    }
-
-    if (Array.isArray(args)) {
-        args = {
-            repository: args[0],
-        }
-    }
-
-    args = applyUrlDefaults(args)
-
-    const parsedArgs = {
-        repository: typeof args.repository === 'object'
-        ? args.repository.slug
-        : args.repository,
-    }
-
-    return riskProfile.definition.url
-            .replace('{repository}', parsedArgs.repository.toString())
-            .replace(/\/+$/, '') + queryParams(options)
-}
-
-/**
-* @see \App\Http\Controllers\Repositories\RepositoryActionController::riskProfile
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:19
-* @route '/repos/{repository}/risk-profile'
-*/
-riskProfile.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: riskProfile.url(args, options),
-    method: 'post',
-})
-
-/**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::rebuildDeployments
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:107
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:93
 * @route '/repos/{repository}/rebuild-deployments'
 */
 export const rebuildDeployments = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -605,7 +549,7 @@ rebuildDeployments.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::rebuildDeployments
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:107
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:93
 * @route '/repos/{repository}/rebuild-deployments'
 */
 rebuildDeployments.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -638,7 +582,7 @@ rebuildDeployments.url = (args: { repository: string | number | { slug: string |
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryActionController::rebuildDeployments
-* @see app/Http/Controllers/Repositories/RepositoryActionController.php:107
+* @see app/Http/Controllers/Repositories/RepositoryActionController.php:93
 * @route '/repos/{repository}/rebuild-deployments'
 */
 rebuildDeployments.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -662,6 +606,7 @@ const repos = {
     rerunSetup: Object.assign(rerunSetup, rerunSetup),
     config: Object.assign(config, config),
     reviewOpenPrs: Object.assign(reviewOpenPrs, reviewOpenPrs),
+    concerns: Object.assign(concerns, concerns),
     rebuildDeployments: Object.assign(rebuildDeployments, rebuildDeployments),
     manifest: Object.assign(manifest, manifest),
     claudeAccount: Object.assign(claudeAccount, claudeAccount),

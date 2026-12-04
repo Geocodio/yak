@@ -9,6 +9,7 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Services\ReviewApprovalPolicy;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Ai;
 
 const POLICY_PR_URL = 'https://github.com/acme/api/pull/42';
@@ -41,6 +42,7 @@ function policyEvaluate(array $files, ParsedReview $review, array $metadata = []
 
 function fakePolicyClassifier(string $kind = 'presentation_or_internal', array $touched = []): void
 {
+    Cache::flush();
     Ai::fakeAgent(ConcernClassifier::class, [policyAnswer($kind, $touched), policyAnswer($kind, $touched)]);
 }
 
@@ -109,7 +111,7 @@ it('holds when not every pull request commit could be read', function (callable 
 it('holds without a concerns file', function () {
     fakeYakFiles([]);
     expect(policyEvaluate(policyFiles(), policyReview())['reasons'])
-        ->toBe(['No concerns file (risk-profile.yml version 2) on the default branch.']);
+        ->toBe(['No concerns file (.yak/risk-profile.yml) on the default branch.']);
 });
 
 it('holds without required status checks', function () {

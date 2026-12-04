@@ -23,6 +23,6 @@ export type GeneralRepository = Pick<
     | 'defaultResponsibleUserId' | 'ciSystem' | 'sentryProject' | 'prReviewEnabled' | 'githubFullName' | 'githubUrl' | 'githubNameDiverged'
 >;
 
-export type ReviewRepository = Pick<RepositoryDetail, 'slug' | 'defaultBranch' | 'prReviewEnabled' | 'reviewPolicy' | 'riskProfiles' | 'riskProfileActionUrl' | 'pathExcludes'>;
+export type ReviewRepository = Pick<RepositoryDetail, 'slug' | 'defaultBranch' | 'prReviewEnabled' | 'pathExcludes'>;
 
 export type PreviewsRepository = Pick<RepositoryDetail, 'slug' | 'deploymentsEnabled' | 'previewRepairEnabled'>;

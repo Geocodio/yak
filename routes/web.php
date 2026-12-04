@@ -72,7 +72,6 @@ use App\Http\Controllers\Repositories\RepositoryClaudeAccountController;
 use App\Http\Controllers\Repositories\RepositoryController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
-use App\Http\Controllers\Repositories\RiskProfileController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\McpLoginController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -194,9 +193,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
         ->where('repository', '.+');
-    Route::get('repos/{repository}/risk-profile', RiskProfileController::class)
+    Route::get('repos/{repository}/risk-profile', [RepositoryActionController::class, 'showConcerns'])
         ->name('repos.risk-profile.show')
-        ->middleware('throttle:30,1')
         ->where('repository', '.+');
     Route::get('repos/{repository}/approvals', [ApprovalSettingsController::class, 'show'])
         ->name('repos.approvals.show')
@@ -249,8 +247,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('repos/{repository}/review-open-prs', [RepositoryActionController::class, 'reviewOpenPrs'])
         ->name('repos.review-open-prs')
         ->where('repository', '.+');
-    Route::post('repos/{repository}/risk-profile', [RepositoryActionController::class, 'riskProfile'])
-        ->name('repos.risk-profile')
+    Route::post('repos/{repository}/concerns/draft', [RepositoryActionController::class, 'draftConcerns'])
+        ->name('repos.concerns.draft')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rebuild-deployments', [RepositoryActionController::class, 'rebuildDeployments'])
         ->name('repos.rebuild-deployments')

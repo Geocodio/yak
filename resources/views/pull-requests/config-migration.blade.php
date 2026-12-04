@@ -7,11 +7,6 @@ Yak now reads per-repository settings from a `.yak/` directory on the default br
 @foreach ($files as $path => $source)
 | `{!! $path !!}` | {!! $source !!} |
 @endforeach
-@if ($riskProfileUnapproved)
-
-> [!WARNING]
-> **The risk profile was never approved.** This is the draft Yak generated on {!! $riskProfileDate !!}. Nobody approved it in Yak. Merging this pull request approves it, so review every area, risk level and path before merging, or remove the file from this pull request and add it later.
-@endif
 @if ($checksLostAppPin !== [])
 
 > [!NOTE]

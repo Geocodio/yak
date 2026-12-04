@@ -6,6 +6,7 @@ use App\Contracts\SandboxShell;
 use App\Exceptions\ExternalBranchPushException;
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
+use Illuminate\Support\Facades\Log;
 
 trait ResumesAgentOnExistingBranch
 {
@@ -87,8 +88,10 @@ trait ResumesAgentOnExistingBranch
     }
 
     /**
-     * Push new commits onto a branch a person owns. Uncommitted work is
-     * discarded (only commits are pushed). Their pushes during the run are
+     * Push new commits onto a branch a person owns. Uncommitted changes to
+     * tracked files are discarded (only commits are pushed). Untracked files
+     * stay: they are never pushed, and the preview's web server can leave
+     * some the sandbox user cannot delete. Their pushes during the run are
      * rebased under Yak's commits, never overwritten: a conflict aborts the
      * rebase and a rejected push fails, and neither ever forces.
      *
@@ -112,19 +115,35 @@ trait ResumesAgentOnExistingBranch
 
         $this->configureGitAccess($sandbox, $containerName);
 
-        if ($sandbox->run($containerName, "cd {$workspacePath} && git reset --hard HEAD && git clean -fd", timeout: 60)->exitCode() !== 0) {
-            throw $cannotUpdate;
-        }
+        $runOrFail = function (string $command, int $timeout) use ($sandbox, $containerName, $workspacePath, $branchName, $cannotUpdate): void {
+            $result = $sandbox->run($containerName, "cd {$workspacePath} && {$command}", timeout: $timeout);
 
-        if ($sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$escapedBranch}", timeout: 60)->exitCode() !== 0) {
-            throw $cannotUpdate;
-        }
+            if ($result->exitCode() !== 0) {
+                Log::warning('Could not update an external branch before pushing', [
+                    'branch' => $branchName,
+                    'command' => $command,
+                    'error' => trim($result->errorOutput() ?: $result->output()),
+                ]);
+
+                throw $cannotUpdate;
+            }
+        };
+
+        $runOrFail('git reset --hard HEAD', 60);
+        $runOrFail("git fetch origin {$escapedBranch}", 60);
 
         $remoteRef = escapeshellarg("origin/{$branchName}");
-        $ancestorExitCode = $sandbox->run($containerName, "cd {$workspacePath} && git merge-base --is-ancestor {$remoteRef} HEAD", timeout: 30)->exitCode();
+        $ancestor = $sandbox->run($containerName, "cd {$workspacePath} && git merge-base --is-ancestor {$remoteRef} HEAD", timeout: 30);
+        $ancestorExitCode = $ancestor->exitCode();
 
         // Exit 1 means the remote has commits HEAD lacks; any other failure is a git error.
         if ($ancestorExitCode > 1) {
+            Log::warning('Could not update an external branch before pushing', [
+                'branch' => $branchName,
+                'command' => 'git merge-base --is-ancestor',
+                'error' => trim($ancestor->errorOutput()),
+            ]);
+
             throw $cannotUpdate;
         }
 

@@ -91,11 +91,14 @@ it('names a nested unknown key', function () {
     expect($errors)->toBe(['review.enabeld: unknown key', 'review.approval.max_file: unknown key']);
 });
 
-it('names an unknown key inside a risk profile area', function () {
-    $yaml = "version: 1\nareas:\n  - name: A\n    paths: [ \"a/**\" ]\n    symbols: []\n    risk: low\n    rationale: r\n    evidence: [ \"x\" ]\n    colour: red\n";
+it('rejects a risk profile without version 2', function (string $yaml) {
+    $errors = parseYak('risk-profile.yml', $yaml)['errors'];
 
-    expect(parseYak('risk-profile.yml', $yaml)['errors'])->toBe(['areas.0.colour: unknown key']);
-});
+    expect(implode("\n", $errors))->toContain('version: The version must be 2.');
+})->with([
+    'version 1 with areas' => ["version: 1\nareas:\n  - name: A\n    paths: [ \"a/**\" ]\n    symbols: []\n    risk: low\n    rationale: r\n    evidence: [ x ]\nunknowns: []\n"],
+    'no version' => ["concerns:\n  - name: Billing\n    approval: always_human\n    description: Money moves here.\n"],
+]);
 
 it('rejects files that are not a YAML mapping', function (string $content) {
     $result = parseYak('config.yml', $content);
@@ -123,12 +126,13 @@ it('validates preview.yml like the manifest form', function () {
         ->and(parseYak('preview.yml', "port: 80\nhealth_probe_path: /up\nimage: php\n")['errors'])->toContain('image: unknown key');
 });
 
-it('validates risk-profile.yml with the shared area rules and unique names', function () {
-    $area = "  - name: Billing\n    risk: critical\n    paths: [ \"app/Billing/**\" ]\n    symbols: []\n    rationale: Charges cards.\n    evidence: [ \"InvoiceCalculator rounds per line\" ]\n";
+it('validates risk-profile.yml concerns and unique names', function () {
+    $concern = "  - name: Billing\n    approval: always_human\n    description: Money moves here.\n";
 
-    expect(parseYak('risk-profile.yml', "version: 1\nareas:\n{$area}unknowns: []\n")['errors'])->toBe([])
-        ->and(implode("\n", parseYak('risk-profile.yml', "version: 1\nareas:\n{$area}{$area}")['errors']))->toContain('areas.1.name: ')
-        ->and(implode("\n", parseYak('risk-profile.yml', "version: 1\nareas: []\n")['errors']))->toContain('areas: ');
+    expect(parseYak('risk-profile.yml', "version: 2\nconcerns:\n{$concern}")['errors'])->toBe([])
+        ->and(implode("\n", parseYak('risk-profile.yml', "version: 2\nconcerns:\n{$concern}{$concern}")['errors']))->toContain('concerns.1.name: ')
+        ->and(parseYak('risk-profile.yml', "version: 2\nconcerns: []\n")['errors'])->toBe([])
+        ->and(implode("\n", parseYak('risk-profile.yml', "version: 2\nareas: []\nconcerns: []\n")['errors']))->toContain('areas: unknown key');
 });
 
 it('limits AGENTS.md to 10000 characters and passes preview.sh through', function () {
@@ -145,9 +149,3 @@ it('caps the error list and counts the rest', function () {
     expect($errors)->toHaveCount(RepositoryConfigParser::MAX_ERRORS + 1)
         ->and(end($errors))->toBe('… and 4900 more errors');
 });
-
-it('rejects risk profile path globs with characters outside the glob set', function (string $glob) {
-    $yaml = "version: 1\nareas:\n  - name: Billing\n    paths: [ \"{$glob}\" ]\n    symbols: []\n    risk: high\n    rationale: Money\n    evidence: [ a ]\nunknowns: []\n";
-
-    expect(implode("\n", parseYak('risk-profile.yml', $yaml)['errors']))->toContain('areas.0.paths.0: ');
-})->with(['hash' => 'app/#x', 'space' => 'app/Billing x']);

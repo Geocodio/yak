@@ -2,8 +2,29 @@
 
 namespace App\Services;
 
+use App\Enums\TaskMode;
+use App\Jobs\ResearchYakJob;
+use App\Models\Repository;
+use App\Models\YakTask;
+use Illuminate\Support\Str;
+
 class ConcernsDraft
 {
+    public function start(Repository $repository, string $source = 'cli'): YakTask
+    {
+        $task = YakTask::create([
+            'repo' => $repository->slug,
+            'external_id' => 'risk-profile-' . Str::uuid(),
+            'mode' => TaskMode::Research, 'source' => $source,
+            'description' => app(PromptResolver::class)->render('tasks-risk-profile'),
+            'context' => json_encode(['risk_profile_draft' => true]),
+            'responsible_name' => app(ResponsiblePersonResolver::class)->resolve(null, null, $repository->slug),
+        ]);
+        app(AgentJobDispatcher::class)->dispatch($task, ResearchYakJob::class);
+
+        return $task;
+    }
+
     /**
      * Validates the agent's concerns JSON with the same rules as a version 2
      * `.yak/risk-profile.yml`, and rejects any key beyond the three concern fields.

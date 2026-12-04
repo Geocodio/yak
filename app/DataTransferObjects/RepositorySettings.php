@@ -90,34 +90,8 @@ final readonly class RepositorySettings
     }
 
     /**
-     * The profile from `.yak/risk-profile.yml` in the shape the reviewer uses.
-     * Merging the file's PR approved it, so it never expires. Null means the
-     * caller falls back to the database profile.
-     *
-     * @return array<string, mixed>|null
-     */
-    public function riskProfile(): ?array
-    {
-        $file = $this->snapshot->file('risk-profile.yml');
-
-        if ($file === null || ! is_array($file->data) || ($file->data['version'] ?? 1) !== 1) {
-            return null;
-        }
-
-        return [
-            'schema_version' => 1,
-            'repo' => $this->repository->slug,
-            'source' => 'file',
-            'source_sha' => $file->validCommitSha,
-            'areas' => $file->data['areas'],
-            'unknowns' => $file->data['unknowns'] ?? [],
-            'version' => hash('sha256', (string) $file->content),
-        ];
-    }
-
-    /**
-     * The plain-language concerns from a version 2 `.yak/risk-profile.yml`.
-     * Null when the file is missing, invalid or version 1.
+     * The plain-language concerns from `.yak/risk-profile.yml`.
+     * Null when the file is missing or invalid.
      *
      * @return list<array{name: string, approval: 'always_human'|'when_tested', description: string}>|null
      */

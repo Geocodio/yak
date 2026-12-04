@@ -44,7 +44,7 @@ Keep `yak_app_key` as it is. The old database holds values encrypted with it. Th
 
 Do these in order. Pick a quiet time: the container is recreated.
 
-1. Back up the MariaDB database and `/home/yak/data`. The migrations only add tables and columns, but a dump is the way back. See [Backups](operations.md#backups).
+1. Back up the MariaDB database and `/home/yak/data`. The migrations add tables and columns and drop the `risk_profiles` table, so a dump is the only way back for that table. See [Backups](operations.md#backups).
 2. Install Go 1.26+ and Node.js on the machine that runs Ansible.
 3. `git pull` the release, add the new variables to the vault.
 4. Run the full playbook: `ansible-playbook ansible/playbook.yml`. Do not use `--tags yak-container` for this first run, because the broker, SSH and sandbox network roles are not in that tag. In order, the playbook:
@@ -70,9 +70,10 @@ Do these in order. Pick a quiet time: the container is recreated.
    docker exec -u www-data yak php artisan yak:migrate-config
    ```
 
-   Use `--repo=<slug>` for one repository. A repository that already has `.yak/` files is skipped.
-9. Repository templates built on an older base image are out of date. Re-run setup for a repository (`yak:setup-repo <slug>` or **Run setup again** in its Sandbox section) if its first thread reports a stale or missing template.
-10. If you used the shared login before, you can stop running `yak-claude-login`. The System rows "Claude CLI" and "Claude Max Session" still probe it and may stay red. Threads do not depend on them.
+   Use `--repo=<slug>` for one repository. A repository that already has `.yak/` files is skipped. The pull request no longer writes a risk profile; concerns come from a file you draft in step 9.
+9. Convert any `.yak/risk-profile.yml` to the concerns format (`version: 2`). Yak no longer reads the older format (`version: 1`) or the `risk_profiles` database table, which the migrations drop. A repository whose file is still `version: 1` counts as invalid: with the co-owner gate on `enforce`, every change is held, and risk-based approvals approve nothing. Open the repository's **Approvals** page and use **Draft concerns** to get a pull request with a version 2 file, then merge it. Details: [Repository config](repo-config.md).
+10. Repository templates built on an older base image are out of date. Re-run setup for a repository (`yak:setup-repo <slug>` or **Run setup again** in its Sandbox section) if its first thread reports a stale or missing template.
+11. If you used the shared login before, you can stop running `yak-claude-login`. The System rows "Claude CLI" and "Claude Max Session" still probe it and may stay red. Threads do not depend on them.
 
 ### Tasks in flight
 
@@ -82,7 +83,7 @@ Do these in order. Pick a quiet time: the container is recreated.
 
 The old agent path is gone, so a rollback is a redeploy of the previous image, not a switch.
 
-1. The new migrations only create tables and add columns, so the previous version runs against the migrated database. You do not need to undo them.
+1. The new migrations add tables and columns and drop the `risk_profiles` table. The previous version expects that table, so roll back that one migration first (`php artisan migrate:rollback --path=database/migrations/2026_12_04_125837_drop_risk_profiles_table.php` in the new image) or restore the dump from step 1.
 2. Check out the previous release and redeploy its image with its own playbook: `ansible-playbook ansible/playbook.yml --tags yak-container -e yak_image_tag=<previous sha>`. Use the vault and roles of that release, since the old image expects the database queue.
 3. Jobs queued on Redis while the new version ran stay in Redis and do not run on the old version. Let the queues empty before you roll back.
 4. Threads and their session data stay in the database, unused by the old version.

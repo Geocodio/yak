@@ -56,30 +56,6 @@ it('shows the open config PR waiting for review', function () {
         ->assertNoJavascriptErrors();
 });
 
-it('links the settings page to the risk profile page', function () {
-    $repository = Repository::factory()->create(['pr_review_enabled' => true]);
-    fakeYakFiles(['risk-profile.yml' => riskProfileYaml()]);
-    fakeRiskMapGitHub(['app/Http/Kernel.php'], null);
-    $this->actingAs(User::factory()->create());
-
-    visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'review']))
-        ->click('Open risk profile')
-        ->assertPathIs('/repos/' . $repository->slug . '/risk-profile')
-        ->assertNoJavascriptErrors();
-});
-
-it('links the database draft block to the risk profile page', function () {
-    $repository = Repository::factory()->create(['pr_review_enabled' => true]);
-    fakeYakFiles([]);
-    fakeNoRiskProfilePullRequest();
-    $this->actingAs(User::factory()->create());
-
-    visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'review']))
-        ->click('Open risk profile')
-        ->assertPathIs('/repos/' . $repository->slug . '/risk-profile')
-        ->assertNoJavascriptErrors();
-});
-
 it('names the shared account when the user has none', function () {
     $repository = Repository::factory()->create();
     ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Geocodio', 'validated_at' => now()]);

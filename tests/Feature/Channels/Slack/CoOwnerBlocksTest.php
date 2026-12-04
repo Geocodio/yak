@@ -57,7 +57,7 @@ it('explains a hold where files could not be checked', function () {
 it('says so when nobody could be asked', function () {
     $request = heldRequest(['asked_user_ids' => []]);
 
-    expect(allText(CoOwnerBlocks::threadHeld($request)))->toContain('Nobody could be asked yet: no CODEOWNERS owner or fallback owner resolves to a linked user with write access. Anyone with write access to acme/web can approve from the thread.');
+    expect(allText(CoOwnerBlocks::threadHeld($request)))->toContain('Nobody could be asked yet: no tagged co-owner, earlier reviewer or fallback owner resolves to a linked user with write access. Anyone with write access to acme/web can approve from the thread.');
 });
 
 it('builds the direct message with the details and three buttons', function () {

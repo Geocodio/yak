@@ -6,16 +6,13 @@ use App\Channels\GitHub\AppService;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
-use App\Http\Resources\RiskProfilePageData;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
-use App\Services\RiskProfileVerdict;
 use App\Services\TaskLogger;
 use App\Support\ApprovalFloor;
-use App\Support\CodeOwners;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -28,15 +25,12 @@ class CoOwnerGate
 {
     private const LISTING_CAP = 300;
 
-    private const LISTING_MESSAGE = 'GitHub compares at most 300 files, so Yak cannot see every file and holds this change.';
-
     public const int EXPIRY_DAYS = 7;
 
     private const EXEMPT_SOURCES = ['sentry', 'flaky-test', 'ci-failure'];
 
     public function __construct(
         private AppService $github,
-        private RiskProfileVerdict $verdict,
         private TaskRequester $requesters,
         private GitHubWriteAccess $writeAccess,
         private CoOwnerResolver $resolver,
@@ -115,7 +109,7 @@ class CoOwnerGate
     }
 
     /**
-     * Exempt tasks skip the area and requester checks, but a change to the
+     * Exempt tasks skip the concern and requester checks, but a change to the
      * config floor paths is always held, and so is a compare that fails.
      *
      * @return array<string, mixed>|null
@@ -128,19 +122,33 @@ class CoOwnerGate
             return $this->outcome(['compare_failed'], true);
         }
 
-        $verdict = $this->verdict->evaluate($changed, [], CodeOwners::empty(), self::LISTING_CAP, self::LISTING_MESSAGE);
+        if (count($changed) >= self::LISTING_CAP) {
+            return $this->outcome(['listing'], true, changed: $changed, isEverythingHeld: true);
+        }
 
-        if (! $verdict['isFloorHeld'] && ! $verdict['isUncheckedHeld'] && $verdict['capReason'] === null) {
+        $floorPaths = ApprovalFloor::heldPaths($changed, (array) config('yak.pr_review.config_floor_paths', []));
+
+        if ($floorPaths === []) {
             return null;
         }
 
-        $reasons = array_values(array_filter([
-            $verdict['isFloorHeld'] ? 'floor' : null,
-            $verdict['isUncheckedHeld'] ? 'unchecked' : null,
-            $verdict['capReason'],
-        ]));
+        return $this->outcome(['floor'], true, changed: $changed, isHeldByPath: $this->heldByPath($changed, $floorPaths));
+    }
 
-        return $this->outcome($reasons, true, changed: $changed, isHeldByPath: array_column($verdict['files'], 'isHeld', 'path'));
+    /**
+     * @param  list<array<string, mixed>>  $changed
+     * @param  list<string>  $floorPaths
+     * @return array<string, bool>
+     */
+    private function heldByPath(array $changed, array $floorPaths): array
+    {
+        $isHeldByPath = [];
+        foreach ($changed as $file) {
+            $isHeldByPath[(string) ($file['filename'] ?? '')] = in_array($file['filename'] ?? null, $floorPaths, true)
+                || in_array($file['previous_filename'] ?? null, $floorPaths, true);
+        }
+
+        return $isHeldByPath;
     }
 
     /**
@@ -181,71 +189,11 @@ class CoOwnerGate
         $settings = $repository->settings();
         $concerns = $settings->concerns();
 
-        if ($concerns !== null) {
-            return $this->judgeByConcerns($concerns, $changed);
-        }
-
-        $profile = RiskProfilePageData::effectiveProfile($repository, $settings);
-
-        if ($profile === null) {
+        if ($concerns === null) {
             return $this->outcome(['no_profile'], true, changed: $changed, isEverythingHeld: true);
         }
 
-        $attempts = [];
-        $sha = $settings->snapshot->commitSha;
-        $codeOwners = CodeOwners::empty();
-        if ($sha === null) {
-            $attempts[] = ['entry' => 'CODEOWNERS', 'kind' => 'codeowners', 'outcome' => 'error'];
-        } else {
-            try {
-                $codeOwners = RiskProfilePageData::codeOwners($repository, $sha);
-            } catch (Throwable $exception) {
-                report($exception);
-                $attempts[] = ['entry' => 'CODEOWNERS', 'kind' => 'codeowners', 'outcome' => 'error'];
-            }
-        }
-
-        $areas = array_values((array) ($profile['areas'] ?? []));
-        $verdict = $this->verdict->evaluate($changed, $areas, $codeOwners, self::LISTING_CAP, self::LISTING_MESSAGE);
-
-        if (! $verdict['isHeld']) {
-            return null;
-        }
-
-        $reasons = array_values(array_filter([
-            $verdict['isFloorHeld'] ? 'floor' : null,
-            $verdict['isUncheckedHeld'] ? 'unchecked' : null,
-            $verdict['capReason'],
-        ]));
-
-        $matchedAreas = [];
-        foreach ($verdict['heldAreas'] as $area) {
-            $matchedAreas[] = [
-                'name' => $area['name'],
-                'risk' => $area['risk'],
-                'rationale' => (string) ($areas[$area['index']]['rationale'] ?? ''),
-                'paths' => array_values(array_map(
-                    fn (array $file): string => $file['path'],
-                    array_filter($verdict['files'], fn (array $file): bool => $file['isHeld'] && ($file['area']['index'] ?? null) === $area['index']),
-                )),
-            ];
-        }
-
-        $isHeldByPath = [];
-        foreach ($verdict['files'] as $file) {
-            $isHeldByPath[$file['path']] = $file['isHeld'];
-        }
-
-        return $this->outcome(
-            $reasons,
-            true,
-            changed: $changed,
-            isHeldByPath: $isHeldByPath,
-            matchedAreas: $matchedAreas,
-            profile: $profile,
-            askEntries: $verdict['asks'],
-            attempts: $attempts,
-        );
+        return $this->judgeByConcerns($concerns, $changed);
     }
 
     /**
@@ -266,13 +214,7 @@ class CoOwnerGate
         $floorPaths = ApprovalFloor::heldPaths($changed);
 
         if ($floorPaths !== []) {
-            $isHeldByPath = [];
-            foreach ($changed as $file) {
-                $isHeldByPath[(string) ($file['filename'] ?? '')] = in_array($file['filename'] ?? null, $floorPaths, true)
-                    || in_array($file['previous_filename'] ?? null, $floorPaths, true);
-            }
-
-            return $this->outcome(['floor'], true, changed: $changed, isHeldByPath: $isHeldByPath);
+            return $this->outcome(['floor'], true, changed: $changed, isHeldByPath: $this->heldByPath($changed, $floorPaths));
         }
 
         if ($concerns === []) {
@@ -301,12 +243,9 @@ class CoOwnerGate
      * @param  list<array<string, mixed>>  $changed
      * @param  array<string, bool>  $isHeldByPath
      * @param  list<array<string, mixed>>  $matchedAreas
-     * @param  array<string, mixed>|null  $profile
-     * @param  list<string>  $askEntries
-     * @param  list<array{entry: string, kind: string, outcome: string}>  $attempts
      * @return array<string, mixed>
      */
-    private function outcome(array $reasons, bool $isAsking, array $changed = [], array $isHeldByPath = [], bool $isEverythingHeld = false, array $matchedAreas = [], ?array $profile = null, array $askEntries = [], array $attempts = []): array
+    private function outcome(array $reasons, bool $isAsking, array $changed = [], array $isHeldByPath = [], bool $isEverythingHeld = false, array $matchedAreas = []): array
     {
         $files = [];
         foreach ($changed as $file) {
@@ -331,10 +270,6 @@ class CoOwnerGate
             'isAsking' => $isAsking,
             'files' => $files,
             'matchedAreas' => $matchedAreas,
-            'source' => $profile === null ? 'none' : (($profile['source'] ?? null) === 'file' ? 'file' : 'database'),
-            'sourceSha' => $profile !== null && ($profile['source'] ?? null) === 'file' ? ($profile['source_sha'] ?? null) : null,
-            'askEntries' => $askEntries,
-            'attempts' => $attempts,
         ];
     }
 
@@ -344,21 +279,23 @@ class CoOwnerGate
     private function createRequest(YakTask $task, Repository $repository, array $outcome): CoOwnerRequest
     {
         $users = [];
-        $attempts = $outcome['attempts'];
+        $attempts = [];
 
         if ($outcome['isAsking']) {
             try {
-                $resolved = $this->resolver->resolve($repository, $task, $outcome['askEntries']);
+                $resolved = $this->resolver->resolve($repository, $task);
                 $users = $resolved['users'];
-                $attempts = [...$attempts, ...$resolved['attempts']];
+                $attempts = $resolved['attempts'];
             } catch (Throwable $exception) {
                 report($exception);
                 $attempts[] = ['entry' => 'owners', 'kind' => 'codeowners', 'outcome' => 'error'];
             }
         }
 
+        $settings = $repository->settings();
+        $hasConcernsFile = $settings->concerns() !== null;
         $isCreated = false;
-        $request = DB::transaction(function () use ($task, $repository, $outcome, $users, $attempts, &$isCreated): CoOwnerRequest {
+        $request = DB::transaction(function () use ($task, $repository, $outcome, $users, $attempts, $settings, $hasConcernsFile, &$isCreated): CoOwnerRequest {
             $locked = YakTask::whereKey($task->id)->lockForUpdate()->firstOrFail();
             $existing = $this->existingRequest($locked);
 
@@ -377,8 +314,8 @@ class CoOwnerGate
                 'root_task_id' => $locked->rootTask()->id,
                 'repository_id' => $repository->id,
                 'status' => CoOwnerRequestStatus::Pending,
-                'profile_source' => $outcome['source'],
-                'profile_commit_sha' => $outcome['sourceSha'],
+                'profile_source' => $hasConcernsFile ? 'file' : 'none',
+                'profile_commit_sha' => $hasConcernsFile ? $settings->snapshot->commitSha : null,
                 'matched_areas' => $outcome['matchedAreas'],
                 'hold_reasons' => $outcome['reasons'],
                 'changed_files' => $files,

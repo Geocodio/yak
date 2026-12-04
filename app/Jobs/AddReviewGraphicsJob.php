@@ -9,7 +9,6 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Services\PullRequestDescription\DescriptionImages;
 use App\Services\PullRequestDescription\DescriptionSections;
-use App\Services\PullRequestDescription\RiskReporter;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewGraphics\ReviewPills;
@@ -65,7 +64,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return "{$this->prReviewId}:{$this->which}";
     }
 
-    public function handle(GitHubAppService $github, DescriptionImages $images, ReviewPills $pills, RiskReporter $riskReporter): void
+    public function handle(GitHubAppService $github, DescriptionImages $images, ReviewPills $pills): void
     {
         $review = PrReview::find($this->prReviewId);
         $repository = $review === null ? null : Repository::where('slug', $review->repo)->first();
@@ -103,7 +102,7 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $hasInvalidPill = array_filter($neededPills, fn (array $pill): bool => ! ReviewPills::isValid($pill[0], $pill[1])) !== [];
         $hasPills = $isFinal && ! $hasInvalidPill && $pills->ensure($neededPills);
         $maps = $this->which === 'first' && ($state['yak_opened'] ?? true) === false && $task !== null && $commit !== ''
-            ? $this->maps($github, $images, $riskReporter, $repository, $review, $installationId, $commit)
+            ? $this->maps($github, $images, $repository, $review, $installationId, $commit)
             : [];
 
         try {
@@ -287,16 +286,15 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     }
 
     /**
-     * The risk map and the files changed map of the reviewed commit, with the alt texts of the description.
+     * The files changed map of the reviewed commit, with the alt text of the description.
      * Null when the files could not be listed.
      *
      * @return list<array{image: array{light: string, dark: ?string}, alt: string}>|null
      */
-    private function maps(GitHubAppService $github, DescriptionImages $images, RiskReporter $riskReporter, Repository $repository, PrReview $review, int $installationId, string $commit): ?array
+    private function maps(GitHubAppService $github, DescriptionImages $images, Repository $repository, PrReview $review, int $installationId, string $commit): ?array
     {
         try {
             $files = array_values($github->listPullRequestFilesOrFail($installationId, $repository->github_full_name, (int) $review->pr_number));
-            $riskReport = $riskReporter->report($repository, $files);
             $changeReport = PullRequestChangeReport::fromFiles($files);
             $task = $review->task;
 
@@ -304,7 +302,6 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 return null;
             }
 
-            $risk = $images->risk($task, $commit, $riskReport);
             $changes = $images->changes($task, $commit, $changeReport);
         } catch (\Throwable $exception) {
             Log::warning('Could not draw the maps of the review', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
@@ -312,9 +309,6 @@ class AddReviewGraphicsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return null;
         }
 
-        return array_values(array_filter([
-            $risk === null || $riskReport->status === 'failed' ? null : ['image' => $risk, 'alt' => DescriptionSections::riskMapAlt($riskReport)],
-            $changes === null ? null : ['image' => $changes, 'alt' => DescriptionSections::filesMapAlt($changeReport)],
-        ]));
+        return $changes === null ? [] : [['image' => $changes, 'alt' => DescriptionSections::filesMapAlt($changeReport)]];
     }
 }

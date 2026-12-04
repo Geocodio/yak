@@ -43,7 +43,12 @@ it('replays stored reviews through the policy without writing or posting anythin
             'state' => 'closed', 'draft' => true,
         ]);
         $mock->shouldReceive('listPullRequestCommits')->andReturn([]);
-        $mock->shouldReceive('compareFilesOrFail')->andReturn([['filename' => 'src/a.php', 'status' => 'modified', 'patch' => '@@ -1 +1 @@']]);
+        $comparisons = 0;
+        $mock->shouldReceive('compareFilesOrFail')->andReturnUsing(function () use (&$comparisons) {
+            $comparisons++;
+
+            return [['filename' => 'src/a.php', 'status' => 'modified', 'patch' => "@@ -1 +1 @@\n+change {$comparisons}"]];
+        });
         $mock->shouldNotReceive('hasRequiredStatusChecks');
         $mock->shouldNotReceive('createPullRequestReview');
         $mock->shouldNotReceive('dismissPullRequestReview');
@@ -149,7 +154,7 @@ it('uses a local version 2 concerns file and rejects unreadable or version 1 fil
             ['#1', 'PR 1', 'COMMENT', 'behavior_change', 'Local only concern', 'Always needs a human: Local only concern'],
         ])->assertSuccessful();
 
-    file_put_contents($path, riskProfileYaml());
+    file_put_contents($path, versionOneRiskProfileYaml());
     $this->artisan('yak:approval-replay', ['slug' => $repository->slug, '--concerns' => $path])->assertFailed();
     $this->artisan('yak:approval-replay', ['slug' => $repository->slug, '--concerns' => $path . '.missing'])->assertFailed();
     unlink($path);

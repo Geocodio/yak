@@ -1,7 +1,11 @@
 <?php
 
 use App\Ai\Agents\ConcernClassifier;
+use App\DataTransferObjects\ConcernCheckResult;
+use App\Enums\ConcernCheckFailure;
+use App\Models\Prompt;
 use App\Services\ConcernCheck;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Ai;
 
 beforeEach(function (): void {
@@ -143,4 +147,85 @@ test('either run being uncertain makes the result uncertain and the agent runs t
         return ++$promptCount === 2;
     });
     expect($promptCount)->toBe(2);
+});
+
+test('it reuses the result for the same concerns and diff', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer(), classifierAnswer()]);
+
+    $first = (new ConcernCheck)->check(concernList(), concernFiles());
+    $second = (new ConcernCheck)->check(concernList(), concernFiles());
+
+    expect($second)->toEqual($first);
+    ConcernClassifier::assertPromptedTimes(2);
+});
+
+test('it classifies again when the concerns change', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, array_fill(0, 4, classifierAnswer()));
+    $changed = concernList();
+    $changed[0]['description'] = 'Moves money and invoices';
+
+    (new ConcernCheck)->check(concernList(), concernFiles());
+    (new ConcernCheck)->check($changed, concernFiles());
+
+    ConcernClassifier::assertPromptedTimes(4);
+});
+
+test('it does not cache a failed check', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer([], 'other'), classifierAnswer(), classifierAnswer()]);
+
+    $first = (new ConcernCheck)->check(concernList(), concernFiles());
+    $second = (new ConcernCheck)->check(concernList(), concernFiles());
+
+    expect($first->failure)->not->toBeNull()
+        ->and($second->failure)->toBeNull();
+});
+
+test('a malformed cache entry counts as a miss', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer(), classifierAnswer(), classifierAnswer(), classifierAnswer()]);
+    (new ConcernCheck)->check(concernList(), concernFiles());
+    $keys = array_keys((fn () => $this->storage)->call(Cache::getStore()));
+    $entryKey = collect($keys)->first(fn (string $key): bool => str_starts_with($key, 'concern-check:') && ! str_ends_with($key, ':lock'));
+    Cache::put($entryKey, ['touchedConcerns' => 'nope'], 60);
+
+    $result = (new ConcernCheck)->check(concernList(), concernFiles());
+
+    expect($result->failure)->toBeNull();
+    ConcernClassifier::assertPromptedTimes(4);
+});
+
+test('a cache outage still gives the classifier answer', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer(), classifierAnswer()]);
+    Cache::shouldReceive('get')->andThrow(new RuntimeException('cache down'));
+    Cache::shouldReceive('lock')->andThrow(new RuntimeException('cache down'));
+    Cache::shouldReceive('put')->andThrow(new RuntimeException('cache down'));
+
+    $result = (new ConcernCheck)->check(concernList(), concernFiles());
+
+    expect($result->isClear())->toBeTrue();
+});
+
+test('every failed check carries a reason code', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer([], 'other')]);
+
+    expect((new ConcernCheck)->check(concernList(), [])->failureCode)->toBe(ConcernCheckFailure::NoFiles)
+        ->and((new ConcernCheck)->check(concernList(), [['filename' => 'a.bin', 'status' => 'added']])->failureCode)->toBe(ConcernCheckFailure::PatchMissing)
+        ->and((new ConcernCheck)->check(concernList(), concernFiles())->failureCode)->toBe(ConcernCheckFailure::UnexpectedAnswer);
+});
+
+test('it does not throw for a patch with invalid UTF-8', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, [classifierAnswer(), classifierAnswer()]);
+
+    $result = (new ConcernCheck)->check(concernList(), concernFiles("+\xB1\x31"));
+
+    expect($result)->toBeInstanceOf(ConcernCheckResult::class);
+});
+
+test('it classifies again when the classifier prompt changes', function (): void {
+    Ai::fakeAgent(ConcernClassifier::class, array_fill(0, 4, classifierAnswer()));
+
+    (new ConcernCheck)->check(concernList(), concernFiles());
+    Prompt::where('slug', 'agents-concern-classifier')->update(['content' => 'Be strict.', 'is_customized' => true]);
+    (new ConcernCheck)->check(concernList(), concernFiles());
+
+    ConcernClassifier::assertPromptedTimes(4);
 });

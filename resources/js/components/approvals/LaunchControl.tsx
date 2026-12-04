@@ -1,7 +1,7 @@
 import { Skeleton, Toggle } from '@geocodio/console-ui';
 import { Check, Eye, Lock, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Callout } from '@/components/riskProfile/RiskProfileStates';
+import { Callout } from '@/components/approvals/Callout';
 import type { ApprovalConcerns, ApprovalGithub, ApprovalLevel, ApprovalShadow, ApprovalsRepository } from '@/types/approvals';
 import { ARM_HELP } from './levels';
 
@@ -93,7 +93,7 @@ export function LaunchControl({ repository, github, concerns, shadow, draftLevel
                     {concerns.state === 'ready' ? (
                         <PreflightRow kind="ok" label={`Protected assets file on ${branch}`} status="Ready." note={`${concerns.items.length} ${concerns.items.length === 1 ? 'concern' : 'concerns'} listed.`} />
                     ) : (
-                        <PreflightRow kind="blocked" label={`Protected assets file on ${branch}`} status="Missing." note="Yak approves nothing until a version 2 file is merged." />
+                        <PreflightRow kind="blocked" label={`Protected assets file on ${branch}`} status="Missing." note="Yak approves nothing until a concerns file is merged." />
                     )}
                     <PreflightRow kind="manual" label="Two weeks of shadow results" status="Your call." note={`${days} days recorded so far.`} />
                     <PreflightRow kind="manual" label="No would-be approval touched a protected asset" status="Your call." note={`${shadow.wouldApprove} would-be approvals to read in the shadow log.`} />

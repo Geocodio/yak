@@ -1,13 +1,13 @@
 import { Badge, Button } from '@geocodio/console-ui';
 import { useForm } from '@inertiajs/react';
 import { FilePen, ShieldAlert, Sparkles } from 'lucide-react';
-import { Callout } from '@/components/riskProfile/RiskProfileStates';
+import { Callout } from '@/components/approvals/Callout';
 import type { ApprovalConcerns, ApprovalGithub, ApprovalsRepository } from '@/types/approvals';
 
 const FILE = '.yak/risk-profile.yml';
 
 function DraftConcernsButton({ url }: { url: string }) {
-    const form = useForm({ action: 'generate' });
+    const form = useForm({});
 
     return (
         <Button data-testid="approvals-draft-concerns" variant="primary" icon={<Sparkles size={14} />} pending={form.processing} onClick={() => form.post(url)}>
@@ -59,7 +59,7 @@ export function ProtectedAssets({ repository, concerns, github }: { repository: 
                     <p>
                         {concerns.state === 'invalid'
                             ? <>The concerns file on {repository.defaultBranch} has errors. Yak approves nothing until it is fixed.</>
-                            : <>No version 2 concerns file on {repository.defaultBranch}. Yak approves nothing until one is merged.</>}
+                            : <>No concerns file on {repository.defaultBranch}. Yak approves nothing until one is merged.</>}
                     </p>
                     <DraftConcernsButton url={repository.draftConcernsUrl} />
                 </Callout>

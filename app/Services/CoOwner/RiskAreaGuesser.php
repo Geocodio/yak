@@ -3,12 +3,11 @@
 namespace App\Services\CoOwner;
 
 use App\Ai\Agents\RiskAreaGuessAgent;
-use App\Services\RiskProfileMatcher;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 
 /**
- * Uses Haiku (via Laravel AI) to guess which held risk-profile areas a request
+ * Uses Haiku (via Laravel AI) to guess which concerns a request
  * will touch, so a co-owner can be warned before any code is written.
  */
 class RiskAreaGuesser
@@ -18,26 +17,21 @@ class RiskAreaGuesser
     private const MAX_REQUEST_LENGTH = 4000;
 
     /**
-     * Return the names of the held areas the request probably touches, in
-     * profile order. Empty on any failure or when no API key is configured.
+     * Return the names of the concerns the request probably touches, in
+     * file order. Empty on any failure or when no API key is configured.
      *
      * @param  list<array{name: string, risk: string, rationale: string}>  $areas
      * @return list<string>
      */
     public function guess(string $request, array $areas): array
     {
-        $held = array_values(array_filter(
-            $areas,
-            fn (array $area): bool => in_array($area['risk'], RiskProfileMatcher::HELD_RISKS, true),
-        ));
-
-        if (trim($request) === '' || (string) config('ai.providers.anthropic.key') === '' || $held === []) {
+        if (trim($request) === '' || (string) config('ai.providers.anthropic.key') === '' || $areas === []) {
             return [];
         }
 
         $areaList = implode("\n", array_map(
             fn (array $area): string => "- {$area['name']} ({$area['risk']}): {$area['rationale']}",
-            $held,
+            $areas,
         ));
         $safeRequest = str_ireplace('</request>', '< /request>', mb_substr($request, 0, self::MAX_REQUEST_LENGTH));
 
@@ -56,7 +50,7 @@ class RiskAreaGuesser
                 ->all();
 
             return array_values(array_unique(array_filter(
-                array_column($held, 'name'),
+                array_column($areas, 'name'),
                 fn (string $name): bool => in_array($name, $guessed, true),
             )));
         } catch (\Throwable $exception) {

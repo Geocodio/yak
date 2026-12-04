@@ -3,7 +3,6 @@
 namespace App\Services\PullRequestDescription;
 
 use App\DataTransferObjects\PullRequestChangeReport;
-use App\DataTransferObjects\PullRequestRiskReport;
 use App\Models\Artifact;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
@@ -23,14 +22,9 @@ class DescriptionImages
     public const string ROLE = 'pr-image';
 
     /** @var array<string, string> */
-    private const array COMPOSITIONS = ['header' => 'PrHeaderCard', 'banner' => 'PrHeaderBanner', 'poster' => 'PrPoster', 'risk' => 'PrRiskMap', 'changes' => 'PrFilesMap', 'verdict' => 'PrVerdictCard'];
+    private const array COMPOSITIONS = ['header' => 'PrHeaderCard', 'banner' => 'PrHeaderBanner', 'poster' => 'PrPoster', 'changes' => 'PrFilesMap', 'verdict' => 'PrVerdictCard'];
 
     private const int MINIMUM_FILES_FOR_CHANGES_MAP = 8;
-
-    private const int MAXIMUM_AREAS = 3;
-
-    /** @var list<string> */
-    private const array MAPPED_RISK_LEVELS = ['critical', 'high', 'unknown', 'medium'];
 
     public function __construct(private readonly ImageRenderer $renderer) {}
 
@@ -144,27 +138,6 @@ class DescriptionImages
     private static function posterKey(Artifact $cut): string
     {
         return "cut{$cut->id}";
-    }
-
-    /**
-     * With `$render` false the map is only looked up.
-     *
-     * @return array{light: string, dark: ?string}|null
-     */
-    public function risk(YakTask $task, string $headSha, PullRequestRiskReport $report, bool $render = true): ?array
-    {
-        if ($report->status !== 'profiled' || ! in_array($report->level, self::MAPPED_RISK_LEVELS, strict: true)) {
-            return null;
-        }
-
-        return $this->images($task, 'risk', $headSha, [
-            'level' => $report->level,
-            'attentionFiles' => count($report->attentionFiles()),
-            'fileCount' => $report->fileCount,
-            'levels' => $report->levels,
-            'areas' => array_slice($report->attentionAreas, 0, self::MAXIMUM_AREAS),
-            'moreAreas' => max(0, count($report->attentionAreas) - self::MAXIMUM_AREAS),
-        ], render: $render);
     }
 
     /**

@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import { ConfigSourceBadge, LockedField } from '@/components/repositories/ConfigSourceBadge';
 import { CoOwnerGateStatus, CoOwnerGateStatusSkeleton } from '@/components/repositories/CoOwnerGateStatus';
 import { PathExcludes } from '@/components/repositories/PathExcludes';
-import { ReviewApprovalSettings } from '@/components/repositories/ReviewApprovalSettings';
 import { InstantToggle } from '@/components/repositories/settings/InstantToggle';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
 import { SectionIntro, SettingRow, SettingsCard } from '@/components/repositories/settings/SettingsCard';
@@ -22,7 +21,7 @@ import type { RepositorySettingsHeader, ReviewRepository } from '@/types/reposit
 type Props = PageProps<{
     header: RepositorySettingsHeader;
     repository: ReviewRepository;
-    options: Pick<RepositoryOptions, 'defaultPathExcludes' | 'defaultReviewPolicy'>;
+    options: Pick<RepositoryOptions, 'defaultPathExcludes'>;
     docsLinks: RepositoryDocsLinks;
     coOwnerGate?: CoOwnerGateStatusData | null;
     yakConfig?: YakConfig;
@@ -37,7 +36,6 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
     const isPrReviewLocked = fileValues?.prReviewEnabled != null;
     const isPrReviewOn = isPrReviewLocked ? (fileValues?.prReviewEnabled as boolean) : repository.prReviewEnabled;
     const isPathExcludesLocked = fileValues?.pathExcludes != null;
-    const showsOldRiskProfile = isPrReviewOn && !isReadingConfig && !fileValues?.hasConcernsFile;
     const lockedCount = [isPrReviewLocked, isPathExcludesLocked].filter(Boolean).length;
 
     const [isAskingOpenPrs, setIsAskingOpenPrs] = useState(false);
@@ -46,14 +44,12 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
 
     const form = useForm({
         path_excludes: repository.pathExcludes,
-        pr_review_policy: repository.reviewPolicy,
     });
     const { dialog } = useLeaveGuard(form.isDirty);
 
     const save = () => {
         form.transform((data) => ({
             ...(isPathExcludesLocked ? {} : { path_excludes: data.path_excludes }),
-            ...(showsOldRiskProfile ? { pr_review_policy: data.pr_review_policy } : {}),
         }));
         form.patch(repos.update.url(repository.slug), { preserveScroll: true, onSuccess: () => form.setDefaults() });
     };
@@ -139,25 +135,10 @@ export default function Review({ header, repository, docsLinks, coOwnerGate: loa
                 <SettingRow label="Review prompts" description="The prompts are shared by every repository.">
                     <div className="flex flex-wrap gap-3 text-[12px]">
                         <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-review')}>Edit PR review prompt</Link>
-                        <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-risk-profile')}>Edit risk profile prompt</Link>
+                        <Link className="text-accent-text hover:underline" href={showPrompt.url('tasks-risk-profile')}>Edit concerns prompt</Link>
                     </div>
                 </SettingRow>
             </SettingsCard>
-
-            {isPrReviewOn && isReadingConfig && <Skeleton className="mb-4 h-48 w-full rounded-card" />}
-            {showsOldRiskProfile && (
-                <div className="mb-4">
-                    <h3 className="text-[14px] font-semibold">Old risk profile (version 1)</h3>
-                    <p className="mb-3 mt-0.5 text-[13px] text-muted">Used until the repository has a protected assets file.</p>
-                    <ReviewApprovalSettings
-                        value={form.data.pr_review_policy}
-                        onChange={(policy) => form.setData('pr_review_policy', policy)}
-                        errors={form.errors}
-                        repository={repository}
-                        yakConfig={yakConfig}
-                    />
-                </div>
-            )}
 
             <SectionSaveBar isDirty={form.isDirty} processing={form.processing} disabled={isReadingConfig} onSave={save} onDiscard={discard} />
             {dialog}

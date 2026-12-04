@@ -2,6 +2,8 @@
 
 namespace App\DataTransferObjects;
 
+use App\Enums\ConcernCheckFailure;
+
 readonly class ConcernCheckResult
 {
     /**
@@ -12,11 +14,12 @@ readonly class ConcernCheckResult
         public ?string $changeKind,
         public bool $isUncertain,
         public ?string $failure = null,
+        public ?ConcernCheckFailure $failureCode = null,
     ) {}
 
-    public static function failed(string $failure): self
+    public static function failed(ConcernCheckFailure $code, string $failure): self
     {
-        return new self([], null, true, $failure);
+        return new self([], null, true, $failure, $code);
     }
 
     public function isClear(): bool

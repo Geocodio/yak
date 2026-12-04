@@ -52,7 +52,7 @@ final class ApprovalSettingsPageData
             'githubUrl' => $repository->githubUrl(),
             'editUrl' => route('repos.edit', $repository),
             'updateUrl' => route('repos.approvals.update', $repository),
-            'draftConcernsUrl' => route('repos.risk-profile', $repository),
+            'draftConcernsUrl' => route('repos.concerns.draft', $repository),
             'checkUrl' => route('repos.approvals.check', $repository),
         ];
     }
@@ -77,8 +77,8 @@ final class ApprovalSettingsPageData
     }
 
     /**
-     * `missing` covers no file and a version 1 file; `invalid` is a file that
-     * exists with an error.
+     * `missing` is no concerns file; `invalid` is a file that exists with an
+     * error.
      *
      * @return array{state: 'ready'|'missing'|'invalid', items: list<array{name: string, approval: 'always_human'|'when_tested', description: string}>, fileUrl: ?string, editFileUrl: ?string}
      */

@@ -1,10 +1,11 @@
 <?php
 
+use App\DataTransferObjects\ConcernCheckResult;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ConcernCheckFailure;
 use App\Models\Repository;
+use App\Services\ConcernCheck;
 use App\Services\PullRequestDescription\RiskReporter;
-use App\Services\RiskProfileMatcher;
-use App\Services\RiskProfileVerdict;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -12,112 +13,125 @@ beforeEach(function () {
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 });
 
-function profileWithAreas(): void
+function concernsFile(int $count = 3): void
 {
-    fakeYakFiles(['risk-profile.yml' => <<<'YAML'
-version: 1
-areas:
-  - name: Payment path
-    risk: high
-    paths: ["app/Services/OrderService.php"]
-    symbols: []
-    rationale: Takes payments.
-    evidence: ["OrderService"]
-  - name: Docs
-    risk: low
-    paths: ["docs/**"]
-    symbols: []
-    rationale: Prose.
-    evidence: ["docs"]
-unknowns: []
-YAML]);
+    $concerns = [
+        ['Billing', 'always_human'],
+        ['Public API responses', 'when_tested'],
+        ['Authentication', 'always_human'],
+    ];
+
+    fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns:\n" . implode('', array_map(
+        fn (array $concern): string => "  - name: {$concern[0]}\n    approval: {$concern[1]}\n    description: Something about it.\n",
+        array_slice($concerns, 0, $count),
+    ))]);
 }
 
-function reportFor(array $files): PullRequestRiskReport
+/** Binds a ConcernCheck that answers with `$result` and counts its calls in `$calls`. */
+function fakeConcernCheck(ConcernCheckResult $result, ?ArrayObject $calls = null): void
+{
+    app()->instance(ConcernCheck::class, new class($result, $calls ?? new ArrayObject) extends ConcernCheck
+    {
+        public function __construct(private ConcernCheckResult $result, private ArrayObject $calls) {}
+
+        public function check(array $concerns, array $files): ConcernCheckResult
+        {
+            $this->calls[] = $files;
+
+            return $this->result;
+        }
+    });
+}
+
+function reportFor(array $files = [['filename' => 'a.php', 'patch' => '@@']]): PullRequestRiskReport
 {
     return app(RiskReporter::class)->report(Repository::factory()->create(), $files);
 }
 
-it('reports a high area with its files and lines', function () {
-    profileWithAreas();
+it('reports no-concerns without a concerns file', function () {
+    fakeYakFiles([]);
 
-    $report = reportFor([
-        ['filename' => 'app/Services/OrderService.php', 'additions' => 7, 'deletions' => 3],
-        ['filename' => 'docs/a.md', 'additions' => 1, 'deletions' => 1],
-        ['filename' => 'app/Other.php', 'additions' => 4, 'deletions' => 0],
-    ]);
+    $report = reportFor();
 
-    expect($report->status)->toBe('profiled')->and($report->level)->toBe('high')->and($report->fileCount)->toBe(3)
-        ->and($report->attentionAreas)->toHaveCount(1)
-        ->and($report->attentionAreas[0])->toBe(['name' => 'Payment path', 'level' => 'high', 'additions' => 7, 'deletions' => 3, 'files' => ['app/Services/OrderService.php']])
-        ->and($report->attentionFiles())->toBe(['app/Services/OrderService.php'])
-        ->and(array_column($report->levels, 'level'))->toBe(['critical', 'high', 'unknown', 'medium', 'low', 'none'])
-        ->and($report->levels[1])->toBe(['level' => 'high', 'files' => 1, 'lines' => 10])
-        ->and($report->levels[4])->toBe(['level' => 'low', 'files' => 1, 'lines' => 2])
-        ->and($report->levels[5])->toBe(['level' => 'none', 'files' => 1, 'lines' => 4])
-        ->and($report->levels[0])->toBe(['level' => 'critical', 'files' => 0, 'lines' => 0]);
+    expect($report->status)->toBe('no-concerns')->and($report->level)->toBeNull();
 });
 
-it('puts a floor file in a Protected files area at high', function () {
-    profileWithAreas();
+it('reports clear and low for an empty concerns list without calling the classifier', function () {
+    fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns: []\n"]);
+    $calls = new ArrayObject;
+    fakeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::ClassifierError, 'should not run'), $calls);
 
-    $report = reportFor([['filename' => '.yak/config.yml', 'additions' => 2, 'deletions' => 1]]);
+    $report = reportFor();
 
-    expect($report->level)->toBe('high')
-        ->and($report->attentionAreas[0])->toMatchArray(['name' => 'Protected files', 'level' => 'high', 'files' => ['.yak/config.yml']]);
+    expect($report->status)->toBe('clear')->and($report->level)->toBe('low')->and($report->concernCount)->toBe(0)
+        ->and($calls)->toHaveCount(0);
 });
 
-it('puts an unchecked file in a Could not classify area at high', function () {
-    profileWithAreas();
-    $matcher = Mockery::mock(RiskProfileMatcher::class);
-    $matcher->shouldReceive('classify')->andReturn(['isCapped' => false, 'files' => ['x/y.php' => ['area' => null, 'isFloor' => false, 'isUnchecked' => true, 'owners' => []]]]);
-    app()->instance(RiskProfileMatcher::class, $matcher);
+it('reports too-large above 200 files', function () {
+    concernsFile();
+    fakeConcernCheck(new ConcernCheckResult([], 'no_runtime_change', false));
 
-    $report = reportFor([['filename' => 'x/y.php', 'additions' => 1, 'deletions' => 0]]);
+    $report = reportFor(array_fill(0, 201, ['filename' => 'a.php', 'patch' => '@@']));
 
-    expect($report->attentionAreas[0])->toMatchArray(['name' => 'Could not classify', 'level' => 'high', 'files' => ['x/y.php']]);
+    expect($report->status)->toBe('too-large')->and($report->level)->toBeNull()->and($report->fileCount)->toBe(201);
 });
 
-it('leaves the level null when no file is in an area', function () {
-    profileWithAreas();
+it('reports failed with the failure code', function () {
+    concernsFile();
+    fakeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::NoFiles, 'No changed files to classify.'));
 
-    $report = reportFor([['filename' => 'app/Other.php', 'additions' => 4, 'deletions' => 0]]);
+    $report = reportFor([['filename' => 'logo.png']]);
 
-    expect($report->status)->toBe('profiled')->and($report->level)->toBeNull()->and($report->attentionAreas)->toBe([])
-        ->and($report->levels[5]['files'])->toBe(1);
+    expect($report->status)->toBe('failed')->and($report->level)->toBeNull()->and($report->failure)->toBe(ConcernCheckFailure::NoFiles);
 });
 
-it('reports a low level when only low areas match', function () {
-    profileWithAreas();
+it('reports unsure at high when the check is uncertain', function () {
+    concernsFile();
+    fakeConcernCheck(new ConcernCheckResult([], 'behavior_change', true));
 
-    expect(reportFor([['filename' => 'docs/a.md', 'additions' => 1, 'deletions' => 0]])->level)->toBe('low');
+    $report = reportFor();
+
+    expect($report->status)->toBe('unsure')->and($report->level)->toBe('high')->and($report->concernCount)->toBe(3);
 });
 
-it('reports no-profile without a profile', function () {
-    fakeYakFiles(['config.yml' => "version: 1\n"]);
+it('reports high when an always-human concern is touched, listing both with evidence', function () {
+    concernsFile();
+    fakeConcernCheck(new ConcernCheckResult([
+        ['name' => 'Billing', 'evidence' => 'Changes overage charges.'],
+        ['name' => 'Public API responses', 'evidence' => 'Adds a field.'],
+    ], 'behavior_change', false));
 
-    $report = reportFor([['filename' => 'a.php', 'additions' => 1, 'deletions' => 0]]);
+    $report = reportFor();
 
-    expect($report->status)->toBe('no-profile')->and($report->level)->toBeNull()->and($report->fileCount)->toBe(1)
-        ->and($report->levels)->toBe([])->and($report->attentionAreas)->toBe([]);
+    expect($report->status)->toBe('touched')->and($report->level)->toBe('high')->and($report->concernCount)->toBe(3)
+        ->and($report->touched)->toBe([
+            ['name' => 'Billing', 'approval' => 'always_human', 'evidence' => 'Changes overage charges.'],
+            ['name' => 'Public API responses', 'approval' => 'when_tested', 'evidence' => 'Adds a field.'],
+        ]);
 });
 
-it('reports too-large for 201 files', function () {
-    profileWithAreas();
-    $files = array_map(fn (int $number): array => ['filename' => "f{$number}.php", 'additions' => 1, 'deletions' => 0], range(1, 201));
+it('reports medium when only when-tested concerns are touched', function () {
+    concernsFile();
+    fakeConcernCheck(new ConcernCheckResult([['name' => 'Public API responses', 'evidence' => 'Adds a field.']], 'behavior_change', false));
 
-    $report = reportFor($files);
-
-    expect($report->status)->toBe('too-large')->and($report->fileCount)->toBe(201)->and($report->level)->toBeNull();
+    expect(reportFor()->level)->toBe('medium');
 });
 
-it('reports failed when evaluation throws', function () {
-    profileWithAreas();
-    $verdict = Mockery::mock(RiskProfileVerdict::class);
-    $verdict->shouldReceive('evaluate')->andThrow(new RuntimeException('boom'));
-    app()->instance(RiskProfileVerdict::class, $verdict);
+it('reports clear and low when nothing is touched', function () {
+    concernsFile();
+    fakeConcernCheck(new ConcernCheckResult([], 'no_runtime_change', false));
 
-    $report = reportFor([['filename' => 'a.php', 'additions' => 1, 'deletions' => 0]]);
+    $report = reportFor();
 
-    expect($report->status)->toBe('failed')->and($report->fileCount)->toBe(1)->and($report->attentionAreas)->toBe([]);
+    expect($report->status)->toBe('clear')->and($report->level)->toBe('low')->and($report->concernCount)->toBe(3)->and($report->touched)->toBe([]);
+});
+
+it('reports clear for an empty concerns list even above 200 files, without calling the classifier', function () {
+    fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns: []\n"]);
+    $calls = new ArrayObject;
+    fakeConcernCheck(ConcernCheckResult::failed(ConcernCheckFailure::ClassifierError, 'should not run'), $calls);
+
+    $report = reportFor(array_fill(0, 201, ['filename' => 'a.php', 'patch' => '@@']));
+
+    expect($report->status)->toBe('clear')->and($report->level)->toBe('low')->and($calls)->toHaveCount(0);
 });

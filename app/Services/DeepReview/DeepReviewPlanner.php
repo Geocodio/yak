@@ -7,9 +7,7 @@ use App\DataTransferObjects\DeepReviewRequest;
 use App\DataTransferObjects\ParsedReview;
 use App\Models\Repository;
 use App\Services\ConcernCheck;
-use App\Services\RepositoryRiskProfiles;
 use App\Services\ReviewApprovalPolicy;
-use App\Services\RiskProfileMatcher;
 use App\Support\ModelText;
 use App\Support\PathMatcher;
 use App\Support\ReviewWording;
@@ -81,60 +79,35 @@ class DeepReviewPlanner
         $unclassified = ['code' => 'risk_unclassified', 'text' => 'Yak could not tell how risky the change is'];
         $concerns = $repository->settings()->concerns();
 
-        if ($concerns !== null) {
-            if ($classification === null || $classification['failure'] !== null) {
-                $files = array_values(array_filter($pullRequestFiles, fn (array $file): bool => in_array($file['filename'] ?? null, $changedFiles, true)));
-                if ($pullRequest !== null) {
-                    $files = array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files));
-                }
-                $patchedFiles = array_map($this->withRenamePatch(...), $files);
-                $hasPatchedRename = $patchedFiles !== $files;
-                $files = $patchedFiles;
-                $textFiles = array_values(array_filter($files, fn (array $file): bool => ! $this->isWithoutTextPatch($file)));
-
-                // A binary file or a file with no hunks has nothing to classify. When it was the only
-                // reason the classification failed, the files left decide.
-                if ($classification !== null && ! $hasPatchedRename && count($textFiles) === count($files)) {
-                    return $this->riskFromClassification($concerns, $classification, $unclassified);
-                }
-                if ($textFiles === [] && $files !== []) {
-                    return [[], false];
-                }
-                $files = $textFiles;
-                $result = app(ConcernCheck::class)->check($concerns, $files);
-                $classification = ['touched_concerns' => $result->touchedConcerns, 'change_kind' => $result->changeKind,
-                    'is_uncertain' => $result->isUncertain, 'failure' => $result->failure];
-            }
-
-            return $this->riskFromClassification($concerns, $classification, $unclassified);
-        }
-
-        $areas = app(RepositoryRiskProfiles::class)->active($repository->slug)['areas'] ?? [];
-        if ($areas === []) {
+        if ($concerns === null) {
             return [[], false];
         }
 
-        $result = app(RiskProfileMatcher::class)->classify($changedFiles, $areas, []);
-        $names = [];
-        $isCritical = false;
-        $isUnclassified = $result['isCapped'];
-        foreach ($result['files'] as $file) {
-            $isUnclassified = $isUnclassified || $file['isUnchecked'];
-            if ($file['area'] === null) {
-                continue;
+        if ($classification === null || $classification['failure'] !== null) {
+            $files = array_values(array_filter($pullRequestFiles, fn (array $file): bool => in_array($file['filename'] ?? null, $changedFiles, true)));
+            if ($pullRequest !== null) {
+                $files = array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files));
             }
-            $area = $areas[$file['area']];
-            if ($area['risk'] === 'unknown') {
-                $isUnclassified = true;
-            } elseif (in_array($area['risk'], ['critical', 'high'], true)) {
-                $names[$area['name']] = true;
-                $isCritical = $isCritical || $area['risk'] === 'critical';
+            $patchedFiles = array_map($this->withRenamePatch(...), $files);
+            $hasPatchedRename = $patchedFiles !== $files;
+            $files = $patchedFiles;
+            $textFiles = array_values(array_filter($files, fn (array $file): bool => ! $this->isWithoutTextPatch($file)));
+
+            // A binary file or a file with no hunks has nothing to classify. When it was the only
+            // reason the classification failed, the files left decide.
+            if ($classification !== null && ! $hasPatchedRename && count($textFiles) === count($files)) {
+                return $this->riskFromClassification($concerns, $classification, $unclassified);
             }
+            if ($textFiles === [] && $files !== []) {
+                return [[], false];
+            }
+            $files = $textFiles;
+            $result = app(ConcernCheck::class)->check($concerns, $files);
+            $classification = ['touched_concerns' => $result->touchedConcerns, 'change_kind' => $result->changeKind,
+                'is_uncertain' => $result->isUncertain, 'failure' => $result->failure];
         }
 
-        $reasons = $names === [] ? [] : [$this->touchesReason(array_map('strval', array_keys($names)))];
-
-        return [$isUnclassified ? [...$reasons, $unclassified] : $reasons, $isCritical];
+        return $this->riskFromClassification($concerns, $classification, $unclassified);
     }
 
     /**
