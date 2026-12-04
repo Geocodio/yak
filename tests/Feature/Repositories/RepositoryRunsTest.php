@@ -133,7 +133,7 @@ test('the newest successful setup run shows what Yak remembers and the threads t
         ->assertInertia(fn (Assert $page) => $page->where('selected.remembered', null)->where('selected.waitingThreads', []));
 });
 
-test('a research run links the risk profile and, when visible, its thread', function () {
+test('a research run links the concerns and, when visible, its thread', function () {
     $thread = Thread::factory()->create(['repo' => 'acme/site', 'source' => ThreadSource::RepositoryResearch]);
     $run = researchRun([], $thread);
 
@@ -207,7 +207,7 @@ test('running setup or research again lands on the new run', function () {
     $this->post(route('repos.rerun-setup', $this->repository));
     $setup = YakTask::where('repo', 'acme/site')->where('mode', TaskMode::Setup)->latest('id')->first();
 
-    $this->post(route('repos.risk-profile', $this->repository), ['action' => 'generate'])
+    $this->post(route('repos.risk-profile', $this->repository))
         ->assertRedirect(route('repos.runs.show', [$this->repository, YakTask::where('mode', TaskMode::Research)->latest('id')->first()]));
 
     expect($setup)->not->toBeNull();

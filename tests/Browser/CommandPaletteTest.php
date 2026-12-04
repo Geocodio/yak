@@ -516,7 +516,7 @@ test('Repositories lists Add repository', function () {
         ->assertPathIs('/repos/create');
 });
 
-test('a repository page lists New thread in this repository, Open on GitHub and Risk profile', function () {
+test('a repository page lists New thread in this repository, Open on GitHub and Concerns', function () {
     $this->actingAs(User::factory()->create());
     $repository = Repository::factory()->create(['slug' => 'acme/website', 'pr_review_enabled' => true]);
 
@@ -527,7 +527,7 @@ test('a repository page lists New thread in this repository, Open on GitHub and 
         ->assertSeeIn('[data-testid="palette-action-this-repository-go-previews"]', 'Go to Previews')
         ->assertSeeIn('[data-testid="palette-action-this-repository-new-thread"]', 'New thread in this repository')
         ->assertSeeIn('[data-testid="palette-action-this-repository-open-github"]', 'Open on GitHub')
-        ->assertSeeIn('[data-testid="palette-action-this-repository-risk-profile"]', 'Open the risk profile');
+        ->assertSeeIn('[data-testid="palette-action-this-repository-concerns"]', 'Open the concerns');
 });
 
 test('a PR review page lists Open the pull request on GitHub', function () {

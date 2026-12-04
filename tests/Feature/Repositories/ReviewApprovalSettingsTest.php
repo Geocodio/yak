@@ -33,7 +33,7 @@ test('repository form no longer accepts an approval mode', function () {
 });
 
 test('dashboard queues concerns research', function () {
-    $this->post(route('repos.risk-profile', $this->repo), ['action' => 'generate'])
+    $this->post(route('repos.risk-profile', $this->repo))
         ->assertRedirect()
         ->assertSessionHas('success', 'Concerns research queued. If it finishes and .yak/ can be read, Yak opens a PR with .yak/risk-profile.yml.');
     Queue::assertPushed(ResearchYakJob::class, fn ($job): bool => $job->task->source === 'dashboard');
@@ -41,7 +41,7 @@ test('dashboard queues concerns research', function () {
 
 test('concerns research requires authentication', function () {
     auth()->logout();
-    $this->post(route('repos.risk-profile', $this->repo), ['action' => 'generate'])->assertRedirect();
+    $this->post(route('repos.risk-profile', $this->repo))->assertRedirect();
     Queue::assertNotPushed(ResearchYakJob::class);
 });
 
