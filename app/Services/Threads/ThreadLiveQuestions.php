@@ -131,6 +131,13 @@ class ThreadLiveQuestions
         $round ??= $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
         $task->recordClarificationAnswers($answers, $note, $answeredBy);
 
+        if ($isGap && self::isFinished($task)) {
+            $this->sendAsThreadMessage($task, $thread);
+            $this->closeQuestion($task);
+
+            return true;
+        }
+
         // After a timeout nobody waits on the answer: it stays unconsumed and the turn's end resumes with it.
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
@@ -245,11 +252,47 @@ class ThreadLiveQuestions
 
         // An answer given after the timeout of a turn that did not complete has no resume to carry it, so it waits for the next prompt.
         if ($to !== TurnState::Completed && self::hasParkMark($task) && $task->clarificationAnswersAwaitingResume() !== null) {
-            $answered = (array) $task->clarificationAnswersAwaitingResume();
-            $text = self::shownAnswers($task);
-            PendingSteeringMessage::queueFor($task, trim($text) !== '' ? $text : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: ThreadBuilder::answeredQuestions($answered));
-            $task->markClarificationAnswersConsumed();
-            self::clearParkPending($task);
+            $this->queueAnswers($task);
+        }
+    }
+
+    /**
+     * A finished task has no turn finisher to resume it, so an answer given after the timeout would wait forever.
+     */
+    private static function isFinished(YakTask $task): bool
+    {
+        return in_array($task->status, [TaskStatus::Success, TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled], true);
+    }
+
+    /**
+     * Stores the unconsumed answers as a queued thread message, which the next turn hands to Claude. A reply in
+     * words or a hand-off to Claude picks no options, so its note is the message.
+     */
+    private function queueAnswers(YakTask $task): void
+    {
+        $answered = (array) $task->clarificationAnswersAwaitingResume();
+        $picked = (array) $answered['answers'] !== [];
+        PendingSteeringMessage::queueFor($task, $picked ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: $picked ? ThreadBuilder::answeredQuestions($answered) : null);
+        $task->markClarificationAnswersConsumed();
+        self::clearParkPending($task);
+    }
+
+    /**
+     * Queues the answers of a finished task and, when the thread is idle, starts the turn that carries them.
+     * While a turn still runs, its finisher starts the queued turn.
+     */
+    private function sendAsThreadMessage(YakTask $task, Thread $thread): void
+    {
+        $this->queueAnswers($task);
+
+        if (ThreadTurns::activeTurn($thread) !== null) {
+            return;
+        }
+
+        $lastRun = $thread->runs()->latest('id')->first();
+
+        if ($lastRun !== null) {
+            DB::afterCommit(fn () => app(QueuedMessageRunner::class)->afterTurn($lastRun));
         }
     }
 
@@ -320,6 +363,13 @@ class ThreadLiveQuestions
 
         $task->recordClarificationAnswers($answers, $note, $answeredBy);
 
+        if ($isGap && self::isFinished($task)) {
+            $this->sendAsThreadMessage($task, $thread);
+            $this->closeQuestion($task);
+
+            return true;
+        }
+
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
             $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $message);
@@ -354,10 +404,6 @@ class ThreadLiveQuestions
     }
 
     /**
-     * Records the answer as a message the person sent while the turn runs, taken in at once, so the conversation
-     * shows it where it was given.
-     */
-    /**
      * The task's newest round of questions, which holds the answers just recorded.
      *
      * @return array<string, mixed>
@@ -368,6 +414,9 @@ class ThreadLiveQuestions
     }
 
     /**
+     * Records the answer as a message the person sent while the turn runs, taken in at once, so the conversation
+     * shows it where it was given.
+     *
      * @param  array<string, mixed>|null  $answeredQuestions
      */
     private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?array $answeredQuestions = null): void
