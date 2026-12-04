@@ -1,7 +1,6 @@
 <?php
 
 use App\DataTransferObjects\PullRequestChangeReport;
-use App\DataTransferObjects\PullRequestRiskReport;
 use App\Models\Artifact;
 use App\Models\User;
 use App\Models\VideoMetric;
@@ -52,15 +51,6 @@ function descriptionImages(): array
     return [new DescriptionImages($renderer), $renderer, YakTask::factory()->create()];
 }
 
-function highRiskReport(string $level = 'high'): PullRequestRiskReport
-{
-    $areas = array_map(fn (int $number): array => [
-        'name' => "Area {$number}", 'level' => 'high', 'additions' => 5, 'deletions' => 1, 'files' => ["app/File{$number}.php"],
-    ], [1, 2, 3, 4, 5]);
-
-    return PullRequestRiskReport::profiled($level, 20, [['level' => $level, 'files' => 5, 'lines' => 30], ['level' => 'none', 'files' => 15, 'lines' => 90]], $areas);
-}
-
 function changeReportOfFiles(int $count): PullRequestChangeReport
 {
     return PullRequestChangeReport::fromFiles(array_map(
@@ -86,49 +76,6 @@ function sortedKeys(array $props): array
     return $keys;
 }
 
-it('renders a light and a dark risk map once per commit and returns their public URLs', function (): void {
-    [$images, $renderer, $task] = descriptionImages();
-
-    $urls = $images->risk($task, '0123456789abcdef', highRiskReport());
-    $artifacts = $task->artifacts()->role('pr-image')->orderBy('id')->get();
-
-    expect($artifacts->pluck('filename')->all())->toBe(['risk-light-0123456789ab.png', 'risk-dark-0123456789ab.png'])
-        ->and($artifacts->every(fn (Artifact $artifact): bool => $artifact->public_token !== null))->toBeTrue()
-        ->and($urls)->toBe(['light' => $artifacts[0]->publicUrl(), 'dark' => $artifacts[1]->publicUrl()])
-        ->and(Storage::disk('artifacts')->get("{$task->id}/risk-dark-0123456789ab.png"))->toBe('png-bytes');
-
-    expect($images->risk($task, '0123456789abcdef', highRiskReport()))->toBe($urls)
-        ->and($renderer->calls)->toHaveCount(2);
-
-    $images->risk($task, 'fedcba9876543210', highRiskReport());
-    expect($renderer->calls)->toHaveCount(4);
-});
-
-it('passes the real attention file count and the first three areas to the risk map', function (): void {
-    [$images, $renderer, $task] = descriptionImages();
-
-    $images->risk($task, 'a1b2c3d4e5f6', highRiskReport('medium'));
-    $props = $renderer->calls[0]['props'];
-
-    expect($renderer->calls[0]['composition'])->toBe('PrRiskMap')
-        ->and($props['theme'])->toBe('light')
-        ->and($props['attentionFiles'])->toBe(5)
-        ->and($props['areas'])->toHaveCount(3)
-        ->and($props['moreAreas'])->toBe(2)
-        ->and(sortedKeys($props))->toBe(fixtureKeys('risk-light'))
-        ->and(sortedKeys($props['areas'][0]))->toBe(sortedKeys(json_decode(file_get_contents(base_path('video/fixtures/pr/risk-light.json')), true)['areas'][0]))
-        ->and(sortedKeys($props['levels'][0]))->toBe(sortedKeys(json_decode(file_get_contents(base_path('video/fixtures/pr/risk-light.json')), true)['levels'][0]));
-});
-
-it('draws no risk map for a low level, an unprofiled report or a repository without areas', function (): void {
-    [$images, $renderer, $task] = descriptionImages();
-
-    expect($images->risk($task, 'abc', highRiskReport('low')))->toBeNull()
-        ->and($images->risk($task, 'abc', PullRequestRiskReport::withoutReport('no-profile', 20)))->toBeNull()
-        ->and($images->risk($task, 'abc', PullRequestRiskReport::profiled(null, 3, [], [])))->toBeNull()
-        ->and($renderer->calls)->toBe([]);
-});
-
 it('draws the files map from 8 changed files', function (): void {
     [$images, $renderer, $task] = descriptionImages();
 
@@ -147,9 +94,9 @@ it('returns null and logs when the renderer fails', function (): void {
     [$images, $renderer, $task] = descriptionImages();
     $renderer->fails = true;
     Log::shouldReceive('channel')->with('yak')->andReturnSelf();
-    Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => $context['kind'] === 'risk' && $context['error'] === 'remotion exploded');
+    Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => $context['kind'] === 'changes' && $context['error'] === 'remotion exploded');
 
-    expect($images->risk($task, 'abc', highRiskReport()))->toBeNull()
+    expect($images->changes($task, 'abc', changeReportOfFiles(8)))->toBeNull()
         ->and($task->artifacts()->role('pr-image')->count())->toBe(0);
 });
 

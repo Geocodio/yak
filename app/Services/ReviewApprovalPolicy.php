@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
 
 class ReviewApprovalPolicy
 {
-    private const CONCERNS_MISSING = 'No concerns file (risk-profile.yml version 2) on the default branch.';
+    private const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
 
     /**
      * Decide whether the latest review of a pull request may be approved. Checks run

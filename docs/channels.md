@@ -73,7 +73,6 @@ If you already have a GitHub App and want to reuse it, fill in `github_app_id`, 
 | Issues | Read & Write (react to follow-up comments) |
 | Checks | Read & Write (CI results, the `yak / config` check) |
 | Actions | Read & Write (flaky-test scan and CI failures read job logs; a failed run gets one re-run of its failed jobs) |
-| Members | Read (expand CODEOWNERS teams) |
 | Metadata | Read (default) |
 
 ### User sign-in for co-owners
@@ -94,7 +93,7 @@ github_app_client_secret: "..."
 
 The playbook writes them to the container environment as `YAK_GITHUB_APP_CLIENT_ID` and `YAK_GITHUB_APP_CLIENT_SECRET`. Outside Ansible, set those two variables directly (see `.env.example`).
 
-Without them the Connect GitHub button cannot complete, so nobody links an account and CODEOWNERS owners cannot be asked.
+Without them the Connect GitHub button cannot complete, so nobody links an account and no co-owner can be asked.
 
 ### Webhook Events
 

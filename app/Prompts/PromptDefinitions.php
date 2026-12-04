@@ -100,7 +100,7 @@ class PromptDefinitions
             ],
             'tasks-risk-profile' => [
                 'view' => 'prompts.tasks.risk-profile',
-                'label' => 'Repository Risk Profile',
+                'label' => 'Repository Concerns',
                 'description' => 'Researches the critical concerns of a repository and drafts them for human review as a pull request. Merging the pull request approves them.',
                 'category' => 'high_touch',
                 'type' => 'task',

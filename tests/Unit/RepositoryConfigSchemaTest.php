@@ -56,8 +56,9 @@ it('matches the parser limits for every bounded value', function () {
 
     $risk = json_decode(file_get_contents(yakSchemaPath('risk-profile.yml')), true, flags: JSON_THROW_ON_ERROR);
 
-    expect($risk['properties']['areas']['items']['properties']['paths']['items'])
-        ->toMatchArray(['maxLength' => 500, 'pattern' => '^[A-Za-z0-9_./*?\\-]+$']);
+    expect($risk['properties']['version'])->toMatchArray(['const' => 2])
+        ->and($risk['properties']['concerns']['maxItems'])->toBe(10)
+        ->and($risk['properties']['concerns']['items']['properties']['approval']['enum'])->toBe(['always_human', 'when_tested']);
 });
 
 /**
@@ -95,7 +96,6 @@ it('requires exactly the keys the parser requires', function () {
     expect($config['required'])->toBe(['version'])
         ->and($config['properties']['review']['properties']['approval']['required'])->toBe(['mode'])
         ->and($load('preview.yml')['required'])->toBe(['port', 'health_probe_path'])
-        ->and($risk['oneOf'][0]['required'])->toBe(['version', 'areas'])
-        ->and($risk['oneOf'][1]['required'])->toBe(['version', 'concerns'])
-        ->and($risk['properties']['areas']['items']['required'])->toBe(['name', 'paths', 'symbols', 'risk', 'rationale', 'evidence']);
+        ->and($risk['required'])->toBe(['version', 'concerns'])
+        ->and($risk['properties']['concerns']['items']['required'])->toBe(['name', 'approval', 'description']);
 });

@@ -2,41 +2,37 @@
 
 namespace App\DataTransferObjects;
 
+use App\Enums\ConcernCheckFailure;
+
 final readonly class PullRequestRiskReport
 {
     /**
-     * @param  'profiled'|'no-profile'|'too-large'|'failed'  $status
-     * @param  'critical'|'high'|'unknown'|'medium'|'low'|null  $level  The riskiest level present, null when no file is in an area.
-     * @param  list<array{level: string, files: int, lines: int}>  $levels  Critical, high, unknown, medium, low, none; empty unless profiled.
-     * @param  list<array{name: string, level: string, additions: int, deletions: int, files: list<string>}>  $attentionAreas  Critical, high and unknown areas, riskiest first, then by changed lines.
+     * @param  'touched'|'clear'|'unsure'|'failed'|'too-large'|'no-concerns'  $status
+     * @param  'high'|'medium'|'low'|null  $level  Null when the state carries no risk label.
+     * @param  list<array{name: string, approval: string, evidence: string}>  $touched  The concerns the change touches, in the order the check found them.
      */
     public function __construct(
         public string $status,
         public ?string $level,
         public int $fileCount,
-        public array $levels,
-        public array $attentionAreas,
+        public int $concernCount,
+        public array $touched,
+        public ?ConcernCheckFailure $failure = null,
     ) {}
 
-    /** @param 'no-profile'|'too-large'|'failed' $status */
-    public static function withoutReport(string $status, int $fileCount): self
+    /** @param 'failed'|'too-large'|'no-concerns' $status */
+    public static function withoutReport(string $status, int $fileCount, ?ConcernCheckFailure $failure = null): self
     {
-        return new self($status, null, $fileCount, [], []);
+        return new self($status, null, $fileCount, 0, [], $failure);
     }
 
     /**
-     * @param  'critical'|'high'|'unknown'|'medium'|'low'|null  $level
-     * @param  list<array{level: string, files: int, lines: int}>  $levels
-     * @param  list<array{name: string, level: string, additions: int, deletions: int, files: list<string>}>  $attentionAreas
+     * @param  'touched'|'clear'|'unsure'  $status
+     * @param  'high'|'medium'|'low'|null  $level
+     * @param  list<array{name: string, approval: string, evidence: string}>  $touched
      */
-    public static function profiled(?string $level, int $fileCount, array $levels, array $attentionAreas): self
+    public static function judged(string $status, ?string $level, int $fileCount, int $concernCount, array $touched): self
     {
-        return new self('profiled', $level, $fileCount, $levels, $attentionAreas);
-    }
-
-    /** @return list<string> */
-    public function attentionFiles(): array
-    {
-        return array_values(array_unique(array_merge(...array_column($this->attentionAreas, 'files') ?: [[]])));
+        return new self($status, $level, $fileCount, $concernCount, $touched);
     }
 }

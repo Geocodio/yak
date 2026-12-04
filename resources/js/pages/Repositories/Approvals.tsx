@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { CircleAlert, ExternalLink } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Callout } from '@/components/riskProfile/RiskProfileStates';
+import { Callout } from '@/components/approvals/Callout';
 import { approvedCountsByLevel } from '@/components/approvals/levels';
 import { LaunchControl } from '@/components/approvals/LaunchControl';
 import { LevelHero } from '@/components/approvals/LevelHero';

@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ConcernCheckFailure;
 use App\Enums\CoOwnerRequestStatus;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
@@ -18,6 +19,7 @@ use App\Services\PullRequestDescription\DescriptionSections;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\PullRequestDescription\RiskReporter;
+use App\Services\ReviewApprovalPolicy;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -112,12 +114,18 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
         }
 
         $files = array_values($github->listPullRequestFilesOrFail($installationId, $fullName, $this->prNumber));
+        $riskReport = $riskReporter->report($repository, array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files)));
+
+        // A classifier error is usually transient: the sync is retried, and only the last attempt writes the failed state.
+        if ($riskReport->failure === ConcernCheckFailure::ClassifierError && $this->attempts() < $this->maxExceptions) {
+            throw new \RuntimeException('The concern classifier failed, so the description sync is retried.');
+        }
+
         $context = [
             'changeReport' => PullRequestChangeReport::fromFiles($files),
-            'riskReport' => $riskReporter->report($repository, $files),
+            'riskReport' => $riskReport,
             'coOwnerName' => $this->coOwnerName($owned),
-            'pullRequestUrl' => (string) ($pullRequest['html_url'] ?? ''),
-            'riskProfileUrl' => route('repos.risk-profile.show', $repository),
+            'concernsUrl' => route('repos.approvals.show', $repository),
         ];
         $body = (string) ($pullRequest['body'] ?? '');
         $cutOwner = $owned->task !== null && PullRequestBodySections::has($body, PullRequestBodySections::HEADER) && PullRequestBodySections::has($body, PullRequestBodySections::WALKTHROUGH)
@@ -130,7 +138,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             $installationId,
             $fullName,
             $this->prNumber,
-            $context['riskReport']->status === 'profiled' ? $context['riskReport']->level : null,
+            $context['riskReport']->level,
         );
 
         try {
@@ -158,12 +166,12 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
     /**
      * The images of the sections the body has markers for. With `$render` false they are only looked up.
      *
-     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, pullRequestUrl: string, riskProfileUrl: string}  $context
-     * @return array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, risk: array{light: string, dark: ?string}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}
+     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: string}  $context
+     * @return array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}
      */
     private function images(DescriptionImages $images, OwnedPullRequest $owned, ?YakTask $cutOwner, string $body, string $headSha, array $context, bool $render): array
     {
-        $none = ['header' => null, 'risk' => null, 'changes' => null, 'poster' => null];
+        $none = ['header' => null, 'changes' => null, 'poster' => null];
 
         if ($owned->imageOwner === null) {
             return $none;
@@ -173,7 +181,6 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
 
         return [
             'header' => $has(PullRequestBodySections::HEADER) ? $images->header($owned->task ?? $owned->imageOwner, $render) : null,
-            'risk' => $has(PullRequestBodySections::RISK) ? $images->risk($owned->imageOwner, $headSha, $context['riskReport'], $render) : null,
             'changes' => $has(PullRequestBodySections::RISK) ? $images->changes($owned->imageOwner, $headSha, $context['changeReport'], $render) : null,
             'poster' => match (true) {
                 $cutOwner === null => null,
@@ -186,10 +193,10 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
     /**
      * The wrapped sections to write; the header is left out without an image. A body with the media layout gets
      * both media blocks in the same update, the poster being the first tile of the screenshots block, and the
-     * risk block holds both maps.
+     * risk block holds the files changed map.
      *
-     * @param  array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, risk: array{light: string, dark: ?string}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}  $images
-     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, pullRequestUrl: string, riskProfileUrl: string}  $context
+     * @param  array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}  $images
+     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: string}  $context
      * @return array<string, string>
      */
     private function sections(OwnedPullRequest $owned, array $images, array $context, string $liveBody): array
@@ -206,23 +213,11 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             $sections = [...$sections, ...app(PullRequestBodyBuilder::class)->mediaBlocks($owned->task, $images['poster']['light'] ?? null, onlyReady: true)];
         }
 
-        $sections[PullRequestBodySections::RISK] = $this->riskSection($context['riskReport'], $context['pullRequestUrl'], $context['riskProfileUrl'], $images['risk'], $images['changes'], $context['changeReport'], $context['coOwnerName']);
+        $sections[PullRequestBodySections::RISK] = DescriptionSections::risk($context['riskReport'], $context['concernsUrl'], $context['coOwnerName'], $images['changes'], $context['changeReport']);
         $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes(new AgentSummaryParts('', null, null, null), $detailBlock)
             ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, '');
 
         return array_map(fn (string $section): string => mb_convert_encoding($section, 'UTF-8', 'UTF-8'), $sections);
-    }
-
-    /**
-     * @param  array{light: string, dark: ?string}|null  $map
-     * @param  array{light: string, dark: ?string}|null  $filesMap
-     */
-    private function riskSection(PullRequestRiskReport $report, string $pullRequestUrl, string $riskProfileUrl, ?array $map, ?array $filesMap, PullRequestChangeReport $changeReport, ?string $coOwnerName): string
-    {
-        return DescriptionSections::risk($report, $pullRequestUrl, $riskProfileUrl, $map, $coOwnerName, $filesMap, $changeReport)
-            ?: ($coOwnerName !== null
-                ? DescriptionSections::coOwnerApproval($coOwnerName)
-                : PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''));
     }
 
     private function coOwnerName(OwnedPullRequest $owned): ?string

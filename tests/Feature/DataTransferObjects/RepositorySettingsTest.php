@@ -59,15 +59,6 @@ it('the column turns deep review on when the file has no key', function () {
     expect(yakSettingsWith($repository, ['config.yml' => "version: 1\n"])->deepReviewEnabled())->toBeTrue();
 });
 
-it('builds a stable risk profile version from the file content', function () {
-    $content = "version: 1\nareas:\n  - name: Billing\n    risk: critical\n    paths: [ \"app/Billing/**\" ]\n    symbols: []\n    rationale: Charges cards.\n    evidence: [ \"x\" ]\n";
-    $profile = yakSettingsWith(Repository::factory()->make(['slug' => 'acme/api']), ['risk-profile.yml' => $content])->riskProfile();
-
-    expect($profile['version'])->toBe(hash('sha256', $content))
-        ->and($profile['unknowns'])->toBe([])
-        ->and($profile['areas'][0]['name'])->toBe('Billing');
-});
-
 it('reads AGENTS.md and the preview manifest from files', function () {
     $settings = yakSettingsWith(Repository::factory()->make(['agent_instructions' => 'db', 'preview_manifest' => ['port' => 1]]), [
         'AGENTS.md' => "# Rules\n", 'preview.yml' => "port: 80\nhealth_probe_path: /up\n", 'preview.sh' => "make\n",

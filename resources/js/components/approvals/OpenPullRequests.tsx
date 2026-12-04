@@ -2,7 +2,7 @@ import { router, usePoll } from '@inertiajs/react';
 import { Button, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, StatusPill, Th, Tr } from '@geocodio/console-ui';
 import { CircleAlert, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Callout } from '@/components/riskProfile/RiskProfileStates';
+import { Callout } from '@/components/approvals/Callout';
 import { formatAgoLong } from '@/lib/format';
 import type { ApprovalLevel, ApprovalsRepository, OpenPullRequests as OpenPullRequestsData } from '@/types/approvals';
 import { outcomeAt, type PullRequestOutcome } from './levels';

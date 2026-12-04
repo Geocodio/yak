@@ -2,24 +2,20 @@
 
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\RepositoryRiskProfiles;
-use Illuminate\Support\Facades\Queue;
 
 test('repository risk prompt uses the existing prompt editor', function () {
     $this->actingAs(User::factory()->create());
     visit(route('prompts.show', 'tasks-risk-profile'))
-        ->assertSee('Repository Risk Profile')
+        ->assertSee('Repository Concerns')
         ->assertPresent('[data-testid="prompt-editor"]')
         ->assertNoJavaScriptErrors();
 });
 
-test('repository settings show policy controls and draft generation', function () {
+test('repository review settings link to the concerns prompt', function () {
     $this->actingAs(User::factory()->create());
     $repo = Repository::factory()->create(['pr_review_enabled' => true]);
     visit(route('repos.settings.show', ['repository' => $repo, 'section' => 'review']))
-        ->assertSee('Risk-based approval')
-        ->assertSee('Generate draft with Claude')
-        ->assertSee('Edit risk profile prompt')
+        ->assertSee('Edit concerns prompt')
         ->assertNoJavaScriptErrors();
 });
 
@@ -77,28 +73,4 @@ test('on a phone the prompt editor is an edit or preview toggle and never scroll
         ->assertNoJavaScriptErrors();
 
     expect($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
-});
-
-test('a human can activate an exact profile and save shadow mode from repository settings', function () {
-    Queue::fake();
-    $user = User::factory()->create();
-    $this->actingAs($user);
-    $repo = Repository::factory()->create(['pr_review_enabled' => true, 'is_active' => true]);
-    $profiles = app(RepositoryRiskProfiles::class);
-    $draft = $profiles->draft($repo->slug, str_repeat('a', 40), json_encode([
-        'areas' => [['name' => 'Documentation', 'paths' => ['docs/**'], 'symbols' => [],
-            'risk' => 'low', 'rationale' => 'Prose only.', 'evidence' => ['docs/readme.md:1']]],
-        'unknowns' => [],
-    ]));
-    $page = visit(route('repos.settings.show', ['repository' => $repo, 'section' => 'review']));
-    $page->assertSee('Documentation: low')
-        ->click('[data-testid="review-approval-settings"] [role="switch"]')
-        ->click('Approve this profile')
-        ->assertSee('Active: ' . $draft['version'])
-        ->assertNoJavaScriptErrors();
-    expect($profiles->active($repo->slug)['approved_by'])->toBe('user:' . $user->id . ' (' . $user->name . ')');
-    $page->assertDontSee('Approval mode')
-        ->fill('[data-testid="review-approval-settings"] input[type="number"]', '30')
-        ->click('[data-testid="section-save"]')
-        ->assertNoJavaScriptErrors();
 });

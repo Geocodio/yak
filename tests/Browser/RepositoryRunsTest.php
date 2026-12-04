@@ -56,7 +56,7 @@ it('links a research run to its thread and a ready setup to what Yak remembers',
 
     visit("/repos/acme/site/runs/{$research->public_id}")
         ->assertPresent('[data-testid="run-open-thread"]')
-        ->assertPresent('[data-testid="run-risk-profile"]')
+        ->assertPresent('[data-testid="run-concerns"]')
         ->click("[data-testid=\"run-row-{$ready->public_id}\"]")
         ->assertSee('The dev environment is set up.')
         ->assertSee('What Yak remembers for this repository')

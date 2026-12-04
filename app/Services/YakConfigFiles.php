@@ -3,8 +3,6 @@
 namespace App\Services;
 
 use App\Models\Repository;
-use App\Models\RiskProfile;
-use App\Support\GlobExpander;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -15,11 +13,10 @@ class YakConfigFiles
 {
     public function __construct(
         private RepositoryConfigParser $parser,
-        private RepositoryRiskProfiles $riskProfiles,
     ) {}
 
     /**
-     * @return array{files: array<string, string>, riskProfileUnapproved: bool, checksLostAppPin: list<string>, riskProfileDate: ?string}
+     * @return array{files: array<string, string>, checksLostAppPin: list<string>}
      */
     public function forMigration(Repository $repository): array
     {
@@ -51,22 +48,12 @@ class YakConfigFiles
             $files['.yak/AGENTS.md'] = $instructions . "\n";
         }
 
-        [$profile, $isUnapproved, $date] = $this->profileToMigrate($repository);
-        if ($profile !== null) {
-            $files['.yak/risk-profile.yml'] = $this->riskProfile($profile);
-        }
-
         $lostAppPin = array_values(array_unique(array_column(
             array_filter($checks, fn (array $check): bool => ! empty($check['app_id']) || ! empty($check['creator_id'])),
             'name',
         )));
 
-        return [
-            'files' => $files,
-            'riskProfileUnapproved' => $isUnapproved,
-            'checksLostAppPin' => $lostAppPin,
-            'riskProfileDate' => $date,
-        ];
+        return ['files' => $files, 'checksLostAppPin' => $lostAppPin];
     }
 
     /**
@@ -87,24 +74,6 @@ class YakConfigFiles
         ];
     }
 
-    /** @param array<string, mixed> $profile */
-    public function riskProfile(array $profile): string
-    {
-        $areas = array_map(function (array $area): array {
-            $area['paths'] = array_values(array_unique(array_merge(
-                [], ...array_map(GlobExpander::expand(...), $area['paths'] ?? [])
-            )));
-
-            return $area;
-        }, $profile['areas']);
-
-        return $this->render('risk-profile.yml', [
-            'version' => 1,
-            'areas' => $areas,
-            'unknowns' => $profile['unknowns'] ?? [],
-        ]);
-    }
-
     /** @param list<array{name: string, approval: string, description: string}> $concerns */
     public function concerns(array $concerns): string
     {
@@ -116,26 +85,6 @@ class YakConfigFiles
                 'description' => $concern['description'],
             ], $concerns),
         ]);
-    }
-
-    /** @return array{0: ?array<string, mixed>, 1: bool, 2: ?string} */
-    private function profileToMigrate(Repository $repository): array
-    {
-        $profiles = $this->riskProfiles->forSettings($repository->slug);
-
-        if ($profiles['active'] !== null) {
-            return [$profiles['active'], false, null];
-        }
-
-        $draft = $profiles['drafts'][0] ?? null;
-
-        if ($draft === null) {
-            return [null, false, null];
-        }
-
-        $createdAt = RiskProfile::where('repo', $repository->slug)->where('version', $draft['version'])->first()?->created_at;
-
-        return [$draft, true, $createdAt?->toDateString()];
     }
 
     /** @param array<string, mixed> $data */

@@ -15,94 +15,44 @@ beforeEach(function () {
 });
 
 /** @param  list<string>  $changed */
-function fakeCoOwnerCheck(array $changed, ?string $codeOwners, string $mode = 'off', string $headRepository = 'acme/api', int $codeOwnersStatus = 200): void
+function fakeCoOwnerCheck(array $changed, string $mode = 'off'): void
 {
     configureFakeGitHubApp();
     Http::fake(gitHubTokenFake() + [
         'api.github.com/repos/acme/api/pulls/7/files*' => Http::response(array_map(fn (string $name): array => ['filename' => $name], $changed)),
-        'api.github.com/repos/acme/api/pulls/7' => Http::response(['head' => ['repo' => ['full_name' => $headRepository]]]),
         'api.github.com/repos/acme/api/check-runs' => Http::response(['id' => 5], 201),
         'api.github.com/repos/acme/api/contents/.yak/config.yml*' => Http::response("version: 1\nco_owner_gate:\n  mode: {$mode}\n"),
-        'api.github.com/repos/acme/api/contents/.github/CODEOWNERS*' => $codeOwnersStatus !== 200 ? Http::response(['message' => 'Error'], $codeOwnersStatus) : ($codeOwners === null ? Http::response(['message' => 'Not Found'], 404) : Http::response($codeOwners)),
         'api.github.com/repos/acme/api/contents/*' => Http::response(['message' => 'Not Found'], 404),
     ]);
 }
 
-it('warns about unresolvable CODEOWNERS entries without failing the check', function () {
-    User::factory()->withGitHub(1, 'alice')->create();
-    fakeCoOwnerCheck(['.yak/config.yml'], "* @alice @ghost\n");
+it('warns when enforce has no fallback owner to ask', function () {
+    fakeCoOwnerCheck(['.yak/config.yml'], 'enforce');
 
     $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
 
     expect($payload['conclusion'])->toBe('success')
         ->and($payload['output']['summary'])
-        ->toContain('CODEOWNERS entry `@ghost` does not resolve to a linked Yak user with write access.')
-        ->not->toContain('`@alice` does not resolve');
+        ->toContain('co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes would wait for anyone with write access.');
 });
 
-it('warns when enforce has nobody to ask', function () {
-    fakeCoOwnerCheck(['.yak/config.yml'], "* @ghost\n", 'enforce');
-
-    $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
-
-    expect($payload['conclusion'])->toBe('success')
-        ->and($payload['output']['summary'])
-        ->toContain('co_owner_gate.mode is enforce, but no CODEOWNERS owner or fallback owner resolves, so held changes would wait for anyone with write access.');
-});
-
-it('does not warn about an empty owner list when a fallback owner resolves', function () {
+it('does not warn when a fallback owner resolves', function () {
     $this->repository->update(['default_responsible_user_id' => User::factory()->withGitHub(1, 'alice')->create()->id]);
-    fakeCoOwnerCheck(['.yak/config.yml'], null, 'enforce');
+    fakeCoOwnerCheck(['.yak/config.yml'], 'enforce');
 
     $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
 
     expect($payload['output']['summary'])->not->toContain('co_owner_gate.mode is enforce, but');
 });
 
-it('runs for a pull request that touches only a CODEOWNERS file', function () {
-    fakeCoOwnerCheck(['.github/CODEOWNERS'], "* @ghost\n");
+it('does not warn while the gate is off', function () {
+    fakeCoOwnerCheck(['.yak/config.yml']);
 
-    $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
-
-    expect($payload)->not->toBeNull()
-        ->and($payload['output']['summary'])->toContain('`@ghost` does not resolve');
+    expect(app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40))['output']['summary'])->not->toContain('co_owner_gate.mode is enforce, but');
 });
 
-it('still posts nothing for a pull request that touches neither', function () {
-    fakeCoOwnerCheck(['app/Foo.php'], "* @ghost\n");
+it('posts nothing for a pull request that touches no .yak file, CODEOWNERS included', function () {
+    fakeCoOwnerCheck(['app/Foo.php', '.github/CODEOWNERS'], 'enforce');
 
     expect(app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40)))->toBeNull();
-});
-
-it('gives a fork pull request no per-entry warning but keeps the aggregate one', function () {
-    fakeCoOwnerCheck(['.yak/config.yml'], "* @ghost\n", 'enforce', 'attacker/api');
-
-    $summary = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40))['output']['summary'];
-
-    expect($summary)->not->toContain('`@ghost`')
-        ->and($summary)->toContain('co_owner_gate.mode is enforce, but');
-});
-
-it('never warns about an email entry', function () {
-    fakeCoOwnerCheck(['.yak/config.yml'], "* secret@example.com @ghost\n");
-
-    $summary = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40))['output']['summary'];
-
-    expect($summary)->not->toContain('secret@example.com')->and($summary)->toContain('`@ghost`');
-});
-
-it('skips the warnings and still succeeds when CODEOWNERS cannot be fetched', function () {
-    fakeCoOwnerCheck(['.yak/config.yml'], null, 'off', 'acme/api', 500);
-
-    $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
-
-    expect($payload['conclusion'])->toBe('success')->and($payload['output']['summary'])->not->toContain('CODEOWNERS entry');
-});
-
-it('never echoes an entry with a backtick or pipe into the summary', function () {
-    fakeCoOwnerCheck(['.yak/config.yml'], "* a|b`c@example.com @ghost\n");
-
-    $summary = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40))['output']['summary'];
-
-    expect($summary)->not->toContain('a|b')->and($summary)->not->toContain('b`c')->and($summary)->toContain('`@ghost`');
 });

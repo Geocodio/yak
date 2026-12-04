@@ -10,11 +10,12 @@ class ApprovalFloor
 {
     /**
      * @param  array<int, array{filename?: string, previous_filename?: string}>  $files
+     * @param  array<int, string>|null  $patterns  Defaults to the veto paths plus the config floor paths
      * @return list<string>
      */
-    public static function heldPaths(array $files): array
+    public static function heldPaths(array $files, ?array $patterns = null): array
     {
-        $patterns = array_merge(
+        $patterns ??= array_merge(
             (array) config('yak.pr_review.approval_veto_paths', []),
             (array) config('yak.pr_review.config_floor_paths', []),
         );

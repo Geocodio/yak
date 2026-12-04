@@ -21,7 +21,6 @@ class RenameRepositorySlug
         'thread_repositories',
         'thread_diff_repositories',
         'pr_reviews',
-        'risk_profiles',
         'user_repository_settings',
         'task_runs',
         'telemetry_events',

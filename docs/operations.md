@@ -110,7 +110,6 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:close-idle-threads`, `yak:reap-account-slots`, `yak:ssh-sweep`, `yak:prune-session-store` | Run a scheduled sweep by hand. | `php artisan yak:reap-account-slots` |
 | `yak:thread-drivers {--once}` | The supervised consumer loop. Run `--once` to do one read and exit while debugging. Do not start a second loop next to the supervised one. | `php artisan yak:thread-drivers --once` |
 | `yak:credential-socket` | The supervised socket server. Not run by hand. | |
-| `yak:risk-profile {slug} {--import=} {--approve=} {--reviewer=}` | Draft a repository's risk profile, or activate a draft a person reviewed. | `php artisan yak:risk-profile acme-storefront` |
 | `yak:video:rerender {--task=} {--failed-since=} {--dry-run}` | Re-dispatch video renders that never finished. | `php artisan yak:video:rerender --dry-run` |
 | `yak:telemetry:export {table=runs} {--since=} {--until=} {--format=csv} {--output=}` | Export task runs or events. | `php artisan yak:telemetry:export runs --output=runs.csv` |
 

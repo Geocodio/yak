@@ -52,7 +52,7 @@ A **Getting started** checklist shows above the fields until the sandbox, the co
 | Review open PRs | Button that queues a review for each open, non-draft pull request. |
 | PR review path filters | Globs Yak leaves out of reviews. Locked by `review.exclude_paths`. |
 | Co-owner gate | Status only: whether the gate is on, and whether owners can be asked. The mode is set in `.yak/config.yml`. See [Repository config](repo-config.md#the-co-owner-gate). |
-| Risk profile | Yak's map of the risky parts of the repository. Generate and approve a draft, or let `.yak/risk-profile.yml` provide it. See [PR review](pr-review.md#risk-based-approval-opt-in). |
+| Concerns | The kinds of change a human must look at, kept in `.yak/risk-profile.yml` and managed on the Approvals page. Draft them with Yak, which opens a PR. See [Repository config](repo-config.md#risk-profileyml). |
 
 ### Auto-approval
 

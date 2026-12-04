@@ -160,7 +160,6 @@ class RepositoryController extends Controller
             'ci_system' => $validated['ci_system'],
             'sentry_project' => ($validated['sentry_project'] ?? '') !== '' ? $validated['sentry_project'] : null,
             'pr_review_enabled' => $validated['pr_review_enabled'] ?? false,
-            ...(isset($validated['pr_review_policy']) ? ['pr_review_policy' => $validated['pr_review_policy']] : []),
             'pr_review_path_excludes' => $validated['path_excludes'] ?? null,
             'deployments_enabled' => $validated['deployments_enabled'] ?? false,
             ...(array_key_exists('preview_repair_enabled', $validated) ? ['preview_repair_enabled' => (bool) $validated['preview_repair_enabled']] : []),
@@ -178,7 +177,7 @@ class RepositoryController extends Controller
     {
         $attributes = Arr::only($validated, [
             'slug', 'name', 'git_url', 'path', 'default_branch', 'ci_system', 'is_active', 'is_default',
-            'default_responsible_user_id', 'pr_review_enabled', 'pr_review_policy', 'deployments_enabled',
+            'default_responsible_user_id', 'pr_review_enabled', 'deployments_enabled',
             'preview_repair_enabled',
         ]);
 
