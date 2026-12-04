@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\ConcernCheckResult;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\PostScopeWideningCommentJob;
@@ -10,6 +11,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ConcernCheck;
 use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerResolver;
@@ -267,17 +269,26 @@ it('records the approver login so the scope-widening comment mentions them', fun
 
     expect($this->request->fresh()->decided_by_login)->toBe('mhansen');
 
-    $this->request->update(['matched_areas' => [['name' => 'API middleware and HTTP kernel', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => riskProfileYaml()]);
+    $this->request->update(['matched_areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
+    app()->instance(ConcernCheck::class, new class extends ConcernCheck
+    {
+        public function __construct() {}
+
+        public function check(array $concerns, array $files): ConcernCheckResult
+        {
+            return new ConcernCheckResult([['name' => 'Usage metering and credit accounting', 'evidence' => 'x']], 'runtime_change', false);
+        }
+    });
     Http::fake(gitHubTokenFake() + [
-        'api.github.com/repos/o/r/pulls/7/files*' => Http::response([['filename' => 'lib/legacy-shim/a.php', 'status' => 'modified']]),
+        'api.github.com/repos/o/r/pulls/7/files*' => Http::response([['filename' => 'lib/a.php', 'status' => 'modified', 'patch' => '@@']]),
         '*' => Http::response([], 201),
     ]);
 
     PostScopeWideningCommentJob::dispatchSync($task, 7, 'abcdef0123456');
 
     $bodies = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))->map(fn ($pair) => $pair[0]['body'])->values()->all();
-    expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('Heads up @mhansen:');
+    expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('@mhansen');
 });
 
 it('clears the recorded login when a failed approval reverts', function () {

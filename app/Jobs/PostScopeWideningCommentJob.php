@@ -4,14 +4,13 @@ namespace App\Jobs;
 
 use App\Channels\GitHub\AppService;
 use App\Enums\CoOwnerRequestStatus;
-use App\Http\Resources\RiskProfilePageData;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\RiskProfileVerdict;
+use App\Services\ConcernCheck;
 use App\Services\TaskLogger;
-use App\Support\CodeOwners;
 use App\Support\MarkdownText;
+use App\Support\PersonName;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\RequestException;
@@ -19,8 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Tells the reviewers of an approved pull request when a follow-up push
- * reaches held areas the approval did not cover. Each area is flagged once.
+ * Tells the co-owner of an approved pull request when a follow-up push
+ * touches a concern the approval did not cover. Each concern is flagged once.
  */
 class PostScopeWideningCommentJob implements ShouldQueue
 {
@@ -38,7 +37,7 @@ class PostScopeWideningCommentJob implements ShouldQueue
         $this->onQueue('default');
     }
 
-    public function handle(AppService $github, RiskProfileVerdict $verdict): void
+    public function handle(AppService $github, ConcernCheck $concernCheck): void
     {
         $request = CoOwnerRequest::where('root_task_id', $this->task->rootTask()->id)
             ->where('status', CoOwnerRequestStatus::Approved)
@@ -50,43 +49,44 @@ class PostScopeWideningCommentJob implements ShouldQueue
             return;
         }
 
-        $settings = $repository->settings();
-        $profile = RiskProfilePageData::effectiveProfile($repository, $settings);
+        $concerns = $repository->settings()->concerns();
 
-        if ($profile === null) {
+        if ($concerns === null) {
             return;
         }
 
         try {
             $changed = $github->listPullRequestFilesOrFail((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $this->prNumber);
-            $areas = array_values((array) ($profile['areas'] ?? []));
-            $result = $verdict->evaluate(array_values($changed), $areas, $this->codeOwners($repository, $settings->snapshot->commitSha), 300, '');
+            $result = $concernCheck->check($concerns, array_values($changed));
 
-            $covered = [...array_column($request->matched_areas, 'name'), ...$request->notified_areas];
-            foreach ($result['heldAreas'] as $area) {
-                if (! in_array($area['name'], $covered, true)) {
-                    TaskLogger::info($this->task, "Follow-up touches {$area['name']} ({$area['risk']})");
-                }
+            if ($result->failure !== null || $result->isUncertain) {
+                TaskLogger::info($this->task, 'Scope-widening check skipped on PR #' . $this->prNumber . ': ' . ($result->failure ?? 'the classifier was unsure') . '.');
+
+                return;
             }
 
-            DB::transaction(function () use ($github, $request, $repository, $result): void {
+            $touched = array_column($result->touchedConcerns, 'name');
+
+            DB::transaction(function () use ($github, $request, $repository, $touched): void {
                 $locked = CoOwnerRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
                 $covered = [...array_column($locked->matched_areas, 'name'), ...$locked->notified_areas];
-                $newAreas = array_values(array_filter($result['heldAreas'], fn (array $area): bool => ! in_array($area['name'], $covered, true)));
+                $newConcerns = array_values(array_diff($touched, $covered));
 
-                if ($newAreas === []) {
+                if ($newConcerns === []) {
                     return;
                 }
 
-                $names = array_column($newAreas, 'name');
-                $github->commentOnPullRequestOrFail(
-                    (int) config('yak.channels.github.installation_id'),
-                    $repository->github_full_name,
-                    $this->prNumber,
-                    $this->body($locked, $result, $newAreas),
-                );
+                foreach ($newConcerns as $concern) {
+                    TaskLogger::info($this->task, "Follow-up touches {$concern}");
+                    $github->commentOnPullRequestOrFail(
+                        (int) config('yak.channels.github.installation_id'),
+                        $repository->github_full_name,
+                        $this->prNumber,
+                        $this->body($locked, $concern),
+                    );
+                }
 
-                $locked->update(['notified_areas' => [...$locked->notified_areas, ...$names]]);
+                $locked->update(['notified_areas' => [...$locked->notified_areas, ...$newConcerns]]);
             });
         } catch (Throwable $exception) {
             $detail = $exception instanceof RequestException
@@ -99,41 +99,20 @@ class PostScopeWideningCommentJob implements ShouldQueue
         }
     }
 
-    private function codeOwners(Repository $repository, ?string $sha): CodeOwners
-    {
-        if ($sha === null) {
-            return CodeOwners::empty();
-        }
-
-        try {
-            return RiskProfilePageData::codeOwners($repository, $sha);
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return CodeOwners::empty();
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $result
-     * @param  list<array{index: int, name: string, risk: string}>  $newAreas
-     */
-    private function body(CoOwnerRequest $request, array $result, array $newAreas): string
+    private function body(CoOwnerRequest $request, string $concern): string
     {
         $login = (string) ($request->decided_by_login ?? $request->decidedBy?->github_login);
-        $mention = preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\z/', $login) === 1 ? " @{$login}" : '';
-        $areaList = implode(', ', array_map(fn (array $area): string => MarkdownText::inline($area['name']), $newAreas));
-        $indexes = array_column($newAreas, 'index');
+        $hasValidLogin = preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\z/', $login) === 1;
+        $name = PersonName::first((string) $request->decidedBy?->name) ?: ($hasValidLogin ? $login : '');
+        $mention = $hasValidLogin ? " @{$login}" : '';
+        $concernName = MarkdownText::inline($concern);
 
-        $lines = [];
-        foreach ($result['files'] as $file) {
-            if ($file['isHeld'] && in_array($file['area']['index'] ?? null, $indexes, true)) {
-                $lines[] = '- ' . MarkdownText::code($file['path']) . ' ' . $file['area']['risk'];
-            }
+        if ($name === '') {
+            return "The latest push touches **{$concernName}**, which was not part of what the co-owner approved. The co-owner, can you take a look before this merges?";
         }
 
-        return "Heads up{$mention}: the latest follow-up also touches {$areaList}, which wasn't part of the original approval. Pushed in " . substr($this->headSha, 0, 7) . ". Please give these files a look before merging:\n\n"
-            . implode("\n", $lines)
-            . "\n\nThis note comes from the repository's risk profile, so it appears for any change that reaches these files. The rest of the PR is covered by your earlier approval.";
+        $name = MarkdownText::inline($name);
+
+        return "The latest push touches **{$concernName}**, which was not part of what **{$name}**{$mention} approved. {$name}, can you take a look before this merges?";
     }
 }

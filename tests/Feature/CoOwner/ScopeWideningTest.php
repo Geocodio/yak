@@ -1,18 +1,21 @@
 <?php
 
+use App\DataTransferObjects\ConcernCheckResult;
 use App\Enums\CoOwnerRequestStatus;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\PostScopeWideningCommentJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ConcernCheck;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 
 function prFiles(string ...$names): array
 {
-    return ['api.github.com/repos/o/r/pulls/7/files*' => Http::response(array_map(fn (string $name): array => ['filename' => $name, 'status' => 'modified'], $names))];
+    return ['api.github.com/repos/o/r/pulls/7/files*' => Http::response(array_map(fn (string $name): array => ['filename' => $name, 'status' => 'modified', 'patch' => '@@'], $names))];
 }
 
 function commentBodies(): array
@@ -21,74 +24,139 @@ function commentBodies(): array
         ->map(fn ($pair) => $pair[0]['body'])->values()->all();
 }
 
+/** Binds a ConcernCheck that answers with `$result`; `$calls` counts its calls. */
+function fakeScopeConcernCheck(ConcernCheckResult $result, ?ArrayObject $calls = null): void
+{
+    app()->instance(ConcernCheck::class, new class($result, $calls ?? new ArrayObject) extends ConcernCheck
+    {
+        public function __construct(private ConcernCheckResult $result, private ArrayObject $calls) {}
+
+        public function check(array $concerns, array $files): ConcernCheckResult
+        {
+            $this->calls[] = $files;
+
+            return $this->result;
+        }
+    });
+}
+
+/** Fakes a PR with changed files and a comment endpoint that answers `$commentStatus`. */
+function fakeScopeGitHub(int $commentStatus = 201, array $commentBody = [], string ...$files): void
+{
+    Http::fake(gitHubTokenFake() + prFiles(...($files ?: ['app/Billing.php', 'app/Auth.php'])) + ['*' => Http::response($commentBody, $commentStatus)]);
+}
+
+function touching(string ...$names): ConcernCheckResult
+{
+    return new ConcernCheckResult(array_map(fn (string $name): array => ['name' => $name, 'evidence' => 'x'], $names), 'runtime_change', false);
+}
+
 beforeEach(function () {
     configureFakeGitHubApp();
     $this->repository = Repository::factory()->create(['github_full_name' => 'o/r', 'default_branch' => 'main']);
     $this->task = YakTask::factory()->create(['repo' => $this->repository->slug, 'branch_name' => 'yak/x']);
+    $this->approver = User::factory()->create(['name' => 'Sam Example', 'github_login' => 'sam']);
     $this->request = CoOwnerRequest::factory()->create([
         'task_id' => $this->task->id,
         'root_task_id' => $this->task->id,
         'repository_id' => $this->repository->id,
         'status' => CoOwnerRequestStatus::Approved,
-        'decided_by_login' => 'alice',
-        'matched_areas' => [['name' => 'API middleware and HTTP kernel', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]],
+        'decided_by_user_id' => $this->approver->id,
+        'decided_by_login' => 'sam',
+        'matched_areas' => [['name' => 'Billing', 'risk' => 'high', 'rationale' => '', 'paths' => ['app/Billing.php']]],
     ]);
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => riskProfileYaml()]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
 });
 
-it('comments when a follow-up reaches a new held area', function () {
-    Http::fake(gitHubTokenFake() + prFiles('app/Http/Kernel.php', 'lib/legacy-shim/a.php') + ['*' => Http::response([], 201)]);
+it('comments once for each concern the approval did not cover', function () {
+    fakeScopeConcernCheck(touching('Billing', 'Authentication'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
 
-    $bodies = commentBodies();
-    expect($bodies)->toHaveCount(1)
-        ->and($bodies[0])->toContain('Heads up @alice: the latest follow-up also touches Legacy geocoder shim, which')
-        ->and($bodies[0])->toContain('Pushed in abcdef0.')
-        ->and($bodies[0])->toContain('- `lib/legacy-shim/a.php` high')
-        ->and($bodies[0])->not->toContain('Kernel.php')
-        ->and($this->request->fresh()->notified_areas)->toBe(['Legacy geocoder shim']);
+    expect(commentBodies())->toBe(['The latest push touches **Authentication**, which was not part of what **Sam** @sam approved. Sam, can you take a look before this merges?'])
+        ->and($this->request->fresh()->notified_areas)->toBe(['Authentication']);
 });
 
-it('does not comment for areas the approval covered', function () {
-    Http::fake(gitHubTokenFake() + prFiles('app/Http/Kernel.php') + ['*' => Http::response([], 201)]);
+it('posts one comment per new concern', function () {
+    fakeScopeConcernCheck(touching('Billing', 'Authentication', 'Public API responses'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
+
+    expect(commentBodies())->toHaveCount(2)
+        ->and($this->request->fresh()->notified_areas)->toBe(['Authentication', 'Public API responses']);
+});
+
+it('does not comment for a concern already notified', function () {
+    $this->request->update(['notified_areas' => ['Authentication']]);
+    fakeScopeConcernCheck(touching('Billing', 'Authentication'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
 
     expect(commentBodies())->toBe([]);
 });
 
-it('comments once per new area', function () {
-    Http::fake(gitHubTokenFake() + prFiles('lib/legacy-shim/a.php') + ['*' => Http::response([], 201)]);
+it('says nothing and logs when the check fails or is unsure', function (ConcernCheckResult $result) {
+    fakeScopeConcernCheck($result);
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
-    PostScopeWideningCommentJob::dispatchSync($this->task, 7, '1234567890abc');
 
-    expect(commentBodies())->toHaveCount(1);
+    expect(commentBodies())->toBe([])
+        ->and($this->request->fresh()->notified_areas)->toBe([])
+        ->and($this->task->logs()->where('message', 'like', 'Scope-widening check skipped%')->exists())->toBeTrue();
+})->with([
+    'failed' => fn () => ConcernCheckResult::failed('Diff is too large to classify.'),
+    'unsure' => fn () => new ConcernCheckResult([['name' => 'Authentication', 'evidence' => 'x']], 'runtime_change', true),
+]);
+
+it('returns without calling GitHub when there is no concerns file', function () {
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n"]);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/pulls/7/files'));
+    expect(commentBodies())->toBe([]);
 });
 
-it('omits the mention when the approver login is not a GitHub login', function () {
-    $this->request->update(['decided_by_login' => 'bad login!']);
-    Http::fake(gitHubTokenFake() + prFiles('lib/legacy-shim/a.php') + ['*' => Http::response([], 201)]);
+it('falls back to the login when the approver has no name', function () {
+    $this->approver->update(['name' => '']);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub();
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
 
-    expect(commentBodies()[0])->toStartWith('Heads up: the latest');
+    expect(commentBodies()[0])->toContain('what **sam** @sam approved. sam, can you');
+});
+
+it('calls them the co-owner when there is no name or valid login', function () {
+    $this->approver->update(['name' => '']);
+    $this->request->update(['decided_by_login' => 'bad login!']);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
+
+    expect(commentBodies()[0])->toContain('what the co-owner approved. The co-owner, can you');
 });
 
 it('logs a warning and retries when the comment fails', function () {
-    Http::fake(gitHubTokenFake() + prFiles('lib/legacy-shim/a.php') + ['*' => Http::response(['message' => 'Resource not accessible by integration'], 403)]);
+    fakeScopeConcernCheck(touching('Authentication'));
+    fakeScopeGitHub(403, ['message' => 'Resource not accessible by integration'], 'app/Auth.php');
 
     expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456'))->toThrow(RequestException::class);
 
     expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(['Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers are not notified of the new files. Retrying in 5m (1 of 3).'])
-        ->and($this->task->logs()->where('message', 'Follow-up touches Legacy geocoder shim (high)')->exists())->toBeTrue()
         ->and($this->request->fresh()->notified_areas)->toBe([]);
 });
 
 it('skips the scope check when no request was approved', function () {
     $this->request->update(['status' => CoOwnerRequestStatus::Expired]);
-    Http::fake(gitHubTokenFake() + prFiles('lib/legacy-shim/a.php') + ['*' => Http::response([], 201)]);
+    Http::fake(gitHubTokenFake() + prFiles('app/Auth.php') + ['*' => Http::response([], 201)]);
 
     PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
 
