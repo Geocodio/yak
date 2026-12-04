@@ -28,18 +28,6 @@ test('dashboard pages have no javascript errors', function () {
     $pages->assertNoJavaScriptErrors();
 });
 
-test('risk profile page has no accessibility issues', function () {
-    $this->actingAs(User::factory()->create());
-
-    $repository = Repository::factory()->create();
-    fakeYakFiles(['risk-profile.yml' => riskMapProfileYaml()]);
-    fakeRiskMapGitHub(riskMapPaths());
-
-    $page = visit(route('repos.risk-profile.show', $repository));
-
-    $page->assertVisible('[data-testid="risk-map-canvas"]')->assertNoAccessibilityIssues();
-});
-
 test('profile page with the GitHub card has no accessibility issues', function () {
     $this->actingAs(User::factory()->withGitHub(4242, 'mhansen')->create());
 

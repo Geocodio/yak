@@ -120,7 +120,7 @@ The turn message comes from a template in `resources/views/prompts/tasks/`. Yak 
 | Retry (`tasks-retry`) | CI failed after the push. Carries the failure output |
 | Clarification Answers (`tasks-clarification-answers`) | People answered Claude's questions |
 | Setup (`tasks-setup`) | Environment setup for a repository |
-| Repository Risk Profile (`tasks-risk-profile`) | Drafting a risk profile for review |
+| Repository Risk Profile (`tasks-risk-profile`) | Drafting a repository's concerns |
 | PR Review (`tasks-review`) | Yak reviews a pull request. See [PR review](pr-review.md) |
 
 When a task has other active repositories, the Sentry, Flaky Test, Linear and Slack templates also list them, so Claude can name the right repository when the checkout it got is not where the change lives. When a task comes from a Slack or other source that may be ambiguous, Claude can answer with clarification questions instead of code, and the answers arrive as a Clarification Answers turn.

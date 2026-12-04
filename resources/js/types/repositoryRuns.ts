@@ -46,7 +46,7 @@ export type RepositoryRunDetail = {
     logUrl: string;
     retryUrl: string | null;
     threadUrl: string | null;
-    riskProfileUrl: string | null;
+    concernsUrl: string | null;
     prNumber: number | null;
     prTitle: string | null;
     reviewScope: string | null;

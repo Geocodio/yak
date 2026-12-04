@@ -4,7 +4,6 @@ import { useMemo, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { openNewThread } from '@/components/Sidebar';
-import { show as showRiskProfile } from '@/routes/repos/risk-profile';
 import { SectionNav, SectionSelect } from '@/components/repositories/settings/SectionNav';
 import { SettingsPills, SettingsTitle } from '@/components/repositories/settings/SettingsHeader';
 import { YakConfigStrip, YakConfigStripSkeleton } from '@/components/repositories/YakConfigStrip';
@@ -37,7 +36,7 @@ export function RepositorySettingsLayout({ header, yakConfig, active, dirtySecti
         () => [
             { id: 'this-repository-new-thread', label: 'New thread in this repository', keywords: ['create', 'start', 'spawn'], run: () => openNewThread({ repository: slug }) },
             ...(githubUrl === null ? [] : [{ id: 'this-repository-open-github', label: 'Open on GitHub', keywords: ['repo', 'code', 'source'], hint: 'new window', href: githubUrl, run: () => window.open(githubUrl, '_blank', 'noopener') }]),
-            ...(prReviewEnabled ? [{ id: 'this-repository-risk-profile', label: 'Open the risk profile', keywords: ['risk', 'review', 'approval'], href: showRiskProfile.url(slug) }] : []),
+            ...(prReviewEnabled ? [{ id: 'this-repository-concerns', label: 'Open the concerns', keywords: ['risk', 'review', 'approval', 'concerns'], href: sections.find((section) => section.slug === 'approvals')?.url }] : []),
             { id: 'this-repository-set-approval-level', label: 'Set approval level', keywords: ['defcon', 'auto-approval', 'approve'], href: sections.find((section) => section.slug === 'approvals')?.url },
             ...sections
                 .filter((section) => section.slug !== active)

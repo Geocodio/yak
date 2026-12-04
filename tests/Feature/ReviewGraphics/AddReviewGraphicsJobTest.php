@@ -410,7 +410,7 @@ it('draws the files map on the first review of a pull request Yak did not open',
 
     expect(array_column($maps, 'alt'))->toBe(['9 files changed, 36 lines added and 9 removed'])
         ->and($setup['edits'][0][4])->toEndWith("\n\nThe rest of the review.")
-        ->and($setup['renderer']->compositions)->not->toContain('PrRiskMap')->toContain('PrFilesMap');
+        ->and($setup['renderer']->compositions)->toContain('PrFilesMap');
 });
 
 it('adds no maps row when no map exists', function () {

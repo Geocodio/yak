@@ -1271,10 +1271,10 @@ test('green path takes the large-change threshold from .yak/config.yml', functio
 
 test('green path leaves a held task awaiting a co-owner', function () {
     configureFakeGitHubApp();
-    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => riskProfileYaml()]);
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
     Bus::fake([SendNotificationJob::class, SendCoOwnerMessagesJob::class]);
     Http::fake(gitHubTokenFake() + [
-        'api.github.com/repos/org/my-repo/compare/*' => Http::response(['files' => [['filename' => 'app/Http/Kernel.php', 'status' => 'modified', 'additions' => 1, 'deletions' => 0]]]),
+        'api.github.com/repos/org/my-repo/compare/*' => Http::response(['files' => [['filename' => '.github/CODEOWNERS', 'status' => 'modified', 'additions' => 1, 'deletions' => 0]]]),
         '*' => Http::response([]),
     ]);
     Process::fake([

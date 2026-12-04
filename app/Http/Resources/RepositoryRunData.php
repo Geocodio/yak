@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type Row array{id: string, kind: 'setup'|'repository_research'|'review', status: string, resultLine: string, prNumber: ?int, prTitle: ?string, startedBy: string, costUsd: float, startedAt: string, url: string, isLive: bool}
  * @phpstan-type Remembered array{testCommand: ?string, previewPort: ?int, startCommand: ?string, snapshot: ?string}
- * @phpstan-type Detail array{id: string, kind: 'setup'|'repository_research'|'review', status: string, isLive: bool, startedAt: string, startedBy: string, model: ?string, stepCount: int, durationSeconds: int, costUsd: float, resultLine: string, answerHtml: ?string, remembered: ?Remembered, waitingThreads: list<array{id: string, title: string, url: string}>, error: ?string, errorIsTruncated: bool, errorDetails: ?string, canRetry: bool, logUrl: string, retryUrl: ?string, threadUrl: ?string, riskProfileUrl: ?string, prNumber: ?int, prTitle: ?string, reviewScope: ?string, headSha: ?string, reviewUrl: ?string}
+ * @phpstan-type Detail array{id: string, kind: 'setup'|'repository_research'|'review', status: string, isLive: bool, startedAt: string, startedBy: string, model: ?string, stepCount: int, durationSeconds: int, costUsd: float, resultLine: string, answerHtml: ?string, remembered: ?Remembered, waitingThreads: list<array{id: string, title: string, url: string}>, error: ?string, errorIsTruncated: bool, errorDetails: ?string, canRetry: bool, logUrl: string, retryUrl: ?string, threadUrl: ?string, concernsUrl: ?string, prNumber: ?int, prTitle: ?string, reviewScope: ?string, headSha: ?string, reviewUrl: ?string}
  */
 final class RepositoryRunData
 {
@@ -179,7 +179,7 @@ final class RepositoryRunData
             'logUrl' => route('repos.runs.log', ['repository' => $repository, 'task' => $run]),
             'retryUrl' => $isSetup ? route('repos.runs.retry', ['repository' => $repository, 'task' => $run]) : null,
             'threadUrl' => $thread === null ? null : route('threads.show', $thread),
-            'riskProfileUrl' => $isSetup || $isReview ? null : route('repos.risk-profile.show', $repository),
+            'concernsUrl' => $isSetup || $isReview ? null : route('repos.approvals.show', $repository),
             'prNumber' => $prNumber,
             'prTitle' => $isReview ? PrReviewInProgressData::title($run) : null,
             'reviewScope' => $isReview ? (string) ($reviewContext['review_scope'] ?? '') ?: null : null,

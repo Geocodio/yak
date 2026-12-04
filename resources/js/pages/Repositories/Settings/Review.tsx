@@ -21,7 +21,7 @@ import type { RepositorySettingsHeader, ReviewRepository } from '@/types/reposit
 type Props = PageProps<{
     header: RepositorySettingsHeader;
     repository: ReviewRepository;
-    options: Pick<RepositoryOptions, 'defaultPathExcludes' | 'defaultReviewPolicy'>;
+    options: Pick<RepositoryOptions, 'defaultPathExcludes'>;
     docsLinks: RepositoryDocsLinks;
     coOwnerGate?: CoOwnerGateStatusData | null;
     yakConfig?: YakConfig;

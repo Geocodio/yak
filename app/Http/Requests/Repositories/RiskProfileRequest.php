@@ -16,10 +16,7 @@ class RiskProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'action' => ['required', Rule::in(['generate', 'approve', 'import'])],
-            'version' => ['required_if:action,approve', 'string', 'regex:/^[a-f0-9]{64}$/'],
-            'reviewed' => ['accepted_if:action,approve'],
-            'content' => ['required_if:action,import', 'string', 'json', 'max:1048576'],
+            'action' => ['required', Rule::in(['generate'])],
         ];
     }
 }

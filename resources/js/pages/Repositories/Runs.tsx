@@ -297,9 +297,9 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
 
             {run.kind === 'repository_research' && (
                 <div className="flex flex-wrap gap-2">
-                    {run.riskProfileUrl !== null && (
-                        <Link href={run.riskProfileUrl} className={linkButtonClass} data-testid="run-risk-profile">
-                            Open the risk profile
+                    {run.concernsUrl !== null && (
+                        <Link href={run.concernsUrl} className={linkButtonClass} data-testid="run-concerns">
+                            Open the concerns
                         </Link>
                     )}
                     {run.threadUrl !== null && (

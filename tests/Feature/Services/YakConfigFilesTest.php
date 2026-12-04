@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Repository;
-use App\Models\RiskProfile;
 use App\Services\YakConfigFiles;
 
 it('round trips every moved setting through fakeYakFiles', function () {
@@ -100,9 +99,8 @@ it('omits exclude_paths when null and writes an empty list when empty', function
         ->and($generator->forMigration($empty)['files']['.yak/config.yml'])->toContain('exclude_paths: []');
 });
 
-it('never writes a risk-profile.yml during migration, even with a stored profile', function () {
+it('never writes a risk-profile.yml during migration', function () {
     $repository = Repository::factory()->create();
-    RiskProfile::create(['repo' => $repository->slug, 'version' => str_repeat('b', 64), 'profile' => ['areas' => [], 'unknowns' => []], 'approved_by' => 'Ada', 'approved_at' => now()]);
 
     expect(array_keys(app(YakConfigFiles::class)->forMigration($repository)['files']))->not->toContain('.yak/risk-profile.yml');
 });

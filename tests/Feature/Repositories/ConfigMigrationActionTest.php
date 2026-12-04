@@ -2,7 +2,6 @@
 
 use App\Actions\OpenConfigMigrationPullRequest;
 use App\Models\Repository;
-use App\Models\RiskProfile;
 use App\Models\User;
 use App\Services\RepositoryConfig;
 use Illuminate\Http\Client\Request;
@@ -81,9 +80,8 @@ it('escapes the repository name and check names', function () {
         ->not->toContain('<!--');
 });
 
-it('never puts .yak/risk-profile.yml in the pull request, even with an approved stored profile', function () {
+it('never puts .yak/risk-profile.yml in the pull request', function () {
     $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'default_branch' => 'main']);
-    RiskProfile::create(['repo' => 'acme/api', 'version' => str_repeat('b', 64), 'profile' => ['areas' => [], 'unknowns' => []], 'approved_by' => 'Ada', 'approved_at' => now()]);
     fakeUnreachableYakRead([]);
     fakeGithubConfigPullRequestApi();
 

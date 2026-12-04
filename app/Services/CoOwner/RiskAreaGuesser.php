@@ -3,7 +3,6 @@
 namespace App\Services\CoOwner;
 
 use App\Ai\Agents\RiskAreaGuessAgent;
-use App\Services\RiskProfileMatcher;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 
@@ -14,6 +13,8 @@ use Laravel\Ai\Responses\StructuredAgentResponse;
 class RiskAreaGuesser
 {
     public const LIKELIHOOD_THRESHOLD = 60;
+
+    public const HELD_RISKS = ['critical', 'high', 'unknown'];
 
     private const MAX_REQUEST_LENGTH = 4000;
 
@@ -28,7 +29,7 @@ class RiskAreaGuesser
     {
         $held = array_values(array_filter(
             $areas,
-            fn (array $area): bool => in_array($area['risk'], RiskProfileMatcher::HELD_RISKS, true),
+            fn (array $area): bool => in_array($area['risk'], self::HELD_RISKS, true),
         ));
 
         if (trim($request) === '' || (string) config('ai.providers.anthropic.key') === '' || $held === []) {

@@ -1,7 +1,7 @@
 import { Skeleton, Toggle } from '@geocodio/console-ui';
 import { Check, Eye, Lock, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Callout } from '@/components/riskProfile/RiskProfileStates';
+import { Callout } from '@/components/approvals/Callout';
 import type { ApprovalConcerns, ApprovalGithub, ApprovalLevel, ApprovalShadow, ApprovalsRepository } from '@/types/approvals';
 import { ARM_HELP } from './levels';
 

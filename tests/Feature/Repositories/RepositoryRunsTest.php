@@ -141,7 +141,7 @@ test('a research run links the risk profile and, when visible, its thread', func
         ->assertInertia(fn (Assert $page) => $page
             ->where('selected.kind', 'repository_research')
             ->where('selected.canRetry', false)
-            ->where('selected.riskProfileUrl', route('repos.risk-profile.show', $this->repository))
+            ->where('selected.concernsUrl', route('repos.approvals.show', $this->repository))
             ->where('selected.threadUrl', route('threads.show', $thread)));
 });
 
@@ -286,7 +286,7 @@ test('a review run opens with its scope, head, review page link, no retry, and p
             ->where('selected.stepCount', 23)
             ->where('selected.canRetry', false)
             ->where('selected.retryUrl', null)
-            ->where('selected.riskProfileUrl', null)
+            ->where('selected.concernsUrl', null)
             ->where('selected.reviewUrl', route('pr-reviews.for-pr', ['acme/site', 35]))
             ->where('selected.logUrl', route('repos.runs.log', [$this->repository, $run]))
             ->where('shouldPoll', true));

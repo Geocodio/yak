@@ -66,7 +66,7 @@ By default a review is a GitHub comment. A repository can opt in to approvals. Y
 
 ### Settings
 
-Set these under **Auto-approval** and the risk profile in the PR review section, or in `review.approval` in `.yak/config.yml` (a key in the file locks its field). Nothing is on by default.
+Set these under **Auto-approval**, or in `review.approval` in `.yak/config.yml` (a key in the file locks its field). Nothing is on by default.
 
 | Setting | Meaning | Default |
 |---|---|---|
@@ -78,23 +78,16 @@ Set these under **Auto-approval** and the risk profile in the PR review section,
 | Maximum changed lines | | 150 (1 to 5000) |
 | Maximum risk score | | 30 (0 to 30) |
 | Minimum model confidence | | 80 (80 to 100) |
-| Profile validity (days) | How old an approved risk profile may be | 90 (1 to 90) |
 
-At least one trusted CI source is required for approval. The hard floor always needs a human: the files that control Yak itself (`.yak/**`, CODEOWNERS, `AGENTS.md`, `CLAUDE.md`), CI and Docker or infrastructure config, migrations, secrets and auth config. Business areas such as billing or auth code are judged by the repository's protected assets file instead. Settings never come from the PR branch.
+At least one trusted CI source is required for approval. The hard floor always needs a human: the files that control Yak itself (`.yak/**`, CODEOWNERS, `AGENTS.md`, `CLAUDE.md`), CI and Docker or infrastructure config, migrations, secrets and auth config. Business code such as billing or auth is judged by the repository's concerns instead. Settings never come from the PR branch.
 
-### Risk profiles
+### Concerns
 
-A risk profile lists the risky areas of the codebase. Without an approved, current profile Yak never approves. Under **Risk-based approval**:
-
-1. Choose **Generate draft with Claude**. Yak runs a research task and shows the result when it completes.
-2. Read the areas, evidence and open questions. Use **Edit draft JSON** and **Save as new draft** to change it.
-3. Turn on **I reviewed this exact draft** and choose **Approve this profile**. Yak records who approved it.
-
-A repository can also keep the profile in `.yak/risk-profile.yml`, which locks this section (see [Repository config](repo-config.md#risk-profileyml)). Open questions in the profile block approval until they are answered. Operators can use `php artisan yak:risk-profile <slug>` to draft, `--import=<file.json>` to load an edited draft and `--approve=<draft-hash> --reviewer=<name>` to activate one. Import and approval are separate steps. The prompt is editable at **Prompts**, `tasks-risk-profile`.
+Concerns are the kinds of change a human must look at before Yak approves. They live in `.yak/risk-profile.yml` (see [Repository config](repo-config.md#risk-profileyml)) and are managed on the repository's **Approvals** page. Without a concerns file on the default branch Yak never approves. Choose **Draft concerns** and Yak runs a research task, then opens a PR with the file. Merging the PR approves the concerns. The prompt is editable at **Prompts**, `tasks-risk-profile`.
 
 ### How the decision works
 
-The reviewer rates five things from 0 to 4: impact, blast radius, behavior change, verification strength and context completeness. Yak computes the risk score as the highest of `impact*25`, `blast_radius*20`, `behavior_change*15`, `(4-verification_strength)*20` and `(4-context_completeness)*20`. A profile area sets a floor: low 0, medium 50, high 75, critical or unknown 100. Approval needs a score of at most the maximum (30 by default) and every other gate. Model confidence is a separate self-reported number. It cannot lower risk. Missing or malformed signals give an unknown score, which blocks approval.
+The reviewer rates five things from 0 to 4: impact, blast radius, behavior change, verification strength and context completeness. Yak computes the risk score as the highest of `impact*25`, `blast_radius*20`, `behavior_change*15`, `(4-verification_strength)*20` and `(4-context_completeness)*20`. A change that touches an `always_human` concern, or whose concern check is unsure or failed, needs a human whatever the score. Approval needs a score of at most the maximum (30 by default) and every other gate. Model confidence is a separate self-reported number. It cannot lower risk. Missing or malformed signals give an unknown score, which blocks approval.
 
 Yak approves only a full, clean review of a low-risk change within the file and line limits. All PR files count, including excluded paths. These need a human:
 

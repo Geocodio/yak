@@ -9,38 +9,25 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Repositories\RiskProfileRequest;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\Repository;
+use App\Services\ConcernsDraft;
 use App\Services\RepositoryConfig;
-use App\Services\RepositoryRiskProfiles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class RepositoryActionController extends Controller
 {
-    public function riskProfile(RiskProfileRequest $request, Repository $repository, RepositoryRiskProfiles $profiles): RedirectResponse
+    public function riskProfile(RiskProfileRequest $request, Repository $repository, ConcernsDraft $concernsDraft): RedirectResponse
     {
         abort_unless($repository->is_active, 422, 'Repository is inactive.');
-        $data = $request->validated();
-        $user = $request->user();
-        abort_if($user === null, 403);
-        try {
-            if ($data['action'] === 'generate') {
-                $task = $profiles->generate($repository, 'dashboard');
+        $task = $concernsDraft->start($repository, 'dashboard');
 
-                return redirect()->route('repos.runs.show', [$repository, $task])->with('success', 'Risk profile research queued. If it finishes and .yak/ can be read, Yak opens a PR with .yak/risk-profile.yml.');
-            }
-            if ($data['action'] === 'import') {
-                $content = json_decode($data['content'], true, 64, JSON_THROW_ON_ERROR);
-                $profiles->draft($repository->slug, (string) ($content['source_sha'] ?? ''), $data['content']);
-            } else {
-                $profiles->approve($repository->slug, $data['version'], 'user:' . $user->id . ' (' . $user->name . ')');
-            }
-        } catch (\Throwable $e) {
-            report($e);
+        return redirect()->route('repos.runs.show', [$repository, $task])->with('success', 'Concerns research queued. If it finishes and .yak/ can be read, Yak opens a PR with .yak/risk-profile.yml.');
+    }
 
-            return back()->with('error', 'Could not save the risk profile. Check the draft format and version, then retry.');
-        }
-
-        return back()->with('success', $data['action'] === 'approve' ? 'Risk profile approved.' : 'Draft saved. Review it before approving.');
+    /** Old risk profile links land on the Approvals page, where the concerns live. */
+    public function showConcerns(Repository $repository): RedirectResponse
+    {
+        return redirect()->route('repos.approvals.show', $repository);
     }
 
     public function toggleActive(Repository $repository): RedirectResponse

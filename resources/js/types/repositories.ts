@@ -18,9 +18,6 @@ export type RepositorySummary = {
 };
 
 export type RepositoryDetail = {
-    reviewPolicy: ReviewPolicy;
-    riskProfiles: { active: RiskProfile | null; drafts: RiskProfile[] };
-    riskProfileActionUrl: string;
     slug: string;
     name: string;
     description: string | null;
@@ -44,24 +41,10 @@ export type RepositoryDetail = {
 };
 
 export type RepositoryOptions = {
-    defaultReviewPolicy: ReviewPolicy;
     ciSystems: { value: string; label: string }[];
     sentryProjects: { value: string; label: string }[];
     users: { value: string; label: string }[];
     defaultPathExcludes: string[];
-};
-
-export type ReviewPolicy = {
-    profile_max_age_days: number;
-};
-
-export type RiskProfile = {
-    version: string;
-    source_sha: string;
-    approved_by?: string;
-    approved_at?: string;
-    areas: { name: string; paths: string[]; symbols: string[]; risk: string; rationale: string; evidence: string[] }[];
-    unknowns: string[];
 };
 
 export type ManifestData = {

@@ -159,7 +159,7 @@ class Repository extends Model
             'mode' => 'off', 'allowed_paths' => [], 'blocked_paths' => [],
             'required_checks' => [], 'required_statuses' => [],
             'max_files' => 5, 'max_lines' => 150, 'max_risk_score' => 30,
-            'min_confidence' => 80, 'profile_max_age_days' => 90,
+            'min_confidence' => 80,
         ], $this->pr_review_policy ?? []);
     }
 

@@ -7,7 +7,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\RepositoryRiskProfiles;
+use App\Services\ConcernsDraft;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadOrigin;
@@ -41,7 +41,7 @@ it('maps a ci-failure request to github with the job url', function () {
 
 it('marks risk profile research', function () {
     Queue::fake();
-    $task = app(RepositoryRiskProfiles::class)->generate(Repository::factory()->create(), 'cli');
+    $task = app(ConcernsDraft::class)->start(Repository::factory()->create(), 'cli');
 
     expect(app(ThreadOrigin::class)->forRequest($task)['source'])->toBe(ThreadSource::RepositoryResearch);
 });
@@ -97,7 +97,7 @@ it('marks a spawned child thread as a stack', function () {
 
 it('marks a dashboard-triggered risk profile as repository research', function () {
     Queue::fake();
-    $task = app(RepositoryRiskProfiles::class)->generate(Repository::factory()->create(), 'dashboard');
+    $task = app(ConcernsDraft::class)->start(Repository::factory()->create(), 'dashboard');
 
     expect(app(ThreadOrigin::class)->forRequest($task)['source'])->toBe(ThreadSource::RepositoryResearch);
 });

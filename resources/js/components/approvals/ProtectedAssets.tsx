@@ -1,7 +1,7 @@
 import { Badge, Button } from '@geocodio/console-ui';
 import { useForm } from '@inertiajs/react';
 import { FilePen, ShieldAlert, Sparkles } from 'lucide-react';
-import { Callout } from '@/components/riskProfile/RiskProfileStates';
+import { Callout } from '@/components/approvals/Callout';
 import type { ApprovalConcerns, ApprovalGithub, ApprovalsRepository } from '@/types/approvals';
 
 const FILE = '.yak/risk-profile.yml';

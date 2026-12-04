@@ -32,8 +32,6 @@ class SaveRepositoryRequest extends FormRequest
             'ci_system' => ['required', 'string', Rule::in(['github_actions', 'drone', 'none'])],
             'sentry_project' => ['nullable', 'string', 'max:255'],
             'pr_review_enabled' => ['boolean'],
-            'pr_review_policy' => ['sometimes', 'array:profile_max_age_days'],
-            'pr_review_policy.profile_max_age_days' => ['required_with:pr_review_policy', 'integer', 'between:1,90'],
             'apply_to_open_prs' => ['boolean'],
             'deployments_enabled' => ['boolean'],
             'preview_repair_enabled' => ['sometimes', 'boolean'],
@@ -52,8 +50,8 @@ class SaveRepositoryRequest extends FormRequest
         ];
 
         if ($repository instanceof Repository) {
-            // Keys inside `manifest` and `pr_review_policy` keep their own required_with rules, so a partial block fails.
-            $isNested = fn (string $field): bool => str_starts_with($field, 'manifest.') || str_starts_with($field, 'pr_review_policy.');
+            // Keys inside `manifest` keep their own required_with rules, so a partial block fails.
+            $isNested = fn (string $field): bool => str_starts_with($field, 'manifest.');
             $rules = array_map(
                 fn (array $fieldRules): array => in_array('sometimes', $fieldRules, true) ? $fieldRules : ['sometimes', ...$fieldRules],
                 array_filter($rules, fn (string $field): bool => ! $isNested($field), ARRAY_FILTER_USE_KEY),

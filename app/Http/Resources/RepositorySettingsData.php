@@ -11,9 +11,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerGateStatus;
 use App\Services\RepositoryConfig;
-use App\Services\RepositoryRiskProfiles;
 use App\Support\Docs;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
@@ -26,15 +24,14 @@ use Inertia\Inertia;
  * `yakConfig` ({@see YakConfigData}, group `yak-config`), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes, defaultReviewPolicy}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
- * - review: `{repository: {slug, defaultBranch, prReviewEnabled, reviewPolicy: {profile_max_age_days}, riskProfiles, riskProfileActionUrl, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
+ * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
  *
- * `options.users`, `ciSystems` and `sentryProjects` are `{value, label}` lists;
- * `riskProfiles` is the shape of {@see RepositoryRiskProfiles::forSettings()}.
+ * `options.users`, `ciSystems` and `sentryProjects` are `{value, label}` lists.
  */
 final class RepositorySettingsData
 {
@@ -132,9 +129,9 @@ final class RepositorySettingsData
             ],
             'review' => [
                 'repository' => fn () => self::repositoryData($repository, [
-                    'slug', 'defaultBranch', 'prReviewEnabled', 'reviewPolicy', 'riskProfiles', 'riskProfileActionUrl', 'pathExcludes',
+                    'slug', 'defaultBranch', 'prReviewEnabled', 'pathExcludes',
                 ]),
-                'options' => fn () => self::options(['defaultPathExcludes', 'defaultReviewPolicy']),
+                'options' => fn () => self::options(['defaultPathExcludes']),
                 'docsLinks' => self::docsLinks(),
                 'coOwnerGate' => Inertia::defer(
                     fn () => app(CoOwnerGateStatus::class)->for($repository),
@@ -218,9 +215,6 @@ final class RepositorySettingsData
             'ciSystem' => fn () => $repository->ci_system,
             'sentryProject' => fn () => $repository->sentry_project,
             'prReviewEnabled' => fn () => (bool) $repository->pr_review_enabled,
-            'reviewPolicy' => fn () => Arr::only($repository->reviewPolicy(), 'profile_max_age_days'),
-            'riskProfiles' => fn () => app(RepositoryRiskProfiles::class)->forSettings($repository->slug),
-            'riskProfileActionUrl' => fn () => route('repos.risk-profile', $repository),
             'deploymentsEnabled' => fn () => (bool) $repository->deployments_enabled,
             'previewRepairEnabled' => fn () => (bool) $repository->preview_repair_enabled,
             'pathExcludes' => fn () => $repository->pr_review_path_excludes,
@@ -234,7 +228,7 @@ final class RepositorySettingsData
 
     /**
      * @param  array<int, string>|null  $only  Option groups to build, all when null.
-     * @return array{ciSystems?: array<int, array{value: string, label: string}>, sentryProjects?: array<int, array{value: string, label: string}>, defaultPathExcludes?: array<int, string>, users?: array<int, array{value: string, label: string}>, defaultReviewPolicy?: array<string, mixed>}
+     * @return array{ciSystems?: array<int, array{value: string, label: string}>, sentryProjects?: array<int, array{value: string, label: string}>, defaultPathExcludes?: array<int, string>, users?: array<int, array{value: string, label: string}>}
      */
     public static function options(?array $only = null): array
     {
@@ -252,7 +246,6 @@ final class RepositorySettingsData
                 ->map(fn (User $user): array => ['value' => (string) $user->id, 'label' => $user->name])
                 ->all(),
             'defaultPathExcludes' => fn () => config('yak.pr_review.default_path_excludes'),
-            'defaultReviewPolicy' => fn () => Arr::only((new Repository)->reviewPolicy(), 'profile_max_age_days'),
         ];
 
         return collect($only ?? array_keys($options))->mapWithKeys(fn (string $key): array => [$key => $options[$key]()])->all();

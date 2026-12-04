@@ -70,7 +70,7 @@ it('sends no HTTP request while rendering the edit page', function () {
     Http::fake();
 
     $this->actingAs(User::factory()->create())->get(route('repos.settings.show', ['repository' => Repository::factory()->create(), 'section' => 'review']))
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Repositories/Settings/Review')->has('repository.riskProfiles'));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Repositories/Settings/Review')->has('repository.slug'));
 
     Http::assertNothingSent();
 });

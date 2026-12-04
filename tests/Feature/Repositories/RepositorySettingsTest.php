@@ -58,7 +58,6 @@ test('saving one field leaves every other section untouched', function () {
         'public_site_url' => null,
         'preview_manifest' => ['port' => 5000, 'health_probe_path' => '/', 'cold_start' => '', 'checkout_refresh' => '', 'wake_timeout_seconds' => 60],
         'pr_review_path_excludes' => ['vendor/**'],
-        'pr_review_policy' => ['profile_max_age_days' => 45],
         'pr_review_enabled' => true,
         'deployments_enabled' => true,
         'is_active' => true,
@@ -75,7 +74,6 @@ test('saving one field leaves every other section untouched', function () {
         ->and($fresh->description)->toBe('Hello')
         ->and($fresh->preview_manifest['port'])->toBe(5000)
         ->and($fresh->pr_review_path_excludes)->toBe(['vendor/**'])
-        ->and($fresh->reviewPolicy()['profile_max_age_days'])->toBe(45)
         ->and($fresh->pr_review_enabled)->toBeTrue()
         ->and($fresh->deployments_enabled)->toBeTrue()
         ->and($fresh->is_active)->toBeTrue();
@@ -184,11 +182,11 @@ test('the header shows the effective pr review state, not the database column', 
         ->assertInertia(fn (Assert $page) => $page->where('header.prReviewEnabled', true)->where('repository.prReviewEnabled', false));
 });
 
-test('a repository slugged owner/settings still reaches its approvals and risk profile pages', function () {
+test('a repository slugged owner/settings still reaches its approvals page and the old risk profile address', function () {
     $repo = Repository::factory()->create(['slug' => 'acme/settings']);
 
     $this->get('/repos/acme/settings/approvals')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Repositories/Approvals'));
-    $this->get('/repos/acme/settings/risk-profile')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Repositories/RiskProfile'));
+    $this->get('/repos/acme/settings/risk-profile')->assertRedirect('/repos/acme/settings/approvals');
     $this->get(route('repos.settings.show', ['repository' => $repo, 'section' => 'danger']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Repositories/Settings/Danger'));
 });

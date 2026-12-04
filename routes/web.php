@@ -72,7 +72,6 @@ use App\Http\Controllers\Repositories\RepositoryClaudeAccountController;
 use App\Http\Controllers\Repositories\RepositoryController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
-use App\Http\Controllers\Repositories\RiskProfileController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\McpLoginController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -135,6 +134,7 @@ use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
 use App\Http\Middleware\ClientProtocol;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
 use Illuminate\Support\Facades\Route;
@@ -194,9 +194,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
         ->where('repository', '.+');
-    Route::get('repos/{repository}/risk-profile', RiskProfileController::class)
+    Route::get('repos/{repository}/risk-profile', [RepositoryActionController::class, 'showConcerns'])
         ->name('repos.risk-profile.show')
-        ->middleware('throttle:30,1')
         ->where('repository', '.+');
     Route::get('repos/{repository}/approvals', [ApprovalSettingsController::class, 'show'])
         ->name('repos.approvals.show')
