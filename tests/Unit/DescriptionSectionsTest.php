@@ -208,11 +208,30 @@ it('writes the risk sentence for every state', function (): void {
         ->and(DescriptionSections::risk(riskReport('unsure'), $url))
         ->toContain("Yak could not tell whether this change touches one of this repository's [concerns]({$url}), so a human should look before merging.")
         ->and(DescriptionSections::risk(riskReport('failed', failure: 'Diff is too large to classify.'), $url))
-        ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (diff is too large to classify).")
+        ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (the diff is too large to classify).")
         ->and(DescriptionSections::risk(riskReport('too-large'), $url))
         ->toContain("Yak could not check this change against the repository's [concerns]({$url}) (this PR changes more than 200 files).")
         ->and(DescriptionSections::risk(riskReport('no-concerns'), $url))
         ->toContain("This repository has no concerns file yet, so Yak did not check this change for risk. [Draft one in Yak]({$url}).");
+});
+
+it('prints a fixed reason for a failed check, never the failure text', function (string $failure, string $reason): void {
+    $block = DescriptionSections::risk(riskReport('failed', failure: $failure), 'https://u');
+
+    expect($block)->toContain("({$reason}).")
+        ->not->toContain($failure);
+})->with([
+    ['Diff is too large to classify.', 'the diff is too large to classify'],
+    ['Diff for a<!-- /yak:risk -->.php is not available.', "a file's diff is not available"],
+    ['No changed files to classify.', 'no changed file has a diff to classify'],
+    ['Classifier returned an unexpected answer.', 'the classifier did not give a usable answer'],
+    ['Classifier failed: <!-- /yak:risk --> [x](http://evil)', 'the classifier did not give a usable answer'],
+]);
+
+it('keeps a hostile failure string out of the block', function (): void {
+    $block = DescriptionSections::risk(riskReport('failed', failure: 'Classifier failed: <!-- /yak:risk --> [x](http://evil)'), 'https://u');
+
+    expect($block)->not->toContain('evil')->not->toContain('[x]')->and(substr_count($block, '<!-- /yak:risk -->'))->toBe(1);
 });
 
 it('escapes concern names and evidence', function (): void {

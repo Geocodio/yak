@@ -124,3 +124,13 @@ it('reports clear and low when nothing is touched', function () {
 
     expect($report->status)->toBe('clear')->and($report->level)->toBe('low')->and($report->concernCount)->toBe(3)->and($report->touched)->toBe([]);
 });
+
+it('reports clear for an empty concerns list even above 200 files, without calling the classifier', function () {
+    fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns: []\n"]);
+    $calls = new ArrayObject;
+    fakeConcernCheck(ConcernCheckResult::failed('should not run'), $calls);
+
+    $report = reportFor(array_fill(0, 201, ['filename' => 'a.php', 'patch' => '@@']));
+
+    expect($report->status)->toBe('clear')->and($report->level)->toBe('low')->and($calls)->toHaveCount(0);
+});

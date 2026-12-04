@@ -1,19 +1,4 @@
 /**
- * Height of the risk map. The pieces are the rendered line boxes: 208 for borders, 30px padding
- * top and bottom, headline, bar and one legend line; each further legend line adds 37; then a
- * 46px divider block, 71px per area row, a 31px "more areas" line and an 18px gap between items.
- * Top and bottom padding stay equal.
- */
-export function riskMapHeight(areaRows: number, hasMoreLine: boolean, legendLines = 1): number {
-  const items = areaRows + (hasMoreLine ? 1 : 0);
-  const legend = 208 + 37 * (legendLines - 1);
-  if (items === 0) {
-    return legend;
-  }
-  return legend + 46 + 71 * areaRows + (hasMoreLine ? 31 : 0) + 18 * (items - 1);
-}
-
-/**
  * How many lines the legend wraps onto in the 768px card interior. Each entry is a 20px swatch,
  * a 10px gap and its label at a conservative 14px per character; entries are 28px apart.
  */
@@ -78,14 +63,6 @@ export function formatCount(value: number): string {
 /** The last path segment. */
 export function baseName(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path;
-}
-
-/** The risk map headline: "needs" only for exactly one file. */
-export function riskHeadline(attentionFiles: number, fileCount: number): string {
-  if (attentionFiles === 0) {
-    return 'No file is in a high-risk area';
-  }
-  return `${attentionFiles} of ${fileCount} files ${attentionFiles === 1 ? 'needs' : 'need'} a careful look`;
 }
 
 /**

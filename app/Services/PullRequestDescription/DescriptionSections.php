@@ -369,8 +369,19 @@ final class DescriptionSections
             'clear' => "This change touches none of this repository's {$count}{$link}.",
             'unsure' => "Yak could not tell whether this change touches one of this repository's {$link}, so a human should look before merging.",
             'too-large' => "Yak could not check this change against the repository's {$link} (this PR changes more than 200 files).",
-            'failed' => "Yak could not check this change against the repository's {$link} (" . Str::of((string) $report->failure)->lcfirst()->chopEnd('.') . ').',
+            'failed' => "Yak could not check this change against the repository's {$link} (" . self::failureReason((string) $report->failure) . ').',
             default => "This repository has no concerns file yet, so Yak did not check this change for risk. [Draft one in Yak]({$concernsUrl}).",
+        };
+    }
+
+    /** A fixed phrase for a failure; the failure text itself can carry exception messages and file names. */
+    private static function failureReason(string $failure): string
+    {
+        return match (true) {
+            str_starts_with($failure, 'Diff is too large') => 'the diff is too large to classify',
+            str_starts_with($failure, 'Diff for ') => "a file's diff is not available",
+            $failure === 'No changed files to classify.' => 'no changed file has a diff to classify',
+            default => 'the classifier did not give a usable answer',
         };
     }
 

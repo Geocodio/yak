@@ -205,22 +205,11 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             $sections = [...$sections, ...app(PullRequestBodyBuilder::class)->mediaBlocks($owned->task, $images['poster']['light'] ?? null, onlyReady: true)];
         }
 
-        $sections[PullRequestBodySections::RISK] = $this->riskSection($context['riskReport'], $context['concernsUrl'], $images['changes'], $context['changeReport'], $context['coOwnerName']);
+        $sections[PullRequestBodySections::RISK] = DescriptionSections::risk($context['riskReport'], $context['concernsUrl'], $context['coOwnerName'], $images['changes'], $context['changeReport']);
         $sections[PullRequestBodySections::CHANGES] = DescriptionSections::changes(new AgentSummaryParts('', null, null, null), $detailBlock)
             ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, '');
 
         return array_map(fn (string $section): string => mb_convert_encoding($section, 'UTF-8', 'UTF-8'), $sections);
-    }
-
-    /**
-     * @param  array{light: string, dark: ?string}|null  $filesMap
-     */
-    private function riskSection(PullRequestRiskReport $report, string $concernsUrl, ?array $filesMap, PullRequestChangeReport $changeReport, ?string $coOwnerName): string
-    {
-        return DescriptionSections::risk($report, $concernsUrl, $coOwnerName, $filesMap, $changeReport)
-            ?: ($coOwnerName !== null
-                ? DescriptionSections::coOwnerApproval($coOwnerName)
-                : PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''));
     }
 
     private function coOwnerName(OwnedPullRequest $owned): ?string
