@@ -529,14 +529,16 @@ class YakTask extends Model
      * public holidays count, and the time of day is kept. Spread into the
      * create or update that parks a task in AwaitingClarification.
      *
-     * @return array{clarification_expires_at: CarbonImmutable, clarification_reminder_at: CarbonImmutable}
+     * Questions never expire: only a reminder is due.
+     *
+     * @return array{clarification_expires_at: null, clarification_reminder_at: CarbonImmutable}
      */
     public static function clarificationDeadlines(): array
     {
         $now = now()->toImmutable();
 
         return [
-            'clarification_expires_at' => $now->addDays((int) config('yak.clarification_ttl_days', 7)),
+            'clarification_expires_at' => null,
             'clarification_reminder_at' => $now->addDays(3),
         ];
     }

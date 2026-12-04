@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\NotificationType;
-use App\Enums\StopKind;
 use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
 use App\Models\YakTask;
@@ -12,69 +11,16 @@ beforeEach(function () {
     Queue::fake();
 });
 
-test('expires tasks past their clarification_expires_at', function () {
-    $this->travelTo(Carbon\Carbon::parse('2026-11-12 10:00:00'));
+test('never expires a question, even one stored with an old expiry', function () {
     $task = YakTask::factory()->awaitingClarification()->create([
         'clarification_expires_at' => now()->subDay(),
-        'clarification_rounds' => [
-            ['questions' => [], 'summary' => 'old', 'asked_at' => '2026-11-01T09:00:00+00:00', 'answers' => []],
-            ['questions' => [], 'summary' => 'new', 'asked_at' => '2026-11-05T09:00:00+00:00', 'answers' => null],
-        ],
+        'clarification_reminder_at' => null,
     ]);
 
     $this->artisan('yak:cleanup')->assertSuccessful();
 
-    $task->refresh();
-    expect($task->status)->toBe(TaskStatus::Expired);
-    expect($task->completed_at)->not->toBeNull();
-    expect($task->stop_kind)->toBe(StopKind::NeedsYou);
-    expect($task->error_log)->toContain('Clarification expired, no response received');
-
-    $summary = "Yak asked a question on Nov 5 and didn't hear back, so it stopped.";
-    Queue::assertPushed(SendNotificationJob::class, function (SendNotificationJob $job) use ($task, $summary) {
-        return $job->task->id === $task->id
-            && $job->type === NotificationType::Expiry
-            && $job->message === $summary
-            && $job->personalize === false;
-    });
-    Queue::assertPushed(SendNotificationJob::class, 1);
-});
-
-test('derives the asked date from the expiry when no rounds were recorded', function () {
-    $this->travelTo(Carbon\Carbon::parse('2026-11-12 10:00:00'));
-    config(['yak.clarification_ttl_days' => 7]);
-    $task = YakTask::factory()->awaitingClarification()->create([
-        'clarification_expires_at' => now()->subHour(),
-    ]);
-
-    $this->artisan('yak:cleanup')->assertSuccessful();
-
-    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->message === "Yak asked a question on Nov 5 and didn't hear back, so it stopped.");
-});
-
-test('falls back to the expiry when a round has an unreadable asked time and still processes later tasks', function () {
-    $this->travelTo(Carbon\Carbon::parse('2026-11-12 10:00:00'));
-    config(['yak.clarification_ttl_days' => 7]);
-    $malformed = YakTask::factory()->awaitingClarification()->create([
-        'clarification_expires_at' => now()->subHour(),
-        'clarification_rounds' => [['questions' => [], 'summary' => 's', 'asked_at' => 'not a date', 'answers' => null]],
-    ]);
-    $missing = YakTask::factory()->awaitingClarification()->create([
-        'clarification_expires_at' => now()->subHour(),
-        'clarification_rounds' => [['questions' => [], 'summary' => 's', 'answers' => null]],
-    ]);
-    $empty = YakTask::factory()->awaitingClarification()->create([
-        'clarification_expires_at' => now()->subHour(),
-        'clarification_rounds' => [['questions' => [], 'summary' => 's', 'asked_at' => '', 'answers' => null]],
-    ]);
-
-    $this->artisan('yak:cleanup')->assertSuccessful();
-
-    foreach ([$malformed, $missing, $empty] as $task) {
-        expect($task->refresh()->status)->toBe(TaskStatus::Expired);
-    }
-    Queue::assertPushed(SendNotificationJob::class, 3);
-    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->message === "Yak asked a question on Nov 5 and didn't hear back, so it stopped.");
+    expect($task->refresh()->status)->toBe(TaskStatus::AwaitingClarification);
+    Queue::assertNothingPushed();
 });
 
 test('leaves non-expired tasks alone', function () {
@@ -155,7 +101,7 @@ test('sends no reminder before it is due', function () {
     Queue::assertNotPushed(SendNotificationJob::class);
 });
 
-test('an expiring question is expired, not reminded', function () {
+test('a question past an old expiry is still reminded, not expired', function () {
     $task = YakTask::factory()->awaitingClarification()->create([
         'clarification_reminder_at' => now()->subMinute(),
         'clarification_expires_at' => now()->subMinute(),
@@ -163,8 +109,8 @@ test('an expiring question is expired, not reminded', function () {
 
     $this->artisan('yak:cleanup')->assertSuccessful();
 
-    expect($task->fresh()->status)->toBe(TaskStatus::Expired);
-    Queue::assertNotPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Reminder);
+    expect($task->fresh()->status)->toBe(TaskStatus::AwaitingClarification);
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Reminder);
 });
 
 test('a reminder repeats the answer options', function () {

@@ -8,15 +8,17 @@ const RECOMMENDED_SUFFIX = /\s*\(recommended\)\s*$/i;
 /** Claude's questions and the person's answers, in place of the answer's text: each question with every option, the picked ones marked. */
 export function AnsweredQuestionsCard({ answered }: { answered: ThreadAnsweredQuestions }) {
     return (
-        <section className="mt-1.5 overflow-hidden rounded-xl border border-hair bg-panel" aria-label={answered.questions.length === 1 ? 'Answered question' : 'Answered questions'} data-testid="answered-questions">
+        <section className="mt-1.5 overflow-hidden rounded-xl border border-hair bg-panel" aria-label={answered.cancelled ? 'Cancelled questions' : answered.questions.length === 1 ? 'Answered question' : 'Answered questions'} data-testid="answered-questions">
             {answered.questions.map((question, index) => (
                 <div key={index} className={cn(index > 0 && 'border-t border-hair')} data-testid="answered-question">
                     <div className="flex items-center gap-2 border-b border-hair px-4 py-2.5 text-[12px] text-muted">
                         <CircleHelp className="size-3.5" aria-hidden />
                         <span className="font-medium text-body">Question</span>
                         <span className="rounded-pill bg-panel-2 px-2 py-px text-[11px]">{question.header}</span>
-                        <span className={cn('ml-auto inline-flex items-center gap-1 font-medium', answered.leftToClaude || question.skipped ? 'text-muted' : 'text-ok')}>
-                            {answered.leftToClaude ? (
+                        <span className={cn('ml-auto inline-flex items-center gap-1 font-medium', answered.leftToClaude || answered.cancelled || question.skipped ? 'text-muted' : 'text-ok')}>
+                            {answered.cancelled ? (
+                                'Not answered'
+                            ) : answered.leftToClaude ? (
                                 'Left to Claude'
                             ) : question.skipped ? (
                                 'Skipped'

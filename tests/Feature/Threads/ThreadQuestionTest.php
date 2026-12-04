@@ -129,13 +129,14 @@ it('emits question open when a job parks for questions and closed when answered'
         ->and(questionEvents($thread))->toBe([['open' => true], ['open' => false]]);
 });
 
-it('emits closed when a round expires', function () {
+it('keeps a round open past an old expiry', function () {
     [$thread, $task] = threadAwaitingAnswer();
     $task->update(['clarification_expires_at' => now()->subMinute()]);
 
     $this->artisan('yak:cleanup')->assertSuccessful();
 
-    expect(questionEvents($thread))->toBe([['open' => false]]);
+    expect(questionEvents($thread))->toBe([])
+        ->and(ThreadQuestionData::for($thread))->not->toBeNull();
 });
 
 it('emits closed when the waiting task is cancelled', function () {

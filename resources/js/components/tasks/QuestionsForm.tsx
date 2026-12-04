@@ -15,7 +15,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
     const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
         Object.fromEntries(questions.map((question) => [question.id, { choices: [], other: null, otherOpen: false, note: '', noteOpen: false }])),
     );
-    const [isDeciding, setIsDeciding] = useState(false);
+    const [pendingAction, setPendingAction] = useState<'decide' | 'cancel' | null>(null);
     const errors = form.errors as Record<string, string | undefined>;
     const [chosenStep, setChosenStep] = useState(0);
     const step = visibleStep(chosenStep, questions.length);
@@ -89,10 +89,10 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
     };
 
     // Claude is mid-turn and waiting: the person can hand the choice back instead of answering.
-    const letClaudeDecide = () => {
-        setIsDeciding(true);
-        form.transform(() => ({ decide: true }));
-        form.post(storeThreadAnswers.url(threadId), { preserveScroll: true, onFinish: () => setIsDeciding(false) });
+    const sendAction = (action: 'decide' | 'cancel') => {
+        setPendingAction(action);
+        form.transform(() => ({ [action]: true }));
+        form.post(storeThreadAnswers.url(threadId), { preserveScroll: true, onFinish: () => setPendingAction(null) });
     };
 
     const title = questions.length === 1 ? `${who} has a question before it can continue` : `${who} has ${questions.length} questions before it can continue`;
@@ -234,12 +234,15 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-b-card bg-app px-6 py-3.5">
                 <span className="text-[12px] text-muted">{footer}</span>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="tertiary" onClick={() => sendAction('cancel')} pending={form.processing && pendingAction === 'cancel'} disabled={form.processing} data-testid="questions-cancel">
+                        Cancel questions
+                    </Button>
                     {isLive && (
-                        <Button variant="secondary" onClick={letClaudeDecide} pending={form.processing && isDeciding} disabled={form.processing} data-testid="questions-decide">
+                        <Button variant="secondary" onClick={() => sendAction('decide')} pending={form.processing && pendingAction === 'decide'} disabled={form.processing} data-testid="questions-decide">
                             Let Claude decide
                         </Button>
                     )}
-                    <Button variant="primary" onClick={submit} pending={form.processing && !isDeciding} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
+                    <Button variant="primary" onClick={submit} pending={form.processing && pendingAction === null} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
                         Send answers
                     </Button>
                 </div>

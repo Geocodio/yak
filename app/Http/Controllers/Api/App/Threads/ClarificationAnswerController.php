@@ -14,9 +14,11 @@ class ClarificationAnswerController extends Controller
     public function __invoke(StoreThreadClarificationAnswersRequest $request, Thread $thread, ClarificationAnswerSubmitter $submitter): JsonResponse
     {
         $answeredBy = (string) ($request->user()->name ?? 'Someone');
-        $submitted = $request->wantsClaudeToDecide()
-            ? $submitter->decide($request->head(), $answeredBy, 'app')
-            : $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'app');
+        $submitted = match (true) {
+            $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'app'),
+            $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'app'),
+            default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'app'),
+        };
 
         if (! $submitted) {
             throw ThreadActionRefused::because(ThreadActionRefused::QUESTION_CLOSED, StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);

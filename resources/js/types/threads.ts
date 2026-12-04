@@ -354,6 +354,8 @@ export type ThreadAnsweredQuestions = {
     note: string | null;
     /** The person handed the choice back to Claude. */
     leftToClaude: boolean;
+    /** The person closed the questions without answering them. */
+    cancelled: boolean;
 };
 
 /** A GitHub review shown the way GitHub shows it. */

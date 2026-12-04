@@ -2,7 +2,6 @@
 
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
-use Illuminate\Support\Carbon;
 
 it('describes a workspace refresh', function () {
     $stop = TaskStop::refreshingWorkspace('acme/app', 'd');
@@ -84,15 +83,6 @@ it('drops the repository list when no repository is active', function () {
     expect(TaskStop::repositoryUnknown([], 'd')->ask)->toBe('the repository name');
 });
 
-it('describes an unanswered question', function () {
-    $stop = TaskStop::unansweredQuestion(Carbon::parse('2026-11-03'), 'd');
-
-    expect($stop->kind)->toBe(StopKind::NeedsYou)
-        ->and($stop->summary)->toBe("Yak asked a question on Nov 3 and didn't hear back, so it stopped.")
-        ->and($stop->ask)->toBe('your answer')
-        ->and($stop->detail)->toBe('d');
-});
-
 it('keeps internal vocabulary out of every summary', function (TaskStop $stop) {
     foreach (['—', 'sandbox', 'snapshot', 'template', '#'] as $forbidden) {
         expect($stop->summary)->not->toContain($forbidden);
@@ -106,5 +96,4 @@ it('keeps internal vocabulary out of every summary', function (TaskStop $stop) {
     fn () => TaskStop::deployPaused('d'),
     fn () => TaskStop::sizeLimit('d'),
     fn () => TaskStop::repositoryUnknown(['a/b'], 'd'),
-    fn () => TaskStop::unansweredQuestion(Carbon::parse('2026-11-03'), 'd'),
 ]);

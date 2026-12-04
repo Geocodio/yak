@@ -7,6 +7,7 @@ use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
+use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
 use App\Http\Resources\ThreadMessagesData;
@@ -17,12 +18,15 @@ use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\RunYakJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\NeedsYouCount;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadArtifacts;
@@ -289,7 +293,7 @@ it('tells Claude to stop after 30 minutes without an answer and parks the questi
     Queue::assertPushed(RunYakJob::class);
 });
 
-it('drops the question when its turn fails or the runner goes away', function (string $how) {
+it('keeps the question open when its turn fails or the runner goes away', function (string $how) {
     [$thread, $run, $task] = threadWithRunningTurn();
     questionLineFor($thread, [widthQuestion()]);
 
@@ -303,8 +307,8 @@ it('drops the question when its turn fails or the runner goes away', function (s
     }
 
     expect($task->refresh()->liveClarificationRound())->toBeNull()
-        ->and(ThreadQuestionData::for($thread))->toBeNull()
-        ->and(liveQuestionEvents($thread)[1] ?? null)->toBe(['open' => false]);
+        ->and(ThreadLiveQuestions::isOpen($task))->toBeTrue()
+        ->and(ThreadQuestionData::for($thread))->not->toBeNull();
 })->with(['runner closed', 'runner exit', 'turn failed']);
 
 it('leaves the text-fence contract out of thread prompts and keeps it when the tool is off', function () {
@@ -658,6 +662,7 @@ it('shows the answers of a live question as a card with every option and the pic
         ],
         'note' => null,
         'leftToClaude' => false,
+        'cancelled' => false,
     ]);
 });
 
@@ -693,4 +698,99 @@ it('keeps the answer card on an answer queued for the next prompt', function () 
     app(ThreadLiveQuestions::class)->settleAtTurnEnd($run, TurnState::Failed);
 
     expect(PendingSteeringMessage::query()->sole()->answered_questions['questions'][0]['options'][1])->toBe(['label' => 'Laptop', 'description' => null, 'chosen' => true]);
+});
+
+it('sends an answer given after the timeout as a thread message when the finished turn of a done task cannot resume it', function () {
+    [$thread, $run, $task, $user] = threadWithRunningTurn();
+    $task->update(['status' => TaskStatus::Success]);
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->travel(31)->minutes();
+    app(ThreadDriver::class)->tick();
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    app(ThreadLiveQuestions::class)->settleAtTurnEnd($run->refresh(), TurnState::Completed);
+
+    $runner = Mockery::mock(QueuedMessageRunner::class);
+    $runner->shouldReceive('afterTurn')->once()->withArgs(fn (TaskRun $finished, int $attempt, bool $startAfterAnyTurn): bool => $finished->is($run) && $startAfterAnyTurn);
+    app()->instance(QueuedMessageRunner::class, $runner);
+
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]])->assertRedirect();
+
+    $message = PendingSteeringMessage::query()->sole();
+    $task->refresh();
+
+    expect($message->text)->toContain('Laptop')
+        ->and($message->author_name)->toBe('Test person')
+        ->and($message->answered_questions)->not->toBeNull()
+        ->and($task->clarificationAnswersAwaitingResume())->toBeNull()
+        ->and(ThreadLiveQuestions::isOpen($task))->toBeFalse()
+        ->and($task->status)->toBe(TaskStatus::Success);
+});
+
+it('queues an answer given during the timeout gap of a done task, so the next turn carries it', function () {
+    [$thread, $run, $task, $user] = threadWithRunningTurn();
+    $task->update(['status' => TaskStatus::Success]);
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->travel(31)->minutes();
+    app(ThreadDriver::class)->tick();
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]])->assertRedirect();
+
+    expect(PendingSteeringMessage::query()->sole()->text)->toContain('Laptop')
+        ->and($task->refresh()->clarificationAnswersAwaitingResume())->toBeNull()
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', 'steer')->exists())->toBeFalse();
+});
+
+it('queues a reply in words given during the timeout gap of a done task as its own text', function () {
+    [$thread, , $task, $user] = threadWithRunningTurn();
+    $task->update(['status' => TaskStatus::Success]);
+    questionLineFor($thread, [widthQuestion(), colourQuestion()]);
+
+    $this->travel(31)->minutes();
+    app(ThreadDriver::class)->tick();
+    app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Whatever fits the sidebar', null, null, null, MessageDelivery::Steer, null));
+
+    $message = PendingSteeringMessage::query()->sole();
+
+    expect($message->text)->toBe('Whatever fits the sidebar')
+        ->and($message->answered_questions)->toBeNull();
+});
+
+it('cancels a live question: Claude is told to stop and the thread shows the cancel', function () {
+    [$thread, , $task, $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['cancel' => true])->assertRedirect();
+
+    $message = answerMessages($thread, $user)[0];
+
+    expect(runnerCommands($thread, 'decline_question')[0]['message'])->toBe(ThreadLiveQuestions::CANCEL_MESSAGE)
+        ->and(ThreadLiveQuestions::isOpen($task->refresh()))->toBeFalse()
+        ->and($task->status)->toBe(TaskStatus::Running)
+        ->and($message['answeredQuestions']['cancelled'])->toBeTrue()
+        ->and($message['answeredQuestions']['note'])->toBeNull();
+});
+
+it('keeps a question open past its timeout and a failed turn, and starts a turn when it is answered', function () {
+    [$thread, $run, $task, $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->travel(2)->days();
+    app(ThreadDriver::class)->tick();
+    $run->forceFill(['turn_state' => TurnState::Failed, 'finished_at' => now()])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    app(ThreadLiveQuestions::class)->settleAtTurnEnd($run->refresh(), TurnState::Failed);
+
+    expect(ThreadQuestionData::for($thread))->not->toBeNull();
+
+    $runner = Mockery::mock(QueuedMessageRunner::class);
+    $runner->shouldReceive('afterTurn')->once()->withArgs(fn (TaskRun $finished, int $attempt, bool $startAfterAnyTurn): bool => $finished->is($run) && $startAfterAnyTurn);
+    app()->instance(QueuedMessageRunner::class, $runner);
+
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]])->assertRedirect();
+
+    expect(PendingSteeringMessage::query()->sole()->text)->toContain('Laptop')
+        ->and(ThreadLiveQuestions::isOpen($task->refresh()))->toBeFalse()
+        ->and($task->status)->toBe(TaskStatus::Running);
 });

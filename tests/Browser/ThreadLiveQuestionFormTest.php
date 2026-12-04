@@ -254,3 +254,20 @@ it('moves keyboard focus to the question it steps to', function () {
 
     expect($page->script('document.activeElement?.id'))->toBe('question-q1-label');
 });
+
+it('cancels Claude\'s question, tells the runner, and shows the cancel in the conversation', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    $this->actingAs($user);
+    questionLineFor($thread, [colourQuestion(), widthQuestion()]);
+
+    $page = visit("/threads/{$thread->public_id}");
+    waitUntilPresent($page, '[data-testid="questions-form"]');
+
+    $page->click('[data-testid="questions-cancel"]')
+        ->assertMissing('[data-testid="questions-form"]')
+        ->assertSee("cancelled Claude's questions")
+        ->assertSeeIn('[data-testid="answered-question"] >> nth=0', 'Not answered');
+
+    $command = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->firstWhere('type', 'decline_question');
+    expect($command['message'])->toBe(ThreadLiveQuestions::CANCEL_MESSAGE);
+});
