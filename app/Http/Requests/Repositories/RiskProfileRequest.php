@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Repositories;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class RiskProfileRequest extends FormRequest
 {
@@ -15,8 +14,6 @@ class RiskProfileRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
-        return [
-            'action' => ['required', Rule::in(['generate'])],
-        ];
+        return [];
     }
 }

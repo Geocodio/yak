@@ -45,6 +45,11 @@ test('concerns research requires authentication', function () {
     Queue::assertNotPushed(ResearchYakJob::class);
 });
 
+test('the old risk profile page turns away a signed out visitor', function () {
+    auth()->logout();
+    $this->get(route('repos.risk-profile.show', $this->repo))->assertRedirect(route('login'));
+});
+
 test('the old risk profile page redirects to approvals', function () {
     $this->get(route('repos.risk-profile.show', $this->repo))->assertRedirect(route('repos.approvals.show', $this->repo));
 });

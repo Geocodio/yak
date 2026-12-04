@@ -257,7 +257,7 @@ function gitHubTokenFake(): array
  * A two-area risk profile: both areas are high, the second matches no file in
  * the usual fake tree, and one question is open.
  */
-function riskProfileYaml(): string
+function versionOneRiskProfileYaml(): string
 {
     return <<<'YAML'
 version: 1

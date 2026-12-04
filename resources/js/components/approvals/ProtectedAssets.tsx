@@ -7,7 +7,7 @@ import type { ApprovalConcerns, ApprovalGithub, ApprovalsRepository } from '@/ty
 const FILE = '.yak/risk-profile.yml';
 
 function DraftConcernsButton({ url }: { url: string }) {
-    const form = useForm({ action: 'generate' });
+    const form = useForm({});
 
     return (
         <Button data-testid="approvals-draft-concerns" variant="primary" icon={<Sparkles size={14} />} pending={form.processing} onClick={() => form.post(url)}>

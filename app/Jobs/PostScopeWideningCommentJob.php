@@ -92,7 +92,7 @@ class PostScopeWideningCommentJob implements ShouldQueue
                 ? $exception->response->status() . ' ' . ($exception->response->json('message') ?? $exception->response->reason())
                 : $exception->getMessage();
             $retry = $this->attempts() < $this->tries ? " Retrying in 5m ({$this->attempts()} of {$this->tries})." : '';
-            TaskLogger::warning($this->task, "Could not post the scope-widening comment on PR #{$this->prNumber}: {$detail}. The PR is unchanged. Reviewers are not notified of the new concerns.{$retry}");
+            TaskLogger::warning($this->task, "Could not post the scope-widening comment on PR #{$this->prNumber}: {$detail}. The PR is unchanged. Reviewers may not be notified of every new concern.{$retry}");
 
             throw $exception;
         }

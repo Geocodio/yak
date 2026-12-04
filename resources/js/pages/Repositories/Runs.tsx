@@ -362,7 +362,7 @@ export default function Runs({ header, runs, totalCount, selected, selectedUrl, 
 
     const buttons = (
         <div className="flex items-center gap-2">
-            <Button variant="secondary" disabled={!canResearch} pending={action.isPending('research')} pendingLabel="Starting…" onClick={() => action.run('research', 'post', researchUrl, { action: 'generate' })} data-testid="research-again">
+            <Button variant="secondary" disabled={!canResearch} pending={action.isPending('research')} pendingLabel="Starting…" onClick={() => action.run('research', 'post', researchUrl)} data-testid="research-again">
                 Research again
             </Button>
             <Button variant="primary" icon={<RefreshCw size={13} />} pending={action.isPending('rerun-setup')} pendingLabel="Dispatching…" onClick={() => action.run('rerun-setup', 'post', rerunSetupUrl)} data-testid="run-setup-again">

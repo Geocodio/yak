@@ -150,7 +150,7 @@ it('logs a warning and retries when the comment fails', function () {
 
     expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456'))->toThrow(RequestException::class);
 
-    expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(['Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers are not notified of the new concerns. Retrying in 5m (1 of 3).'])
+    expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(['Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers may not be notified of every new concern. Retrying in 5m (1 of 3).'])
         ->and($this->request->fresh()->notified_areas)->toBe([]);
 });
 

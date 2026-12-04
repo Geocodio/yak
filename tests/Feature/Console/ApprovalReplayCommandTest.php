@@ -154,7 +154,7 @@ it('uses a local version 2 concerns file and rejects unreadable or version 1 fil
             ['#1', 'PR 1', 'COMMENT', 'behavior_change', 'Local only concern', 'Always needs a human: Local only concern'],
         ])->assertSuccessful();
 
-    file_put_contents($path, riskProfileYaml());
+    file_put_contents($path, versionOneRiskProfileYaml());
     $this->artisan('yak:approval-replay', ['slug' => $repository->slug, '--concerns' => $path])->assertFailed();
     $this->artisan('yak:approval-replay', ['slug' => $repository->slug, '--concerns' => $path . '.missing'])->assertFailed();
     unlink($path);
