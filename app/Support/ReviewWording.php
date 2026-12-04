@@ -105,13 +105,14 @@ final class ReviewWording
     /**
      * The lead sentence of a verdict without its bold marks and full stop.
      */
-    public static function plainVerdict(int $blocking, int $shouldFix): string
+    public static function plainVerdict(int $blocking, int $shouldFix, int $questions = 0): string
     {
         return match (true) {
             $blocking === 1 => '1 problem blocks this merge',
             $blocking > 1 => "{$blocking} problems block this merge",
             $shouldFix > 0 => 'Nothing blocks this merge',
-            default => 'No problems found',
+            $questions > 0 => 'No problems found',
+            default => 'LGTM',
         };
     }
 
@@ -121,10 +122,11 @@ final class ReviewWording
      */
     public static function verdict(int $blocking, int $shouldFix, int $questions, int $nits, bool $hasInlineComments): string
     {
-        return implode(' ', array_filter([
-            '**' . self::plainVerdict($blocking, $shouldFix) . '.**',
-            self::verdictRest($blocking, $shouldFix, $questions, $nits, $hasInlineComments),
-        ]));
+        $lead = self::plainVerdict($blocking, $shouldFix, $questions);
+        $rest = self::verdictRest($blocking, $shouldFix, $questions, $nits, $hasInlineComments);
+
+        // A review with nothing to say reads `LGTM` and nothing else, in both comment styles.
+        return $lead === 'LGTM' && $rest === '' ? $lead : implode(' ', array_filter(["**{$lead}.**", $rest]));
     }
 
     /**

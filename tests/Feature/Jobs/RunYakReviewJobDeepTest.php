@@ -771,12 +771,12 @@ it('posts the first review in plain words when the repository asks for it', func
         ->not->toContain('**[');
 });
 
-it('says no problems found in plain words when the first review has no findings', function () {
+it('says LGTM in plain style when the first review has no findings', function () {
     $setup = deepJobSetup(['deepEnabled' => false, 'style' => 'plain', 'findings' => []]);
 
     deepJobRun($setup);
 
-    expect($setup['state']->reviews[0][3])->toStartWith('**No problems found.**')->not->toContain('LGTM');
+    expect($setup['state']->reviews[0][3])->toStartWith('LGTM');
 });
 
 it('keeps the labels first review when the style is labels', function () {

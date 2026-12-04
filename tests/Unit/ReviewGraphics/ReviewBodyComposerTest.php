@@ -192,16 +192,16 @@ it('draws the card from the counts the verdict used', function (array $counts, s
 
     expect($props['verdict'])->toBe($verdict)
         ->and($props['headline'])->toBe($headline)
-        ->and($props['headline'])->toBe(ReviewWording::plainVerdict($counts['blocking'], $counts['should_fix']))
+        ->and($props['headline'])->toBe(ReviewWording::plainVerdict($counts['blocking'], $counts['should_fix'], $counts['questions']))
         ->and(array_column($props['counts'], 'label'))->toBe($labels)
         ->and($props['commit'])->toBe('a1b2c3d');
 })->with([
     'one blocking' => [['blocking' => 1, 'should_fix' => 2, 'questions' => 1, 'nits' => 2], 'blocks', '1 problem blocks this merge', ['1 blocks merge', '2 should fix', '2 nits', '1 question']],
     'two blocking' => [['blocking' => 2, 'should_fix' => 0, 'questions' => 2, 'nits' => 1], 'blocks', '2 problems block this merge', ['2 block merge', '1 nit', '2 questions']],
     'should fix only' => [['blocking' => 0, 'should_fix' => 1, 'questions' => 0, 'nits' => 0], 'should_fix', 'Nothing blocks this merge', ['1 should fix']],
-    'nits only' => [['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 3], 'clean', 'No problems found', ['3 nits']],
+    'nits only' => [['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 3], 'clean', 'LGTM', ['3 nits']],
     'questions only' => [['blocking' => 0, 'should_fix' => 0, 'questions' => 1, 'nits' => 0], 'clean', 'No problems found', ['1 question']],
-    'clean' => [['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0], 'clean', 'No problems found', []],
+    'clean' => [['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0], 'clean', 'LGTM', []],
 ]);
 
 it('lists the detail lines that apply, in order', function () {
@@ -215,7 +215,7 @@ it('lists the detail lines that apply, in order', function () {
 
 it('writes the alt text of a clean card without counts', function () {
     expect(ReviewBodyComposer::cardAlt(composerState(['counts' => ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]])))
-        ->toBe('No problems found. Commit a1b2c3d.');
+        ->toBe('LGTM. Commit a1b2c3d.');
 });
 
 it('names on the card the same counts as the check title, under the verdict headline', function (int $blocking, int $shouldFix, int $questions, int $nits) {
@@ -227,8 +227,8 @@ it('names on the card the same counts as the check title, under the verdict head
     sort($cardCounts);
 
     expect($cardCounts)->toBe($titleCounts)
-        ->and($props['headline'])->toBe(ReviewWording::plainVerdict($blocking, $shouldFix))
-        ->and(ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, true))->toStartWith('**' . $props['headline'] . '.**');
+        ->and($props['headline'])->toBe(ReviewWording::plainVerdict($blocking, $shouldFix, $questions))
+        ->and(ReviewWording::verdict($blocking, $shouldFix, $questions, $nits, true))->toStartWith($title === 'Done · no problems found' ? 'LGTM' : '**' . $props['headline'] . '.**');
 })->with([
     'clean' => [0, 0, 0, 0],
     'one of each' => [1, 1, 1, 1],
