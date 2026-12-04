@@ -2,6 +2,7 @@ import { Prose } from '@/components/Prose';
 import type { LegacyAnswer, ThreadMessage, ThreadMilestone } from '@/types/threads';
 import { PersonMessage } from './PersonMessage';
 import { RunFooter } from './RunFooter';
+import { Timestamp } from './Timestamp';
 
 type Entry = { at: string; message: ThreadMessage } | { at: string; answer: LegacyAnswer };
 
@@ -22,7 +23,7 @@ export function LegacyConversation({ messages, answers, milestones = [], onOpenL
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 text-[12px] font-medium text-body">
                                 Yak
-                                <span className="font-normal text-faint">{new Date(entry.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                                <Timestamp at={entry.at} className="font-normal text-faint" />
                             </div>
                             <Prose html={entry.answer.html} className="mt-1" />
                             {onOpenLog !== undefined && (
