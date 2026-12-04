@@ -65,18 +65,17 @@ class PostScopeWideningCommentJob implements ShouldQueue
                 return;
             }
 
-            $touched = array_column($result->touchedConcerns, 'name');
+            $touched = array_values(array_unique(array_column($result->touchedConcerns, 'name')));
 
-            DB::transaction(function () use ($github, $request, $repository, $touched): void {
-                $locked = CoOwnerRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
-                $covered = [...array_column($locked->matched_areas, 'name'), ...$locked->notified_areas];
-                $newConcerns = array_values(array_diff($touched, $covered));
+            foreach ($touched as $concern) {
+                DB::transaction(function () use ($github, $request, $repository, $concern): void {
+                    $locked = CoOwnerRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+                    $covered = [...array_column($locked->matched_areas, 'name'), ...$locked->notified_areas];
 
-                if ($newConcerns === []) {
-                    return;
-                }
+                    if (in_array($concern, $covered, true)) {
+                        return;
+                    }
 
-                foreach ($newConcerns as $concern) {
                     TaskLogger::info($this->task, "Follow-up touches {$concern}");
                     $github->commentOnPullRequestOrFail(
                         (int) config('yak.channels.github.installation_id'),
@@ -84,16 +83,16 @@ class PostScopeWideningCommentJob implements ShouldQueue
                         $this->prNumber,
                         $this->body($locked, $concern),
                     );
-                }
 
-                $locked->update(['notified_areas' => [...$locked->notified_areas, ...$newConcerns]]);
-            });
+                    $locked->update(['notified_areas' => [...$locked->notified_areas, $concern]]);
+                });
+            }
         } catch (Throwable $exception) {
             $detail = $exception instanceof RequestException
                 ? $exception->response->status() . ' ' . ($exception->response->json('message') ?? $exception->response->reason())
                 : $exception->getMessage();
             $retry = $this->attempts() < $this->tries ? " Retrying in 5m ({$this->attempts()} of {$this->tries})." : '';
-            TaskLogger::warning($this->task, "Could not post the scope-widening comment on PR #{$this->prNumber}: {$detail}. The PR is unchanged. Reviewers are not notified of the new files.{$retry}");
+            TaskLogger::warning($this->task, "Could not post the scope-widening comment on PR #{$this->prNumber}: {$detail}. The PR is unchanged. Reviewers are not notified of the new concerns.{$retry}");
 
             throw $exception;
         }

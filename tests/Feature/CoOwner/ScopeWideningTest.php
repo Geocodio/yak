@@ -150,7 +150,7 @@ it('logs a warning and retries when the comment fails', function () {
 
     expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456'))->toThrow(RequestException::class);
 
-    expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(['Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers are not notified of the new files. Retrying in 5m (1 of 3).'])
+    expect($this->task->logs()->where('level', 'warning')->pluck('message')->all())->toBe(['Could not post the scope-widening comment on PR #7: 403 Resource not accessible by integration. The PR is unchanged. Reviewers are not notified of the new concerns. Retrying in 5m (1 of 3).'])
         ->and($this->request->fresh()->notified_areas)->toBe([]);
 });
 
@@ -186,4 +186,27 @@ it('does not look up the head when the conversation has no approved request', fu
 
     Bus::assertNotDispatched(PostScopeWideningCommentJob::class);
     Http::assertNotSent(fn ($request) => str_contains($request->url(), '/branches/'));
+});
+
+it('comments once when the classifier names a concern twice', function () {
+    fakeScopeConcernCheck(touching('Authentication', 'Authentication'));
+    fakeScopeGitHub();
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
+
+    expect(commentBodies())->toHaveCount(1);
+});
+
+it('keeps notes already posted when a later comment fails, and a retry posts only the rest', function () {
+    fakeScopeConcernCheck(touching('Authentication', 'Public API responses'));
+    Http::fake(gitHubTokenFake() + prFiles('app/Auth.php') + ['api.github.com/repos/o/r/issues/7/comments' => Http::sequence()->push([], 201)->push(['message' => 'nope'], 403)->push([], 201)]);
+
+    expect(fn () => PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456'))->toThrow(RequestException::class);
+    expect($this->request->fresh()->notified_areas)->toBe(['Authentication']);
+
+    PostScopeWideningCommentJob::dispatchSync($this->task, 7, 'abcdef0123456');
+
+    expect($this->request->fresh()->notified_areas)->toBe(['Authentication', 'Public API responses'])
+        ->and(commentBodies())->toHaveCount(3)
+        ->and(commentBodies()[2])->toContain('**Public API responses**');
 });
