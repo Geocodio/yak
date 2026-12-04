@@ -8,13 +8,13 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Starts the turn for the messages queued during a completed turn again, after the first start met a lock that did not free up in time.
+ * Starts the turn for queued messages again, after the first start met a lock that did not free up in time.
  */
 class RetryQueuedMessageStartJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly int $taskRunId, public readonly int $attempt)
+    public function __construct(public readonly int $taskRunId, public readonly int $attempt, public readonly bool $startAfterAnyTurn = false)
     {
         $this->onQueue('yak-claude');
     }
@@ -24,7 +24,7 @@ class RetryQueuedMessageStartJob implements ShouldQueue
         $run = TaskRun::query()->find($this->taskRunId);
 
         if ($run !== null) {
-            $runner->afterTurn($run, $this->attempt);
+            $runner->afterTurn($run, $this->attempt, $this->startAfterAnyTurn);
         }
     }
 }

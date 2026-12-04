@@ -153,7 +153,7 @@ A channel can fill several roles. Notifications go back to the task's `source`; 
 | `success` | final |
 | `cancelled` | final |
 
-Active states (`TaskStatus::activeValues`) are `pending`, `running`, `awaiting_clarification`, `awaiting_ci`, `retrying` and `awaiting_co_owner`. `awaiting_clarification` has a TTL (`YAK_CLARIFICATION_TTL_DAYS`, default 7). `awaiting_co_owner` holds a task whose risk profile needs a second person to approve before the PR completes. Research and setup tasks go from `running` straight to `success`.
+Active states (`TaskStatus::activeValues`) are `pending`, `running`, `awaiting_clarification`, `awaiting_ci`, `retrying` and `awaiting_co_owner`. `awaiting_clarification` never expires: a question stays open until someone answers or cancels it, with a reminder after three days. `awaiting_co_owner` holds a task whose risk profile needs a second person to approve before the PR completes. Research and setup tasks go from `running` straight to `success`.
 
 ## Previews and branch deployments
 

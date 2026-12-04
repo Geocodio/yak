@@ -33,9 +33,11 @@ use Throwable;
  * Yak stores the questions as a clarification round marked `live`, shows them through the usual
  * question prop, and answers the runner when the person replies.
  *
- * A live round ends in one of four ways: the person answers or asks Claude to decide, the wait
- * times out (the runner is told to stop, and the round is parked when the turn ends so a later
- * answer starts a new turn), or the turn or runner ends first (the round is dropped).
+ * A question never expires: only the person closes it, by answering, asking Claude to decide, or
+ * cancelling. When the wait runs long, or the turn or runner ends first, Claude steps aside: the
+ * runner is told to stop and the question stays open. A completed turn of an unfinished task is
+ * parked by its finisher, so the answer resumes the task; any other round is `detached`, and its
+ * answer goes out as a thread message that starts a turn of its own.
  */
 class ThreadLiveQuestions
 {
@@ -50,6 +52,8 @@ class ThreadLiveQuestions
     public const TOO_MANY_MESSAGE = 'Ask the remaining questions in your reply instead.';
 
     public const NO_ANSWER = 'No answer given. Use your own judgment.';
+
+    public const CANCEL_MESSAGE = 'The person cancelled these questions without answering. Do not ask them again. Stop here and wait for their next message.';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -110,7 +114,7 @@ class ThreadLiveQuestions
         $round = $task->liveClarificationRound();
 
         if ($round !== null && ($round['runner_question_id'] ?? null) === ($line['id'] ?? null) && in_array($line['reason'] ?? null, ['aborted', 'ended'], true)) {
-            $this->abandon($task, 'The turn ended before the question was answered.');
+            self::stepAside($task);
         }
     }
 
@@ -131,7 +135,7 @@ class ThreadLiveQuestions
         $round ??= $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
         $task->recordClarificationAnswers($answers, $note, $answeredBy);
 
-        if ($isGap && self::isFinished($task)) {
+        if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
             $this->closeQuestion($task);
 
@@ -159,6 +163,21 @@ class ThreadLiveQuestions
     }
 
     /**
+     * Closes the question without an answer: a waiting Claude is told to stop, and Claude hears of it either way.
+     * The caller holds the task row lock.
+     */
+    public function cancel(YakTask $task, string $cancelledBy): bool
+    {
+        if (! self::isOpen($task)) {
+            return false;
+        }
+
+        $task->updateCurrentClarificationRound(['cancelled' => true]);
+
+        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions');
+    }
+
+    /**
      * A message typed in the composer answers the open question: a reply that matches the only question's
      * option or text is its answer, any other reply goes to Claude in words. The caller holds the task row lock.
      */
@@ -178,8 +197,8 @@ class ThreadLiveQuestions
     }
 
     /**
-     * Ends the wait of a question nobody answered in time: the runner is told to stop, and the round stays
-     * unanswered. The finish of the turn parks it, so the person's answer starts a new turn.
+     * Ends the wait of a question nobody answered for a while: the runner is told to stop, and the question
+     * stays open. The end of the turn decides whether the answer resumes the task or starts a turn.
      */
     public function expireDue(Thread $thread, TaskRun $run, CarbonImmutable $now): void
     {
@@ -234,7 +253,8 @@ class ThreadLiveQuestions
     }
 
     /**
-     * Drops a question whose turn is over. A timed-out round survives a completed turn, which parks it.
+     * Keeps the question of a turn that is over open. A completed turn of an unfinished task has a finisher
+     * that parks it; any other round is detached, and an answer already given waits for the next prompt.
      */
     public function settleAtTurnEnd(TaskRun $run, TurnState $to): void
     {
@@ -244,16 +264,43 @@ class ThreadLiveQuestions
             return;
         }
 
-        if ($task->liveClarificationRound() !== null || (self::isParkPending($task) && $to !== TurnState::Completed)) {
-            $this->abandon($task, 'The turn ended before the question was answered.');
+        if ($task->liveClarificationRound() !== null) {
+            self::stepAside($task, detachWhenIdle: false);
+        }
+
+        if (! self::hasParkMark($task) || ($to === TurnState::Completed && ! self::isFinished($task))) {
+            return;
+        }
+
+        if ($task->clarificationAnswersAwaitingResume() !== null) {
+            $this->queueAnswers($task);
 
             return;
         }
 
-        // An answer given after the timeout of a turn that did not complete has no resume to carry it, so it waits for the next prompt.
-        if ($to !== TurnState::Completed && self::hasParkMark($task) && $task->clarificationAnswersAwaitingResume() !== null) {
-            $this->queueAnswers($task);
+        if (self::isParkPending($task)) {
+            $task->updateCurrentClarificationRound(['detached' => true]);
         }
+    }
+
+    /**
+     * Claude stops waiting on its question, which stays open. A round with no turn left to end is detached at once,
+     * unless the caller is ending that turn and decides itself.
+     */
+    private static function stepAside(YakTask $task, bool $detachWhenIdle = true): void
+    {
+        $thread = $task->thread;
+        $isIdle = $detachWhenIdle && ($thread === null || ThreadTurns::activeTurn($thread) === null);
+
+        $task->updateCurrentClarificationRound(['live' => false, 'park_pending' => true, 'declined_at' => now()->toIso8601String(), ...($isIdle ? ['detached' => true] : [])]);
+    }
+
+    /**
+     * Whether an answer to the open round has no finisher to resume with it, so it must start a turn itself.
+     */
+    private static function isDetached(YakTask $task): bool
+    {
+        return self::isFinished($task) || (self::latestRound($task)['detached'] ?? false) === true;
     }
 
     /**
@@ -266,19 +313,19 @@ class ThreadLiveQuestions
 
     /**
      * Stores the unconsumed answers as a queued thread message, which the next turn hands to Claude. A reply in
-     * words or a hand-off to Claude picks no options, so its note is the message.
+     * words, a hand-off to Claude or a cancel picks no options, so its note is the message.
      */
     private function queueAnswers(YakTask $task): void
     {
         $answered = (array) $task->clarificationAnswersAwaitingResume();
-        $picked = (array) $answered['answers'] !== [];
-        PendingSteeringMessage::queueFor($task, $picked ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: $picked ? ThreadBuilder::answeredQuestions($answered) : null);
+        $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
+        PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
     }
 
     /**
-     * Queues the answers of a finished task and, when the thread is idle, starts the turn that carries them.
+     * Queues the answers of a detached round and, when the thread is idle, starts the turn that carries them.
      * While a turn still runs, its finisher starts the queued turn.
      */
     private function sendAsThreadMessage(YakTask $task, Thread $thread): void
@@ -292,19 +339,19 @@ class ThreadLiveQuestions
         $lastRun = $thread->runs()->latest('id')->first();
 
         if ($lastRun !== null) {
-            DB::afterCommit(fn () => app(QueuedMessageRunner::class)->afterTurn($lastRun));
+            DB::afterCommit(fn () => app(QueuedMessageRunner::class)->afterTurn($lastRun, startAfterAnyTurn: true));
         }
     }
 
     /**
-     * The runner is gone and takes its open question with it.
+     * The runner is gone; its question stays open for the person.
      */
     public function abandonForThread(Thread $thread): void
     {
         $task = $thread->headTask();
 
         if ($task !== null && $task->liveClarificationRound() !== null) {
-            $this->abandon($task, 'The runner stopped before the question was answered.');
+            self::stepAside($task);
         }
     }
 
@@ -363,7 +410,7 @@ class ThreadLiveQuestions
 
         $task->recordClarificationAnswers($answers, $note, $answeredBy);
 
-        if ($isGap && self::isFinished($task)) {
+        if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
             $this->closeQuestion($task);
 
@@ -375,18 +422,11 @@ class ThreadLiveQuestions
             $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $message);
         }
 
-        // Handing the choice to Claude keeps the question card; a reply in words stays a plain message.
-        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: true));
+        // Handing the choice to Claude or cancelling keeps the question card; a reply in words stays a plain message.
+        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE));
         $this->closeQuestion($task);
 
         return true;
-    }
-
-    private function abandon(YakTask $task, string $note): void
-    {
-        $task->recordClarificationAnswers([], $note, 'Yak');
-        $task->markClarificationAnswersConsumed();
-        $this->closeQuestion($task);
     }
 
     /**

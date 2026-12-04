@@ -77,9 +77,11 @@ class ThreadTaskActionController extends Controller
     {
         return $this->respond($thread, function () use ($request, $submitter): string {
             $answeredBy = (string) ($request->user()->name ?? 'Someone');
-            $submitted = $request->wantsClaudeToDecide()
-                ? $submitter->decide($request->head(), $answeredBy, 'dashboard')
-                : $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'dashboard');
+            $submitted = match (true) {
+                $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'dashboard'),
+                $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'dashboard'),
+                default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'dashboard'),
+            };
 
             if (! $submitted) {
                 throw ThreadActionRefused::because(ThreadActionRefused::QUESTION_CLOSED, StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);

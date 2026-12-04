@@ -259,7 +259,7 @@ it('asks which repo to use instead of dispatching when routing is unsure', funct
     expect($task->repo)->toBe('unknown')
         ->and($task->status)->toBe(TaskStatus::AwaitingClarification)
         ->and($task->clarification_options)->toEqualCanonicalizing(['other-repo', 'default-repo'])
-        ->and($task->clarification_expires_at)->not->toBeNull()
+        ->and($task->clarification_expires_at)->toBeNull()
         ->and($task->clarification_reminder_at)->not->toBeNull();
 
     Queue::assertNotPushed(RunYakJob::class);

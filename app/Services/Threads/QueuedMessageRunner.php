@@ -19,8 +19,9 @@ use Throwable;
 
 /**
  * Starts one turn for the messages a person queued while a turn ran. A
- * completed turn is the only trigger: after a failed, stopped or interrupted
- * turn the messages stay queued for the next message the person sends.
+ * completed turn is the trigger: after a failed, stopped or interrupted
+ * turn the messages stay queued for the next message the person sends,
+ * unless the person's own action asks for a start after any turn.
  */
 class QueuedMessageRunner
 {
@@ -41,9 +42,9 @@ class QueuedMessageRunner
      * retried by a delayed job, so the messages are not left waiting for the
      * person to send again.
      */
-    public function afterTurn(TaskRun $run, int $attempt = 1): ?TaskRun
+    public function afterTurn(TaskRun $run, int $attempt = 1, bool $startAfterAnyTurn = false): ?TaskRun
     {
-        if ($run->turn_state !== TurnState::Completed || $run->thread_id === null) {
+        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $run->thread_id === null) {
             return null;
         }
 
@@ -51,10 +52,10 @@ class QueuedMessageRunner
             return Cache::lock("thread-queued-start:{$run->thread_id}", self::LOCK_SECONDS)
                 ->block(self::LOCK_WAIT_SECONDS, fn (): ?TaskRun => $this->startQueuedTurn($run->thread_id));
         } catch (LockTimeoutException) {
-            return $this->retryLater($run, $attempt);
+            return $this->retryLater($run, $attempt, $startAfterAnyTurn);
         } catch (HttpException $exception) {
             if ($exception->getStatusCode() === 503) {
-                return $this->retryLater($run, $attempt);
+                return $this->retryLater($run, $attempt, $startAfterAnyTurn);
             }
 
             report($exception);
@@ -67,10 +68,10 @@ class QueuedMessageRunner
         }
     }
 
-    private function retryLater(TaskRun $run, int $attempt): null
+    private function retryLater(TaskRun $run, int $attempt, bool $startAfterAnyTurn): null
     {
         if ($attempt < self::MAX_ATTEMPTS) {
-            RetryQueuedMessageStartJob::dispatch($run->id, $attempt + 1)->delay(now()->addSeconds(self::RETRY_SECONDS * $attempt));
+            RetryQueuedMessageStartJob::dispatch($run->id, $attempt + 1, $startAfterAnyTurn)->delay(now()->addSeconds(self::RETRY_SECONDS * $attempt));
         } else {
             report(new \RuntimeException("Queued messages of thread {$run->thread_id} still could not start after {$attempt} attempts."));
         }

@@ -70,9 +70,9 @@ class ClarificationAnswerSubmitter
     /**
      * Continues a task whose answers are recorded: a progress note, then the job that resumes it.
      */
-    public function dispatchResume(YakTask $task): void
+    public function dispatchResume(YakTask $task, string $progressNote = 'Got your answers, continuing.'): void
     {
-        SendNotificationJob::dispatch($task, NotificationType::Progress, 'Got your answers, continuing.', personalize: false);
+        SendNotificationJob::dispatch($task, NotificationType::Progress, $progressNote, personalize: false);
 
         $jobClass = $task->claimingJobClass();
 
@@ -81,6 +81,38 @@ class ClarificationAnswerSubmitter
         } else {
             app(AgentJobDispatcher::class)->dispatch($task, $jobClass);
         }
+    }
+
+    /**
+     * Closes the open question without an answer. A waiting Claude is told to stop; a parked question resumes
+     * the task with a short turn that tells Claude the same.
+     */
+    public function cancel(YakTask $task, string $cancelledBy, string $via): bool
+    {
+        $claimed = $this->claim($task, function (YakTask $locked) use ($cancelledBy): bool {
+            $locked->updateCurrentClarificationRound(['cancelled' => true]);
+            $locked->recordClarificationAnswers([], ThreadLiveQuestions::CANCEL_MESSAGE, $cancelledBy);
+            $locked->update([
+                'status' => TaskStatus::Pending,
+                'clarification_expires_at' => null,
+                'clarification_reminder_at' => null,
+                ...self::claimResetFor($locked),
+            ]);
+
+            return true;
+        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->cancel($locked, $cancelledBy));
+
+        if ($claimed === null) {
+            return false;
+        }
+
+        TaskLogger::info($task->refresh(), 'Clarification cancelled', ['via' => $via, 'cancelled_by' => $cancelledBy]);
+
+        if ($claimed === self::PARKED) {
+            $this->dispatchResume($task, 'Questions cancelled.');
+        }
+
+        return true;
     }
 
     /**

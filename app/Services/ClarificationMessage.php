@@ -72,8 +72,6 @@ class ClarificationMessage
 
     public static function reminder(YakTask $task): string
     {
-        $closes = $task->clarification_expires_at?->diffForHumans() ?? 'soon';
-
-        return "Still waiting on an answer. This closes {$closes} if nobody replies.\n\n" . self::asked($task);
+        return "Still waiting on an answer.\n\n" . self::asked($task);
     }
 }

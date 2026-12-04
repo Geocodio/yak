@@ -138,14 +138,16 @@ class ThreadBuilder
 
     /**
      * A round of questions as the thread's answer card shows it: every option of each question, with the
-     * ones the person picked marked. A round the person handed back to Claude is marked as left to Claude.
+     * ones the person picked marked. A round the person handed back to Claude is marked as left to Claude,
+     * and one the person cancelled as cancelled.
      *
      * @param  array<string, mixed>  $round
-     * @return array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool}
+     * @return array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
      */
     public static function answeredQuestions(array $round, bool $leftToClaude = false): array
     {
-        $questions = array_values(collect((array) ($round['questions'] ?? []))->map(function (array $question) use ($round, $leftToClaude): array {
+        $cancelled = ($round['cancelled'] ?? false) === true;
+        $questions = array_values(collect((array) ($round['questions'] ?? []))->map(function (array $question) use ($round, $leftToClaude, $cancelled): array {
             $answer = $round['answers'][$question['id']] ?? null;
             $choices = array_values((array) ($answer['choices'] ?? []));
             $other = is_string($answer['other'] ?? null) && trim($answer['other']) !== '' ? $answer['other'] : null;
@@ -159,13 +161,14 @@ class ThreadBuilder
                     'chosen' => in_array($option['label'] ?? null, $choices, true),
                 ])->all()),
                 'other' => $other,
-                'skipped' => ! $leftToClaude && $choices === [] && $other === null,
+                'skipped' => ! $leftToClaude && ! $cancelled && $choices === [] && $other === null,
             ];
         })->all());
 
-        $note = is_string($round['note'] ?? null) && trim($round['note']) !== '' ? $round['note'] : null;
+        // A cancel's note is Yak's message to Claude, not the person's words.
+        $note = ! $cancelled && is_string($round['note'] ?? null) && trim($round['note']) !== '' ? $round['note'] : null;
 
-        return ['questions' => $questions, 'note' => $note, 'leftToClaude' => $leftToClaude];
+        return ['questions' => $questions, 'note' => $note, 'leftToClaude' => $leftToClaude, 'cancelled' => $cancelled];
     }
 
     /**

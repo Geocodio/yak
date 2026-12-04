@@ -30,7 +30,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type Card from ChannelCard
  *
- * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool}
+ * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type MessageRow array{answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>}
  */
 final class ThreadMessagesData
@@ -295,6 +295,7 @@ final class ThreadMessagesData
             ], array_filter((array) ($stored['questions'] ?? []), 'is_array'))),
             'note' => is_string($stored['note'] ?? null) ? $stored['note'] : null,
             'leftToClaude' => ($stored['leftToClaude'] ?? false) === true,
+            'cancelled' => ($stored['cancelled'] ?? false) === true,
         ];
     }
 

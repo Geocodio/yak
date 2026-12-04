@@ -107,7 +107,7 @@ test('a wrong repository verdict asks for a repo instead of failing on a dirty t
         ->and($task->branch_name)->toBeNull()
         ->and($task->error_log)->toBeNull()
         ->and($task->clarification_options)->toBe(['acme/billing', 'acme/api'])
-        ->and($task->clarification_expires_at)->not->toBeNull()
+        ->and($task->clarification_expires_at)->toBeNull()
         ->and(RepoClarificationResolver::awaitingRepoChoice($task))->toBeTrue();
 
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Clarification

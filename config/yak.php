@@ -91,8 +91,6 @@ return [
     // A family alias follows the newest model of that family; an exact model id pins one.
     'default_model' => env('YAK_DEFAULT_MODEL', 'opus'),
 
-    'clarification_ttl_days' => (int) env('YAK_CLARIFICATION_TTL_DAYS', 7),
-
     // Emit an extra "starting work" progress notification when the
     // agent picks up a task. Closes the silent gap between ack and
     // first push. Linear's Agent Activity UI is designed for progress;

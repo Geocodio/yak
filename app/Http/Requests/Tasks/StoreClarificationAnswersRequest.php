@@ -22,7 +22,8 @@ class StoreClarificationAnswersRequest extends FormRequest
     {
         return [
             'decide' => ['sometimes', 'boolean'],
-            'answers' => [Rule::requiredIf(! $this->boolean('decide')), 'array', 'max:10'],
+            'cancel' => ['sometimes', 'boolean'],
+            'answers' => [Rule::requiredIf(! $this->boolean('decide') && ! $this->boolean('cancel')), 'array', 'max:10'],
             'answers.*' => ['array'],
             'answers.*.choices' => ['present', 'array', 'max:' . ClarificationQuestion::MAX_OPTIONS],
             'answers.*.choices.*' => ['string', 'max:500'],
@@ -37,7 +38,7 @@ class StoreClarificationAnswersRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
-            if ($validator->errors()->isNotEmpty() || $this->wantsClaudeToDecide()) {
+            if ($validator->errors()->isNotEmpty() || $this->wantsClaudeToDecide() || $this->wantsToCancel()) {
                 return;
             }
 
@@ -85,6 +86,14 @@ class StoreClarificationAnswersRequest extends FormRequest
     public function wantsClaudeToDecide(): bool
     {
         return $this->boolean('decide');
+    }
+
+    /**
+     * "Cancel questions": the person closes the questions without answering them.
+     */
+    public function wantsToCancel(): bool
+    {
+        return $this->boolean('cancel');
     }
 
     /**

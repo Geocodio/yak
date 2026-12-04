@@ -16,8 +16,11 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ThreadBuilder;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadTurns;
+use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -346,6 +349,28 @@ it('answers the open questions of the head task from the thread', function () {
 
     $this->actingAs($this->user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['scope' => ['choices' => ['Large'], 'other' => null]]])
         ->assertRedirect(route('threads.show', $thread));
+});
+
+it('cancels the parked questions of the head task, so a short turn tells Claude to stop', function () {
+    $task = threadActionTask(['status' => TaskStatus::AwaitingClarification]);
+    $task->recordClarificationRound([
+        ClarificationQuestion::fromArray([
+            'id' => 'scope', 'header' => 'Scope', 'question' => 'Which scope?',
+            'options' => [['label' => 'Small'], ['label' => 'Large']], 'multi_select' => false,
+        ]),
+    ], 'One decision.');
+    $thread = threadActionThread($task);
+
+    $this->actingAs($this->user)->post(route('threads.clarification-answers.store', $thread), ['cancel' => true])
+        ->assertRedirect(route('threads.show', $thread))
+        ->assertSessionHas('success', 'Sent to Yak.');
+
+    $task->refresh();
+
+    expect($task->status)->toBe(TaskStatus::Pending)
+        ->and(YakPromptBuilder::clarificationAnswersPrompt($task))->toBe(ThreadLiveQuestions::CANCEL_MESSAGE)
+        ->and(ThreadBuilder::answeredQuestions($task->clarificationRounds()[0])['cancelled'])->toBeTrue();
+    Queue::assertPushed(RunYakJob::class);
 });
 
 it('refuses clarification answers from a viewer who cannot drive', function () {

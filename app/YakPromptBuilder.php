@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
+use App\Services\Threads\ThreadLiveQuestions;
 
 class YakPromptBuilder
 {
@@ -167,6 +168,10 @@ class YakPromptBuilder
     public static function clarificationAnswersPrompt(YakTask $task): string
     {
         $round = $task->clarificationAnswersAwaitingResume() ?? [];
+
+        if (($round['cancelled'] ?? false) === true) {
+            return ThreadLiveQuestions::CANCEL_MESSAGE;
+        }
 
         return Prompts::render('tasks-clarification-answers', [
             'taskDescription' => (string) $task->description,

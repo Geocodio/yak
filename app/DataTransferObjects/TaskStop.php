@@ -3,7 +3,6 @@
 namespace App\DataTransferObjects;
 
 use App\Enums\StopKind;
-use Carbon\CarbonInterface;
 
 final readonly class TaskStop
 {
@@ -127,16 +126,6 @@ final readonly class TaskStop
             "Yak couldn't tell which repository this is for.",
             $detail,
             'the repository name' . ($activeRepositorySlugs === [] ? '' : ' (one of: ' . implode(', ', $activeRepositorySlugs) . ')'),
-        );
-    }
-
-    public static function unansweredQuestion(CarbonInterface $askedAt, string $detail): self
-    {
-        return new self(
-            StopKind::NeedsYou,
-            "Yak asked a question on {$askedAt->format('M j')} and didn't hear back, so it stopped.",
-            $detail,
-            'your answer',
         );
     }
 }
