@@ -171,8 +171,7 @@ final class RiskProfilePageData
     /** @return array<string, mixed>|null */
     private static function profileFrom(RepositorySettings $settings, Repository $repository): ?array
     {
-        return $settings->riskProfile()
-            ?? app(RepositoryRiskProfiles::class)->activeFromDatabase($repository->slug);
+        return app(RepositoryRiskProfiles::class)->activeFromDatabase($repository->slug);
     }
 
     /**

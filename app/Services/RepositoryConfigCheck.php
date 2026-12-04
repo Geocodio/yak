@@ -8,7 +8,6 @@ use App\Services\CoOwner\CoOwnerGateStatus;
 use App\Support\CodeOwners;
 use App\Support\Docs;
 use App\Support\MarkdownText;
-use App\Support\PathMatcher;
 use App\Support\YamlKeyLocator;
 use Illuminate\Support\Str;
 
@@ -24,20 +23,9 @@ class RepositoryConfigCheck
 
     private const MAX_LISTED_PER_FILE = 30;
 
-    /** Upper bound on glob x path comparisons, since risk-profile content comes from the pull request. */
-    public const MAX_GLOB_COMPARISONS = 2000000;
-
-    /** Wall-clock budget for the whole glob check. */
-    public const GLOB_CHECK_SECONDS = 5;
-
-    /** Tighter than PHP's default so one hostile glob cannot run long. */
-    private const GLOB_BACKTRACK_LIMIT = '100000';
-
     public function __construct(
         private AppService $github,
         private RepositoryConfigParser $parser,
-        private int $maxGlobComparisons = self::MAX_GLOB_COMPARISONS,
-        private float $globCheckSeconds = self::GLOB_CHECK_SECONDS,
     ) {}
 
     /**
@@ -98,85 +86,7 @@ class RepositoryConfigCheck
             }
         }
 
-        $deadAreaCount = 0;
-        $notes = [];
-
-        if (isset($dataByFile['risk-profile.yml'])) {
-            $previousBacktrackLimit = ini_set('pcre.backtrack_limit', self::GLOB_BACKTRACK_LIMIT);
-            $startedAt = hrtime(true);
-
-            try {
-                $tree = $this->github->listTreePaths($installationId, $slug, $headSha);
-                $content = $contentByFile['risk-profile.yml'];
-                $comparisons = 0;
-                $isCapped = false;
-
-                if ($tree === null) {
-                    $notes[] = 'Skipped the glob check: GitHub truncated the file list for this commit.';
-                }
-
-                foreach ($tree === null ? [] : $dataByFile['risk-profile.yml']['areas'] ?? [] as $areaIndex => $area) {
-                    $isDead = false;
-
-                    foreach ($area['paths'] ?? [] as $pathIndex => $glob) {
-                        $matcher = PathMatcher::compile($glob);
-                        $isMatched = false;
-                        $isUnchecked = false;
-
-                        foreach ($tree ?? [] as $path) {
-                            if ($comparisons++ >= $this->maxGlobComparisons || hrtime(true) - $startedAt >= $this->globCheckSeconds * 1e9) {
-                                $isCapped = true;
-
-                                break 3;
-                            }
-
-                            $result = $matcher($path);
-
-                            if ($result === null) {
-                                $isUnchecked = true;
-
-                                break;
-                            }
-
-                            if ($result) {
-                                $isMatched = true;
-
-                                break;
-                            }
-                        }
-
-                        if ($isUnchecked) {
-                            $notes[] = 'Could not check: ' . MarkdownText::code($glob);
-                        }
-
-                        if ($isMatched || $isUnchecked) {
-                            continue;
-                        }
-
-                        $isDead = true;
-                        $line = YamlKeyLocator::line($content, "areas.{$areaIndex}.paths.{$pathIndex}");
-                        $line = $line === 1 ? YamlKeyLocator::line($content, "areas.{$areaIndex}.paths") : $line;
-                        $fail('risk-profile.yml', 'Area **' . MarkdownText::inline((string) $area['name']) . '**: ' . MarkdownText::code($glob) . ' matches no file in this commit', "Area \"{$area['name']}\": {$glob} matches no file", $line);
-                    }
-
-                    $deadAreaCount += $isDead ? 1 : 0;
-                }
-
-            } finally {
-                ini_set('pcre.backtrack_limit', (string) $previousBacktrackLimit);
-            }
-
-            if ($isCapped) {
-                $notes[] = 'Skipped the rest of the glob check: the risk profile and file list are too large to compare.';
-            }
-
-            if ($deadAreaCount > 0) {
-                unset($dataByFile['risk-profile.yml']);
-            }
-        }
-
-        $hasGlobNotes = $notes !== [];
-        $notes = [...$notes, ...$this->coOwnerWarnings($repository, $pullRequestNumber, $headSha, $dataByFile['config.yml']['co_owner_gate']['mode'] ?? null)];
+        $notes = $this->coOwnerWarnings($repository, $pullRequestNumber, $headSha, $dataByFile['config.yml']['co_owner_gate']['mode'] ?? null);
 
         $isValid = $failures === [];
         $hasNoFiles = $isValid && $contentByFile === [];
@@ -187,11 +97,11 @@ class RepositoryConfigCheck
             'status' => 'completed',
             'conclusion' => $isValid ? 'success' : 'failure',
             'output' => [
-                'title' => $hasNoFiles ? 'No .yak/ files in this commit' : ($isValid ? '.yak/ is valid' : $this->title($errorCounts, $deadAreaCount)),
+                'title' => $hasNoFiles ? 'No .yak/ files in this commit' : ($isValid ? '.yak/ is valid' : $this->title($errorCounts)),
                 'summary' => match (true) {
                     $hasNoFiles => "This pull request's head commit has no `.yak/` files, so Yak has nothing to read from it. " . $this->link()
                         . implode('', array_map(fn (string $note): string => "\n\n{$note}", $notes)),
-                    $isValid => $this->passingSummary($dataByFile, $contentByFile, $notes, $repository->default_branch, $hasGlobNotes),
+                    $isValid => $this->passingSummary($dataByFile, $contentByFile, $notes, $repository->default_branch),
                     default => $this->failingSummary($failures, array_keys($dataByFile), $notes),
                 },
                 'annotations' => array_slice($annotations, 0, self::MAX_ANNOTATIONS),
@@ -254,7 +164,7 @@ class RepositoryConfigCheck
     }
 
     /** @param array<string, int> $errorCounts */
-    private function title(array $errorCounts, int $globFailures): string
+    private function title(array $errorCounts): string
     {
         $parts = [];
 
@@ -262,10 +172,6 @@ class RepositoryConfigCheck
             if ($count > 0) {
                 $parts[] = $count . ' ' . Str::plural('error', $count) . " in .yak/{$file}";
             }
-        }
-
-        if ($globFailures > 0) {
-            $parts[] = $globFailures . ' risk ' . ($globFailures === 1 ? 'area matches' : 'areas match') . ' no file';
         }
 
         return implode(', ', $parts);
@@ -309,7 +215,7 @@ class RepositoryConfigCheck
      * @param  array<string, string>  $contents
      * @param  list<string>  $notes
      */
-    private function passingSummary(array $data, array $contents, array $notes, string $defaultBranch, bool $hasGlobNotes): string
+    private function passingSummary(array $data, array $contents, array $notes, string $defaultBranch): string
     {
         $rows = [];
 
@@ -317,9 +223,7 @@ class RepositoryConfigCheck
             $rows[] = "| `{$file}` | " . match ($file) {
                 'config.yml' => 'Valid. Co-owner gate: ' . $this->modeText($value['co_owner_gate']['mode'] ?? null) . '.',
                 'preview.yml' => "Valid. Port {$value['port']}, health probe " . MarkdownText::code((string) $value['health_probe_path']) . '.',
-                'risk-profile.yml' => ($value['version'] ?? 1) === 2 ? $this->concernsSummary($value) : 'Valid. ' . ($count = count($value['areas'] ?? [])) . ' ' . Str::plural('area', $count)
-                    . (! $hasGlobNotes ? ', every glob matches at least one file' : '')
-                    . ', ' . ($open = count($value['unknowns'] ?? [])) . ' open ' . Str::plural('question', $open) . '.',
+                'risk-profile.yml' => $this->concernsSummary($value),
                 'AGENTS.md' => 'Valid. ' . number_format(mb_strlen($contents[$file])) . ' characters.',
                 default => 'Valid.',
             } . ' |';

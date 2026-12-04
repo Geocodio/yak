@@ -151,7 +151,6 @@ export type YakConfig = {
         reviewApproval: Record<string, unknown> | null;
         previewManifest: Record<string, unknown> | null;
         previewScript: boolean;
-        riskProfile: { areas: number; unknowns: number; commitSha: string | null } | null;
         hasConcernsFile: boolean;
     };
 };

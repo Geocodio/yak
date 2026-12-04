@@ -9,7 +9,7 @@ A repository can keep Yak's settings in a `.yak/` directory on its default branc
   config.yml          # behaviour: routing, CI, walkthrough, PR size, co-owner gate, review policy
   preview.yml         # how a branch preview is started and refreshed
   preview.sh          # optional, existing hook; wins over preview.yml's checkout_refresh
-  risk-profile.yml    # risk areas used by the co-owner gate and the PR reviewer
+  risk-profile.yml    # concerns used by the co-owner gate and the PR reviewer
   AGENTS.md           # Yak-only agent rules; general guidance stays in the root AGENTS.md / CLAUDE.md
 .github/
   CODEOWNERS          # who is asked to co-own a held change
@@ -195,69 +195,33 @@ See [Previews](previews.md#branch-deployments).
 
 ## risk-profile.yml
 
+The file lists the kinds of change a human must look at before Yak approves, in plain language. The co-owner gate, the PR reviewer and the PR description read it. The file is invalid without `version: 2`.
+
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Geocodio/yak/main/schemas/risk-profile.schema.json
-version: 1
+version: 2
 
-areas:                                         # 1 to 100 areas
-  - name: Billing and Stripe                    # max 200 characters
-    risk: critical                            # low | medium | high | critical | unknown
-    paths:                                    # 1 to 50 globs
-      - "app/Billing/**"
-      - "app/Http/Controllers/Webhooks/StripeWebhookController.php"
-    symbols:                                  # may be empty
-      - App\Billing\InvoiceCalculator::total
-    rationale: >-
-      Charges real cards. A wrong rounding rule or a missed webhook state bills
-      customers twice or not at all.
-    evidence:                                 # at least one
-      - "app/Billing/InvoiceCalculator.php:41 rounds per line item"
+concerns:                                      # up to 10 concerns, may be empty
+  - name: Customer charges and Stripe writes   # unique, max 120 characters
+    approval: always_human                     # always_human | when_tested
+    description: >-
+      Code that decides how much a customer is charged or credited, or that
+      writes to Stripe.
 
-  - name: API middleware and HTTP kernel
-    risk: high
-    paths:
-      - "app/Http/Middleware/**"
-      - "app/Http/Kernel.php"
-      - "bootstrap/app.php"
-    symbols: []
-    rationale: >-
-      Runs on every API request. New headers, throttling or auth changes here
-      affect every customer at once.
-    evidence:
-      - "bootstrap/app.php registers the API middleware group"
-
-  - name: Transport and CSP
-    risk: medium
-    paths: [ "config/cors.php", "app/Http/Middleware/ContentSecurityPolicy.php" ]
-    symbols: []
-    rationale: A wrong CORS or CSP rule breaks browser clients and the dashboard.
-    evidence: [ "config/cors.php allows the dashboard origin only" ]
-
-  - name: Marketing and docs pages
-    risk: low
-    paths: [ "resources/views/docs/**", "resources/views/marketing/**" ]
-    symbols: []
-    rationale: Static Blade views with no data access.
-    evidence: [ "No controllers under these views read customer data" ]
-
-# Questions the profile could not answer. Any entry here blocks Yak's auto-approval.
-unknowns:
-  - Is app/Legacy/** still reachable from any route?
+  - name: Usage metering and credit accounting
+    approval: when_tested
+    description: Counting and attributing billable requests to accounts.
 ```
 
 | Key | Meaning |
 |---|---|
-| `version` | Always `1`. Required. |
-| `areas` | The areas of the codebase and their risk. 1 to 100 entries. Required. |
-| `areas[].name` | A unique name for the area. Up to 200 characters. |
-| `areas[].paths` | Path globs that belong to the area. 1 to 50, each up to 500 characters. |
-| `areas[].symbols` | Functions or classes that belong to the area. May be empty. Up to 100. |
-| `areas[].risk` | `low`, `medium`, `high`, `critical` or `unknown`. |
-| `areas[].rationale` | Why the area has this risk level. Up to 4000 characters. |
-| `areas[].evidence` | Facts from the repository that support the rationale. 1 to 100 entries, each up to 1000 characters. |
-| `unknowns` | Questions Yak could not answer and a human should check. Up to 100, each up to 2000 characters. Any entry blocks auto-approval. |
+| `version` | Always `2`. Required. |
+| `concerns` | Kinds of change a human must look at. Up to 10 entries. Required, may be an empty list. |
+| `concerns[].name` | A unique name for the concern. Up to 120 characters. |
+| `concerns[].approval` | `always_human` never approves a change that touches the concern. `when_tested` approves only when the change includes a test. |
+| `concerns[].description` | What kind of change counts as touching the concern. Up to 1000 characters. |
 
-Yak can write this file for you. Starting risk profile generation in the repository's **PR review** section opens a PR on the `yak/risk-profile` branch, or updates the open one. Merging the PR approves the profile.
+Yak can write this file for you. Starting concerns generation opens a PR on the `yak/risk-profile` branch, or updates the open one. Merging the PR approves the concerns.
 
 ## AGENTS.md
 

@@ -51,15 +51,12 @@ class OpenConfigMigrationPullRequest
 
         $sources = [];
         foreach (array_keys($migration['files']) as $path) {
-            $sources[$path] = self::FILE_SOURCES[$path]
-                ?? ($migration['riskProfileUnapproved'] ? "Risk profile draft from {$migration['riskProfileDate']} (see the warning below)" : 'Approved risk profile');
+            $sources[$path] = self::FILE_SOURCES[$path];
         }
 
         $body = view('pull-requests.config-migration', [
             'repository' => $repository,
             'files' => $sources,
-            'riskProfileUnapproved' => $migration['riskProfileUnapproved'],
-            'riskProfileDate' => $migration['riskProfileDate'],
             'checksLostAppPin' => $migration['checksLostAppPin'],
         ])->render();
 

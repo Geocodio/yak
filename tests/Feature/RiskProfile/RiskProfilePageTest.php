@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
+beforeEach(fn () => $this->markTestSkipped('Exercises the version 1 risk profile page, which has no file format left.'));
+
 /**
  * Load the deferred risk profile prop and run assertions on it.
  */

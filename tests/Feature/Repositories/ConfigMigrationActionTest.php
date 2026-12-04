@@ -9,34 +9,27 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
-function migrationBody(bool $riskProfileUnapproved, array $checksLostAppPin, ?string $riskProfileDate = '2026-09-21'): string
+function migrationBody(array $checksLostAppPin): string
 {
     return view('pull-requests.config-migration', [
         'repository' => Repository::factory()->make(['name' => 'geocodio']),
-        'files' => ['.yak/config.yml' => 'Description, CI system', '.yak/risk-profile.yml' => 'Risk profile draft'],
-        'riskProfileUnapproved' => $riskProfileUnapproved,
-        'riskProfileDate' => $riskProfileDate,
+        'files' => ['.yak/config.yml' => 'Description, CI system'],
         'checksLostAppPin' => $checksLostAppPin,
     ])->render();
 }
 
 it('renders the C5 sections', function () {
-    $body = migrationBody(false, []);
+    $body = migrationBody([]);
 
     expect($body)->toContain('## Summary')
         ->toContain('| `.yak/config.yml` | Description, CI system |')
         ->toContain('## After merging')
         ->toContain('`yak / config`')
-        ->not->toContain('never approved')
         ->not->toContain('match by name');
 });
 
-it('warns about the risk profile only when it was never approved', function () {
-    expect(migrationBody(true, []))->toContain('The risk profile was never approved')->toContain('2026-09-21');
-});
-
 it('names the checks that lose their app pin only when there are some', function () {
-    expect(migrationBody(false, ['tests', 'phpstan']))->toContain('Required checks match by name')->toContain('`tests` and `phpstan`');
+    expect(migrationBody(['tests', 'phpstan']))->toContain('Required checks match by name')->toContain('`tests` and `phpstan`');
 });
 
 it('refuses to migrate a repository that already has .yak/ files', function () {
@@ -80,8 +73,6 @@ it('escapes the repository name and check names', function () {
     $body = view('pull-requests.config-migration', [
         'repository' => Repository::factory()->make(['name' => 'a <!-- @org/team']),
         'files' => ['.yak/config.yml' => 'x'],
-        'riskProfileUnapproved' => false,
-        'riskProfileDate' => null,
         'checksLostAppPin' => ['te`st'],
     ])->render();
 
@@ -90,24 +81,9 @@ it('escapes the repository name and check names', function () {
         ->not->toContain('<!--');
 });
 
-function migrationRepositoryWithApprovedProfile(): Repository
-{
+it('never puts .yak/risk-profile.yml in the pull request, even with an approved stored profile', function () {
     $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'default_branch' => 'main']);
-    $profile = ['schema_version' => 1, 'repo' => 'acme/api', 'source_sha' => str_repeat('a', 40),
-        'areas' => [['name' => 'Billing', 'paths' => ['app/Billing/**'], 'symbols' => [], 'risk' => 'high',
-            'rationale' => 'Handles money.', 'evidence' => ['app/Billing/Invoice.php']]],
-        'unknowns' => []];
-    $profile['version'] = hash('sha256', json_encode([
-        $profile['schema_version'], $profile['repo'], $profile['source_sha'], $profile['areas'], $profile['unknowns'],
-    ]));
-    RiskProfile::create(['repo' => 'acme/api', 'version' => $profile['version'], 'profile' => $profile,
-        'approved_by' => 'Ada', 'approved_at' => now()]);
-
-    return $repository;
-}
-
-it('labels an approved risk profile as approved in the pull request body', function () {
-    $repository = migrationRepositoryWithApprovedProfile();
+    RiskProfile::create(['repo' => 'acme/api', 'version' => str_repeat('b', 64), 'profile' => ['areas' => [], 'unknowns' => []], 'approved_by' => 'Ada', 'approved_at' => now()]);
     fakeUnreachableYakRead([]);
     fakeGithubConfigPullRequestApi();
 
@@ -115,12 +91,12 @@ it('labels an approved risk profile as approved in the pull request body', funct
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_ends_with($request->url(), '/pulls')
-        && str_contains($request['body'], '| `.yak/risk-profile.yml` | Approved risk profile |')
-        && ! str_contains($request['body'], 'Risk profile draft from'));
+        && ! str_contains($request['body'], 'risk-profile.yml'));
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'risk-profile.yml'));
 });
 
 it('reads the default branch head again instead of trusting a cached one', function () {
-    $repository = migrationRepositoryWithApprovedProfile();
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'default_branch' => 'main']);
     app()->forgetInstance(RepositoryConfig::class);
     Cache::put(RepositoryConfig::headCacheKey($repository), str_repeat('9', 40), now()->addMinutes(5));
     fakeGithubConfigPullRequestApi(overrides: [

@@ -109,11 +109,6 @@ class RepositoryRiskProfiles
     public function active(string $repo): ?array
     {
         try {
-            $fromFile = Repository::where('slug', $repo)->first()?->settings()->riskProfile();
-            if ($fromFile !== null) {
-                return $fromFile;
-            }
-
             return $this->activeFromDatabase($repo);
         } catch (\Throwable) {
             return null;

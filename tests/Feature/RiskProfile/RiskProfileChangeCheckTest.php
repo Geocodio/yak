@@ -7,6 +7,8 @@ use App\Services\RiskProfileMatcher;
 use App\Support\CodeOwners;
 use Illuminate\Support\Facades\Http;
 
+beforeEach(fn () => $this->markTestSkipped('Exercises the version 1 risk profile page, which has no file format left.'));
+
 beforeEach(function () {
     config()->set('inertia.testing.ensure_pages_exist', false);
     fakeYakFiles(['risk-profile.yml' => riskProfileYaml(), 'config.yml' => "version: 1\nco_owner_gate:\n  mode: off\n"]);

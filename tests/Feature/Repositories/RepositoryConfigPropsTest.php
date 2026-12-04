@@ -107,7 +107,7 @@ it('gives a null config pull request when none is open or GitHub fails', functio
                 ->where('yakConfig.configPullRequest', null)));
 });
 
-it('flags a version 2 concerns file so the old risk profile can be hidden', function () {
+it('flags a version 2 concerns file', function () {
     $repository = Repository::factory()->create();
     fakeYakFiles(['risk-profile.yml' => "version: 2\nconcerns:\n  - name: Billing\n    approval: always_human\n    description: Money moves here.\n"]);
 
@@ -116,7 +116,7 @@ it('flags a version 2 concerns file so the old risk profile can be hidden', func
             ->loadDeferredProps('yak-config', fn (AssertableInertia $reload) => $reload
                 ->where('yakConfig.values.hasConcernsFile', true)));
 
-    fakeYakFiles(['risk-profile.yml' => riskProfileYaml()]);
+    fakeYakFiles([]);
 
     $this->actingAs(User::factory()->create())->get(route('repos.edit', $repository))
         ->assertInertia(fn (AssertableInertia $page) => $page
