@@ -37,7 +37,7 @@ class CoOwnerResolver
      * @param  list<string>  $codeOwnerEntries  ranked, most held files first
      * @return array{users: list<User>, attempts: list<array{entry: string, kind: string, outcome: string}>}
      */
-    public function resolve(Repository $repository, YakTask $task, array $codeOwnerEntries): array
+    public function resolve(Repository $repository, YakTask $task, array $codeOwnerEntries = []): array
     {
         $requester = $this->requesters->for($task);
         /** @var list<User> $users */

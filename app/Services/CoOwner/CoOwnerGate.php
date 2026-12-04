@@ -270,8 +270,6 @@ class CoOwnerGate
             'isAsking' => $isAsking,
             'files' => $files,
             'matchedAreas' => $matchedAreas,
-            'source' => 'none',
-            'sourceSha' => null,
         ];
     }
 
@@ -285,17 +283,19 @@ class CoOwnerGate
 
         if ($outcome['isAsking']) {
             try {
-                $resolved = $this->resolver->resolve($repository, $task, []);
+                $resolved = $this->resolver->resolve($repository, $task);
                 $users = $resolved['users'];
-                $attempts = [...$attempts, ...$resolved['attempts']];
+                $attempts = $resolved['attempts'];
             } catch (Throwable $exception) {
                 report($exception);
                 $attempts[] = ['entry' => 'owners', 'kind' => 'codeowners', 'outcome' => 'error'];
             }
         }
 
+        $settings = $repository->settings();
+        $hasConcernsFile = $settings->concerns() !== null;
         $isCreated = false;
-        $request = DB::transaction(function () use ($task, $repository, $outcome, $users, $attempts, &$isCreated): CoOwnerRequest {
+        $request = DB::transaction(function () use ($task, $repository, $outcome, $users, $attempts, $settings, $hasConcernsFile, &$isCreated): CoOwnerRequest {
             $locked = YakTask::whereKey($task->id)->lockForUpdate()->firstOrFail();
             $existing = $this->existingRequest($locked);
 
@@ -314,8 +314,8 @@ class CoOwnerGate
                 'root_task_id' => $locked->rootTask()->id,
                 'repository_id' => $repository->id,
                 'status' => CoOwnerRequestStatus::Pending,
-                'profile_source' => $outcome['source'],
-                'profile_commit_sha' => $outcome['sourceSha'],
+                'profile_source' => $hasConcernsFile ? 'file' : 'none',
+                'profile_commit_sha' => $hasConcernsFile ? $settings->snapshot->commitSha : null,
                 'matched_areas' => $outcome['matchedAreas'],
                 'hold_reasons' => $outcome['reasons'],
                 'changed_files' => $files,

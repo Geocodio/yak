@@ -267,3 +267,12 @@ it('holds an exempt change to a floor path with only the floor reason', function
     expect($request->hold_reasons)->toBe(['floor'])
         ->and(collect($request->changed_files)->pluck('isHeld', 'path')->all())->toBe(['AGENTS.md' => true, 'src/a.php' => false]);
 });
+
+it('records the concerns file source and commit on a hold', function () {
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    $request = app(CoOwnerGate::class)->hold($this->task, $this->repository);
+
+    expect($request->profile_source)->toBe('file')
+        ->and($request->profile_commit_sha)->toBe('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+});
