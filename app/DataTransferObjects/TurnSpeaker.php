@@ -15,6 +15,12 @@ final readonly class TurnSpeaker
     /** Sources whose text comes from a person outside Yak. */
     private const array OUTSIDE_SOURCES = ['slack', 'linear', 'github', 'github_review', 'email'];
 
+    /** Sources whose text Yak writes itself and that carry no person at all. */
+    private const array NOBODY_SOURCES = ['system', 'ci'];
+
+    /** Sources whose text Yak writes itself: they never carry a name from outside Yak. */
+    private const array YAK_SOURCES = ['system', 'ci', 'sentry', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];
+
     private function __construct(
         public ?User $user,
         public ?string $name,
@@ -42,12 +48,14 @@ final readonly class TurnSpeaker
     }
 
     /**
-     * The task's own author when a Yak user wrote it; else the outside name or source it came from; else the person
-     * who started it in Yak. Yak's own text (system, CI) has nobody.
+     * The speaker, in this order: the task's author when a Yak user wrote it (verified); for a task from an outside
+     * source, the name that source gave (unverified, or no name); the person who started it in Yak (verified); a bare
+     * name with no user (unverified); else nobody. Yak's own text (system, CI) has nobody, and no other source Yak
+     * writes itself is ever given an outside speaker.
      */
     public static function forTask(YakTask $task): self
     {
-        if (in_array($task->source, ['system', 'ci'], true)) {
+        if (in_array($task->source, self::NOBODY_SOURCES, true)) {
             return self::nobody();
         }
 
@@ -57,13 +65,21 @@ final readonly class TurnSpeaker
             return self::person($author);
         }
 
-        if (filled($task->author_name) || in_array($task->source, self::OUTSIDE_SOURCES, true)) {
+        if (in_array($task->source, self::OUTSIDE_SOURCES, true)) {
             return self::outside($task->author_name, (string) $task->source);
         }
 
         $starter = $task->started_by_user_id === null ? null : User::query()->whereKey($task->started_by_user_id)->first();
 
-        return $starter === null ? self::nobody() : self::person($starter);
+        if ($starter !== null) {
+            return self::person($starter);
+        }
+
+        if (filled($task->author_name) && ! in_array($task->source, self::YAK_SOURCES, true)) {
+            return self::outside($task->author_name, (string) $task->source);
+        }
+
+        return self::nobody();
     }
 
     /**

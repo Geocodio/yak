@@ -2,12 +2,15 @@
 
 use App\Ai\Agents\ReviewFeedbackTriage;
 use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\ResolvedAccount;
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\TurnState;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\TriageReviewJob;
+use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -15,8 +18,11 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadShell;
+use App\Services\Threads\ThreadStarter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeSandboxManager;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
@@ -110,13 +116,35 @@ it('names the Yak user when the replier has one', function () {
 });
 
 it('names the starter for a task started in Yak', function () {
-    $context = pendingRunYak(['source' => 'dashboard', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => null]);
+    $context = pendingRunYak(['source' => 'dashboard', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => 'Priya Nair']);
 
     (new RunYakJob($context['task']))->handle();
 
     $turn = startedTurn($context);
     expect($turn['text'])->toContain('[Yak: request from Priya Nair]')
         ->and($turn['message']->author_user_id)->toBe($this->priya->id)
+        ->and($turn['message']->source)->toBe('thread');
+});
+
+it('a thread started in Yak names its starter as verified', function () {
+    $fakes = fakeTurnCollaborators();
+    $sent = [];
+    $fakes['commands']->shouldReceive('startRunner');
+    $fakes['commands']->shouldReceive('turn')->andReturnUsing(function ($thread, $uuid, $text) use (&$sent) {
+        $sent[] = ['command' => 'turn', 'text' => $text];
+    });
+    $fakes['resolver']->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->create(), 'sonnet'));
+    Repository::factory()->create(['slug' => 'acme/widgets', 'path' => '/home/yak/repos/widgets', 'default_branch' => 'main']);
+    app()->bind(ThreadShell::class, fn () => new FakeSandboxManager);
+
+    $thread = app(ThreadStarter::class)->start($this->priya, 'acme/widgets', TaskMode::Fix, 'Fix the CSV export', null, null);
+    Thread::query()->whereKey($thread->id)->update(['sandbox_state' => 'running']);
+    (new RunYakJob(YakTask::query()->where('thread_id', $thread->id)->sole()))->handle();
+
+    $turn = startedTurn(['sent' => $sent, 'thread' => $thread]);
+    expect(strtok($turn['text'], "\n"))->toBe('[Yak: request from Priya Nair]')
+        ->and($turn['message']->author_user_id)->toBe($this->priya->id)
+        ->and($turn['message']->author_name)->toBe('Priya Nair')
         ->and($turn['message']->source)->toBe('thread');
 });
 
