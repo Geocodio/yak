@@ -185,3 +185,38 @@ export function formatWhen(iso: string, now: Date = new Date()): string {
 
     return `${date.toLocaleDateString('en-US', dayOptions)} ${time}`;
 }
+
+/** ISO timestamp → `Friday, December 4, 2026 at 9:16 PM · 2 hours ago`, the full hover label for a short clock time. */
+export function formatFullTimestamp(iso: string, now: number = Date.now()): string {
+    const date = new Date(iso);
+
+    if (Number.isNaN(date.getTime())) {
+        return iso;
+    }
+
+    return `${date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' })} · ${formatAgoLong(iso, now)}`;
+}
+
+/** ISO timestamp → `Today`, `Yesterday`, `Wednesday, Dec 2`, or `Wednesday, Dec 2, 2025` in another year, by the local calendar day. */
+export function formatDayLabel(iso: string, now: Date = new Date()): string {
+    const date = new Date(iso);
+
+    if (Number.isNaN(date.getTime())) {
+        return iso;
+    }
+
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+
+    if (date.toDateString() === now.toDateString()) {
+        return 'Today';
+    }
+
+    if (date.toDateString() === yesterday.toDateString()) {
+        return 'Yesterday';
+    }
+
+    const options: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'short', day: 'numeric' };
+
+    return date.toLocaleDateString('en-US', date.getFullYear() === now.getFullYear() ? options : { ...options, year: 'numeric' });
+}

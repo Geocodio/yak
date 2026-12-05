@@ -272,7 +272,16 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
                 ))}
                 {entries.map((entry, index) => {
-                    const before = switchBlocks.get(index) ?? null;
+                    const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt;
+                    const day = at === undefined ? previousDay : new Date(at).toDateString();
+                    const dayDivider = day !== previousDay && at !== undefined ? <DayDivider iso={at} /> : null;
+                    previousDay = day;
+                    const before = (
+                        <>
+                            {switchBlocks.get(index)}
+                            {dayDivider}
+                        </>
+                    );
 
                     if (entry.type === 'event') {
                         return (
@@ -295,14 +304,9 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                         );
                     }
 
-                    const day = entry.message.sentAt.slice(0, 10);
-                    const showDay = day !== previousDay;
-                    previousDay = day;
-
                     return (
                         <Fragment key={entry.message.uuid ?? entry.message.id}>
                             {before}
-                            {showDay && <DayDivider iso={entry.message.sentAt} />}
                             <PersonMessage
                                 message={entry.message}
                                 pending={entry.pending && !isWaitingForRepository}
