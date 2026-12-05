@@ -2,6 +2,7 @@
 
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -85,9 +86,10 @@ it('reads a family of one root, two sub-threads and 300 messages in a fixed numb
         }
     }
 
+    ThreadFileEdit::factory()->create(['thread_id' => $children[1]->id, 'user_id' => $users[0]->id]);
     DB::enableQueryLog();
     $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($children[0]);
     $queries = count(DB::getQueryLog());
 
-    expect($requesters)->toHaveCount(3)->and($queries)->toBeLessThanOrEqual(4);
+    expect($requesters)->toHaveCount(3)->and($queries)->toBe(6);
 });

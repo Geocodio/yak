@@ -3,8 +3,8 @@
 namespace App\Services\Threads;
 
 use App\Enums\TurnMessageKind;
-use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -38,9 +38,9 @@ class ThreadRequesters
 
     /**
      * Everyone who asked anywhere in the thread's family (its root and every
-     * sub-thread), with no time cut-off, for the co-owner check. A run whose
-     * prompt has no author but whose task came from outside Yak adds a
-     * requester with the task's own user, or only a name.
+     * sub-thread), with no time cut-off, for the co-owner check. Every task in the
+     * family from outside Yak with no user adds a name-only requester, whatever
+     * its prompt row says, and so does everyone who saved a file.
      *
      * @return Collection<int, array{user: ?User, name: string}>
      */
@@ -56,42 +56,44 @@ class ThreadRequesters
             ->values()
             ->all();
 
-        $messages = $this->messages($threadIds, null)->get();
+        $messages = $this->messages($threadIds, null, isForGate: true)->get();
 
-        $unattributed = TaskRun::query()
+        $tasks = YakTask::query()
             ->whereIn('thread_id', $threadIds)
-            ->whereNotIn('id', ThreadTurnMessage::query()->select('task_run_id')->where('kind', TurnMessageKind::Prompt)->where(fn ($query) => $query->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
-            ->with('task.author')
+            ->whereNotIn('source', self::SYSTEM_SOURCES)
+            ->whereNull('author_user_id')
+            ->where(fn ($query) => $query->whereNotNull('author_name')->orWhereNotNull('slack_follow_up_user_id')->orWhereNotNull('slack_user_id'))
             ->get();
 
-        $fromOutside = $unattributed
-            ->filter(fn (TaskRun $run): bool => $run->task !== null && ! in_array((string) $run->task->source, self::SYSTEM_SOURCES, true))
-            ->map(function (TaskRun $run): ThreadTurnMessage {
-                $task = $run->task ?? new YakTask;
-                $user = $task->author;
-                $message = new ThreadTurnMessage([
-                    'author_user_id' => $user?->id,
-                    'author_name' => $task->author_name ?: ($task->slack_user_id ?: (string) $task->source),
-                    'source' => (string) $task->source,
-                ]);
-                $message->setRelation('author', $user);
+        $fromOutside = $tasks->map(fn (YakTask $task): ThreadTurnMessage => new ThreadTurnMessage([
+            'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: $task->slack_user_id),
+            'source' => (string) $task->source,
+        ]));
 
-                return $message;
-            });
+        $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
+        $editors = User::query()->whereIn('id', $editorIds->filter())->get()->keyBy('id');
+        $fromEdits = $editorIds->map(function (mixed $userId) use ($editors): ThreadTurnMessage {
+            $user = $userId === null ? null : $editors->get($userId);
+            $message = new ThreadTurnMessage(['author_user_id' => $user?->id, 'author_name' => $user === null ? 'Deleted user' : null, 'source' => 'file_edit']);
+            $message->setRelation('author', $user);
 
-        return $this->distinct($messages->concat($fromOutside));
+            return $message;
+        });
+
+        return $this->distinct($messages->concat($fromOutside)->concat($fromEdits));
     }
 
     /**
      * @param  array<int, int>  $threadIds
      * @return Builder<ThreadTurnMessage>
      */
-    private function messages(array $threadIds, ?CarbonInterface $after): Builder
+    private function messages(array $threadIds, ?CarbonInterface $after, bool $isForGate = false): Builder
     {
         return ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
             ->where(fn ($query) => $query->whereNull('source')->orWhere('source', '!=', 'system'))
-            ->where(fn ($query) => $query->whereNotNull('author_user_id')->orWhereNotNull('author_name'))
+            ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhereNotNull('source')),
+                fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
             ->whereHas('taskRun', fn ($query) => $query->whereIn('thread_id', $threadIds))
             ->when($after !== null, fn ($query) => $query->where('created_at', '>', $after))
             ->with('author')
@@ -110,7 +112,7 @@ class ThreadRequesters
                 : 'name:' . $message->source . ':' . $message->author_name)
             ->map(fn (ThreadTurnMessage $message): array => [
                 'user' => $message->author,
-                'name' => (string) ($message->author_name ?? $message->author?->name),
+                'name' => (string) ($message->author_name ?? $message->author?->name ?: $message->source),
             ])
             ->values();
     }

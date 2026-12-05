@@ -8,6 +8,7 @@ use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadFileEdit;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -425,4 +426,16 @@ it('names a person who steered after the previous pull request opened', function
     addRequesterMessage($task, ['author_name' => 'Sam Example', 'source' => 'slack']);
 
     expect(DescriptionSections::header($task))->toContain('Requested by **Jonas Lund** and **Sam Example**.');
+});
+
+it('leaves a file editor and a nameless row out of the requested by line', function (): void {
+    $task = descriptionTask();
+    $editor = User::factory()->create(['name' => 'Rae Editor']);
+    ThreadFileEdit::factory()->create(['thread_id' => $task->thread_id, 'user_id' => $editor->id]);
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Jonas Lund', 'source' => 'slack', 'kind' => 'steer']);
+    addRequesterMessage($task, ['source' => 'linear', 'kind' => 'steer']);
+
+    expect(DescriptionSections::header($task))->toContain('Requested by **Priya Nair** and **Jonas Lund**.')
+        ->not->toContain('Rae Editor')->not->toContain('linear');
 });
