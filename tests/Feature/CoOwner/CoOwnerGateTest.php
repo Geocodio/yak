@@ -847,6 +847,21 @@ it('passes the shortcut when two linked teammates with write access replied duri
     expectFlushedPassed($child, $this->repository);
 });
 
+it('holds the shortcut when two linked people replied during a run and one lacks write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $first = gateWriter('jonas', 1002);
+    $second = gateWriter('sam', 1003);
+    $child = flushQueuedReplies($this, $writer, function (YakTask $task) use ($first, $second): void {
+        PendingSteeringMessage::queueFor($task, 'Keep the old column', 'slack', authorName: 'Jonas Lund', authorUserId: $first->id);
+        PendingSteeringMessage::queueFor($task, 'Drop the old column', 'linear', authorName: 'Sam Example', authorUserId: $second->id);
+    });
+    fakeThreadWriteAccess(['priya', 'jonas']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect($child->author_user_id)->toBeNull();
+    expectFlushedJudged($child, $this->repository);
+});
+
 it('holds the shortcut for a steering task written before senders were recorded', function () {
     $writer = gateWriter('priya', 1001);
     $thread = Thread::factory()->create();
