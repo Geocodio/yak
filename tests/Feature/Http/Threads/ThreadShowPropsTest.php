@@ -182,3 +182,16 @@ it('sends the account owner name only once the thread is shared', function () {
 
     $this->actingAs($viewer)->getJson(route('threads.environment.show', $thread->refresh()))->assertJsonPath('account.ownerName', 'Priya Nair')->assertJsonPath('account.isShared', true);
 });
+
+it('says whether a listed run is the latest run of the thread, even when the latest has no events yet', function () {
+    $thread = Thread::factory()->create(['shared_work_started_at' => now()->subHour()]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    runWithEvent($thread, $task, 1, $priya, ['stopped_by_user_id' => $priya->id, 'turn_state' => 'interrupted']);
+
+    $this->actingAs($priya)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('runs.0.isLatestRun', true));
+
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'interrupted', 'started_at' => now()]);
+
+    $this->actingAs($priya)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->has('runs', 1)->where('runs.0.isLatestRun', false));
+});

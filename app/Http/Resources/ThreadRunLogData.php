@@ -116,7 +116,7 @@ final class ThreadRunLogData
      * that started once the thread had become shared. A thread with one person builds none of the people: the three
      * keys stay empty and no people are read.
      *
-     * @return list<array{runId: string, afterSequence: int, durationSeconds: int, stepCount: int, isRetry: bool, model: ?string, isActive: bool, startedAt: ?string, requester: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, steeredBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, stoppedBy: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, showsAttribution: bool}>
+     * @return list<array{runId: string, afterSequence: int, durationSeconds: int, stepCount: int, isRetry: bool, model: ?string, isActive: bool, startedAt: ?string, requester: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, steeredBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, stoppedBy: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, showsAttribution: bool, isLatestRun: bool}>
      */
     public static function runs(Thread $thread): array
     {
@@ -160,6 +160,7 @@ final class ThreadRunLogData
                     'requester' => $requester,
                     'steeredBy' => array_values($steeredBy),
                     'stoppedBy' => $person($stoppers->get($run->stopped_by_user_id)),
+                    'isLatestRun' => $run->id === $runs->last()?->id,
                     'showsAttribution' => $isShared && $startedAt !== null && $startedAt->greaterThanOrEqualTo($thread->shared_work_started_at),
                 ];
             }

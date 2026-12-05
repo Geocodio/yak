@@ -210,6 +210,8 @@ export type ThreadRunSummary = { runId: string; afterSequence: number; durationS
     stoppedBy: PersonRef | null;
     /** True only for work that started once the thread was shared; the marks show only then. */
     showsAttribution: boolean;
+    /** The thread's newest run, which may have no events yet and so not be listed. */
+    isLatestRun: boolean;
 };
 
 export type ThreadMilestone = {

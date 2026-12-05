@@ -28,7 +28,7 @@ export function RequestGroup({ request, runs = [] }: PanelProps) {
 
     const { source, starter, responsibleName, status } = request;
     const latestRun = runs.at(-1);
-    const person = !latestRun?.showsAttribution ? null : status.key === 'working' && latestRun.isActive && latestRun.requester ? `for ${latestRun.requester.firstName}` : status.key === 'stopped' && latestRun.stoppedBy ? `by ${latestRun.stoppedBy.firstName}` : null;
+    const person = !latestRun?.showsAttribution ? null : status.key === 'working' && latestRun.isActive && latestRun.requester ? `for ${latestRun.requester.firstName}` : status.key === 'stopped' && latestRun.isLatestRun && latestRun.stoppedBy ? `by ${latestRun.stoppedBy.firstName}` : null;
 
     return (
         <OverviewGroup title="Request" testId="overview-request">
