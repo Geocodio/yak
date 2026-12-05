@@ -39,6 +39,7 @@ class QueuedMessages
      */
     public function update(YakTask $rootTask, User $actingUser, int|string $message, ?SteeringMode $mode, ?string $text): PendingSteeringMessage
     {
+        /** @var array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}|null $action */
         $action = null;
 
         $pending = $this->shortTransaction(function () use ($rootTask, $actingUser, $message, $mode, $text, &$action): PendingSteeringMessage {
@@ -57,7 +58,7 @@ class QueuedMessages
             $pending->update(array_filter(['mode' => $mode, 'text' => $text], fn (mixed $value): bool => $value !== null));
 
             if ($changesMode && $thread !== null) {
-                $action = [$thread, $mode === SteeringMode::Steer ? 'queue.steered' : 'queue.queued', $pending->author_user_id, $pending->author_name, $pending->text];
+                $action = ['thread' => $thread, 'kind' => $mode === SteeringMode::Steer ? 'queue.steered' : 'queue.queued', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
             }
 
             if ($mode === SteeringMode::Steer && $thread !== null && app(ThreadOwnership::class)->yakMayRunTurns($thread)) {
@@ -72,7 +73,7 @@ class QueuedMessages
         });
 
         if ($action !== null) {
-            $this->announce($action[0], $action[1], $actingUser, $action[2], $action[3], $action[4]);
+            $this->announce($action, $actingUser);
         }
 
         return $pending;
@@ -83,17 +84,18 @@ class QueuedMessages
      */
     public function withdraw(YakTask $rootTask, int|string $message, ?User $actingUser = null): void
     {
+        /** @var array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}|null $action */
         $action = null;
 
         $this->shortTransaction(function () use ($rootTask, $message, &$action): void {
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
-            $action = $thread === null ? null : [$thread, 'queue.removed', $pending->author_user_id, $pending->author_name, $pending->text];
+            $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
             $pending->withdraw();
         });
 
         if ($action !== null && $actingUser !== null) {
-            $this->announce($action[0], $action[1], $actingUser, $action[2], $action[3], $action[4]);
+            $this->announce($action, $actingUser);
         }
     }
 
@@ -101,9 +103,13 @@ class QueuedMessages
      * Tells the thread who changed another person's waiting message. A person changing their own
      * message is not an action on someone else's request, so nothing is recorded. Runs after the
      * transaction commits and never fails the change.
+     *
+     * @param  array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}  $action
      */
-    private function announce(Thread $thread, string $kind, User $actor, ?int $authorUserId, ?string $authorName, string $text): void
+    private function announce(array $action, User $actor): void
     {
+        ['thread' => $thread, 'kind' => $kind, 'authorUserId' => $authorUserId, 'authorName' => $authorName, 'text' => $text] = $action;
+
         if ($authorUserId === $actor->id) {
             return;
         }

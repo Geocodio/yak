@@ -555,7 +555,7 @@ class ThreadTurns
 
     /**
      * Interrupts a running turn or cancels a waiting one. Does nothing when
-     * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people.
+     * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      */
     public function stop(Thread $thread, ?User $actor = null): void
     {
@@ -582,8 +582,10 @@ class ThreadTurns
 
             if ($actor !== null) {
                 $run->forceFill(['stopped_by_user_id' => $actor->id])->save();
-                app(ThreadParticipants::class)->record($locked, $actor);
-                $events[] = fn () => app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $run->driver]);
+                $events[] = function () use ($locked, $actor, $run): void {
+                    app(ThreadParticipants::class)->recordQuietly($locked, $actor);
+                    app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $run->driver]);
+                };
             }
 
             if (in_array($locked->blocked_reason, [ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)) {

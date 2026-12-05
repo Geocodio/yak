@@ -91,3 +91,16 @@ it('names the person a stopped turn was for', function () {
     $event = actionEvents($thread)->sole();
     expect($event->payload['forPerson']['name'])->toBe('Jonas Lund')->and($event->payload['forPerson']['id'])->toBe($driver->id);
 });
+
+it('a stop still succeeds when recording the participant fails', function () {
+    [$thread, $run] = runningTurnFor();
+    fakeTurnCollaborators()['commands']->shouldReceive('interrupt')->byDefault();
+    $user = User::factory()->create();
+    $throwing = Mockery::mock(ThreadParticipants::class);
+    $throwing->shouldReceive('record', 'recordQuietly')->andThrow(new RuntimeException('participants unavailable'));
+    app()->instance(ThreadParticipants::class, $throwing);
+
+    app(ThreadTurns::class)->stop($thread, $user);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)->and($run->stopped_by_user_id)->toBe($user->id);
+});
