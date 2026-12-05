@@ -104,6 +104,7 @@ class ThreadFactory
                 'visibility' => $previous->effectiveVisibility(),
                 'owner_user_id' => $previous->effectiveOwnerUserId(),
             ])->save();
+            $this->copyShares($previous, $thread);
             $task->forceFill(['thread_id' => $thread->id])->save();
 
             return $thread;
