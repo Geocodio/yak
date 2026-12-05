@@ -10,7 +10,9 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Rewrites a running sandbox's authorized_keys after the people a thread is shared with changed, so a person
- * who lost access loses shell access too. A sandbox that is not running is rewritten when it wakes.
+ * who lost access loses shell access too. A sandbox that is not running keeps its file until an SSH connection
+ * wakes it and rewrites it (a turn that wakes it does not); the SSH lookup refuses a removed person's new
+ * connections whatever the file says.
  */
 class SyncSandboxKeysJob implements ShouldQueue
 {

@@ -12,6 +12,7 @@ use App\Services\Ssh\SshPublicKey;
 use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSharing;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Queue;
 
 function sharedKeyThread(): array
@@ -47,6 +48,15 @@ it('adding a person to a private thread re-syncs the sandbox keys', function () 
 
     Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($thread));
     Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($child));
+});
+
+it('keeps the saved sharing change when the key sync cannot be queued', function () {
+    [$owner, $guest, $thread] = sharedKeyThread();
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('queue is down'));
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$guest->id]);
+
+    expect(ThreadShare::query()->where('thread_id', $thread->id)->where('user_id', $guest->id)->exists())->toBeTrue();
 });
 
 it('removing a person from a private thread re-syncs the sandbox keys', function () {

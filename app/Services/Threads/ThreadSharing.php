@@ -73,8 +73,9 @@ class ThreadSharing
     }
 
     /**
-     * Queues a key rewrite for the root and each sub-thread whose sandbox is running; the others are rewritten
-     * when they wake.
+     * Queues a key rewrite for the root and each sub-thread whose sandbox is running. A sandbox that is not running
+     * is rewritten when an SSH connection wakes it. A queue that cannot take the job is reported and does not undo
+     * the saved sharing change; new connections are refused for a removed person either way.
      */
     private function syncSandboxKeys(Thread $root): void
     {
@@ -82,7 +83,13 @@ class ThreadSharing
             ->where('sandbox_state', ThreadSandboxState::Running->value)
             ->where(fn ($query) => $query->whereKey($root->id)->orWhere('root_thread_id', $root->id))
             ->get()
-            ->each(fn (Thread $thread) => SyncSandboxKeysJob::dispatch($thread));
+            ->each(function (Thread $thread): void {
+                try {
+                    SyncSandboxKeysJob::dispatch($thread);
+                } catch (\Throwable $exception) {
+                    report($exception);
+                }
+            });
     }
 
     private function lockedRoot(Thread $thread): Thread
