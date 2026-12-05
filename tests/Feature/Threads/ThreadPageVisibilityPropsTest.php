@@ -29,7 +29,11 @@ test('a shared person is not the owner, sees no count and can drive', function (
         ->where('thread.isOwner', false)
         ->where('thread.sharedWithCount', 0)
         ->where('publishWarning', true)
-        ->where('canDrive', true));
+        ->where('canDrive', true)
+        ->where('canShareFiles', false));
+
+    $this->actingAs($thread->owner)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('canShareFiles', true));
 });
 
 test('a team thread has no publish warning, and a device thread says so', function () {

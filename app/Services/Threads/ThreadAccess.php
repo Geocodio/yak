@@ -40,6 +40,19 @@ class ThreadAccess
     }
 
     /**
+     * Opening a shared file to the whole team: any teammate on a team thread, the owner alone on a
+     * private one, because it changes who can read the thread's content.
+     */
+    public function canPublishFiles(?User $user, Thread $thread): bool
+    {
+        if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
+            return $this->canDrive($user, $thread);
+        }
+
+        return $this->isOwner($user, $thread);
+    }
+
+    /**
      * The owner may share; so may anyone who can drive a team thread nobody owns yet.
      */
     public function canShare(?User $user, Thread $thread): bool
