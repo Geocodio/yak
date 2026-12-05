@@ -13,6 +13,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\ClarificationMessage;
@@ -123,7 +124,7 @@ class ThreadLiveQuestions
      *
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy): bool
+    public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy, ?User $answeredByUser = null): bool
     {
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
@@ -148,7 +149,7 @@ class ThreadLiveQuestions
             $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], self::answerTexts($round, $answers));
         }
 
-        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, ThreadBuilder::answeredQuestions(self::latestRound($task)));
+        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, $answeredByUser, ThreadBuilder::answeredQuestions(self::latestRound($task)));
         $this->closeQuestion($task);
 
         return true;
@@ -157,16 +158,16 @@ class ThreadLiveQuestions
     /**
      * Tells the waiting runner the person wants Claude to choose. The caller holds the task row lock.
      */
-    public function decide(YakTask $task, string $answeredBy): bool
+    public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null): bool
     {
-        return $this->decline($task, [], 'Let Claude decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Claude to decide');
+        return $this->decline($task, [], 'Let Claude decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Claude to decide', $answeredByUser);
     }
 
     /**
      * Closes the question without an answer: a waiting Claude is told to stop, and Claude hears of it either way.
      * The caller holds the task row lock.
      */
-    public function cancel(YakTask $task, string $cancelledBy): bool
+    public function cancel(YakTask $task, string $cancelledBy, ?User $cancelledByUser = null): bool
     {
         if (! self::isOpen($task)) {
             return false;
@@ -174,14 +175,14 @@ class ThreadLiveQuestions
 
         $task->updateCurrentClarificationRound(['cancelled' => true]);
 
-        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions');
+        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions', $cancelledByUser);
     }
 
     /**
      * A message typed in the composer answers the open question: a reply that matches the only question's
      * option or text is its answer, any other reply goes to Claude in words. The caller holds the task row lock.
      */
-    public function reply(YakTask $task, string $text, string $answeredBy): bool
+    public function reply(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser = null): bool
     {
         if (trim($text) === '' || ! self::isOpen($task)) {
             return false;
@@ -190,10 +191,10 @@ class ThreadLiveQuestions
         $questions = $task->pendingClarificationQuestions();
 
         if (count($questions) === 1) {
-            return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy);
+            return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser);
         }
 
-        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . $text);
+        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . $text, null, $answeredByUser);
     }
 
     /**
@@ -399,7 +400,7 @@ class ThreadLiveQuestions
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    private function decline(YakTask $task, array $answers, string $note, string $answeredBy, string $message, ?string $shown = null): bool
+    private function decline(YakTask $task, array $answers, string $note, string $answeredBy, string $message, ?string $shown = null, ?User $answeredByUser = null): bool
     {
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
@@ -423,7 +424,7 @@ class ThreadLiveQuestions
         }
 
         // Handing the choice to Claude or cancelling keeps the question card; a reply in words stays a plain message.
-        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE));
+        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $answeredByUser, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE));
         $this->closeQuestion($task);
 
         return true;
@@ -459,7 +460,7 @@ class ThreadLiveQuestions
      *
      * @param  array<string, mixed>|null  $answeredQuestions
      */
-    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?array $answeredQuestions = null): void
+    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser, ?array $answeredQuestions = null): void
     {
         $run = $task->thread === null ? null : ThreadTurns::runningTurn($task->thread);
 
@@ -474,6 +475,7 @@ class ThreadLiveQuestions
             'state' => TurnMessageState::Started,
             'text' => $text,
             'author_name' => $answeredBy,
+            'author_user_id' => $answeredByUser?->id,
             'answered_questions' => $answeredQuestions,
         ]);
         $threadId = (int) $run->thread_id;

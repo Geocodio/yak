@@ -19,6 +19,7 @@ class ClarificationAnswerController extends Controller
             $request->validated('note'),
             (string) ($request->user()->name ?? 'Someone'),
             'app',
+            $request->user(),
         );
 
         if (! $submitted) {

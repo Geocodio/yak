@@ -195,8 +195,17 @@ class ThreadTurns
                 'turn_state' => TurnState::Pending,
                 'started_at' => now(),
             ]);
+
+            // The thread row is already locked here, so recording people cannot take locks in another order.
+            $participants = app(ThreadParticipants::class);
+            $participants->record($thread, $driver);
+
+            foreach ($drained->where('source', '!=', 'system')->pluck('author_user_id')->filter()->unique() as $authorUserId) {
+                $participants->record($thread, User::query()->find($authorUserId));
+            }
+
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'author_user_id' => $driver?->id, 'author_name' => $driver?->name, 'source' => $driver === null ? null : 'thread']);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);

@@ -9,6 +9,7 @@ use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 
 /**
@@ -57,6 +58,9 @@ class SteeringDelivery
             }
 
             $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
+
+            // The thread row is locked above, so recording the author cannot take locks in another order.
+            app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
 
             ThreadTurnMessage::query()->create([
                 'task_run_id' => $run->id,

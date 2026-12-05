@@ -9,10 +9,13 @@ use App\Exceptions\ThreadActionRefused;
 use App\Facades\Telemetry;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadParticipants;
 use Closure;
 
 /**
@@ -30,7 +33,7 @@ class ClarificationAnswerSubmitter
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function submit(YakTask $task, array $answers, ?string $note, string $answeredBy, string $via): bool
+    public function submit(YakTask $task, array $answers, ?string $note, string $answeredBy, string $via, ?User $user = null): bool
     {
         $claimed = $this->claim($task, function (YakTask $locked) use ($answers, $note, $answeredBy): bool {
             $locked->recordClarificationAnswers($answers, $note, $answeredBy);
@@ -42,12 +45,13 @@ class ClarificationAnswerSubmitter
             ]);
 
             return true;
-        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->answer($locked, $answers, $note, $answeredBy));
+        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->answer($locked, $answers, $note, $answeredBy, $user));
 
         if ($claimed === null) {
             return false;
         }
 
+        $this->recordParticipant($task, $user);
         $task->refresh();
 
         TaskLogger::info($task, 'Clarification answered', ['via' => $via, 'answered_by' => $answeredBy, 'answers' => count($answers)]);
@@ -87,7 +91,7 @@ class ClarificationAnswerSubmitter
      * Closes the open question without an answer. A waiting Claude is told to stop; a parked question resumes
      * the task with a short turn that tells Claude the same.
      */
-    public function cancel(YakTask $task, string $cancelledBy, string $via): bool
+    public function cancel(YakTask $task, string $cancelledBy, string $via, ?User $user = null): bool
     {
         $claimed = $this->claim($task, function (YakTask $locked) use ($cancelledBy): bool {
             $locked->updateCurrentClarificationRound(['cancelled' => true]);
@@ -100,12 +104,13 @@ class ClarificationAnswerSubmitter
             ]);
 
             return true;
-        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->cancel($locked, $cancelledBy));
+        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->cancel($locked, $cancelledBy, $user));
 
         if ($claimed === null) {
             return false;
         }
 
+        $this->recordParticipant($task, $user);
         TaskLogger::info($task->refresh(), 'Clarification cancelled', ['via' => $via, 'cancelled_by' => $cancelledBy]);
 
         if ($claimed === self::PARKED) {
@@ -119,17 +124,29 @@ class ClarificationAnswerSubmitter
      * Tells a waiting runner that the person wants Claude to choose. Only a live question has this: a parked
      * one has no running turn to tell.
      */
-    public function decide(YakTask $task, string $answeredBy, string $via): bool
+    public function decide(YakTask $task, string $answeredBy, string $via, ?User $user = null): bool
     {
-        $claimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->decide($locked, $answeredBy), requiresLive: true);
+        $claimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->decide($locked, $answeredBy, $user), requiresLive: true);
 
         if ($claimed === null) {
             return false;
         }
 
+        $this->recordParticipant($task, $user);
         TaskLogger::info($task->refresh(), 'Clarification answered', ['via' => $via, 'answered_by' => $answeredBy, 'decided_by_claude' => true]);
 
         return true;
+    }
+
+    /**
+     * Counts the person as taking part in the thread. Called after the claim, once the task row lock is released:
+     * starting a turn locks the thread row and then the task row, so the thread row is never locked under a task lock.
+     */
+    private function recordParticipant(YakTask $task, ?User $user): void
+    {
+        if ($user !== null && $task->thread instanceof Thread) {
+            app(ThreadParticipants::class)->record($task->thread, $user);
+        }
     }
 
     /**
@@ -185,10 +202,16 @@ class ClarificationAnswerSubmitter
         ];
     }
 
-    public function submitReply(YakTask $task, string $replyText, string $answeredBy, string $via): bool
+    public function submitReply(YakTask $task, string $replyText, string $answeredBy, string $via, ?User $user = null): bool
     {
         if (ThreadLiveQuestions::isOpen($task)) {
-            return $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->reply($locked, $replyText, $answeredBy), requiresLive: true) !== null;
+            $isClaimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->reply($locked, $replyText, $answeredBy, $user), requiresLive: true) !== null;
+
+            if ($isClaimed) {
+                $this->recordParticipant($task, $user);
+            }
+
+            return $isClaimed;
         }
 
         $questions = $task->pendingClarificationQuestions();
@@ -197,7 +220,7 @@ class ClarificationAnswerSubmitter
             return false;
         }
 
-        return $this->submit($task, [$questions[0]->id => self::matchReply($questions[0], $replyText)], null, $answeredBy, $via);
+        return $this->submit($task, [$questions[0]->id => self::matchReply($questions[0], $replyText)], null, $answeredBy, $via, $user);
     }
 
     /**

@@ -319,13 +319,14 @@ class PendingSteeringMessage extends Model
     /**
      * What the conversation keeps of the message once this row is deleted: where it came from and who wrote it.
      *
-     * @return array{source: string, author_name: ?string}
+     * @return array{source: ?string, author_name: ?string, author_user_id: ?int}
      */
     public function conversationAuthor(): array
     {
         return [
             'source' => $this->source,
             'author_name' => ($this->author_user_id === null ? null : User::query()->whereKey($this->author_user_id)->value('name')) ?? $this->author_name,
+            'author_user_id' => $this->author_user_id,
         ];
     }
 
