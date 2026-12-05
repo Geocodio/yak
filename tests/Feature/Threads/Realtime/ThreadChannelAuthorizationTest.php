@@ -2,7 +2,9 @@
 
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
@@ -42,13 +44,60 @@ it('opens a team thread to any signed-in user', function (string $channelPrefix)
     authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertOk();
 })->with(['private-thread.', 'presence-thread-presence.']);
 
-it('shares only id and name in the presence payload', function () {
+it('shares the person reference and no email in the presence payload', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create();
 
     $response = authorizeChannel($user, 'presence-thread-presence.' . $thread->public_id)->assertOk();
     $channelData = json_decode($response->json('channel_data'), true);
 
-    expect($channelData['user_info'])->toBe(['id' => $user->id, 'name' => $user->name])
-        ->and($response->getContent())->not->toContain($user->email);
+    expect($channelData['user_info'])->toBe([
+        'id' => $user->id,
+        'name' => $user->name,
+        'firstName' => explode(' ', trim($user->name))[0],
+        'initials' => $user->initials(),
+        'avatarUrl' => $user->avatar_url,
+        'colour' => null,
+    ])->and($response->getContent())->not->toContain($user->email);
+});
+
+it('gives a participant their colour in the presence payload', function () {
+    $starter = User::factory()->create();
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+    app(ThreadParticipants::class)->record($thread, $starter);
+    app(ThreadParticipants::class)->record($thread, $user);
+
+    $response = authorizeChannel($user, 'presence-thread-presence.' . $thread->public_id)->assertOk();
+
+    expect(json_decode($response->json('channel_data'), true)['user_info']['colour'])->toBe(2);
+});
+
+it('reads no participant row for a thread without shared work', function () {
+    $thread = Thread::factory()->create();
+    $user = User::factory()->create();
+
+    DB::enableQueryLog();
+    authorizeChannel($user, 'presence-thread-presence.' . $thread->public_id)->assertOk();
+    $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query) => str_contains($query, 'thread_participants'));
+
+    expect($queries)->toBeEmpty();
+});
+
+it('authorises in a fixed number of queries however many people took part', function () {
+    $countFor = function (int $people): int {
+        $thread = Thread::factory()->create();
+        foreach (User::factory()->count($people)->create() as $person) {
+            app(ThreadParticipants::class)->record($thread, $person);
+        }
+        $ninth = User::factory()->create();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        authorizeChannel($ninth, 'presence-thread-presence.' . $thread->public_id)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+
+    expect($countFor(8))->toBe($countFor(2));
 });

@@ -36,7 +36,7 @@ it('joins the presence channel with the user', function () {
 
     $response = $this->postJson(BROADCAST_AUTH_PATH, ['socket_id' => '1234.5678', 'channel_name' => 'presence-thread-presence.' . $thread->public_id], phoneHeadersFor($owner))->assertOk();
 
-    expect(json_decode($response->json('channel_data'), true))->toBe(['user_id' => (string) $owner->id, 'user_info' => ['id' => $owner->id, 'name' => 'Test person']])
+    expect(json_decode($response->json('channel_data'), true))->toBe(['user_id' => (string) $owner->id, 'user_info' => ['id' => $owner->id, 'name' => 'Test person', 'firstName' => 'Test', 'initials' => $owner->initials(), 'avatarUrl' => $owner->avatar_url, 'colour' => null]])
         ->and($response->getContent())->not->toContain($owner->email);
     ContractFixture::assertMatches('app', 'broadcasting-auth-presence', $response->json(), ['auth', 'channel_data']);
 });
