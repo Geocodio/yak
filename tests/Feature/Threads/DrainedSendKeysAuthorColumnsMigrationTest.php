@@ -1,5 +1,9 @@
 <?php
 
+use App\Models\PendingSteeringMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 function foldedSenderColumnsExist(): bool
@@ -42,4 +46,19 @@ it('adds the senders recorded mark to tasks and removes it again', function () {
     $migration->up();
 
     expect(Schema::hasColumn('tasks', 'senders_recorded_at'))->toBeTrue();
+});
+
+it('keeps a folded sender\'s record when their account is deleted', function () {
+    $sender = User::factory()->create();
+    $task = YakTask::factory()->create();
+    PendingSteeringMessage::recordDrained(collect([
+        PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Jonas Lund', authorUserId: $sender->id),
+    ]), isFoldedWithoutRun: true);
+
+    $sender->delete();
+
+    $row = DB::table('drained_send_keys')->sole();
+    expect($row->author_user_id)->toBeNull()
+        ->and($row->author_name)->toBe('Jonas Lund')
+        ->and($row->source)->toBe('slack');
 });

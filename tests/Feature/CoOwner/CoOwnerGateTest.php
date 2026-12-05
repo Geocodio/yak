@@ -862,6 +862,17 @@ it('holds the shortcut when two linked people replied during a run and one lacks
     expectFlushedJudged($child, $this->repository);
 });
 
+it('holds the shortcut after a folded sender without write access deleted their account', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $child = flushQueuedReplies($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Jonas Lund', authorUserId: $reader->id));
+    $reader->delete();
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectFlushedJudged($child, $this->repository);
+});
+
 it('holds the shortcut for a steering task written before senders were recorded', function () {
     $writer = gateWriter('priya', 1001);
     $thread = Thread::factory()->create();
