@@ -81,7 +81,7 @@ it('shows a task outside any thread with open questions', function () {
     ContractFixture::assertMatches('app', 'task-question', $response->json(), TASK_SHOW_VOLATILE);
 });
 
-it('shows a private thread task read only to a share recipient', function () {
+it('shows a private thread task to a share recipient, who can drive it', function () {
     taskShowSetup();
     $owner = User::factory()->create(['name' => 'Test person']);
     $thread = privateThreadOf($owner, ['public_id' => 'd0e515ef', 'title' => 'Retry failed uploads']);
@@ -89,8 +89,8 @@ it('shows a private thread task read only to a share recipient', function () {
     $recipient = shareThreadWith($thread, $owner);
 
     $response = $this->getJson(appTaskPath($task), phoneHeadersFor($recipient))->assertOk()
-        ->assertJsonPath('canDrive', false)->assertJsonPath('threadId', 'd0e515ef');
-    ContractFixture::assertMatches('app', 'task-read-only', $response->json(), TASK_SHOW_VOLATILE);
+        ->assertJsonPath('canDrive', true)->assertJsonPath('threadId', 'd0e515ef');
+    ContractFixture::assertMatches('app', 'task-shared-person', $response->json(), TASK_SHOW_VOLATILE);
 });
 
 it('answers a child task id with its root', function () {

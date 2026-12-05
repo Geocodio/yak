@@ -86,16 +86,18 @@ it('refuses an inactive or unknown repository on the web route', function () {
     expect($this->thread->fresh()->hasRepository())->toBeFalse();
 });
 
-it('does not let a viewer who cannot drive the thread pick a repository', function () {
+it('lets a person a private thread is shared with pick a repository and hides the thread from a stranger', function () {
     Queue::fake();
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true]);
     $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
     $viewer = User::factory()->create();
     $this->thread->shares()->create(['user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->post("/threads/{$this->thread->public_id}/repository-answer", ['repo' => 'acme/api'])->assertForbidden();
+    $this->actingAs(User::factory()->create())->post("/threads/{$this->thread->public_id}/repository-answer", ['repo' => 'acme/api'])->assertNotFound();
 
     expect($this->thread->fresh()->hasRepository())->toBeFalse();
+
+    assertReachesTheAction($this->actingAs($viewer)->post("/threads/{$this->thread->public_id}/repository-answer", ['repo' => 'acme/api']));
 });
 
 it('keeps a composer message on a thread without a repository and sends it with the first prompt', function () {

@@ -78,20 +78,31 @@ it('withdraws a queued message', function () {
     $this->actingAs($author)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page->has('messages', 0));
 });
 
-it('refuses a viewer without drive rights and keeps the message', function () {
+it('answers a person the private thread is not shared with like a missing thread and keeps the message', function () {
     [$thread, , $message] = queuedListThread();
     $thread->forceFill(['visibility' => 'private'])->save();
-    $viewer = User::factory()->create();
-    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
+    $stranger = User::factory()->create();
 
-    $this->actingAs($viewer)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertForbidden();
-    $this->actingAs($viewer)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertForbidden();
-    $this->actingAs($viewer)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
-        ->where('composer.state', 'readonly')
-        ->where('canDrive', false)
-        ->where('messages.0.canEditText', false));
+    $this->actingAs($stranger)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertNotFound();
+    $this->actingAs($stranger)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertNotFound();
+    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertNotFound();
 
     expect($message->fresh())->not->toBeNull();
+});
+
+it('lets a person the private thread is shared with switch and withdraw a queued message, but not edit the text of another author', function () {
+    [$thread, , $message] = queuedListThread();
+    $thread->forceFill(['visibility' => 'private'])->save();
+    $guest = User::factory()->create();
+    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+
+    $this->actingAs($guest)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
+        ->where('canDrive', true)
+        ->where('messages.0.canEditText', false));
+    $this->actingAs($guest)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertRedirect(route('threads.show', $thread));
+    $this->actingAs($guest)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect(route('threads.show', $thread));
+
+    expect($message->fresh())->toBeNull();
 });
 
 it('answers a queued message of another thread like one that does not exist', function () {
@@ -175,7 +186,7 @@ it('lets a person who can drive switch and remove the queued message of another 
     expect(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
-it('gives a viewer without drive rights the list with every action off', function () {
+it('gives a person the private thread is shared with the list with every action on', function () {
     [$thread] = queuedListThread();
     PendingSteeringMessage::queueFor($thread->headTask(), 'from slack', 'slack');
     $thread->forceFill(['visibility' => 'private'])->save();
@@ -184,10 +195,10 @@ it('gives a viewer without drive rights the list with every action off', functio
 
     $this->actingAs($viewer)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
         ->has('queuedMessages', 2)
-        ->where('queuedMessages.0.canSwitch', false)
-        ->where('queuedMessages.0.canRemove', false)
-        ->where('queuedMessages.1.canSwitch', false)
-        ->where('queuedMessages.1.canRemove', false));
+        ->where('queuedMessages.0.canSwitch', true)
+        ->where('queuedMessages.0.canRemove', true)
+        ->where('queuedMessages.1.canSwitch', true)
+        ->where('queuedMessages.1.canRemove', true));
 });
 
 it('answers a channel message of another thread with 404', function () {

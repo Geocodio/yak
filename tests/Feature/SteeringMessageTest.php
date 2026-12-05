@@ -219,3 +219,16 @@ test('a steered message the run never took still flushes as a follow-up', functi
 
     expect(PendingSteeringMessage::count())->toBe(0);
 });
+
+test('a flushed follow-up description has no wrapper lines', function () {
+    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/widgets/pull/1']);
+    PendingSteeringMessage::queueFor($root, 'plain note', 'dashboard', authorName: 'Priya Nair');
+
+    $this->mock(FollowUpTaskFactory::class)
+        ->shouldReceive('create')
+        ->once()
+        ->withArgs(fn (YakTask $parent, string $instructions): bool => preg_match('/^\[Yak:/m', $instructions) === 0 && str_contains($instructions, '- plain note'))
+        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
+
+    (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
+});

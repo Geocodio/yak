@@ -36,7 +36,7 @@ it('stars and unstars a thread, idempotently, and answers with its list row', fu
     expect(ThreadStar::query()->count())->toBe(0);
 });
 
-it('lets a share recipient star but not close or delete', function () {
+it('lets a share recipient star, close and delete', function () {
     [$thread, $owner] = managedThread(['visibility' => 'private', 'owner_user_id' => null]);
     $thread->update(['owner_user_id' => $owner->id]);
     $recipient = User::factory()->create();
@@ -44,9 +44,8 @@ it('lets a share recipient star but not close or delete', function () {
     $headers = phoneHeadersFor($recipient);
 
     $this->postJson(appThreadPath($thread, '/star'), ['starred' => true], $headers)->assertOk()->assertJsonPath('isStarred', true);
-    $this->postJson(appThreadPath($thread, '/close'), [], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-    $this->deleteJson(appThreadPath($thread), [], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-    expect($thread->fresh()->status)->toBe(ThreadStatus::Open);
+    assertReachesTheAction($this->postJson(appThreadPath($thread, '/close'), [], $headers));
+    assertReachesTheAction($this->deleteJson(appThreadPath($thread), [], $headers));
 });
 
 it('rejects a star without a boolean', function (mixed $body) {

@@ -151,14 +151,16 @@ it('refuses a save into a closed thread', function () {
     expect($this->sandboxes->calls)->toBe([])->and(ThreadFileEdit::query()->count())->toBe(0);
 });
 
-it('refuses a share recipient', function () {
+it('lets a share recipient save, and refuses a person the thread is not shared with', function () {
     [$thread, $user] = saveAppThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
+    $this->sandboxes->calls = [];
 
-    saveAppFile($thread, $user, headers: phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
-
+    saveAppFile($thread, $user, headers: phoneHeadersFor(User::factory()->create()))->assertNotFound();
     expect($this->sandboxes->calls)->toBe([]);
+
+    assertReachesTheAction(saveAppFile($thread, $user, headers: phoneHeadersFor($recipient)));
 });
 
 it('validates the save', function (array $overrides, string $field) {

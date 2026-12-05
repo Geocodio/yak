@@ -125,13 +125,14 @@ it('answers each sandbox state without running a command', function (ThreadSandb
     'destroyed' => [ThreadSandboxState::Destroyed, null, 'destroyed'],
 ]);
 
-it('refuses a share recipient on an asleep sandbox without waking it', function () {
+it('answers a person the private thread is not shared with like a missing thread on an asleep sandbox, without waking it', function () {
     [$thread, $user] = appSearchThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
     $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
+    $this->sandboxes->calls = [];
 
-    searchAppFiles($thread, $user, 'scope=repo&q=a', phoneHeadersFor($recipient))->assertStatus(409)->assertJsonPath('details.state', 'asleep');
+    searchAppFiles($thread, $user, 'scope=repo&q=a', phoneHeadersFor(User::factory()->create()))->assertNotFound();
     expect($this->sandboxes->calls)->toBe([]);
 });
 

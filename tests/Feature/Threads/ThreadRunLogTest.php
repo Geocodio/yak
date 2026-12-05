@@ -224,7 +224,7 @@ it('marks a run active only while its turn has not ended', function () {
     expect($runs)->toBe($expected);
 });
 
-it('shows a viewer without drive rights the active run as active', function () {
+it('shows a person a private thread is shared with the active run as active', function () {
     $thread = Thread::factory()->private()->create();
     $run = logRun($thread, 1);
     $run->forceFill(['turn_state' => 'running'])->save();
@@ -233,7 +233,7 @@ it('shows a viewer without drive rights the active run as active', function () {
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $reader->id]);
 
     $this->actingAs($reader)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
-        ->where('canDrive', false)->where('runs.0.isActive', true));
+        ->where('canDrive', true)->where('runs.0.isActive', true));
 });
 
 it('numbers the steps of a run, names the subject and times a tool call', function () {

@@ -210,11 +210,11 @@ describe('who may decide', function () {
         $this->routes = ['approve' => [], 'request-changes' => ['feedback' => 'Please keep the old webhook path.'], 'reject' => [], 'withdraw' => []];
     });
 
-    it('refuses a share recipient on every decision', function () {
+    it('lets a share recipient reach every decision, which still needs the requester or co-owner', function () {
         $recipient = shareThreadWith($this->thread, $this->user);
 
         foreach ($this->routes as $route => $body) {
-            $this->postJson(decisionPath($this->task, $route), $body, phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+            assertReachesTheAction($this->postJson(decisionPath($this->task, $route), $body, phoneHeadersFor($recipient)), $route === 'withdraw' ? 'not_requester' : null);
         }
 
         expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending)

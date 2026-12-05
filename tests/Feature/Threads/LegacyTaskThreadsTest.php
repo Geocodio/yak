@@ -216,14 +216,15 @@ it('keeps no files sent to a legacy thread whose pull request is closed', functi
         ->and(Storage::disk('artifacts')->allFiles())->toBe([]);
 });
 
-it('refuses a viewer without drive rights and a closed thread that is not legacy', function () {
+it('lets a person a private thread is shared with send, hides it from a stranger, and refuses a closed thread that is not legacy', function () {
     $owner = User::factory()->create();
     $legacy = app(LegacyTaskThreads::class)->convert(oldConversation($owner));
     $viewer = User::factory()->create();
     $legacy->forceFill(['visibility' => ThreadVisibility::Private])->save();
     ThreadShare::query()->create(['thread_id' => $legacy->id, 'user_id' => $viewer->id]);
-    $this->actingAs($viewer)->post(route('threads.messages.store', $legacy), ['message' => 'Hi'])->assertForbidden();
+    $this->actingAs(User::factory()->create())->post(route('threads.messages.store', $legacy), ['message' => 'Hi'])->assertNotFound();
     expect(Thread::query()->withoutGlobalScopes()->count())->toBe(1);
+    assertReachesTheAction($this->actingAs($viewer)->post(route('threads.messages.store', $legacy), ['message' => 'Hi']));
 
     $closed = Thread::factory()->closed()->create();
     $this->actingAs($owner)->post(route('threads.messages.store', $closed), ['message' => 'Hi'])->assertSessionHas('error');

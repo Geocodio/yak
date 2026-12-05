@@ -6,6 +6,7 @@ use App\Enums\ThreadVisibility;
 use App\Jobs\RunFollowUpJob;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
@@ -50,6 +51,20 @@ it('/clear keeps a private thread private with the same owner', function () {
 
     expect($new->refresh()->visibility)->toBe(ThreadVisibility::Private)
         ->and($new->owner_user_id)->toBe($owner->id);
+});
+
+it('a person the thread is shared with can open the thread that /clear starts', function () {
+    $this->withoutVite();
+    $owner = User::factory()->create();
+    $guest = User::factory()->create();
+    $stranger = User::factory()->create();
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id])->save();
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $guest->id]);
+
+    $new = ClearCommand::apply($this->thread->refresh(), $this->head);
+
+    $this->actingAs($guest)->get(route('threads.show', $new))->assertOk();
+    $this->actingAs($stranger)->get(route('threads.show', $new))->assertNotFound();
 });
 
 it('a /clear follow-up message switches threads without queueing a turn', function () {

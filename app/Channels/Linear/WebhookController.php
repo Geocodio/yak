@@ -505,7 +505,7 @@ class WebhookController extends Controller
 
         if ($status === TaskStatus::AwaitingClarification) {
             if (ClarificationMessage::acceptsReply($task)) {
-                app(ClarificationAnswerSubmitter::class)->submitReply($task, $message, (string) ($request->input('actor.name') ?? 'Linear user'), 'linear');
+                app(ClarificationAnswerSubmitter::class)->submitReply($task, $message, (string) ($request->input('actor.name') ?? 'Linear user'), 'linear', User::findByEmail($request->input('actor.email')));
 
                 return response()->json(['ok' => true, 'handled' => 'clarification_reply']);
             }
@@ -525,7 +525,7 @@ class WebhookController extends Controller
 
         if (in_array($status, [TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying], strict: true)) {
             $stored = $images->store($message, $parsedMessage['images'], budgetSeconds: self::REPLY_IMAGE_BUDGET_SECONDS);
-            $steering = PendingSteeringMessage::queueFor($task, $stored['text'], 'linear', authorName: $request->input('actor.name'), channelCard: ChannelCard::linear($task, $request->input('actor.avatarUrl')));
+            $steering = PendingSteeringMessage::queueFor($task, $stored['text'], 'linear', authorName: $request->input('actor.name'), authorUserId: User::findByEmail($request->input('actor.email'))?->id, channelCard: ChannelCard::linear($task, $request->input('actor.avatarUrl')));
             $stored['attachments']->each(fn (TaskAttachment $attachment) => $attachment->update(['pending_steering_message_id' => $steering->id]));
             TaskLogger::info($task, 'Steering reply queued (mid-run)');
 

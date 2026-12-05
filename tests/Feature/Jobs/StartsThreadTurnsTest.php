@@ -52,6 +52,7 @@ beforeEach(function () {
     $this->fakes = fakeTurnCollaborators();
     $this->fakes['commands']->shouldReceive('startRunner', 'turn')->byDefault();
     [$this->thread, $this->task] = threadWithTask();
+    $this->task->update(['source' => 'manual']);
     $this->thread->update(['sandbox_state' => ThreadSandboxState::Running]);
     $this->repository = Repository::factory()->create(['slug' => $this->task->repo]);
     $this->job = new StartingJob($this->task);

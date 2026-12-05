@@ -137,7 +137,7 @@ it('gives share recipients working links and strangers nothing', function () {
     [$user, $thread] = attachmentLinksWorld();
     $recipient = shareThreadWith($thread, $user);
 
-    $url = $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()->assertJsonPath('canDrive', false)->json('messages.0.attachments.0.url');
+    $url = $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()->assertJsonPath('canDrive', true)->json('messages.0.attachments.0.url');
     $this->app['auth']->forgetGuards();
     $this->get($url)->assertOk();
 

@@ -19,13 +19,14 @@ function sharedPrivateStack(): array
     return [$owner, $guest, $root, $child];
 }
 
-test('a shared user sees the root and its children but cannot drive', function () {
+test('a shared user sees the root and its children and can drive them', function () {
     [$owner, $guest, $root, $child] = sharedPrivateStack();
     $access = app(ThreadAccess::class);
 
     expect($access->canSee($guest, $root))->toBeTrue()
         ->and($access->canSee($guest, $child))->toBeTrue()
-        ->and($access->canDrive($guest, $root))->toBeFalse()
+        ->and($access->canDrive($guest, $root))->toBeTrue()
+        ->and($access->canDrive($guest, $child))->toBeTrue()
         ->and($access->canDrive($owner, $child))->toBeTrue()
         ->and($access->isOwner($owner, $root))->toBeTrue()
         ->and($access->isOwner($guest, $root))->toBeFalse()

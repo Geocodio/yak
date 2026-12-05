@@ -27,12 +27,12 @@ it('answers a hidden thread with invalid input exactly like a missing thread', f
         ->toBe(str_replace('zzzzzzzz', 'ID', (string) $missing->getContent()));
 })->with('thread form requests');
 
-it('refuses a read-only viewer before validating', function (string $method, string $routeName, array $payload) {
+it('validates for a person a private thread is shared with, like the owner', function (string $method, string $routeName, array $payload) {
     $thread = Thread::factory()->private($owner = User::factory()->create())->create();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->json($method, route($routeName, $thread), $payload)->assertForbidden();
+    $this->actingAs($viewer)->json($method, route($routeName, $thread), $payload)->assertStatus(422);
 })->with('thread form requests');
 
 it('still validates for the owner', function (string $method, string $routeName, array $payload) {

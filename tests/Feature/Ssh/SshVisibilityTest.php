@@ -39,17 +39,17 @@ function sshSurfaceStatus(string $surface, User $person, Thread $thread): int
     return test()->getJson("/api/cli/v1/threads/{$thread->public_id}/ssh", cliHeaders($token))->getStatusCode();
 }
 
-it('shows no private-thread ssh surface to anyone but the owner', function (string $surface, string $person, int $status) {
+it('shows the private-thread ssh surface to the owner and the people it is shared with, and to nobody else', function (string $surface, string $person, int $status) {
     expect(sshSurfaceStatus($surface, $this->people[$person], $this->thread))->toBe($status);
 })->with([
     'terminal as owner' => ['terminal', 'owner', 200],
     'terminal as other' => ['terminal', 'other', 404],
     'terminal as admin' => ['terminal', 'admin', 404],
-    'terminal as viewer' => ['terminal', 'viewer', 403],
+    'terminal as viewer' => ['terminal', 'viewer', 200],
     'cli as owner' => ['cli', 'owner', 200],
     'cli as other' => ['cli', 'other', 404],
     'cli as admin' => ['cli', 'admin', 404],
-    'cli as viewer' => ['cli', 'viewer', 403],
+    'cli as viewer' => ['cli', 'viewer', 200],
 ]);
 
 it('answers a missing thread with the same status as a hidden one', function (string $surface) {
@@ -60,7 +60,7 @@ it('answers a missing thread with the same status as a hidden one', function (st
         ->toBe(sshSurfaceStatus($surface, $this->people['other'], $this->thread));
 })->with(['terminal', 'cli']);
 
-it('hands the jump host a line for the owner only', function (string $person, bool $gets) {
+it('hands the jump host a line for the owner and the people the thread is shared with only', function (string $person, bool $gets) {
     $fingerprint = $this->people[$person]->sshKeys()->firstOrFail()->fingerprint;
 
     $lines = $this->withToken('secret-token')
@@ -72,5 +72,5 @@ it('hands the jump host a line for the owner only', function (string $person, bo
     'owner' => ['owner', true],
     'other' => ['other', false],
     'admin' => ['admin', false],
-    'viewer' => ['viewer', false],
+    'viewer' => ['viewer', true],
 ]);

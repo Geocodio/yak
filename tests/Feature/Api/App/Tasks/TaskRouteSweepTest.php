@@ -98,17 +98,15 @@ it('answers a stranger on a private thread task exactly like a missing task', fu
     taskSweepRequest($probe, (string) $task->id, $headers)->assertNotFound()->assertExactJson($missing->json());
 })->with(array_keys(appTaskProbes()));
 
-it('refuses a share recipient on every task action', function (string $name) {
+it('lets a share recipient through to every task action a teammate may take', function (string $name) {
     Queue::fake();
     ['owner' => $owner, 'thread' => $thread, 'task' => $task] = sweepTask();
     $recipient = shareThreadWith($thread, $owner);
-    $before = taskSweepState();
 
-    taskSweepRequest(appTaskProbes()[$name], $task->public_id, phoneHeadersFor($recipient))
-        ->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $response = taskSweepRequest(appTaskProbes()[$name], $task->public_id, phoneHeadersFor($recipient));
 
-    Queue::assertNothingPushed();
-    expect(taskSweepState())->toBe($before);
+    // Withdrawing, tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
+    assertReachesTheAction($response, in_array($name, ['app.tasks.co-owner.withdraw', 'app.tasks.co-owner.tag', 'app.tasks.co-owner.decline'], true) ? 'not_requester' : null);
 })->with(array_keys(array_filter(appTaskProbes(), fn (array $probe): bool => $probe['isDrive'])));
 
 it('lets a share recipient read the task', function (string $name) {

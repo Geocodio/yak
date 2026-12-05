@@ -463,6 +463,7 @@ class WebhookController extends Controller
                     $replyText,
                     UserNameResolver::resolve((string) ($event['user'] ?? '')) ?? 'Slack user',
                     'slack',
+                    $this->slackUser($event['user'] ?? null),
                 );
             } else {
                 SendNotificationJob::dispatch($clarificationTask, NotificationType::Clarification, ClarificationMessage::pointToForm($clarificationTask), personalize: false);

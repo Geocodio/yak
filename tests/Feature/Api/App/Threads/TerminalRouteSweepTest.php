@@ -9,15 +9,15 @@ use Tests\Support\VisibilityRoutes;
 
 require_once __DIR__ . '/ThreadRouteSweepTest.php';
 
-it('never wakes or writes for a share recipient', function (string $name) {
+it('never wakes or writes for a person the private thread is not shared with', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
     $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
-    $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+    $stranger = User::factory()->create();
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [User::factory()->create()->id]);
     $sandboxes = app(SandboxManager::class);
     $callsBefore = count($sandboxes->calls);
 
-    appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($recipient), $placeholders);
+    appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($stranger), $placeholders);
 
     $wakesAndWrites = collect(array_slice($sandboxes->calls, $callsBefore))
         ->filter(fn (array $call): bool => in_array($call['operation'], ['resume', 'start', 'create', 'destroy', 'stop'], true)

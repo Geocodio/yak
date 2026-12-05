@@ -5,11 +5,13 @@ namespace App\Jobs;
 use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Collection;
 
 class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
 {
@@ -50,6 +52,24 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
         return (string) $this->rootTaskId;
     }
 
+    /**
+     * The Yak user who wrote every folded message, so the follow-up speaks for them as a reply on an idle thread
+     * does. Null when the messages have two or more authors, an author without a Yak account, or any text Yak wrote
+     * itself (a CI result or a system note): the follow-up then speaks for nobody.
+     *
+     * @param  Collection<int, PendingSteeringMessage>  $messages
+     */
+    private static function soleLinkedSender(Collection $messages): ?User
+    {
+        $authorIds = $messages->pluck('author_user_id')->unique();
+
+        if ($messages->contains(fn (PendingSteeringMessage $message): bool => $message->isFromYak()) || $authorIds->count() !== 1 || $authorIds->first() === null) {
+            return null;
+        }
+
+        return User::query()->whereKey((int) $authorIds->first())->first();
+    }
+
     public function handle(FollowUpTaskFactory $factory): void
     {
         $messages = PendingSteeringMessage::where('root_task_id', $this->rootTaskId)->with('attachments')->orderBy('id')->get();
@@ -83,7 +103,7 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
 
         $reviewerLogins = $messages->pluck('reviewer_login')->filter()->unique()->values()->all();
 
-        $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values());
+        $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values(), replier: self::soleLinkedSender($messages));
 
         if ($child !== null) {
             PendingSteeringMessage::whereIn('id', $messages->pluck('id'))->delete();

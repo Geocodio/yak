@@ -19,7 +19,7 @@ function startTurnAndCapturePrompt(YakTask $task, string $text, ?string $shownTe
         $sent = $prompt;
     });
 
-    $run = app(ThreadTurns::class)->start($task, $text, User::factory()->create(), null, shownText: $shownText);
+    $run = app(ThreadTurns::class)->start($task, $text, User::factory()->create(['name' => 'Priya Nair']), null, shownText: $shownText);
 
     // Frees the thread so the next start is not busy.
     Thread::query()->whereKey($run->thread_id)->update(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null]);
@@ -44,7 +44,7 @@ it('puts the standing instructions in the first prompt of a teleported thread an
 
     expect($prompt)->toContain('<yak-standing-instructions>')
         ->and($prompt)->toContain('take precedence over earlier instructions')
-        ->and($prompt)->toEndWith("</yak-standing-instructions>\n\ncontinue with the cache tests")
+        ->and($prompt)->toEndWith("</yak-standing-instructions>\n\n[Yak: request from Priya Nair]\n\ncontinue with the cache tests")
         ->and($thread->refresh()->standing_instructions_delivered_at)->not->toBeNull()
         ->and(ThreadMessagesData::for($thread)[0]['text'])->toBe('continue with the cache tests');
 });
@@ -64,19 +64,29 @@ it('carries the block once: the next turn and a later up send the plain message'
     $second = startTurnAndCapturePrompt($task, 'second message');
 
     expect($first)->toContain('<yak-standing-instructions>')
-        ->and($second)->toBe('second message');
+        ->and($second)->toBe("[Yak: request from Priya Nair]\n\nsecond message");
 });
 
 it('does not repeat the block when the thread was delivered before a down and an up', function () {
     [$thread, $task] = threadStartedOnComputer();
     $thread->forceFill(['standing_instructions_delivered_at' => now()->subDay()])->save();
 
-    expect(startTurnAndCapturePrompt($task, 'after the second up'))->toBe('after the second up');
+    expect(startTurnAndCapturePrompt($task, 'after the second up'))->toBe("[Yak: request from Priya Nair]\n\nafter the second up");
 });
 
 it('leaves a thread started on Yak alone', function () {
     [$thread, $task] = threadWithTask();
 
-    expect(startTurnAndCapturePrompt($task, 'build it'))->toBe('build it')
+    expect(startTurnAndCapturePrompt($task, 'build it'))->toBe("[Yak: request from Priya Nair]\n\nbuild it")
         ->and($thread->refresh()->standing_instructions_delivered_at)->toBeNull();
+});
+
+it('a data migration lets open threads receive the current standing instructions once more', function () {
+    $open = Thread::factory()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+    $closed = Thread::factory()->closed()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+
+    (require database_path('migrations/2026_12_21_000006_redeliver_standing_instructions_to_open_threads.php'))->up();
+
+    expect($open->refresh()->standing_instructions_delivered_at)->toBeNull()
+        ->and($closed->refresh()->standing_instructions_delivered_at)->not->toBeNull();
 });

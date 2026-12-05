@@ -149,7 +149,7 @@ class HandlePullRequestSummonJob implements ShouldQueue
             ->first(fn (YakTask $member): bool => in_array($member->status, TriageReviewJob::BUSY_STATUSES, true));
 
         if ($busy !== null) {
-            PendingSteeringMessage::queueFor($busy, $instructions, 'github_review', authorName: $this->summonerLogin, reviewFeedback: $reviewFeedback);
+            PendingSteeringMessage::queueFor($busy, $instructions, 'github_review', authorName: $this->summonerLogin, authorUserId: User::query()->where('github_login', $this->summonerLogin)->value('id'), reviewFeedback: $reviewFeedback);
             $refuse("I'm still working on an earlier request on this PR. I've queued this one and will pick it up next.\n\n" . PullRequestSummonReplier::taskLink($busy));
 
             return;
@@ -297,6 +297,7 @@ class HandlePullRequestSummonJob implements ShouldQueue
             'external_url' => $prUrl,
             'description' => $instructions,
             'author_name' => $this->summonerLogin,
+            'author_user_id' => User::query()->where('github_login', $this->summonerLogin)->value('id'),
             'responsible_name' => $this->summonerLogin,
             'targets_external_pr' => true,
             'summon_review_comment_id' => $threadId,

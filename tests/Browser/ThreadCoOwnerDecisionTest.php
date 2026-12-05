@@ -205,22 +205,34 @@ it('rejects after the confirm, and the requester can withdraw', function () {
     expect($ownRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Withdrawn);
 });
 
-it('shows a person who cannot drive the thread the card without any decision button', function () {
-    $viewer = User::factory()->withGitHub(4242, 'mhansen')->create();
-    [$thread, $request] = heldThreadForCoOwner(User::factory()->create(), [$viewer->id]);
-    grantThreadWriteAccess($request, $viewer);
+it('shows a person the private thread is shared with the card with its decision buttons', function () {
+    $sharedWith = User::factory()->withGitHub(4242, 'mhansen')->create(['name' => 'Priya Nair']);
+    [$thread, $request] = heldThreadForCoOwner(User::factory()->create(['name' => 'Jonas Lund']), [$sharedWith->id]);
+    grantThreadWriteAccess($request, $sharedWith);
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
-    $thread->shares()->create(['user_id' => $viewer->id]);
-    $this->actingAs($viewer);
+    $thread->shares()->create(['user_id' => $sharedWith->id]);
+    $this->actingAs($sharedWith);
 
+    // Approving, requesting changes and rejecting still need the asked co-owner: that is a domain rule, not a thread role.
     visit("/threads/{$thread->public_id}")
         ->assertVisible('[data-testid="card-co-owner"]')
         ->assertSeeIn('[data-testid="co-owner-explanation"]', 'This change touches')
-        ->assertMissing('[data-testid="co-owner-approve"]')
-        ->assertMissing('[data-testid="co-owner-request-changes"]')
-        ->assertMissing('[data-testid="co-owner-reject"]')
-        ->assertMissing('[data-testid="co-owner-connect"]')
+        ->assertVisible('[data-testid="co-owner-approve"]')
+        ->assertVisible('[data-testid="co-owner-request-changes"]')
+        ->assertVisible('[data-testid="co-owner-reject"]')
         ->assertNoJavaScriptErrors();
+});
+
+it('answers not found to a person the private co-owner thread is not shared with', function () {
+    $stranger = User::factory()->withGitHub(4242, 'mhansen')->create(['name' => 'Sam Example']);
+    [$thread, $request] = heldThreadForCoOwner(User::factory()->create(), [$stranger->id]);
+    grantThreadWriteAccess($request, $stranger);
+    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
+    $this->actingAs($stranger);
+
+    visit("/threads/{$thread->public_id}")
+        ->assertMissing('[data-testid="card-co-owner"]')
+        ->assertSee('404');
 });
 
 it('explains who asked, when and who is next, with approve first', function () {

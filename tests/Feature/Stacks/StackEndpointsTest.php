@@ -3,6 +3,7 @@
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Jobs\StartChildThreadJob;
+use App\Models\ClaudeAccount;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -63,7 +64,7 @@ it('hides a private stack from a second user with the missing-thread 404', funct
     $this->actingAs($owner)->getJson(route('threads.stack.show', $private))->assertOk()->assertJsonPath('children.0.id', $privateChild->public_id);
 });
 
-it('shows a shared stack read-only', function () {
+it('shows a shared stack with the same controls as the owner', function () {
     $owner = User::factory()->create();
     $guest = User::factory()->create();
     $private = Thread::factory()->private($owner)->create();
@@ -72,8 +73,8 @@ it('shows a shared stack read-only', function () {
 
     $this->actingAs($guest)->getJson(route('threads.stack.show', $private))->assertOk()
         ->assertJsonCount(1, 'children')
-        ->assertJsonPath('canDrive', false)
-        ->assertJsonPath('canStop', false);
+        ->assertJsonPath('canDrive', true)
+        ->assertJsonPath('addChild.allowed', true);
 });
 
 it('adds a child from the thread page', function () {
@@ -156,15 +157,16 @@ it('records the requesting user as the child creator and driver', function () {
         ->and($child->tasks()->sole()->started_by_user_id)->toBe($this->user->id);
 });
 
-it('refuses a viewer who cannot drive the parent', function () {
+it('lets a person a private thread is shared with add a child to the parent', function () {
     $owner = User::factory()->create();
     $guest = User::factory()->create();
-    $private = Thread::factory()->private($owner)->create();
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id, 'is_default' => true]);
+    $private = Thread::factory()->private($owner)->create(['claude_account_id' => $account->id]);
     ThreadShare::query()->create(['thread_id' => $private->id, 'user_id' => $guest->id]);
 
-    $this->actingAs($guest)->postJson(route('threads.stack.children.store', $private), ['name' => 'a', 'brief' => 'b', 'kind' => 'general', 'model' => 'sonnet'])->assertForbidden();
+    $response = $this->actingAs($guest)->postJson(route('threads.stack.children.store', $private), ['name' => 'a', 'brief' => 'b', 'kind' => 'general', 'model' => 'sonnet']);
 
-    expect(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $private->id)->exists())->toBeFalse();
+    assertReachesTheAction($response);
 });
 
 it('answers 404 and creates nothing for a user who cannot view the parent', function () {

@@ -428,6 +428,12 @@ class PromptFixtures
                     'data' => [],
                 ],
             ],
+            'partials-several-people' => [
+                [
+                    'label' => 'Static content',
+                    'data' => [],
+                ],
+            ],
             'partials-visual-capture' => [
                 [
                     'label' => 'Static content',

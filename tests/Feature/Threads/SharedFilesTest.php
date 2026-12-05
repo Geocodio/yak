@@ -314,7 +314,7 @@ describe('team share toggle', function () {
         $this->url = "/threads/{$this->thread->public_id}/files/{$this->file->public_id}/team-share";
     });
 
-    it('lets the owner turn sharing on and off', function () {
+    it('the owner of a private thread can share its files with the team and take it back', function () {
         $this->actingAs($this->owner)->putJson($this->url, ['shared' => true])->assertOk()->assertJson(['sharedWithTeam' => true]);
         expect($this->file->fresh()->shared_with_team)->toBeTrue()->and($this->file->fresh()->shared_at)->not->toBeNull();
 
@@ -322,7 +322,7 @@ describe('team share toggle', function () {
         expect($this->file->fresh()->shared_with_team)->toBeFalse()->and($this->file->fresh()->shared_at)->toBeNull();
     });
 
-    it('refuses a reader who cannot drive a private thread', function () {
+    it('a person a private thread is shared with cannot share its files with the team', function () {
         $reader = User::factory()->create();
         ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $reader->id]);
 
@@ -334,7 +334,7 @@ describe('team share toggle', function () {
         $this->actingAs(User::factory()->create())->putJson($this->url, ['shared' => true])->assertNotFound();
     });
 
-    it('lets a teammate drive a team thread', function () {
+    it('a teammate on a team thread still can share its files with the team', function () {
         $this->thread->update(['visibility' => ThreadVisibility::Team]);
 
         $this->actingAs(User::factory()->create())->putJson($this->url, ['shared' => true])->assertOk();

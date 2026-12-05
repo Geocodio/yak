@@ -17,7 +17,7 @@ final class StubChanges: StubFeature, @unchecked Sendable {
         StubFixturePair(server: "tasks-empty", scenario: "scenario-tasks-empty"),
         StubFixturePair(server: "task", scenario: "scenario-task"),
         StubFixturePair(server: "task-question", scenario: "scenario-task-question"),
-        StubFixturePair(server: "task-read-only", scenario: "scenario-task-read-only"),
+        StubFixturePair(server: "task-shared-person", scenario: "scenario-task-read-only"),
         StubFixturePair(server: "task-co-owner-candidates", scenario: "scenario-task-co-owner-candidates"),
         StubFixturePair(server: "observations", scenario: "scenario-observations"),
         StubFixturePair(server: "observations-empty", scenario: "scenario-observations-empty"),

@@ -73,19 +73,20 @@ it('gives each spawn refusal a code and a sentence for a person', function (Clos
     expect(fn () => $this->rules->assertMaySpawn($parent))->toThrow(StackRuleViolation::class, $claudeMessage);
 })->with('spawn refusals');
 
-it('refuses a person who cannot drive before any other rule', function () {
+it('refuses a person who cannot see the thread before any other rule, and lets a share recipient reach the other rules', function () {
     $owner = User::factory()->create();
     $root = Thread::factory()->private($owner)->create(['stack_stopped_at' => now()]);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($root, $owner, ThreadShareMode::People, [$recipient->id]);
 
-    $refusal = $this->rules->refusalForSpawn($root, $recipient);
+    $refusal = $this->rules->refusalForSpawn($root, User::factory()->create());
 
     expect($refusal->errorCode)->toBe('forbidden')
         ->and($refusal->getMessage())->toBe('You do not have access to this.')
         ->and($refusal->status)->toBe(403)
         ->and($refusal->details)->toBe([])
-        ->and($this->rules->refusalForSpawn($root, null)->errorCode)->toBe('forbidden');
+        ->and($this->rules->refusalForSpawn($root, null)->errorCode)->toBe('forbidden')
+        ->and($this->rules->refusalForSpawn($root, $recipient)->errorCode)->toBe('stack_stopped');
 });
 
 it('allows an open root with room', function () {

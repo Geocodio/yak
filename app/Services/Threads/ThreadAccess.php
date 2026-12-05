@@ -32,12 +32,21 @@ class ThreadAccess
     }
 
     /**
-     * A person a private thread is shared with can read it but not drive it.
+     * Whoever can see a thread can take part in it. Only sharing stays with the owner.
      */
     public function canDrive(?User $user, Thread $thread): bool
     {
+        return $this->canSee($user, $thread);
+    }
+
+    /**
+     * Opening a shared file to the whole team: any teammate on a team thread, the owner alone on a
+     * private one, because it changes who can read the thread's content.
+     */
+    public function canPublishFiles(?User $user, Thread $thread): bool
+    {
         if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
-            return $this->canSee($user, $thread);
+            return $this->canDrive($user, $thread);
         }
 
         return $this->isOwner($user, $thread);

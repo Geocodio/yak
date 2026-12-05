@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Action routes on a thread: a person who cannot see it gets a 404, one who can
- * see but not drive it (a share recipient) gets a 403.
+ * Action routes on a thread: a person who cannot see it gets a 404. Anyone who
+ * can see a thread may drive it, so the drive gate only refuses a viewer the policy denies.
  */
 class EnsureThreadDriveRights
 {

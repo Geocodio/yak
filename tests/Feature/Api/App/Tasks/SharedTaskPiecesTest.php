@@ -42,7 +42,7 @@ it('builds task paths with the public id', function () {
     expect(appTaskPath($task))->toBe('/api/app/v1/tasks/k3m9p2qa');
 });
 
-it('shares a thread with a second person who can read but not drive', function () {
+it('shares a thread with a second person who can read and drive', function () {
     $owner = User::factory()->create(['name' => 'Test person']);
     $thread = privateThreadOf($owner);
 
@@ -50,5 +50,5 @@ it('shares a thread with a second person who can read but not drive', function (
 
     expect($recipient->name)->toBe('Second person')
         ->and(app(ThreadAccess::class)->canSee($recipient, $thread))->toBeTrue()
-        ->and(app(ThreadAccess::class)->canDrive($recipient, $thread))->toBeFalse();
+        ->and(app(ThreadAccess::class)->canDrive($recipient, $thread))->toBeTrue();
 });

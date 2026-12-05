@@ -112,7 +112,7 @@ func reportSSHError(ctx *Context, err error) int {
 	case api.IsCode(err, "thread_closed"):
 		ui.Fail(ctx.Stderr, "This thread is closed, its branch and PR carry the result.")
 	case api.IsCode(err, "forbidden"):
-		ui.Fail(ctx.Stderr, "You need driving rights on this thread to open a shell.")
+		ui.Fail(ctx.Stderr, "Only people who can see this thread can open a shell in it.")
 	case api.IsCode(err, "no_ssh_key"):
 		e, _ := api.AsError(err)
 		url, _ := e.Details["settings_url"].(string)

@@ -19,7 +19,7 @@ use App\Jobs\RunYakJob;
 trait HasClarificationRounds
 {
     /**
-     * @return list<array{questions: list<array<string, mixed>>, summary: string, asked_at: string, answers: array<string, array{choices: list<string>, other: string|null}>|null, note: string|null, answered_by: string|null, answered_at: string|null, consumed_at: string|null, live?: bool, runner_question_id?: string, tool_use_id?: string|null, park_pending?: bool, declined_at?: string}>
+     * @return list<array{questions: list<array<string, mixed>>, summary: string, asked_at: string, answers: array<string, array{choices: list<string>, other: string|null}>|null, note: string|null, answered_by: string|null, answered_by_user_id?: int|null, answered_at: string|null, consumed_at: string|null, live?: bool, runner_question_id?: string, tool_use_id?: string|null, park_pending?: bool, declined_at?: string}>
      */
     public function clarificationRounds(): array
     {
@@ -123,7 +123,7 @@ trait HasClarificationRounds
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function recordClarificationAnswers(array $answers, ?string $note, string $answeredBy): void
+    public function recordClarificationAnswers(array $answers, ?string $note, string $answeredBy, ?int $answeredByUserId = null): void
     {
         $rounds = $this->clarificationRounds();
         $last = count($rounds) - 1;
@@ -135,6 +135,7 @@ trait HasClarificationRounds
         $rounds[$last]['answers'] = $answers;
         $rounds[$last]['note'] = $note !== null && trim($note) !== '' ? trim($note) : null;
         $rounds[$last]['answered_by'] = $answeredBy;
+        $rounds[$last]['answered_by_user_id'] = $answeredByUserId;
         $rounds[$last]['answered_at'] = now()->toIso8601String();
 
         $this->update(['clarification_rounds' => $rounds]);

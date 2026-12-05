@@ -188,14 +188,13 @@ it('answers 404 on the stop route and no agents on thread show when the subagent
     $this->postJson(appThreadPath($thread, '/agents/stop'), [], phoneHeadersFor($user))->assertNotFound();
 });
 
-it('keeps both routes closed to others', function (string $suffix) {
+it('keeps both routes closed to a person the thread is not shared with, and open to one it is', function (string $suffix) {
     [$thread, $owner, $run] = composerDataThread();
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
     $path = appThreadPath($thread, $suffix);
 
-    $this->postJson($path, [], phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
     $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz' . $suffix, [], phoneHeadersFor(User::factory()->create()))->assertNotFound();
     $this->postJson($path, [], phoneHeadersFor(User::factory()->create()))->assertNotFound()->assertExactJson($missing->json());
     $this->postJson($path, [], ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
@@ -207,6 +206,8 @@ it('keeps both routes closed to others', function (string $suffix) {
     expect($run->refresh()->extra_turns)->toBe(0)
         ->and(composerStoppedAgentIds($thread))->toBe([])
         ->and(ThreadAgent::query()->whereNotNull('stop_requested_at')->count())->toBe(0);
+
+    assertReachesTheAction($this->postJson($path, [], phoneHeadersFor($recipient)));
 })->with(['/step-limit', '/agents/stop']);
 
 it('throttles both routes', function (string $suffix) {

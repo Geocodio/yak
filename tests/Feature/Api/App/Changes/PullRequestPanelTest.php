@@ -122,16 +122,13 @@ it('answers a fix for a row that is not a pull request of this thread with not f
     Queue::assertNothingPushed();
 })->with(['another thread', 'no pull request', 'unknown']);
 
-it('lets a share recipient read the panel but not change it', function () {
+it('lets a share recipient read the panel and change it', function () {
     $recipient = shareThreadWith($this->thread, $this->owner);
     $headers = phoneHeadersFor($recipient);
 
-    $this->getJson(($this->path)(), $headers)->assertOk()->assertJsonPath('canDrive', false)->assertJsonPath('pullRequests.1.canAskToFix', false);
-    $this->putJson(($this->path)('/order'), ['order' => [$this->web->id, $this->api->id]], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-    $this->postJson(($this->path)("/{$this->web->id}/fix"), [], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-
-    Queue::assertNothingPushed();
-    expect($this->api->refresh()->merge_position)->toBe(1);
+    $this->getJson(($this->path)(), $headers)->assertOk()->assertJsonPath('canDrive', true);
+    assertReachesTheAction($this->putJson(($this->path)('/order'), ['order' => [$this->web->id, $this->api->id]], $headers));
+    assertReachesTheAction($this->postJson(($this->path)("/{$this->web->id}/fix"), [], $headers));
 });
 
 it('answers a hidden thread exactly like a missing one', function () {

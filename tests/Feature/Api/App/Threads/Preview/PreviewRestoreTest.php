@@ -173,17 +173,15 @@ it('answers the refusal when the dev server state read fails', function () {
     Queue::assertNothingPushed();
 });
 
-it('refuses a share recipient', function () {
+it('lets a share recipient restore a destroyed sandbox', function () {
     $thread = privateThreadOf($this->owner, ['sandbox_state' => ThreadSandboxState::Destroyed]);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $this->owner, ThreadShareMode::People, [$recipient->id]);
 
     $this->postJson(previewRestorePath($thread), [], phoneHeadersFor($recipient))
-        ->assertForbidden()
-        ->assertJson(['error' => 'forbidden', 'message' => 'You do not have access to this.']);
+        ->assertStatus(202)->assertExactJson(['status' => 'restoring']);
 
-    Queue::assertNothingPushed();
-    expect(ThreadRestoreStep::query()->where('thread_id', $thread->id)->count())->toBe(0);
+    Queue::assertPushed(RestoreThreadPreviewJob::class, 1);
 });
 
 it('answers a hidden thread exactly like a missing one', function () {

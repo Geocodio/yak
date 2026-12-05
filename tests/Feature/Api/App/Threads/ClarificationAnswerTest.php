@@ -116,15 +116,15 @@ it('answers question_closed for a thread with no tasks', function () {
         ->assertStatus(409)->assertJsonPath('error', 'question_closed');
 });
 
-it('lets a share recipient read but not answer', function () {
+it('lets a share recipient answer', function () {
     Queue::fake();
     [$thread, $owner] = threadWithOpenQuestions();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
 
     $this->postJson(answersPath($thread), ['answers' => ['on_failure' => ['choices' => ['Fail the whole batch'], 'other' => null]]], phoneHeadersFor($recipient))
-        ->assertForbidden()->assertJsonPath('error', 'forbidden');
-    Queue::assertNothingPushed();
+        ->assertSuccessful();
+    Queue::assertPushed(RunYakJob::class, 1);
 });
 
 it('answers a hidden thread like a missing one', function () {

@@ -49,11 +49,14 @@ it('answers 409 thread_owned_by_device', function () {
         ->assertStatus(409)->assertJsonPath('error', 'thread_owned_by_device');
 });
 
-it('answers 403 for a visible thread the caller cannot drive', function () {
+it('lets a person a private thread is shared with look it up, like a driver, and answers 404 for anyone else', function () {
     $thread = Thread::factory()->paused()->private()->create();
+    $stranger = Thread::factory()->paused()->private()->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->user->id]);
+    SshKey::factory()->forUser($this->user)->create();
 
-    sshLookup($thread->id)->assertForbidden()->assertJsonPath('error', 'forbidden');
+    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', 'yak');
+    sshLookup($stranger->id)->assertNotFound();
 });
 
 it('answers 409 sandbox_destroyed with the thread url', function () {

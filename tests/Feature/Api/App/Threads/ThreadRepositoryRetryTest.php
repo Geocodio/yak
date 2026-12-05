@@ -82,14 +82,13 @@ it('answers busy when the lock wait runs out', function () {
     $this->postJson(retryPath($this->thread, $this->row), [], $headers)->assertOk();
 });
 
-it('lets a share recipient read but not retry', function () {
+it('lets a share recipient retry', function () {
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::People, [$recipient->id]);
 
-    $this->postJson(retryPath($this->thread, $this->row), [], phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $this->postJson(retryPath($this->thread, $this->row), [], phoneHeadersFor($recipient))->assertOk()->assertExactJson(['status' => 'retrying']);
 
-    expect($this->row->fresh()->setup_status)->toBe(RepositorySetupStatus::Failed);
-    Queue::assertNothingPushed();
+    Queue::assertPushed(RetryRepositorySetupJob::class, 1);
 });
 
 it('answers a hidden thread like a missing one', function () {
