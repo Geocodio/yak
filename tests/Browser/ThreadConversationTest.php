@@ -5,11 +5,13 @@ use App\Enums\TurnMessageState;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadEventProjector;
 use App\Services\Threads\ThreadEventPublisher;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -283,4 +285,45 @@ it('lets a reader scroll up a little from the bottom without snapping back', fun
     $page->wait(0.5);
 
     expect($page->script($distance))->toBeGreaterThanOrEqual(28);
+});
+
+/**
+ * A finished run for Jonas in a thread that $sharedWorkStartedAt makes shared (or leaves with one person).
+ */
+function threadWithFinishedRun(User $viewer, ?User $requester, ?CarbonInterface $sharedWorkStartedAt): Thread
+{
+    $thread = Thread::factory()->create(['created_by_user_id' => $viewer->id, 'owner_user_id' => $viewer->id, 'shared_work_started_at' => $sharedWorkStartedAt]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix the login redirect', 'author_name' => $requester?->name]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed', 'started_at' => now()]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'state' => TurnMessageState::Completed, 'text' => 'Fix the login redirect', 'author_user_id' => $requester?->id, 'author_name' => $requester?->name]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 2, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => 'I fixed it.', 'html' => '<p>I fixed it.</p>']]]]);
+    $thread->forceFill(['event_sequence' => 2])->save();
+
+    return $thread;
+}
+
+it('shows who Claude worked for in a shared thread', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, User::factory()->create(['name' => 'Jonas Lund']), now()->subHour());
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertSeeIn('[data-testid="run-footer"] [data-testid="person-chip"]', 'for')
+        ->assertSeeIn('[data-testid="run-footer"] [data-testid="person-chip"]', 'Jonas')
+        ->assertSeeIn('[data-testid="thread-claude-message"] [data-testid="person-chip"]', 'Jonas')
+        ->screenshot(filename: 'task-7-shared-thread')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows no marks in a thread with one person', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, $viewer, null);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertVisible('[data-testid="run-footer"]')
+        ->assertMissing('[data-testid="person-chip"]')
+        ->screenshot(filename: 'task-7-solo-thread')
+        ->assertNoJavaScriptErrors();
 });

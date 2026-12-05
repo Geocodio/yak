@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { QuestionsForm } from '@/components/tasks/QuestionsForm';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import type { MediaItem } from '@/types/tasks';
+import type { PersonRef } from '@/types/people';
 import type { EarlierWalkthrough, ThreadPageData, LocalTurnsData, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import { useEmbed, useEmbedMessage, useEmbedUnsent } from '@/embed/useEmbed';
 import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
@@ -52,7 +53,7 @@ import type { ThreadEventState } from '@/types/thread-events';
 // Browser tests drive the pure merge through this hook.
 Object.assign(window, { __mergeConversation: mergeConversation, __createReadTracker: createReadTracker });
 
-function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges }: { onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
+function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null }: { requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
     }
@@ -89,7 +90,7 @@ function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges
         return <ToolSteps item={item} live={item.running === true && isLast} />;
     }
 
-    return item.kind === 'edits' ? <EditsBlock item={item} onOpenChanges={onOpenChanges} /> : <ClaudeMessage item={item} modelLabels={modelLabels} />;
+    return item.kind === 'edits' ? <EditsBlock item={item} onOpenChanges={onOpenChanges} /> : <ClaudeMessage item={item} modelLabels={modelLabels} requester={requester} />;
 }
 
 /**
@@ -216,6 +217,17 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
     const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [{ anchorSequence: researchReport.afterSequence }]);
     const footersAfter = placeRunFooters(entries, onOpenRunLog === undefined ? [] : runs);
+    // The first reply of a run says who the run was for.
+    const requesterAt = new Map<number, PersonRef>();
+    const markedRuns = new Set<string>();
+    entries.forEach((entry, at) => {
+        const run = entry.type === 'event' && entry.item.kind === 'text' ? runs.find((candidate) => entry.item.sequence <= candidate.afterSequence) : undefined;
+
+        if (run?.showsAttribution && run.requester && !markedRuns.has(run.runId)) {
+            markedRuns.add(run.runId);
+            requesterAt.set(at, run.requester);
+        }
+    });
     const retryNumbers = new Map<string, number>();
     runs.filter((run) => run.isRetry).forEach((run, position) => retryNumbers.set(run.runId, position + 1));
     const [lightboxMedia, setLightboxMedia] = useState<MediaItem[] | null>(null);
@@ -295,7 +307,7 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                <EventRow modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} />
+                                <EventRow requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} />
                                 {researchReport !== null && reportAfter.has(index) && <ResearchReportCard report={researchReport} />}
                                 {(footersAfter.get(index) ?? []).map((run) => (
                                     <RunFooter key={`run-footer-${run.runId}`} modelLabels={modelLabels} summary={run} retryNumber={retryNumbers.get(run.runId) ?? null} milestones={milestones.filter((milestone) => milestone.runId === run.runId)} onOpenLog={() => onOpenRunLog?.(run.runId)} />

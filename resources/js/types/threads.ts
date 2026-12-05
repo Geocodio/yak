@@ -2,6 +2,7 @@ import type { StepView } from '@/components/activity/types';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
+import type { PersonRef } from '@/types/people';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
@@ -35,6 +36,8 @@ export type ThreadData = {
     isStarred: boolean;
     sharedWithCount: number;
     startedOnDevice: boolean;
+    /** When a second person first worked in the thread; null while one person has. */
+    sharedWorkStartedAt: string | null;
     preview: ThreadPreviewData;
     /** A pull request asked for from this page: opening, held for a co-owner, or failed; null otherwise. */
     pullRequestOpening: { state: 'opening' | 'held' | 'failed'; error: string | null; at: string | null } | null;
@@ -195,7 +198,15 @@ export type ThreadRunDetails = {
     errorLogTruncated: boolean;
 };
 
-export type ThreadRunSummary = { runId: string; afterSequence: number; durationSeconds: number; stepCount: number; isRetry: boolean; model: string | null; /** The run's turn has not ended. */ isActive: boolean; startedAt: string | null };
+export type ThreadRunSummary = { runId: string; afterSequence: number; durationSeconds: number; stepCount: number; isRetry: boolean; model: string | null; /** The run's turn has not ended. */ isActive: boolean; startedAt: string | null;
+    /** Who asked for this run: the author of its first message. */
+    requester: PersonRef | null;
+    /** Others who steered the run, in order, without the requester. */
+    steeredBy: PersonRef[];
+    stoppedBy: PersonRef | null;
+    /** True only for work that started once the thread was shared; the marks show only then. */
+    showsAttribution: boolean;
+};
 
 export type ThreadMilestone = {
     key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report';
@@ -394,6 +405,8 @@ export type ThreadMessage = {
     text: string;
     authorName: string;
     authorInitials: string;
+    /** Who wrote it, with a picture and a colour; null when nobody is known. */
+    author?: PersonRef | null;
     /** The channel the message came from; null for a dashboard message. */
     via: ThreadMessageVia | null;
     /** A follow-up that came from a channel. */

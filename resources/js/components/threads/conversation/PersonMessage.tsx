@@ -7,6 +7,7 @@ import { effortLabel } from '@/components/accounts/accountAppearance';
 import { AnsweredQuestionsCard } from '@/components/threads/conversation/AnsweredQuestionsCard';
 import { ChannelCard } from '@/components/threads/conversation/ChannelCard';
 import { ReviewFeedback, ReviewStateBadge } from '@/components/threads/conversation/ReviewFeedback';
+import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import type { MediaItem } from '@/types/tasks';
 import { Timestamp } from './Timestamp';
@@ -50,11 +51,9 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
             title={pending ? 'Claude reads this as soon as it can.' : undefined}
         >
-            {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill bg-panel-2" />
-            ) : (
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-[11px] font-medium">{message.authorInitials}</div>
-            )}
+            <span className="mt-0.5 shrink-0">
+                <PersonAvatar name={message.author?.name ?? message.authorName} avatarUrl={avatarUrl ?? message.author?.avatarUrl ?? null} size={24} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
+            </span>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
                     <span className="font-medium text-body">{message.authorName}</span>

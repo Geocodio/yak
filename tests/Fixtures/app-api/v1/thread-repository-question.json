@@ -118,6 +118,14 @@
         {
             "attachmentIds": [],
             "attachments": [],
+            "author": {
+                "avatarUrl": null,
+                "colour": null,
+                "firstName": "Test",
+                "id": null,
+                "initials": "TP",
+                "name": "Test person"
+            },
             "authorInitials": "TP",
             "authorName": "Test person",
             "bodyHtml": "<p>Retry failed uploads</p>\n",
@@ -341,6 +349,7 @@
         "runnerState": "none",
         "sandboxState": "none",
         "sharedWithCount": 0,
+        "sharedWorkStartedAt": null,
         "startedOnDevice": false,
         "status": "open",
         "title": "Retry failed uploads",

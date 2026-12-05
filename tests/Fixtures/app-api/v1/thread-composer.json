@@ -327,6 +327,7 @@
         "runnerState": "idle",
         "sandboxState": "none",
         "sharedWithCount": 0,
+        "sharedWorkStartedAt": null,
         "startedOnDevice": false,
         "status": "open",
         "title": "Retry failed uploads",
