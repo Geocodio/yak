@@ -15,11 +15,8 @@ final readonly class TurnSpeaker
     /** Sources whose text comes from a person outside Yak. */
     private const array OUTSIDE_SOURCES = ['slack', 'linear', 'github', 'github_review', 'email'];
 
-    /**
-     * Sources whose text Yak writes itself and that carry no person at all. A `steering` follow-up only carries the
-     * queued messages, which reach Claude each under its own sender's line.
-     */
-    private const array NOBODY_SOURCES = ['system', 'ci', 'steering'];
+    /** Sources whose text Yak writes itself and that carry no person at all. */
+    private const array NOBODY_SOURCES = ['system', 'ci'];
 
     /** Sources whose text Yak writes itself: they never carry a name from outside Yak. */
     private const array YAK_SOURCES = ['system', 'ci', 'sentry', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];
@@ -53,8 +50,8 @@ final readonly class TurnSpeaker
     /**
      * The speaker, in this order: the task's author when a Yak user wrote it (verified); for a task from an outside
      * source, the name that source gave (unverified, or no name); the person who started it in Yak (verified); a bare
-     * name with no user (unverified); else nobody. Yak's own text (system, CI, a steering follow-up) has nobody, and no other source Yak
-     * writes itself is ever given an outside speaker.
+     * name with no user (unverified); else nobody. Yak's own text (system, CI) has nobody, a steering follow-up has
+     * only its author, and no other source Yak writes itself is ever given an outside speaker.
      */
     public static function forTask(YakTask $task): self
     {
@@ -66,6 +63,12 @@ final readonly class TurnSpeaker
 
         if ($author !== null) {
             return self::person($author);
+        }
+
+        // A steering follow-up carries the queued messages folded together: it speaks for their one linked sender
+        // (its author) or for nobody, never for the thread's starter.
+        if ($task->source === 'steering') {
+            return self::nobody();
         }
 
         if (in_array($task->source, self::OUTSIDE_SOURCES, true)) {
