@@ -8,14 +8,17 @@ export function PersonAvatar({
     avatarUrl,
     size = 20,
     colour = null,
+    initials: givenInitials,
 }: {
     name: string;
     avatarUrl?: string | null;
     size?: 16 | 20 | 24;
     colour?: PersonRef['colour'];
+    /** Shown in place of the initials computed from `name`. */
+    initials?: string;
 }) {
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
-    const initials = name
+    const initials = givenInitials ?? name
         .split(/\s+/)
         .filter((part) => part !== '')
         .slice(0, 2)

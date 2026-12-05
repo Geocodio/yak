@@ -1,4 +1,5 @@
 import type { ThreadAgent } from '@/types/thread-agents';
+import type { PersonRef } from '@/types/people';
 
 export type CutReason = 'stopped' | 'restarted';
 
@@ -105,7 +106,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action';
 
 export type ThreadEventDataMap = {
     entry: TranscriptEntry;
@@ -123,6 +124,8 @@ export type ThreadEventDataMap = {
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
+    /** A person's attributed action: stopping Claude or changing the queue. */
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued'; actor: PersonRef; forPerson: PersonRef | null; text: string | null };
 };
 
 export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
@@ -150,6 +153,8 @@ export type ThreadEventState = {
     children: Record<string, { sequence: number; data: ChildCardData }>;
     /** Every delivered sub-thread result, in order, each with the sequence it arrived at. */
     childResults: { sequence: number; data: ChildResultData }[];
+    /** Every attributed action, in order, each with the sequence and time it was recorded. */
+    actions: { sequence: number; at: string; data: ThreadEventDataMap['action'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */

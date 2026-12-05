@@ -10,6 +10,7 @@ import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { AgentContinuedRow, AgentItemCard } from './AgentCard';
 import { ChildCard } from './ChildCard';
+import { ActionRow } from './ActionRow';
 import { ChildResultRow } from './ChildResultRow';
 import { nextStreamingLatch } from './nextStreamingLatch';
 import { shouldShowWaitingRow, WAITING_ROW_DELAY_MS } from './shouldShowWaitingRow';
@@ -54,6 +55,10 @@ Object.assign(window, { __mergeConversation: mergeConversation, __createReadTrac
 function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges }: { onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
+    }
+
+    if (item.kind === 'action') {
+        return item.action && item.at ? <ActionRow action={item.action} at={item.at} /> : null;
     }
 
     if (item.kind === 'childResult') {
