@@ -7,6 +7,7 @@ use App\Enums\TeleportState;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\SendCoOwnerMessagesJob;
+use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
 use App\Models\PendingSteeringMessage;
@@ -15,6 +16,7 @@ use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadFileEdit;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -25,12 +27,17 @@ use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\TaskActions;
+use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ThreadRequesters;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 
 function gateConfig(string $mode = 'enforce'): string
 {
@@ -869,4 +876,19 @@ it('keeps the queued rows when recording the senders fails', function () {
     expect(PendingSteeringMessage::query()->where('root_task_id', $this->task->id)->count())->toBe(1)
         ->and(YakTask::query()->where('parent_task_id', $this->task->id)->exists())->toBeFalse()
         ->and(DB::table('drained_send_keys')->count())->toBe(0);
+});
+
+it('holds the shortcut when a person with write access only to a sibling repository asked through a /yak comment', function () {
+    $writer = gateWriter('priya', 1001);
+    $context = pendingRunYak(['source' => 'dashboard', 'started_by_user_id' => $writer->id, 'repo' => $this->repository->slug]);
+    $this->task = $context['task'];
+    YakTask::query()->whereKey($this->task->id)->update(['status' => TaskStatus::Running->value, 'branch_name' => 'yak/x']);
+    Repository::factory()->create(['slug' => 'acme-web', 'github_full_name' => 'acme/web']);
+    $row = ThreadRepository::factory()->for($context['thread'])->changes()->withPullRequest(12)->create(['repo' => 'acme-web', 'branch' => 'yak/x']);
+
+    (new StartRepositoryTurnJob($row->id, 'Repository: acme/web. Rename the field.', 5, 'outside-dev'))->handle(app(ThreadTurns::class), app(HeldEvents::class));
+
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+    expectJudged($this);
 });

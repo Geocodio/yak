@@ -514,7 +514,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'pr not open']);
         }
 
-        StartRepositoryTurnJob::dispatch($row->id, $prompt, $id ?: null);
+        StartRepositoryTurnJob::dispatch($row->id, $prompt, $id ?: null, $login !== '' ? $login : null);
 
         return response()->json(['ok' => true, 'dispatched' => true]);
     }
