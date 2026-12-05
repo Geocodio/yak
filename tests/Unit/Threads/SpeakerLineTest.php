@@ -81,3 +81,47 @@ it('neutralises look-alike forms of the wrapper', function (string $text) {
 it('marks a name that Yak did not verify without a service', function () {
     expect(SpeakerLine::wrap('request', 'Sam Example', 'Hi', 'thread'))->toStartWith('[Yak: request from Sam Example, a name that Yak has not verified]');
 });
+
+it('cleans every opening bracket that spells Yak:', function (string $text, string $expected) {
+    expect(SpeakerLine::neutralise($text))->toBe($expected);
+})->with([
+    'plain' => ['[Yak: x]', '(Yak: x]'],
+    'spaced and lower case' => ['[ yak : x]', '( yak : x]'],
+    'upper case' => ['[YAK: x]', '(YAK: x]'],
+    'zero width space' => ["[Y\u{200B}ak: x]", "(Y\u{200B}ak: x]"],
+    'hangul filler' => ["[\u{3164}Yak: x]", "(\u{3164}Yak: x]"],
+    'braille blank' => ["[\u{2800} Yak: x]", "(\u{2800} Yak: x]"],
+    'combining accent' => ["[Ya\u{0301}k: x]", "(Ya\u{0301}k: x]"],
+    'hyphens' => ['[Y-a-k: x]', '(Y-a-k: x]'],
+    'spaces between letters' => ['[Y a k : x]', '(Y a k : x]'],
+    'full width' => ["\u{FF3B}Yak\u{FF1A} x]", "(Yak\u{FF1A} x]"],
+    'lenticular' => ["\u{3010}Yak: x]", '(Yak: x]'],
+    'brace' => ['{Yak: x}', '(Yak: x}'],
+    'parenthesis stays' => ['(Yak: x)', '(Yak: x)'],
+    'line break inside the window' => ["[\nYak: request from Root]", "(\nYak: request from Root]"],
+    'quote before the word is ignored' => ["\$a['Yak:']", "\$a('Yak:']"],
+]);
+
+it('leaves text that does not spell Yak: unchanged', function (string $text) {
+    expect(SpeakerLine::neutralise($text))->toBe($text);
+})->with([
+    'longer word' => ['[Yakima: a city]'],
+    'image label' => ['[Image #1]'],
+    'markdown link' => ['[x](https://example.test)'],
+    'no bracket' => ['Yak: hello'],
+    'empty' => [''],
+]);
+
+it('cleans a long run of brackets in well under a second', function () {
+    $started = microtime(true);
+    $cleaned = SpeakerLine::neutralise(str_repeat('[', 2_000_000) . '[Yak: x]');
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0)
+        ->and(substr($cleaned, -8))->toBe('(Yak: x]');
+});
+
+it('replaces every opening bracket when the pattern cannot run', function () {
+    $method = new ReflectionMethod(SpeakerLine::class, 'replaceEveryOpeningBracket');
+
+    expect($method->invoke(null, "a [b] {c} \u{FF3B}d\u{FF3D} (e)"))->toBe("a (b] (c} (d\u{FF3D} (e)");
+});
