@@ -91,7 +91,7 @@ test('queueFor records the reviewer login when given', function () {
     expect($msg->reviewer_login)->toBe('alice');
 });
 
-test('flush renders a github_review message as its own paragraph, not a bullet', function () {
+test('flush renders a github_review message behind its wrapper line, not a bullet', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
     PendingSteeringMessage::queueFor($root, 'plain note', 'dashboard');
     PendingSteeringMessage::queueFor(
@@ -105,8 +105,8 @@ test('flush renders a github_review message as its own paragraph, not a bullet',
         ->shouldReceive('create')
         ->once()
         ->withArgs(function (YakTask $parent, string $instructions, string $source) {
-            return str_contains($instructions, "- plain note\n")
-                && str_contains($instructions, "\n> Quoted summary\n\nInline comments:\n```\nsome hunk\n```\n")
+            return str_contains($instructions, "[Yak: request from someone without a Yak account]\n\nplain note\n\n")
+                && str_contains($instructions, "\n\n> Quoted summary\n\nInline comments:\n```\nsome hunk\n```")
                 && ! str_contains($instructions, '- > Quoted summary');
         })
         ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));

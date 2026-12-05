@@ -54,7 +54,7 @@ test('retry folds thread replies queued during the failed run into the fresh run
 
     $this->post(route('threads.retry', $task->thread));
 
-    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n- Update Cory's title too");
+    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n[Yak: request from someone without a Yak account]\n\nUpdate Cory's title too");
     expect(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunYakJob::class);
 });

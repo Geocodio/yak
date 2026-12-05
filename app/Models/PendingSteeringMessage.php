@@ -8,6 +8,8 @@ use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\SlashCommands;
+use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadShowChanged;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -269,7 +271,7 @@ class PendingSteeringMessage extends Model
 
         self::drain($task, $messages);
 
-        return self::render($messages);
+        return self::render($messages, $task->thread);
     }
 
     /**
@@ -331,18 +333,36 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * A GitHub review's formatted text (quoted summary, "Inline comments:",
-     * fenced hunks) breaks a bullet list item, so it gets its own paragraph
-     * instead. Everything else keeps the bullet.
+     * Each message from a person or a channel starts with the line naming its sender, followed by its text as
+     * written, so a GitHub review's formatted text (quoted summary, "Inline comments:", fenced hunks) stays intact.
+     * Yak's own notes (source `system`) stay bullets. A message that starts with one of the thread's slash commands
+     * is left bare, because the wrapper in front of it would stop Claude seeing the slash. Senders are looked up once.
      *
      * @param  Collection<int, PendingSteeringMessage>  $messages
      */
-    public static function render(Collection $messages): string
+    public static function render(Collection $messages, ?Thread $thread = null): string
     {
+        $names = User::query()->whereKey($messages->pluck('author_user_id')->filter()->unique()->all())->pluck('name', 'id');
+        $slashCommands = $thread === null ? null : app(SlashCommands::class);
+
         return $messages
-            ->map(fn (PendingSteeringMessage $m): string => $m->source === 'github_review'
-                ? "\n" . $m->text . "\n"
-                : '- ' . $m->text)
-            ->implode("\n");
+            ->map(function (PendingSteeringMessage $message) use ($names, $thread, $slashCommands): string {
+                $text = (string) $message->text;
+
+                if ($message->source === 'system') {
+                    return '- ' . $text;
+                }
+
+                if ($slashCommands !== null && $slashCommands->startsWithKnownCommand($thread, $text)) {
+                    return $text;
+                }
+
+                return SpeakerLine::wrap(
+                    $message->mode === SteeringMode::Steer ? 'steer' : 'request',
+                    $names[$message->author_user_id] ?? $message->author_name,
+                    $text,
+                );
+            })
+            ->implode("\n\n");
     }
 }

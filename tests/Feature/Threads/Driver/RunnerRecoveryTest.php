@@ -13,7 +13,6 @@ use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\RunnerRecovery;
-use App\Services\Threads\SteeringText;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
@@ -74,14 +73,14 @@ it('re-sends unstarted steers with original uuids and skips started ones', funct
     $root = YakTask::factory()->create();
 
     foreach (['00000000-0000-4000-8000-000000000007' => TurnMessageState::Sent, '00000000-0000-4000-8000-000000000008' => TurnMessageState::Queued, '00000000-0000-4000-8000-000000000009' => TurnMessageState::Started] as $uuid => $state) {
-        $pending = PendingSteeringMessage::create(['root_task_id' => $root->id, 'text' => "text of {$uuid}", 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid]);
+        $pending = PendingSteeringMessage::create(['root_task_id' => $root->id, 'text' => "text of {$uuid}", 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid, 'author_name' => 'Priya Nair']);
         ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'state' => $state, 'pending_steering_message_id' => $pending->id]);
     }
 
     $commands->shouldReceive('kill')->once();
     $commands->shouldReceive('startRunner')->once();
-    $commands->shouldReceive('steer')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000007', SteeringText::PREAMBLE . 'text of 00000000-0000-4000-8000-000000000007');
-    $commands->shouldReceive('steer')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000008', SteeringText::PREAMBLE . 'text of 00000000-0000-4000-8000-000000000008');
+    $commands->shouldReceive('steer')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000007', "[Yak: steer from Priya Nair]\n\ntext of 00000000-0000-4000-8000-000000000007");
+    $commands->shouldReceive('steer')->once()->with(Mockery::any(), '00000000-0000-4000-8000-000000000008', "[Yak: steer from Priya Nair]\n\ntext of 00000000-0000-4000-8000-000000000008");
     $commands->shouldReceive('turn')->once();
 
     app(RunnerRecovery::class)->recover($thread);

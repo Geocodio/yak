@@ -124,7 +124,7 @@ it('prepends queued steering messages to the prompt', function () {
     PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'and the footer', 'source' => 'web', 'mode' => 'queue']);
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner');
-    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "- and the footer\n\ngo");
+    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: request from someone without a Yak account]\n\nand the footer\n\ngo");
 
     app(ThreadTurns::class)->start($task, 'go', null, null);
 });

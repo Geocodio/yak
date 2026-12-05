@@ -57,7 +57,7 @@ it('continues a turn stopped by the guard', function () {
     $response = $this->postJson(appThreadPath($thread, '/continue'), [], phoneHeadersFor($user))->assertOk()->assertExactJson(['status' => 'continued']);
 
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2)
-        ->and(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->prompt)->toBe('Continue.');
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->prompt)->toBe("[Yak: request from {$user->name}]\n\nContinue.");
     ContractFixture::assertMatches('app', 'thread-continue', $response->json());
 });
 

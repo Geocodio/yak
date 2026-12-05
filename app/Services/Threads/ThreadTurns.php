@@ -165,8 +165,11 @@ class ThreadTurns
             }
 
             $drained = PendingSteeringMessage::takeableFor($task);
-            $queued = $drained->isEmpty() ? null : PendingSteeringMessage::render($drained);
-            $text = $queued === null ? $prompt : ($prompt === '' ? $queued : $queued . "\n\n" . $prompt);
+            $queued = $drained->isEmpty() ? null : PendingSteeringMessage::render($drained, $thread);
+            $spoken = $driver === null || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
+                ? $prompt
+                : SpeakerLine::wrap('request', $driver->name, $prompt);
+            $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
 
             if ($prompt === '' && $shownText === null && $drained->contains(fn (PendingSteeringMessage $message): bool => $message->source !== 'system')) {
                 $shownText = '';
@@ -174,7 +177,7 @@ class ThreadTurns
             $uuid = (string) Str::uuid();
 
             if ($this->needsStandingInstructions($thread)) {
-                $shownText ??= $text;
+                $shownText ??= $prompt;
                 $text = $this->standingInstructionsBlock($thread) . $text;
                 $thread->standing_instructions_delivered_at = now();
             }
