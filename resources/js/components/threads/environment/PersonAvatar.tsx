@@ -38,7 +38,7 @@ export function PersonAvatar({
     return (
         <span
             aria-hidden
-            className={`inline-flex ${sizeClass} shrink-0 items-center justify-center rounded-pill ${initialsClasses[size]} font-medium ${colour === null ? 'bg-panel-2 text-body ring-1 ring-border' : 'bg-[var(--person-soft)] text-[var(--person)]'}`}
+            className={`inline-flex ${sizeClass} shrink-0 items-center justify-center rounded-pill ${initialsClasses[size]} font-medium ${colour === null ? 'bg-panel-2 text-body ring-1 ring-hair' : 'bg-[var(--person-soft)] text-[var(--person)]'}`}
             style={colour === null ? undefined : { boxShadow: '0 0 0 1.5px var(--person)' }}
             data-person-colour={colour ?? undefined}
         >

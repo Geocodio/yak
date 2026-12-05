@@ -56,7 +56,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             </span>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                    <span className="font-medium text-body">{message.authorName}</span>
+                    <span className="font-medium text-body">{message.author?.name ?? message.authorName}</span>
                     {message.answeredQuestions && <span className="text-faint">{message.answeredQuestions.cancelled ? (message.answeredQuestions.questions.length === 1 ? "cancelled Claude's question" : "cancelled Claude's questions") : message.answeredQuestions.leftToClaude ? 'left the choice to Claude' : message.answeredQuestions.questions.length === 1 ? "answered Claude's question" : "answered Claude's questions"}</span>}
                     {message.via && (
                         <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-via">

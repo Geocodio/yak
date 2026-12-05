@@ -395,7 +395,7 @@ it('shows who stopped Claude in the rail and on the run', function () {
 
     visit("/threads/{$thread->public_id}")->wait(1)
         ->assertScript('document.querySelector(\'[data-testid="request-status"]\').textContent.replace(/\\s+/g, " ").trim()', 'Stopped · by Priya')
-        ->assertScript(chipTexts('[data-testid="run-footer"]'), '["for Jonas","Stopped by Priya"]')
+        ->assertScript(chipTexts('[data-testid="run-footer"]'), '["for Jonas","stopped by Priya"]')
         ->screenshot(filename: 'task-7-stopped-rail')
         ->assertNoJavaScriptErrors();
 });
@@ -407,6 +407,18 @@ it('draws a visible disc for a person with no picture', function () {
     $this->actingAs($viewer);
 
     visit("/threads/{$thread->public_id}")->wait(1)
-        ->assertPresent('[data-testid="thread-message"] span.bg-panel-2.ring-1')
+        ->assertPresent('[data-testid="thread-message"] span.bg-panel-2.ring-hair')
+        ->assertScript('(() => { const disc = document.querySelector(\'[data-testid="thread-message"] span.bg-panel-2.ring-hair\'); const style = getComputedStyle(disc); return style.boxShadow !== \'none\' && !style.boxShadow.includes(style.color); })()', true)
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows the answerer name beside the answerer picture', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, $viewer, now()->subHour(), [], 1, null, ['author_name' => 'Jonas Lund']);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertScript('document.querySelector(\'[data-testid="thread-message"] .font-medium.text-body\').textContent', 'Priya Nair')
+        ->screenshot(filename: 'pr-b-answerer-header')
         ->assertNoJavaScriptErrors();
 });
