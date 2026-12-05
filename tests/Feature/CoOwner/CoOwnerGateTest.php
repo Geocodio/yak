@@ -662,3 +662,17 @@ it('passes the shortcut for a thread started from Linear by a linked person with
     expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
     Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
 });
+
+it('passes the shortcut when a CI failure was handed to Claude', function () {
+    $writer = gateWriter('priya', 1001);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    $run = gateRun($this->task, $thread);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'source' => 'ci', 'author_user_id' => null, 'author_name' => null]);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});

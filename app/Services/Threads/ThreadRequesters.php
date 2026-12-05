@@ -21,8 +21,11 @@ use Illuminate\Support\Facades\DB;
  */
 class ThreadRequesters
 {
-    /** Task sources where a Yak user is the person who asked. */
-    private const SYSTEM_SOURCES = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system'];
+    /** Task sources written by Yak itself or for a signed-in Yak user: a task under one with no author adds nobody. */
+    private const SYSTEM_SOURCES = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci'];
+
+    /** Message sources Yak writes itself (its own notes and CI hand-offs): such rows are never a person's request. */
+    private const YAK_MESSAGE_SOURCES = ['system', 'ci'];
 
     /**
      * Two messages are from one person when they share a user id, or, with no
@@ -128,7 +131,7 @@ class ThreadRequesters
     {
         return ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
-            ->where(fn ($query) => $query->whereNull('source')->orWhere('source', '!=', 'system'))
+            ->where(fn ($query) => $query->whereNull('source')->orWhereNotIn('source', self::YAK_MESSAGE_SOURCES))
             ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhereNotNull('source')),
                 fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
             ->whereHas('taskRun', fn ($query) => $query->whereIn('thread_id', $threadIds))
