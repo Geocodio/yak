@@ -297,6 +297,7 @@ class HandlePullRequestSummonJob implements ShouldQueue
             'external_url' => $prUrl,
             'description' => $instructions,
             'author_name' => $this->summonerLogin,
+            'author_user_id' => User::query()->where('github_login', $this->summonerLogin)->value('id'),
             'responsible_name' => $this->summonerLogin,
             'targets_external_pr' => true,
             'summon_review_comment_id' => $threadId,
