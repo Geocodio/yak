@@ -15,7 +15,7 @@ export function RunFooter({ summary, retryNumber, milestones, modelLabels = {}, 
                 <>
                     {summary.requester && <PersonChip person={summary.requester} label="for" />}
                     {summary.steeredBy?.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="steered by" />)}
-                    {summary.stoppedBy && <PersonChip person={summary.stoppedBy} label="Stopped by" />}
+                    {summary.stoppedBy && <PersonChip person={summary.stoppedBy} label="stopped by" />}
                 </>
             )}
             <MilestoneRow milestones={milestones} />

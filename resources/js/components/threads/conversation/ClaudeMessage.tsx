@@ -25,7 +25,7 @@ export function ClaudeMessage({ item, modelLabels = {}, requester = null }: { it
         <div className={cn('flex gap-3', entersStreaming && 'row-enter')} data-testid="thread-claude-message" aria-busy={item.streaming === true ? true : undefined}>
             <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />
             <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[12px] font-medium text-body">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-body">
                     Claude
                     {item.at && <Timestamp at={item.at} className="font-normal text-faint" />}
                     {requester && <PersonChip person={requester} label="for" />}
