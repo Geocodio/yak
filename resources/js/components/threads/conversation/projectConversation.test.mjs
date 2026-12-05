@@ -354,3 +354,12 @@ test('an action of a kind the client does not know projects to nothing', () => {
 
     assert.deepEqual(items.map((item) => item.key), ['m1:0']);
 });
+
+test('keeps an action after a read message that came before it', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(3), assistant(4, 'm2', [{ type: 'text', text: 'later' }])));
+    const history = { id: 'h1', uuid: 'h1', state: 'read', readAfterSequence: null, sentAt: at, text: 'old' };
+    const asked = { id: 'a1', uuid: 'a1', state: 'read', readAfterSequence: 2, sentAt: at, text: 'asked' };
+    const merged = mergeConversation([asked, history], [], items);
+
+    assert.deepEqual(merged.map((entry) => (entry.type === 'person' ? entry.message.id : entry.item.key)), ['h1', 'm1:0', 'a1', 'action:3', 'm2:0']);
+});
