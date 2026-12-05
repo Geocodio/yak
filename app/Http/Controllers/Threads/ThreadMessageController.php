@@ -84,7 +84,7 @@ class ThreadMessageController extends Controller
     {
         abort_unless(Gate::allows('view', $thread), 404);
 
-        $turns->stop($thread);
+        $turns->stop($thread, $request->user());
 
         return back()->with('success', 'Stopped.');
     }

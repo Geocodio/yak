@@ -11,9 +11,9 @@ use Illuminate\Http\Request;
 
 class ThreadActionController extends Controller
 {
-    public function stop(Thread $thread, ThreadTurns $turns): JsonResponse
+    public function stop(Request $request, Thread $thread, ThreadTurns $turns): JsonResponse
     {
-        $turns->stop($thread);
+        $turns->stop($thread, $request->user());
 
         return response()->json(['status' => 'stopping']);
     }

@@ -117,4 +117,14 @@ class TaskRun extends Model
     {
         return $this->belongsTo(User::class, 'driver_user_id');
     }
+
+    /**
+     * The person who stopped the turn; null when it ended another way.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function stoppedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'stopped_by_user_id');
+    }
 }

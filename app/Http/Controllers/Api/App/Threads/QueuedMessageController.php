@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessages;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class QueuedMessageController extends Controller
@@ -22,10 +23,10 @@ class QueuedMessageController extends Controller
         return response()->json(['status' => 'updated']);
     }
 
-    public function destroy(Thread $thread, string $message, QueuedMessages $queued): Response
+    public function destroy(Request $request, Thread $thread, string $message, QueuedMessages $queued): Response
     {
         $this->assertOpen($thread);
-        $queued->withdraw($this->rootTask($thread), $message);
+        $queued->withdraw($this->rootTask($thread), $message, $request->user());
 
         return response()->noContent();
     }
