@@ -2,8 +2,10 @@
 
 namespace App\Services\Push;
 
+use App\Enums\TurnMessageKind;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 
 /**
@@ -13,11 +15,25 @@ use App\Models\User;
 class PushRecipients
 {
     /**
+     * The driver first, then everyone who steered the turn in the order of their
+     * first steer message, each once. A steer without an author user adds nobody.
+     *
      * @return list<User>
      */
     public function forTurn(TaskRun $run): array
     {
-        return $this->users([$run->driver_user_id]);
+        $steererIds = ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Steer)
+            ->whereNotNull('author_user_id')
+            ->orderBy('id')
+            ->pluck('author_user_id')
+            ->all();
+
+        $orderedIds = array_values(array_unique(array_filter([$run->driver_user_id, ...$steererIds])));
+        $usersById = collect($this->users($orderedIds))->keyBy('id');
+
+        return array_values(array_filter(array_map(fn (int $id): ?User => $usersById->get($id), $orderedIds)));
     }
 
     /**
