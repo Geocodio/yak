@@ -122,3 +122,63 @@ it('counts the requesters of a thread the signed-in user cannot see', function (
 
     expect(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('name')->all())->toContain('Priya Nair', 'Sam Example');
 });
+
+it('counts an authorless task by its source', function (string $source, ?bool $isSendersRecorded, bool $addsRequesterWithoutAccess) {
+    $thread = Thread::factory()->create();
+    YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => $source,
+        'author_user_id' => null,
+        'author_name' => null,
+        'started_by_user_id' => null,
+        'slack_user_id' => null,
+        'slack_follow_up_user_id' => null,
+        'senders_recorded_at' => $isSendersRecorded ? now() : null,
+    ]);
+
+    $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread);
+
+    expect($requesters->count())->toBe($addsRequesterWithoutAccess ? 1 : 0)
+        ->and($requesters->every(fn (array $requester): bool => $requester['user'] === null))->toBeTrue();
+})->with([
+    'dashboard' => ['dashboard', null, false],
+    'app' => ['app', null, false],
+    'manual' => ['manual', null, false],
+    'teleport' => ['teleport', null, false],
+    'stack' => ['stack', null, false],
+    'system' => ['system', null, false],
+    'ci' => ['ci', null, false],
+    'cli' => ['cli', null, false],
+    'ci-failure' => ['ci-failure', null, false],
+    'flaky-test' => ['flaky-test', null, false],
+    'preview-repair' => ['preview-repair', null, false],
+    'steering with its senders recorded' => ['steering', true, false],
+    'steering written before senders were recorded' => ['steering', false, true],
+    'sentry' => ['sentry', null, true],
+    'slack' => ['slack', null, true],
+    'linear' => ['linear', null, true],
+    'github' => ['github', null, true],
+    'github_review' => ['github_review', null, true],
+    'email' => ['email', null, true],
+]);
+
+it('ends the family walk on a cycle of continuations', function () {
+    $first = Thread::factory()->create();
+    $second = Thread::factory()->create(['continued_from_thread_id' => $first->id]);
+    $first->forceFill(['continued_from_thread_id' => $second->id])->save();
+    requesterMessage($first, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    requesterMessage($second, ['author_name' => 'Jonas Lund', 'source' => 'slack']);
+
+    expect(app(ThreadRequesters::class)->everyoneWhoAskedIn($second)->pluck('name')->sort()->values()->all())->toBe(['Jonas Lund', 'Priya Nair']);
+});
+
+it('counts a sibling continuation of the same earlier thread', function () {
+    $earlier = Thread::factory()->create();
+    $one = Thread::factory()->create(['continued_from_thread_id' => $earlier->id]);
+    $sibling = Thread::factory()->create(['continued_from_thread_id' => $earlier->id]);
+    Thread::factory()->create();
+    requesterMessage($one, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    requesterMessage($sibling, ['author_name' => 'Sam Example', 'source' => 'slack']);
+
+    expect(app(ThreadRequesters::class)->everyoneWhoAskedIn($one)->pluck('name')->sort()->values()->all())->toBe(['Priya Nair', 'Sam Example']);
+});
