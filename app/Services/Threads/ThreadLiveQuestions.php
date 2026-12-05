@@ -134,7 +134,7 @@ class ThreadLiveQuestions
         }
 
         $round ??= $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
-        $task->recordClarificationAnswers($answers, $note, $answeredBy);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -409,7 +409,7 @@ class ThreadLiveQuestions
             return false;
         }
 
-        $task->recordClarificationAnswers($answers, $note, $answeredBy);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);

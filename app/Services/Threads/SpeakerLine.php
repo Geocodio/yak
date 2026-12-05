@@ -108,8 +108,7 @@ final class SpeakerLine
             'thread', '' => null,
             'slack' => 'Slack',
             'linear' => 'Linear',
-            'github_review' => 'GitHub',
-            'ci' => 'CI',
+            'github', 'github_review' => 'GitHub',
             default => 'another service',
         };
     }

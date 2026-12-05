@@ -35,8 +35,8 @@ class ClarificationAnswerSubmitter
      */
     public function submit(YakTask $task, array $answers, ?string $note, string $answeredBy, string $via, ?User $user = null): bool
     {
-        $claimed = $this->claim($task, function (YakTask $locked) use ($answers, $note, $answeredBy): bool {
-            $locked->recordClarificationAnswers($answers, $note, $answeredBy);
+        $claimed = $this->claim($task, function (YakTask $locked) use ($answers, $note, $answeredBy, $user): bool {
+            $locked->recordClarificationAnswers($answers, $note, $answeredBy, $user?->id);
             $locked->update([
                 'status' => TaskStatus::Pending,
                 'clarification_expires_at' => null,
@@ -95,9 +95,9 @@ class ClarificationAnswerSubmitter
      */
     public function cancel(YakTask $task, string $cancelledBy, string $via, ?User $user = null): bool
     {
-        $claimed = $this->claim($task, function (YakTask $locked) use ($cancelledBy): bool {
+        $claimed = $this->claim($task, function (YakTask $locked) use ($cancelledBy, $user): bool {
             $locked->updateCurrentClarificationRound(['cancelled' => true]);
-            $locked->recordClarificationAnswers([], ThreadLiveQuestions::CANCEL_MESSAGE, $cancelledBy);
+            $locked->recordClarificationAnswers([], ThreadLiveQuestions::CANCEL_MESSAGE, $cancelledBy, $user?->id);
             $locked->update([
                 'status' => TaskStatus::Pending,
                 'clarification_expires_at' => null,

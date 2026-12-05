@@ -32,7 +32,7 @@ it('marks a name from another service as unverified', function () {
     expect(SpeakerLine::wrap('request', 'Sam Example', 'Hi', 'linear'))->toStartWith('[Yak: request from Sam Example, a name from Linear that Yak has not verified]')
         ->and(SpeakerLine::wrap('request', 'Sam', 'Hi', 'slack'))->toContain('a name from Slack')
         ->and(SpeakerLine::wrap('request', 'Sam', 'Hi', 'github_review'))->toContain('a name from GitHub')
-        ->and(SpeakerLine::wrap('request', 'Sam', 'Hi', 'ci'))->toContain('a name from CI')
+        ->and(SpeakerLine::wrap('request', 'Sam', 'Hi', 'github'))->toContain('a name from GitHub')
         ->and(SpeakerLine::wrap('request', 'Sam', 'Hi', 'email'))->toContain('a name from another service');
 });
 
