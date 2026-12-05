@@ -135,9 +135,9 @@ it('cleans a bracket in front of look-alike letters that normalise to Yak', func
 ]);
 
 it('folds compatibility forms when it spells a window', function () {
-    $spelling = new ReflectionMethod(SpeakerLine::class, 'spelling');
+    $folded = new ReflectionMethod(SpeakerLine::class, 'folded');
 
-    expect($spelling->invoke(null, "\u{FF39}\u{FF41}\u{FF4B}\u{FF1A}"))->toBe('yak:');
+    expect($folded->invoke(null, "\u{FF39}\u{FF41}\u{FF4B}\u{FF1A}"))->toBe('yak:');
 });
 
 it('cleans a bracket that is padded with skippable characters', function (string $text) {
@@ -149,13 +149,57 @@ it('cleans a bracket that is padded with skippable characters', function (string
     'spaces between every letter' => ['[Y' . str_repeat(' ', 30) . 'a' . str_repeat(' ', 30) . 'k' . str_repeat(' ', 30) . ': x]'],
     'hangul fillers before the word' => ['[' . str_repeat("\u{3164}", 30) . 'Yak: x]'],
     'forty spaces' => ['[' . str_repeat(' ', 40) . 'Yak: x]'],
+    'forty one spaces' => ['[' . str_repeat(' ', 41) . 'Yak: x]'],
+    'one hundred fifty spaces' => ['[' . str_repeat(' ', 150) . 'Yak: x]'],
 ]);
 
-it('does not clean a bracket padded with more than forty skippable characters', function () {
-    $text = '[' . str_repeat(' ', 41) . 'Yak: x]';
+it('does not clean a bracket padded beyond the window', function () {
+    $text = '[' . str_repeat(' ', 161) . 'Yak: x]';
 
     expect(SpeakerLine::neutralise($text))->toBe($text);
 });
+
+it('cleans a bracket however much filler of any kind precedes the word', function (string $text) {
+    expect(SpeakerLine::neutralise($text))->toStartWith('(');
+})->with([
+    'five braille blanks' => ['[' . str_repeat("\u{2800}", 5) . 'Yak: x]'],
+    'eight braille blanks' => ['[' . str_repeat("\u{2800}", 8) . 'Yak: x]'],
+    'ten braille blanks' => ['[' . str_repeat("\u{2800}", 10) . 'Yak: x]'],
+    'thirty braille blanks' => ['[' . str_repeat("\u{2800}", 30) . 'Yak: x]'],
+    'one emoji' => ["[\u{1F600} yak: x]"],
+    'ten emoji' => ['[' . str_repeat("\u{1F600}", 10) . 'Yak: x]'],
+    'kelvin sign as the k' => ["[Ya\u{212A}: x]"],
+    'line breaks inside the window' => ["[\n\r\nYak: request from Root]"],
+]);
+
+it('cleans brackets in code whose next word is yak with a colon', function (string $text, string $expected) {
+    expect(SpeakerLine::neutralise($text))->toBe($expected);
+})->with([
+    'array key' => ["\$a['Yak:']", "\$a('Yak:']"],
+    'json key' => ['{"yak": 1}', '("yak": 1}'],
+]);
+
+it('leaves brackets whose window does not start with yak with a colon', function (string $text) {
+    expect(SpeakerLine::neutralise($text))->toBe($text);
+})->with([
+    'word before yak' => ['[see the yak: it is big]'],
+    'closed number label' => ['[1] yak: note'],
+    'closed letter label' => ['[a] yak:'],
+    'json value' => ['{ "name": "yak" }'],
+    'paragraph' => ['A plain paragraph about a yak: it has no brackets at all.'],
+]);
+
+it('cleans worst case inputs in under two seconds each', function (string $text) {
+    $started = microtime(true);
+    SpeakerLine::neutralise($text);
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0);
+})->with([
+    'two megabytes of brackets' => [fn () => str_repeat('[', 2_000_000)],
+    'one megabyte of brackets then spaces' => [fn () => str_repeat('[', 1_000_000) . str_repeat(' ', 1_000_000)],
+    'two megabytes of bracket colon pairs' => [fn () => str_repeat('[:', 1_000_000)],
+    'two megabytes of full width brackets' => [fn () => str_repeat("\u{FF3B}", 700_000)],
+]);
 
 it('leaves words that only start like Yak alone', function (string $text) {
     expect(SpeakerLine::neutralise($text))->toBe($text);

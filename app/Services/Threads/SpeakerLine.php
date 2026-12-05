@@ -12,42 +12,20 @@ final class SpeakerLine
 {
     public const string UNKNOWN_SENDER = 'someone without a Yak account';
 
-    /** Fillers that render as nothing although they are letters. */
-    private const string FILLERS = '\x{115F}\x{1160}\x{3164}\x{FFA0}';
-
-    /** A character that counts toward the spelling: a letter, digit, symbol (circled letters), or colon. Fillers do not count. */
-    private const string SIGNIFICANT_CHARACTERS = '\p{L}\p{N}\p{So}:\x{FF1A}';
-
-    private const string SIGNIFICANT = '(?![' . self::FILLERS . '])[' . self::SIGNIFICANT_CHARACTERS . ']';
-
-    /** Everything else: spaces, format characters, combining marks, punctuation and fillers. */
-    private const string SKIPPABLE = '(?:' . self::ASCII_SKIPPABLE . '|[^' . self::SIGNIFICANT_CHARACTERS . ']|[' . self::FILLERS . '])';
-
-    /** The ASCII characters that are not letters, digits or a colon, listed first so they match without a property lookup. */
-    private const string ASCII_SKIPPABLE = '[\x00-\x2F\x3B-\x40\x5B-\x60\x7B-\x7F]';
-
-    /** How many significant characters after a bracket are read, and how many skippable ones may precede each. */
-    private const int SIGNIFICANT_READ = 8;
-
-    private const int SKIPPABLE_PER_CHARACTER = 40;
-
     /**
      * Text Yak did not write cannot open a Yak line. Every opening bracket (`[` and any other Unicode open
-     * punctuation, such as full-width, CJK and curly brackets) is checked by what the characters after it spell: up
-     * to eight letters, digits, symbols or colons are read, each preceded by up to forty skippable characters
-     * (spaces, punctuation, format characters, combining marks, fillers). The characters are decomposed with
-     * ext-intl when it is present, lower-cased and reduced to letters, digits and colons; when that spells `yak:`,
-     * the bracket becomes `(`. Every quantifier is bounded and possessive, so the cost is linear. Text that is not
-     * valid UTF-8 is scrubbed first, and if the pattern fails every opening bracket is replaced, so text is never
-     * returned uncleaned. Two limits: letters from other alphabets that only look like Y, a or k are not folded, and
-     * more than forty skippable characters between the bracket and the word, or between its letters, are not caught.
+     * punctuation, such as full-width, CJK and curly brackets) is judged by the spelling of the next 160 characters:
+     * decomposed with NFKD, lower-cased, and read as letters, decimal digits and colons only, ignoring everything
+     * else and the blank-rendering Hangul fillers. When that spelling starts with `yak:`, the bracket becomes `(`.
+     * Text that is not valid UTF-8 is scrubbed first, and if a step fails the bracket counts as a match, so text is
+     * never returned uncleaned. Two limits: letters from other alphabets that only look like Y, a or k are not folded, and filler
+     * longer than the 160-character window between the bracket and the word is not caught.
      */
     public static function neutralise(string $text): string
     {
         $scrubbed = mb_scrub($text, 'UTF-8');
-        $read = '(?:' . self::SKIPPABLE . '{0,' . self::SKIPPABLE_PER_CHARACTER . '}+' . self::SIGNIFICANT . '){1,' . self::SIGNIFICANT_READ . '}+';
         $cleaned = preg_replace_callback(
-            '/\p{Ps}(?=(' . $read . '))/su',
+            '/\p{Ps}(?=(.{0,160}))/su',
             fn (array $match): string => self::spellsYak($match[1]) ? '(' : mb_substr($match[0], 0, 1),
             $scrubbed,
         );
@@ -55,29 +33,40 @@ final class SpeakerLine
         return $cleaned ?? self::replaceEveryOpeningBracket($scrubbed);
     }
 
-    private static function spellsYak(string $read): bool
+    /**
+     * Whether the window's spelling starts with `yak:`: the first four characters of the folded window that are not
+     * ignored are `y`, `a`, `k` and `:`. Ignored are all characters except letters, decimal digits and the colon, and
+     * the Hangul fillers, which are letters that render as blanks. A window with no colon and no character beyond
+     * ASCII cannot spell `yak:`. A failed step counts as a match.
+     */
+    private static function spellsYak(string $window): bool
     {
-        // Without a colon in an ASCII read nothing can spell `yak:`; this keeps long runs of brackets cheap.
-        if (! str_contains($read, ':') && ! preg_match('/[^\x00-\x7F]/', $read)) {
+        if (! str_contains($window, ':') && ! preg_match('/[\x80-\xFF]/', $window)) {
             return false;
         }
 
-        return str_starts_with(self::spelling($read), 'yak:');
+        $folded = self::folded($window);
+        $ignored = '(?:[^\p{L}\p{Nd}:]|[\x{115F}\x{1160}\x{3164}\x{FFA0}])*+';
+
+        return $folded === null || preg_match("/^{$ignored}y{$ignored}a{$ignored}k{$ignored}:/u", $folded) !== 0;
     }
 
     /**
-     * The letters, digits and colons of the text, lower case. Compatibility forms are folded to their plain letters
-     * when ext-intl is present, and fillers that render as nothing are dropped.
+     * The window decomposed with NFKD (when ext-intl is present), lower-cased, with the full-width and small colons
+     * written as `:`. ASCII is its own NFKD form, so only windows with other characters are normalised. Null when
+     * normalising fails.
      */
-    private static function spelling(string $window): string
+    private static function folded(string $window): ?string
     {
-        if (class_exists(Normalizer::class)) {
-            $window = Normalizer::normalize($window, Normalizer::FORM_KD) ?: $window;
+        if (class_exists(Normalizer::class) && preg_match('/[\x80-\xFF]/', $window)) {
+            $window = Normalizer::normalize($window, Normalizer::FORM_KD);
+
+            if ($window === false) {
+                return null;
+            }
         }
 
-        $window = str_replace("\u{FF1A}", ':', mb_strtolower($window));
-
-        return preg_replace('/[^\p{L}\p{N}:]|[' . self::FILLERS . ']/u', '', $window) ?? 'yak:';
+        return str_replace(["\u{FF1A}", "\u{FE55}"], ':', mb_strtolower($window));
     }
 
     private static function replaceEveryOpeningBracket(string $text): string
