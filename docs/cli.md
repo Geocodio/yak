@@ -160,7 +160,6 @@ Error messages:
 | `Teleport it up first, preview, terminal and ssh are unavailable for a thread on your computer.` | Run `/yak:yak teleport` in the session. |
 | `The sandbox was destroyed. Restore it from the thread page: <url>` | Open the thread and restore the sandbox. |
 | `This thread is closed, its branch and PR carry the result.` | Nothing to open. |
-| `You need driving rights on this thread to open a shell.` | Ask the thread owner. |
 | `Yak has no SSH key for you yet. Add one at <url>` | Add a key in Settings, SSH keys. |
 | `yak ssh is not available on this Yak server yet.` | The server does not support it. |
 | `SSH access is not set up on this Yak.` | The operator has not configured the jump host. |

@@ -69,7 +69,7 @@ it('gives two people who act at the same moment different positions', function (
         ->and($participants->positionOf($thread, $third))->toBe(3);
 });
 
-it('records a person only once when the insert races', function () {
+it('keeps one row when the person already has one by the time it records', function () {
     $thread = Thread::factory()->create();
     $participants = app(ThreadParticipants::class);
     $person = User::factory()->create();

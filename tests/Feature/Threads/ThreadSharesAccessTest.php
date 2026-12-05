@@ -19,7 +19,7 @@ function sharedPrivateStack(): array
     return [$owner, $guest, $root, $child];
 }
 
-test('a shared user sees the root and its children but and can drive them', function () {
+test('a shared user sees the root and its children and can drive them', function () {
     [$owner, $guest, $root, $child] = sharedPrivateStack();
     $access = app(ThreadAccess::class);
 

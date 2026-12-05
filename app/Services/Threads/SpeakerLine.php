@@ -18,8 +18,9 @@ final class SpeakerLine
      * decomposed with NFKD, lower-cased, and read as letters, decimal digits and colons only, ignoring everything
      * else and the blank-rendering Hangul fillers. When that spelling starts with `yak:`, the bracket becomes `(`.
      * Text that is not valid UTF-8 is scrubbed first, and if a step fails the bracket counts as a match, so text is
-     * never returned uncleaned. Two limits: letters from other alphabets that only look like Y, a or k are not folded, and filler
-     * longer than the 160-character window between the bracket and the word is not caught.
+     * never returned uncleaned. Three limits: letters from other alphabets that only look like Y, a or k are not folded, a colon look-alike
+     * outside the full-width and small colons (and NFKD's own folds) is not read as a colon, and filler longer than
+     * the 160-character window between the bracket and the word is not caught.
      */
     public static function neutralise(string $text): string
     {
