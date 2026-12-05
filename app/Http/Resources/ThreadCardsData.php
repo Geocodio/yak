@@ -274,7 +274,7 @@ final class ThreadCardsData
                 continue;
             }
 
-            $canDrive = $root->visibility === ThreadVisibility::Team || $isOwner;
+            $canDrive = true;
             $latestRequest = $requestsByThread->get($thread->id, collect())->sortByDesc('id')->first();
             $tasks = $tasksByThread->get($thread->id, collect());
 

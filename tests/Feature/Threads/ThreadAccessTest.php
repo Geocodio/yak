@@ -1,12 +1,16 @@
 <?php
 
+use App\Enums\ThreadShareMode;
+use App\Enums\ThreadStatus;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Policies\ThreadPolicy;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadNotificationGuard;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Broadcast;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -180,3 +184,56 @@ test('thread channels authorize through ThreadAccess', function (string $channel
     $post(User::factory()->create(), $team)->assertOk();
     $post($owner, Thread::factory()->make(['id' => 999999, 'public_id' => 'zzzzzzzz']))->assertForbidden();
 })->with(['private-thread.{id}', 'presence-thread-presence.{id}']);
+
+it('lets a person a private thread is shared with ask, steer and stop', function () {
+    $owner = User::factory()->create();
+    $guest = User::factory()->create();
+    $stranger = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    $access = app(ThreadAccess::class);
+
+    expect($access->canDrive($guest, $thread))->toBeTrue()
+        ->and(app(ThreadPolicy::class)->drive($guest, $thread))->toBeTrue()
+        ->and($access->canDrive($stranger, $thread))->toBeFalse();
+
+    $this->actingAs($guest)->post(route('threads.messages.store', $thread), ['message' => 'Please continue'])->assertRedirect();
+    $this->actingAs($stranger)->post(route('threads.messages.store', $thread), ['message' => 'Please continue'])->assertNotFound();
+});
+
+it('still lets only the owner change who a thread is shared with', function () {
+    $owner = User::factory()->create();
+    $guest = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    $access = app(ThreadAccess::class);
+
+    expect($access->canShare($owner, $thread))->toBeTrue()
+        ->and($access->canShare($guest, $thread))->toBeFalse()
+        ->and($access->isOwner($guest, $thread))->toBeFalse();
+
+    $this->actingAs($guest)->put(route('threads.share.update', $thread), ['mode' => ThreadShareMode::Everyone->value])->assertForbidden();
+
+    expect($thread->refresh()->visibility->value)->toBe('private');
+});
+
+/*
+ * A person a private thread is shared with has the same rights as a teammate on
+ * a team thread, so closing and deleting are open to them as well.
+ */
+it('lets a person a private thread is shared with close and delete it, like a teammate on a team thread', function () {
+    $guest = User::factory()->create();
+    $thread = Thread::factory()->private()->create();
+    $other = Thread::factory()->private()->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    ThreadShare::factory()->create(['thread_id' => $other->id, 'user_id' => $guest->id]);
+    $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('destroy');
+    app()->instance(ThreadSandbox::class, $sandbox);
+
+    $this->actingAs($guest)->post(route('threads.close', $thread))->assertRedirect();
+    $this->actingAs($guest)->delete(route('threads.destroy', $other))->assertRedirect();
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and(Thread::query()->withoutGlobalScopes()->whereKey($other->id)->exists())->toBeFalse();
+});

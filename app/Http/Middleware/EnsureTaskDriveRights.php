@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Mutating legacy task routes drive the task, so a thread task needs drive
- * rights on its thread. A share recipient can read but not drive.
+ * rights on its thread, which anyone who can see the thread has.
  */
 class EnsureTaskDriveRights
 {
