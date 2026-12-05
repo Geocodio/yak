@@ -126,8 +126,8 @@ it('shows who asked for a shared file in a shared thread', function () {
     $this->actingAs($jonas);
 
     visit(route('threads.show', $thread))->wait(1)
-        ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] [data-testid=\"shared-file-asked-by\"]')].map(el => el.textContent.trim()).join('|')", 'JLasked byJonas|PNasked byPriya')
-        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-asked-by\"]').textContent.trim()", 'PNasked byPriya')
+        ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] [data-testid=\"shared-file-asked-by\"]')].map(el => el.textContent.trim()).join('|')", 'JLasked by Jonas|PNasked by Priya')
+        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-asked-by\"]').textContent.trim()", 'PNasked by Priya')
         ->screenshot(filename: 'task-8-shared-files')
         ->resize(375, 667)->wait(0.5)
         ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] .bg-panel-2')].every(el => el.scrollWidth <= el.clientWidth)", true)
