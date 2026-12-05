@@ -17,9 +17,6 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 30;
 
-    /** The follow-up's own text. The queued messages come before it in the turn's prompt. */
-    public const string INSTRUCTIONS = 'Act on the replies that arrived while you were working. They are above this message, each under the line that names who sent it. If none are shown above, an earlier turn already had them: say so in one sentence and change nothing.';
-
     public function __construct(public readonly int $rootTaskId)
     {
         $this->onQueue('default');
@@ -81,17 +78,15 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        // The messages stay queued: the follow-up's turn drains them, so each reaches Claude under the line naming
-        // its own sender and is stored on its own row. The follow-up itself speaks for nobody.
-        $unread = PendingSteeringMessage::where('root_task_id', $this->rootTaskId)->unread()->get();
+        $instructions = "While you were working, these replies arrived:\n\n"
+            . PendingSteeringMessage::render($messages);
 
-        if ($unread->isEmpty()) {
-            return;
-        }
+        $reviewerLogins = $messages->pluck('reviewer_login')->filter()->unique()->values()->all();
 
-        $reviewerLogins = $unread->pluck('reviewer_login')->filter()->unique()->values()->all();
+        $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values());
 
-        if ($factory->create($root, self::INSTRUCTIONS, 'steering', null, $reviewerLogins) !== null) {
+        if ($child !== null) {
+            PendingSteeringMessage::whereIn('id', $messages->pluck('id'))->delete();
             PendingSteeringMessage::publishChange($this->rootTaskId);
         }
     }
