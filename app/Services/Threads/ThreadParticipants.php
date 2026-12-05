@@ -59,6 +59,19 @@ class ThreadParticipants
         });
     }
 
+    /**
+     * Records the person after the work they did is already committed: a lock timeout or deadlock here is
+     * reported and swallowed, so it can never fail the request or skip the steps after it.
+     */
+    public function recordQuietly(Thread $thread, ?User $user): void
+    {
+        try {
+            $this->record($thread, $user);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
     public function positionOf(Thread $thread, ?User $user): ?int
     {
         if ($user === null) {

@@ -1,12 +1,16 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
 use App\Enums\NotificationType;
+use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadPageData;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\RunYakJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -20,10 +24,12 @@ use App\Services\CoOwner\TaskRequester;
 use App\Services\DirectMessageRecipients;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\SteeringDelivery;
+use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadSharing;
 use App\Services\Threads\ThreadTurns;
 use App\Support\Backfills\BackfillThreadTurnMessageAuthors;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -318,7 +324,7 @@ it('backfills authors from the run driver and the drained send key, and is safe 
     $driver = User::factory()->create();
     $sender = User::factory()->create();
     $run = TaskRun::factory()->create(['driver_user_id' => $driver->id]);
-    $prompt = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'prompt', 'uuid' => (string) Str::uuid()]);
+    $prompt = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'prompt', 'text' => 'Rename it', 'uuid' => (string) Str::uuid()]);
     $steer = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'steer', 'uuid' => (string) Str::uuid()]);
     $other = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'steer', 'uuid' => (string) Str::uuid()]);
     DB::table('drained_send_keys')->insert(['root_task_id' => 1, 'send_key' => (string) Str::uuid(), 'author_user_id' => $sender->id, 'message_uuid' => $steer->uuid, 'created_at' => now()]);
@@ -329,4 +335,77 @@ it('backfills authors from the run driver and the drained send key, and is safe 
     expect($prompt->refresh()->author_user_id)->toBe($driver->id)
         ->and($steer->refresh()->author_user_id)->toBe($sender->id)
         ->and($other->refresh()->author_user_id)->toBeNull();
+});
+
+function failingParticipants(): void
+{
+    app()->instance(ThreadParticipants::class, new class extends ThreadParticipants
+    {
+        public function record(Thread $thread, ?User $user, ?CarbonInterface $at = null): void
+        {
+            throw new RuntimeException('Lock wait timeout');
+        }
+    });
+}
+
+it('answering a parked question still resumes the task when recording the participant fails', function () {
+    Queue::fake();
+    $task = YakTask::factory()->withClarificationQuestions()->create(['source' => 'linear', 'mode' => TaskMode::Fix]);
+    failingParticipants();
+
+    $submitted = app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Sam Example', 'dashboard', User::factory()->create());
+
+    expect($submitted)->toBeTrue();
+    Queue::assertPushed(RunYakJob::class);
+});
+
+it('an answer through the thread message path still succeeds when recording the participant fails', function () {
+    [$thread, , , $owner] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    failingParticipants();
+
+    $result = app(ThreadMessageSender::class)->send($thread, User::factory()->create(), new ThreadMessageInput('Desktop', null, null, null, MessageDelivery::Steer, null));
+
+    expect($result->status)->toBe('sent');
+});
+
+it('records the person who replies to a live question through the message path', function () {
+    [$thread] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+
+    app(ThreadMessageSender::class)->send($thread, $priya, new ThreadMessageInput('Desktop', null, null, null, MessageDelivery::Steer, null));
+
+    expect(ThreadTurnMessage::query()->whereNotNull('answered_questions')->sole()->author_user_id)->toBe($priya->id)
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $priya))->toBe(1);
+});
+
+it('records the person who cancels, decides or replies to a live question', function (string $path) {
+    [$thread] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion(), colourQuestion()]);
+    $head = YakTask::query()->where('thread_id', $thread->id)->firstOrFail();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $submitter = app(ClarificationAnswerSubmitter::class);
+
+    match ($path) {
+        'cancel' => $submitter->cancel($head, $jonas->name, 'dashboard', $jonas),
+        'decide' => $submitter->decide($head, $jonas->name, 'dashboard', $jonas),
+        'reply' => $submitter->submitReply($head, 'Both, please', $jonas->name, 'dashboard', $jonas),
+    };
+
+    expect(ThreadTurnMessage::query()->where('author_user_id', $jonas->id)->count())->toBe(1)
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $jonas))->toBe(1);
+})->with(['cancel', 'decide', 'reply']);
+
+it('leaves a continuation prompt and a prompt without text unauthored when backfilling', function () {
+    $driver = User::factory()->create();
+    $run = TaskRun::factory()->create(['driver_user_id' => $driver->id]);
+    $make = fn (?string $text) => ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'prompt', 'text' => $text, 'uuid' => (string) Str::uuid()]);
+    [$withText, $nullText, $emptyText] = [$make('Rename it'), $make(null), $make('')];
+
+    (new BackfillThreadTurnMessageAuthors)->run();
+
+    expect($withText->refresh()->author_user_id)->toBe($driver->id)
+        ->and($nullText->refresh()->author_user_id)->toBeNull()
+        ->and($emptyText->refresh()->author_user_id)->toBeNull();
 });

@@ -13,6 +13,12 @@ return new class extends Migration
             $table->foreignId('author_user_id')->nullable()->after('author_name')->constrained('users')->nullOnDelete();
         });
 
+        if (! collect(Schema::getIndexes('drained_send_keys'))->contains(fn (array $index): bool => $index['columns'] === ['message_uuid'])) {
+            Schema::table('drained_send_keys', function (Blueprint $table) {
+                $table->index('message_uuid');
+            });
+        }
+
         (new BackfillThreadTurnMessageAuthors)->run();
     }
 

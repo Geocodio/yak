@@ -51,7 +51,6 @@ class ClarificationAnswerSubmitter
             return false;
         }
 
-        $this->recordParticipant($task, $user);
         $task->refresh();
 
         TaskLogger::info($task, 'Clarification answered', ['via' => $via, 'answered_by' => $answeredBy, 'answers' => count($answers)]);
@@ -63,10 +62,13 @@ class ClarificationAnswerSubmitter
 
         // A live answer reaches the waiting runner; one given after the wait timed out is stored and the turn's end resumes with it.
         if ($claimed === self::LIVE || $claimed === self::TIMED_OUT) {
+            $this->recordParticipant($task, $user);
+
             return true;
         }
 
         $this->dispatchResume($task);
+        $this->recordParticipant($task, $user);
 
         return true;
     }
@@ -110,12 +112,13 @@ class ClarificationAnswerSubmitter
             return false;
         }
 
-        $this->recordParticipant($task, $user);
         TaskLogger::info($task->refresh(), 'Clarification cancelled', ['via' => $via, 'cancelled_by' => $cancelledBy]);
 
         if ($claimed === self::PARKED) {
             $this->dispatchResume($task, 'Questions cancelled.');
         }
+
+        $this->recordParticipant($task, $user);
 
         return true;
     }
@@ -145,7 +148,7 @@ class ClarificationAnswerSubmitter
     private function recordParticipant(YakTask $task, ?User $user): void
     {
         if ($user !== null && $task->thread instanceof Thread) {
-            app(ThreadParticipants::class)->record($task->thread, $user);
+            app(ThreadParticipants::class)->recordQuietly($task->thread, $user);
         }
     }
 

@@ -308,7 +308,7 @@ class ThreadMessageSender
 
         // Recorded once the task row lock is released: starting a turn locks the thread row before the task row.
         if ($isAnswered && $task->thread instanceof Thread) {
-            app(ThreadParticipants::class)->record($task->thread, $user);
+            app(ThreadParticipants::class)->recordQuietly($task->thread, $user);
         }
 
         return $isAnswered;
