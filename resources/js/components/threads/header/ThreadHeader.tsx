@@ -18,6 +18,8 @@ import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { cancel, requestReview, show } from '@/routes/threads';
 import { update as updateTitle } from '@/routes/threads/title';
+import { PresenceStack } from '@/components/threads/people/PresenceStack';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
@@ -71,6 +73,7 @@ const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-accent-text', c
 /** The thread page header: title and status, the repo line, the three views, the one Open PR action, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onOpenOverview, onMove, failedStepLabel = null, isLegacy = false }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped } = page;
+    const { members, myId } = useMultiplayer(thread);
     const [isSharing, setIsSharing] = useState(false);
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
     const [isBusy, setIsBusy] = useState(false);
@@ -271,6 +274,10 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} subThreadCount={subThreadCount} source={request.source} onOpenChanges={onOpenChanges} onOpenOverview={onOpenOverview} />
                     </div>
                 </div>
+
+                <span className="shrink-0 empty:hidden max-sm:hidden">
+                    <PresenceStack members={members} myId={myId} variant="header" testId="thread-presence" />
+                </span>
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
