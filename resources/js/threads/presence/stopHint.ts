@@ -1,5 +1,5 @@
-import type { PersonRef } from '@/types/people';
-import { namesSentence } from './people';
+import type { PersonRef } from '../../types/people.ts';
+import { namesSentence } from './people.ts';
 
 /**
  * The lines of the hover hint on Stop: whose work a stop would end, then who is here.
