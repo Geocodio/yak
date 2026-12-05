@@ -195,10 +195,10 @@ Claude is told who is speaking too. Every request reaches Claude with the name o
 
 A thread runs on one Claude account for its whole life, whoever sends the request. Once a thread has several people, the **Account** row in the rail says whose account that is: "Runs on Priya's Claude account. Requests from everyone use it."
 
-Two limits:
+Limits:
 
 - A file from before these marks existed, or one that a retry, research or agent run saved, shows no **asked by**.
-- Messages that arrive from Slack, Linear or GitHub while Claude is working are handed to Claude together when the run ends. If they come from several people, that next run shows no **for** mark. A single person with no Yak account is marked by name in a neutral colour.
+- Messages that arrive from Slack, Linear or GitHub while Claude is working are handed to Claude together when the run ends. That next run shows a **for** mark only when all of them come from one person with a Yak account. A reply that arrives while Claude is idle is marked with its sender, by name and in a neutral colour when the sender has no Yak account.
 
 ## Sandbox lifecycle and restore
 
