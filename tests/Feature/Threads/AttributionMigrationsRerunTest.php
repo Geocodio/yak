@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Support\Backfills\BackfillThreadParticipants;
 use App\Support\Backfills\BackfillThreadTurnMessageAuthors;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -61,4 +62,37 @@ it('runs each attribution migration again after its schema step already ran', fu
         ->and(Schema::hasColumn('threads', 'shared_work_started_at'))->toBeTrue()
         ->and(Schema::hasColumn('thread_turn_messages', 'author_user_id'))->toBeTrue()
         ->and(DB::table('thread_participants')->count())->toBe(0);
+});
+
+it('creates the missing indexes and foreign keys when an earlier participants migration died after creating the table', function () {
+    Schema::drop('thread_participants');
+    Schema::create('thread_participants', function (Blueprint $table) {
+        $table->id();
+        $table->foreignId('thread_id');
+        $table->foreignId('user_id');
+        $table->unsignedSmallInteger('position');
+        $table->timestamp('first_acted_at');
+        $table->timestamps();
+    });
+
+    runMigrationUp('2026_12_21_000003_create_thread_participants_table.php');
+
+    $uniqueIndexes = collect(Schema::getIndexes('thread_participants'))->where('unique', true)->pluck('columns')->all();
+    $foreignKeys = collect(Schema::getForeignKeys('thread_participants'))->mapWithKeys(fn (array $key): array => [$key['columns'][0] => $key['foreign_table']])->all();
+
+    expect($uniqueIndexes)->toContain(['thread_id', 'user_id'])->toContain(['thread_id', 'position'])
+        ->and($foreignKeys)->toMatchArray(['thread_id' => 'threads', 'user_id' => 'users']);
+});
+
+it('adds the missing foreign key when the author column exists without it', function () {
+    Schema::table('thread_turn_messages', function (Blueprint $table) {
+        $table->dropConstrainedForeignId('author_user_id');
+    });
+    Schema::table('thread_turn_messages', function (Blueprint $table) {
+        $table->foreignId('author_user_id')->nullable()->after('author_name');
+    });
+
+    runMigrationUp('2026_12_21_000005_add_author_user_id_to_thread_turn_messages_table.php');
+
+    expect(collect(Schema::getForeignKeys('thread_turn_messages'))->contains(fn (array $key): bool => $key['columns'] === ['author_user_id'] && $key['foreign_table'] === 'users'))->toBeTrue();
 });
