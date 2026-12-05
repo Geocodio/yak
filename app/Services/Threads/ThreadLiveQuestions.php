@@ -146,7 +146,7 @@ class ThreadLiveQuestions
         // After a timeout nobody waits on the answer: it stays unconsumed and the turn's end resumes with it.
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], self::answerTexts($round, $answers));
+            $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), self::answerTexts($round, $answers)));
         }
 
         $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, $answeredByUser, ThreadBuilder::answeredQuestions(self::latestRound($task)));
@@ -194,7 +194,7 @@ class ThreadLiveQuestions
             return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser);
         }
 
-        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . $text, null, $answeredByUser);
+        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\TaskAttachmentStager;
 
 /**
@@ -15,11 +16,14 @@ class SteeringText
 {
     public static function for(Thread $thread, PendingSteeringMessage $message): string
     {
-        if ($message->source !== 'thread') {
-            return (string) $message->text;
+        $raw = (string) $message->text;
+
+        if ($message->source !== 'thread' || app(SlashCommands::class)->startsWithKnownCommand($thread, $raw)) {
+            return SpeakerLine::neutralise($raw);
         }
 
-        $text = SpeakerLine::wrap('steer', $message->conversationAuthor()['author_name'], (string) $message->text);
+        $userName = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->value('name');
+        $text = SpeakerLine::wrap('steer', $userName ?? $message->author_name, $raw, $userName === null ? 'thread' : null);
         $attachments = $message->attachments()->get()->all();
 
         if ($attachments === []) {

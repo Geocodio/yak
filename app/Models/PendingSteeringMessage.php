@@ -378,7 +378,7 @@ class PendingSteeringMessage extends Model
                     $message->mode === SteeringMode::Steer ? 'steer' : 'request',
                     $userName ?? $message->author_name,
                     $text,
-                    $userName === null && $message->source !== 'thread' ? (string) $message->source : null,
+                    $userName === null ? (string) $message->source : null,
                 );
             })
             ->implode("\n\n");

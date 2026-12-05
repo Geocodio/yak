@@ -11,6 +11,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
@@ -71,9 +72,10 @@ it('re-sends an unstarted prompt with its uuid', function () {
 it('re-sends unstarted steers with original uuids and skips started ones', function () {
     [$thread, $run, $commands] = lostRunnerTurn();
     $root = YakTask::factory()->create();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
 
     foreach (['00000000-0000-4000-8000-000000000007' => TurnMessageState::Sent, '00000000-0000-4000-8000-000000000008' => TurnMessageState::Queued, '00000000-0000-4000-8000-000000000009' => TurnMessageState::Started] as $uuid => $state) {
-        $pending = PendingSteeringMessage::create(['root_task_id' => $root->id, 'text' => "text of {$uuid}", 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid, 'author_name' => 'Priya Nair']);
+        $pending = PendingSteeringMessage::create(['root_task_id' => $root->id, 'text' => "text of {$uuid}", 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid, 'author_name' => 'Priya Nair', 'author_user_id' => $priya->id]);
         ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'state' => $state, 'pending_steering_message_id' => $pending->id]);
     }
 
