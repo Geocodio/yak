@@ -30,15 +30,17 @@ final class ThreadSharedFilesData
 
         foreach ($files as $file) {
             $versions = [];
-            $firstAskedBy = $askedBy = $askedByRun[$file->task_run_id] ?? [];
+            $firstAskedBy = $askedByRun[$file->task_run_id] ?? [];
+            $latestAskedBy = $firstAskedBy;
 
             foreach ($file->versions as $version) {
+                $latestAskedBy = $askedByRun[$version->task_run_id] ?? [];
                 $versions[] = [
                     'version' => (int) $version->version,
                     'anchorSequence' => $version->anchor_sequence === null ? null : (int) $version->anchor_sequence,
                     'createdAt' => $version->created_at?->toIso8601String() ?? '',
                     'sizeBytes' => (int) $version->size_bytes,
-                    'askedBy' => $askedBy = $askedByRun[$version->task_run_id] ?? [],
+                    'askedBy' => $latestAskedBy,
                 ];
             }
 
@@ -52,7 +54,7 @@ final class ThreadSharedFilesData
                 'anchorSequence' => $file->anchor_sequence === null ? null : (int) $file->anchor_sequence,
                 'createdAt' => $file->created_at?->toIso8601String() ?? '',
                 'updatedAt' => $file->versions->last()?->created_at?->toIso8601String(),
-                'askedBy' => $askedBy,
+                'askedBy' => $latestAskedBy,
                 'firstAskedBy' => $firstAskedBy,
                 'versions' => $versions,
             ];

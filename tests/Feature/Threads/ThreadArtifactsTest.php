@@ -164,3 +164,35 @@ it('waits for the per-task collection lock before pulling shared files mid-turn'
 
     $heldElsewhere->release();
 });
+
+/** Queues the size and one chunk the sandbox answers when a single shared file is pulled mid-turn. */
+function queuePulledFile(FakeSandboxManager $sandboxes, string $content): void
+{
+    $sandboxes->queueExecResult(Process::result((string) strlen($content)));
+    $sandboxes->queueExecResult(Process::result(base64_encode($content)));
+}
+
+it('stores the running turn on a file version saved while Claude asks a question', function () {
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
+    queuePulledFile($this->sandboxes, 'one');
+    app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv']);
+    queuePulledFile($this->sandboxes, 'two, longer');
+    app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv'], $run);
+
+    expect($this->task->artifacts()->shared()->sole()->versions()->sole()->task_run_id)->toBe($run->id);
+});
+
+it('keeps that run when the turn-end collection sees the same file unchanged', function () {
+    $questionRun = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
+    $endRun = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
+    queuePulledFile($this->sandboxes, 'one');
+    app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv']);
+    queuePulledFile($this->sandboxes, 'two, longer');
+    app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv'], $questionRun);
+
+    queueRecording($this->sandboxes, ['shared/flow.csv' => 'two, longer']);
+    app(ThreadArtifacts::class)->collect($this->thread, $endRun);
+
+    $file = $this->task->artifacts()->shared()->sole();
+    expect($file->versions()->count())->toBe(1)->and($file->versions()->sole()->task_run_id)->toBe($questionRun->id);
+});

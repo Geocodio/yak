@@ -3,16 +3,12 @@ import { useState } from 'react';
 import { CopyLinkButton, OpenFileButton, ShareButton, ShareDialog, TeamBadge } from '@/components/threads/files/SharedFileActions';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { SharedFileThumb } from '@/components/threads/files/SharedFileThumb';
-import { kindLabel } from '@/components/threads/files/sharedFiles';
+import { cardPeople, kindLabel } from '@/components/threads/files/sharedFiles';
 import { formatBytes } from '@/lib/format';
 import type { PersonRef } from '@/types/people';
 import type { SharedFile } from '@/types/threads';
 
 const formatTime = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-function uniquePeople(people: PersonRef[]): PersonRef[] {
-    return [...new Map(people.map((person) => [person.id ?? person.name, person])).values()];
-}
 
 function FileRow({ file, threadId, canShare, isTeamThread }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean }) {
     const [isSharing, setIsSharing] = useState(false);
@@ -43,7 +39,7 @@ function FileRow({ file, threadId, canShare, isTeamThread }: { file: SharedFile;
 
 /** The files one Claude reply produced, in the same gutter and weight as the walkthrough card. */
 export function SharedFilesCard({ files, threadId, canShare, isTeamThread, askedBy }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean; askedBy?: PersonRef[] }) {
-    const people = askedBy ?? uniquePeople(files.flatMap((file) => file.firstAskedBy));
+    const people = cardPeople(files, askedBy);
 
     return (
         <div className="flex gap-3" data-testid="thread-shared-files">
@@ -51,7 +47,7 @@ export function SharedFilesCard({ files, threadId, canShare, isTeamThread, asked
             <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-medium text-body">Claude</div>
                 <div className="mt-1 overflow-hidden rounded-[10px] border border-hair bg-panel">
-                    <div className="flex items-center justify-between bg-panel-2 px-3 py-2 text-[12px] text-muted">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-panel-2 px-3 py-2 text-[12px] text-muted">
                         <span>{files.length === 1 ? 'Shared file' : `${files.length} shared files`}</span>
                         {files.length > 1 && <span>Newest last</span>}
                         {people.length > 0 && (

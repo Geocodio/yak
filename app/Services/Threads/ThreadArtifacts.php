@@ -79,8 +79,9 @@ class ThreadArtifacts
      * It shares the per-task collection lock, because both use the task's local `.yak-artifacts` folder.
      *
      * @param  list<string>  $names  Plain file names inside `shared/`.
+     * @param  TaskRun|null  $run  The running turn the files belong to; a new file or version remembers it.
      */
-    public function collectShared(Thread $thread, array $names, int $waitSeconds = 30): void
+    public function collectShared(Thread $thread, array $names, ?TaskRun $run = null, int $waitSeconds = 30): void
     {
         $names = array_values(array_filter($names, fn (string $name): bool => preg_match('/^[A-Za-z0-9_][A-Za-z0-9._ -]*$/', $name) === 1));
         $task = $thread->sharesParentSandbox() ? null : $thread->pullRequestTask();
@@ -94,7 +95,7 @@ class ThreadArtifacts
         $shell = ThreadShell::for($thread);
         $localDir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
 
-        SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $localDir, $names): void {
+        SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $localDir, $names, $run): void {
             File::deleteDirectory($localDir);
             File::ensureDirectoryExists("{$localDir}/shared");
 
@@ -106,7 +107,7 @@ class ThreadArtifacts
                 }
             }
 
-            $this->anchorSharedFiles($thread, ArtifactPersister::persist($task));
+            $this->anchorSharedFiles($thread, ArtifactPersister::persist($task, $run));
         }, $waitSeconds);
     }
 
