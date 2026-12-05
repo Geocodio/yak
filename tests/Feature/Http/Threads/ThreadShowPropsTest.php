@@ -149,7 +149,7 @@ it('builds people for many runs with a fixed number of queries', function () {
     expect($countQueries(30))->toBe($countQueries(3));
 });
 
-it('a thread with one person builds its page with the same number of queries as before this branch', function () {
+it('a thread with one person builds its page in a fixed number of queries and reads no people data', function () {
     $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     $viewer = User::factory()->create();
