@@ -43,8 +43,8 @@ export function RequestGroup({ request, runs = [] }: PanelProps) {
                     {responsibleName ?? <span className="text-muted">Nobody yet</span>}
                 </OverviewRow>
                 <OverviewRow label="Status" testId="request-status">
-                    <span className={cn('inline-flex items-center rounded-pill px-2 py-0.5 text-[12px] font-medium', PILL_TONE[status.tone])}>{status.label}</span>
-                    {person !== null && <span className="ml-1.5 text-muted" data-testid="request-status-person">· {person}</span>}
+                    <span className={cn('inline-flex items-center rounded-pill px-2 py-0.5 text-[12px] font-medium', PILL_TONE[status.tone])}>{status.label}</span>{' '}
+                    {person !== null && <span className="text-muted" data-testid="request-status-person">· {person}</span>}
                 </OverviewRow>
             </OverviewList>
         </OverviewGroup>

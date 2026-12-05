@@ -217,14 +217,12 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
     const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [{ anchorSequence: researchReport.afterSequence }]);
     const footersAfter = placeRunFooters(entries, onOpenRunLog === undefined ? [] : runs);
-    // The first reply of a run says who the run was for.
+    // Every reply of a run whose work is marked says who the run was for.
     const requesterAt = new Map<number, PersonRef>();
-    const markedRuns = new Set<string>();
     entries.forEach((entry, at) => {
         const run = entry.type === 'event' && entry.item.kind === 'text' ? runs.find((candidate) => entry.item.sequence <= candidate.afterSequence) : undefined;
 
-        if (run?.showsAttribution && run.requester && !markedRuns.has(run.runId)) {
-            markedRuns.add(run.runId);
+        if (run?.showsAttribution && run.requester) {
             requesterAt.set(at, run.requester);
         }
     });
