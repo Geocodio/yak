@@ -63,7 +63,7 @@ it('keeps the plain form for a thread message whose user exists', function () {
 });
 
 it('leaves a message Yak framed itself unchanged', function () {
-    expect(SteeringText::for(Thread::factory()->create(), steerMessage('stack', 'framed')))->toBe('framed');
+    expect(SteeringText::for(Thread::factory()->create(), steerMessage('system', 'framed')))->toBe('framed');
 });
 
 it('appends staged attachments', function () {
