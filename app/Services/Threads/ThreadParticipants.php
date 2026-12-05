@@ -28,23 +28,33 @@ class ThreadParticipants
         DB::transaction(function () use ($thread, $user, $at): void {
             $locked = Thread::query()->withoutGlobalScopes()->whereKey($thread->getKey())->lockForUpdate()->first();
 
-            if ($locked === null || ThreadParticipant::query()->where('thread_id', $locked->id)->where('user_id', $user->id)->exists()) {
+            if ($locked === null) {
                 return;
             }
 
-            $position = (int) ThreadParticipant::query()->where('thread_id', $locked->id)->max('position') + 1;
+            // Locking reads see the latest committed rows even inside a caller's snapshot.
+            $existing = ThreadParticipant::query()->where('thread_id', $locked->id)->lockForUpdate()->get();
+
+            if ($existing->contains('user_id', $user->id)) {
+                return;
+            }
+
+            $position = (int) $existing->max('position') + 1;
             $at ??= now();
 
-            ThreadParticipant::query()->create([
+            $inserted = ThreadParticipant::query()->insertOrIgnore([
                 'thread_id' => $locked->id,
                 'user_id' => $user->id,
                 'position' => $position,
                 'first_acted_at' => $at,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
 
-            if ($position === 2 && $locked->shared_work_started_at === null) {
+            if ($inserted === 1 && $position === 2 && $locked->shared_work_started_at === null) {
                 $locked->forceFill(['shared_work_started_at' => $at])->save();
                 $thread->setAttribute('shared_work_started_at', $locked->shared_work_started_at);
+                $thread->syncOriginalAttribute('shared_work_started_at');
             }
         });
     }

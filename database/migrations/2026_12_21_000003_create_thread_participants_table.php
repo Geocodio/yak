@@ -17,6 +17,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['thread_id', 'user_id']);
+            $table->unique(['thread_id', 'position']);
         });
     }
 

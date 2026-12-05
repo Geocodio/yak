@@ -6,6 +6,8 @@ use App\Models\ThreadParticipant;
 use App\Models\User;
 use App\Services\Threads\ThreadParticipants;
 use App\Support\Backfills\BackfillThreadParticipants;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 it('records the first person without marking the thread as shared', function () {
     $thread = Thread::factory()->create();
@@ -20,10 +22,12 @@ it('marks the thread as shared when a second person acts', function () {
     $participants = app(ThreadParticipants::class);
     $participants->record($thread, User::factory()->create(), now()->subHour());
     $participants->record($thread, $second = User::factory()->create(), $at = now()->startOfSecond());
+    $isDirty = $thread->isDirty('shared_work_started_at');
 
     expect($thread->refresh()->shared_work_started_at->equalTo($at))->toBeTrue()
         ->and($participants->positionOf($thread, $second))->toBe(2)
-        ->and($thread->hasSharedWork())->toBeTrue();
+        ->and($thread->hasSharedWork())->toBeTrue()
+        ->and($isDirty)->toBeFalse();
 });
 
 it('keeps the first shared moment and the positions when people act again', function () {
@@ -65,6 +69,27 @@ it('gives two people who act at the same moment different positions', function (
         ->and($participants->positionOf($thread, $third))->toBe(3);
 });
 
+it('records a person only once when the insert races', function () {
+    $thread = Thread::factory()->create();
+    $participants = app(ThreadParticipants::class);
+    $person = User::factory()->create();
+    $participants->record($thread, $person);
+
+    ThreadParticipant::query()->where('thread_id', $thread->id)->delete();
+    ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $person->id, 'position' => 1]);
+
+    DB::transaction(fn () => $participants->record($thread, $person));
+
+    expect(ThreadParticipant::query()->where('thread_id', $thread->id)->count())->toBe(1);
+});
+
+it('does not hand out a position that is already taken', function () {
+    $thread = Thread::factory()->create();
+    ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'position' => 1]);
+
+    expect(fn () => ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'position' => 1]))->toThrow(QueryException::class);
+});
+
 it('backfills participants from earlier runs and marks old shared threads', function () {
     $thread = Thread::factory()->create();
     $soloThread = Thread::factory()->create();
@@ -75,7 +100,16 @@ it('backfills participants from earlier runs and marks old shared threads', func
     TaskRun::factory()->create(['thread_id' => $thread->id, 'driver_user_id' => $jonas->id, 'started_at' => now()]);
     TaskRun::factory()->create(['thread_id' => $soloThread->id, 'driver_user_id' => $priya->id, 'started_at' => now()]);
 
+    $unattributedThread = Thread::factory()->create();
+    TaskRun::factory()->create(['thread_id' => $unattributedThread->id, 'driver_user_id' => $priya->id, 'started_at' => now()]);
+    TaskRun::factory()->create(['thread_id' => $unattributedThread->id, 'driver_user_id' => null, 'started_at' => now()]);
+
     (new BackfillThreadParticipants)->run();
+
+    $jonasRow = ThreadParticipant::query()->where('thread_id', $thread->id)->where('user_id', $jonas->id)->first();
+    expect($jonasRow->first_acted_at->equalTo(TaskRun::query()->where('thread_id', $thread->id)->where('driver_user_id', $jonas->id)->min('started_at')))->toBeTrue()
+        ->and(ThreadParticipant::query()->where('thread_id', $unattributedThread->id)->count())->toBe(1)
+        ->and($unattributedThread->refresh()->shared_work_started_at)->toBeNull();
 
     $participants = app(ThreadParticipants::class);
     expect($participants->positionOf($thread, $jonas))->toBe(1)

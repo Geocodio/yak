@@ -28,16 +28,20 @@ class BackfillThreadParticipants
         $positions = [];
 
         foreach ($drivers as $driver) {
-            $positions[$driver->thread_id] = ($positions[$driver->thread_id] ?? 0) + 1;
+            $position = ($positions[$driver->thread_id] ?? 0) + 1;
 
-            DB::table('thread_participants')->insertOrIgnore([
+            $inserted = DB::table('thread_participants')->insertOrIgnore([
                 'thread_id' => $driver->thread_id,
                 'user_id' => $driver->driver_user_id,
-                'position' => $positions[$driver->thread_id],
+                'position' => $position,
                 'first_acted_at' => $driver->first_started_at,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+
+            if ($inserted > 0) {
+                $positions[$driver->thread_id] = $position;
+            }
         }
 
         $sharedThreadIds = array_keys(array_filter($positions, fn (int $count): bool => $count >= 2));
