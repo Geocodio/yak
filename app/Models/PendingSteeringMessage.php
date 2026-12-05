@@ -313,26 +313,36 @@ class PendingSteeringMessage extends Model
             }
         }
 
-        // The rows are deleted below; the send keys stay so a retry after the drain is still recognised. With no run,
-        // nothing else records a person's message, so every one not from Yak itself keeps a row: the co-owner check
-        // counts its author. A message with no send key is keyed by its uuid.
-        $kept = $messages->filter(fn (self $message): bool => $message->send_key !== null
-            || ($run === null && ! in_array($message->source, self::YAK_SOURCES, true)));
-        $rows = $kept->map(fn (self $message): array => [
-            'root_task_id' => $message->root_task_id,
-            'send_key' => $message->send_key ?? $message->uuid ?? (string) Str::uuid(),
-            'author_user_id' => $message->author_user_id,
-            'author_name' => $message->author_name,
-            'source' => $message->source,
-            'message_uuid' => $message->uuid ?? (string) Str::uuid(),
-            'created_at' => now(),
-        ])->values()->all();
+        self::recordDrained($messages, isFoldedWithoutRun: $run === null);
+        self::whereIn('id', $messages->pluck('id'))->delete();
+    }
+
+    /**
+     * Keeps a row in `drained_send_keys` for messages about to be deleted: every message with a send key, so a
+     * repeat of that key is still recognised; and, when the messages are folded into a description with no turn
+     * message of their own (`$isFoldedWithoutRun`), every message not from Yak itself, so the co-owner check still
+     * counts its author. A message with no send key is keyed by its uuid. Call it in the transaction that deletes
+     * the messages, so a message is never removed without its record.
+     *
+     * @param  Collection<int, self>  $messages
+     */
+    public static function recordDrained(Collection $messages, bool $isFoldedWithoutRun): void
+    {
+        $rows = $messages
+            ->filter(fn (self $message): bool => $message->send_key !== null || ($isFoldedWithoutRun && ! $message->isFromYak()))
+            ->map(fn (self $message): array => [
+                'root_task_id' => $message->root_task_id,
+                'send_key' => $message->send_key ?? $message->uuid ?? (string) Str::uuid(),
+                'author_user_id' => $message->author_user_id,
+                'author_name' => $message->author_name,
+                'source' => $message->source,
+                'message_uuid' => $message->uuid ?? (string) Str::uuid(),
+                'created_at' => now(),
+            ])->values()->all();
 
         if ($rows !== []) {
             DB::table('drained_send_keys')->insert($rows);
         }
-
-        self::whereIn('id', $messages->pluck('id'))->delete();
     }
 
     /**

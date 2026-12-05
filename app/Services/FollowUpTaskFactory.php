@@ -133,7 +133,8 @@ class FollowUpTaskFactory
         ], task: $child);
 
         if ($isResearch) {
-            app(AgentJobDispatcher::class)->dispatch($child, ResearchFollowUpJob::class);
+            // A caller may hold this inside its own transaction (the flush does), so the job waits for the commit.
+            DB::afterCommit(fn () => app(AgentJobDispatcher::class)->dispatch($child, ResearchFollowUpJob::class));
         } else {
             RunFollowUpJob::dispatch($child)->afterCommit();
         }

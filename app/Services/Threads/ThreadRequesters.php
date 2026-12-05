@@ -57,7 +57,7 @@ class ThreadRequesters
 
         $tasks = YakTask::query()
             ->whereIn('thread_id', $threadIds)
-            ->get(['id', 'source', 'author_user_id', 'author_name', 'started_by_user_id', 'slack_follow_up_user_id', 'slack_user_id']);
+            ->get(['id', 'source', 'author_user_id', 'author_name', 'started_by_user_id', 'slack_follow_up_user_id', 'slack_user_id', 'senders_recorded_at']);
         $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
         $teleporterIds = Teleport::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
         $drained = DB::table('drained_send_keys')->whereIn('root_task_id', $tasks->pluck('id'))
@@ -80,7 +80,7 @@ class ThreadRequesters
 
             if ($task->author_user_id !== null) {
                 $people[] = $person($task->author_user_id, (string) $task->source);
-            } elseif (! in_array((string) $task->source, self::SYSTEM_SOURCES, true)) {
+            } elseif (! $this->addsNobodyWithoutAuthor($task)) {
                 $people[] = new ThreadTurnMessage([
                     'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: ($task->slack_user_id ?: (string) $task->source ?: 'unknown')),
                     'source' => (string) $task->source,
@@ -101,6 +101,20 @@ class ThreadRequesters
             : new ThreadTurnMessage(['author_name' => $row->author_name ?: $row->source, 'source' => (string) $row->source]));
 
         return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue));
+    }
+
+    /**
+     * A task with no author user from a source Yak writes, or a flushed follow-up whose folded senders are recorded
+     * in `drained_send_keys` (counted there), adds nobody by itself. A follow-up flushed before senders were recorded
+     * carries text from people recorded nowhere, so it stays a requester without access.
+     */
+    private function addsNobodyWithoutAuthor(YakTask $task): bool
+    {
+        if ($task->source === 'steering') {
+            return $task->senders_recorded_at !== null;
+        }
+
+        return in_array((string) $task->source, self::SYSTEM_SOURCES, true);
     }
 
     /**

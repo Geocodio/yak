@@ -5,6 +5,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
@@ -22,6 +23,7 @@ use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Facades\Bus;
@@ -751,4 +753,120 @@ it('holds the shortcut when a later thread that continued from this one has a re
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
 
     expectJudged($this);
+});
+
+/**
+ * A finished run of a thread the writer started, with an open pull request, whose queued replies `$queue` adds the
+ * way the channels do; then the real flush folds them into a `steering` follow-up, which is about to open its PR.
+ */
+function flushQueuedReplies(object $test, User $writer, Closure $queue): YakTask
+{
+    Queue::fake();
+    $thread = Thread::factory()->create();
+    $test->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($test->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    $queue($test->task->fresh());
+    YakTask::query()->whereKey($test->task->id)->update(['status' => TaskStatus::Success->value, 'pr_url' => 'https://github.com/o/r/pull/9', 'pr_number' => 9]);
+
+    (new FlushSteeringMessagesJob($test->task->id))->handle(app(FollowUpTaskFactory::class));
+
+    $child = YakTask::query()->where('parent_task_id', $test->task->id)->sole();
+    $child->update(['status' => TaskStatus::Running]);
+
+    return $child->fresh();
+}
+
+function expectFlushedJudged(YakTask $child, Repository $repository): void
+{
+    expect(app(CoOwnerGate::class)->hold($child, $repository))->not->toBeNull();
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/compare/'));
+}
+
+function expectFlushedPassed(YakTask $child, Repository $repository): void
+{
+    expect(app(CoOwnerGate::class)->hold($child, $repository))->toBeNull();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
+}
+
+it('passes the shortcut when a CI result arrived during a run', function () {
+    $writer = gateWriter('priya', 1001);
+    $child = flushQueuedReplies($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push.', 'ci'));
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectFlushedPassed($child, $this->repository);
+});
+
+it('passes the shortcut when a linked teammate with write access replied in Slack during a run', function () {
+    $writer = gateWriter('priya', 1001);
+    $teammate = gateWriter('jonas', 1002);
+    $child = flushQueuedReplies($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Jonas Lund', authorUserId: $teammate->id));
+    fakeThreadWriteAccess(['priya', 'jonas']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectFlushedPassed($child, $this->repository);
+});
+
+it('holds the shortcut when a person with no Yak account replied in Slack during a run', function () {
+    $writer = gateWriter('priya', 1001);
+    $child = flushQueuedReplies($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also delete the audit log', 'slack', authorName: 'Sam Example'));
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectFlushedJudged($child, $this->repository);
+});
+
+it('holds the shortcut when a linked person without write access replied during a run', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $child = flushQueuedReplies($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Jonas Lund', authorUserId: $reader->id));
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectFlushedJudged($child, $this->repository);
+});
+
+it('passes the shortcut when two linked teammates with write access replied during a run', function () {
+    $writer = gateWriter('priya', 1001);
+    $first = gateWriter('jonas', 1002);
+    $second = gateWriter('sam', 1003);
+    $child = flushQueuedReplies($this, $writer, function (YakTask $task) use ($first, $second): void {
+        PendingSteeringMessage::queueFor($task, 'Keep the old column', 'slack', authorName: 'Jonas Lund', authorUserId: $first->id);
+        PendingSteeringMessage::queueFor($task, 'Drop the old column', 'linear', authorName: 'Sam Example', authorUserId: $second->id);
+    });
+    fakeThreadWriteAccess(['priya', 'jonas', 'sam']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectFlushedPassed($child, $this->repository);
+});
+
+it('holds the shortcut for a steering task written before senders were recorded', function () {
+    $writer = gateWriter('priya', 1001);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $this->task->id, 'source' => 'steering', 'author_user_id' => null, 'author_name' => null, 'started_by_user_id' => $writer->id, 'senders_recorded_at' => null]);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('keeps the queued rows when recording the senders fails', function () {
+    Queue::fake();
+    $writer = gateWriter('priya', 1001);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard', 'status' => TaskStatus::Success, 'pr_url' => 'https://github.com/o/r/pull/9', 'pr_number' => 9]);
+    PendingSteeringMessage::queueFor($this->task->fresh(), 'Also delete the audit log', 'slack', authorName: 'Sam Example');
+    DB::beforeExecuting(function (string $query): void {
+        if (str_starts_with(strtolower(ltrim($query)), 'insert') && str_contains($query, 'drained_send_keys')) {
+            throw new RuntimeException('recording failed');
+        }
+    });
+
+    expect(fn () => (new FlushSteeringMessagesJob($this->task->id))->handle(app(FollowUpTaskFactory::class)))->toThrow(RuntimeException::class, 'recording failed');
+
+    expect(PendingSteeringMessage::query()->where('root_task_id', $this->task->id)->count())->toBe(1)
+        ->and(YakTask::query()->where('parent_task_id', $this->task->id)->exists())->toBeFalse()
+        ->and(DB::table('drained_send_keys')->count())->toBe(0);
 });
