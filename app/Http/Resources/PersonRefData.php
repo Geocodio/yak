@@ -47,7 +47,7 @@ final class PersonRefData
             $words = preg_split('/\s+/', trim($name), -1, PREG_SPLIT_NO_EMPTY) ?: [$name];
 
             return [
-                'id' => $user?->id ?? $userId,
+                'id' => $user === null ? $userId : $user->id,
                 'name' => $name,
                 'firstName' => $words[0],
                 'initials' => $user?->initials() ?? ThreadMessagesData::initials($name),
