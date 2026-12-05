@@ -320,7 +320,7 @@ class ThreadLiveQuestions
     {
         $answered = (array) $task->clarificationAnswersAwaitingResume();
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
-        PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
+        PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
     }

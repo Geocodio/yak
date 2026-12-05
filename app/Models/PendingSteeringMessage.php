@@ -358,29 +358,44 @@ class PendingSteeringMessage extends Model
     public static function renderForTurn(Collection $messages, ?Thread $thread = null): string
     {
         $names = User::query()->whereKey($messages->pluck('author_user_id')->filter()->unique()->all())->pluck('name', 'id');
-        $slashCommands = $thread === null ? null : app(SlashCommands::class);
 
         return $messages
-            ->map(function (PendingSteeringMessage $message) use ($names, $thread, $slashCommands): string {
-                $text = (string) $message->text;
+            ->map(function (PendingSteeringMessage $message) use ($names, $thread): string {
+                $text = $message->forTurn($thread, $names[$message->author_user_id] ?? null);
 
-                if ($message->source === 'system') {
-                    return '- ' . SpeakerLine::neutralise($text);
-                }
-
-                if ($slashCommands !== null && $slashCommands->startsWithKnownCommand($thread, $text)) {
-                    return SpeakerLine::neutralise($text);
-                }
-
-                $userName = $names[$message->author_user_id] ?? null;
-
-                return SpeakerLine::wrap(
-                    $message->mode === SteeringMode::Steer ? 'steer' : 'request',
-                    $userName ?? $message->author_name,
-                    $text,
-                    $userName === null ? (string) $message->source : null,
-                );
+                return $message->isFromYak() ? '- ' . $text : $text;
             })
             ->implode("\n\n");
+    }
+
+    /**
+     * Whether Yak itself wrote the text (its own notes and CI results): it carries no person.
+     */
+    public function isFromYak(): bool
+    {
+        return in_array($this->source, ['system', 'ci'], true);
+    }
+
+    /**
+     * The message as Claude reads it, whether it is drained into a turn or steered into a running one: the line
+     * naming its sender in front of its text. `$verifiedName` is the Yak user's name when the author has an
+     * account; otherwise the stored name is marked as unverified with the message's source. Yak's own text and a
+     * message that starts with one of the thread's slash commands stay bare, because the line in front of a slash
+     * command would stop Claude seeing the slash.
+     */
+    public function forTurn(?Thread $thread, ?string $verifiedName): string
+    {
+        $text = (string) $this->text;
+
+        if ($this->isFromYak() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
+            return SpeakerLine::neutralise($text);
+        }
+
+        return SpeakerLine::wrap(
+            $this->mode === SteeringMode::Steer ? 'steer' : 'request',
+            $verifiedName ?? $this->author_name,
+            $text,
+            $verifiedName === null ? (string) $this->source : null,
+        );
     }
 }

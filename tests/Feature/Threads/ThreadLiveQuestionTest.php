@@ -722,6 +722,7 @@ it('sends an answer given after the timeout as a thread message when the finishe
 
     expect($message->text)->toContain('Laptop')
         ->and($message->author_name)->toBe('Test person')
+        ->and($message->author_user_id)->toBe($user->id)
         ->and($message->answered_questions)->not->toBeNull()
         ->and($task->clarificationAnswersAwaitingResume())->toBeNull()
         ->and(ThreadLiveQuestions::isOpen($task))->toBeFalse()

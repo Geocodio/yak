@@ -8,22 +8,15 @@ use App\Models\User;
 use App\Services\TaskAttachmentStager;
 
 /**
- * The text a steering message reaches the runner with. A message from a
- * person starts with the line naming who sent it and that it is a steer, and carries its
- * staged attachments. Messages Yak framed itself pass through unchanged.
+ * The text a steering message reaches the runner with: the same line a drained message gets, naming who sent it,
+ * followed by the message's staged attachments.
  */
 class SteeringText
 {
     public static function for(Thread $thread, PendingSteeringMessage $message): string
     {
-        $raw = (string) $message->text;
-
-        if ($message->source !== 'thread' || app(SlashCommands::class)->startsWithKnownCommand($thread, $raw)) {
-            return SpeakerLine::neutralise($raw);
-        }
-
         $userName = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->value('name');
-        $text = SpeakerLine::wrap('steer', $userName ?? $message->author_name, $raw, $userName === null ? 'thread' : null);
+        $text = $message->forTurn($thread, $userName);
         $attachments = $message->attachments()->get()->all();
 
         if ($attachments === []) {

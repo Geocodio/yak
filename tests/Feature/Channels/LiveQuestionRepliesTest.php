@@ -4,6 +4,8 @@ use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
 use App\Models\LinearOauthConnection;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\ThreadEventPublisher;
@@ -55,6 +57,17 @@ it('tells the Slack thread about a live question and answers it from a reply', f
     expect((array) liveRunnerCommands($thread, 'answer_question')[0]['answers'])->toBe(['Which width?' => 'Laptop'])
         ->and($task->refresh()->liveClarificationRound())->toBeNull()
         ->and($task->status)->toBe(TaskStatus::Running);
+});
+
+it('credits the Yak user behind the Slack account that answered a live question', function () {
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U_REPLY_USER']);
+    [$thread, , $task] = threadWithRunningTurn();
+    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100']);
+    questionLineFor($thread, [widthQuestion()]);
+
+    postSlackReply('2');
+
+    expect(ThreadTurnMessage::query()->where('author_user_id', $jonas->id)->exists())->toBeTrue();
 });
 
 it('passes a Slack reply to a multi-question live round to Claude in words', function () {
