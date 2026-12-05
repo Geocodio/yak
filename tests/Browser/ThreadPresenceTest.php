@@ -39,7 +39,7 @@ function presenceThread(): array
 {
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
-    $thread = Thread::factory()->create(['created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id]);
+    $thread = Thread::factory()->create(['created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id, 'title' => 'Plan the quarterly import review with the whole team and the vendor']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $priya->id]);
     // The in-process server answers every later request as the last person signed in, so the thread must be in each person's list.
     YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $jonas->id]);
@@ -50,11 +50,11 @@ function presenceThread(): array
 
 const FACES = '[data-testid="thread-presence"] [data-person-id]';
 
-it('shows who else has the thread open', function () {
-    withReverbBundle(function () {
+it('shows who else has the thread open', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
         [$priya, $jonas, $thread, $url] = presenceThread();
 
-        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $priyaPage = joinAs($priya, $url, $theme)->resize(1280, 800);
         $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
         $priyaPage->wait(1);
         $jonasPage->wait(1);
@@ -66,10 +66,10 @@ it('shows who else has the thread open', function () {
 
         $priyaPage->assertPresent("[data-testid=\"thread-row-presence-{$thread->public_id}\"]")
             ->assertMissing("[data-testid=\"thread-starter-{$thread->public_id}\"]")
-            ->screenshot(filename: 'step-2-presence-header-light')
+            ->screenshot(filename: "step-2-presence-header-{$theme}")
             ->assertNoJavaScriptErrors();
     });
-});
+})->with(['light', 'dark']);
 
 it('removes a person who closes the thread', function () {
     withReverbBundle(function () {
@@ -117,14 +117,14 @@ it('shows nothing new to a person alone', function () {
     });
 });
 
-it('shows four faces and a count for five people', function () {
-    withReverbBundle(function () {
+it('shows four faces and a count for five people', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
         [$priya, , , $url] = presenceThread();
         $others = collect(['Jonas Lund', 'Sam Example', 'Elena Costa', 'Marta Ruiz'])->map(fn (string $name) => User::factory()->create(['name' => $name]));
 
-        $priyaPage = joinAs($priya, $url)->resize(1440, 800);
+        $priyaPage = joinAs($priya, $url, $theme)->resize(1440, 800);
         $others->each(fn (User $user) => joinAs($user, $url));
-        $priyaPage->wait(2)->screenshot(filename: 'step-2-presence-overflow-light');
+        $priyaPage->wait(2)->screenshot(filename: "step-2-presence-overflow-{$theme}");
 
         expect($priyaPage->script("document.querySelectorAll('" . FACES . "').length"))->toBe(4)
             ->and($priyaPage->script("document.querySelector('[data-testid=\"thread-presence-more\"]').textContent.trim()"))->toBe('+1')
@@ -132,7 +132,7 @@ it('shows four faces and a count for five people', function () {
 
         $priyaPage->assertNoJavaScriptErrors();
     });
-});
+})->with(['light', 'dark']);
 
 it('shows no presence without realtime', function () {
     if (realtimeBundleIsBuilt()) {
@@ -162,21 +162,21 @@ it('keeps presence out of the phone web view', function () {
 const TYPING = '[data-testid="thread-typing"]';
 const COMPOSER = '[data-testid="thread-composer-input"]';
 
-it('shows that a teammate is writing, without the text', function () {
-    withReverbBundle(function () {
+it('shows that a teammate is writing, without the text', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
         [$priya, $jonas, , $url] = presenceThread();
 
-        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $priyaPage = joinAs($priya, $url, $theme)->resize(1280, 800);
         $jonasPage = joinAs($jonas, $url);
         $jonasPage->type(COMPOSER, 'secret draft');
         $priyaPage->wait(1)->assertPresent(TYPING)->assertSeeIn(TYPING, 'Jonas is writing to Claude')
-            ->screenshot(filename: 'step-2-typing-light');
+            ->screenshot(filename: "step-2-typing-{$theme}");
 
         expect($priyaPage->script('document.body.innerText'))->not->toContain('secret draft');
 
         $priyaPage->wait(6)->assertMissing(TYPING)->assertNoJavaScriptErrors();
     });
-});
+})->with(['light', 'dark']);
 
 it('clears the typing line when the teammate sends', function () {
     withReverbBundle(function () {

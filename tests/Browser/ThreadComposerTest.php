@@ -93,7 +93,7 @@ it('shows Stop only while Claude works and posts the stop', function () {
     $page->wait(3)->assertNoJavaScriptErrors();
 });
 
-it('says whose work a stop would end', function () {
+it('says whose work a stop would end', function (string $theme) {
     $sam = User::factory()->create(['name' => 'Sam Example']);
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
     $thread = Thread::factory()->create(['created_by_user_id' => $sam->id, 'owner_user_id' => $sam->id]);
@@ -105,13 +105,13 @@ it('says whose work a stop would end', function () {
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
     $this->actingAs($sam);
 
-    $page = visit("/threads/{$thread->public_id}")->resize(1280, 800);
+    $page = ($theme === 'dark' ? visit("/threads/{$thread->public_id}")->inDarkMode() : visit("/threads/{$thread->public_id}"))->resize(1280, 800);
     $page->hover('[data-testid="thread-stop"]')->wait(1);
     $page
         ->assertSeeIn('[data-testid="thread-stop-hint"]', "Stops Claude's work for Jonas")
-        ->screenshot(filename: 'step-2-stop-hint-light')
+        ->screenshot(filename: "step-2-stop-hint-{$theme}")
         ->assertNoJavaScriptErrors();
-});
+})->with(['light', 'dark']);
 
 it('gives Stop no hint in a thread with one person', function () {
     [$user, $thread] = composerThread();
