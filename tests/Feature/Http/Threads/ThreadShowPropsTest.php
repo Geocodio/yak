@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\ThreadBlockReason;
+use App\Models\Artifact;
+use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -145,4 +147,38 @@ it('builds people for many runs with a fixed number of queries', function () {
     };
 
     expect($countQueries(30))->toBe($countQueries(3));
+});
+
+it('a thread with one person builds its page with the same number of queries as before this branch', function () {
+    $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $viewer = User::factory()->create();
+    $run = runWithEvent($thread, $task, 1, $viewer);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'author_user_id' => $viewer->id, 'text' => 'Also']);
+    Artifact::factory()->shared()->create(['yak_task_id' => $task->id, 'task_run_id' => $run->id]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $response = $this->actingAs($viewer)->get("/threads/{$thread->public_id}")->assertOk();
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('runs.0.requester', null)->where('runs.0.steeredBy', [])->where('runs.0.stoppedBy', null)
+        ->where('sharedFiles.0.askedBy', []));
+
+    expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'thread_participants')))->toHaveCount(0)
+        ->and($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "users" where 0 = 1')))->toHaveCount(0)
+        ->and($queries->count())->toBe(104);
+});
+
+it('sends the account owner name only once the thread is shared', function () {
+    $owner = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $owner->id])->id]);
+    $viewer = User::factory()->create();
+
+    $this->actingAs($viewer)->getJson(route('threads.environment.show', $thread))->assertJsonPath('account.ownerName', null)->assertJsonPath('account.isShared', false);
+
+    $thread->forceFill(['shared_work_started_at' => now()])->save();
+
+    $this->actingAs($viewer)->getJson(route('threads.environment.show', $thread->refresh()))->assertJsonPath('account.ownerName', 'Priya Nair')->assertJsonPath('account.isShared', true);
 });

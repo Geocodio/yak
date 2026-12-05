@@ -50,7 +50,7 @@ final class ThreadMessagesData
 
         $rows = ThreadTurnMessage::query()
             ->whereHas('taskRun', fn ($runs) => $runs->where('thread_id', $thread->id))
-            ->with(['taskRun.task.attachments', 'taskRun.task.author', 'taskRun.task.startedBy', 'taskRun.driver', 'pendingSteeringMessage.attachments', 'attachments', 'author'])
+            ->with(['taskRun.task.attachments', 'taskRun.task.author', 'taskRun.task.startedBy', 'taskRun.driver', 'pendingSteeringMessage.attachments', 'attachments', ...($thread->hasSharedWork() ? ['author'] : [])])
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
@@ -144,7 +144,7 @@ final class ThreadMessagesData
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
                 ...$author,
-                'author' => $person($row->author, $authorName ?? $author['authorName']),
+                'author' => $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName']),
                 'isRetry' => $isRetry,
                 'retryNumber' => $isRetry ? TaskRun::query()->where('yak_task_id', $run->yak_task_id)->where('kind', TaskRunKind::Retry)->where('id', '<=', $run->id)->whereNotIn('id', $firstRunIds)->count() : null,
                 'model' => $steer !== null ? $steer->model : $run->model,
@@ -172,7 +172,7 @@ final class ThreadMessagesData
         // The first turn writes its message row later, so until a run exists the starting request is the pending message.
         if ($rows->isEmpty() && $root !== null && filled($root->description) && ! $thread->runs()->exists()) {
             $continuesLegacy = $thread->continued_from_thread_id !== null && Thread::query()->withoutGlobalScopes()->whereKey($thread->continued_from_thread_id)->where('is_legacy', true)->exists();
-            $messages[] = self::initialMessage($continuesLegacy ? ($thread->headTask() ?? $root) : $root, $person);
+            $messages[] = self::initialMessage($continuesLegacy ? ($thread->headTask() ?? $root) : $root, $person, $thread->hasSharedWork());
         }
 
         $delivered = array_filter(array_column($messages, 'uuid'));
@@ -217,7 +217,7 @@ final class ThreadMessagesData
     /**
      * @return array{id: string, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
      */
-    private static function initialMessage(YakTask $task, Closure $person): array
+    private static function initialMessage(YakTask $task, Closure $person, bool $isShared): array
     {
         $files = $task->attachments()->where('context', TaskAttachment::CONTEXT_REQUEST)->whereNull('thread_turn_message_id')->get();
         $attachments = array_values($files->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all());
@@ -228,7 +228,7 @@ final class ThreadMessagesData
             'uuid' => null,
             'text' => (string) $task->description,
             ...($author = self::author($task, $task->author?->name, $task->author_name, $task->startedBy?->name)),
-            'author' => $person($task->author, $author['authorName']),
+            'author' => $person($isShared ? $task->author : null, $author['authorName']),
             'isRetry' => false,
             'retryNumber' => null,
             'model' => null,

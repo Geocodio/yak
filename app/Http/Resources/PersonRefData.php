@@ -26,14 +26,15 @@ final class PersonRefData
 
     /**
      * Loads the thread's participant positions once; the closure then answers
-     * for any number of people without further queries.
+     * for any number of people without further queries. A thread with one person has no colours to give, so the
+     * positions are not read for it.
      *
      * @return Closure(?User, ?string=): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
      */
     public static function resolver(Thread $thread): Closure
     {
         /** @var array<int, int> $positions */
-        $positions = ThreadParticipant::query()->where('thread_id', $thread->id)->pluck('position', 'user_id')->map(fn ($position) => (int) $position)->all();
+        $positions = $thread->hasSharedWork() ? ThreadParticipant::query()->where('thread_id', $thread->id)->pluck('position', 'user_id')->map(fn ($position) => (int) $position)->all() : [];
 
         return function (?User $user, ?string $fallbackName = null) use ($positions): ?array {
             $name = $user?->name ?? $fallbackName;

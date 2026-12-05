@@ -30,11 +30,11 @@ final class ThreadSharedFilesData
 
         foreach ($files as $file) {
             $versions = [];
-            $firstAskedBy = $askedByRun[$file->task_run_id] ?? [];
+            $firstAskedBy = $file->task_run_id === null ? [] : ($askedByRun[$file->task_run_id] ?? []);
             $latestAskedBy = $firstAskedBy;
 
             foreach ($file->versions as $version) {
-                $latestAskedBy = $askedByRun[$version->task_run_id] ?? [];
+                $latestAskedBy = $version->task_run_id === null ? [] : ($askedByRun[$version->task_run_id] ?? []);
                 $versions[] = [
                     'version' => (int) $version->version,
                     'anchorSequence' => $version->anchor_sequence === null ? null : (int) $version->anchor_sequence,
@@ -73,7 +73,7 @@ final class ThreadSharedFilesData
     {
         $runIds = $files->pluck('task_run_id')->merge($files->flatMap->versions->pluck('task_run_id'))->filter()->unique()->all();
 
-        if ($runIds === []) {
+        if ($runIds === [] || ! $thread->hasSharedWork()) {
             return [];
         }
 

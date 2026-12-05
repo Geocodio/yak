@@ -113,7 +113,8 @@ final class ThreadRunLogData
      * The runs that have events, each with where its answer ends, so the page can offer a full log after it.
      *
      * `requester`, `steeredBy` and `stoppedBy` say who the run was for; `showsAttribution` is true only for work
-     * that started once the thread had become shared.
+     * that started once the thread had become shared. A thread with one person builds none of the people: the three
+     * keys stay empty and no people are read.
      *
      * @return list<array{runId: string, afterSequence: int, durationSeconds: int, stepCount: int, isRetry: bool, model: ?string, isActive: bool, startedAt: ?string, requester: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, steeredBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, stoppedBy: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, showsAttribution: bool}>
      */
@@ -125,9 +126,10 @@ final class ThreadRunLogData
 
         ['runs' => $runs, 'ends' => $ends] = ThreadMilestonesData::boundaries($thread);
         $summaries = [];
-        $person = PersonRefData::resolver($thread);
-        $messagesByRun = ThreadTurnMessage::query()->with('author')->whereIn('task_run_id', $runs->pluck('id'))->orderBy('id')->get()->groupBy('task_run_id');
-        $stoppers = User::query()->whereIn('id', $runs->pluck('stopped_by_user_id')->filter())->get()->keyBy('id');
+        $isShared = $thread->hasSharedWork();
+        $person = $isShared ? PersonRefData::resolver($thread) : fn (): null => null;
+        $messagesByRun = $isShared ? ThreadTurnMessage::query()->with('author')->whereIn('task_run_id', $runs->pluck('id'))->orderBy('id')->get()->groupBy('task_run_id') : collect();
+        $stoppers = $isShared ? User::query()->whereIn('id', $runs->pluck('stopped_by_user_id')->filter())->get()->keyBy('id') : collect();
 
         foreach ($runs as $run) {
             if (isset($ends[$run->id])) {
@@ -158,7 +160,7 @@ final class ThreadRunLogData
                     'requester' => $requester,
                     'steeredBy' => array_values($steeredBy),
                     'stoppedBy' => $person($stoppers->get($run->stopped_by_user_id)),
-                    'showsAttribution' => $thread->shared_work_started_at !== null && $startedAt !== null && $startedAt->greaterThanOrEqualTo($thread->shared_work_started_at),
+                    'showsAttribution' => $isShared && $startedAt !== null && $startedAt->greaterThanOrEqualTo($thread->shared_work_started_at),
                 ];
             }
         }

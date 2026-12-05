@@ -70,7 +70,7 @@ final class ThreadEnvironmentData
                 'name' => $account->name,
                 'kind' => $account->kind->value,
                 'isYours' => $viewer !== null && $account->owner_user_id === $viewer->id,
-                'ownerName' => $account->owner?->name,
+                'ownerName' => $thread->hasSharedWork() ? $account->owner?->name : null,
                 'isShared' => $thread->hasSharedWork(),
             ],
             'model' => $thread->model,

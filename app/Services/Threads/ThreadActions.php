@@ -25,9 +25,14 @@ class ThreadActions
      */
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
-        if (Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->value('shared_work_started_at') === null) {
+        $sharedAt = Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->value('shared_work_started_at');
+
+        if ($sharedAt === null) {
             return;
         }
+
+        $thread->setAttribute('shared_work_started_at', $sharedAt);
+        $thread->syncOriginalAttribute('shared_work_started_at');
 
         $actorRef = PersonRefData::for($thread, $actor);
 

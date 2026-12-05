@@ -10,5 +10,5 @@ New fields on thread show (`GET threads/{thread}`), on each entry of `sharedFile
 
 New fields on the thread environment (`GET threads/{thread}/environment`), inside `account`:
 
-- `account.ownerName`: the full name of the person whose Claude account it is, or null for an account that belongs to the team.
+- `account.ownerName`: the full name of the person whose Claude account it is, or null for an account that belongs to the team, and null while only one person has worked in the thread.
 - `account.isShared`: true once a second person has worked in the thread.

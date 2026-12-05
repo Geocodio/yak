@@ -4,7 +4,7 @@
         "isYours": false,
         "kind": "setup_token",
         "name": "Team account",
-        "ownerName": "Priya Nair"
+        "ownerName": null
     },
     "branch": "yak/move-search",
     "deployment": null,
