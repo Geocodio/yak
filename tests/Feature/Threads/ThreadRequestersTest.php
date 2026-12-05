@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Device;
 use App\Models\TaskRun;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
@@ -76,8 +78,9 @@ it('reads the messages with one query', function () {
     expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(2);
 });
 
-it('reads a family of one root, two sub-threads and 300 messages in a fixed number of queries', function () {
-    $root = Thread::factory()->create();
+it('reads a family of one root, two sub-threads, an earlier thread and 300 messages in a fixed number of queries', function () {
+    $earlier = Thread::factory()->create();
+    $root = Thread::factory()->create(['continued_from_thread_id' => $earlier->id]);
     $children = Thread::factory()->count(2)->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
     $users = User::factory()->count(3)->create();
     foreach ([$root, ...$children] as $thread) {
@@ -87,9 +90,10 @@ it('reads a family of one root, two sub-threads and 300 messages in a fixed numb
     }
 
     ThreadFileEdit::factory()->create(['thread_id' => $children[1]->id, 'user_id' => $users[0]->id]);
+    Teleport::factory()->create(['thread_id' => $earlier->id, 'device_id' => Device::factory()->create(['user_id' => $users[1]->id])->id]);
     DB::enableQueryLog();
     $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($children[0]);
     $queries = count(DB::getQueryLog());
 
-    expect($requesters)->toHaveCount(3)->and($queries)->toBe(6);
+    expect($requesters)->toHaveCount(3)->and($queries)->toBe(8);
 });

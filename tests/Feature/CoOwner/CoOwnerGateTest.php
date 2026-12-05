@@ -3,11 +3,14 @@
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\TeleportState;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
+use App\Models\Device;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
@@ -20,7 +23,9 @@ use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 function gateConfig(string $mode = 'enforce'): string
 {
@@ -579,4 +584,81 @@ it('passes the shortcut when every author, starter and file editor in the family
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
 
     expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+});
+
+it('holds the shortcut when a request under a system source has an author without write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $this->task->id, 'source' => 'dashboard', 'author_user_id' => $reader->id, 'started_by_user_id' => $writer->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when a person without write access asked in the thread that /clear continued from', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $earlier = Thread::factory()->create();
+    $thread = Thread::factory()->create(['continued_from_thread_id' => $earlier->id]);
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $earlier)->id, 'author_user_id' => $reader->id, 'author_name' => 'Jonas Lund']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when a person without write access teleported the thread', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    Teleport::factory()->down()->inState(TeleportState::Completed)->create(['thread_id' => $thread->id, 'device_id' => Device::factory()->create(['user_id' => $reader->id])->id]);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when a retry folded in a queued message from a person without write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    DB::table('drained_send_keys')->insert(['root_task_id' => $this->task->id, 'send_key' => (string) Str::uuid(), 'author_user_id' => $reader->id, 'message_uuid' => (string) Str::uuid(), 'created_at' => now()]);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('passes the shortcut for a thread started from Slack by a linked person with write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'source' => 'slack', 'slack_user_id' => 'U123', 'author_name' => 'Priya Nair', 'started_by_user_id' => $writer->id, 'author_user_id' => $writer->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair', 'source' => 'slack']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+it('passes the shortcut for a thread started from Linear by a linked person with write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'source' => 'linear', 'slack_user_id' => null, 'author_name' => 'Priya Nair', 'started_by_user_id' => $writer->id, 'author_user_id' => $writer->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair', 'source' => 'linear']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
 });

@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\TurnMessageKind;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadFileEdit;
 use App\Models\ThreadTurnMessage;
@@ -12,6 +13,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The people whose requests shaped a thread: the distinct authors of its
@@ -39,22 +41,15 @@ class ThreadRequesters
     /**
      * Everyone who asked anywhere in the thread's family (its root and every
      * sub-thread), with no time cut-off, for the co-owner check. Every task in the
-     * family from outside Yak with no user adds a name-only requester, whatever
-     * its prompt row says, and so does everyone who saved a file.
+     * family adds its author and its starter, whatever its source; a task from
+     * outside Yak with no author user adds a name-only requester, whatever its
+     * prompt row says; and so does everyone who saved a file.
      *
      * @return Collection<int, array{user: ?User, name: string}>
      */
     public function everyoneWhoAskedIn(Thread $thread): Collection
     {
-        $rootId = $thread->root_thread_id ?? $thread->id;
-        $threadIds = Thread::query()->withoutGlobalScopes()
-            ->where(fn ($query) => $query->whereKey($rootId)->orWhere('root_thread_id', $rootId))
-            ->pluck('id')
-            ->push($thread->id)
-            ->map(fn (mixed $id): int => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
+        $threadIds = $this->familyIds($thread);
 
         $messages = $this->messages($threadIds, null, isForGate: true)->get();
 
@@ -62,7 +57,9 @@ class ThreadRequesters
             ->whereIn('thread_id', $threadIds)
             ->get(['id', 'source', 'author_user_id', 'author_name', 'started_by_user_id', 'slack_follow_up_user_id', 'slack_user_id']);
         $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
-        $userIds = $tasks->pluck('author_user_id')->merge($tasks->pluck('started_by_user_id'))->merge($editorIds)->filter()->unique()->values();
+        $teleporterIds = Teleport::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
+        $queuedAuthorIds = DB::table('drained_send_keys')->whereIn('root_task_id', $tasks->pluck('id'))->whereNotNull('author_user_id')->distinct()->pluck('author_user_id');
+        $userIds = $tasks->pluck('author_user_id')->merge($tasks->pluck('started_by_user_id'))->merge($editorIds)->merge($teleporterIds)->merge($queuedAuthorIds)->filter()->unique()->values();
         $users = User::query()->whereIn('id', $userIds)->get()->keyBy('id');
 
         $person = function (mixed $userId, string $source) use ($users): ThreadTurnMessage {
@@ -76,13 +73,13 @@ class ThreadRequesters
         $fromTasks = $tasks->flatMap(function (YakTask $task) use ($person): array {
             $people = [];
 
-            if (! in_array((string) $task->source, self::SYSTEM_SOURCES, true)) {
-                $people[] = $task->author_user_id !== null
-                    ? $person($task->author_user_id, (string) $task->source)
-                    : new ThreadTurnMessage([
-                        'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: ($task->slack_user_id ?: (string) $task->source ?: 'unknown')),
-                        'source' => (string) $task->source,
-                    ]);
+            if ($task->author_user_id !== null) {
+                $people[] = $person($task->author_user_id, (string) $task->source);
+            } elseif (! in_array((string) $task->source, self::SYSTEM_SOURCES, true)) {
+                $people[] = new ThreadTurnMessage([
+                    'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: ($task->slack_user_id ?: (string) $task->source ?: 'unknown')),
+                    'source' => (string) $task->source,
+                ]);
             }
 
             if ($task->started_by_user_id !== null) {
@@ -93,8 +90,34 @@ class ThreadRequesters
         });
 
         $fromEdits = $editorIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'file_edit'));
+        $fromTeleports = $teleporterIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'teleport'));
+        $fromQueue = $queuedAuthorIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'queued'));
 
-        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits));
+        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue));
+    }
+
+    /**
+     * The thread, its root and every sub-thread, and every thread it continues from (`/clear`, a move to another
+     * repository, a teleport onto an earlier thread) with their sub-threads, in one recursive query.
+     *
+     * @return array<int, int>
+     */
+    private function familyIds(Thread $thread): array
+    {
+        $rows = DB::select(<<<'SQL'
+            WITH RECURSIVE family (id, root_thread_id, continued_from_thread_id) AS (
+                SELECT id, root_thread_id, continued_from_thread_id FROM threads WHERE id = ?
+                UNION
+                SELECT threads.id, threads.root_thread_id, threads.continued_from_thread_id
+                FROM threads
+                JOIN family ON threads.id = family.root_thread_id
+                    OR threads.id = family.continued_from_thread_id
+                    OR threads.root_thread_id = family.id
+            )
+            SELECT id FROM family
+            SQL, [$thread->id]);
+
+        return collect(array_column($rows, 'id'))->map(fn (mixed $id): int => (int) $id)->push((int) $thread->id)->unique()->values()->all();
     }
 
     /**
