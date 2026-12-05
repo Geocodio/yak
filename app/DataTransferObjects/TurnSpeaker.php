@@ -51,7 +51,7 @@ final readonly class TurnSpeaker
             return self::nobody();
         }
 
-        $author = $task->author_user_id === null ? null : User::query()->find($task->author_user_id);
+        $author = $task->author_user_id === null ? null : User::query()->whereKey($task->author_user_id)->first();
 
         if ($author !== null) {
             return self::person($author);
@@ -61,7 +61,7 @@ final readonly class TurnSpeaker
             return self::outside($task->author_name, (string) $task->source);
         }
 
-        $starter = $task->started_by_user_id === null ? null : User::query()->find($task->started_by_user_id);
+        $starter = $task->started_by_user_id === null ? null : User::query()->whereKey($task->started_by_user_id)->first();
 
         return $starter === null ? self::nobody() : self::person($starter);
     }
@@ -73,7 +73,7 @@ final readonly class TurnSpeaker
      */
     public static function forAnsweredRound(array $round): self
     {
-        $answerer = ($round['answered_by_user_id'] ?? null) === null ? null : User::query()->find($round['answered_by_user_id']);
+        $answerer = ($round['answered_by_user_id'] ?? null) === null ? null : User::query()->whereKey($round['answered_by_user_id'])->first();
 
         return $answerer === null ? self::outside(is_string($round['answered_by'] ?? null) ? $round['answered_by'] : null, 'thread') : self::person($answerer);
     }
