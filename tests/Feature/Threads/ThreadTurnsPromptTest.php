@@ -46,7 +46,7 @@ it('looks the senders of drained messages up once', function () {
 
     $messages = PendingSteeringMessage::takeableFor($task);
     DB::enableQueryLog();
-    PendingSteeringMessage::render($messages);
+    PendingSteeringMessage::renderForTurn($messages);
     $userQueries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "users"') || str_contains($query['query'], 'from `users`'));
 
     expect($userQueries)->toHaveCount(1);

@@ -165,7 +165,7 @@ class ThreadTurns
             }
 
             $drained = PendingSteeringMessage::takeableFor($task);
-            $queued = $drained->isEmpty() ? null : PendingSteeringMessage::render($drained, $thread);
+            $queued = $drained->isEmpty() ? null : PendingSteeringMessage::renderForTurn($drained, $thread);
             $spoken = $driver === null || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
                 ? $prompt
                 : SpeakerLine::wrap('request', $driver->name, $prompt);
@@ -204,7 +204,7 @@ class ThreadTurns
             $participants->record($thread, $driver);
 
             foreach ($drained->where('source', '!=', 'system')->pluck('author_user_id')->filter()->unique() as $authorUserId) {
-                $participants->record($thread, User::query()->find($authorUserId));
+                $participants->record($thread, User::query()->whereKey($authorUserId)->first());
             }
 
             PendingSteeringMessage::drain($task, $drained, $run);

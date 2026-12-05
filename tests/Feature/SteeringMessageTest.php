@@ -91,7 +91,7 @@ test('queueFor records the reviewer login when given', function () {
     expect($msg->reviewer_login)->toBe('alice');
 });
 
-test('flush renders a github_review message behind its wrapper line, not a bullet', function () {
+test('flush renders a github_review message as its own paragraph, not a bullet', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
     PendingSteeringMessage::queueFor($root, 'plain note', 'dashboard');
     PendingSteeringMessage::queueFor(
@@ -105,8 +105,8 @@ test('flush renders a github_review message behind its wrapper line, not a bulle
         ->shouldReceive('create')
         ->once()
         ->withArgs(function (YakTask $parent, string $instructions, string $source) {
-            return str_contains($instructions, "[Yak: request from someone without a Yak account]\n\nplain note\n\n")
-                && str_contains($instructions, "\n\n> Quoted summary\n\nInline comments:\n```\nsome hunk\n```")
+            return str_contains($instructions, "- plain note\n")
+                && str_contains($instructions, "\n> Quoted summary\n\nInline comments:\n```\nsome hunk\n```\n")
                 && ! str_contains($instructions, '- > Quoted summary');
         })
         ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
@@ -218,4 +218,17 @@ test('a steered message the run never took still flushes as a follow-up', functi
     (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
 
     expect(PendingSteeringMessage::count())->toBe(0);
+});
+
+test('a flushed follow-up description has no wrapper lines', function () {
+    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/widgets/pull/1']);
+    PendingSteeringMessage::queueFor($root, 'plain note', 'dashboard', authorName: 'Priya Nair');
+
+    $this->mock(FollowUpTaskFactory::class)
+        ->shouldReceive('create')
+        ->once()
+        ->withArgs(fn (YakTask $parent, string $instructions): bool => preg_match('/^\[Yak:/m', $instructions) === 0 && str_contains($instructions, '- plain note'))
+        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
+
+    (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
 });

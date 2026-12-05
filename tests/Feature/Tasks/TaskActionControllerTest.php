@@ -54,7 +54,7 @@ test('retry folds thread replies queued during the failed run into the fresh run
 
     $this->post(route('threads.retry', $task->thread));
 
-    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n[Yak: request from someone without a Yak account]\n\nUpdate Cory's title too");
+    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n- Update Cory's title too");
     expect(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunYakJob::class);
 });
@@ -653,4 +653,15 @@ test('a waiting task that moved on gets no setup failure message', function () {
 
     Queue::assertNotPushed(SendNotificationJob::class);
     expect($task->fresh()->resume_after_setup_at)->toBeNull();
+});
+
+test('a retry writes the waiting messages into the description without wrapper lines', function () {
+    Queue::fake();
+    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update the title']);
+    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Also the footer', 'source' => 'slack', 'author_name' => 'Priya Nair']);
+
+    $this->post(route('threads.retry', $task->thread));
+
+    expect(preg_match('/^\[Yak:/m', $task->fresh()->description))->toBe(0)
+        ->and($task->fresh()->description)->toContain('- Also the footer');
 });

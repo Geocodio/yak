@@ -271,7 +271,7 @@ class PendingSteeringMessage extends Model
 
         self::drain($task, $messages);
 
-        return self::render($messages, $task->thread);
+        return self::render($messages);
     }
 
     /**
@@ -333,14 +333,29 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Each message from a person or a channel starts with the line naming its sender, followed by its text as
+     * The plain list for a stored description that people read: a bullet per message. A GitHub review's formatted
+     * text (quoted summary, "Inline comments:", fenced hunks) breaks a bullet item, so it gets its own paragraph.
+     *
+     * @param  Collection<int, PendingSteeringMessage>  $messages
+     */
+    public static function render(Collection $messages): string
+    {
+        return $messages
+            ->map(fn (PendingSteeringMessage $message): string => $message->source === 'github_review'
+                ? "\n" . $message->text . "\n"
+                : '- ' . $message->text)
+            ->implode("\n");
+    }
+
+    /**
+     * The text for Claude's prompt in a thread turn. Each message from a person or a channel starts with the line naming its sender, followed by its text as
      * written, so a GitHub review's formatted text (quoted summary, "Inline comments:", fenced hunks) stays intact.
      * Yak's own notes (source `system`) stay bullets. A message that starts with one of the thread's slash commands
      * is left bare, because the wrapper in front of it would stop Claude seeing the slash. Senders are looked up once.
      *
      * @param  Collection<int, PendingSteeringMessage>  $messages
      */
-    public static function render(Collection $messages, ?Thread $thread = null): string
+    public static function renderForTurn(Collection $messages, ?Thread $thread = null): string
     {
         $names = User::query()->whereKey($messages->pluck('author_user_id')->filter()->unique()->all())->pluck('name', 'id');
         $slashCommands = $thread === null ? null : app(SlashCommands::class);
