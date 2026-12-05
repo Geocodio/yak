@@ -144,7 +144,7 @@ final class ThreadMessagesData
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
                 ...$author,
-                'author' => $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName']),
+                'author' => $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName'], $row->author_user_id),
                 'isRetry' => $isRetry,
                 'retryNumber' => $isRetry ? TaskRun::query()->where('yak_task_id', $run->yak_task_id)->where('kind', TaskRunKind::Retry)->where('id', '<=', $run->id)->whereNotIn('id', $firstRunIds)->count() : null,
                 'model' => $steer !== null ? $steer->model : $run->model,
@@ -228,7 +228,7 @@ final class ThreadMessagesData
             'uuid' => null,
             'text' => (string) $task->description,
             ...($author = self::author($task, $task->author?->name, $task->author_name, $task->startedBy?->name)),
-            'author' => $person($isShared ? $task->author : null, $author['authorName']),
+            'author' => $person($isShared ? $task->author : null, $author['authorName'], $task->author_user_id),
             'isRetry' => false,
             'retryNumber' => null,
             'model' => null,

@@ -448,7 +448,7 @@ it('builds no picture or colour for the person in a thread with one person', fun
 
     $message = ThreadMessagesData::for($thread)[0];
 
-    expect($message['author']['name'])->toBe('Jonas Lund')->and($message['author']['avatarUrl'])->toBeNull()->and($message['author']['colour'])->toBeNull();
+    expect($message['author']['id'])->toBe($jonas->id)->and($message['author']['name'])->toBe('Jonas Lund')->and($message['author']['avatarUrl'])->toBeNull()->and($message['author']['colour'])->toBeNull();
 });
 
 it('falls back to the stored name on the author when the user was deleted', function () {

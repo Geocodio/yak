@@ -29,14 +29,14 @@ final class PersonRefData
      * for any number of people without further queries. A thread with one person has no colours to give, so the
      * positions are not read for it.
      *
-     * @return Closure(?User, ?string=): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
+     * @return Closure(?User, ?string=, ?int=): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
      */
     public static function resolver(Thread $thread): Closure
     {
         /** @var array<int, int> $positions */
         $positions = $thread->hasSharedWork() ? ThreadParticipant::query()->where('thread_id', $thread->id)->pluck('position', 'user_id')->map(fn ($position) => (int) $position)->all() : [];
 
-        return function (?User $user, ?string $fallbackName = null) use ($positions): ?array {
+        return function (?User $user, ?string $fallbackName = null, ?int $userId = null) use ($positions): ?array {
             $name = $user === null ? $fallbackName : $user->name;
 
             if ($name === null || trim($name) === '') {
@@ -47,7 +47,7 @@ final class PersonRefData
             $words = preg_split('/\s+/', trim($name), -1, PREG_SPLIT_NO_EMPTY) ?: [$name];
 
             return [
-                'id' => $user?->id,
+                'id' => $user?->id ?? $userId,
                 'name' => $name,
                 'firstName' => $words[0],
                 'initials' => $user?->initials() ?? ThreadMessagesData::initials($name),
