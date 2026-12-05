@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
 use App\Services\TaskLogger;
+use App\Services\Threads\ThreadRequesters;
 use App\Support\ApprovalFloor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -64,8 +65,7 @@ class CoOwnerGate
                 return $this->createRequest($task, $repository, $outcome);
             }
 
-            $requester = $this->requesters->for($task);
-            if ($requester !== null && $this->writeAccess->hasWriteAccess($repository, $requester)) {
+            if ($this->requestersHaveWriteAccess($task, $repository)) {
                 return $this->passed($task);
             }
 
@@ -79,6 +79,25 @@ class CoOwnerGate
         }
 
         return $this->createRequest($task, $repository, $outcome);
+    }
+
+    /**
+     * A thread's change passes on write access only when someone asked and every person who asked has a Yak user
+     * with write access; any other task is judged by its original requester.
+     */
+    private function requestersHaveWriteAccess(YakTask $task, Repository $repository): bool
+    {
+        if ($task->thread_id === null) {
+            $requester = $this->requesters->for($task);
+
+            return $requester !== null && $this->writeAccess->hasWriteAccess($repository, $requester);
+        }
+
+        $requesters = app(ThreadRequesters::class)->sinceLastPullRequest($task->thread);
+
+        return $requesters->isNotEmpty()
+            && $requesters->every(fn (array $requester): bool => $requester['user'] !== null
+                && $this->writeAccess->hasWriteAccess($repository, $requester['user']));
     }
 
     /**

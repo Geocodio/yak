@@ -7,6 +7,9 @@ use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
@@ -14,6 +17,7 @@ use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 
@@ -91,11 +95,11 @@ it('opens the PR for exempt tasks', function (array $attributes) {
 
 it('opens the PR without a Co-owner line when the requester has write access', function () {
     $user = User::factory()->withGitHub()->create();
-    $this->task->update(['started_by_user_id' => $user->id]);
+    $task = threadGateTask([$user]);
     $this->mock(GitHubWriteAccess::class, fn ($mock) => $mock->shouldReceive('hasWriteAccess')->andReturn(true));
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('src/a.php')]));
 
-    expect(app(CoOwnerGate::class)->hold($this->task, $this->repository))->toBeNull();
+    expect(app(CoOwnerGate::class)->hold($task, $this->repository))->toBeNull();
     Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
 });
 
@@ -282,4 +286,75 @@ it('records the concerns file source and commit on a hold', function () {
 
     expect($request->profile_source)->toBe('file')
         ->and($request->profile_commit_sha)->toBe('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+});
+
+function threadGateTask(array $requesters): YakTask
+{
+    $thread = Thread::factory()->create();
+    $task = test()->task;
+    $task->update(['thread_id' => $thread->id, 'started_by_user_id' => null]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'started_at' => now()]);
+    foreach ($requesters as $requester) {
+        ThreadTurnMessage::factory()->create($requester instanceof User
+            ? ['task_run_id' => $run->id, 'author_user_id' => $requester->id, 'author_name' => $requester->name]
+            : ['task_run_id' => $run->id, 'author_name' => $requester, 'source' => 'linear']);
+    }
+
+    return $task->fresh();
+}
+
+function fakeThreadWriteAccess(array $loginsWithWrite): void
+{
+    test()->mock(GitHubWriteAccess::class, fn ($mock) => $mock->shouldReceive('hasWriteAccess')
+        ->andReturnUsing(fn ($repository, User $user): bool => in_array($user->github_login, $loginsWithWrite, true)));
+}
+
+it('judges the change when one requester lacks write access', function () {
+    $writer = User::factory()->withGitHub()->create(['github_login' => 'priya', 'github_id' => 1001]);
+    $reader = User::factory()->withGitHub()->create(['github_login' => 'jonas', 'github_id' => 1002]);
+    $task = threadGateTask([$writer, $reader]);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($task, $this->repository))->not->toBeNull();
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+it('judges the change when a requester has no Yak account', function () {
+    $writer = User::factory()->withGitHub()->create(['github_login' => 'priya', 'github_id' => 1001]);
+    $task = threadGateTask([$writer, 'Sam Example']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($task, $this->repository))->not->toBeNull();
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+it('passes when every requester has write access, checking each person once', function () {
+    $first = User::factory()->withGitHub()->create(['github_login' => 'priya', 'github_id' => 1001]);
+    $second = User::factory()->withGitHub()->create(['github_login' => 'jonas', 'github_id' => 1002]);
+    $task = threadGateTask([$first, $second, $first]);
+    $this->mock(GitHubWriteAccess::class, fn ($mock) => $mock->shouldReceive('hasWriteAccess')->twice()->andReturn(true));
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($task, $this->repository))->toBeNull();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+it('judges a thread task nobody asked for', function () {
+    $task = threadGateTask([]);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($task, $this->repository))->not->toBeNull();
+});
+
+it('holds the change when the requester lookup throws', function () {
+    $user = User::factory()->withGitHub()->create();
+    $task = threadGateTask([$user]);
+    $this->mock(ThreadRequesters::class, fn ($mock) => $mock->shouldReceive('sinceLastPullRequest')->andThrow(new RuntimeException('boom')));
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('src/a.php')]));
+
+    $request = app(CoOwnerGate::class)->hold($task, $this->repository);
+
+    expect($request->hold_reasons)->toBe(['gate_error']);
 });
