@@ -200,6 +200,16 @@ Limits:
 - A file from before these marks existed, or one that a retry, research or agent run saved, shows no **asked by**.
 - Messages that arrive from Slack, Linear or GitHub while Claude is working are handed to Claude together when the run ends. That next run shows a **for** mark only when all of them come from one person with a Yak account. A reply that arrives while Claude is idle is marked with its sender, by name and in a neutral colour when the sender has no Yak account.
 
+## Who is here
+
+While someone else has a thread open, the header shows the faces of everyone present (you first, at most four, then a count), and the open thread's row in the sidebar shows them too. With nobody else there, nothing shows. Opening a thread does not make a person a participant; only asking, steering or stopping does.
+
+While a teammate types a request, "Jonas is writing to Claude" appears at the top edge of the composer. Yak never shows what a person is typing to Claude before they send it. The signal carries no text, is not stored, and goes away a few seconds after the last keystroke, when the message is sent, or when the teammate leaves.
+
+Hovering Stop says whose work it would end and who is here, for example "Stops Claude's work for Jonas" and "Jonas and Priya are here". A thread with one person shows no hint.
+
+All of this needs realtime (Reverb) to be configured. Without it the thread works as before and shows none of it.
+
 ## Sandbox lifecycle and restore
 
 The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
