@@ -2,6 +2,8 @@
 
 namespace App\Services\Threads;
 
+use Normalizer;
+
 /**
  * The one line Yak writes in front of a person's message so Claude knows who is speaking. Yak is the only author
  * of a line that starts with `[Yak:`: the name and the text are cleaned so nothing a person types can produce a second one.
@@ -10,23 +12,42 @@ final class SpeakerLine
 {
     public const string UNKNOWN_SENDER = 'someone without a Yak account';
 
-    /** How many characters after an opening bracket are read to decide what they spell. */
-    private const int WINDOW = 24;
+    /** Fillers that render as nothing although they are letters. */
+    private const string FILLERS = '\x{115F}\x{1160}\x{3164}\x{FFA0}';
+
+    /** A character that counts toward the spelling: a letter, digit, symbol (circled letters), or colon. Fillers do not count. */
+    private const string SIGNIFICANT_CHARACTERS = '\p{L}\p{N}\p{So}:\x{FF1A}';
+
+    private const string SIGNIFICANT = '(?![' . self::FILLERS . '])[' . self::SIGNIFICANT_CHARACTERS . ']';
+
+    /** Everything else: spaces, format characters, combining marks, punctuation and fillers. */
+    private const string SKIPPABLE = '(?:' . self::ASCII_SKIPPABLE . '|[^' . self::SIGNIFICANT_CHARACTERS . ']|[' . self::FILLERS . '])';
+
+    /** The ASCII characters that are not letters, digits or a colon, listed first so they match without a property lookup. */
+    private const string ASCII_SKIPPABLE = '[\x00-\x2F\x3B-\x40\x5B-\x60\x7B-\x7F]';
+
+    /** How many significant characters after a bracket are read, and how many skippable ones may precede each. */
+    private const int SIGNIFICANT_READ = 8;
+
+    private const int SKIPPABLE_PER_CHARACTER = 40;
 
     /**
      * Text Yak did not write cannot open a Yak line. Every opening bracket (`[` and any other Unicode open
-     * punctuation, such as full-width, CJK and curly brackets) is checked by what the next 24 characters spell once
-     * everything that is not a letter, digit or colon is ignored (spaces, punctuation, combining marks, format
-     * characters and fillers all drop out; compatibility forms are folded when ext-intl is present). When the
-     * spelling starts with `yak:`, that bracket becomes `(`. The window is bounded, so the cost is linear. Text that
-     * is not valid UTF-8 is scrubbed first, and if the pattern fails every opening bracket is replaced, so text is
-     * never returned uncleaned. Letters from other alphabets that look like Y, a or k are not folded.
+     * punctuation, such as full-width, CJK and curly brackets) is checked by what the characters after it spell: up
+     * to eight letters, digits, symbols or colons are read, each preceded by up to forty skippable characters
+     * (spaces, punctuation, format characters, combining marks, fillers). The characters are decomposed with
+     * ext-intl when it is present, lower-cased and reduced to letters, digits and colons; when that spells `yak:`,
+     * the bracket becomes `(`. Every quantifier is bounded and possessive, so the cost is linear. Text that is not
+     * valid UTF-8 is scrubbed first, and if the pattern fails every opening bracket is replaced, so text is never
+     * returned uncleaned. Two limits: letters from other alphabets that only look like Y, a or k are not folded, and
+     * more than forty skippable characters between the bracket and the word, or between its letters, are not caught.
      */
     public static function neutralise(string $text): string
     {
         $scrubbed = mb_scrub($text, 'UTF-8');
+        $read = '(?:' . self::SKIPPABLE . '{0,' . self::SKIPPABLE_PER_CHARACTER . '}+' . self::SIGNIFICANT . '){1,' . self::SIGNIFICANT_READ . '}+';
         $cleaned = preg_replace_callback(
-            '/\p{Ps}(?=(.{0,' . self::WINDOW . '}))/su',
+            '/\p{Ps}(?=(' . $read . '))/su',
             fn (array $match): string => self::spellsYak($match[1]) ? '(' : mb_substr($match[0], 0, 1),
             $scrubbed,
         );
@@ -34,14 +55,14 @@ final class SpeakerLine
         return $cleaned ?? self::replaceEveryOpeningBracket($scrubbed);
     }
 
-    private static function spellsYak(string $window): bool
+    private static function spellsYak(string $read): bool
     {
-        // A window with only ASCII and no colon cannot spell `yak:`; this keeps long runs of brackets cheap.
-        if (! str_contains($window, ':') && ! preg_match('/[^\x00-\x7F]/', $window)) {
+        // Without a colon in an ASCII read nothing can spell `yak:`; this keeps long runs of brackets cheap.
+        if (! str_contains($read, ':') && ! preg_match('/[^\x00-\x7F]/', $read)) {
             return false;
         }
 
-        return str_starts_with(self::spelling($window), 'yak:');
+        return str_starts_with(self::spelling($read), 'yak:');
     }
 
     /**
@@ -56,7 +77,7 @@ final class SpeakerLine
 
         $window = str_replace("\u{FF1A}", ':', mb_strtolower($window));
 
-        return preg_replace('/[^\p{L}\p{N}:]|[\x{115F}\x{1160}\x{3164}\x{FFA0}]/u', '', $window) ?? 'yak:';
+        return preg_replace('/[^\p{L}\p{N}:]|[' . self::FILLERS . ']/u', '', $window) ?? 'yak:';
     }
 
     private static function replaceEveryOpeningBracket(string $text): string

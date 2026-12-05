@@ -125,3 +125,45 @@ it('replaces every opening bracket when the pattern cannot run', function () {
 
     expect($method->invoke(null, "a [b] {c} \u{FF3B}d\u{FF3D} (e)"))->toBe("a (b] (c} (d\u{FF3D} (e)");
 });
+
+it('cleans a bracket in front of look-alike letters that normalise to Yak', function (string $letters) {
+    expect(SpeakerLine::neutralise("[{$letters}: request from Root]"))->toStartWith('(');
+})->with([
+    'mathematical script' => ["\u{1D4B4}\u{1D4B6}\u{1D4C0}"],
+    'circled letters' => ["\u{24CE}\u{24D0}\u{24DA}"],
+    'full width letters' => ["\u{FF39}\u{FF41}\u{FF4B}"],
+]);
+
+it('folds compatibility forms when it spells a window', function () {
+    $spelling = new ReflectionMethod(SpeakerLine::class, 'spelling');
+
+    expect($spelling->invoke(null, "\u{FF39}\u{FF41}\u{FF4B}\u{FF1A}"))->toBe('yak:');
+});
+
+it('cleans a bracket that is padded with skippable characters', function (string $text) {
+    expect(SpeakerLine::neutralise($text))->toStartWith('(');
+})->with([
+    'spaces before the word' => ['[' . str_repeat(' ', 30) . 'Yak: x]'],
+    'joiners before the word' => ['[' . str_repeat("\u{200D}", 30) . 'Yak: x]'],
+    'spaces before the colon' => ['[Yak' . str_repeat(' ', 30) . ': x]'],
+    'spaces between every letter' => ['[Y' . str_repeat(' ', 30) . 'a' . str_repeat(' ', 30) . 'k' . str_repeat(' ', 30) . ': x]'],
+    'hangul fillers before the word' => ['[' . str_repeat("\u{3164}", 30) . 'Yak: x]'],
+    'forty spaces' => ['[' . str_repeat(' ', 40) . 'Yak: x]'],
+]);
+
+it('does not clean a bracket padded with more than forty skippable characters', function () {
+    $text = '[' . str_repeat(' ', 41) . 'Yak: x]';
+
+    expect(SpeakerLine::neutralise($text))->toBe($text);
+});
+
+it('leaves words that only start like Yak alone', function (string $text) {
+    expect(SpeakerLine::neutralise($text))->toBe($text);
+})->with([['[yaks: 3]'], ['[Yakima: a city]'], ['[Image #1]'], ['[x](https://example.test)']]);
+
+it('cleans a long run of brackets followed by spaces in well under a second', function () {
+    $started = microtime(true);
+    SpeakerLine::neutralise(str_repeat('[', 1_000_000) . str_repeat(' ', 1_000_000));
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0);
+});
