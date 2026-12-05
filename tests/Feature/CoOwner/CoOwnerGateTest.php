@@ -294,7 +294,7 @@ function threadGateTask(array $requesters): YakTask
     $thread = Thread::factory()->create();
     $task = test()->task;
     $starter = collect($requesters)->first(fn ($requester) => $requester instanceof User);
-    $task->update(['thread_id' => $thread->id, 'started_by_user_id' => $starter?->id]);
+    $task->update(['thread_id' => $thread->id, 'started_by_user_id' => $starter?->id, 'source' => 'dashboard']);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'started_at' => now()]);
     foreach ($requesters as $requester) {
         ThreadTurnMessage::factory()->create($requester instanceof User
@@ -450,7 +450,7 @@ it('passes when the starter and every requester in the family have write access'
     $second = gateWriter('jonas', 1002);
     $root = Thread::factory()->create();
     $child = Thread::factory()->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
-    $this->task->update(['thread_id' => $child->id, 'started_by_user_id' => $first->id]);
+    $this->task->update(['thread_id' => $child->id, 'started_by_user_id' => $first->id, 'source' => 'dashboard']);
     ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $root)->id, 'author_user_id' => $first->id, 'author_name' => 'Priya Nair']);
     ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $child)->id, 'author_user_id' => $second->id, 'author_name' => 'Jonas Lund']);
     $this->mock(GitHubWriteAccess::class, fn ($mock) => $mock->shouldReceive('hasWriteAccess')->twice()->andReturn(true));
@@ -516,10 +516,66 @@ it('passes the shortcut when the file editor has write access', function () {
     $writer = gateWriter('priya', 1001);
     $editor = gateWriter('jonas', 1002);
     $thread = Thread::factory()->create();
-    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id]);
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
     ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
     ThreadFileEdit::factory()->create(['thread_id' => $thread->id, 'user_id' => $editor->id]);
     fakeThreadWriteAccess(['priya', 'jonas']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+});
+
+it('holds the shortcut when a person without write access started a sub-thread', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $root = Thread::factory()->create();
+    $child = Thread::factory()->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $this->task->update(['thread_id' => $root->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    YakTask::factory()->create(['thread_id' => $child->id, 'source' => 'stack', 'started_by_user_id' => $reader->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $root)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when a follow-up task\'s author has no write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    $reply = YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $this->task->id, 'source' => 'slack', 'author_user_id' => $reader->id, 'started_by_user_id' => $writer->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($reply, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when an outside follow-up task carries no name at all', function () {
+    $writer = gateWriter('priya', 1001);
+    $thread = Thread::factory()->create();
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    $reply = YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $this->task->id, 'source' => 'linear', 'author_user_id' => null, 'author_name' => null, 'slack_follow_up_user_id' => null, 'slack_user_id' => null, 'started_by_user_id' => $writer->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($reply, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('passes the shortcut when every author, starter and file editor in the family has write access', function () {
+    $first = gateWriter('priya', 1001);
+    $second = gateWriter('jonas', 1002);
+    $root = Thread::factory()->create();
+    $child = Thread::factory()->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $this->task->update(['thread_id' => $root->id, 'started_by_user_id' => $first->id, 'source' => 'dashboard']);
+    YakTask::factory()->create(['thread_id' => $child->id, 'source' => 'stack', 'started_by_user_id' => $second->id]);
+    YakTask::factory()->create(['thread_id' => $root->id, 'source' => 'slack', 'author_user_id' => $second->id, 'started_by_user_id' => $first->id]);
+    ThreadFileEdit::factory()->create(['thread_id' => $child->id, 'user_id' => $second->id]);
+    $this->mock(GitHubWriteAccess::class, fn ($mock) => $mock->shouldReceive('hasWriteAccess')->twice()->andReturn(true));
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
 
     expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();

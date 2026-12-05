@@ -60,27 +60,41 @@ class ThreadRequesters
 
         $tasks = YakTask::query()
             ->whereIn('thread_id', $threadIds)
-            ->whereNotIn('source', self::SYSTEM_SOURCES)
-            ->whereNull('author_user_id')
-            ->where(fn ($query) => $query->whereNotNull('author_name')->orWhereNotNull('slack_follow_up_user_id')->orWhereNotNull('slack_user_id'))
-            ->get();
-
-        $fromOutside = $tasks->map(fn (YakTask $task): ThreadTurnMessage => new ThreadTurnMessage([
-            'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: $task->slack_user_id),
-            'source' => (string) $task->source,
-        ]));
-
+            ->get(['id', 'source', 'author_user_id', 'author_name', 'started_by_user_id', 'slack_follow_up_user_id', 'slack_user_id']);
         $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
-        $editors = User::query()->whereIn('id', $editorIds->filter())->get()->keyBy('id');
-        $fromEdits = $editorIds->map(function (mixed $userId) use ($editors): ThreadTurnMessage {
-            $user = $userId === null ? null : $editors->get($userId);
-            $message = new ThreadTurnMessage(['author_user_id' => $user?->id, 'author_name' => $user === null ? 'Deleted user' : null, 'source' => 'file_edit']);
+        $userIds = $tasks->pluck('author_user_id')->merge($tasks->pluck('started_by_user_id'))->merge($editorIds)->filter()->unique()->values();
+        $users = User::query()->whereIn('id', $userIds)->get()->keyBy('id');
+
+        $person = function (mixed $userId, string $source) use ($users): ThreadTurnMessage {
+            $user = $userId === null ? null : $users->get($userId);
+            $message = new ThreadTurnMessage(['author_user_id' => $user?->id, 'author_name' => $user === null ? 'Deleted user' : null, 'source' => $source]);
             $message->setRelation('author', $user);
 
             return $message;
+        };
+
+        $fromTasks = $tasks->flatMap(function (YakTask $task) use ($person): array {
+            $people = [];
+
+            if (! in_array((string) $task->source, self::SYSTEM_SOURCES, true)) {
+                $people[] = $task->author_user_id !== null
+                    ? $person($task->author_user_id, (string) $task->source)
+                    : new ThreadTurnMessage([
+                        'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: ($task->slack_user_id ?: (string) $task->source ?: 'unknown')),
+                        'source' => (string) $task->source,
+                    ]);
+            }
+
+            if ($task->started_by_user_id !== null) {
+                $people[] = $person($task->started_by_user_id, 'started_by');
+            }
+
+            return $people;
         });
 
-        return $this->distinct($messages->concat($fromOutside)->concat($fromEdits));
+        $fromEdits = $editorIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'file_edit'));
+
+        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits));
     }
 
     /**

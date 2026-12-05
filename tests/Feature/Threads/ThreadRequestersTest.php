@@ -10,7 +10,7 @@ use App\Services\Threads\ThreadRequesters;
 
 function requesterMessage(Thread $thread, array $attributes, $startedAt = null): ThreadTurnMessage
 {
-    $task = $thread->tasks()->first() ?? YakTask::factory()->create(['thread_id' => $thread->id]);
+    $task = $thread->tasks()->first() ?? YakTask::factory()->create(['thread_id' => $thread->id, 'source' => 'dashboard']);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'started_at' => $startedAt ?? now()]);
 
     return ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, ...$attributes]);
