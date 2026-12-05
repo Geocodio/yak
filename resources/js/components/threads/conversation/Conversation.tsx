@@ -32,6 +32,7 @@ import { PersonMessage } from './PersonMessage';
 import { PullRequestChips } from './PullRequestChip';
 import { RunFooter } from './RunFooter';
 import { RunLogButton } from './RunLogButton';
+import { runOfReply } from './runOfReply';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
@@ -220,7 +221,7 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     // Every reply of a run whose work is marked says who the run was for.
     const requesterAt = new Map<number, PersonRef>();
     entries.forEach((entry, at) => {
-        const run = entry.type === 'event' && entry.item.kind === 'text' ? runs.find((candidate) => entry.item.sequence <= candidate.afterSequence) : undefined;
+        const run = entry.type === 'event' && entry.item.kind === 'text' ? runOfReply(runs, entry.item.sequence) : undefined;
 
         if (run?.showsAttribution && run.requester) {
             requesterAt.set(at, run.requester);
