@@ -4,48 +4,9 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadEventWindow;
-use Illuminate\Broadcasting\BroadcastManager;
-use Illuminate\Support\Facades\Broadcast;
 
 require_once __DIR__ . '/../Feature/Threads/Realtime/RealtimeRedis.php';
-
-/*
- * Journey 3 needs a Reverb server the browser can reach, so the frontend bundle must be built with
- *   VITE_REVERB_APP_KEY=yak-e2e-key VITE_REVERB_HOST=127.0.0.1 VITE_REVERB_PORT=18080 npm run build
- */
-const REALTIME_E2E_KEY = 'yak-e2e-key';
-const REALTIME_E2E_PORT = 18080;
-
-function startReverb(): mixed
-{
-    $process = proc_open(
-        [PHP_BINARY, 'artisan', 'reverb:start', '--host=127.0.0.1', '--port=' . REALTIME_E2E_PORT],
-        [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
-        $pipes,
-        base_path(),
-        array_merge(getenv(), [
-            'REVERB_APP_ID' => 'yak-e2e',
-            'REVERB_APP_KEY' => REALTIME_E2E_KEY,
-            'REVERB_APP_SECRET' => 'yak-e2e-secret',
-            'REVERB_HOST' => '127.0.0.1',
-            'REVERB_PORT' => (string) REALTIME_E2E_PORT,
-            'REVERB_SCHEME' => 'http',
-        ]),
-    );
-
-    for ($attempt = 0; $attempt < 100; $attempt++) {
-        if ($socket = @fsockopen('127.0.0.1', REALTIME_E2E_PORT)) {
-            fclose($socket);
-
-            return $process;
-        }
-
-        usleep(100_000);
-    }
-
-    proc_terminate($process);
-    test()->fail('Reverb did not start.');
-}
+require_once __DIR__ . '/RealtimeReverb.php';
 
 function publishAssistantText(ThreadEventPublisher $publisher, int $threadId, string $messageId): void
 {
@@ -58,25 +19,12 @@ function threadEventStateScript(string $attribute): string
 }
 
 it('shows live updates and catches up after a reconnect', function () {
-    $bundle = implode('', array_map('file_get_contents', glob(public_path('build/assets/*.js')) ?: []));
-
-    if (! str_contains($bundle, REALTIME_E2E_KEY)) {
-        test()->markTestSkipped('The frontend bundle was not built with the realtime E2E variables (see the header of this file).');
+    if (! realtimeBundleIsBuilt()) {
+        test()->markTestSkipped('The frontend bundle was not built with the realtime E2E variables (see tests/Browser/RealtimeReverb.php).');
     }
 
     useThrowawayRedis();
-    $reverb = startReverb();
-
-    config([
-        'broadcasting.default' => 'reverb',
-        'broadcasting.connections.reverb.key' => REALTIME_E2E_KEY,
-        'broadcasting.connections.reverb.secret' => 'yak-e2e-secret',
-        'broadcasting.connections.reverb.app_id' => 'yak-e2e',
-        'broadcasting.connections.reverb.options' => ['host' => '127.0.0.1', 'port' => REALTIME_E2E_PORT, 'scheme' => 'http', 'useTLS' => false],
-    ]);
-    app()->forgetInstance(BroadcastManager::class);
-    Broadcast::purge();
-    require base_path('routes/channels.php');
+    $reverb = useRealtimeReverb();
 
     try {
         $user = User::factory()->create();
@@ -112,6 +60,34 @@ it('shows live updates and catches up after a reconnect', function () {
     } finally {
         proc_terminate($reverb);
         app(ThreadEventWindow::class)->forget($thread->id ?? 0);
+        stopThrowawayRedis();
+    }
+});
+
+it('leaves the presence channel when another thread opens', function () {
+    if (! realtimeBundleIsBuilt()) {
+        test()->markTestSkipped('The frontend bundle was not built with the realtime E2E variables (see tests/Browser/RealtimeReverb.php).');
+    }
+
+    useThrowawayRedis();
+    $reverb = useRealtimeReverb();
+
+    try {
+        $user = User::factory()->create();
+        $first = Thread::factory()->create(['created_by_user_id' => $user->id]);
+        $second = Thread::factory()->create(['created_by_user_id' => $user->id]);
+
+        $page = joinAs($user, "/threads/{$first->public_id}");
+        $page->click("[data-testid=\"thread-row-{$second->public_id}\"]")->wait(2);
+        $page->assertScript('window.location.pathname', "/threads/{$second->public_id}");
+
+        $channels = $page->script('Object.keys(window.Echo.connector.channels)');
+        expect($channels)->toContain("presence-thread-presence.{$second->public_id}")
+            ->not->toContain("presence-thread-presence.{$first->public_id}")
+            ->and(array_values(array_filter($channels, fn (string $name) => str_starts_with($name, 'private-thread.'))))->toBe(["private-thread.{$second->public_id}"]);
+        $page->assertNoJavaScriptErrors();
+    } finally {
+        proc_terminate($reverb);
         stopThrowawayRedis();
     }
 });

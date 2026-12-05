@@ -48,6 +48,8 @@ import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
+import { useJoinThreadPresence } from '@/threads/presence/threadPresence';
+import type { PersonRef } from '@/types/people';
 import { useFragmentScroll } from '@/components/threads/useFragmentScroll';
 import type { PageProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
@@ -65,6 +67,9 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
     const isEmbed = embed !== null;
+    const knownPeople = useMemo(() => runs.flatMap((run) => [run.requester, ...run.steeredBy, run.stoppedBy]).filter((person): person is PersonRef => person !== null), [runs]);
+    // The phone's app keeps presence natively and a legacy thread has no live layer, so neither joins the channel.
+    useJoinThreadPresence(isEmbed || isLegacy ? null : thread.id, knownPeople);
     const conversation = useMemo(() => withoutQueuedMessages(messages), [messages]);
     const dockPanels = dockPanelsFor(thread);
     const dock = useDockState();

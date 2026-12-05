@@ -73,12 +73,11 @@ test('catch-up latestSequence advances lastSequence past dropped deltas', () => 
     assert.equal(state.lastSequence, 6);
 });
 
-test('viewers, connection and reset actions', () => {
-    let state = reduceEvents(initialEventState(), { kind: 'viewers', viewers: [{ id: 1, name: 'A' }] });
-    state = reduceEvents(state, { kind: 'connection', connection: 'live' });
-    assert.equal(state.viewers.length, 1);
+test('connection and reset actions, and no viewers in the state', () => {
+    let state = reduceEvents(initialEventState(), { kind: 'connection', connection: 'live' });
     assert.equal(state.connection, 'live');
-    assert.equal(reduceEvents(state, { kind: 'reset' }).viewers.length, 0);
+    assert.equal('viewers' in state, false);
+    assert.equal(reduceEvents(state, { kind: 'reset' }).connection, 'connecting');
 });
 
 test('reconnect journey: pointer gap, catch-up applies once in order, replayed live events are dropped', () => {

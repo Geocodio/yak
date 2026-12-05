@@ -138,8 +138,6 @@ export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
 /** Sent instead of the envelope when it would exceed the broadcast size cap; fetch it over HTTP. */
 export type ThreadEventPointer = { sequence: number; pointer: true };
 
-export type Viewer = { id: number; name: string };
-
 export type ThreadEventState = {
     entries: TranscriptEntry[];
     streamingBlocks: Record<string, { kind: string; text: string; seen: boolean; startedAt: string }>;
@@ -159,7 +157,6 @@ export type ThreadEventState = {
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */
     agents: Record<string, ThreadAgent>;
-    viewers: Viewer[];
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
     lastSequence: number;
 };

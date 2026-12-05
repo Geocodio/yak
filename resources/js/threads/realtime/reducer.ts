@@ -3,12 +3,10 @@ import type {
     ThreadEventPointer,
     ThreadEventState,
     TranscriptEntry,
-    Viewer,
 } from '../../types/thread-events';
 
 export type EventAction =
     | { kind: 'events'; events: ThreadEventEnvelope[]; latestSequence?: number }
-    | { kind: 'viewers'; viewers: Viewer[] }
     | { kind: 'connection'; connection: ThreadEventState['connection'] }
     | { kind: 'reset'; state?: Partial<ThreadEventState> };
 
@@ -25,7 +23,6 @@ export function initialEventState(): ThreadEventState {
         actions: [],
         repositories: {},
         agents: {},
-        viewers: [],
         connection: 'connecting',
         lastSequence: 0,
     };
@@ -161,8 +158,6 @@ export function reduceEvents(state: ThreadEventState, action: EventAction): Thre
 
             return next;
         }
-        case 'viewers':
-            return { ...state, viewers: action.viewers };
         case 'connection':
             // The same state when nothing changed, so a poll's status updates never re-render the conversation.
             return state.connection === action.connection ? state : { ...state, connection: action.connection };
