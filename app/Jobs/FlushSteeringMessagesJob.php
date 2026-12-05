@@ -67,7 +67,7 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
             return null;
         }
 
-        return User::query()->find($authorIds->first());
+        return User::query()->whereKey((int) $authorIds->first())->first();
     }
 
     public function handle(FollowUpTaskFactory $factory): void
