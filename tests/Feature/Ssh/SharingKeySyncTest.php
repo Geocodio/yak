@@ -8,6 +8,8 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\SshPublicKey;
+use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Queue;
@@ -77,4 +79,81 @@ it('leaves a sandbox that is not running alone', function () {
     (new SyncSandboxKeysJob($thread->fresh()))->handle(app(SandboxAuthorizedKeys::class));
 
     expect(app(SandboxManager::class)->calls)->toBe([]);
+});
+
+function lastWrittenKeys(): string
+{
+    $calls = array_values(array_filter(app(SandboxManager::class)->calls, fn (array $call): bool => $call['operation'] === 'exec'));
+
+    return (string) end($calls)['arguments']['stdin'];
+}
+
+function shortLivedKey(): SshPublicKey
+{
+    return SshPublicKey::parse('ssh-ed25519 ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32)));
+}
+
+it("a removed person's short-lived key is dropped at the next sync", function () {
+    [$owner, $guest, $thread] = sharedKeyThread();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    $key = shortLivedKey();
+    app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900, $guest->id);
+    expect(lastWrittenKeys())->toContain($key->line());
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::OnlyMe);
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    expect(lastWrittenKeys())->not->toContain($key->line());
+});
+
+it('a person who can still drive keeps their short-lived key', function () {
+    [$owner, $guest, $thread] = sharedKeyThread();
+    $other = User::factory()->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $other->id]);
+    $key = shortLivedKey();
+    app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900, $guest->id);
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$guest->id]);
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    expect(lastWrittenKeys())->toContain($key->line());
+});
+
+it("the owner's short-lived key survives a sharing change", function () {
+    [$owner, $guest, $thread] = sharedKeyThread();
+    $key = shortLivedKey();
+    app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900, $owner->id);
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$guest->id]);
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    expect(lastWrittenKeys())->toContain($key->line());
+});
+
+it('keeps a short-lived key that has no user until it expires', function () {
+    [, , $thread] = sharedKeyThread();
+    $key = shortLivedKey();
+    app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900);
+
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    expect(lastWrittenKeys())->toContain($key->line());
+});
+
+it("refuses a removed person's unredeemed terminal token", function () {
+    config()->set('app.url', 'https://yak.example.test');
+    config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
+    config()->set('yak.ssh.internal_token', 'secret-token');
+    [$owner, $guest, $thread] = sharedKeyThread();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    $token = app(TerminalTokens::class)->issue($guest, $thread, 'https://yak.example.test');
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::OnlyMe);
+
+    $this->withToken('secret-token')->postJson('/internal/ssh/terminal/redeem', [
+        'token' => $token,
+        'public_key' => shortLivedKey()->line(),
+        'origin' => 'https://yak.example.test',
+    ])->assertForbidden();
 });
