@@ -491,9 +491,13 @@ class ThreadTurns
 
     /**
      * Records a steering message and sends it when a turn is running.
-     * Otherwise it stays queued for the next prompt. `$source` is `thread` for
-     * a person's message, which reaches the runner wrapped; any other source
-     * carries text Yak already framed. `$storeAttachments` runs before delivery
+     * Otherwise it stays queued for the next prompt. Every source except
+     * `system` and `ci` reaches the runner under the line naming its sender:
+     * `$source` is `thread` for a person's message, whose Yak user is named as
+     * verified; any other source carries the sender's name marked as
+     * unverified. `system` and `ci` text is Yak's own and goes without that
+     * line, cleaned so it cannot forge one, as does a message that starts with
+     * one of the thread's slash commands. `$storeAttachments` runs before delivery
      * so the files exist when the text is built. With `$isQueueOnly` the message
      * is never handed to the running turn; it waits for the next prompt.
      *
