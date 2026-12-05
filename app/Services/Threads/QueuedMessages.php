@@ -39,7 +39,10 @@ class QueuedMessages
      */
     public function update(YakTask $rootTask, User $actingUser, int|string $message, ?SteeringMode $mode, ?string $text): PendingSteeringMessage
     {
-        return $this->shortTransaction(function () use ($rootTask, $actingUser, $message, $mode, $text): PendingSteeringMessage {
+        /** @var array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}|null $action */
+        $action = null;
+
+        $pending = $this->shortTransaction(function () use ($rootTask, $actingUser, $message, $mode, $text, &$action): PendingSteeringMessage {
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
 
@@ -51,7 +54,12 @@ class QueuedMessages
                 throw ValidationException::withMessages(['mode' => self::REVIEW_SENTENCE]);
             }
 
+            $changesMode = $mode !== null && $mode !== $pending->mode;
             $pending->update(array_filter(['mode' => $mode, 'text' => $text], fn (mixed $value): bool => $value !== null));
+
+            if ($changesMode && $thread !== null) {
+                $action = ['thread' => $thread, 'kind' => $mode === SteeringMode::Steer ? 'queue.steered' : 'queue.queued', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
+            }
 
             if ($mode === SteeringMode::Steer && $thread !== null && app(ThreadOwnership::class)->yakMayRunTurns($thread)) {
                 if ($pending->uuid === null) {
@@ -63,17 +71,55 @@ class QueuedMessages
 
             return $pending;
         });
+
+        if ($action !== null) {
+            $this->announce($action, $actingUser);
+        }
+
+        return $pending;
     }
 
     /**
      * @throws ThreadActionRefused
      */
-    public function withdraw(YakTask $rootTask, int|string $message): void
+    public function withdraw(YakTask $rootTask, int|string $message, ?User $actingUser = null): void
     {
-        $this->shortTransaction(function () use ($rootTask, $message): void {
-            $this->lockThread($rootTask);
-            $this->findLocked($rootTask, $message)->withdraw();
+        /** @var array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}|null $action */
+        $action = null;
+
+        $this->shortTransaction(function () use ($rootTask, $message, &$action): void {
+            $thread = $this->lockThread($rootTask);
+            $pending = $this->findLocked($rootTask, $message);
+            $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
+            $pending->withdraw();
         });
+
+        if ($action !== null && $actingUser !== null) {
+            $this->announce($action, $actingUser);
+        }
+    }
+
+    /**
+     * Tells the thread who changed another person's waiting message. A person changing their own
+     * message is not an action on someone else's request, so nothing is recorded. Runs after the
+     * transaction commits and never fails the change.
+     *
+     * @param  array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}  $action
+     */
+    private function announce(array $action, User $actor): void
+    {
+        ['thread' => $thread, 'kind' => $kind, 'authorUserId' => $authorUserId, 'authorName' => $authorName, 'text' => $text] = $action;
+
+        if ($authorUserId === $actor->id) {
+            return;
+        }
+
+        try {
+            app(ThreadParticipants::class)->recordQuietly($thread, $actor);
+            app(ThreadActions::class)->record($thread, $kind, $actor, ['forUser' => $authorUserId === null ? null : User::query()->find($authorUserId), 'forName' => $authorName, 'text' => $text]);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

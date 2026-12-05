@@ -2,7 +2,10 @@
 
 use App\Enums\ThreadVisibility;
 use App\Models\Artifact;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Storage;
@@ -101,4 +104,32 @@ it('shares at once on a team thread with no confirm', function () {
         ->assertSeeIn('[data-testid="shared-file-share-dialog"]', 'Anyone signed in to Yak can open this file.');
 
     expect($report->fresh()->shared_with_team)->toBeTrue();
+});
+
+it('shows who asked for a shared file in a shared thread', function () {
+    Storage::fake('artifacts');
+    [$jonas, $priya] = [User::factory()->create(['name' => 'Jonas Lund']), User::factory()->create(['name' => 'Priya Nair'])];
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $jonas->id, 'shared_work_started_at' => now()->subHour()]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $runs = [];
+
+    foreach ([[1, $jonas], [4, $priya]] as [$sequence, $requester]) {
+        $runs[] = $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed', 'started_at' => now()]);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $requester->id, 'author_name' => $requester->name]);
+        ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
+        ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence + 1, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'messageId' => "m{$sequence}", 'blocks' => [['type' => 'text', 'text' => 'Done.', 'html' => '<p>Done.</p>']]]]);
+    }
+
+    $thread->forceFill(['event_sequence' => 5])->save();
+    $report = Artifact::factory()->shared('research-report.html')->create(['yak_task_id' => $task->id, 'anchor_sequence' => 2, 'task_run_id' => $runs[0]->id]);
+    $report->versions()->create(['version' => 2, 'content_hash' => 'two', 'anchor_sequence' => 5, 'task_run_id' => $runs[1]->id]);
+    $this->actingAs($jonas);
+
+    visit(route('threads.show', $thread))->wait(1)
+        ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] [data-testid=\"shared-file-asked-by\"]')].map(el => el.textContent.trim()).join('|')", 'JLasked by Jonas|PNasked by Priya')
+        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-asked-by\"]').textContent.trim()", 'PNasked by Priya')
+        ->screenshot(filename: 'task-8-shared-files')
+        ->resize(375, 667)->wait(0.5)
+        ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] .bg-panel-2')].every(el => el.scrollWidth <= el.clientWidth)", true)
+        ->assertNoJavaScriptErrors();
 });

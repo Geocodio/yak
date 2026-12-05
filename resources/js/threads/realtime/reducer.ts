@@ -22,6 +22,7 @@ export function initialEventState(): ThreadEventState {
         questionOpen: null,
         children: {},
         childResults: [],
+        actions: [],
         repositories: {},
         agents: {},
         viewers: [],
@@ -136,6 +137,8 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
 
             return { ...next, agents: { ...state.agents, [data.id]: data } };
         }
+        case 'action':
+            return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
         default:
             return next;
     }

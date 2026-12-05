@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
+use App\Models\TaskRun;
 use App\Models\YakTask;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
@@ -45,9 +46,11 @@ class ArtifactPersister
     private const int SCREENSHOT_CAP = 5;
 
     /**
+     * `$run` is the run that produced the files; a shared file and each new version of it remember it.
+     *
      * @return array<int, Artifact>
      */
-    public static function persist(YakTask $task): array
+    public static function persist(YakTask $task, ?TaskRun $run = null): array
     {
         $taskDir = Storage::disk('artifacts')->path((string) $task->id);
 
@@ -87,6 +90,7 @@ class ArtifactPersister
                 $screenshotHashes,
                 $screenshotCount,
                 $isV3,
+                $run,
             );
 
             if ($artifact !== null) {
@@ -266,6 +270,7 @@ class ArtifactPersister
         array &$screenshotHashes,
         int &$screenshotCount,
         bool $isV3,
+        ?TaskRun $run = null,
     ): ?Artifact {
         $name = $file->getFilename();
         $storagePath = $subdir === null ? "{$task->id}/{$name}" : "{$task->id}/{$subdir}/{$name}";
@@ -295,7 +300,7 @@ class ArtifactPersister
 
                 // A file saved before hashes existed gets its first hash without counting as a change.
                 if ($existing !== null && $existing->content_hash !== null && $existing->content_hash !== $hash) {
-                    $existing->versions()->create(['version' => max(1, (int) $existing->versions()->max('version')) + 1, 'content_hash' => $hash, 'size_bytes' => Storage::disk('artifacts')->size($storagePath)]);
+                    $existing->versions()->create(['version' => max(1, (int) $existing->versions()->max('version')) + 1, 'content_hash' => $hash, 'size_bytes' => Storage::disk('artifacts')->size($storagePath), 'task_run_id' => $run?->id]);
                 }
 
                 $existing?->update(['size_bytes' => Storage::disk('artifacts')->size($storagePath), 'content_hash' => $hash]);
@@ -350,6 +355,7 @@ class ArtifactPersister
             'dhash' => $dhash,
             'caption' => $caption,
             'content_hash' => $role === Artifact::SHARED_ROLE ? md5_file($fullPath) : null,
+            'task_run_id' => $role === Artifact::SHARED_ROLE ? $run?->id : null,
         ]);
 
         if ($type === 'video' && ! $isV3) {

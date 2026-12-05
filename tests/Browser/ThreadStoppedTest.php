@@ -7,6 +7,7 @@ use App\Jobs\RunYakJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Queue;
@@ -137,4 +138,26 @@ it('scrolls the progress row so the failed step is in view on a phone', function
 
     expect($page->script("(() => { const row = document.querySelector('[data-testid=\"thread-progress-row\"]'); const step = row.querySelector('[data-focus=\"true\"]'); const box = step.getBoundingClientRect(); const bounds = row.getBoundingClientRect(); return box.right <= bounds.right && box.left >= bounds.left; })()"))->toBeTrue()
         ->and($page->script('document.documentElement.scrollLeft'))->toBe(0);
+});
+
+it('shows who stopped Claude', function () {
+    $this->actingAs(User::factory()->create());
+    $thread = stoppedThread();
+    $thread->forceFill(['shared_work_started_at' => now()->subHour()])->save();
+    ThreadEvent::factory()->create([
+        'thread_id' => $thread->id,
+        'sequence' => 1,
+        'type' => 'action',
+        'payload' => [
+            'kind' => 'turn.stopped',
+            'actor' => ['id' => 2, 'name' => 'Priya Nair', 'firstName' => 'Priya', 'initials' => 'PN', 'avatarUrl' => null, 'colour' => 1],
+            'forPerson' => null,
+            'text' => null,
+        ],
+    ]);
+
+    visit("/threads/{$thread->public_id}")
+        ->assertSeeIn('[data-testid="thread-action"]', 'Priya stopped Claude')
+        ->screenshot(filename: 'task-6-action-row')
+        ->assertNoJavaScriptErrors();
 });

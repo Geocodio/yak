@@ -156,7 +156,7 @@ Yak opens pull requests for review. You decide when.
 2. Select **Open PR**. If the thread has several changing repositories, Yak opens one pull request per repository that changed, and links them.
 3. If the thread is private, a dialog asks first (see below).
 
-You need to be able to drive the thread. Yak never merges a pull request. Review and merge on GitHub.
+Anyone who can see the thread can open the pull request. Yak never merges a pull request. Review and merge on GitHub.
 
 ## Sharing and private threads
 
@@ -175,6 +175,30 @@ The dialog warns when Claude opened files whose names look like secrets. Yak doe
 When you open a pull request from a private thread, Yak asks **Open a pull request from a private thread?** The branch and a description written from the private conversation are published to GitHub. Select **Open PR anyway** to continue.
 
 ![The Share this thread dialog with the three modes](screenshot-thread-share.png)
+
+## Who asked for what
+
+Several people can work in one thread. Once a second person has asked, steered or stopped Claude in a thread, Yak marks the work that follows with the person it was for. Work from before that moment stays unmarked, and a thread with one person never shows these marks.
+
+| Mark | Where | Meaning |
+| --- | --- | --- |
+| **for Jonas** | On each of Claude's replies and in the footer of the run | The person whose request Claude was working on. |
+| **steered by Priya** | In the footer of the run | A person who sent a message into that run while it was running. |
+| **stopped by Priya** | In the footer of the run, and as **Stopped · by Priya** in the Status row of the rail | The person who stopped that run. |
+| **asked by Jonas** | On the card of a shared file and on each of its versions | The people whose request produced that version. |
+
+When a person stops Claude, or removes another person's waiting message or switches it between queue and steer, the conversation shows a short line that says so, for example **Priya stopped Claude**. Anyone who can see the thread can do these things. The line records who did.
+
+Each person has one colour per thread, shown as a ring around their avatar, so the same person looks the same in every mark.
+
+Claude is told who is speaking too. Every request reaches Claude with the name of the person who sent it. A name that comes from Slack, Linear or GitHub and is not linked to a Yak account is passed on as not verified.
+
+A thread runs on one Claude account for its whole life, whoever sends the request. Once a thread has several people, the **Account** row in the rail says whose account that is: "Runs on Priya's Claude account. Requests from everyone use it."
+
+Limits:
+
+- A file from before these marks existed, or one that a retry, research or agent run saved, shows no **asked by**.
+- Messages that arrive from Slack, Linear or GitHub while Claude is working are handed to Claude together when the run ends. That next run shows a **for** mark only when all of them come from one person with a Yak account. A reply that arrives while Claude is idle is marked with its sender, by name and in a neutral colour when the sender has no Yak account.
 
 ## Sandbox lifecycle and restore
 

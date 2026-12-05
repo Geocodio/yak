@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { placeSharedFiles } from './sharedFiles.ts';
+import { cardPeople, placeSharedFiles } from './sharedFiles.ts';
 
 const event = (sequence) => ({ type: 'event', item: { sequence } });
 const person = () => ({ type: 'person' });
@@ -47,4 +47,16 @@ test('absolute sources and unknown names stay as written', () => {
     const html = '<img src="https://example.com/b.png"><img src="/b.png"><img src="other.png"><a href="b.png">b</a>';
 
     assert.equal(linkSharedImages(html, urls), html);
+});
+
+const jonas = { id: 1, name: 'Jonas Lund' };
+const priya = { id: 2, name: 'Priya Nair' };
+
+test('a card names the first-version askers of its files once each when no list is given', () => {
+    assert.deepEqual(cardPeople([{ firstAskedBy: [jonas] }, { firstAskedBy: [jonas, priya] }]), [jonas, priya]);
+});
+
+test('a card uses the given list, even an empty one, instead of the first-version askers', () => {
+    assert.deepEqual(cardPeople([{ firstAskedBy: [jonas] }], [priya]), [priya]);
+    assert.deepEqual(cardPeople([{ firstAskedBy: [jonas] }], []), []);
 });

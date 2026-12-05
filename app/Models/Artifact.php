@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 /**
+ * @property int|null $task_run_id
  * @property CarbonImmutable|null $created_at
  */
 class Artifact extends Model
