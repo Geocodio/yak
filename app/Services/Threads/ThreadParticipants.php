@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\Models\Thread;
+use App\Models\ThreadParticipant;
+use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Tracks who has acted in a thread. The second person to act marks the moment
+ * the thread became shared; attribution marks only show for work after it.
+ */
+class ThreadParticipants
+{
+    /**
+     * Adds the person to the thread if missing. The thread row is locked while
+     * the next position is read, so two people acting together get different
+     * positions. A null user (no Yak account) is ignored.
+     */
+    public function record(Thread $thread, ?User $user, ?CarbonInterface $at = null): void
+    {
+        if ($user === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($thread, $user, $at): void {
+            $locked = Thread::query()->withoutGlobalScopes()->whereKey($thread->getKey())->lockForUpdate()->first();
+
+            if ($locked === null || ThreadParticipant::query()->where('thread_id', $locked->id)->where('user_id', $user->id)->exists()) {
+                return;
+            }
+
+            $position = (int) ThreadParticipant::query()->where('thread_id', $locked->id)->max('position') + 1;
+            $at ??= now();
+
+            ThreadParticipant::query()->create([
+                'thread_id' => $locked->id,
+                'user_id' => $user->id,
+                'position' => $position,
+                'first_acted_at' => $at,
+            ]);
+
+            if ($position === 2 && $locked->shared_work_started_at === null) {
+                $locked->forceFill(['shared_work_started_at' => $at])->save();
+                $thread->setAttribute('shared_work_started_at', $locked->shared_work_started_at);
+            }
+        });
+    }
+
+    public function positionOf(Thread $thread, ?User $user): ?int
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        $position = ThreadParticipant::query()->where('thread_id', $thread->id)->where('user_id', $user->id)->value('position');
+
+        return $position === null ? null : (int) $position;
+    }
+}
