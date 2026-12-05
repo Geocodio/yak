@@ -57,10 +57,11 @@ class SteeringDelivery
                 $locked->forceFill(['effort' => $message->effort])->save();
             }
 
-            $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
-
-            // The thread row is locked above, so recording the author cannot take locks in another order.
+            // The thread row is locked above, so recording the author cannot take locks in another order. It is
+            // recorded before the command goes out, so a sent steer always has its author as a participant.
             app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
+
+            $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
 
             ThreadTurnMessage::query()->create([
                 'task_run_id' => $run->id,

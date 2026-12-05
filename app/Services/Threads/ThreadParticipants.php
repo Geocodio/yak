@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Models\Thread;
 use App\Models\ThreadParticipant;
 use App\Models\User;
+use App\Services\Devices\ShortLockWait;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -61,12 +62,13 @@ class ThreadParticipants
 
     /**
      * Records the person after the work they did is already committed: a lock timeout or deadlock here is
-     * reported and swallowed, so it can never fail the request or skip the steps after it.
+     * reported and swallowed, so it can never fail the request or skip the steps after it. The lock wait is short, and
+     * it is called with no transaction open.
      */
     public function recordQuietly(Thread $thread, ?User $user): void
     {
         try {
-            $this->record($thread, $user);
+            ShortLockWait::transaction(fn () => $this->record($thread, $user));
         } catch (\Throwable $exception) {
             report($exception);
         }
