@@ -12,6 +12,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -29,6 +30,7 @@ function queuedListThread(string $text = 'Then update the docs'): array
     YakTask::factory()->create(['thread_id' => $thread->id]);
     $author = User::factory()->create(['name' => 'Ada Author']);
     $thread->forceFill(['model' => 'sonnet', 'created_by_user_id' => $author->id, 'owner_user_id' => $author->id])->save();
+    app(ThreadParticipants::class)->record($thread, $author);
     $message = app(ThreadTurns::class)->steer($thread, $text, $author, null, source: 'thread', isQueueOnly: true);
 
     return [$thread, $author, $message];
@@ -306,4 +308,16 @@ it('records who removed a queued message from the app', function () {
     $this->deleteJson(appThreadPath($thread, "/queued-messages/{$message->uuid}"), [], phoneHeadersFor($other))->assertNoContent();
 
     expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload['kind'])->toBe('queue.removed');
+});
+
+it('stores no action when the only person in a thread removes a Slack reply from the queue', function () {
+    [$thread] = runningTurnFor();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $person = User::factory()->create();
+    $thread->forceFill(['created_by_user_id' => $person->id, 'owner_user_id' => $person->id])->save();
+    $slack = PendingSteeringMessage::queueFor($task, 'from slack', 'slack', authorName: 'Sam Example');
+
+    $this->actingAs($person)->delete(route('threads.queued-messages.destroy', [$thread, $slack->id]))->assertRedirect();
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->exists())->toBeFalse();
 });

@@ -582,9 +582,10 @@ class ThreadTurns
 
             if ($actor !== null) {
                 $run->forceFill(['stopped_by_user_id' => $actor->id])->save();
-                $events[] = function () use ($locked, $actor, $run): void {
+                $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->orderBy('id')->first();
+                $events[] = function () use ($locked, $actor, $prompt): void {
                     app(ThreadParticipants::class)->recordQuietly($locked, $actor);
-                    app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $run->driver]);
+                    app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $prompt?->author, 'forName' => $prompt?->author_name]);
                 };
             }
 

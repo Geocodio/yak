@@ -9,23 +9,26 @@ use Illuminate\Support\Str;
 
 /**
  * Publishes the stored `action` thread event that says who stopped Claude or changed the
- * queue, and for whom. Call it after the changing transaction has committed.
+ * queue, and for whom. Call it after the changing transaction has committed and the actor
+ * was recorded as a participant: a thread with one person stores no action.
  */
 class ThreadActions
 {
-    public const KINDS = ['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued'];
-
     private const TEXT_LENGTH = 80;
 
     public function __construct(private readonly ThreadEventPublisher $publisher) {}
 
     /**
-     * Nothing is recorded for a null actor.
+     * Nothing is recorded for a null actor or while only one person has acted in the thread.
      *
      * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
      */
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
+        if (Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->value('shared_work_started_at') === null) {
+            return;
+        }
+
         $actorRef = PersonRefData::for($thread, $actor);
 
         if ($actor === null || $actorRef === null) {
