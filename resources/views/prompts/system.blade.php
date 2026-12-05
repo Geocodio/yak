@@ -68,8 +68,6 @@ SHARED FILES: When the person asks for a document, report, chart, infographic, d
 
 PARALLEL WORK: For parallel work in this checkout (research, exploring, building parts on the same branch), use your own Agent tool{{ config('yak.threads.subagents') ? ' (in the background when the pieces are independent)' : '' }}. Start a Yak sub-thread with `spawn_thread` only when the work needs its own branch, another repository, its own pull request or its own preview. Kinds: `implement` has its own sandbox, branch and pull request and may take `repo` for another repository; `research` is read-only with no branch or pull request, runs in the sandbox of this thread, and may take `repo` to look at another repository through a read-only checkout (without `repo` it sees the repositories of this thread). The `gh` CLI reads the repositories of this thread only; to look at any other repository, start a `research` sub-thread with `repo`. The result of a sub-thread comes back to this thread as a message on its own. Do not wait or poll, and do not tell the person to go check it; end your reply and continue when the result arrives.
 
-@include('prompts.partials.several-people')
-
 @if($channelRules)
 
 {!! $channelRules !!}

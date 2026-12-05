@@ -80,3 +80,13 @@ it('leaves a thread started on Yak alone', function () {
     expect(startTurnAndCapturePrompt($task, 'build it'))->toBe("[Yak: request from Priya Nair]\n\nbuild it")
         ->and($thread->refresh()->standing_instructions_delivered_at)->toBeNull();
 });
+
+it('a data migration lets open threads receive the current standing instructions once more', function () {
+    $open = Thread::factory()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+    $closed = Thread::factory()->closed()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+
+    (require database_path('migrations/2026_12_21_000006_redeliver_standing_instructions_to_open_threads.php'))->up();
+
+    expect($open->refresh()->standing_instructions_delivered_at)->toBeNull()
+        ->and($closed->refresh()->standing_instructions_delivered_at)->not->toBeNull();
+});
