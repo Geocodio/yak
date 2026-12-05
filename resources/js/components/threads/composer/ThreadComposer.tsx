@@ -12,6 +12,8 @@ import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/compone
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
 import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
+import { TypingLine } from './TypingLine';
+import { useTypingSignal } from '@/threads/presence/useTypingSignal';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
@@ -41,6 +43,7 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
         attachments: [],
         attachment_refs: [],
     });
+    const typing = useTypingSignal(thread);
     const isPhone = useMediaQuery('(max-width: 639px)');
     // The phone composer is one line with Send; the attach button, model picker and hint appear once the field has
     // been focused, and stay so, so a picker's popup taking focus does not fold the row away.
@@ -125,6 +128,8 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
         if (disabled || form.processing || empty) {
             return;
         }
+
+        typing.stop();
 
         // Every message goes through the send queue: it shows at once, with its images, and survives a bad link.
         if (form.data.message.length > MAX_MESSAGE_LENGTH) {
@@ -217,6 +222,7 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
         <div className="shrink-0 border-t border-hair bg-app px-4 py-4 max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8" data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
                 <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" onFocus={() => setHasToolsOpened(true)} {...draft.dropzoneProps}>
+                    <TypingLine people={typing.typists} />
                     <AttachmentDropOverlay draft={draft} />
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
                     <AgentsBar />
@@ -240,7 +246,10 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                         wrapperClassName="max-sm:min-w-32 max-sm:flex-1"
                         placeholder={isOffline && !disabled ? 'Add a message. It is sent when the connection is back.' : placeholder}
                         value={form.data.message}
-                        onValueChange={(value) => form.setData('message', value)}
+                        onValueChange={(value) => {
+                            form.setData('message', value);
+                            typing.notify(value);
+                        }}
                         onKeyDown={onKeyDown}
                         onPaste={draft.onPaste}
                         disabled={disabled}

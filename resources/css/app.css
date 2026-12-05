@@ -152,7 +152,32 @@
     }
 }
 
+@keyframes typing-dot {
+    0%,
+    100% {
+        opacity: 0.3;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+@keyframes typing-line-in {
+    from {
+        opacity: 0;
+    }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+    .typing-line {
+        animation: typing-line-in 200ms ease-out both;
+    }
+
+    .typing-dot {
+        animation: typing-dot 1.2s ease-in-out infinite;
+    }
+
     .presence-enter {
         animation: presence-enter 220ms var(--ease-out-quart) both;
     }

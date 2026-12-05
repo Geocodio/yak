@@ -1,10 +1,12 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadMessageSender;
 
 require_once __DIR__ . '/../Feature/Threads/Realtime/RealtimeRedis.php';
 require_once __DIR__ . '/RealtimeReverb.php';
@@ -154,5 +156,53 @@ it('keeps presence out of the phone web view', function () {
         $channels = $page->script('Object.keys(window.Echo?.connector?.channels ?? {})');
 
         expect(array_values(array_filter($channels, fn (string $name) => str_starts_with($name, 'presence-thread-presence.'))))->toBe([]);
+    });
+});
+
+const TYPING = '[data-testid="thread-typing"]';
+const COMPOSER = '[data-testid="thread-composer-input"]';
+
+it('shows that a teammate is writing, without the text', function () {
+    withReverbBundle(function () {
+        [$priya, $jonas, , $url] = presenceThread();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url);
+        $jonasPage->type(COMPOSER, 'secret draft');
+        $priyaPage->wait(1)->assertPresent(TYPING)->assertSeeIn(TYPING, 'Jonas is writing to Claude')
+            ->screenshot(filename: 'step-2-typing-light');
+
+        expect($priyaPage->script('document.body.innerText'))->not->toContain('secret draft');
+
+        $priyaPage->wait(6)->assertMissing(TYPING)->assertNoJavaScriptErrors();
+    });
+});
+
+it('clears the typing line when the teammate sends', function () {
+    withReverbBundle(function () {
+        $this->mock(ThreadMessageSender::class)->shouldReceive('send')->andReturn(new ThreadMessageResult('steered', 'u-1', null));
+        [$priya, $jonas, , $url] = presenceThread();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url);
+        $jonasPage->type(COMPOSER, 'a question');
+        $priyaPage->wait(1)->assertPresent(TYPING);
+
+        $jonasPage->keys(COMPOSER, 'Enter');
+        $priyaPage->wait(1)->assertMissing(TYPING);
+    });
+});
+
+it('clears the typing line when the teammate leaves', function () {
+    withReverbBundle(function () {
+        [$priya, $jonas, , $url] = presenceThread();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url);
+        $jonasPage->type(COMPOSER, 'half a thought');
+        $priyaPage->wait(1)->assertPresent(TYPING);
+
+        $jonasPage->navigate('/settings');
+        $priyaPage->wait(3)->assertMissing(TYPING);
     });
 });
