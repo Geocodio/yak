@@ -105,7 +105,6 @@ Messages that replace the shell:
 
 | Message | Meaning |
 | --- | --- |
-| "Only people who can drive this thread can open a shell." | You can view but not drive the thread. |
 | "This thread is closed, so its sandbox has no shell." | Closed thread. |
 | "The sandbox was destroyed." with "Restore it from the thread page to get a shell again." | Restore the sandbox. |
 | "This thread runs on your computer" | Teleport the thread to Yak and the terminal appears. |

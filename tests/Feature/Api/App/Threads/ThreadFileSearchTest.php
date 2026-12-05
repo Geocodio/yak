@@ -130,6 +130,7 @@ it('answers a person the private thread is not shared with like a missing thread
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
     $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
+    $this->sandboxes->calls = [];
 
     searchAppFiles($thread, $user, 'scope=repo&q=a', phoneHeadersFor(User::factory()->create()))->assertNotFound();
     expect($this->sandboxes->calls)->toBe([]);

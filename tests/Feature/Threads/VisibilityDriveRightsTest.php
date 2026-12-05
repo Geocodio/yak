@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Repository;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -33,4 +34,12 @@ it('gates every mutating task route with task.drive', function () {
         ->values()->all();
 
     expect($ungated)->toBe([]);
+});
+
+it('answers a person a private thread is not shared with like a missing task on a task.drive route', function () {
+    $world = VisibilityWorld::build();
+    $repository = Repository::query()->where('slug', VisibilityWorld::REPO)->firstOrFail();
+    $url = route('repos.runs.retry', [$repository, $world->task]);
+
+    $this->actingAs($world->other)->post($url)->assertNotFound();
 });

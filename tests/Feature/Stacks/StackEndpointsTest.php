@@ -3,6 +3,7 @@
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Jobs\StartChildThreadJob;
+use App\Models\ClaudeAccount;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -159,12 +160,13 @@ it('records the requesting user as the child creator and driver', function () {
 it('lets a person a private thread is shared with add a child to the parent', function () {
     $owner = User::factory()->create();
     $guest = User::factory()->create();
-    $private = Thread::factory()->private($owner)->create();
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id, 'is_default' => true]);
+    $private = Thread::factory()->private($owner)->create(['claude_account_id' => $account->id]);
     ThreadShare::query()->create(['thread_id' => $private->id, 'user_id' => $guest->id]);
 
-    $response = $this->actingAs($guest)->postJson(route('threads.stack.children.store', $private), ['name' => 'a', 'brief' => 'b', 'kind' => 'general', 'model' => 'sonnet'])->status();
+    $response = $this->actingAs($guest)->postJson(route('threads.stack.children.store', $private), ['name' => 'a', 'brief' => 'b', 'kind' => 'general', 'model' => 'sonnet']);
 
-    expect($response)->not->toBe(403)->not->toBe(404);
+    assertReachesTheAction($response);
 });
 
 it('answers 404 and creates nothing for a user who cannot view the parent', function () {

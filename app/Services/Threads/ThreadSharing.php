@@ -2,8 +2,10 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
+use App\Jobs\SyncSandboxKeysJob;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
@@ -25,7 +27,7 @@ class ThreadSharing
      */
     public function apply(Thread $thread, User $actor, ThreadShareMode $mode, array $userIds = []): void
     {
-        DB::transaction(function () use ($thread, $actor, $mode, $userIds): void {
+        $root = DB::transaction(function () use ($thread, $actor, $mode, $userIds): Thread {
             $root = $this->lockedRoot($thread);
 
             if (! app(ThreadAccess::class)->canShare($actor, $root)) {
@@ -46,7 +48,11 @@ class ThreadSharing
             foreach ($wanted as $userId) {
                 ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $userId]);
             }
+
+            return $root;
         });
+
+        $this->syncSandboxKeys($root);
     }
 
     /**
@@ -64,6 +70,19 @@ class ThreadSharing
             ->map(fn ($id): int => (int) $id)->all());
 
         return ['mode' => $userIds === [] ? ThreadShareMode::OnlyMe : ThreadShareMode::People, 'userIds' => $userIds];
+    }
+
+    /**
+     * Queues a key rewrite for the root and each sub-thread whose sandbox is running; the others are rewritten
+     * when they wake.
+     */
+    private function syncSandboxKeys(Thread $root): void
+    {
+        Thread::query()->withoutGlobalScopes()
+            ->where('sandbox_state', ThreadSandboxState::Running->value)
+            ->where(fn ($query) => $query->whereKey($root->id)->orWhere('root_thread_id', $root->id))
+            ->get()
+            ->each(fn (Thread $thread) => SyncSandboxKeysJob::dispatch($thread));
     }
 
     private function lockedRoot(Thread $thread): Thread

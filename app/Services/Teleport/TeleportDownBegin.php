@@ -49,12 +49,8 @@ class TeleportDownBegin
     {
         $thread = Thread::query()->withoutGlobalScopes()->whereKey((int) $validated['thread_id'])->lockForUpdate()->first();
 
-        if ($thread === null || ! $this->access->canSee($device->user, $thread)) {
+        if ($thread === null || ! $this->access->canDrive($device->user, $thread)) {
             throw new TeleportError('thread_not_found', 'That thread does not exist.', 404);
-        }
-
-        if (! $this->access->canDrive($device->user, $thread)) {
-            throw new TeleportError('forbidden', 'You cannot drive this thread.', 403);
         }
 
         if (! $thread->hasRepository()) {

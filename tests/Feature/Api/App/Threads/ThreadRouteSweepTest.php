@@ -44,8 +44,8 @@ it('lets a share recipient through to every action a teammate may take', functio
 
     $response = appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($recipient), $placeholders);
 
-    expect($response->status())->not->toBe(404)
-        ->and($response->json('error'))->not->toBe('forbidden');
+    // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
+    assertReachesTheAction($response, in_array($name, ['app.threads.co-owner.tag', 'app.threads.co-owner.decline'], true) ? 'not_requester' : null);
 })->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && $name !== 'app.threads.share.update', ARRAY_FILTER_USE_BOTH)));
 
 it('still refuses a share recipient who tries to change who the thread is shared with', function () {
@@ -101,10 +101,10 @@ it('hides every overview route from a stranger', function (string $name) {
 })->with(array_keys(overviewSweepProbes()));
 
 it('lets a share recipient through to an overview action and changes nothing on a read', function (string $name) {
-    Queue::fake();
     ['thread' => $thread, 'owner' => $owner, 'repository' => $repository, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+    Queue::fake();
     $child = Thread::query()->where('parent_thread_id', $thread->id)->sole();
     $probe = overviewSweepProbes()[$name];
     $counts = sweepRowCounts();
@@ -118,8 +118,7 @@ it('lets a share recipient through to an overview action and changes nothing on 
     $response = appRouteSweepRequest($this, $probe, $thread->public_id, phoneHeadersFor($recipient), $placeholders);
 
     if ($probe['isDrive']) {
-        expect($response->status())->not->toBe(404)
-            ->and($response->json('error'))->not->toBe('forbidden');
+        assertReachesTheAction($response);
 
         return;
     }

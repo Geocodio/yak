@@ -105,8 +105,8 @@ it('lets a share recipient through to every task action a teammate may take', fu
 
     $response = taskSweepRequest(appTaskProbes()[$name], $task->public_id, phoneHeadersFor($recipient));
 
-    expect($response->status())->not->toBe(404)
-        ->and($response->json('error'))->not->toBe('forbidden');
+    // Withdrawing, tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
+    assertReachesTheAction($response, in_array($name, ['app.tasks.co-owner.withdraw', 'app.tasks.co-owner.tag', 'app.tasks.co-owner.decline'], true) ? 'not_requester' : null);
 })->with(array_keys(array_filter(appTaskProbes(), fn (array $probe): bool => $probe['isDrive'])));
 
 it('lets a share recipient read the task', function (string $name) {

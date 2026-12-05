@@ -144,15 +144,16 @@ it('reports why a shell is refused', function (Closure $make, ?string $denial) {
     }, null],
 ]);
 
-it('lists the drivers of a thread who have keys', function () {
+it('lists the owner and the people a private thread is shared with who have keys, and every keyed person on a team thread', function () {
     $owner = keyedUser();
     $keyed = keyedUser();
     User::factory()->create();
 
     $private = Thread::factory()->paused()->private($owner)->create();
+    ThreadShare::factory()->create(['thread_id' => $private->id, 'user_id' => $keyed->id]);
     $team = Thread::factory()->paused()->create();
 
-    expect(app(SshAccess::class)->drivers($private)->pluck('id')->all())->toBe([$owner->id])
+    expect(app(SshAccess::class)->drivers($private)->pluck('id')->all())->toBe([$owner->id, $keyed->id])
         ->and(app(SshAccess::class)->drivers($team)->pluck('id')->sort()->values()->all())->toBe([$owner->id, $keyed->id]);
 });
 

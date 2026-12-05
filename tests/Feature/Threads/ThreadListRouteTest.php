@@ -6,6 +6,7 @@ use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadShare;
 use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\YakTask;
@@ -231,4 +232,17 @@ test('a queued turn counts as with yak in the review tab and not as a review cou
         ->assertJsonCount(0, 'review.notReviewed')
         ->assertJsonPath('reviewCount', 0);
     $this->getJson(route('threads.list'))->assertJsonPath('reviewCount', 0);
+});
+
+it('offers delete on a private root row to the owner and to a person it is shared with, who can both delete it', function () {
+    $owner = User::factory()->create();
+    $guest = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+
+    foreach ([$owner, $guest] as $person) {
+        $row = collect(ThreadList::for($person, ThreadListFilter::Everyone)['threads'])->firstWhere('id', $thread->public_id);
+
+        expect($row['canDelete'])->toBeTrue();
+    }
 });

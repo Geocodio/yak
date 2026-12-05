@@ -90,7 +90,7 @@ it('shows a private thread task to a share recipient, who can drive it', functio
 
     $response = $this->getJson(appTaskPath($task), phoneHeadersFor($recipient))->assertOk()
         ->assertJsonPath('canDrive', true)->assertJsonPath('threadId', 'd0e515ef');
-    ContractFixture::assertMatches('app', 'task-read-only', $response->json(), TASK_SHOW_VOLATILE);
+    ContractFixture::assertMatches('app', 'task-shared-person', $response->json(), TASK_SHOW_VOLATILE);
 });
 
 it('answers a child task id with its root', function () {

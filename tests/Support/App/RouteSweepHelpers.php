@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositorySetupStatus;
+use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
@@ -53,7 +54,8 @@ function appRouteSweepRequest(TestCase $test, array $probe, string $threadKey, a
 function sweepThread(): array
 {
     $owner = User::factory()->create(['name' => 'Test person']);
-    $thread = privateThreadOf($owner, ['title' => 'Retry failed uploads', 'repo' => 'example/api']);
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id, 'is_default' => true]);
+    $thread = privateThreadOf($owner, ['title' => 'Retry failed uploads', 'repo' => 'example/api', 'claude_account_id' => $account->id]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $owner->id]);
 
     ThreadEvent::query()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => 1, 'state' => 'completed'], 'created_at' => now()]);
@@ -83,15 +85,20 @@ function sweepRowCounts(): array
 }
 
 /**
- * A person a private thread is shared with has the same rights as a teammate:
- * the request reaches the action instead of being turned away as hidden (404)
- * or as lacking drive rights (403 `forbidden`). The action may still answer
- * with its own refusal or validation error.
+ * A person a private thread is shared with has the same rights as a teammate: the request reaches the action
+ * instead of being turned away as hidden (404) or as lacking drive rights (403), and the access check does
+ * not crash (500). The action may still answer with its own domain refusal or a validation error; a domain
+ * refusal that is itself a 403, such as `not_requester`, is named in `$domainRefusal` and must be that exact one.
  */
-function assertReachesTheAction(TestResponse $response): TestResponse
+function assertReachesTheAction(TestResponse $response, ?string $domainRefusal = null): TestResponse
 {
-    expect($response->status())->not->toBe(404)
-        ->and(str_contains((string) $response->headers->get('Content-Type'), 'json') ? $response->json('error') : null)->not->toBe('forbidden');
+    if ($domainRefusal !== null) {
+        expect($response->status())->toBe(403)->and($response->json('error'))->toBe($domainRefusal);
+
+        return $response;
+    }
+
+    expect($response->status())->not->toBeIn([403, 404, 500]);
 
     return $response;
 }

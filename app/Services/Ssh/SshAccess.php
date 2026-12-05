@@ -26,13 +26,12 @@ class SshAccess
     }
 
     /**
-     * @return 'not_found'|'forbidden'|'thread_closed'|'thread_owned_by_device'|'sandbox_destroyed'|'no_sandbox'|null
+     * @return 'not_found'|'thread_closed'|'thread_owned_by_device'|'sandbox_destroyed'|'no_sandbox'|null
      */
     public function denial(?User $user, Thread $thread): ?string
     {
         return match (true) {
             ! $this->access->canSee($user, $thread) => 'not_found',
-            ! $this->access->canDrive($user, $thread) => 'forbidden',
             $thread->status !== ThreadStatus::Open => 'thread_closed',
             $thread->owner_side !== ThreadOwnerSide::Yak => 'thread_owned_by_device',
             in_array($thread->sandbox_state, [ThreadSandboxState::Destroyed, ThreadSandboxState::Destroying], true) => 'sandbox_destroyed',
@@ -63,13 +62,7 @@ class SshAccess
      */
     public function drivers(Thread $thread): Collection
     {
-        $candidates = User::query()->whereHas('sshKeys');
-
-        if ($thread->isPrivate()) {
-            $candidates->whereKey($thread->effectiveOwnerUserId() ?? 0);
-        }
-
-        return $candidates->orderBy('id')->get()
+        return User::query()->whereHas('sshKeys')->orderBy('id')->get()
             ->filter(fn (User $user): bool => $this->access->canDrive($user, $thread))
             ->values();
     }

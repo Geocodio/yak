@@ -52,7 +52,7 @@ export function decodeControl(text: string): ControlMessage {
     return { type: 'unknown' };
 }
 
-export type SessionRefusal = 'forbidden' | 'thread_closed' | 'thread_owned_by_device' | 'sandbox_destroyed' | 'no_sandbox' | 'origin_not_allowed' | 'not_found';
+export type SessionRefusal = 'thread_closed' | 'thread_owned_by_device' | 'sandbox_destroyed' | 'no_sandbox' | 'origin_not_allowed' | 'not_found';
 
 /** User-facing text for the endpoint's HTTP status and error code. */
 export function refusalReason(status: number, error: string | null): string {
@@ -65,8 +65,6 @@ export function refusalReason(status: number, error: string | null): string {
             return 'The sandbox was destroyed.';
         case 'no_sandbox':
             return 'This thread has no sandbox yet.';
-        case 'forbidden':
-            return 'You need driving rights on this thread to open a shell.';
     }
 
     return status === 404 ? 'This thread could not be found.' : 'The terminal session was refused.';

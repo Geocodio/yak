@@ -214,7 +214,7 @@ describe('who may decide', function () {
         $recipient = shareThreadWith($this->thread, $this->user);
 
         foreach ($this->routes as $route => $body) {
-            assertReachesTheAction($this->postJson(decisionPath($this->task, $route), $body, phoneHeadersFor($recipient)));
+            assertReachesTheAction($this->postJson(decisionPath($this->task, $route), $body, phoneHeadersFor($recipient)), $route === 'withdraw' ? 'not_requester' : null);
         }
 
         expect($this->coOwnerRequest->fresh()->status)->toBe(CoOwnerRequestStatus::Pending)

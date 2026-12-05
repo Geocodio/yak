@@ -155,6 +155,7 @@ it('lets a share recipient save, and refuses a person the thread is not shared w
     [$thread, $user] = saveAppThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
+    $this->sandboxes->calls = [];
 
     saveAppFile($thread, $user, headers: phoneHeadersFor(User::factory()->create()))->assertNotFound();
     expect($this->sandboxes->calls)->toBe([]);

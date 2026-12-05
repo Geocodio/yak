@@ -177,7 +177,7 @@ it('lets a share recipient change and withdraw queued messages', function () {
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
     $headers = phoneHeadersFor($recipient);
 
-    assertReachesTheAction($this->patchJson(queuedMessagePath($thread, $message->uuid), ['text' => 'Nope'], $headers));
+    assertReachesTheAction($this->patchJson(queuedMessagePath($thread, $message->uuid), ['mode' => 'queue'], $headers));
     assertReachesTheAction($this->deleteJson(queuedMessagePath($thread, $message->uuid), [], $headers));
 });
 

@@ -101,7 +101,8 @@ it('lets a share recipient reach the action and hides the thread from a stranger
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
     Queue::assertNothingPushed();
 
-    assertReachesTheAction($this->postJson(appThreadPath($thread, "/{$route}"), $body, phoneHeadersFor($viewer)));
+    // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
+    assertReachesTheAction($this->postJson(appThreadPath($thread, "/{$route}"), $body, phoneHeadersFor($viewer)), in_array($route, ['co-owner/tag', 'co-owner/decline'], true) ? 'not_requester' : null);
 })->with('thread action routes');
 
 it('answers a thread without a fitting task with its nothing-to code', function (string $route, string $code) {
