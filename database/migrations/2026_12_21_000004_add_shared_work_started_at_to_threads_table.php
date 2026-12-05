@@ -9,9 +9,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('threads', function (Blueprint $table) {
-            $table->timestamp('shared_work_started_at')->nullable();
-        });
+        if (! Schema::hasColumn('threads', 'shared_work_started_at')) {
+            Schema::table('threads', function (Blueprint $table) {
+                $table->timestamp('shared_work_started_at')->nullable();
+            });
+        }
 
         (new BackfillThreadParticipants)->run();
     }

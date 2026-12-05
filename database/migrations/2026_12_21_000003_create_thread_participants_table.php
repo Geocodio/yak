@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('thread_participants')) {
+            return;
+        }
+
         Schema::create('thread_participants', function (Blueprint $table) {
             $table->id();
             $table->foreignId('thread_id')->constrained('threads')->cascadeOnDelete();
