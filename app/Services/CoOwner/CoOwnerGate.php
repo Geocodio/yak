@@ -9,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
 use App\Services\TaskLogger;
@@ -82,22 +83,30 @@ class CoOwnerGate
     }
 
     /**
-     * A thread's change passes on write access only when someone asked and every person who asked has a Yak user
-     * with write access; any other task is judged by its original requester.
+     * A thread's change passes on write access only when the person who started the conversation and everyone who
+     * asked anywhere in the thread family, without a time cut-off, is a Yak user with write access; any other task
+     * is judged by its original requester. Each person is checked once.
      */
     private function requestersHaveWriteAccess(YakTask $task, Repository $repository): bool
     {
-        if ($task->thread_id === null) {
-            $requester = $this->requesters->for($task);
+        $starter = $this->requesters->for($task);
+        $checked = [];
+        $hasAccess = function (?User $user) use ($repository, &$checked): bool {
+            return $user !== null && ($checked[$user->id] ??= $this->writeAccess->hasWriteAccess($repository, $user));
+        };
 
-            return $requester !== null && $this->writeAccess->hasWriteAccess($repository, $requester);
+        if (! $hasAccess($starter)) {
+            return false;
         }
 
-        $requesters = app(ThreadRequesters::class)->sinceLastPullRequest($task->thread);
+        if ($task->thread === null) {
+            return true;
+        }
+
+        $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($task->thread);
 
         return $requesters->isNotEmpty()
-            && $requesters->every(fn (array $requester): bool => $requester['user'] !== null
-                && $this->writeAccess->hasWriteAccess($repository, $requester['user']));
+            && $requesters->every(fn (array $requester): bool => $hasAccess($requester['user']));
     }
 
     /**

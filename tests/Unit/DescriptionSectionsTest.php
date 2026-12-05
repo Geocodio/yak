@@ -406,3 +406,23 @@ it('leaves the header alone for one requester', function (): void {
 
     expect(DescriptionSections::header($task))->not->toContain('Requested by');
 });
+
+it('does not name a system note\'s author in the pull request header', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Yak', 'source' => 'system', 'kind' => 'steer']);
+
+    expect(DescriptionSections::header($task))->not->toContain('Requested by')->not->toContain('Yak**');
+});
+
+it('names a person who steered after the previous pull request opened', function (): void {
+    $task = descriptionTask();
+    $thread = $task->thread;
+    YakTask::factory()->create(['thread_id' => $thread->id, 'pr_opened_at' => now()->subHour()]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'started_at' => now()->subHours(2)]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_name' => 'Priya Nair', 'source' => 'slack', 'created_at' => now()->subHours(2)]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'author_name' => 'Jonas Lund', 'source' => 'slack', 'created_at' => now()->subMinutes(5)]);
+    addRequesterMessage($task, ['author_name' => 'Sam Example', 'source' => 'slack']);
+
+    expect(DescriptionSections::header($task))->toContain('Requested by **Jonas Lund** and **Sam Example**.');
+});

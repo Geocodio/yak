@@ -34,8 +34,8 @@ it('lists the people who asked, in order, once each', function () {
 it('counts only requests after the last pull request', function () {
     $thread = Thread::factory()->create();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'pr_opened_at' => now()->subHour()]);
-    requesterMessage($thread, ['author_name' => 'Priya Nair', 'source' => 'linear'], now()->subHours(2));
-    requesterMessage($thread, ['author_name' => 'Jonas Lund', 'source' => 'linear'], now()->subMinutes(10));
+    requesterMessage($thread, ['author_name' => 'Priya Nair', 'source' => 'linear', 'created_at' => now()->subHours(2)], now()->subHours(2));
+    requesterMessage($thread, ['author_name' => 'Jonas Lund', 'source' => 'linear', 'created_at' => now()->subMinutes(10)], now()->subMinutes(10));
 
     expect(app(ThreadRequesters::class)->sinceLastPullRequest($thread)->pluck('name')->all())->toBe(['Jonas Lund'])
         ->and(app(ThreadRequesters::class)->since($thread)->count())->toBe(2);
@@ -73,4 +73,21 @@ it('reads the messages with one query', function () {
     app(ThreadRequesters::class)->since($thread);
 
     expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(2);
+});
+
+it('reads a family of one root, two sub-threads and 300 messages in a fixed number of queries', function () {
+    $root = Thread::factory()->create();
+    $children = Thread::factory()->count(2)->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $users = User::factory()->count(3)->create();
+    foreach ([$root, ...$children] as $thread) {
+        for ($index = 0; $index < 100; $index++) {
+            requesterMessage($thread, ['author_user_id' => $users[$index % 3]->id]);
+        }
+    }
+
+    DB::enableQueryLog();
+    $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($children[0]);
+    $queries = count(DB::getQueryLog());
+
+    expect($requesters)->toHaveCount(3)->and($queries)->toBeLessThanOrEqual(4);
 });
