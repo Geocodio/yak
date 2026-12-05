@@ -183,5 +183,5 @@ it('publishes the thread state when the flush job hands channel replies to a fol
     PendingSteeringMessage::queueFor($task, 'from linear', 'linear');
 
     expectShowChanged($thread, fn () => (new FlushSteeringMessagesJob($task->id))->handle(app(FollowUpTaskFactory::class)));
-    expect(PendingSteeringMessage::query()->count())->toBe(0);
+    expect(PendingSteeringMessage::query()->count())->toBe(1);
 });

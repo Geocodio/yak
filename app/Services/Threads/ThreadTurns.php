@@ -16,6 +16,7 @@ use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -33,6 +34,7 @@ use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -211,8 +213,9 @@ class ThreadTurns
                 $participants->record($thread, User::query()->whereKey($authorUserId)->first());
             }
 
+            $author = $speaker->isNobody() ? self::soleDrainedAuthor($drained) : ['author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->user === null ? $speaker->source : 'thread'];
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, ...$author]);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);
@@ -234,6 +237,29 @@ class ThreadTurns
         }
 
         return $run->refresh();
+    }
+
+    /**
+     * The author a turn with no speaker of its own is for: the one person who wrote every drained message (the same
+     * user, or the same name and source when there is no user). Nobody when the messages have two or more authors,
+     * or none, such as Yak's own notes and CI results.
+     *
+     * @param  Collection<int, PendingSteeringMessage>  $drained
+     * @return array{author_user_id: ?int, author_name: ?string, source: ?string}
+     */
+    private static function soleDrainedAuthor(Collection $drained): array
+    {
+        $authors = $drained->reject(fn (PendingSteeringMessage $message): bool => $message->isFromYak())
+            ->map(fn (PendingSteeringMessage $message): array => $message->conversationAuthor())
+            ->unique(fn (array $author): string => $author['author_user_id'] === null ? 'name:' . $author['source'] . ':' . $author['author_name'] : 'user:' . $author['author_user_id']);
+
+        $author = $authors->count() === 1 ? $authors->first() : null;
+
+        if ($author === null) {
+            return ['author_user_id' => null, 'author_name' => null, 'source' => null];
+        }
+
+        return ['author_user_id' => $author['author_user_id'], 'author_name' => $author['author_name'], 'source' => $author['author_user_id'] === null ? $author['source'] : 'thread'];
     }
 
     /**
@@ -329,11 +355,16 @@ class ThreadTurns
     }
 
     /**
-     * The run's prompt followed by the files its message carried, pushed into the sandbox.
+     * The run's prompt followed by the files its messages carried, pushed into the sandbox: the prompt's own files
+     * and those of the queued messages the turn drained.
      */
     private function promptWithAttachments(Thread $thread, TaskRun $run): string
     {
-        $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
+        $attachments = TaskAttachment::query()
+            ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $run->id)->select('id'))
+            ->orderBy('id')
+            ->get()
+            ->all();
         $prompt = (string) $run->prompt;
 
         if ($attachments === []) {

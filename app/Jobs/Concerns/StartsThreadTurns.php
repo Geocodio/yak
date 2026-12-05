@@ -91,7 +91,8 @@ trait StartsThreadTurns
             $driverId = $this->task->author_user_id ?? $this->task->started_by_user_id;
             $driver = $driverId === null ? null : User::query()->find($driverId);
             $answeredRound = $this->task->clarificationAnswersAwaitingResume();
-            $shownText = $answeredRound === null ? null : YakPromptBuilder::clarificationAnswersShownText($this->task);
+            // A steering follow-up's own text is Yak's: the conversation shows the queued messages its turn drains instead.
+            $shownText = $answeredRound === null ? ($this->task->source === 'steering' ? '' : null) : YakPromptBuilder::clarificationAnswersShownText($this->task);
             $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $answeredRound === null ? TurnSpeaker::forTask($this->task) : TurnSpeaker::forAnsweredRound($answeredRound));
 
             // The turn starter names a run by whether the thread has run before; the job knows which kind of turn it wrote.

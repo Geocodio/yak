@@ -242,7 +242,7 @@ it('holds queued messages while a code run is active and flushes once it is not'
 
     $root->update(['status' => TaskStatus::AwaitingCi]);
     (new FlushSteeringMessagesJob($root->id))->handle($factory);
-    expect(PendingSteeringMessage::count())->toBe(0);
+    expect(PendingSteeringMessage::count())->toBe(1);
 });
 
 it('does not hold queued messages for a running answer-only run, and an answer-only turn never takes them', function () {
@@ -257,5 +257,5 @@ it('does not hold queued messages for a running answer-only run, and an answer-o
     $factory->shouldReceive('create')->once()->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
     (new FlushSteeringMessagesJob($root->id))->handle($factory);
 
-    expect(PendingSteeringMessage::count())->toBe(0);
+    expect(PendingSteeringMessage::count())->toBe(1);
 });
