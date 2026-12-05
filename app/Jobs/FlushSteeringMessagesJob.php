@@ -12,6 +12,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
 {
@@ -103,10 +104,21 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
 
         $reviewerLogins = $messages->pluck('reviewer_login')->filter()->unique()->values()->all();
 
-        $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values(), replier: self::soleLinkedSender($messages));
+        // The follow-up, the record of who sent each folded message, its mark and the deletion of the queued rows
+        // commit together: a message is never removed without its record, and a failed record leaves no follow-up.
+        $child = DB::transaction(function () use ($factory, $root, $instructions, $reviewerLogins, $messages): ?YakTask {
+            $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values(), replier: self::soleLinkedSender($messages));
+
+            if ($child !== null) {
+                PendingSteeringMessage::recordDrained($messages, isFoldedWithoutRun: true);
+                $child->forceFill(['senders_recorded_at' => now()])->save();
+                PendingSteeringMessage::whereIn('id', $messages->pluck('id'))->delete();
+            }
+
+            return $child;
+        });
 
         if ($child !== null) {
-            PendingSteeringMessage::whereIn('id', $messages->pluck('id'))->delete();
             PendingSteeringMessage::publishChange($this->rootTaskId);
         }
     }
