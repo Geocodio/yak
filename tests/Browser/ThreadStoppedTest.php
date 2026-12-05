@@ -143,6 +143,7 @@ it('scrolls the progress row so the failed step is in view on a phone', function
 it('shows who stopped Claude', function () {
     $this->actingAs(User::factory()->create());
     $thread = stoppedThread();
+    $thread->forceFill(['shared_work_started_at' => now()->subHour()])->save();
     ThreadEvent::factory()->create([
         'thread_id' => $thread->id,
         'sequence' => 1,
