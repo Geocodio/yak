@@ -8,6 +8,7 @@ use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Teleport;
@@ -21,10 +22,12 @@ use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Tasks\TaskActions;
 use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 function gateConfig(string $mode = 'enforce'): string
@@ -675,4 +678,77 @@ it('passes the shortcut when a CI failure was handed to Claude', function () {
 
     expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
     Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+/**
+ * A failed task whose only requester is the writer, with a reply queued by `$queue`, then a fresh retry through
+ * the real TaskActions path, which folds the queued reply into the description.
+ */
+function retryWithQueuedReply(object $test, User $writer, Closure $queue): void
+{
+    Queue::fake();
+    $thread = Thread::factory()->create();
+    $test->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard', 'status' => TaskStatus::Failed, 'branch_name' => null]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($test->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    $queue($test->task->fresh());
+
+    app(TaskActions::class)->retry($test->task->fresh());
+
+    expect($test->task->fresh()->description)->toContain('Replies added in the thread since this request')
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+    $test->task->fresh()->update(['status' => TaskStatus::Running]);
+}
+
+it('holds the shortcut when a Slack reply from a person with no Yak account was folded into a retry', function () {
+    $writer = gateWriter('priya', 1001);
+    retryWithQueuedReply($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Sam Example'));
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when a linked person without write access had a queued reply folded into a retry', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    retryWithQueuedReply($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Jonas Lund', authorUserId: $reader->id));
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('holds the shortcut when a typed message with no send key was folded into a retry', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    retryWithQueuedReply($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'thread', authorName: 'Jonas Lund', authorUserId: $reader->id));
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
+});
+
+it('passes the shortcut when a folded reply came from a person with write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $editor = gateWriter('jonas', 1002);
+    retryWithQueuedReply($this, $writer, fn (YakTask $task) => PendingSteeringMessage::queueFor($task, 'Also rename the button', 'slack', authorName: 'Jonas Lund', authorUserId: $editor->id));
+    fakeThreadWriteAccess(['priya', 'jonas']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository))->toBeNull();
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+it('holds the shortcut when a later thread that continued from this one has a requester without write access', function () {
+    $writer = gateWriter('priya', 1001);
+    $reader = gateWriter('jonas', 1002);
+    $thread = Thread::factory()->create();
+    $later = Thread::factory()->create(['continued_from_thread_id' => $thread->id]);
+    $this->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $later)->id, 'author_user_id' => $reader->id, 'author_name' => 'Jonas Lund']);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expectJudged($this);
 });

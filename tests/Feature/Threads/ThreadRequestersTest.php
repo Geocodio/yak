@@ -78,7 +78,7 @@ it('reads the messages with one query', function () {
     expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(2);
 });
 
-it('reads a family of one root, two sub-threads, an earlier thread and 300 messages in a fixed number of queries', function () {
+it('reads a family of one root, two sub-threads, an earlier and a later thread and 300 messages in a fixed number of queries', function () {
     $earlier = Thread::factory()->create();
     $root = Thread::factory()->create(['continued_from_thread_id' => $earlier->id]);
     $children = Thread::factory()->count(2)->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
@@ -91,6 +91,7 @@ it('reads a family of one root, two sub-threads, an earlier thread and 300 messa
 
     ThreadFileEdit::factory()->create(['thread_id' => $children[1]->id, 'user_id' => $users[0]->id]);
     Teleport::factory()->create(['thread_id' => $earlier->id, 'device_id' => Device::factory()->create(['user_id' => $users[1]->id])->id]);
+    Thread::factory()->create(['continued_from_thread_id' => $root->id]);
     DB::enableQueryLog();
     $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($children[0]);
     $queries = count(DB::getQueryLog());

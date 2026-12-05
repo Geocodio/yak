@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\TurnMessageKind;
+use App\Models\PendingSteeringMessage;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadFileEdit;
@@ -24,9 +25,6 @@ class ThreadRequesters
     /** Task sources written by Yak itself or for a signed-in Yak user: a task under one with no author adds nobody. */
     private const SYSTEM_SOURCES = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci'];
 
-    /** Message sources Yak writes itself (its own notes and CI hand-offs): such rows are never a person's request. */
-    private const YAK_MESSAGE_SOURCES = ['system', 'ci'];
-
     /**
      * Two messages are from one person when they share a user id, or, with no
      * user id on either, the same stored name and source. Rows from the system
@@ -46,7 +44,8 @@ class ThreadRequesters
      * sub-thread), with no time cut-off, for the co-owner check. Every task in the
      * family adds its author and its starter, whatever its source; a task from
      * outside Yak with no author user adds a name-only requester, whatever its
-     * prompt row says; and so does everyone who saved a file.
+     * prompt row says; and so does everyone who saved a file, teleported a
+     * thread, or wrote a queued message a retry folded into a description.
      *
      * @return Collection<int, array{user: ?User, name: string}>
      */
@@ -61,8 +60,11 @@ class ThreadRequesters
             ->get(['id', 'source', 'author_user_id', 'author_name', 'started_by_user_id', 'slack_follow_up_user_id', 'slack_user_id']);
         $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
         $teleporterIds = Teleport::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
-        $queuedAuthorIds = DB::table('drained_send_keys')->whereIn('root_task_id', $tasks->pluck('id'))->whereNotNull('author_user_id')->distinct()->pluck('author_user_id');
-        $userIds = $tasks->pluck('author_user_id')->merge($tasks->pluck('started_by_user_id'))->merge($editorIds)->merge($teleporterIds)->merge($queuedAuthorIds)->filter()->unique()->values();
+        $drained = DB::table('drained_send_keys')->whereIn('root_task_id', $tasks->pluck('id'))
+            ->where(fn ($query) => $query->whereNotNull('author_user_id')->orWhere(fn ($outside) => $outside->whereNotNull('source')->whereNotIn('source', PendingSteeringMessage::YAK_SOURCES)))
+            ->distinct()
+            ->get(['author_user_id', 'author_name', 'source']);
+        $userIds = $tasks->pluck('author_user_id')->merge($tasks->pluck('started_by_user_id'))->merge($editorIds)->merge($teleporterIds)->merge($drained->pluck('author_user_id'))->filter()->unique()->values();
         $users = User::query()->whereIn('id', $userIds)->get()->keyBy('id');
 
         $person = function (mixed $userId, string $source) use ($users): ThreadTurnMessage {
@@ -94,14 +96,18 @@ class ThreadRequesters
 
         $fromEdits = $editorIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'file_edit'));
         $fromTeleports = $teleporterIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'teleport'));
-        $fromQueue = $queuedAuthorIds->map(fn (mixed $userId): ThreadTurnMessage => $person($userId, 'queued'));
+        $fromQueue = $drained->map(fn (object $row): ThreadTurnMessage => $row->author_user_id !== null
+            ? $person($row->author_user_id, 'queued')
+            : new ThreadTurnMessage(['author_name' => $row->author_name ?: $row->source, 'source' => (string) $row->source]));
 
         return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue));
     }
 
     /**
-     * The thread, its root and every sub-thread, and every thread it continues from (`/clear`, a move to another
-     * repository, a teleport onto an earlier thread) with their sub-threads, in one recursive query.
+     * The thread, its root and every sub-thread, every thread it continues from (`/clear`, a move to another
+     * repository, a teleport onto an earlier thread) and every thread that continues from it, with their
+     * sub-threads, in one recursive query. UNION drops rows already found, so a cycle ends.
+     * The recursive member reads the CTE once, as MariaDB requires.
      *
      * @return array<int, int>
      */
@@ -116,6 +122,7 @@ class ThreadRequesters
                 JOIN family ON threads.id = family.root_thread_id
                     OR threads.id = family.continued_from_thread_id
                     OR threads.root_thread_id = family.id
+                    OR threads.continued_from_thread_id = family.id
             )
             SELECT id FROM family
             SQL, [$thread->id]);
@@ -131,7 +138,7 @@ class ThreadRequesters
     {
         return ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
-            ->where(fn ($query) => $query->whereNull('source')->orWhereNotIn('source', self::YAK_MESSAGE_SOURCES))
+            ->where(fn ($query) => $query->whereNull('source')->orWhereNotIn('source', PendingSteeringMessage::YAK_SOURCES))
             ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhereNotNull('source')),
                 fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
             ->whereHas('taskRun', fn ($query) => $query->whereIn('thread_id', $threadIds))

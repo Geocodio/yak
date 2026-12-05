@@ -310,3 +310,19 @@ it('does not answer a second person with the first person\'s started turn for th
     expect($secondResult->uuid)->not->toBe($firstResult->uuid)
         ->and(PendingSteeringMessage::query()->where('send_key', SEND_KEY)->where('author_user_id', $second->id)->exists())->toBeTrue();
 });
+
+it('still answers a repeated send key with the first message after a retry folded that message into the description', function () {
+    $fakes = fakeTurnCollaborators();
+    [$thread, $run, $task] = runningThreadForSteering();
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    $user = User::factory()->create();
+    $message = PendingSteeringMessage::query()->create(['root_task_id' => $task->rootTask()->id, 'text' => 'Then update the docs', 'source' => 'thread', 'mode' => SteeringMode::Queue, 'author_name' => $user->name, 'author_user_id' => $user->id, 'uuid' => (string) Str::uuid(), 'send_key' => SEND_KEY]);
+
+    PendingSteeringMessage::drainFor($task);
+    Cache::flush();
+    $replayed = app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Then update the docs', null, null, SEND_KEY, MessageDelivery::AfterTurn, null));
+
+    expect($replayed->uuid)->toBe($message->uuid)
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});

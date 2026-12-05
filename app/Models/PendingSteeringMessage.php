@@ -32,6 +32,9 @@ class PendingSteeringMessage extends Model
     /** Sources whose text belongs to the channel it came from. */
     public const array CHANNEL_SOURCES = ['slack', 'linear', 'github_review', 'ci'];
 
+    /** Sources Yak writes itself (its own notes and CI hand-offs): never a person's request. */
+    public const array YAK_SOURCES = ['system', 'ci'];
+
     protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions'];
 
     /**
@@ -283,6 +286,15 @@ class PendingSteeringMessage extends Model
      */
     public static function drain(YakTask $task, Collection $messages, ?TaskRun $run = null): void
     {
+        DB::transaction(fn () => self::drainLocked($task, $messages, $run));
+        self::publishChange($task->rootTask()->id);
+    }
+
+    /**
+     * @param  Collection<int, self>  $messages
+     */
+    private static function drainLocked(YakTask $task, Collection $messages, ?TaskRun $run): void
+    {
         TaskAttachment::whereIn('pending_steering_message_id', $messages->pluck('id'))->update([
             'yak_task_id' => $task->id,
             'pending_steering_message_id' => null,
@@ -301,21 +313,26 @@ class PendingSteeringMessage extends Model
             }
         }
 
-        // The rows are deleted below; the send keys stay so a retry after the drain is still recognised.
-        $keyed = $messages->whereNotNull('send_key')->map(fn (self $message): array => [
+        // The rows are deleted below; the send keys stay so a retry after the drain is still recognised. With no run,
+        // nothing else records a person's message, so every one not from Yak itself keeps a row: the co-owner check
+        // counts its author. A message with no send key is keyed by its uuid.
+        $kept = $messages->filter(fn (self $message): bool => $message->send_key !== null
+            || ($run === null && ! in_array($message->source, self::YAK_SOURCES, true)));
+        $rows = $kept->map(fn (self $message): array => [
             'root_task_id' => $message->root_task_id,
-            'send_key' => $message->send_key,
+            'send_key' => $message->send_key ?? $message->uuid ?? (string) Str::uuid(),
             'author_user_id' => $message->author_user_id,
-            'message_uuid' => $message->uuid,
+            'author_name' => $message->author_name,
+            'source' => $message->source,
+            'message_uuid' => $message->uuid ?? (string) Str::uuid(),
             'created_at' => now(),
         ])->values()->all();
 
-        if ($keyed !== []) {
-            DB::table('drained_send_keys')->insert($keyed);
+        if ($rows !== []) {
+            DB::table('drained_send_keys')->insert($rows);
         }
 
         self::whereIn('id', $messages->pluck('id'))->delete();
-        self::publishChange($task->rootTask()->id);
     }
 
     /**
