@@ -136,14 +136,15 @@ it('gives repository_question only when the page would show the card', function 
     expect(ThreadCardsData::needsYouReason($offering, $this->requester))->toBe('repository_question');
 });
 
-it('masks the early warning pick and the co-owner decision for a viewer who cannot drive', function () {
+it('masks the early warning pick and the co-owner decision for a person who cannot see the thread, and shows them to a person it is shared with', function () {
     $owner = User::factory()->create();
     $task = YakTask::factory()->create(['repo' => 'web', 'started_by_user_id' => $this->requester->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
     $thread = Thread::query()->findOrFail($task->thread_id);
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => $owner->id])->save();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $this->requester->id]);
 
-    expect(ThreadCardsData::for($thread->fresh(), $this->requester)['earlyWarning']['canPick'])->toBeFalse();
+    expect(ThreadCardsData::for($thread->fresh(), $this->requester)['earlyWarning']['canPick'])->toBeTrue()
+        ->and(ThreadCardsData::for($thread->fresh(), User::factory()->create())['earlyWarning']['canPick'])->toBeFalse();
 
     $held = YakTask::factory()->awaitingCoOwner()->create(['started_by_user_id' => $this->requester->id]);
     CoOwnerRequest::factory()->create(['task_id' => $held->id]);
@@ -154,21 +155,21 @@ it('masks the early warning pick and the co-owner decision for a viewer who cann
     $heldThread->forceFill(['visibility' => 'private', 'owner_user_id' => $owner->id])->save();
     ThreadShare::query()->create(['thread_id' => $heldThread->id, 'user_id' => $this->requester->id]);
 
-    expect(ThreadCardsData::for($heldThread->fresh(), $this->requester)['coOwner']['canDecide'])->toBeFalse();
+    expect(ThreadCardsData::for($heldThread->fresh(), $this->requester)['coOwner']['canDecide'])->toBeTrue()
+        ->and(ThreadCardsData::for($heldThread->fresh(), User::factory()->create())['coOwner']['canDecide'])->toBeFalse();
 });
 
-it('refuses a message from a person who cannot drive the thread, including the stopped reply path, creating nothing', function () {
+it('refuses a message from a person who cannot see the thread, including the stopped reply path, creating nothing', function () {
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
     $task = YakTask::factory()->failed()->create(['repo' => 'web', 'pr_url' => null, 'mode' => TaskMode::Fix, 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'Stopped.', 'started_by_user_id' => $owner->id]);
     $thread = Thread::query()->findOrFail($task->thread_id);
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => $owner->id])->save();
-    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
     expect(fn () => app(ThreadMessageSender::class)->send($thread->fresh(), $viewer, new ThreadMessageInput('hello', null, null, null, MessageDelivery::Steer, null)))
         ->toThrow(ThreadActionRefused::class, 'You cannot send messages to this thread.');
 
-    $this->withHeaders(phoneHeadersFor($viewer))->postJson(appThreadPath($thread, '/messages'), ['message' => 'hello', 'send_key' => '6f1d7c0e-5b7a-4a52-9c1e-0d2f3a4b5c6d'])->assertForbidden();
+    $this->withHeaders(phoneHeadersFor($viewer))->postJson(appThreadPath($thread, '/messages'), ['message' => 'hello', 'send_key' => '6f1d7c0e-5b7a-4a52-9c1e-0d2f3a4b5c6d'])->assertNotFound();
 
     expect(PendingSteeringMessage::query()->count())->toBe(0)->and($task->fresh()->status)->toBe(TaskStatus::Failed);
     Queue::assertNothingPushed();

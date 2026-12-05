@@ -93,16 +93,19 @@ it('updates the limit through the route', function () {
     expect($this->parent->fresh()->child_awake_limit)->toBe(2);
 });
 
-it('requires drive access', function () {
+it('lets a person the private thread is shared with change the limit, and answers 404 for anyone else', function () {
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
     $root = Thread::factory()->private($owner)->create();
     ThreadShare::query()->create(['thread_id' => $root->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->patch(route('threads.stack.limit', $root), ['limit' => 2])->assertForbidden();
-    $this->actingAs(User::factory()->create())->patch(route('threads.stack.limit', $root), ['limit' => 2])->assertNotFound();
+    $this->actingAs($viewer)->patch(route('threads.stack.limit', $root), ['limit' => 2])->assertRedirect();
 
-    expect($root->fresh()->child_awake_limit)->toBe(3);
+    expect($root->fresh()->child_awake_limit)->toBe(2);
+
+    $this->actingAs(User::factory()->create())->patch(route('threads.stack.limit', $root), ['limit' => 1])->assertNotFound();
+
+    expect($root->fresh()->child_awake_limit)->toBe(2);
 });
 
 it('starts the oldest queued child when a slot frees through the listener events', function (string $eventClass) {

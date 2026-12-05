@@ -72,10 +72,11 @@ it('refreshes the activity window on a heartbeat', function () {
         ->and($fresh->preview_last_request_at->isSameSecond(now()))->toBeTrue();
 });
 
-it('lets a viewer who cannot drive see that restore is forbidden', function () {
+it('lets a person the private thread is shared with restore the preview, and answers 404 for anyone else', function () {
     ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->world->other->id]);
 
-    $this->actingAs($this->world->other)->postJson("/threads/{$this->thread->public_id}/preview/restore")->assertForbidden();
+    $this->actingAs($this->world->admin)->postJson("/threads/{$this->thread->public_id}/preview/restore")->assertNotFound();
+    assertReachesTheAction($this->actingAs($this->world->other)->postJson("/threads/{$this->thread->public_id}/preview/restore"));
 });
 
 it('refuses to restore a closed thread', function () {

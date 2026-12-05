@@ -81,3 +81,17 @@ function sweepRowCounts(): array
         ->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->count()])
         ->all();
 }
+
+/**
+ * A person a private thread is shared with has the same rights as a teammate:
+ * the request reaches the action instead of being turned away as hidden (404)
+ * or as lacking drive rights (403 `forbidden`). The action may still answer
+ * with its own refusal or validation error.
+ */
+function assertReachesTheAction(TestResponse $response): TestResponse
+{
+    expect($response->status())->not->toBe(404)
+        ->and(str_contains((string) $response->headers->get('Content-Type'), 'json') ? $response->json('error') : null)->not->toBe('forbidden');
+
+    return $response;
+}

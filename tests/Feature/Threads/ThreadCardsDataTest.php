@@ -163,17 +163,18 @@ it('computes the action flags like the task page for the same task', function ()
     ])->and($actions['canRetry'])->toBeTrue()->and($actions['moveTargets'])->toBe(['api']);
 });
 
-it('shows a viewer who cannot drive the card with no actions', function () {
+it('shows a person who cannot see the thread the card with no actions, and a person it is shared with the actions', function () {
     $task = YakTask::factory()->failed()->create(['repo' => 'web', 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'Stopped.']);
     $thread = cardsThread($task);
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $cards = cardsFor($thread->fresh(), $viewer);
+    $cards = cardsFor($thread->fresh(), User::factory()->create());
 
     expect($cards['card'])->toBe('stopped')
-        ->and(array_filter($cards['actions']))->toBe([]);
+        ->and(array_filter($cards['actions']))->toBe([])
+        ->and(array_filter(cardsFor($thread->fresh(), $viewer)['actions']))->not->toBe([]);
 });
 
 it('gives no card and no actions on a closed, a moved or a legacy thread', function (array $state) {
@@ -227,17 +228,18 @@ it('refuses a repository Yak did not offer and a thread that already has one', f
     expect($thread->fresh()->repo)->toBe('web');
 });
 
-it('refuses a viewer who cannot drive the thread and hides it from a stranger', function () {
+it('lets a person a private thread is shared with answer the repository question and hides it from a stranger', function () {
     [$thread] = repositoryQuestionThread($this->requester);
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->requester->id])->save();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->post(route('threads.repository-answer.store', $thread), ['repo' => 'api'])->assertForbidden();
     $this->actingAs(User::factory()->create())->post(route('threads.repository-answer.store', $thread), ['repo' => 'api'])->assertNotFound();
 
     expect($thread->fresh()->hasRepository())->toBeFalse();
     Queue::assertNothingPushed();
+
+    assertReachesTheAction($this->actingAs($viewer)->post(route('threads.repository-answer.store', $thread), ['repo' => 'api']));
 });
 
 it('shows a failed walkthrough render with its error and the retry flag', function () {

@@ -37,17 +37,28 @@ it('answers a stranger on a private thread exactly like a missing thread', funct
     appRouteSweepRequest($this, $probe, (string) $thread->id, $headers, $placeholders)->assertNotFound()->assertExactJson($missing->json());
 })->with(array_keys(VisibilityRoutes::appThreadProbes()));
 
-it('refuses a share recipient on every action', function (string $name) {
+it('lets a share recipient through to every action a teammate may take', function (string $name) {
+    ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
+    $recipient = User::factory()->create();
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+
+    $response = appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($recipient), $placeholders);
+
+    expect($response->status())->not->toBe(404)
+        ->and($response->json('error'))->not->toBe('forbidden');
+})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && $name !== 'app.threads.share.update', ARRAY_FILTER_USE_BOTH)));
+
+it('still refuses a share recipient who tries to change who the thread is shared with', function () {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
     $before = sweepRowCounts();
 
-    appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($recipient), $placeholders)
+    appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()['app.threads.share.update'], $thread->public_id, phoneHeadersFor($recipient), $placeholders)
         ->assertForbidden()->assertJsonPath('error', 'forbidden');
 
     expect(sweepRowCounts())->toBe($before);
-})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe): bool => $probe['isDrive'])));
+});
 
 it('lets a share recipient read', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
@@ -89,7 +100,7 @@ it('hides every overview route from a stranger', function (string $name) {
     $request($numeric)->assertNotFound()->assertExactJson($missing->json());
 })->with(array_keys(overviewSweepProbes()));
 
-it('changes nothing for a share recipient on an overview action', function (string $name) {
+it('lets a share recipient through to an overview action and changes nothing on a read', function (string $name) {
     Queue::fake();
     ['thread' => $thread, 'owner' => $owner, 'repository' => $repository, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
@@ -107,11 +118,13 @@ it('changes nothing for a share recipient on an overview action', function (stri
     $response = appRouteSweepRequest($this, $probe, $thread->public_id, phoneHeadersFor($recipient), $placeholders);
 
     if ($probe['isDrive']) {
-        $response->assertForbidden()->assertJsonPath('error', 'forbidden')->assertJsonPath('message', 'You do not have access to this.');
-    } else {
-        $response->assertSuccessful();
+        expect($response->status())->not->toBe(404)
+            ->and($response->json('error'))->not->toBe('forbidden');
+
+        return;
     }
 
+    $response->assertSuccessful();
     expect(sweepRowCounts())->toBe($counts)->and($columns())->toEqual($stored);
     Queue::assertNothingPushed();
 })->with(array_keys(overviewSweepProbes()));

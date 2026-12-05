@@ -115,10 +115,8 @@ it('answers each refusal with its code and sentence', function (string $case, in
     match ($case) {
         'origin missing' => $origin = null,
         'origin foreign' => $origin = 'https://other.example.test',
-        'share recipient' => (function () use ($thread, $user, &$headers): void {
-            $recipient = User::factory()->create();
-            app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
-            $headers = phoneHeadersFor($recipient);
+        'stranger' => (function () use (&$headers): void {
+            $headers = phoneHeadersFor(User::factory()->create());
         })(),
         'closed' => $thread->update(['status' => ThreadStatus::Closed, 'closed_at' => now()]),
         'on a computer' => $thread->update(['owner_side' => ThreadOwnerSide::Device]),
@@ -129,19 +127,18 @@ it('answers each refusal with its code and sentence', function (string $case, in
 })->with([
     ['origin missing', 403, 'origin_not_allowed', 'This Yak does not accept terminal connections from this app.'],
     ['origin foreign', 403, 'origin_not_allowed', 'This Yak does not accept terminal connections from this app.'],
-    ['share recipient', 403, 'forbidden', 'You do not have access to this.'],
+    ['stranger', 404, 'not_found', 'Not found.'],
     ['closed', 409, 'thread_closed', 'This thread is closed.'],
     ['on a computer', 409, 'thread_owned_by_device', 'This thread runs on a computer.'],
     ['no sandbox', 409, 'no_sandbox', 'This thread has no sandbox yet.'],
 ]);
 
-it('never wakes a paused sandbox for a share recipient', function () {
+it('never wakes a paused sandbox for a person the private thread is not shared with', function () {
     [$thread, $user] = appTerminalThread(['sandbox_state' => ThreadSandboxState::Stopped]);
-    $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
+    app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [User::factory()->create()->id]);
     mockEnsureAwake(null);
 
-    openAppTerminal($thread, $user, headers: phoneHeadersFor($recipient))->assertStatus(403)->assertJsonPath('error', 'forbidden');
+    openAppTerminal($thread, $user, headers: phoneHeadersFor(User::factory()->create()))->assertStatus(404)->assertJsonPath('error', 'not_found');
 });
 
 it('answers a failed restore as blocked', function (ThreadSandboxState $state) {

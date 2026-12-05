@@ -146,15 +146,13 @@ it('refuses restore when nothing needs it', function () {
     Queue::assertNothingPushed();
 });
 
-it('lets a share recipient read but not act', function (string $suffix) {
+it('lets a share recipient act', function (string $suffix) {
     Queue::fake();
     [$thread, $owner] = actionThread(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-    $this->mock(ThreadTurns::class)->shouldNotReceive('stop');
 
-    $this->postJson(appThreadPath($thread, $suffix), [], phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
-    Queue::assertNothingPushed();
+    assertReachesTheAction($this->postJson(appThreadPath($thread, $suffix), [], phoneHeadersFor($recipient)));
 })->with(['/stop', '/continue', '/restore/retry']);
 
 it('answers a hidden thread like a missing one', function (string $suffix) {

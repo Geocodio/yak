@@ -43,7 +43,7 @@ it('says a thread on a computer has its files there', function () {
         ->and($unavailable->message())->toBe('This thread runs on a computer, so its files are there.');
 });
 
-it('says a removed sandbox was removed and offers a restore to a driver', function (ThreadSandboxState $state) {
+it('says a removed sandbox was removed and offers a restore to a driver, a person the private thread is shared with included', function (ThreadSandboxState $state) {
     $thread = availabilityThread($state);
 
     $owner = checkAvailability($thread);
@@ -53,7 +53,7 @@ it('says a removed sandbox was removed and offers a restore to a driver', functi
         ->and($owner->canRestore)->toBeTrue()
         ->and($owner->message())->toBe('The sandbox was removed.')
         ->and($viewer->state)->toBe('destroyed')
-        ->and($viewer->canRestore)->toBeFalse();
+        ->and($viewer->canRestore)->toBeTrue();
 })->with([ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed]);
 
 it('offers no restore for a sandbox that never existed', function () {
@@ -95,10 +95,10 @@ it('wakes a sleeping sandbox for a driver', function (ThreadSandboxState $state)
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
 })->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
-it('never wakes a sleeping sandbox for a share recipient', function (ThreadSandboxState $state) {
+it('never wakes a sleeping sandbox for a person who cannot drive the thread', function (ThreadSandboxState $state) {
     $thread = availabilityThread($state);
 
-    $unavailable = checkAvailability($thread, $this->viewer);
+    $unavailable = checkAvailability($thread, User::factory()->create());
 
     expect($unavailable->state)->toBe('asleep')
         ->and($unavailable->message())->toBe('The sandbox is asleep. It wakes when someone who can drive this thread opens it.')

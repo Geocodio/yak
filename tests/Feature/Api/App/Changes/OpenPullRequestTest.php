@@ -188,9 +188,10 @@ it('waits at most five seconds for the thread lock', function (string $failingQu
     'event lock' => ['select event_sequence from threads'],
 ]);
 
-it('refuses a share recipient and answers a hidden thread like a missing one', function () {
+it('lets a share recipient reach the action and answers a hidden thread like a missing one', function () {
     $recipient = shareThreadWith($this->thread, $this->owner);
-    $this->postJson(appThreadPath($this->thread, '/pull-request'), [], phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+    assertReachesTheAction($this->postJson(appThreadPath($this->thread, '/pull-request'), ['acknowledged_private_publish' => true], phoneHeadersFor($recipient)));
+    Queue::fake();
 
     $private = threadWithChanges($this->owner, ['public_id' => 'a1b2c3d4', 'visibility' => 'private']);
     $stranger = phoneHeadersFor(User::factory()->create(['name' => 'Stranger']));

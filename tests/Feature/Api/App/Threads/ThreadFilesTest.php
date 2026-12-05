@@ -99,10 +99,6 @@ it('answers each sandbox state with its sentence', function (string $case, strin
     $headers = null;
 
     match ($case) {
-        'asleep' => (function () use ($thread, $user, &$headers): void {
-            $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
-            $headers = shareAppFilesWith($thread, $user);
-        })(),
         'destroyed' => $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null]),
         'closed' => $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null, 'status' => ThreadStatus::Closed, 'closed_at' => now()]),
         'on a computer' => $thread->update(['owner_side' => ThreadOwnerSide::Device]),
@@ -112,23 +108,30 @@ it('answers each sandbox state with its sentence', function (string $case, strin
     listAppFiles($thread, $user, headers: $headers)->assertStatus(409)->assertExactJson(['error' => 'sandbox_unavailable', 'message' => $message, 'details' => $details]);
     expect($this->sandboxes->calls)->toBe([]);
 })->with([
-    ['asleep', 'The sandbox is asleep. It wakes when someone who can drive this thread opens it.', ['state' => 'asleep', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => false]],
     ['destroyed', 'The sandbox was removed.', ['state' => 'destroyed', 'canRestore' => true, 'waitingForSlot' => false, 'restoring' => false]],
     ['closed', 'This thread is closed, so its sandbox is gone.', ['state' => 'closed_destroyed', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => false]],
     ['on a computer', 'This thread runs on a computer, so its files are there.', ['state' => 'on_device', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => false]],
     ['restoring', 'The sandbox is being restored.', ['state' => 'waking', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => true]],
 ]);
 
-it('lets a share recipient list the repository but not the sandbox', function () {
+it('lets a share recipient list the repository and the sandbox', function () {
     [$thread, $user] = appFilesThread();
     $headers = shareAppFilesWith($thread, $user);
     $this->sandboxes->queueExecResult(Process::result("f\t1\ta.txt\0"));
 
     listAppFiles($thread, $user, headers: $headers)->assertOk()->assertJsonPath('entries.0.name', 'a.txt');
 
-    $calls = count($this->sandboxes->calls);
-    listAppFiles($thread, $user, 'scope=sandbox', $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-    expect($this->sandboxes->calls)->toHaveCount($calls);
+    $this->sandboxes->queueExecResult(Process::result("f\t1\tb.txt\0"));
+    listAppFiles($thread, $user, 'scope=sandbox', $headers)->assertOk()->assertJsonPath('entries.0.name', 'b.txt');
+});
+
+it('never wakes an asleep sandbox for a person the private thread is not shared with', function () {
+    [$thread, $user] = appFilesThread();
+    $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
+    shareAppFilesWith($thread, $user);
+
+    listAppFiles($thread, $user, headers: phoneHeadersFor(User::factory()->create()))->assertNotFound();
+    expect($this->sandboxes->calls)->toBe([]);
 });
 
 it('lists a sandbox folder for the owner', function () {

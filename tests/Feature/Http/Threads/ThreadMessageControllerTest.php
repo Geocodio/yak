@@ -134,14 +134,14 @@ it('stop interrupts via ThreadTurns::stop', function () {
     $this->actingAs($user)->post(route('threads.stop', $thread))->assertRedirect();
 });
 
-it('refuses stop to a share recipient', function () {
+it('lets a share recipient stop the turn', function () {
     $owner = User::factory()->create();
     [$thread] = messageThread(['visibility' => 'private', 'owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-    mockTurns()->shouldNotReceive('stop');
+    mockTurns()->shouldReceive('stop')->once()->withArgs(fn ($t) => $t->is($thread));
 
-    $this->actingAs($recipient)->post(route('threads.stop', $thread))->assertForbidden();
+    $this->actingAs($recipient)->post(route('threads.stop', $thread))->assertRedirect();
 });
 
 it('stores a steer attachment before the runner receives the steer', function () {

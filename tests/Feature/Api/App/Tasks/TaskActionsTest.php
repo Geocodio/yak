@@ -281,15 +281,12 @@ describe('who may act', function () {
         $this->routes = ['retry' => [], 'cancel' => [], 'rerun-review' => [], 'retry-render' => [], 'reroute' => ['repo' => 'example/web']];
     });
 
-    it('refuses a share recipient on every action', function () {
+    it('lets a share recipient reach every action', function () {
         $recipient = shareThreadWith($this->thread, $this->user);
 
         foreach ($this->routes as $route => $body) {
-            $this->postJson(appTaskPath($this->task, "/{$route}"), $body, phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+            assertReachesTheAction($this->postJson(appTaskPath($this->task, "/{$route}"), $body, phoneHeadersFor($recipient)));
         }
-
-        Queue::assertNothingPushed();
-        expect($this->task->fresh()->status)->toBe(TaskStatus::Failed);
     });
 
     it('answers a hidden task exactly like a missing one', function () {

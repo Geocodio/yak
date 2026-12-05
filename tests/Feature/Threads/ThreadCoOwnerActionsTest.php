@@ -160,16 +160,17 @@ dataset('co-owner routes', [
     ['get', 'threads.co-owner.candidates'],
 ]);
 
-it('refuses a viewer who cannot drive and hides the thread from a stranger', function (string $method, string $name) {
+it('lets a person a private thread is shared with reach the action and hides the thread from a stranger', function (string $method, string $name) {
     $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $this->requester->id])->save();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $this->thread->id, 'user_id' => $viewer->id]);
     $payload = ['feedback' => 'x', 'user_id' => $this->coOwner->id];
 
-    $this->actingAs($viewer)->{$method}(route($name, $this->thread), $payload)->assertForbidden();
     $this->actingAs($this->coOwner)->{$method}(route($name, $this->thread), $payload)->assertNotFound();
 
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+
+    assertReachesTheAction($this->actingAs($viewer)->{$method}(route($name, $this->thread), $payload));
 })->with('co-owner routes');
 
 describe('early warning', function () {

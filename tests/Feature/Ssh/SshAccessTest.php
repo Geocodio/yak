@@ -79,13 +79,14 @@ it('gives only the owner a line for a private thread', function () {
         ->and(lineFor($admin))->toBe([]);
 });
 
-it('gives nothing to a user a private thread is only shared with', function () {
+it('gives a user a private thread is shared with a line for it, and a user it is not shared with nothing', function () {
     $owner = keyedUser();
     $viewer = keyedUser();
     $thread = Thread::factory()->paused()->private($owner)->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    expect(lineFor($viewer))->toBe([]);
+    expect(lineFor($viewer)[0])->toContain(SandboxSshAddress::for($thread))
+        ->and(lineFor(keyedUser()))->toBe([]);
 });
 
 it('excludes closed, device-owned and destroyed threads', function () {
@@ -140,7 +141,7 @@ it('reports why a shell is refused', function (Closure $make, ?string $denial) {
         ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
         return [$viewer, $thread];
-    }, 'forbidden'],
+    }, null],
 ]);
 
 it('lists the drivers of a thread who have keys', function () {
