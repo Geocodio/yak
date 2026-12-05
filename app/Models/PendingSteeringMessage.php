@@ -400,7 +400,7 @@ class PendingSteeringMessage extends Model
      */
     public function isFromYak(): bool
     {
-        return in_array($this->source, ['system', 'ci'], true);
+        return in_array($this->source, self::YAK_SOURCES, true);
     }
 
     /**

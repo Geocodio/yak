@@ -12,18 +12,29 @@ use App\Models\User;
 use App\Models\YakTask;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The people whose requests shaped a thread: the distinct authors of its
- * prompt and steer messages. Messages with no author are system turns.
+ * The people whose requests shaped a thread. `since()` names the authors of a thread's prompt and steer messages for
+ * the pull request text. `everyoneWhoAskedIn()` gathers, for the co-owner check, every person who shaped the work
+ * anywhere in the thread's family: message authors, task authors and starters, file editors, teleporters and the
+ * senders of queued messages folded into a description.
  */
 class ThreadRequesters
 {
-    /** Task sources written by Yak itself or for a signed-in Yak user: a task under one with no author adds nobody. */
-    private const SYSTEM_SOURCES = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci'];
+    /**
+     * Task sources written by Yak itself or for a signed-in Yak user (whose id is the task's starter): a task under
+     * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it.
+     */
+    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair'];
+
+    /**
+     * Sources `TurnSpeaker` treats as written by Yak that the gate still judges without an author: a Sentry alert
+     * carries text from production errors, which outside users can shape, and a steering follow-up adds nobody only
+     * once its senders are recorded.
+     */
+    public const array YAK_SOURCES_JUDGED_BY_THE_GATE = ['sentry', 'steering'];
 
     /**
      * Two messages are from one person when they share a user id, or, with no
@@ -36,7 +47,7 @@ class ThreadRequesters
     {
         $messages = $this->messages([$thread->id], $after)->get();
 
-        return $this->distinct($messages);
+        return $this->distinct($messages, fallsBackToSource: false);
     }
 
     /**
@@ -55,7 +66,7 @@ class ThreadRequesters
 
         $messages = $this->messages($threadIds, null, isForGate: true)->get();
 
-        $tasks = YakTask::query()
+        $tasks = YakTask::query()->withoutGlobalScopes()
             ->whereIn('thread_id', $threadIds)
             ->get(['id', 'source', 'author_user_id', 'author_name', 'started_by_user_id', 'slack_follow_up_user_id', 'slack_user_id', 'senders_recorded_at']);
         $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
@@ -100,7 +111,7 @@ class ThreadRequesters
             ? $person($row->author_user_id, 'queued')
             : new ThreadTurnMessage(['author_name' => $row->author_name ?: $row->source, 'source' => (string) $row->source]));
 
-        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue));
+        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue), fallsBackToSource: true);
     }
 
     /**
@@ -114,7 +125,7 @@ class ThreadRequesters
             return $task->senders_recorded_at !== null;
         }
 
-        return in_array((string) $task->source, self::SYSTEM_SOURCES, true);
+        return in_array((string) $task->source, self::SOURCES_ADDING_NOBODY, true);
     }
 
     /**
@@ -155,17 +166,20 @@ class ThreadRequesters
             ->where(fn ($query) => $query->whereNull('source')->orWhereNotIn('source', PendingSteeringMessage::YAK_SOURCES))
             ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhereNotNull('source')),
                 fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
-            ->whereHas('taskRun', fn ($query) => $query->whereIn('thread_id', $threadIds))
+            ->whereHas('taskRun', fn ($query) => $query->withoutGlobalScopes()->whereIn('thread_id', $threadIds))
             ->when($after !== null, fn ($query) => $query->where('created_at', '>', $after))
             ->with('author')
             ->orderBy('id');
     }
 
     /**
+     * An empty stored name never becomes a name: the person's Yak name is used, and only the co-owner check, which
+     * never prints names, falls back to the source.
+     *
      * @param  Collection<int, ThreadTurnMessage>  $messages
      * @return Collection<int, array{user: ?User, name: string}>
      */
-    private function distinct(Collection $messages): Collection
+    private function distinct(Collection $messages, bool $fallsBackToSource): Collection
     {
         return $messages
             ->unique(fn (ThreadTurnMessage $message): string => $message->author_user_id !== null
@@ -173,18 +187,8 @@ class ThreadRequesters
                 : 'name:' . $message->source . ':' . $message->author_name)
             ->map(fn (ThreadTurnMessage $message): array => [
                 'user' => $message->author,
-                'name' => (string) ($message->author_name ?? $message->author?->name ?: $message->source),
+                'name' => filled($message->author_name) ? (string) $message->author_name : (string) ($message->author?->name ?: ($fallsBackToSource ? $message->source : '')),
             ])
             ->values();
-    }
-
-    /**
-     * @return Collection<int, array{user: ?User, name: string}>
-     */
-    public function sinceLastPullRequest(Thread $thread): Collection
-    {
-        $openedAt = $thread->tasks()->max('pr_opened_at');
-
-        return $this->since($thread, $openedAt === null ? null : Carbon::parse($openedAt));
     }
 }

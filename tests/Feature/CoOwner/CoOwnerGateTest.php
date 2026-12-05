@@ -892,3 +892,16 @@ it('holds the shortcut when a person with write access only to a sibling reposit
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
     expectJudged($this);
 });
+
+it('holds the shortcut when the task names a thread that cannot be loaded', function () {
+    $writer = gateWriter('priya', 1001);
+    $this->task->update(['started_by_user_id' => $writer->id, 'source' => 'dashboard']);
+    $task = $this->task->fresh();
+    $task->thread_id = 999999;
+    $task->syncOriginalAttribute('thread_id');
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($task, $this->repository))->not->toBeNull();
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});

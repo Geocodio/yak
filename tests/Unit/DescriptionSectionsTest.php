@@ -439,3 +439,25 @@ it('leaves a file editor and a nameless row out of the requested by line', funct
     expect(DescriptionSections::header($task))->toContain('Requested by **Priya Nair** and **Jonas Lund**.')
         ->not->toContain('Rae Editor')->not->toContain('linear');
 });
+
+it('an empty name never prints a source in the pull request text', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Jonas Lund', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => '', 'source' => 'linear', 'kind' => 'steer']);
+
+    $header = DescriptionSections::header($task);
+
+    expect($header)->toContain('Requested by **Priya Nair** and **Jonas Lund**.')
+        ->not->toContain('linear');
+});
+
+it('never turns a sender\'s name that is a bare URL into a link', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'https://example.test/x', 'source' => 'slack', 'kind' => 'steer']);
+
+    $header = DescriptionSections::header($task);
+
+    expect($header)->toContain('Requested by **Priya Nair** and **`https://example.test/x`**.');
+});

@@ -1,6 +1,9 @@
 <?php
 
+use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\ThreadVisibility;
 use App\Models\Device;
+use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -40,7 +43,7 @@ it('counts only requests after the last pull request', function () {
     requesterMessage($thread, ['author_name' => 'Priya Nair', 'source' => 'linear', 'created_at' => now()->subHours(2)], now()->subHours(2));
     requesterMessage($thread, ['author_name' => 'Jonas Lund', 'source' => 'linear', 'created_at' => now()->subMinutes(10)], now()->subMinutes(10));
 
-    expect(app(ThreadRequesters::class)->sinceLastPullRequest($thread)->pluck('name')->all())->toBe(['Jonas Lund'])
+    expect(app(ThreadRequesters::class)->since($thread, $task->pr_opened_at)->pluck('name')->all())->toBe(['Jonas Lund'])
         ->and(app(ThreadRequesters::class)->since($thread)->count())->toBe(2);
 });
 
@@ -97,4 +100,25 @@ it('reads a family of one root, two sub-threads, an earlier and a later thread a
     $queries = count(DB::getQueryLog());
 
     expect($requesters)->toHaveCount(3)->and($queries)->toBe(8);
+});
+
+it('keeps the lists of sources Yak writes in agreement', function () {
+    $taskSources = (new ReflectionClassConstant(TurnSpeaker::class, 'YAK_SOURCES'))->getValue();
+    $nobodySources = (new ReflectionClassConstant(TurnSpeaker::class, 'NOBODY_SOURCES'))->getValue();
+    $gateSources = ThreadRequesters::SOURCES_ADDING_NOBODY;
+
+    expect($nobodySources)->toBe(PendingSteeringMessage::YAK_SOURCES)
+        ->and(array_diff(PendingSteeringMessage::YAK_SOURCES, $gateSources))->toBe([])
+        ->and(array_values(array_diff($taskSources, $gateSources)))->toBe(ThreadRequesters::YAK_SOURCES_JUDGED_BY_THE_GATE)
+        ->and(array_intersect($gateSources, ['slack', 'linear', 'github', 'github_review', 'email', 'thread']))->toBe([]);
+});
+
+it('counts the requesters of a thread the signed-in user cannot see', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'source' => 'slack', 'author_user_id' => null, 'author_name' => 'Sam Example', 'started_by_user_id' => $owner->id]);
+    requesterMessage($thread, ['author_user_id' => $owner->id, 'author_name' => 'Priya Nair']);
+    $this->actingAs(User::factory()->create());
+
+    expect(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('name')->all())->toContain('Priya Nair', 'Sam Example');
 });

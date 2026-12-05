@@ -430,7 +430,12 @@ final class DescriptionSections
 
         $name = trim((string) ($fallbackName ?? $user?->name));
 
-        return $name === '' ? null : '**' . MarkdownText::inline($name) . '**';
+        if ($name === '') {
+            return null;
+        }
+
+        // Escaping leaves a bare URL or a `www.` name linkable, so such a name is shown as code.
+        return '**' . (preg_match('~://|www\.|mailto:~i', $name) === 1 ? MarkdownText::code($name) : MarkdownText::inline($name)) . '**';
     }
 
     private static function personTrigger(YakTask $task): ?string
