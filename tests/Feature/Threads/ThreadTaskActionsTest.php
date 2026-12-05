@@ -13,12 +13,14 @@ use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
@@ -170,6 +172,19 @@ it('stops the running turn and then cancels the head task', function () {
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
         ->and(ThreadTurns::activeTurn($thread))->toBeNull()
         ->and($task->fresh()->status)->toBe(TaskStatus::Cancelled);
+});
+
+it('attributes a cancel to the person who pressed it', function () {
+    [$thread, $run] = runningTurnFor();
+    $thread->update(['repo' => 'web']);
+    threadActionTask(['thread_id' => $thread->id, 'status' => TaskStatus::Running]);
+    app(ThreadParticipants::class)->record($thread, User::factory()->create());
+    fakeTurnCollaborators()['commands']->shouldReceive('interrupt')->once();
+
+    $this->actingAs($this->user)->post(route('threads.cancel', $thread))->assertRedirect();
+
+    expect($run->refresh()->stopped_by_user_id)->toBe($this->user->id)
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload['actor']['id'])->toBe($this->user->id);
 });
 
 it('refuses to cancel a finished task and keeps it', function () {

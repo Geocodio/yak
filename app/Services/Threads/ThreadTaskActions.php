@@ -62,7 +62,7 @@ final class ThreadTaskActions
         $head = ThreadTasks::head($thread) ?? throw self::nothingTo('cancel');
 
         $this->requireOpen($thread);
-        $this->turns->stop($thread);
+        $this->turns->stop($thread, $user);
         // A cancelled task leaves nothing of Claude's running: its agents would otherwise wake it again.
         app(ThreadAgents::class)->stopAll($thread);
 
