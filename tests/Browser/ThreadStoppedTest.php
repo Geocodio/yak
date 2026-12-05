@@ -84,19 +84,32 @@ it('moves from the stop card too', function () {
     expect(Thread::query()->where('continued_from_thread_id', $thread->id)->exists())->toBeTrue();
 });
 
-it('shows a read-only viewer the stop card without its buttons', function () {
-    $owner = User::factory()->create();
+it('shows a person the private thread is shared with the stop card with its buttons, and lets them retry', function () {
+    Queue::fake();
     $thread = stoppedThread();
-    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => $owner->id])->save();
-    $viewer = User::factory()->create();
-    $thread->shares()->create(['user_id' => $viewer->id]);
-    $this->actingAs($viewer);
+    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
+    $sharedWith = User::factory()->create(['name' => 'Priya Nair']);
+    $thread->shares()->create(['user_id' => $sharedWith->id]);
+    $this->actingAs($sharedWith);
 
     visit("/threads/{$thread->public_id}")
         ->assertVisible('[data-testid="card-stop"]')
-        ->assertMissing('[data-testid="stop-retry"]')
-        ->assertMissing('[data-testid="stop-move"]')
+        ->assertVisible('[data-testid="stop-move"]')
+        ->click('[data-testid="stop-retry"]')
+        ->assertMissing('[data-testid="card-stop"]')
         ->assertNoJavaScriptErrors();
+
+    Queue::assertPushed(RunYakJob::class);
+});
+
+it('answers not found to a person the private stopped thread is not shared with', function () {
+    $thread = stoppedThread();
+    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
+    $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
+
+    visit("/threads/{$thread->public_id}")
+        ->assertMissing('[data-testid="card-stop"]')
+        ->assertSee('404');
 });
 
 it('shows an expired co-owner request as a stop card with no Retry button', function () {
