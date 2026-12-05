@@ -6,10 +6,25 @@ beforeEach(function () {
 });
 
 it('sets frame-ancestors to the dashboard only', function () {
-    expect($this->snippet)
+    $proxy = strpos($this->snippet, 'reverse_proxy {http.request.header.X-Upstream-Host}');
+    $add = strpos($this->snippet, 'header +Content-Security-Policy "frame-ancestors https://{{ yak_domain }}"');
+    $block = substr($this->snippet, $proxy);
+
+    // The strip stays inside reverse_proxy.
+    expect($block)
         ->toContain('header_down -X-Frame-Options')
-        ->toContain('header_down Content-Security-Policy "frame-ancestors [^;]*;?" ""')
-        ->toContain('header_down +Content-Security-Policy "frame-ancestors https://{{ yak_domain }}"');
+        ->toContain('header_down Content-Security-Policy "frame-ancestors [^;]*;?" ""');
+
+    // Caddy runs header_down additions before replacements, so an add next to
+    // the strip is stripped again.
+    expect($this->snippet)->not->toContain('header_down +Content-Security-Policy');
+
+    // The add is a deferred header directive written before the terminal
+    // reverse_proxy, inside the route.
+    expect($add)->not->toBeFalse()
+        ->and($add)->toBeGreaterThan(strpos($this->snippet, 'route {'))
+        ->and($add)->toBeLessThan($proxy)
+        ->and(substr($this->snippet, $add, 150))->toContain('defer');
 });
 
 it('strips every Yak cookie before the sandbox', function () {
