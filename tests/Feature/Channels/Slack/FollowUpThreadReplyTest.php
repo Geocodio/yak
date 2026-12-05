@@ -304,7 +304,7 @@ it('records the Slack author name on a thread-reply follow-up', function () {
     Http::fake([
         'slack.com/api/users.info*' => Http::response([
             'ok' => true,
-            'user' => ['real_name' => 'Michele', 'profile' => ['display_name' => 'Michele']],
+            'user' => ['real_name' => 'Jonas Lund', 'profile' => ['display_name' => 'Jonas Lund']],
         ]),
     ]);
 
@@ -325,7 +325,7 @@ it('records the Slack author name on a thread-reply follow-up', function () {
         'CONTENT_TYPE' => 'application/json',
     ])->assertSuccessful();
 
-    expect(YakTask::where('parent_task_id', $task->id)->first()->author_name)->toBe('Michele');
+    expect(YakTask::where('parent_task_id', $task->id)->first()->author_name)->toBe('Jonas Lund');
 });
 
 it('a Slack thread reply on a finished research task creates a research follow-up', function () {
