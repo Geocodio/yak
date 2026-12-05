@@ -13,6 +13,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -194,6 +195,23 @@ it('queues a steer instead of declining when prompted on a running task with no 
     expect(PendingSteeringMessage::where('root_task_id', $task->id)->sole()->channel_card)->toMatchArray(['channel' => 'linear', 'reference' => 'ENG-42', 'title' => 'Fix the importer', 'url' => 'https://linear.app/acme/issue/ENG-42']);
     Bus::assertNotDispatched(RunFollowUpJob::class);
     Http::assertNotSent(fn ($request) => str_contains((string) $request->body(), 'already merged or closed'));
+});
+
+it('a linked Linear person\'s reply during a run stores their user id', function (): void {
+    Bus::fake();
+    $sam = User::factory()->create(['name' => 'Sam Example', 'email' => 'sam@example.com']);
+    $task = YakTask::factory()->create(['source' => 'linear', 'linear_agent_session_id' => 'sess-4', 'status' => TaskStatus::Running, 'pr_url' => null]);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Sam E.', 'email' => 'sam@example.com'],
+        'agentSession' => ['id' => 'sess-4'],
+        'agentActivity' => ['content' => ['body' => 'use the existing helper']],
+    ], $this->secret)->assertJson(['handled' => 'steering']);
+
+    expect(PendingSteeringMessage::where('root_task_id', $task->id)->sole()->author_user_id)->toBe($sam->id);
 });
 
 it('retries a failed task without a PR when the starter replies', function (): void {
