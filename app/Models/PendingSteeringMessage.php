@@ -365,17 +365,20 @@ class PendingSteeringMessage extends Model
                 $text = (string) $message->text;
 
                 if ($message->source === 'system') {
-                    return '- ' . $text;
+                    return '- ' . SpeakerLine::neutralise($text);
                 }
 
                 if ($slashCommands !== null && $slashCommands->startsWithKnownCommand($thread, $text)) {
-                    return $text;
+                    return SpeakerLine::neutralise($text);
                 }
+
+                $userName = $names[$message->author_user_id] ?? null;
 
                 return SpeakerLine::wrap(
                     $message->mode === SteeringMode::Steer ? 'steer' : 'request',
-                    $names[$message->author_user_id] ?? $message->author_name,
+                    $userName ?? $message->author_name,
                     $text,
+                    $userName === null && $message->source !== 'thread' ? (string) $message->source : null,
                 );
             })
             ->implode("\n\n");

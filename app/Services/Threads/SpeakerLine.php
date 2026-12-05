@@ -11,13 +11,46 @@ final class SpeakerLine
     public const string UNKNOWN_SENDER = 'someone without a Yak account';
 
     /**
+     * Text Yak did not write cannot open a Yak line: every opening bracket in front of `Yak:` becomes a parenthesis,
+     * wherever it sits in the text and however the lines are broken.
+     */
+    public static function neutralise(string $text): string
+    {
+        return preg_replace('/\[(\s*Yak:)/iu', '($1', $text) ?? $text;
+    }
+
+    /**
+     * `$unverifiedSource` is the source of a message whose sender is only a name another service reported: the line
+     * then says where the name comes from and that Yak does not vouch for it.
+     *
      * @param  'request'|'steer'  $kind
      */
-    public static function wrap(string $kind, ?string $name, string $text): string
+    public static function wrap(string $kind, ?string $name, string $text, ?string $unverifiedSource = null): string
     {
-        $cleanName = trim(str_replace(["\r", "\n", '[', ']'], '', (string) $name));
-        $cleanText = preg_replace('/^([ \t]*)\[Yak:/m', ' $1[Yak:', $text) ?? $text;
+        $cleanName = str_replace(["\r", "\n", '[', ']'], '', (string) $name);
 
-        return "[Yak: {$kind} from " . ($cleanName === '' ? self::UNKNOWN_SENDER : $cleanName) . "]\n\n" . $cleanText;
+        if ($unverifiedSource !== null) {
+            $cleanName = str_replace(',', '', $cleanName);
+        }
+
+        $cleanName = trim($cleanName);
+        $sender = $cleanName === '' ? self::UNKNOWN_SENDER : $cleanName;
+
+        if ($cleanName !== '' && $unverifiedSource !== null) {
+            $sender .= ', a name from ' . self::serviceName($unverifiedSource) . ' that Yak has not verified';
+        }
+
+        return "[Yak: {$kind} from {$sender}]\n\n" . self::neutralise($text);
+    }
+
+    private static function serviceName(string $source): string
+    {
+        return match ($source) {
+            'slack' => 'Slack',
+            'linear' => 'Linear',
+            'github_review' => 'GitHub',
+            'ci' => 'CI',
+            default => 'another service',
+        };
     }
 }

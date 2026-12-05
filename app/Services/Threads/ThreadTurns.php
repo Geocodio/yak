@@ -167,7 +167,7 @@ class ThreadTurns
             $drained = PendingSteeringMessage::takeableFor($task);
             $queued = $drained->isEmpty() ? null : PendingSteeringMessage::renderForTurn($drained, $thread);
             $spoken = $driver === null || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
-                ? $prompt
+                ? SpeakerLine::neutralise($prompt)
                 : SpeakerLine::wrap('request', $driver->name, $prompt);
             $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
 
