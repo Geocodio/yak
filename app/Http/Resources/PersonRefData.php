@@ -37,7 +37,7 @@ final class PersonRefData
         $positions = $thread->hasSharedWork() ? ThreadParticipant::query()->where('thread_id', $thread->id)->pluck('position', 'user_id')->map(fn ($position) => (int) $position)->all() : [];
 
         return function (?User $user, ?string $fallbackName = null) use ($positions): ?array {
-            $name = $user?->name ?? $fallbackName;
+            $name = $user === null ? $fallbackName : $user->name;
 
             if ($name === null || trim($name) === '') {
                 return null;

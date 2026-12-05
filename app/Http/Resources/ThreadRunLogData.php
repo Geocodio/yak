@@ -161,7 +161,7 @@ final class ThreadRunLogData
                     'steeredBy' => array_values($steeredBy),
                     'stoppedBy' => $person($stoppers->get($run->stopped_by_user_id)),
                     'isLatestRun' => $run->id === $runs->last()?->id,
-                    'showsAttribution' => $isShared && $startedAt !== null && $startedAt->greaterThanOrEqualTo($thread->shared_work_started_at),
+                    'showsAttribution' => $thread->shared_work_started_at !== null && $startedAt !== null && $startedAt->greaterThanOrEqualTo($thread->shared_work_started_at),
                 ];
             }
         }
