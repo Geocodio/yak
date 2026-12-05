@@ -60,7 +60,7 @@ If a device's last push failed, the row says so.
 | Event | Who |
 |---|---|
 | A question from Claude | The person who last drove the thread |
-| A turn finishes or fails | The person who started the turn |
+| A turn finishes or fails | The person who started the turn and everyone who steered it |
 | A thread is blocked (usage limit, exposed credential, failed rebuild) | The last driver and the owner |
 | Usage limit on an account | The account's owner (admins for a Yak account) and the last driver |
 | Invalid, expired or expiring token | The account's owner |

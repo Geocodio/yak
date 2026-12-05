@@ -12,9 +12,11 @@ use App\Models\YakTask;
 use App\Services\BranchPreviewLookup;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\PullRequestBodySections;
+use App\Services\Threads\ThreadRequesters;
 use App\Support\MarkdownText;
 use App\Support\TaskPageUrl;
 use App\Support\TaskTrigger;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
@@ -87,6 +89,8 @@ final class DescriptionSections
             $sentence .= " {$responsible} is responsible.";
         }
 
+        $sentence .= self::requestedBySentence($task, $root);
+
         $content = $sentence . ($row === null ? self::previewSentence($task->repo, $task->branch_name) : self::previewSentence($row->repo, $row->branch));
 
         if ($images !== null) {
@@ -94,6 +98,33 @@ final class DescriptionSections
         }
 
         return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, $content);
+    }
+
+    /**
+     * " Requested by A, B and C." when two or more people asked since an earlier conversation's pull request opened;
+     * the header is rewritten after its own pull request opens, so that conversation's `pr_opened_at` is not the
+     * boundary.
+     */
+    private static function requestedBySentence(YakTask $task, YakTask $root): string
+    {
+        $thread = $task->thread;
+
+        if ($thread === null) {
+            return '';
+        }
+
+        $earlier = $thread->tasks()->whereNull('parent_task_id')->where('id', '!=', $root->id)->max('pr_opened_at');
+        $labels = app(ThreadRequesters::class)
+            ->since($thread, $earlier === null ? null : Carbon::parse($earlier))
+            ->map(fn (array $requester): ?string => self::personLabel($requester['user'], $requester['name']))
+            ->filter()
+            ->values();
+
+        if ($labels->count() < 2) {
+            return '';
+        }
+
+        return ' Requested by ' . $labels->slice(0, -1)->implode(', ') . ' and ' . $labels->last() . '.';
     }
 
     /**
@@ -399,7 +430,12 @@ final class DescriptionSections
 
         $name = trim((string) ($fallbackName ?? $user?->name));
 
-        return $name === '' ? null : '**' . MarkdownText::inline($name) . '**';
+        if ($name === '') {
+            return null;
+        }
+
+        // Escaping leaves a bare URL or a `www.` name linkable, so such a name is shown as code.
+        return '**' . (preg_match('~://|www\.|mailto:~i', $name) === 1 ? MarkdownText::code($name) : MarkdownText::inline($name)) . '**';
     }
 
     private static function personTrigger(YakTask $task): ?string
