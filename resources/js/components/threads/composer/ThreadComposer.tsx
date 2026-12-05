@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { Button, Menu, cn } from '@geocodio/console-ui';
+import { Button, Menu, Tooltip, cn } from '@geocodio/console-ui';
 import { Layers, Plus } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -14,9 +14,12 @@ import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft'
 import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
 import { TypingLine } from './TypingLine';
 import { useTypingSignal } from '@/threads/presence/useTypingSignal';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
+import type { PersonRef } from '@/types/people';
 import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadRequest } from '@/types/threads';
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
@@ -35,7 +38,7 @@ const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
 const MAX_MESSAGE_LENGTH = 20000;
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0 }: { liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null }: { stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -44,6 +47,8 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
         attachment_refs: [],
     });
     const typing = useTypingSignal(thread);
+    const multiplayer = useMultiplayer(thread);
+    const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
     const isPhone = useMediaQuery('(max-width: 639px)');
     // The phone composer is one line with Send; the attach button, model picker and hint appear once the field has
     // been focused, and stay so, so a picker's popup taking focus does not fold the row away.
@@ -200,11 +205,15 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
 
     const sendControls = (
             <div className="flex shrink-0 gap-2 max-sm:pr-2">
-                {working && (
-                    <Button variant="secondary" className="h-7 max-sm:h-11" onClick={() => router.post(stop.url(thread.id), {}, { preserveScroll: true })} data-testid="thread-stop">
-                        Stop
-                    </Button>
-                )}
+                {working && (() => {
+                    const stopButton = (
+                        <Button variant="secondary" className="h-7 max-sm:h-11" onClick={() => router.post(stop.url(thread.id), {}, { preserveScroll: true })} data-testid="thread-stop">
+                            Stop
+                        </Button>
+                    );
+
+                    return stopLines === null ? stopButton : <Tooltip label={stopLines.join('\n')} className="whitespace-pre-line" data-testid="thread-stop-hint">{stopButton}</Tooltip>;
+                })()}
                 <Button
                     variant="primary"
                     className="h-7 max-sm:h-11"

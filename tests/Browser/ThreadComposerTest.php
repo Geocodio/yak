@@ -5,10 +5,13 @@ use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
+use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
 
@@ -88,6 +91,36 @@ it('shows Stop only while Claude works and posts the stop', function () {
     $page->assertVisible('[data-testid="thread-stop"]');
     $page->script("document.querySelector('[data-testid=\"thread-stop\"]').click()");
     $page->wait(3)->assertNoJavaScriptErrors();
+});
+
+it('says whose work a stop would end', function () {
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $sam->id, 'owner_user_id' => $sam->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $sam->id]);
+    app(ThreadParticipants::class)->record($thread, $sam);
+    app(ThreadParticipants::class)->record($thread, $jonas);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
+    $this->actingAs($sam);
+
+    $page = visit("/threads/{$thread->public_id}")->resize(1280, 800);
+    $page->hover('[data-testid="thread-stop"]')->wait(1);
+    $page
+        ->assertSeeIn('[data-testid="thread-stop-hint"]', "Stops Claude's work for Jonas")
+        ->screenshot(filename: 'step-2-stop-hint-light')
+        ->assertNoJavaScriptErrors();
+});
+
+it('gives Stop no hint in a thread with one person', function () {
+    [$user, $thread] = composerThread();
+    TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    $this->actingAs($user);
+
+    visit("/threads/{$thread->public_id}")->hover('[data-testid="thread-stop"]')->wait(1)
+        ->assertMissing('[data-testid="thread-stop-hint"]')
+        ->assertNoJavaScriptErrors();
 });
 
 it('explains why the composer is disabled', function (array $attributes, string $copy) {
