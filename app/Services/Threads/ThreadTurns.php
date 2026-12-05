@@ -204,11 +204,11 @@ class ThreadTurns
 
             // The thread row is already locked here, so recording people cannot take locks in another order.
             $participants = app(ThreadParticipants::class);
-            $participants->record($thread, $driver);
-            $participants->record($thread, $speaker->user);
+            $participants->record($thread, $driver, $run->started_at);
+            $participants->record($thread, $speaker->user, $run->started_at);
 
             foreach ($drained->where('source', '!=', 'system')->pluck('author_user_id')->filter()->unique() as $authorUserId) {
-                $participants->record($thread, User::query()->whereKey($authorUserId)->first());
+                $participants->record($thread, User::query()->whereKey($authorUserId)->first(), $run->started_at);
             }
 
             PendingSteeringMessage::drain($task, $drained, $run);
