@@ -28,7 +28,7 @@ class ThreadArtifacts
     /** Roles that make up one recording; a newer recording archives what it shows and replaces all of them. */
     private const array RECORDING_ROLES = ['script', 'manifest', 'shot', 'still', 'voiceover', 'screenshot'];
 
-    public function collect(Thread $thread): void
+    public function collect(Thread $thread, ?TaskRun $run = null): void
     {
         if ($thread->sharesParentSandbox()) {
             return;
@@ -44,7 +44,7 @@ class ThreadArtifacts
         $container = (string) $thread->sandbox_container;
         $shell = ThreadShell::for($thread);
 
-        $artifacts = SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath): ?array {
+        $artifacts = SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $run): ?array {
             SandboxArtifactCollector::collect($shell, $container, $task, $workspacePath);
 
             $collected = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
@@ -54,7 +54,7 @@ class ThreadArtifacts
             }
 
             $this->dropSupersededRecording($thread, $task, $collected);
-            $artifacts = ArtifactPersister::persist($task);
+            $artifacts = ArtifactPersister::persist($task, $run);
             $this->anchorSharedFiles($thread, $artifacts);
 
             // `shared/` stays so Claude can open and edit its own files next turn; every other capture folder is cleared.

@@ -3,14 +3,17 @@
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
+use App\Http\Resources\ThreadSharedFilesData;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadShare;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ArtifactPersister;
@@ -20,6 +23,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadArtifacts;
 use App\YakPromptBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -352,4 +356,109 @@ it('tells Claude where to save shared files', function () {
     $prompt = YakPromptBuilder::threadSystemPrompt($this->task, $this->thread);
 
     expect($prompt)->toContain('SHARED FILES')->toContain('.yak-artifacts/shared/')->toContain('Do not mention the folder path')->toContain('900px')->toContain('no localStorage');
+});
+
+/** A finished run on the thread that $requester asked for, with the turn event the page lists it by. */
+function sharedFileRun(Thread $thread, YakTask $task, int $sequence, User $requester): TaskRun
+{
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed', 'started_at' => now()]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $requester->id, 'author_name' => $requester->name]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
+
+    return $run;
+}
+
+describe('who asked for a version', function () {
+    it('stores the run that produced a shared file version', function () {
+        $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id]);
+        queueSandboxFolder($this->sandboxes, ['shared/report.html' => '<h1>One</h1>']);
+        app(ThreadArtifacts::class)->collect($this->thread, $run);
+        queueSandboxFolder($this->sandboxes, ['shared/report.html' => '<h1>Two, longer</h1>']);
+        app(ThreadArtifacts::class)->collect($this->thread, $run);
+
+        $file = $this->task->artifacts()->shared()->sole();
+        expect($file->task_run_id)->toBe($run->id)
+            ->and($file->versions()->sole()->task_run_id)->toBe($run->id);
+    });
+
+    it('stores no run when none is given', function () {
+        queueSandboxFolder($this->sandboxes, ['shared/report.html' => '<h1>One</h1>']);
+        app(ThreadArtifacts::class)->collect($this->thread);
+
+        expect($this->task->artifacts()->shared()->sole()->task_run_id)->toBeNull();
+    });
+
+    it('says who asked for each version in a shared thread', function () {
+        $this->thread->update(['shared_work_started_at' => now()->subHour()]);
+        [$jonas, $priya] = [User::factory()->create(['name' => 'Jonas Lund']), User::factory()->create(['name' => 'Priya Nair'])];
+        $first = sharedFileRun($this->thread, $this->task, 1, $jonas);
+        $second = sharedFileRun($this->thread, $this->task, 2, $priya);
+        ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $second->id, 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund', 'text' => 'Bigger']);
+        $file = putSharedFile($this->task, 'report.html');
+        $file->update(['task_run_id' => $first->id]);
+        $file->versions()->create(['version' => 2, 'content_hash' => 'a', 'task_run_id' => $second->id]);
+
+        $this->actingAs($this->owner)->get(route('threads.show', $this->thread))->assertInertia(fn (Assert $page) => $page
+            ->where('sharedFiles.0.versions.0.askedBy.0.name', 'Priya Nair')
+            ->where('sharedFiles.0.versions.0.askedBy.1.name', 'Jonas Lund')
+            ->has('sharedFiles.0.versions.0.askedBy', 2)
+            ->where('sharedFiles.0.askedBy.0.name', 'Priya Nair')
+            ->where('sharedFiles.0.firstAskedBy.0.name', 'Jonas Lund'));
+    });
+
+    it('says who asked for a file that has no later version', function () {
+        $this->thread->update(['shared_work_started_at' => now()->subHour()]);
+        $run = sharedFileRun($this->thread, $this->task, 1, User::factory()->create(['name' => 'Jonas Lund']));
+        putSharedFile($this->task, 'report.html')->update(['task_run_id' => $run->id]);
+
+        $this->actingAs($this->owner)->get(route('threads.show', $this->thread))->assertInertia(fn (Assert $page) => $page
+            ->where('sharedFiles.0.askedBy.0.name', 'Jonas Lund'));
+    });
+
+    it('says nobody asked in a thread with one person', function () {
+        $run = sharedFileRun($this->thread, $this->task, 1, User::factory()->create());
+        $file = putSharedFile($this->task, 'report.html');
+        $file->update(['task_run_id' => $run->id]);
+        $file->versions()->create(['version' => 2, 'content_hash' => 'a', 'task_run_id' => $run->id]);
+
+        $this->actingAs($this->owner)->get(route('threads.show', $this->thread))->assertInertia(fn (Assert $page) => $page
+            ->where('sharedFiles.0.askedBy', [])
+            ->where('sharedFiles.0.versions.0.askedBy', []));
+    });
+
+    it('says nobody asked for a version saved before runs were recorded', function () {
+        $this->thread->update(['shared_work_started_at' => now()->subHour()]);
+        $file = putSharedFile($this->task, 'report.html');
+        $file->versions()->create(['version' => 2, 'content_hash' => 'a']);
+
+        $this->actingAs($this->owner)->get(route('threads.show', $this->thread))->assertInertia(fn (Assert $page) => $page
+            ->where('sharedFiles.0.askedBy', [])
+            ->where('sharedFiles.0.versions.0.askedBy', []));
+    });
+
+    it('builds asked-by people for many versions with a fixed number of queries', function () {
+        $this->thread->update(['shared_work_started_at' => now()->subHour()]);
+        $file = putSharedFile($this->task, 'report.html');
+        $addVersions = function (int $from, int $to) use ($file): void {
+            foreach (range($from, $to) as $number) {
+                $run = sharedFileRun($this->thread, $this->task, $number, User::factory()->create());
+                $file->versions()->create(['version' => $number, 'content_hash' => "h{$number}", 'task_run_id' => $run->id]);
+            }
+        };
+        $countQueries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            ThreadSharedFilesData::for($this->thread->fresh());
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $addVersions(2, 4);
+        $withThree = $countQueries();
+        $addVersions(5, 31);
+        $withThirty = $countQueries();
+
+        expect($file->versions()->count())->toBe(30)->and($withThirty)->toBe($withThree);
+    });
 });

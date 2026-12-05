@@ -94,15 +94,15 @@ it('collects nothing when the sandbox has no artifacts folder', function () {
 
 it('collects when a turn ends', function () {
     $fakes = fakeTurnCollaborators();
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
     $artifacts = Mockery::mock(ThreadArtifacts::class);
     $artifacts->shouldReceive('openPullRequestIfRequested')->once();
-    $artifacts->shouldReceive('collect')->once()->with(Mockery::on(fn (Thread $thread) => $thread->is($this->thread)));
+    $artifacts->shouldReceive('collect')->once()->with(Mockery::on(fn (Thread $thread) => $thread->is($this->thread)), Mockery::on(fn (TaskRun $finished) => $finished->is($run)));
     app()->instance(ThreadArtifacts::class, $artifacts);
     $sessions = Mockery::mock(SessionFileSync::class);
     $sessions->shouldReceive('syncFromSandbox')->once();
     app()->instance(SessionFileSync::class, $sessions);
 
-    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
     $events = [];
     $finisher = app(TurnFinisher::class);
     $finisher->finish($this->thread, $run, TurnState::Completed, $events);

@@ -123,3 +123,27 @@ it('lists the directories the latest teleport did not upload', function () {
     $this->actingAs(User::factory()->create())->getJson(route('threads.environment.show', $thread))
         ->assertJsonPath('notUploadedDirectories', ['/Users/ada/shared', '/Users/ada/data']);
 });
+
+it('names the owner of the Claude account once the thread is shared', function () {
+    $owner = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = Thread::factory()->create(['shared_work_started_at' => now(), 'claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $owner->id])->id]);
+
+    $this->actingAs(User::factory()->create())->getJson(route('threads.environment.show', $thread))
+        ->assertJsonPath('account.ownerName', 'Priya Nair')
+        ->assertJsonPath('account.isShared', true);
+});
+
+it('says the account is not shared while one person works in the thread', function () {
+    $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
+
+    $this->actingAs(User::factory()->create())->getJson(route('threads.environment.show', $thread))
+        ->assertJsonPath('account.isShared', false);
+});
+
+it('has no owner name for a system account', function () {
+    $thread = Thread::factory()->create(['shared_work_started_at' => now(), 'claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => null])->id]);
+
+    $this->actingAs(User::factory()->create())->getJson(route('threads.environment.show', $thread))
+        ->assertJsonPath('account.ownerName', null)
+        ->assertJsonPath('account.isShared', true);
+});
