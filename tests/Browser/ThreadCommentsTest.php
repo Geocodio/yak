@@ -223,3 +223,23 @@ it('shows the switch while another person is present before anyone else acted', 
         $jonasPage->wait(2)->assertSee('Live for Jonas')->assertNoJavaScriptErrors();
     });
 });
+
+it('keeps a comment a comment when the other person leaves before it is sent', function () {
+    withCommentReverb(function () {
+        [$priya, $jonas, $thread, $url] = commentThread();
+        $runs = TaskRun::query()->count();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+        $priyaPage->wait(1)->click('[data-testid="composer-mode-comment"]')->type(COMMENT_INPUT, 'Only for the team');
+
+        $jonasPage->navigate('/settings');
+        $priyaPage->wait(3)->assertMissing('[data-testid="thread-presence"]')
+            ->assertSeeIn('[data-testid="thread-send"]', 'Comment')
+            ->keys(COMMENT_INPUT, 'Enter');
+        $priyaPage->wait(2)->assertSee('Only for the team')->assertNoJavaScriptErrors();
+
+        expect(ThreadComment::query()->where('thread_id', $thread->id)->pluck('body')->all())->toBe(['Only for the team'])
+            ->and(TaskRun::query()->count())->toBe($runs);
+    });
+});
