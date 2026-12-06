@@ -89,7 +89,8 @@ class ThreadRecapData
             return null;
         }
 
-        usort($items, fn (array $left, array $right): int => $left['sequence'] <=> $right['sequence']);
+        usort($items, fn (array $left, array $right): int => [strtotime($left['at']), $left['kind'] !== 'request', $left['sequence']]
+            <=> [strtotime($right['at']), $right['kind'] !== 'request', $right['sequence']]);
         $hasEarlier = count($items) > self::MAX_ITEMS;
 
         return [

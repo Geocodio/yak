@@ -161,11 +161,28 @@ it('keeps the newest eight in order and says more happened', function () {
     }
 
     $recap = recapFor($thread, $priya);
-    $sequences = array_column($recap['items'], 'sequence');
+    $times = array_map(fn (array $item): int => strtotime($item['at']), $recap['items']);
 
     expect($recap['items'])->toHaveCount(8)
-        ->and($sequences)->toBe(collect($sequences)->sort()->values()->all())
+        ->and($times)->toBe(collect($times)->sort()->values()->all())
+        ->and(end($recap['items'])['text'])->toBe('asked. Claude: “Result 6.”')
         ->and($recap['hasEarlier'])->toBeTrue();
+});
+
+it('lists a finished request before the comments made after it', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    recapFinishedAsk($thread, $jonas, 'The Won column is now Closed.');
+    $this->travel(1)->hours();
+    recapComment($thread, $jonas, 'First comment an hour later');
+    $this->travel(1)->hours();
+    recapComment($thread, $jonas, 'Second comment two hours later');
+
+    $items = recapFor($thread, $priya)['items'];
+    $times = array_map(fn (array $item): int => strtotime($item['at']), $items);
+
+    expect(array_column($items, 'kind'))->toBe(['request', 'comment', 'comment'])
+        ->and($times)->toBe(collect($times)->sort()->values()->all());
 });
 
 it('catches up a person who never opened the thread', function () {
