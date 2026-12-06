@@ -696,3 +696,126 @@ it('follows a teammate to the running app address', function () {
             ->assertPresent(LIVE_FOLLOW_CHIP);
     });
 });
+
+const LIVE_LAYER_ELEMENTS = ['live-join-chip', 'live-pointer-toggle', 'live-cursor', 'live-draft', 'live-follow-chip'];
+
+/** Counts the pointer reports the frame sends to the page, from now on. */
+function recordPointerReports(mixed $page): void
+{
+    $page->script("(() => { window.__pointerReports = 0; window.addEventListener('message', (event) => { if (event.data && event.data.type === 'yak.notes.pointer') { window.__pointerReports++; } }); })()");
+}
+
+/** Asserts that none of the live layer's elements is on the page. */
+function assertNoLiveLayer(mixed $page): void
+{
+    foreach (LIVE_LAYER_ELEMENTS as $testId) {
+        $page->assertMissing("[data-testid=\"{$testId}\"]");
+    }
+    $page->assertMissing('[data-followable]');
+}
+
+/** Hovers the card of the shared file forty times, the way a person moves over it. */
+function hoverLiveCardRepeatedly(mixed $page, int $times = 40): void
+{
+    $page->withinFrame(SHARED_PREVIEW_FRAME, function ($frame) use ($times): void {
+        for ($count = 0; $count < $times; $count++) {
+            $frame->hover($count % 2 === 0 ? SHARED_PREVIEW_CARD : '.cards article:nth-of-type(1) h3');
+        }
+    });
+    $page->wait(0.6);
+}
+
+it('sends nothing and shows nothing new to a person alone on a shared file', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, , $file, $url] = liveLayerWorld();
+        $page = joinAs($priya, $url)->resize(1280, 800);
+        openLiveFile($page, $file);
+        recordWhispers($page, $thread);
+        recordPointerReports($page);
+
+        hoverLiveCardRepeatedly($page);
+        startLiveDraft($page, 'A note typed alone');
+        $page->click('[data-testid="note-editor-save"]')->wait(1);
+        $page->click('[data-testid="note-mode-toggle"]')->wait(0.5);
+        hoverLiveCardRepeatedly($page, 10);
+
+        expect($page->script('window.__whispers.length'))->toBe(0)
+            ->and($page->script('window.__pointerReports'))->toBe(0);
+        assertNoLiveLayer($page);
+        $page->assertPresent('[data-testid="note-pin"]')->screenshot(filename: 'step-8-solo-file')->assertNoJavaScriptErrors();
+    });
+});
+
+it('sends nothing for a code draft typed by a person alone', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, , $url] = liveSourceWorld();
+        $page = joinAs($priya, $url)->resize(1300, 900);
+        openLiveSource($page);
+        recordWhispers($page, $thread);
+
+        $page->click('[data-testid="file-editor"] .cm-content')
+            ->keys('[data-testid="file-editor"] .cm-content', ['ControlOrMeta+Home', 'ArrowDown', 'Shift+ArrowDown', 'Shift+End'])
+            ->click('[data-testid="note-add-button"]')
+            ->type('[data-testid="note-editor-body"]', 'A code note typed alone')
+            ->wait(1);
+
+        expect($page->script('window.__whispers.length'))->toBe(0);
+        assertNoLiveLayer($page);
+        $page->assertNoJavaScriptErrors();
+    });
+});
+
+it('sends nothing to the channel for one person in two tabs', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, , $file, $url] = liveLayerWorld();
+        $first = joinAs($priya, $url)->resize(1280, 800);
+        $second = joinAs($priya, $url)->resize(1280, 800);
+        test()->actingAs($priya);
+        openLiveFile($first, $file);
+        openLiveFile($second, $file);
+        recordWhispers($first, $thread);
+        recordWhispers($second, $thread);
+        recordPointerReports($first);
+
+        hoverLiveCardRepeatedly($first, 20);
+        startLiveDraft($first, 'Typed in the first tab');
+        $second->wait(1);
+
+        expect($first->script('window.__whispers.length'))->toBe(0)
+            ->and($second->script('window.__whispers.length'))->toBe(0)
+            ->and($first->script('window.__pointerReports'))->toBe(0);
+        assertNoLiveLayer($first);
+        assertNoLiveLayer($second);
+    });
+});
+
+it('shows no live layer and no error without realtime', function () {
+    if (realtimeBundleIsBuilt()) {
+        test()->markTestSkipped('This test needs the normal bundle, built without Reverb variables.');
+    }
+
+    [, $priya, , $file, $url] = liveLayerWorld();
+    test()->actingAs($priya);
+    $page = visit($url)->resize(1280, 800);
+    openLiveFile($page, $file);
+
+    hoverLiveCardRepeatedly($page, 10);
+    startLiveDraft($page, 'A note without realtime');
+    $page->click('[data-testid="note-editor-save"]')->wait(1);
+
+    assertNoLiveLayer($page);
+    $page->assertPresent('[data-testid="note-pin"]')->assertNoJavaScriptErrors();
+});
+
+it('keeps the live layer out of the phone web view', function () {
+    withReverbBundle(function () {
+        [$thread, $headers] = embedQuestionThread();
+
+        $page = visitEmbedThread($thread, $headers)->wait(2);
+        $channels = $page->script('Object.keys(window.Echo?.connector?.channels ?? {})');
+
+        expect(array_values(array_filter($channels, fn (string $name) => str_contains($name, 'presence'))))->toBe([]);
+        assertNoLiveLayer($page);
+        $page->assertNoJavaScriptErrors();
+    });
+});
