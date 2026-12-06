@@ -7,10 +7,11 @@ import { seen } from '@/routes/threads';
 
 let pendingPosts = 0;
 
-function postSeen(threadId: string): Promise<void> {
+function postSeen(threadId: string, { keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     pendingPosts += 1;
     // A plain request: the endpoint answers 204, which an Inertia visit reports as an invalid response.
-    return fetch(seen.url(threadId), { method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken() } })
+    // `keepalive` lets the request outlive a page that is closing.
+    return fetch(seen.url(threadId), { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'X-XSRF-TOKEN': csrfToken() } })
         .then(() => undefined)
         .catch(() => undefined)
         .finally(() => {
@@ -47,7 +48,10 @@ export function useKeepThreadSeen(threadId: string | null, data: ThreadListData 
     }, [threadId, data]);
 }
 
-/** Posts `threads.seen` once per thread id while its page stays open. */
+/**
+ * Posts `threads.seen` once when a thread page opens and again when the person leaves it: another page, a hidden tab
+ * or a closed page. The stored position is where the person left, so it is never posted while they scroll or read.
+ */
 export function useMarkThreadSeen(url: string): void {
     const postedId = useRef<string | null>(null);
     const threadId = threadIdOfUrl(url);
@@ -57,10 +61,24 @@ export function useMarkThreadSeen(url: string): void {
             postedId.current = null;
             return;
         }
-        if (postedId.current === threadId) {
-            return;
+        if (postedId.current !== threadId) {
+            postedId.current = threadId;
+            void postSeen(threadId);
         }
-        postedId.current = threadId;
-        void postSeen(threadId);
+
+        const leave = () => void postSeen(threadId, { keepalive: true });
+        const leaveWhenHidden = () => {
+            if (document.visibilityState === 'hidden') {
+                leave();
+            }
+        };
+        document.addEventListener('visibilitychange', leaveWhenHidden);
+        window.addEventListener('pagehide', leave);
+
+        return () => {
+            document.removeEventListener('visibilitychange', leaveWhenHidden);
+            window.removeEventListener('pagehide', leave);
+            leave();
+        };
     }, [threadId]);
 }
