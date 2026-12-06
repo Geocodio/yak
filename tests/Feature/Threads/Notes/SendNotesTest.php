@@ -14,9 +14,11 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\Notes\NoteSetText;
+use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -278,4 +280,46 @@ it('keeps a sent note whose request is in flight', function () {
 
     expect(array_column($prompt->note_set['notes'], 'number'))->toBe([2])
         ->and(ThreadNote::query()->where('number', 1)->value('state'))->toBe(NoteState::Sent);
+});
+
+/**
+ * Runs the send once, right before the next statement that writes `thread_notes`: the send lands between the edit's or
+ * the remove's check and its write.
+ */
+function sendJustBeforeTheNextNoteWrite(Thread $thread, User $sender): void
+{
+    $hasSent = false;
+
+    DB::beforeExecuting(function (string $query) use ($thread, $sender, &$hasSent): void {
+        if ($hasSent || ! preg_match('/^(update|delete from) "thread_notes"/', $query)) {
+            return;
+        }
+
+        $hasSent = true;
+        app(ThreadNotes::class)->send($thread->refresh(), $sender, (string) Str::uuid());
+    });
+}
+
+it('refuses an edit that loses the race to a send', function () {
+    [$thread, $priya, $jonas] = notesWorldWithRunner();
+    $id = postNote($thread, $priya, notePayload('Original body'))->json('note.id');
+    sendJustBeforeTheNextNoteWrite($thread, $jonas);
+
+    $this->actingAs($priya)->patchJson(route('threads.notes.update', [$thread, $id]), ['body' => 'Edited after the send'])
+        ->assertConflict()->assertJsonPath('message', ThreadNotes::ALREADY_SENT_SENTENCE);
+
+    $card = ThreadTurnMessage::query()->whereNotNull('note_set')->sole()->note_set;
+
+    expect(ThreadNote::query()->find($id)->body)->toBe('Original body')
+        ->and($card['notes'][0]['body'])->toBe('Original body');
+});
+
+it('refuses a remove that loses the race to a send', function () {
+    [$thread, $priya, $jonas] = notesWorldWithRunner();
+    $id = postNote($thread, $priya, notePayload('Original body'))->json('note.id');
+    sendJustBeforeTheNextNoteWrite($thread, $jonas);
+
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertConflict();
+
+    expect(ThreadNote::query()->find($id)?->state)->toBe(NoteState::Sent);
 });

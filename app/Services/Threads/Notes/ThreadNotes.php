@@ -20,6 +20,7 @@ use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -314,9 +315,10 @@ class ThreadNotes
      */
     public function update(ThreadNote $note, User $actor, string $body): ThreadNote
     {
-        $this->assertCanChange($note, $actor);
+        $this->assertIsAuthor($note, $actor);
+        $this->assertChanged($this->changeable($note)->update(['body' => $body]));
 
-        $note->forceFill(['body' => $body])->save();
+        $note->forceFill(['body' => $body])->syncOriginal();
         $this->publishChange($note->thread_id);
 
         return $note;
@@ -327,9 +329,9 @@ class ThreadNotes
      */
     public function remove(ThreadNote $note, User $actor): void
     {
-        $this->assertCanChange($note, $actor);
+        $this->assertIsAuthor($note, $actor);
+        $this->assertChanged($this->changeable($note)->delete());
 
-        $note->delete();
         $this->publishChange($note->thread_id);
     }
 
@@ -363,20 +365,32 @@ class ThreadNotes
     }
 
     /**
-     * Only the author, and only while the note is still theirs to change: ready or outdated. The state is read again
-     * under the note's own row lock, so a send that wins the race is not overwritten.
-     *
      * @throws ThreadActionRefused
      */
-    private function assertCanChange(ThreadNote $note, User $actor): void
+    private function assertIsAuthor(ThreadNote $note, User $actor): void
     {
         if ($note->author_user_id === null || $note->author_user_id !== $actor->id) {
             throw new ThreadActionRefused('not_your_note', self::ONLY_AUTHOR_SENTENCE, [], 403);
         }
+    }
 
-        $state = ThreadNote::query()->whereKey($note->id)->value('state');
+    /**
+     * The note while it is still its author's to change: ready or outdated. Edit and remove write through this
+     * condition in one statement, so a send that wins the race leaves nothing to write.
+     *
+     * @return Builder<ThreadNote>
+     */
+    private function changeable(ThreadNote $note): Builder
+    {
+        return ThreadNote::query()->whereKey($note->id)->whereIn('state', [NoteState::Ready, NoteState::Outdated]);
+    }
 
-        if (! in_array($state, [NoteState::Ready, NoteState::Outdated], true)) {
+    /**
+     * @throws ThreadActionRefused
+     */
+    private function assertChanged(int $rows): void
+    {
+        if ($rows === 0) {
             throw new ThreadActionRefused('note_sent', self::ALREADY_SENT_SENTENCE, [], 409);
         }
     }
