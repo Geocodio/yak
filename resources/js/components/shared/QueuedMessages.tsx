@@ -364,7 +364,7 @@ export function QueuedMessages({
                                 data-testid="raise-decision-reason"
                             />
                             {raiseError !== null && (
-                                <p className="text-[12px] text-bad" role="alert" data-testid="raise-decision-error">
+                                <p className="text-[12px] text-fail" role="alert" data-testid="raise-decision-error">
                                     {raiseError}
                                 </p>
                             )}

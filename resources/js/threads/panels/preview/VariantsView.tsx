@@ -95,7 +95,7 @@ export function VariantsView({ thread, decision, files, notes, isLayerOn, isWork
                 <NoteModeToggle isNoteMode={isNoteMode} onChange={setIsNoteMode} />
             </div>
             {error !== null && (
-                <p className="text-[12px] text-bad" role="alert" data-testid="variants-prefer-error">
+                <p className="text-[12px] text-fail" role="alert" data-testid="variants-prefer-error">
                     {error}
                 </p>
             )}

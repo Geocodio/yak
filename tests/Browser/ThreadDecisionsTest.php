@@ -83,6 +83,7 @@ it('a stale card answers with the recorded choice', function () {
 
     $page->click('[data-testid="decision-choice-second"]')->wait(1)
         ->assertSeeIn('[data-testid="decision-error"]', 'Someone answered this decision already.');
+    expect($page->script("getComputedStyle(document.querySelector('[data-testid=\"decision-error\"]')).color !== getComputedStyle(document.querySelector('[data-testid=\"decision-card\"]')).color"))->toBeTrue();
     $page->wait(5)
         ->assertSeeIn('[data-testid="decision-foot"]', "Elena chose Priya's first")
         ->assertMissing('[data-testid="decision-choice-first"]')

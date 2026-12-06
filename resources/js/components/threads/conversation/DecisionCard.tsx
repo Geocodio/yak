@@ -88,7 +88,7 @@ export function DecisionCard({ decision, canAnswer, onChoose }: { decision: Thre
                     </>
                 )}
                 {error !== null && (
-                    <p className="mt-2 text-[12px] text-bad" role="alert" data-testid="decision-error">
+                    <p className="mt-2 text-[12px] text-fail" role="alert" data-testid="decision-error">
                         {error}
                     </p>
                 )}
@@ -233,7 +233,7 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
                 </>
             )}
             {error !== null && (
-                <p className="border-t border-hair px-3.5 py-2 text-[12px] text-bad" role="alert" data-testid="variants-error">
+                <p className="border-t border-hair px-3.5 py-2 text-[12px] text-fail" role="alert" data-testid="variants-error">
                     {error}
                 </p>
             )}
