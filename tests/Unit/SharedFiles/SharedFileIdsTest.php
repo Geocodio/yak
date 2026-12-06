@@ -234,4 +234,5 @@ it('leaves a file unchanged when its parse would outgrow the memory limit, in a 
 })->with([
     'formatting tags left open in front of many blocks' => ['"<html><body><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000)'],
     'elements with many attributes' => ['"<html><body>" . str_repeat("<div " . implode(" ", array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . ">x</div>", 2000) . "</body></html>"'],
+    'a small tree whose written copy parses into a large one' => ['"<form><math><mtext></form><form><mglyph><style></math><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000) . "</style></mglyph></form></mtext></math></form>"'],
 ]);

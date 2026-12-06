@@ -303,3 +303,28 @@ it('reads neither copy of a new version over the byte cap when it refreshes note
         ->and($reads->getArrayCopy())->not->toContain($second->disk_path)
         ->and(ThreadNote::query()->where('thread_id', $thread->id)->sole()->anchor['version'])->toBe(1);
 });
+
+it('leaves ready notes on their version, without parsing the new copy, when its written copy would parse into a larger tree, with little memory to spare', function () {
+    [$thread, $priya, $file] = sharedFileNotesWorld();
+    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
+    $reads = recordArtifactReads();
+    $block = '<form><math><mtext></form><form><mglyph><style></math><p>' . implode('', array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat('<p>x', 5000) . '</style></mglyph></form></mtext></math></form>';
+    $growing = str_replace('</body>', $block . '</body>', dealBoardHtml());
+    $limit = ini_get('memory_limit');
+    ini_set('memory_limit', (string) (memory_get_usage(true) + 96 * 1024 * 1024));
+
+    try {
+        $second = collectSharedHtml($thread->refresh(), $growing);
+    } finally {
+        ini_set('memory_limit', $limit);
+    }
+
+    $readsDuringCollection = $reads->getArrayCopy();
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+
+    expect($readsDuringCollection)->not->toContain($second->versionPath(2))
+        ->and($second->currentVersion())->toBe(2)
+        ->and(Storage::disk('artifacts')->get($second->versionPath(2)))->toBe($growing)
+        ->and($note->state)->toBe(NoteState::Ready)
+        ->and($note->anchor['version'])->toBe(1);
+});

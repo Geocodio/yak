@@ -19,8 +19,9 @@ use Throwable;
  * wait on. The caps on the text (bytes and `<`) and on the parsed tree (elements and depth) do not bound the parser's
  * memory: formatting tags left open are rebuilt inside every following block, and every attribute costs memory. So
  * `add` runs the pass in a child PHP process with its own memory limit and timeout, and a file the child cannot
- * finish is left as it is. A kept copy the child finished parses within that limit, so `parse` may read it in this
- * process; nothing else is parsed here.
+ * finish is left as it is. The child parses the copy it writes before it returns it, so a kept copy with ids is one
+ * whose parse the child finished within its limit, and `parse` may read that copy in this process; a copy the child
+ * refused is the file's own bytes and is not parsed here.
  */
 final class SharedFileIds
 {
@@ -39,8 +40,9 @@ final class SharedFileIds
     private const int TEXT_PREFIX = 100;
 
     /**
-     * The child's memory limit: well above an ordinary report at the caps (a 20,000-element page peaks near 20 MB),
-     * and low enough that a booted app at the default 128 MB still has room to parse the kept copy it returns.
+     * The child's memory limit: well above an ordinary report at the caps (a 20,000-element page peaks near 20 MB).
+     * The child holds the file's tree and the tree of its own output at once, so the copy it returns parses within
+     * about half of this, which leaves a booted app at the default 128 MB room to parse it.
      */
     public const string PASS_MEMORY_LIMIT = '64M';
 
@@ -82,7 +84,9 @@ final class SharedFileIds
     }
 
     /**
-     * The pass of `add` in this process, without its memory bound. Only the child process of `add` calls it.
+     * The pass of `add` in this process, without its memory bound. Only the child process of `add` calls it. It parses
+     * its own output again while the first tree is still held, because a written file does not always parse into the
+     * tree it was written from, and returns the file unchanged when that parse fails.
      */
     public static function addInThisProcess(string $html): string
     {
@@ -123,7 +127,9 @@ final class SharedFileIds
                 $element->setAttribute('data-yak-id', $candidate);
             }
 
-            return $parsed->document->saveHtml();
+            $written = $parsed->document->saveHtml();
+
+            return self::parse($written) === null ? $html : $written;
         } catch (Throwable) {
             return $html;
         }
