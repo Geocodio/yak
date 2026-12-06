@@ -670,8 +670,8 @@ details[open] > summary > .activity-chevron {
 
 .note-pin[data-note-state='outdated'] {
     background: var(--panel-2);
-    color: var(--muted);
-    box-shadow: 0 0 0 1.5px var(--hair), 0 0 0 3.5px var(--panel);
+    color: var(--text-2);
+    box-shadow: 0 0 0 1.5px var(--border), 0 0 0 3.5px var(--panel);
 }
 
 .note-mini {

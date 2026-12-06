@@ -212,6 +212,54 @@ it('offers no selection on a closed thread', function () {
         ->assertMissing('[data-testid^="diff-line-"]');
 });
 
+/**
+ * A capture after Claude rewrote the file: none of the noted lines are left, so ready notes turn outdated.
+ */
+function captureWithoutTheNotedLines(Thread $thread): void
+{
+    $source = implode("\n", array_map(fn (int $line): string => "filler {$line}", range(1, 60))) . "\n";
+    app()->instance(SandboxManager::class, new class($source) extends FakeSandboxManager
+    {
+        public function __construct(private readonly string $source) {}
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            return str_contains((string) ($command[2] ?? ''), 'base64') ? Process::result(strlen($this->source) . "\n" . base64_encode($this->source) . "\n-\n") : Process::result("f\t3\ta.txt\0");
+        }
+
+        public function state(Thread $thread): ThreadSandboxState
+        {
+            return ThreadSandboxState::Running;
+        }
+    });
+    ThreadDiffUpdated::dispatch($thread->refresh(), ThreadDiff::query()->where('thread_id', $thread->id)->firstOrFail());
+}
+
+it('draws an outdated pin in the muted ink with its ring', function (string $theme) {
+    [$thread, $priya] = notesBrowserWorld();
+    postNote($thread, $priya, notePayload('Check this line.', 25, ['const third = 3;']))->assertCreated();
+    captureWithoutTheNotedLines($thread);
+
+    $page = notesPage($thread, $priya, $theme)->click('[data-testid="thread-dock-toggle-files"]')->wait(1)
+        ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-state="outdated"]');
+
+    $style = $page->script(<<<'JS'
+        (() => {
+            const pin = document.querySelector('[data-testid="note-pin"][data-note-number="1"]');
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--text-2)';
+            pin.parentElement.appendChild(probe);
+            const muted = getComputedStyle(probe).color;
+            probe.remove();
+            const computed = getComputedStyle(pin);
+            return { color: computed.color, muted, ring: computed.boxShadow };
+        })()
+    JS);
+
+    expect($style['ring'])->not->toBe('none')
+        ->and($style['color'])->toBe($style['muted']);
+})->with(['light', 'dark']);
+
 it('shows each pin outcome when Claude is done', function () {
     [$thread, $priya] = notesBrowserWorld();
     postNote($thread, $priya, notePayload('Use the shared helper.', 22, ["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});']))->assertCreated();
@@ -517,22 +565,7 @@ it('records the notes states for the evidence folder', function (string $theme) 
 
     // 07: a new note whose lines are gone from the file turns outdated at the next capture.
     postNote($thread, $priya, notePayload('Check this line.', 26, ['const fourth = 4;']))->assertCreated();
-    $source = implode("\n", array_map(fn (int $line): string => "filler {$line}", range(1, 60))) . "\n";
-    app()->instance(SandboxManager::class, new class($source) extends FakeSandboxManager
-    {
-        public function __construct(private readonly string $source) {}
-
-        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
-        {
-            return str_contains((string) ($command[2] ?? ''), 'base64') ? Process::result(strlen($this->source) . "\n" . base64_encode($this->source) . "\n-\n") : Process::result("f\t3\ta.txt\0");
-        }
-
-        public function state(Thread $thread): ThreadSandboxState
-        {
-            return ThreadSandboxState::Running;
-        }
-    });
-    ThreadDiffUpdated::dispatch($thread->refresh(), ThreadDiff::query()->where('thread_id', $thread->id)->firstOrFail());
+    captureWithoutTheNotedLines($thread);
     $page = $open();
     $page->assertPresent('[data-testid="note-pin"][data-note-number="3"][data-note-state="outdated"]')->click('[data-testid="note-pin"][data-note-number="3"]');
     notesShot($page, '07-not-done-and-outdated', $theme);
