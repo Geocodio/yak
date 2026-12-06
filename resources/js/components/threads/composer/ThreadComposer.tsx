@@ -327,12 +327,16 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
             </div>
     );
 
+    const isTypingShown = typing.typists.length > 0 || typing.commentTypists.length > 0;
+    // The chip floats above the composer; the margin makes room for it, so it never covers the end of the conversation.
+    const chipRoom = joinChip === null ? '' : isTypingShown ? 'mt-[72px]' : 'mt-9';
+
     return (
-        <div className="shrink-0 border-t border-hair bg-app px-4 py-4 max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8" data-testid="thread-composer">
+        <div className={`shrink-0 border-t border-hair bg-app px-4 py-4 max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 ${chipRoom}`} data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
                 <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" onFocus={() => setHasToolsOpened(true)} {...draft.dropzoneProps}>
                     {joinChip !== null && (
-                        <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${typing.typists.length > 0 || typing.commentTypists.length > 0 ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
+                        <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${isTypingShown ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
                     )}
                     <TypingLine people={typing.typists.length > 0 ? typing.typists : typing.commentTypists} mode={typing.typists.length > 0 ? 'ask' : 'comment'} />
                     <AttachmentDropOverlay draft={draft} />

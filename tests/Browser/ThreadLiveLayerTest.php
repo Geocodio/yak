@@ -674,3 +674,21 @@ it('offers Follow Priya on hover and the name again once she closes the output, 
         $jonasPage->assertPresent('[role="tooltip"]')->assertSeeIn('[role="tooltip"]', 'Priya Nair');
     });
 });
+
+it('keeps the end of the conversation clear of the Join them chip', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+        $jonasPage->wait(1.5)->assertPresent(LIVE_CHIP);
+
+        $gap = "(() => { const composer = document.querySelector('[data-testid=\"thread-composer\"]'); const above = composer.previousElementSibling; return document.querySelector('[data-testid=\"live-join-chip\"]').getBoundingClientRect().top - above.getBoundingClientRect().bottom; })()";
+        expect($jonasPage->script($gap))->toBeGreaterThanOrEqual(0);
+
+        $priyaPage->type('[data-testid="thread-composer-input"]', 'a question');
+        $jonasPage->wait(1.5)->assertPresent('[data-testid="thread-typing"]')->assertPresent(LIVE_CHIP);
+        expect($jonasPage->script($gap))->toBeGreaterThanOrEqual(0);
+    });
+});
