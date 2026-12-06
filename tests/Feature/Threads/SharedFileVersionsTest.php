@@ -5,6 +5,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\ArtifactPersister;
+use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadArtifacts;
@@ -148,4 +149,41 @@ it('records a shared file over the id caps and its next version, and keeps them 
         ->and($file->currentVersion())->toBe(2)
         ->and(Storage::disk('artifacts')->get($file->versionPath(1)))->toBe($table('One'))
         ->and(Storage::disk('artifacts')->get($file->versionPath(2)))->toBe($table('Two'));
+});
+
+it('records a file and its next version that the id pass cannot parse within its memory limit, and keeps them as written, with little memory to spare', function (Closure $build) {
+    $limit = ini_get('memory_limit');
+    ini_set('memory_limit', (string) (memory_get_usage(true) + 96 * 1024 * 1024));
+
+    try {
+        pullSharedFile($this->sandboxes, $this->thread, 'heavy.html', $build('One'));
+        pullSharedFile($this->sandboxes, $this->thread, 'heavy.html', $build('Two'));
+    } finally {
+        ini_set('memory_limit', $limit);
+    }
+
+    $file = sharedFile($this->task);
+
+    expect($file->currentVersion())->toBe(2)
+        ->and($file->content_hash)->toBe(md5($build('Two')))
+        ->and(Storage::disk('artifacts')->get($file->versionPath(1)))->toBe($build('One'))
+        ->and(Storage::disk('artifacts')->get($file->versionPath(2)))->toBe($build('Two'));
+})->with([
+    'formatting tags left open in front of many blocks' => [fn (string $word): string => "<html><body><p>{$word}" . implode('', array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat('<p>x', 5000)],
+    'elements with many attributes' => [fn (string $word): string => "<html><body><h1>{$word}</h1>" . str_repeat('<div ' . implode(' ', array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . '>x</div>', 2000) . '</body></html>'],
+]);
+
+it('keeps a file over the byte cap as written without reading it whole', function () {
+    $reads = recordArtifactReads();
+    $large = fn (string $word): string => "<html><body><p>{$word}</p><!--" . str_repeat(' ', SharedFileIds::MAX_BYTES) . '--></body></html>';
+
+    pullSharedFile($this->sandboxes, $this->thread, 'large.html', $large('One'));
+    pullSharedFile($this->sandboxes, $this->thread, 'large.html', $large('Two'));
+    $file = sharedFile($this->task);
+    $readsDuringCollection = $reads->getArrayCopy();
+
+    expect($readsDuringCollection)->not->toContain($file->disk_path)
+        ->and($file->currentVersion())->toBe(2)
+        ->and(md5_file(Storage::disk('artifacts')->path($file->versionPath(1))))->toBe(md5($large('One')))
+        ->and(md5_file(Storage::disk('artifacts')->path($file->versionPath(2))))->toBe(md5($large('Two')));
 });

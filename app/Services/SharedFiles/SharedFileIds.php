@@ -7,6 +7,8 @@ use Dom\HTMLDocument;
 use Dom\Node;
 use Dom\Text;
 use SplObjectStorage;
+use Symfony\Component\Process\PhpExecutableFinder;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
@@ -14,16 +16,17 @@ use Throwable;
  * a note pinned to an element finds it again after Claude rewrites the file without its ids.
  *
  * The file comes from Claude's sandbox and is not trusted, and the pass runs inside collections that other threads
- * wait on, so its work is bounded: a file over the byte cap, with more `<` than the tag cap, or whose parsed tree is
- * deeper or larger than the element caps is left as it is. The tag cap bounds the parser's time and memory (the worst
- * file measured at the caps peaks near 55 MB with a 128 MB limit and parses in under a second), and the walk computes
- * every element's text in one bottom-up pass with an explicit stack.
+ * wait on. The caps on the text (bytes and `<`) and on the parsed tree (elements and depth) do not bound the parser's
+ * memory: formatting tags left open are rebuilt inside every following block, and every attribute costs memory. So
+ * `add` runs the pass in a child PHP process with its own memory limit and timeout, and a file the child cannot
+ * finish is left as it is. A kept copy the child finished parses within that limit, so `parse` may read it in this
+ * process; nothing else is parsed here.
  */
 final class SharedFileIds
 {
     public const int MAX_BYTES = 5_242_880;
 
-    /** The most `<` characters a file may hold; every element the parser makes costs at least one. */
+    /** The most `<` characters a file may hold. It does not bound the elements the parser builds; the child's memory limit does. */
     public const int MAX_TAGS = 40_000;
 
     /** The most elements the parsed tree may hold. */
@@ -35,13 +38,53 @@ final class SharedFileIds
     /** How many characters of collapsed text the pass keeps per element; more than the 80 an id reads. */
     private const int TEXT_PREFIX = 100;
 
+    /**
+     * The child's memory limit: well above an ordinary report at the caps (a 20,000-element page peaks near 20 MB),
+     * and low enough that a booted app at the default 128 MB still has room to parse the kept copy it returns.
+     */
+    public const string PASS_MEMORY_LIMIT = '64M';
+
+    public const int PASS_TIMEOUT_SECONDS = 10;
+
     private const array SKIPPED_TAGS = ['script', 'style', 'noscript', 'template'];
 
     /**
-     * The file with an id on every element in its body that has none. A file over a cap, or one that does not
-     * parse, comes back unchanged.
+     * The file with an id on every element in its body that has none, computed in a child PHP process. A file over a
+     * cap, one that does not parse, and one the child cannot finish within its memory limit and timeout come back
+     * unchanged.
      */
     public static function add(string $html): string
+    {
+        if (strlen($html) > self::MAX_BYTES || substr_count($html, '<') > self::MAX_TAGS) {
+            return $html;
+        }
+
+        $php = (new PhpExecutableFinder)->find(false);
+
+        if ($php === false) {
+            return $html;
+        }
+
+        $script = 'require ' . var_export(__DIR__ . '/ParsedSharedFile.php', true) . ';'
+            . 'require ' . var_export(__FILE__, true) . ';'
+            . 'echo ' . self::class . '::addInThisProcess(stream_get_contents(STDIN));';
+        $process = new Process([$php, '-d', 'memory_limit=' . self::PASS_MEMORY_LIMIT, '-d', 'display_errors=stderr', '-r', $script], null, null, $html, self::PASS_TIMEOUT_SECONDS);
+
+        try {
+            $process->run();
+        } catch (Throwable) {
+            return $html;
+        }
+
+        $output = $process->getOutput();
+
+        return $process->isSuccessful() && $output !== '' ? $output : $html;
+    }
+
+    /**
+     * The pass of `add` in this process, without its memory bound. Only the child process of `add` calls it.
+     */
+    public static function addInThisProcess(string $html): string
     {
         $parsed = self::parse($html);
 

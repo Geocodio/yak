@@ -280,7 +280,7 @@ describe('access to files/{publicId}', function () {
         $response = $this->actingAs($this->stranger)->get("/files/{$this->file->public_id}")->assertOk();
         $response->assertSee('Shared with the team')->assertDontSee('Secret layoff plan')->assertDontSee("/threads/{$this->thread->public_id}");
         $raw = $this->actingAs($this->stranger)->get("/files/{$this->file->public_id}/raw")->assertOk();
-        expect($raw->streamedContent())->toContain('<h1 data-yak-id=')->toContain('Report</h1>');
+        expect((string) file_get_contents($raw->baseResponse->getFile()->getPathname()))->toBe('<h1>Report</h1>');
     });
 
     it('shows images inline and downloads other types', function () {

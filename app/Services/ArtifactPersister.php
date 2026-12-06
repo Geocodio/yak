@@ -382,15 +382,16 @@ class ArtifactPersister
     }
 
     /**
-     * Keeps Yak's own copy of a version of a shared file: an HTML report gets element ids added, any other
-     * file is copied as it is. The file at `disk_path` is not touched. The first kept version is remembered.
+     * Keeps Yak's own copy of a version of a shared file: an HTML report within the id pass's byte cap gets element
+     * ids added, any other file is copied as it is without being read into memory. The file at `disk_path` is not
+     * touched. The first kept version is remembered.
      */
     private static function keepVersion(Artifact $file, int $version): void
     {
         $disk = Storage::disk('artifacts');
         $target = $file->versionPath($version);
 
-        if ($file->sharedKind() === 'report') {
+        if ($file->sharedKind() === 'report' && $disk->size((string) $file->disk_path) <= SharedFileIds::MAX_BYTES) {
             $disk->put($target, SharedFileIds::add((string) $disk->get((string) $file->disk_path)));
         } else {
             $disk->delete($target);

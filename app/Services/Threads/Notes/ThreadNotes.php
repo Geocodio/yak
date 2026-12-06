@@ -135,7 +135,9 @@ class ThreadNotes
     {
         $file = Artifact::query()->shared()->where('public_id', $anchor['artifactId'])->whereIn('yak_task_id', $thread->tasks()->select('id'))->first(['filename', 'disk_path']);
         $yakId = isset($anchor['yakId']) ? (string) $anchor['yakId'] : null;
-        $claudesFile = $file === null || $yakId === null ? null : Storage::disk('artifacts')->get((string) $file->disk_path);
+        $isReadable = $file !== null && $yakId !== null && Storage::disk('artifacts')->exists((string) $file->disk_path)
+            && Storage::disk('artifacts')->size((string) $file->disk_path) <= SharedFileIds::MAX_BYTES;
+        $claudesFile = $isReadable ? Storage::disk('artifacts')->get((string) $file->disk_path) : null;
 
         return [
             'artifactId' => (string) $anchor['artifactId'],

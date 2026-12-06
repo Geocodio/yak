@@ -7,6 +7,7 @@ use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
+use App\Services\SharedFiles\SharedFileIds;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
@@ -192,4 +193,16 @@ it('tells Claude the data-yak-id when its own file has it', function () {
 
     expect(TaskRun::query()->where('thread_id', $thread->id)->sole()->prompt)
         ->toContain('1. Priya Nair, on shared file board.html (version 1) at the h1 element [data-yak-id="page-title"] "Deal board": Shorter title.');
+});
+
+it('does not read a file over the byte cap whole to pin a note on it', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    Storage::fake('artifacts');
+    $file = collectSharedHtml($thread, str_replace('</body>', '<!--' . str_repeat(' ', SharedFileIds::MAX_BYTES) . '--></body>', (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'))));
+    $reads = recordArtifactReads();
+
+    postNote($thread->refresh(), $priya, sharedFileNotePayload($file, ['anchor' => ['yakId' => 'ymeridian', 'selector' => '[data-yak-id="ymeridian"]']]))->assertCreated();
+
+    expect($reads->getArrayCopy())->not->toContain($file->disk_path)
+        ->and(ThreadNote::query()->where('thread_id', $thread->id)->sole()->anchor['claudeYakId'])->toBeNull();
 });

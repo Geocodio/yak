@@ -103,14 +103,16 @@ it('answers 404 for the version before the first one a file saved earlier kept',
     $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=2")->assertOk();
 });
 
-it('serves an old file\'s current version with ids added in memory and leaves the stored file unchanged', function () {
+it('serves an old file\'s current version as written, without ids, and leaves the stored file unchanged', function () {
     $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
     Storage::disk('artifacts')->delete($file->versionPath(1));
     $file->update(['kept_from_version' => null]);
 
+    $plain = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw")->assertOk());
     $body = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=1&notes=1")->assertOk());
 
-    expect($body)->toContain('data-yak-id')
+    expect($plain)->toBe($this->dealBoard)
+        ->and($body)->toContain('<h3>Meridian Clinics</h3>')
         ->and(Storage::disk('artifacts')->get($file->disk_path))->toBe($this->dealBoard)
         ->and(Storage::disk('artifacts')->exists($file->versionPath(1)))->toBeFalse();
 });

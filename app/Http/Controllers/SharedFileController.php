@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
-use App\Services\SharedFiles\SharedFileIds;
 use App\Support\ServedFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -61,21 +60,13 @@ class SharedFileController extends Controller
         abort_if($keptPath === null && $version !== $file->currentVersion(), 404);
         abort_if($version !== $file->currentVersion() && ! $this->canReadThread($request, $file), 404);
 
-        $withNotes = $file->sharedKind() === 'report' && $request->boolean('notes');
-        $needsIds = $keptPath === null && $file->sharedKind() === 'report';
+        $path = $keptPath ?? (string) $file->disk_path;
 
-        if (! $withNotes && ! $needsIds) {
-            return ServedFile::response(Storage::disk('artifacts')->path($keptPath ?? (string) $file->disk_path), $file->filename, $inline);
+        if (! ($file->sharedKind() === 'report' && $request->boolean('notes'))) {
+            return ServedFile::response(Storage::disk('artifacts')->path($path), $file->filename, $inline);
         }
 
-        $bytes = (string) Storage::disk('artifacts')->get($keptPath ?? (string) $file->disk_path);
-        $bytes = $needsIds ? SharedFileIds::add($bytes) : $bytes;
-
-        if ($withNotes) {
-            $bytes = $this->withNotesScript($bytes);
-        }
-
-        return ServedFile::streamed($bytes, $file->filename, $inline);
+        return ServedFile::streamed($this->withNotesScript((string) Storage::disk('artifacts')->get($path)), $file->filename, $inline);
     }
 
     /**

@@ -219,3 +219,19 @@ it('stays within the default memory limit on a large table under the byte cap', 
     expect($process->getExitCode())->toBe(0)
         ->and($process->getOutput())->toBe('unchanged');
 });
+
+it('leaves a file unchanged when its parse would outgrow the memory limit, in a booted app at the default limit', function (string $build) {
+    $script = 'require "vendor/autoload.php";'
+        . '$app = require "bootstrap/app.php";'
+        . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
+        . '$html = ' . $build . ';'
+        . 'echo App\\Services\\SharedFiles\\SharedFileIds::add($html) === $html ? "unchanged" : "changed";';
+    $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
+    $process->run();
+
+    expect($process->getErrorOutput() . $process->getOutput())->toBe('unchanged')
+        ->and($process->getExitCode())->toBe(0);
+})->with([
+    'formatting tags left open in front of many blocks' => ['"<html><body><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000)'],
+    'elements with many attributes' => ['"<html><body>" . str_repeat("<div " . implode(" ", array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . ">x</div>", 2000) . "</body></html>"'],
+]);

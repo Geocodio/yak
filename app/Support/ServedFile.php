@@ -49,7 +49,7 @@ final class ServedFile
     }
 
     /**
-     * The same response for bytes Yak built in memory (a version with ids, a file with the notes script):
+     * The same response for bytes Yak built in memory (a file with the notes script):
      * the headers are the ones `response()` gives, so the sandbox policy cannot differ between the two.
      *
      * @param  array<string, string>  $headers  Extra headers; they win over the defaults.
