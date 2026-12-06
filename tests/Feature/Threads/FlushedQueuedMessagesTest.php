@@ -2,6 +2,7 @@
 
 use App\Ai\Agents\ReviewFeedbackTriage;
 use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageKind;
@@ -22,6 +23,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\FollowUpTaskFactory;
 use App\Services\ReviewReplyPoster;
 use App\Services\Threads\QueuedMessageRunner;
@@ -386,4 +388,33 @@ it('records the handover for a Slack sender without an account under their name'
     $shown = collect(ThreadMessagesData::for($context['thread']->refresh(), User::factory()->create()))->first(fn (array $message): bool => str_contains($message['text'], 'Keep the old column'));
 
     expect($shown['authorName'])->toBe('Jonas Lund')->and($shown['author']['name'])->toBe('Jonas Lund');
+});
+
+it('a /clear reply that waited in the queue moves the conversation to one new thread and starts the next request once', function () {
+    $context = runningWidgetsTask(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222']);
+    postQueuedSlackReply('/clear', 'U_JONAS')->assertJson(['handled' => 'steering']);
+    postQueuedSlackReply('Keep the old column', 'U_SAM')->assertJson(['handled' => 'steering']);
+    app(ClaudeAccountResolver::class)->shouldReceive('forNewThread')->andReturn(new ResolvedAccount($context['thread']->claudeAccount, 'sonnet'));
+
+    // A runaway chain of threads fails the test instead of hanging it.
+    $created = 0;
+    Thread::created(function () use (&$created): void {
+        if (++$created > 3) {
+            throw new RuntimeException('The /clear request started a chain of threads.');
+        }
+    });
+
+    YakTask::query()->whereKey($context['task']->id)->update(['status' => TaskStatus::Success->value, 'pr_url' => 'https://github.com/acme/widgets/pull/9', 'pr_number' => 9]);
+    (new FlushSteeringMessagesJob($context['task']->id))->handle(app(FollowUpTaskFactory::class));
+
+    expect($created)->toBe(1);
+
+    $newThread = Thread::query()->where('continued_from_thread_id', $context['thread']->id)->sole();
+    $followUp = YakTask::query()->where('parent_task_id', $context['task']->id)->sole();
+
+    expect($created)->toBe(1)
+        ->and(PendingSteeringMessage::query()->count())->toBe(0)
+        ->and($context['task']->refresh()->thread_id)->toBe($newThread->id)
+        ->and($followUp->description)->toBe('Keep the old column')
+        ->and($followUp->thread_id)->toBe($newThread->id);
 });

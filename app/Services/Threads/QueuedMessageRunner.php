@@ -165,6 +165,12 @@ class QueuedMessageRunner
             return null;
         }
 
+        if (ClearCommand::matches((string) $request->text)) {
+            $this->clear($thread, $head, $request);
+
+            return null;
+        }
+
         if ($request->starts_as === PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK && $this->startAsFollowUpTask($head, $request)) {
             $this->handOver($thread, $request, $resumedBecause);
 
@@ -205,6 +211,30 @@ class QueuedMessageRunner
                 app(ThreadPush::class)->send(PushEvent::RequestStarted, $thread, [$requester], 'Claude started your request: ' . Str::limit((string) $request->text, 80, ''), 'request-' . ($request->uuid ?? "row-{$request->id}"));
             }
         });
+    }
+
+    /**
+     * A waiting `/clear` moves the conversation to a new thread once: its row goes first, so the new thread, which
+     * starts the next waiting request, never meets the same `/clear` again.
+     */
+    private function clear(Thread $thread, YakTask $head, PendingSteeringMessage $request): void
+    {
+        $isTaken = DB::transaction(function () use ($request): bool {
+            $locked = PendingSteeringMessage::query()->whereKey($request->id)->queuedRequests()->lockForUpdate()->with('attachments')->first();
+
+            if ($locked === null) {
+                return false;
+            }
+
+            PendingSteeringMessage::recordDrained(collect([$locked]), isFoldedWithoutRun: false);
+            $locked->withdraw();
+
+            return true;
+        });
+
+        if ($isTaken) {
+            ClearCommand::apply($thread, $head);
+        }
     }
 
     /**
