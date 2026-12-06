@@ -3,17 +3,20 @@ import { readFrameMessage, type FrameAnchor, type FrameMessage, type FrameRect }
 
 type Pick = { anchor: FrameAnchor; rect: FrameRect };
 type TrackedAnchor = { key: string; anchor: FrameAnchor };
+type PointerReport = { anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' };
 
 export type OutputFrame = {
     isReady: boolean;
-    scroll: { x: number; y: number };
+    scroll: { x: number; y: number; maxY: number | null };
     rects: Record<string, FrameRect | null>;
     hover: FrameRect | null;
     setMode: (on: boolean) => void;
     track: (anchors: TrackedAnchor[]) => void;
     scrollTo: (x: number, y: number) => void;
+    setPointerReports: (on: boolean) => void;
     onPick: (handler: (pick: Pick) => void) => () => void;
     onKey: (handler: (key: 'n' | 'Escape') => void) => () => void;
+    onPointer: (handler: (pointer: PointerReport) => void) => () => void;
 };
 
 /**
@@ -23,15 +26,17 @@ export type OutputFrame = {
  */
 export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): OutputFrame {
     const [isReady, setIsReady] = useState(false);
-    const [scroll, setScroll] = useState({ x: 0, y: 0 });
+    const [scroll, setScroll] = useState<{ x: number; y: number; maxY: number | null }>({ x: 0, y: 0, maxY: null });
     const [rects, setRects] = useState<Record<string, FrameRect | null>>({});
     const [hover, setHover] = useState<FrameRect | null>(null);
     const readyRef = useRef(false);
     const modeRef = useRef(false);
+    const pointerReportsRef = useRef(false);
     const anchorsRef = useRef<TrackedAnchor[]>([]);
     const scrollToRef = useRef<{ x: number; y: number } | null>(null);
     const pickHandlers = useRef(new Set<(pick: Pick) => void>());
     const keyHandlers = useRef(new Set<(key: 'n' | 'Escape') => void>());
+    const pointerHandlers = useRef(new Set<(pointer: PointerReport) => void>());
 
     const post = useCallback(
         (message: unknown): void => {
@@ -62,8 +67,9 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
                 case 'yak.notes.ready':
                     readyRef.current = true;
                     setIsReady(true);
-                    setScroll({ x: 0, y: 0 });
+                    setScroll({ x: 0, y: 0, maxY: null });
                     post({ type: 'yak.notes.mode', on: modeRef.current });
+                    post({ type: 'yak.notes.share', pointer: pointerReportsRef.current });
                     post({ type: 'yak.notes.track', anchors: anchorsRef.current });
                     if (scrollToRef.current !== null) {
                         post({ type: 'yak.notes.scrollTo', ...scrollToRef.current });
@@ -80,7 +86,10 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
                     setRects(Object.fromEntries(message.items.map((item) => [item.key, item.rect])));
                     break;
                 case 'yak.notes.scroll':
-                    setScroll({ x: message.x, y: message.y });
+                    setScroll({ x: message.x, y: message.y, maxY: message.maxY });
+                    break;
+                case 'yak.notes.pointer':
+                    pointerHandlers.current.forEach((handler) => handler({ anchor: message.anchor, x: message.x, y: message.y, mode: message.mode }));
                     break;
                 case 'yak.notes.key':
                     keyHandlers.current.forEach((handler) => handler(message.key));
@@ -127,6 +136,22 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
         [post],
     );
 
+    const setPointerReports = useCallback(
+        (on: boolean): void => {
+            pointerReportsRef.current = on;
+            if (readyRef.current) {
+                post({ type: 'yak.notes.share', pointer: on });
+            }
+        },
+        [post],
+    );
+
+    const onPointer = useCallback((handler: (pointer: PointerReport) => void) => {
+        pointerHandlers.current.add(handler);
+
+        return () => void pointerHandlers.current.delete(handler);
+    }, []);
+
     const onPick = useCallback((handler: (pick: Pick) => void) => {
         pickHandlers.current.add(handler);
 
@@ -139,5 +164,5 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
         return () => void keyHandlers.current.delete(handler);
     }, []);
 
-    return { isReady, scroll, rects, hover, setMode, track, scrollTo, onPick, onKey };
+    return { isReady, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, onPick, onKey, onPointer };
 }

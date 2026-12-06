@@ -9,7 +9,8 @@ export type FrameMessage =
     | { type: 'yak.notes.pick'; anchor: FrameAnchor; rect: FrameRect }
     | { type: 'yak.notes.hover'; rect: FrameRect | null }
     | { type: 'yak.notes.rects'; items: { key: string; rect: FrameRect | null }[] }
-    | { type: 'yak.notes.scroll'; x: number; y: number }
+    | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null }
+    | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' };
 
 const MAX_SELECTOR = 1024;
@@ -95,7 +96,27 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
             return { type: data.type, items };
         }
         case 'yak.notes.scroll':
-            return typeof data.x === 'number' && Number.isFinite(data.x) && typeof data.y === 'number' && Number.isFinite(data.y) ? { type: data.type, x: data.x, y: data.y } : null;
+            if (typeof data.x !== 'number' || !Number.isFinite(data.x) || typeof data.y !== 'number' || !Number.isFinite(data.y)) {
+                return null;
+            }
+
+            return { type: data.type, x: data.x, y: data.y, maxY: typeof data.maxY === 'number' && Number.isFinite(data.maxY) && data.maxY >= 0 ? data.maxY : null };
+        case 'yak.notes.pointer': {
+            const { x, y, mode } = data;
+
+            if ((mode !== 'point' && mode !== 'note') || data.anchor === undefined) {
+                return null;
+            }
+
+            if (data.anchor === null) {
+                return { type: data.type, anchor: null, x: 0, y: 0, mode };
+            }
+
+            const anchor = readAnchor(data.anchor);
+            const isFraction = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+
+            return anchor === null || !isFraction(x) || !isFraction(y) ? null : { type: data.type, anchor, x, y, mode };
+        }
         case 'yak.notes.key':
             return data.key === 'n' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
         default:

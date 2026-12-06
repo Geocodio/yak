@@ -82,6 +82,16 @@ function countDealButtonEvents(mixed $page): void
     $page->script('window.__counts = {}; ' . json_encode(BLOCKED_NOTE_MODE_EVENTS) . '.forEach(function (type) { window.__counts[type] = 0; document.getElementById("add-deal").addEventListener(type, function () { window.__counts[type]++; }); }); true');
 }
 
+function scrollableHeight(mixed $page): int|float
+{
+    return evaluateInFrame($page, 'Math.max(0, document.documentElement.scrollHeight - window.innerHeight)');
+}
+
+function hoverDispatchedPointerMoves(mixed $page, int $count, int $everyMilliseconds): void
+{
+    $page->script("var target = document.getElementById('add-deal'); var index = 0; var timer = setInterval(function () { target.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: 20 + index, clientY: 20 })); if (++index >= {$count}) { clearInterval(timer); } }, {$everyMilliseconds}); true");
+}
+
 it('says ready once after the page loaded', function () {
     $page = frameScriptPage();
 
@@ -217,7 +227,7 @@ it('keeps reporting while the tab is hidden', function () {
 
     expect(frameMessages($page, 'yak.notes.rects'))->not->toBe([])
         ->and(array_last(frameMessages($page, 'yak.notes.rects'))['items'][0]['rect']['width'])->toBeGreaterThan(0)
-        ->and(array_last(frameMessages($page, 'yak.notes.scroll')))->toBe(['type' => 'yak.notes.scroll', 'x' => 0, 'y' => 80]);
+        ->and(array_last(frameMessages($page, 'yak.notes.scroll')))->toBe(['type' => 'yak.notes.scroll', 'x' => 0, 'y' => 80, 'maxY' => scrollableHeight($page)]);
 });
 
 it('scrollTo moves the document and only the document\'s own scroll is sent', function () {
@@ -229,7 +239,7 @@ it('scrollTo moves the document and only the document\'s own scroll is sent', fu
     $page->wait(0.4);
 
     expect(evaluateInFrame($page, 'window.scrollY'))->toBe(120)
-        ->and(array_last(frameMessages($page, 'yak.notes.scroll')))->toBe(['type' => 'yak.notes.scroll', 'x' => 0, 'y' => 120]);
+        ->and(array_last(frameMessages($page, 'yak.notes.scroll')))->toBe(['type' => 'yak.notes.scroll', 'x' => 0, 'y' => 120, 'maxY' => scrollableHeight($page)]);
 });
 
 it('sends N and Escape, but not N typed into an input', function () {
@@ -265,4 +275,77 @@ it('cannot read the parent page or Yak\'s cookies', function () {
     expect(evaluateInFrame($page, 'window.__probe'))->toBe(['parent' => 'SecurityError', 'cookie' => 'SecurityError'])
         ->and(evaluateInFrame($page, '(function () { try { void frames[0].document.cookie; return "read"; } catch (error) { return error.name; } })()'))->toBe('SecurityError')
         ->and(evaluateInFrame($page, 'document.querySelector("iframe").getAttribute("sandbox")'))->toBe('allow-scripts');
+});
+
+it('reports the pointer only after the page asks for it', function () {
+    $page = frameScriptPage();
+    $page->hover('#search')->hover('#add-deal')->wait(0.3);
+
+    expect(frameMessages($page, 'yak.notes.pointer'))->toBe([]);
+
+    postToFrame($page, ['type' => 'yak.notes.share', 'pointer' => true]);
+    $page->wait(0.2)->hover('#search')->hover('#add-deal')->wait(0.3);
+
+    $pointer = array_last(frameMessages($page, 'yak.notes.pointer'));
+
+    expect($pointer['anchor']['tag'])->toBe('button')
+        ->and($pointer['anchor']['text'])->toBe('Add deal')
+        ->and($pointer['mode'])->toBe('point')
+        ->and($pointer['x'])->toBeGreaterThanOrEqual(0)->toBeLessThanOrEqual(1)
+        ->and($pointer['y'])->toBeGreaterThanOrEqual(0)->toBeLessThanOrEqual(1);
+
+    postToFrame($page, ['type' => 'yak.notes.share', 'pointer' => false]);
+    $page->wait(0.2);
+    clearFrameMessages($page);
+    $page->hover('#search')->hover('#add-deal')->wait(0.3);
+
+    expect(frameMessages($page, 'yak.notes.pointer'))->toBe([]);
+});
+
+it('reports the pointer in note mode while the page gets no pointer events', function () {
+    $page = frameScriptPage();
+    countDealButtonEvents($page);
+    postToFrame($page, ['type' => 'yak.notes.mode', 'on' => true]);
+    postToFrame($page, ['type' => 'yak.notes.share', 'pointer' => true]);
+    $page->wait(0.2)->hover('#search')->hover('#add-deal')->wait(0.3);
+
+    $pointer = array_last(frameMessages($page, 'yak.notes.pointer'));
+
+    expect($pointer['mode'])->toBe('note')
+        ->and($pointer['anchor']['text'])->toBe('Add deal')
+        ->and(evaluateInFrame($page, 'window.__counts.pointermove'))->toBe(0);
+});
+
+it('reports at most about 15 pointer messages a second', function () {
+    $page = frameScriptPage();
+    postToFrame($page, ['type' => 'yak.notes.share', 'pointer' => true]);
+    $page->wait(0.2);
+    clearFrameMessages($page);
+
+    hoverDispatchedPointerMoves($page, 40, 25);
+    $page->wait(1.6);
+
+    $count = count(frameMessages($page, 'yak.notes.pointer'));
+
+    expect($count)->toBeGreaterThan(5)->toBeLessThanOrEqual(16);
+});
+
+it('sends the scrollable height after ready and on scroll', function () {
+    $page = frameScriptPage();
+
+    $first = frameMessages($page, 'yak.notes.scroll')[0] ?? null;
+
+    expect($first)->not->toBeNull()
+        ->and($first['maxY'])->toBe(scrollableHeight($page));
+
+    $page->script("document.body.style.height = '3000px'; true");
+    clearFrameMessages($page);
+    $page->script('window.scrollTo(0, 80); true');
+    $page->wait(0.4);
+
+    $last = array_last(frameMessages($page, 'yak.notes.scroll'));
+
+    expect($last['y'])->toBe(80)
+        ->and($last['maxY'])->toBe(scrollableHeight($page))
+        ->and($last['maxY'])->toBeGreaterThan(1000);
 });

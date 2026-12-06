@@ -17,6 +17,12 @@
     var tracked = [];
     var reportScheduled = false;
     var hoveredElement = null;
+    var POINTER_EVERY_MS = 66;
+    var pointerReports = false;
+    var isPointerOut = false;
+    var pointerLastAt = 0;
+    var pointerTimer = null;
+    var pointerPending = null;
 
     function send(message) {
         window.parent.postMessage(message, '*');
@@ -173,6 +179,52 @@
         }
     }
 
+    function clamp(value) {
+        return Math.min(1, Math.max(0, Math.round(value * 10000) / 10000));
+    }
+
+    function sendPointer(pending) {
+        var element = pending.element;
+
+        if (!element.isConnected) {
+            return;
+        }
+        var box = element.getBoundingClientRect();
+
+        isPointerOut = true;
+        pointerLastAt = Date.now();
+        send({
+            type: 'yak.notes.pointer',
+            anchor: anchorFor(element),
+            x: box.width > 0 ? clamp((pending.clientX - box.left) / box.width) : 0,
+            y: box.height > 0 ? clamp((pending.clientY - box.top) / box.height) : 0,
+            mode: noteMode ? 'note' : 'point',
+        });
+    }
+
+    function flushPointer() {
+        pointerTimer = null;
+
+        if (pointerPending && pointerReports) {
+            var pending = pointerPending;
+            pointerPending = null;
+            sendPointer(pending);
+        }
+    }
+
+    function reportPointerGone() {
+        if (pointerTimer !== null) {
+            clearTimeout(pointerTimer);
+            pointerTimer = null;
+        }
+        pointerPending = null;
+
+        if (isPointerOut) {
+            isPointerOut = false;
+            send({ type: 'yak.notes.pointer', anchor: null, x: 0, y: 0, mode: noteMode ? 'note' : 'point' });
+        }
+    }
+
     function setMode(on) {
         noteMode = on;
         hoveredElement = null;
@@ -199,6 +251,12 @@
         }
         if (data.type === 'yak.notes.mode') {
             setMode(data.on === true);
+        } else if (data.type === 'yak.notes.share') {
+            pointerReports = data.pointer === true;
+
+            if (!pointerReports) {
+                reportPointerGone();
+            }
         } else if (data.type === 'yak.notes.track' && Array.isArray(data.anchors)) {
             tracked = data.anchors.filter(function (entry) {
                 return entry && typeof entry.key === 'string' && isValidAnchor(entry.anchor);
@@ -206,6 +264,36 @@
             report();
         } else if (data.type === 'yak.notes.scrollTo' && isFiniteNumber(data.x) && isFiniteNumber(data.y)) {
             window.scrollTo(data.x, data.y);
+        }
+    });
+
+    window.addEventListener('pointermove', function (event) {
+        if (!pointerReports || !(event.target instanceof Element)) {
+            return;
+        }
+        pointerPending = { element: event.target, clientX: event.clientX, clientY: event.clientY };
+
+        if (pointerTimer !== null) {
+            return;
+        }
+        var wait = pointerLastAt + POINTER_EVERY_MS - Date.now();
+
+        if (wait <= 0) {
+            flushPointer();
+        } else {
+            pointerTimer = setTimeout(flushPointer, wait);
+        }
+    }, true);
+
+    window.addEventListener('pointerleave', function (event) {
+        if (pointerReports && (event.target === document.documentElement || event.target === document)) {
+            reportPointerGone();
+        }
+    }, true);
+
+    window.addEventListener('blur', function () {
+        if (pointerReports) {
+            reportPointerGone();
         }
     });
 
@@ -247,14 +335,26 @@
         }
     }, true);
 
+    function sendScroll() {
+        send({
+            type: 'yak.notes.scroll',
+            x: window.scrollX,
+            y: window.scrollY,
+            maxY: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+        });
+    }
+
     window.addEventListener('scroll', function (event) {
         if (event.target === document) {
-            send({ type: 'yak.notes.scroll', x: window.scrollX, y: window.scrollY });
+            sendScroll();
         }
         scheduleReport();
     }, true);
 
-    window.addEventListener('resize', scheduleReport);
+    window.addEventListener('resize', function () {
+        sendScroll();
+        scheduleReport();
+    });
 
     function start() {
         new ResizeObserver(scheduleReport).observe(document.documentElement);
@@ -265,6 +365,7 @@
             characterData: true,
         });
         send({ type: 'yak.notes.ready', version: 1 });
+        sendScroll();
     }
 
     if (document.readyState === 'loading') {
