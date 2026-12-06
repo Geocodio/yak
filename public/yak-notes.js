@@ -108,6 +108,7 @@
             selector: selectorFor(element),
             tag: element.tagName.toLowerCase(),
             text: startOfText(element),
+            path: pathSelector(element),
         };
     }
 

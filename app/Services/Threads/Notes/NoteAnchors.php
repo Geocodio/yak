@@ -74,12 +74,13 @@ class NoteAnchors
      * The anchor of a note on a shared file, pointed at the same element in a newer version of the file: found by its
      * id (the text must still start the same way), then by its selector, then as the first element of its tag whose
      * text starts with the anchor's text. Null when the element is gone, or when the file is over the caps of
-     * `SharedFileIds::parse`.
+     * `SharedFileIds::parse`. The element's path is taken from the new version, and its id is kept as `claudeYakId`
+     * only when Claude's own file (`$claudesFile`) carries it.
      *
-     * @param  array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}  $anchor
-     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|null
+     * @param  array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}  $anchor
+     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}|null
      */
-    public static function relocateSharedFile(array $anchor, string|ParsedSharedFile $html): ?array
+    public static function relocateSharedFile(array $anchor, string|ParsedSharedFile $html, ?string $claudesFile = null): ?array
     {
         $file = is_string($html) ? SharedFileIds::parse($html) : $html;
 
@@ -123,7 +124,13 @@ class NoteAnchors
 
         $yakId = $found->getAttribute('data-yak-id');
 
-        return [...$anchor, 'yakId' => $yakId, 'selector' => $yakId === null ? $anchor['selector'] : '[data-yak-id="' . $yakId . '"]'];
+        return [
+            ...$anchor,
+            'yakId' => $yakId,
+            'selector' => $yakId === null ? $anchor['selector'] : '[data-yak-id="' . $yakId . '"]',
+            'elementPath' => SharedFileIds::pathOf($found),
+            'claudeYakId' => $yakId !== null && $claudesFile !== null && SharedFileIds::hasId($claudesFile, $yakId) ? $yakId : null,
+        ];
     }
 
     private static function firstMatch(HTMLDocument $document, string $selector): ?Element
@@ -179,6 +186,8 @@ class NoteAnchors
                 continue;
             }
 
+            $claudesFile = Storage::disk('artifacts')->get((string) $file->disk_path);
+
             foreach ($notesOfFile as $note) {
                 $anchor = $note->sharedFileAnchor();
 
@@ -186,7 +195,7 @@ class NoteAnchors
                     continue;
                 }
 
-                $moved = self::relocateSharedFile($anchor, $parsed);
+                $moved = self::relocateSharedFile($anchor, $parsed, is_string($claudesFile) ? $claudesFile : null);
                 $changes = $moved === null
                     ? ['state' => NoteState::Outdated]
                     : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { pagePosition, readFrameMessage } from './frameMessages.ts';
 
 const rect = { x: 10, y: 20, width: 30, height: 40 };
-const anchor = { id: 'abc', selector: '[data-yak-id="abc"]', tag: 'button', text: 'Add deal' };
+const anchor = { id: 'abc', selector: '[data-yak-id="abc"]', tag: 'button', text: 'Add deal', path: 'body > div:nth-of-type(1) > button:nth-of-type(1)' };
 
 test('accepts each message type', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.ready', version: 1 }), { type: 'yak.notes.ready', version: 1 });
@@ -36,4 +36,11 @@ test('drops an unknown type, a string, a huge selector, a NaN rect and 501 items
 
 test('pagePosition subtracts the scroll', () => {
     assert.deepEqual(pagePosition(rect, { x: 4, y: 15 }), { left: 6, top: 5 });
+});
+
+test('keeps a pick whose path is missing or too long, without the path', () => {
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.pick', anchor: { ...anchor, path: 'a'.repeat(1025) }, rect }), { type: 'yak.notes.pick', anchor: { ...anchor, path: null }, rect });
+    const { path, ...withoutPath } = anchor;
+    assert.equal(typeof path, 'string');
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.pick', anchor: withoutPath, rect }), { type: 'yak.notes.pick', anchor: { ...anchor, path: null }, rect });
 });

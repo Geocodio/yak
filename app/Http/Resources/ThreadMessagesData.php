@@ -257,7 +257,7 @@ final class ThreadMessagesData
      * A stored note set as the conversation shows it: where each note points in words, never the stored lines. The
      * author of a note is named later, once for the whole page, by {@see withNoteAuthors()}.
      *
-     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}>}|null  $card
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}>}|null  $card
      * @return NoteSetCard|null
      */
     private static function noteSet(?array $card): ?array

@@ -22,7 +22,7 @@ use LogicException;
  * @property int $number
  * @property string $body
  * @property NoteSurface $surface
- * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string} $anchor
+ * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string} $anchor
  * @property NoteState $state
  * @property string|null $send_key
  * @property CarbonImmutable|null $sent_at
@@ -72,7 +72,7 @@ class ThreadNote extends Model
     /**
      * The anchor of a note on an element of a shared file.
      *
-     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}
+     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}
      */
     public function sharedFileAnchor(): array
     {
@@ -80,7 +80,7 @@ class ThreadNote extends Model
             throw new LogicException("Note {$this->id} is not a note on a shared file.");
         }
 
-        return $this->anchor;
+        return $this->anchor + ['elementPath' => null, 'claudeYakId' => null];
     }
 
     /**

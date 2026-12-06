@@ -525,3 +525,28 @@ it('runs the file\'s own script and styles in the dock and in the viewer, with i
     expect($inDock)->toBe([3, 'Follow-up 3', 1, '4px'])
         ->and($inViewer)->toBe([3, 'Follow-up 3', 1, '4px']);
 });
+
+it('stores the place the page sends for a picked element, so Claude reads a path that exists in its own file', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
+    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click('#search'));
+    $page->wait(0.5)
+        ->type('[data-testid="note-editor-body"]', 'Make this field wider.')
+        ->click('[data-testid="note-editor-save"]')
+        ->wait(1)
+        ->assertNoJavaScriptErrors();
+
+    $anchor = ThreadNote::query()->where('thread_id', $thread->id)->sole()->anchor;
+    $keptId = null;
+    preg_match('/<input[^>]*id="search"[^>]*data-yak-id="([^"]+)"/', (string) Storage::disk('artifacts')->get($file->versionPath(1)), $match);
+    $keptId = $match[1] ?? null;
+
+    expect($keptId)->not->toBeNull()
+        ->and($anchor['yakId'])->toBe($keptId)
+        ->and($anchor['selector'])->toBe('[data-yak-id="' . $keptId . '"]')
+        ->and($anchor['tag'])->toBe('input')
+        ->and($anchor['elementPath'])->toBe('body > div:nth-of-type(1) > input:nth-of-type(1)')
+        ->and($anchor['claudeYakId'])->toBeNull();
+});

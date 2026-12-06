@@ -7,12 +7,14 @@ use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\YakToolRouter;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -157,8 +159,12 @@ function sharedFileNotesWorld(): array
     return [$thread->refresh(), $priya, $file];
 }
 
+/** The path the notes script gives the Meridian Clinics heading of the deal board fixture. */
+const MERIDIAN_HEADING_PATH = 'body > main:nth-of-type(1) > section:nth-of-type(1) > div:nth-of-type(1) > article:nth-of-type(2) > h3:nth-of-type(1)';
+
 /**
- * The request body the Preview tab sends for an element of a shared file.
+ * The request body the Preview tab sends for an element of a shared file: by default the Meridian Clinics heading of
+ * the deal board fixture, as the page sends it for a heading without a `data-yak-id`.
  *
  * @param  array<string, mixed>  $overrides  replaces keys of the anchor, or `body` and `surface`
  * @return array<string, mixed>
@@ -169,10 +175,42 @@ function sharedFileNotePayload(Artifact $file, array $overrides = []): array
         'artifactId' => $file->public_id,
         'version' => $file->currentVersion(),
         'yakId' => null,
-        'selector' => 'body > div:nth-of-type(2)',
-        'tag' => 'div',
+        'selector' => MERIDIAN_HEADING_PATH,
+        'tag' => 'h3',
         'text' => 'Meridian Clinics',
+        'elementPath' => MERIDIAN_HEADING_PATH,
     ], $overrides['anchor'] ?? []);
 
     return array_replace(['body' => 'Make this card wider.', 'surface' => 'shared_file'], $overrides, ['anchor' => $anchor]);
+}
+
+/**
+ * The anchor the notes script sends for an element of the file's kept copy, built the way the script builds it: the
+ * element's `data-yak-id` (unique in the kept copy, so it is the selector), its tag, its text and its nth-of-type path.
+ *
+ * @return array{yakId: ?string, selector: string, tag: string, text: string, elementPath: string}
+ */
+function pageAnchorOf(Artifact $file, string $selector, int $index = 0): array
+{
+    $document = HTMLDocument::createFromString((string) Storage::disk('artifacts')->get($file->versionPath($file->currentVersion())), LIBXML_NOERROR);
+    $element = $document->querySelectorAll($selector)->item($index) ?? throw new LogicException("No {$selector} in the kept copy.");
+    $steps = [];
+
+    for ($node = $element; $node !== null && $node->localName !== 'body'; $node = $node->parentElement) {
+        $position = 1;
+        for ($sibling = $node->previousElementSibling; $sibling !== null; $sibling = $sibling->previousElementSibling) {
+            $position += $sibling->localName === $node->localName ? 1 : 0;
+        }
+        array_unshift($steps, "{$node->localName}:nth-of-type({$position})");
+    }
+
+    $yakId = $element->getAttribute('data-yak-id');
+
+    return [
+        'yakId' => $yakId,
+        'selector' => '[data-yak-id="' . $yakId . '"]',
+        'tag' => $element->localName,
+        'text' => SharedFileIds::textOf($element),
+        'elementPath' => 'body > ' . implode(' > ', $steps),
+    ];
 }

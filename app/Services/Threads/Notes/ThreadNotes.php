@@ -17,6 +17,7 @@ use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
@@ -24,6 +25,7 @@ use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -48,7 +50,7 @@ class ThreadNotes
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
      * their colour, and the next number comes from the thread, so a removed number is never reused.
      *
-     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string}  $anchor
+     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}  $anchor
      *
      * @throws ThreadActionRefused
      */
@@ -103,7 +105,8 @@ class ThreadNotes
 
     /**
      * The anchor as it is stored: a code note keeps its lines and their hash; a shared-file note keeps the file name
-     * as the file has it now.
+     * as the file has it now, the element's path from the page, and its `data-yak-id` again as `claudeYakId` when
+     * Claude's own file carries that id (Yak adds ids only to its own copy, so Claude can find only its own).
      *
      * @param  array<string, mixed>  $anchor
      * @return array<string, mixed>
@@ -120,16 +123,31 @@ class ThreadNotes
                 'linesHash' => sha1(implode("\n", $anchor['lines'])),
                 'lines' => $anchor['lines'],
             ],
-            NoteSurface::SharedFile => [
-                'artifactId' => $anchor['artifactId'],
-                'fileName' => (string) Artifact::query()->shared()->where('public_id', $anchor['artifactId'])->whereIn('yak_task_id', $thread->tasks()->select('id'))->value('filename'),
-                'version' => (int) $anchor['version'],
-                'yakId' => $anchor['yakId'] ?? null,
-                'selector' => $anchor['selector'],
-                'tag' => $anchor['tag'],
-                'text' => $anchor['text'],
-            ],
+            NoteSurface::SharedFile => $this->storedSharedFileAnchor($thread, $anchor),
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $anchor
+     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}
+     */
+    private function storedSharedFileAnchor(Thread $thread, array $anchor): array
+    {
+        $file = Artifact::query()->shared()->where('public_id', $anchor['artifactId'])->whereIn('yak_task_id', $thread->tasks()->select('id'))->first(['filename', 'disk_path']);
+        $yakId = isset($anchor['yakId']) ? (string) $anchor['yakId'] : null;
+        $claudesFile = $file === null || $yakId === null ? null : Storage::disk('artifacts')->get((string) $file->disk_path);
+
+        return [
+            'artifactId' => (string) $anchor['artifactId'],
+            'fileName' => (string) $file?->filename,
+            'version' => (int) $anchor['version'],
+            'yakId' => $yakId,
+            'selector' => (string) $anchor['selector'],
+            'tag' => (string) $anchor['tag'],
+            'text' => (string) $anchor['text'],
+            'elementPath' => isset($anchor['elementPath']) ? (string) $anchor['elementPath'] : null,
+            'claudeYakId' => $yakId !== null && is_string($claudesFile) && SharedFileIds::hasId($claudesFile, $yakId) ? $yakId : null,
+        ];
     }
 
     /**

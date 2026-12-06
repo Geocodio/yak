@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
  * name) is collapsed to one line and cleaned, so no note can forge a second note or a Yak line.
  *
  * @phpstan-type NoteSetCodeNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}
- * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}
+ * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}
  * @phpstan-type NoteSetCardNote NoteSetCodeNote|NoteSetSharedFileNote
  * @phpstan-type NoteSetCard array{notes: list<NoteSetCardNote>}
  */
@@ -59,6 +59,8 @@ final class NoteSetText
                 'tag' => $anchor['tag'],
                 'quote' => self::quote([$anchor['text']]),
                 'body' => $note->body,
+                'elementPath' => $anchor['elementPath'],
+                'claudeYakId' => $anchor['claudeYakId'],
             ];
         }
 
@@ -95,11 +97,24 @@ final class NoteSetText
             $quote = self::clean($note['quote']);
             $place = $note['surface'] === 'code'
                 ? 'on ' . self::clean($note['path']) . ' ' . self::lines($note)
-                : 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at " . self::clean($note['selector']);
+                : 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at the " . self::clean($note['tag']) . ' element ' . self::clean(self::placeInClaudesFile($note));
             $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ", {$place}" . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']);
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Where Claude finds the element in its own file: the `data-yak-id` its file carries, else the element's path. Yak's
+     * own ids exist only in Yak's copy, so they are never named. A card without a path falls back to the selector.
+     *
+     * @param  NoteSetSharedFileNote  $note
+     */
+    private static function placeInClaudesFile(array $note): string
+    {
+        $claudeYakId = $note['claudeYakId'] ?? null;
+
+        return $claudeYakId !== null ? '[data-yak-id="' . $claudeYakId . '"]' : ($note['elementPath'] ?? $note['selector']);
     }
 
     /**

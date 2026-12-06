@@ -4,11 +4,11 @@ use App\Services\Threads\Notes\NoteAnchors;
 
 /**
  * @param  array<string, mixed>  $overrides
- * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}
+ * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath: ?string, claudeYakId: ?string}
  */
 function elementAnchor(array $overrides = []): array
 {
-    return $overrides + ['artifactId' => '01HXFILE', 'fileName' => 'board.html', 'version' => 1, 'yakId' => 'ycard1', 'selector' => '[data-yak-id="ycard1"]', 'tag' => 'div', 'text' => 'Meridian Clinics'];
+    return $overrides + ['artifactId' => '01HXFILE', 'fileName' => 'board.html', 'version' => 1, 'yakId' => 'ycard1', 'selector' => '[data-yak-id="ycard1"]', 'tag' => 'div', 'text' => 'Meridian Clinics', 'elementPath' => 'body > div:nth-of-type(2)', 'claudeYakId' => null];
 }
 
 const BOARD = '<html><head></head><body><div data-yak-id="ycard0">Northwind Freight</div><div data-yak-id="ycard1">Meridian Clinics Renewal in March</div></body></html>';
@@ -57,4 +57,16 @@ it('finds an element with no text by its selector', function () {
     $moved = NoteAnchors::relocateSharedFile(elementAnchor(['yakId' => null, 'selector' => 'main > button', 'tag' => 'button', 'text' => '']), $html);
 
     expect($moved['selector'])->toBe('main > button');
+});
+
+it('takes the element\'s path from the new version and names the id only when Claude\'s own file has it', function () {
+    $kept = '<html><body><header data-yak-id="yhead">Top</header><section data-yak-id="ysec"><div data-yak-id="ycard1">Meridian Clinics Renewal in March</div></section></body></html>';
+    $claudesOwn = '<html><body><header>Top</header><section><div data-yak-id="ycard1">Meridian Clinics Renewal in March</div></section></body></html>';
+
+    $withoutClaudesId = NoteAnchors::relocateSharedFile(elementAnchor(), $kept, str_replace(' data-yak-id="ycard1"', '', $claudesOwn));
+    $withClaudesId = NoteAnchors::relocateSharedFile(elementAnchor(), $kept, $claudesOwn);
+
+    expect($withoutClaudesId['elementPath'])->toBe('body > section:nth-of-type(1) > div:nth-of-type(1)')
+        ->and($withoutClaudesId['claudeYakId'])->toBeNull()
+        ->and($withClaudesId['claudeYakId'])->toBe('ycard1');
 });

@@ -174,7 +174,7 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
             return;
         }
 
-        await notes.add({ body, surface: 'shared_file', anchor: { artifactId, version: draft.version, yakId: draft.anchor.id, selector: draft.anchor.selector, tag: draft.anchor.tag, text: draft.anchor.text } });
+        await notes.add({ body, surface: 'shared_file', anchor: { artifactId, version: draft.version, yakId: draft.anchor.id, selector: draft.anchor.selector, tag: draft.anchor.tag, text: draft.anchor.text, elementPath: draft.anchor.path ?? null } });
         setDraft(null);
         onNoteSaved();
     };

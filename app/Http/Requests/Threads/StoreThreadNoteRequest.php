@@ -70,6 +70,7 @@ class StoreThreadNoteRequest extends FormRequest
             'anchor.selector' => ['required', 'string', 'max:1024'],
             'anchor.tag' => ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,31}$/'],
             'anchor.text' => ['present', 'string', 'max:200'],
+            'anchor.elementPath' => ['nullable', 'string', 'max:1024'],
         ];
     }
 

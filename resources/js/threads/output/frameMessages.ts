@@ -1,8 +1,8 @@
 /** A box in the framed document's own coordinates. */
 export type FrameRect = { x: number; y: number; width: number; height: number };
 
-/** What the frame's script knows about an element. */
-export type FrameAnchor = { id: string | null; selector: string; tag: string; text: string };
+/** What the frame's script knows about an element. `path` is its nth-of-type path from body, which also finds it in Claude's own file. */
+export type FrameAnchor = { id: string | null; selector: string; tag: string; text: string; path?: string | null };
 
 export type FrameMessage =
     | { type: 'yak.notes.ready'; version: 1 }
@@ -37,7 +37,7 @@ function readAnchor(value: unknown): FrameAnchor | null {
         return null;
     }
 
-    const { id, selector, tag, text } = value;
+    const { id, selector, tag, text, path } = value;
 
     if (typeof selector !== 'string' || selector === '' || selector.length > MAX_SELECTOR || typeof text !== 'string' || text.length > MAX_TEXT || typeof tag !== 'string' || !TAG.test(tag)) {
         return null;
@@ -47,7 +47,7 @@ function readAnchor(value: unknown): FrameAnchor | null {
         return null;
     }
 
-    return { id, selector, tag, text };
+    return { id, selector, tag, text, path: typeof path === 'string' && path !== '' && path.length <= MAX_SELECTOR ? path : null };
 }
 
 /** A message from the frame, or null when it is not one of ours or breaks a cap. The file inside the frame can post anything. */

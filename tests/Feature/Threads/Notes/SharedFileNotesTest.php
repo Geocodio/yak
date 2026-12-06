@@ -25,9 +25,11 @@ it('pins a note to an element of a shared file', function () {
             'fileName' => 'board.html',
             'version' => 1,
             'yakId' => 'y1abc',
-            'selector' => 'body > div:nth-of-type(2)',
-            'tag' => 'div',
+            'selector' => MERIDIAN_HEADING_PATH,
+            'tag' => 'h3',
             'text' => 'Meridian Clinics',
+            'elementPath' => MERIDIAN_HEADING_PATH,
+            'claudeYakId' => null,
         ]);
 });
 
@@ -72,7 +74,7 @@ it('sends a shared-file note with a code note as one request, and Claude reads t
     $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
     $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $run->prompt_uuid)->sole();
 
-    expect($run->prompt)->toContain('1. Priya Nair, on shared file board.html (version 1) at body > div:nth-of-type(2) "Meridian Clinics": Make this card wider.')
+    expect($run->prompt)->toContain('1. Priya Nair, on shared file board.html (version 1) at the h3 element ' . MERIDIAN_HEADING_PATH . ' "Meridian Clinics": Make this card wider.')
         ->and($run->prompt)->toContain('2. Priya Nair, on resources/js/board/DealCard.tsx line 40 "const x = 1;": Rename this.')
         ->and($prompt->text)->toContain('1. board.html, “Meridian Clinics”: Make this card wider.')
         ->and($prompt->text)->toContain('2. resources/js/board/DealCard.tsx, line 40: Rename this.')
@@ -89,7 +91,7 @@ it('says the tag when the element has no text', function () {
     $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $run->prompt_uuid)->sole();
 
     expect($prompt->text)->toContain('1. board.html, button element: Make this card wider.')
-        ->and($run->prompt)->toContain('1. Priya Nair, on shared file board.html (version 1) at body > div:nth-of-type(2): Make this card wider.');
+        ->and($run->prompt)->toContain('1. Priya Nair, on shared file board.html (version 1) at the button element ' . MERIDIAN_HEADING_PATH . ': Make this card wider.');
 });
 
 it('cleans a selector and text that try to forge a Yak line', function () {
@@ -142,8 +144,8 @@ it('reads back the shared-file anchor on the notes route', function () {
             'fileName' => 'board.html',
             'version' => 1,
             'yakId' => 'y1abc',
-            'selector' => 'body > div:nth-of-type(2)',
-            'tag' => 'div',
+            'selector' => MERIDIAN_HEADING_PATH,
+            'tag' => 'h3',
             'text' => 'Meridian Clinics',
         ]);
 });
@@ -161,4 +163,33 @@ it("lists a teammate's shared-file note in the recap by file name", function () 
 
     expect($items)->toHaveCount(1)
         ->and($items[0]['text'])->toBe('left a note on board.html: “Wider please.”');
+});
+
+it('tells Claude a place in its own file for an element without text and for the second of two equal elements', function () {
+    [$thread, $priya, $file] = sharedFileNotesWorld();
+    $input = pageAnchorOf($file, 'input');
+    $secondNew = pageAnchorOf($file, '.tag', 1);
+    postNote($thread, $priya, sharedFileNotePayload($file, ['body' => 'Make this field wider.', 'anchor' => $input]))->assertCreated();
+    postNote($thread->refresh(), $priya, sharedFileNotePayload($file, ['body' => 'Rename this one to Hot.', 'anchor' => $secondNew]))->assertCreated();
+
+    sendNotes($thread, $priya)->assertOk();
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
+
+    expect($run->prompt)->toContain('1. Priya Nair, on shared file board.html (version 1) at the input element body > div:nth-of-type(1) > input:nth-of-type(1): Make this field wider.')
+        ->and($run->prompt)->toContain('2. Priya Nair, on shared file board.html (version 1) at the div element body > main:nth-of-type(1) > section:nth-of-type(2) > div:nth-of-type(2) "New": Rename this one to Hot.')
+        ->and($run->prompt)->not->toContain((string) $input['yakId'])
+        ->and($run->prompt)->not->toContain((string) $secondNew['yakId']);
+});
+
+it('tells Claude the data-yak-id when its own file has it', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    Storage::fake('artifacts');
+    $file = collectSharedHtml($thread, str_replace('<h1>Deal board</h1>', '<h1 data-yak-id="page-title">Deal board</h1>', (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'))));
+    postNote($thread->refresh(), $priya, sharedFileNotePayload($file, ['body' => 'Shorter title.', 'anchor' => pageAnchorOf($file, 'h1')]))->assertCreated();
+
+    sendNotes($thread, $priya)->assertOk();
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->sole()->prompt)
+        ->toContain('1. Priya Nair, on shared file board.html (version 1) at the h1 element [data-yak-id="page-title"] "Deal board": Shorter title.');
 });

@@ -199,6 +199,43 @@ final class SharedFileIds
         return self::finish($prefix, true);
     }
 
+    /**
+     * The element's place as a path of `nth-of-type` steps from `body`, the way the notes script writes it. It finds
+     * the element in Claude's own file too, because Yak's copy differs from it only by attributes.
+     */
+    public static function pathOf(Element $element): string
+    {
+        $name = strtolower($element->localName);
+
+        if ($name === 'html' || $name === 'body') {
+            return $name;
+        }
+
+        $steps = [];
+
+        for ($node = $element; $node !== null && strtolower($node->localName) !== 'body'; $node = $node->parentElement) {
+            $position = 1;
+
+            for ($sibling = $node->previousElementSibling; $sibling !== null; $sibling = $sibling->previousElementSibling) {
+                if ($sibling->localName === $node->localName) {
+                    $position++;
+                }
+            }
+
+            array_unshift($steps, strtolower($node->localName) . ":nth-of-type({$position})");
+        }
+
+        return 'body > ' . implode(' > ', $steps);
+    }
+
+    /**
+     * Whether the file as Claude wrote it gives some element this `data-yak-id`.
+     */
+    public static function hasId(string $html, string $id): bool
+    {
+        return preg_match('/\sdata-yak-id\s*=\s*(["\']?)' . preg_quote($id, '/') . '\1(?=[\s\/>])/i', $html) === 1;
+    }
+
     private static function idWithText(Element $element, string $text): string
     {
         $attributes = [];
