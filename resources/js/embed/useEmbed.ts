@@ -45,7 +45,7 @@ export function useEmbedMessage<T extends AppMessage['type']>(type: T, handler: 
 export function useEmbedUnsent(threadId: string, messages: { sendKey: string | null }[]): UnsentMessage[] {
     const items = useSyncExternalStore(subscribeEmbedOutbox, () => embedOutboxOf(threadId));
 
-    return useMemo(() => visibleOutbox(items, messages).map(({ attachmentCount, ...item }) => ({ ...item, text: item.text.trim() === '' && attachmentCount > 0 ? `${attachmentCount} ${attachmentCount === 1 ? 'attachment' : 'attachments'}` : item.text, model: null, effort: null, files: [], refs: [] })), [items, messages]);
+    return useMemo(() => visibleOutbox(items, messages).map(({ attachmentCount, ...item }) => ({ ...item, text: item.text.trim() === '' && attachmentCount > 0 ? `${attachmentCount} ${attachmentCount === 1 ? 'attachment' : 'attachments'}` : item.text, model: null, effort: null, files: [], refs: [], kind: 'ask' as const })), [items, messages]);
 }
 
 /** Tells the app the thread is on screen: once the live feed has caught up, or after a short wait when it has not. */
