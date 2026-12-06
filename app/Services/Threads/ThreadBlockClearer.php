@@ -15,6 +15,8 @@ class ThreadBlockClearer
 {
     private const ACCOUNT_REASONS = [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired];
 
+    private const RECONNECTED_NOTE = 'resumed after the Claude account was reconnected';
+
     /**
      * @return int the number of threads cleared
      */
@@ -27,7 +29,7 @@ class ThreadBlockClearer
             ->whereIn('id', $this->blockedAccountIds([ThreadBlockReason::UsageLimit]))
             ->get()
             ->each(function (ClaudeAccount $account) use (&$cleared): void {
-                $cleared += $this->clearThreads($account, [ThreadBlockReason::UsageLimit]);
+                $cleared += $this->clearThreads($account, [ThreadBlockReason::UsageLimit], 'resumed after the usage limit reset');
                 $account->forceFill(['usage_limit_resets_at' => null])->save();
             });
 
@@ -35,7 +37,7 @@ class ThreadBlockClearer
             ->whereIn('id', $this->blockedAccountIds(self::ACCOUNT_REASONS))
             ->get()
             ->each(function (ClaudeAccount $account) use (&$cleared): void {
-                $cleared += $account->isUsable() ? $this->clearThreads($account, self::ACCOUNT_REASONS) : 0;
+                $cleared += $account->isUsable() ? $this->clearThreads($account, self::ACCOUNT_REASONS, self::RECONNECTED_NOTE) : 0;
             });
 
         return $cleared;
@@ -47,7 +49,7 @@ class ThreadBlockClearer
      */
     public function clearForAccount(ClaudeAccount $account): int
     {
-        return $account->refresh()->isUsable() ? $this->clearThreads($account, self::ACCOUNT_REASONS) : 0;
+        return $account->refresh()->isUsable() ? $this->clearThreads($account, self::ACCOUNT_REASONS, self::RECONNECTED_NOTE) : 0;
     }
 
     /**
@@ -60,9 +62,12 @@ class ThreadBlockClearer
     }
 
     /**
+     * Lifts the blocks, then starts each cleared thread's next waiting request; `$resumedBecause` is the handover
+     * line's note.
+     *
      * @param  list<ThreadBlockReason>  $reasons
      */
-    private function clearThreads(ClaudeAccount $account, array $reasons): int
+    private function clearThreads(ClaudeAccount $account, array $reasons, string $resumedBecause): int
     {
         $cleared = 0;
 
@@ -70,15 +75,23 @@ class ThreadBlockClearer
             ->where('claude_account_id', $account->id)
             ->whereIn('blocked_reason', $reasons)
             ->pluck('id')
-            ->each(function (int $threadId) use ($reasons, &$cleared): void {
-                DB::transaction(function () use ($threadId, $reasons, &$cleared): void {
+            ->each(function (int $threadId) use ($reasons, $resumedBecause, &$cleared): void {
+                $isCleared = DB::transaction(function () use ($threadId, $reasons): bool {
                     $thread = Thread::query()->lockForUpdate()->find($threadId);
 
-                    if ($thread !== null && in_array($thread->blocked_reason, $reasons, true)) {
-                        $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null])->save();
-                        $cleared++;
+                    if ($thread === null || ! in_array($thread->blocked_reason, $reasons, true)) {
+                        return false;
                     }
+
+                    $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null])->save();
+
+                    return true;
                 });
+
+                if ($isCleared) {
+                    $cleared++;
+                    app(QueuedMessageRunner::class)->startNext(Thread::query()->findOrFail($threadId), resumedBecause: $resumedBecause);
+                }
             });
 
         return $cleared;

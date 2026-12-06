@@ -33,6 +33,7 @@ final class ThreadQueuedMessagesData
 
         $messages = PendingSteeringMessage::query()
             ->where('root_task_id', $thread->messagesRootTask()->id)
+            ->notContinuedFrom($thread)
             ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')
                 ->where(fn ($match) => $match->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id')
                     ->orWhereColumn('thread_turn_messages.uuid', 'pending_steering_messages.uuid')))

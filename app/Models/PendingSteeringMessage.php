@@ -267,7 +267,18 @@ class PendingSteeringMessage extends Model
      */
     public static function queuedRequestsFor(Thread $thread): Builder
     {
-        return self::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->queuedRequests()->inQueueOrder();
+        return self::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->queuedRequests()->notContinuedFrom($thread)->inQueueOrder();
+    }
+
+    /**
+     * Leaves out a thread that a later thread continues: `/clear` carries the waiting messages to the new thread,
+     * which is the only one that lists and runs them.
+     *
+     * @param  Builder<PendingSteeringMessage>  $query
+     */
+    public function scopeNotContinuedFrom(Builder $query, Thread $thread): void
+    {
+        $query->whereNotExists(fn ($continued) => $continued->from('threads')->where('continued_from_thread_id', $thread->id));
     }
 
     /**
