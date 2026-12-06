@@ -32,7 +32,7 @@ function readRect(value: unknown): FrameRect | null {
     return [x, y, width, height].every((number) => typeof number === 'number' && Number.isFinite(number)) ? { x: x as number, y: y as number, width: width as number, height: height as number } : null;
 }
 
-function readAnchor(value: unknown): FrameAnchor | null {
+export function readAnchor(value: unknown): FrameAnchor | null {
     if (!isRecord(value)) {
         return null;
     }
