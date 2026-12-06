@@ -15,6 +15,7 @@ import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
 import { TypingLine } from './TypingLine';
 import { useTypingSignal } from '@/threads/presence/useTypingSignal';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
 import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
 import { useMentionPeople } from '@/threads/comments/useMentionPeople';
 import { composerModeState } from '@/threads/comments/composerMode';
@@ -352,6 +353,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         queue={queue}
                         onResume={(onFinish) => router.post(resumeQueue.url(thread.id), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Could not resume the queue.'), onFinish })}
                         onMoveUp={moveUp}
+                        canRaiseDecision={multiplayer.isShared && queue?.pause?.reason !== 'decision'}
+                        onRaiseDecision={async (requestId, reason) => refusalOf(await raiseDecision(thread.id, requestId, reason))}
                         onEdit={(message) => setEditingQueuedId(message.id)}
                         inlineEditingId={editingQueuedId}
                         onInlineEditEnd={() => setEditingQueuedId(null)}

@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Button, cn, IconButton, Textarea, toast, Tooltip } from '@geocodio/console-ui';
-import { ArrowUp, Clock, Info, Navigation, Paperclip, Pause, Pencil, Sparkles, X } from 'lucide-react';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { ArrowUp, Clock, Info, Navigation, Paperclip, Pause, Pencil, Sparkles, Split, X } from 'lucide-react';
+import { Fragment, useEffect, useState, type KeyboardEvent } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { pauseLine, requestsWaiting } from '@/threads/queue/queueLabels';
 import type { QueuedMessage, SteeringMode } from '@/types/tasks';
@@ -51,6 +51,8 @@ export function QueuedMessages({
     queue = null,
     onResume,
     onMoveUp,
+    canRaiseDecision = false,
+    onRaiseDecision,
     testId = 'queued-messages',
     className,
 }: {
@@ -72,12 +74,20 @@ export function QueuedMessages({
     /** Resumes the queue and calls `onFinish` once the request ends, whatever its outcome. */
     onResume?: (onFinish: () => void) => void;
     onMoveUp?: (message: QueuedRow) => void;
+    /** True where a request may be held on a decision card: a thread with shared work, never in the embed, none open yet. */
+    canRaiseDecision?: boolean;
+    /** Holds the request on a decision card; settles to the sentence that refused it, or null when it was raised. */
+    onRaiseDecision?: (requestId: number, reason: string) => Promise<string | null>;
     testId?: string;
     className?: string;
 }) {
     const [busyId, setBusyId] = useState<number | null>(null);
     const [draft, setDraft] = useState('');
     const [isResuming, setIsResuming] = useState(false);
+    const [raisingId, setRaisingId] = useState<number | null>(null);
+    const [raiseReason, setRaiseReason] = useState('');
+    const [raiseError, setRaiseError] = useState<string | null>(null);
+    const [isRaising, setIsRaising] = useState(false);
 
     // The draft starts from the message's text each time a row opens, whether its pencil or the up arrow opened it.
     useEffect(() => {
@@ -136,6 +146,27 @@ export function QueuedMessages({
     const waitingCount = messages.filter((message) => message.mode === 'queue').length;
     const isShared = messages.some((message) => message.author) || queue?.pause?.by != null;
     const working = queue?.pause ? null : queue?.workingFor?.person ? queue.workingFor : null;
+    const closeRaise = () => {
+        setRaisingId(null);
+        setRaiseReason('');
+        setRaiseError(null);
+    };
+    const raise = async (message: QueuedRow) => {
+        if (onRaiseDecision === undefined || isRaising) {
+            return;
+        }
+
+        setIsRaising(true);
+        setRaiseError(null);
+        const refusal = await onRaiseDecision(message.id, raiseReason.trim());
+        setIsRaising(false);
+
+        if (refusal === null) {
+            closeRaise();
+        } else {
+            setRaiseError(refusal);
+        }
+    };
     const resume = () => {
         setIsResuming(true);
         onResume?.(() => setIsResuming(false));
@@ -143,7 +174,7 @@ export function QueuedMessages({
 
     return (
         <ul
-            className={cn('flex flex-col divide-y divide-hair rounded-t-card border-b border-hair bg-panel-2', className)}
+            className={cn('flex flex-col divide-y divide-hair rounded-t-card border-b border-hair bg-panel-2', className, raisingId !== null && 'max-h-80')}
             aria-label="Waiting messages"
             data-testid={testId}
         >
@@ -193,8 +224,8 @@ export function QueuedMessages({
                 const canSwitch = (message.canSwitch ?? canEdit) && message.canSteer && (other.mode !== 'steer' || canSteerNow);
 
                 return (
+                    <Fragment key={message.id}>
                     <li
-                        key={message.id}
                         className={cn('flex min-w-0 gap-2 py-1 pr-1.5 pl-2.5 text-[12.5px]', isEditingInline ? 'flex-col items-stretch' : 'items-center', (editingId === message.id || isBusy) && 'opacity-50')}
                         data-testid={`queued-message-${message.id}`}
                     >
@@ -291,6 +322,18 @@ export function QueuedMessages({
                                         <ArrowUp size={12} />
                                     </IconButton>
                                 )}
+                                {canRaiseDecision && onRaiseDecision && canEdit && message.position != null && (
+                                    <IconButton
+                                        label="Raise a decision"
+                                        onClick={() => (raisingId === message.id ? closeRaise() : (setRaisingId(message.id), setRaiseReason(''), setRaiseError(null)))}
+                                        disabled={isBusy}
+                                        aria-expanded={raisingId === message.id}
+                                        className="h-6 w-6 shrink-0 border-0 bg-transparent shadow-none"
+                                        data-testid={`queued-message-raise-${message.id}`}
+                                    >
+                                        <Split size={12} />
+                                    </IconButton>
+                                )}
                                 {(message.canRemove ?? canEdit) && (
                                     <IconButton
                                         label="Remove from queue"
@@ -305,6 +348,37 @@ export function QueuedMessages({
                             </>
                         )}
                     </li>
+                    {raisingId === message.id && (
+                        <li className="flex flex-col gap-2 py-2 pr-2.5 pl-2.5 text-[12.5px]" data-testid="raise-decision-form">
+                            <label htmlFor={`raise-decision-reason-${message.id}`} className="font-medium text-body">
+                                Why can&apos;t both be done?
+                            </label>
+                            <Textarea
+                                id={`raise-decision-reason-${message.id}`}
+                                autoFocus
+                                rows={2}
+                                value={raiseReason}
+                                maxLength={300}
+                                disabled={isRaising}
+                                onChange={(event) => setRaiseReason(event.target.value)}
+                                data-testid="raise-decision-reason"
+                            />
+                            {raiseError !== null && (
+                                <p className="text-[12px] text-bad" role="alert" data-testid="raise-decision-error">
+                                    {raiseError}
+                                </p>
+                            )}
+                            <div className="flex justify-end gap-2">
+                                <Button variant="secondary" className="h-7" onClick={closeRaise} disabled={isRaising} data-testid="raise-decision-cancel">
+                                    Cancel
+                                </Button>
+                                <Button variant="primary" className="h-7" onClick={() => raise(message)} pending={isRaising} disabled={raiseReason.trim().length < 3} data-testid="raise-decision-submit">
+                                    Raise
+                                </Button>
+                            </div>
+                        </li>
+                    )}
+                    </Fragment>
                 );
             })}
             {queue?.accountNote && (

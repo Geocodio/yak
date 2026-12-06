@@ -87,6 +87,7 @@ function decisionWorldWithoutCounterpart(): array
 {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'steer', 'interrupt')->byDefault();
+    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
     [$thread, $task] = threadWithTask();
     YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success->value]);
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
@@ -218,4 +219,24 @@ function decisionWithVariants(bool $bothFiles = true): array
     finishRecapTurn($thread, $build, 'Built both.');
 
     return [$thread->refresh(), $priya, $jonas, $sam, $decision->refresh(), $build->refresh()];
+}
+
+/**
+ * Priya alone: her turn runs and a second request of hers waits behind it, queued with the composer's own call.
+ *
+ * @return array{0: Thread, 1: User, 2: PendingSteeringMessage}
+ */
+function soloWorldWithWaitingRequest(): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'steer', 'interrupt')->byDefault();
+    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
+    [$thread, $task] = threadWithTask();
+    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success->value]);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $thread->forceFill(['visibility' => 'team', 'created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id])->save();
+    app(ThreadTurns::class)->start($task, 'Group the board by stage', $priya, 'sonnet');
+    app(ThreadMessageSender::class)->send($thread->refresh(), $priya, new ThreadMessageInput('Also sort each stage by value', null, null, (string) Str::uuid(), MessageDelivery::AfterTurn, null));
+
+    return [$thread->refresh(), $priya, PendingSteeringMessage::query()->latest('id')->firstOrFail()];
 }

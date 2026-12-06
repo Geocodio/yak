@@ -1,21 +1,11 @@
 <?php
 
-use App\DataTransferObjects\ThreadMessageInput;
-use App\Enums\MessageDelivery;
-use App\Enums\TaskStatus;
 use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
-use App\Models\PendingSteeringMessage;
-use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
-use App\Models\User;
-use App\Models\YakTask;
 use App\Services\Threads\QueuedMessages;
-use App\Services\Threads\ThreadMessageSender;
-use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/DecisionHelpers.php';
 
@@ -41,26 +31,6 @@ function decisionStatementsOf(Closure $callback): array
 function expectNoDecisionsQuery(array $statements): void
 {
     expect(array_values(array_filter($statements, fn (string $sql): bool => str_contains($sql, 'thread_decisions'))))->toBe([]);
-}
-
-/**
- * Priya alone: her turn runs and a second request of hers waits behind it, queued with the composer's own call.
- *
- * @return array{0: Thread, 1: User, 2: PendingSteeringMessage}
- */
-function soloWorldWithWaitingRequest(): array
-{
-    $fakes = fakeTurnCollaborators();
-    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'steer', 'interrupt')->byDefault();
-    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
-    [$thread, $task] = threadWithTask();
-    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success->value]);
-    $priya = User::factory()->create(['name' => 'Priya Nair']);
-    $thread->forceFill(['visibility' => 'team', 'created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id])->save();
-    app(ThreadTurns::class)->start($task, 'Group the board by stage', $priya, 'sonnet');
-    app(ThreadMessageSender::class)->send($thread->refresh(), $priya, new ThreadMessageInput('Also sort each stage by value', null, null, (string) Str::uuid(), MessageDelivery::AfterTurn, null));
-
-    return [$thread->refresh(), $priya, PendingSteeringMessage::query()->latest('id')->firstOrFail()];
 }
 
 it('lets one person alone raise nothing and runs no decisions query', function () {

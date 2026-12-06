@@ -132,3 +132,55 @@ it('the outcome line opens the losing variant', function () {
         ->assertPresent("[data-testid=\"shared-file-view\"][data-file-id=\"{$variantA->public_id}\"]")
         ->assertNoJavaScriptErrors();
 });
+
+it('raises a decision by hand from the queue', function (string $theme) {
+    decisionBrowserBindings();
+    [$thread, , , $sam] = decisionWorld(isRunning: false);
+    $request = heldDecisionRequest($thread);
+
+    $page = decisionPage(route('threads.show', $thread), $sam, $theme)
+        ->assertPresent("[data-testid=\"queued-message-raise-{$request->id}\"]")
+        ->assertMissing('[data-testid="decision-card"]')
+        ->click("[data-testid=\"queued-message-raise-{$request->id}\"]")
+        ->assertPresent('[data-testid="raise-decision-form"]')
+        ->assertSeeIn('[data-testid="raise-decision-form"]', "Why can't both be done?");
+    $page->screenshot(filename: "step-10-raise-form-{$theme}");
+
+    $page->type('[data-testid="raise-decision-reason"]', 'Owner columns replace the stage columns.')
+        ->click('[data-testid="raise-decision-submit"]')->wait(5)
+        ->assertMissing('[data-testid="raise-decision-form"]')
+        ->assertPresent('[data-testid="decision-card"]')
+        ->assertSeeIn('[data-testid="decision-reason"]', 'Owner columns replace the stage columns.')
+        ->assertSeeIn('[data-testid="thread-queue-paused"]', 'Paused: waiting for a decision')
+        ->assertMissing('[data-testid="thread-queue-resume"]')
+        ->assertMissing('[data-testid^="queued-message-raise-"]')
+        ->assertNoJavaScriptErrors();
+
+    expect(ThreadDecision::query()->sole()->raised_by_user_id)->toBe($sam->id);
+})->with(['light', 'dark']);
+
+it('shows the refusal when nobody else asked for anything', function () {
+    decisionBrowserBindings();
+    [$thread, , $sam] = decisionWorldWithoutCounterpart();
+    $request = heldDecisionRequest($thread);
+
+    decisionPage(route('threads.show', $thread), $sam)
+        ->click("[data-testid=\"queued-message-raise-{$request->id}\"]")
+        ->type('[data-testid="raise-decision-reason"]', 'They overlap somehow.')
+        ->click('[data-testid="raise-decision-submit"]')->wait(2)
+        ->assertSeeIn('[data-testid="raise-decision-error"]', 'There is no request from someone else to weigh this against.')
+        ->assertPresent('[data-testid="raise-decision-form"]')
+        ->assertMissing('[data-testid="decision-card"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('one person alone sees no raise action', function () {
+    decisionBrowserBindings();
+    [$thread, $priya] = soloWorldWithWaitingRequest();
+
+    decisionPage(route('threads.show', $thread), $priya)
+        ->assertPresent('[data-testid="thread-queued-messages"]')
+        ->assertMissing('[data-testid^="queued-message-raise-"]')
+        ->assertMissing('[data-testid="decision-card"]')
+        ->assertNoJavaScriptErrors();
+});
