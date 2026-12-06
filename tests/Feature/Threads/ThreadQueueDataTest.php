@@ -131,11 +131,11 @@ it('numbers the requests in queue order and puts steers first', function () {
 });
 
 it('shows the account line once, until a teammate\'s request has run', function () {
-    $owner = User::factory()->create(['name' => 'Mathias Hansen']);
+    $owner = User::factory()->create(['name' => 'Elena Costa']);
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     [$thread, $run] = threadWorkingForJonas([$priya], $owner);
 
-    expect(buildQueue($thread, $priya)[1]['accountNote'])->toBe("Runs on Mathias's Claude account. Requests from everyone use it.")
+    expect(buildQueue($thread, $priya)[1]['accountNote'])->toBe("Runs on Elena's Claude account. Requests from everyone use it.")
         ->and(buildQueue($thread, $owner)[1]['accountNote'])->toBe('Runs on your Claude account. Requests from everyone use it.');
 
     $run->forceFill(['driver_user_id' => $priya->id])->save();
