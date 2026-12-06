@@ -193,7 +193,7 @@ it('labels each pause reason', function (Closure $pause, string $reason, string 
     'credential exposure' => [fn (Thread $thread) => $thread->forceFill(['blocked_reason' => ThreadBlockReason::CredentialExposure, 'blocked_at' => now()])->save(), 'blocked', 'Paused: blocked', false, false],
 ]);
 
-it('stores no pause for a stop in a thread with one person and shows the request waiting', function () {
+it('stores no pause for a stop in a thread with one person, offers Resume and Resume starts the request', function () {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'interrupt');
     [$thread, $task] = threadWithTask();
@@ -207,7 +207,13 @@ it('stores no pause for a stop in a thread with one person and shows the request
     expect($thread->queue_paused_reason)->toBeNull()
         ->and($thread->queue_paused_by_user_id)->toBeNull()
         ->and($queue['state'])->toBe('waiting')
-        ->and($queue['pause'])->toBeNull();
+        ->and($queue['pause'])->toBeNull()
+        ->and($queue['canResume'])->toBeTrue();
+
+    $this->actingAs($jonas)->post(route('threads.queue.resume', $thread))->assertRedirect();
+
+    expect(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0)
+        ->and(ThreadTurns::activeTurn($thread->refresh()))->not->toBeNull();
 });
 
 it('shows a request that ran from the queue under its sender, not the starter', function () {

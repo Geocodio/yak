@@ -150,10 +150,12 @@ class QueuedMessageRunner
 
         $head = $thread->headTask();
 
-        // A follow-up task that has no run yet is about to start its own turn.
+        // A follow-up task that has no run yet is about to start its own turn, unless it ended before it started.
+        $isWaitingToStart = in_array($head?->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true);
+
         if ($head === null
             || $head->status === TaskStatus::AwaitingClarification
-            || ($head->parent_task_id !== null && ! TaskRun::query()->where('yak_task_id', $head->id)->exists())) {
+            || ($head->parent_task_id !== null && $isWaitingToStart && ! TaskRun::query()->where('yak_task_id', $head->id)->exists())) {
             return null;
         }
 

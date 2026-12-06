@@ -26,6 +26,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\FollowUpTaskFactory;
 use App\Services\ReviewReplyPoster;
+use App\Services\Threads\ClearCommand;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadRequesters;
@@ -417,4 +418,37 @@ it('a /clear reply that waited in the queue moves the conversation to one new th
         ->and($context['task']->refresh()->thread_id)->toBe($newThread->id)
         ->and($followUp->description)->toBe('Keep the old column')
         ->and($followUp->thread_id)->toBe($newThread->id);
+});
+
+it('starts the next request after a channel request\'s follow-up failed before its first run', function () {
+    $context = runningWidgetsTask(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222']);
+    postQueuedSlackReply('Keep the old column', 'U_JONAS')->assertJson(['handled' => 'steering']);
+    postQueuedSlackReply('Drop the old column', 'U_SAM')->assertJson(['handled' => 'steering']);
+    $first = flushQueuedMessages($context['task']);
+
+    (new RunFollowUpJob($first))->failed(new RuntimeException('The job ran out of tries.'));
+
+    expect($first->refresh()->status)->toBe(TaskStatus::Failed)
+        ->and(TaskRun::query()->where('yak_task_id', $first->id)->exists())->toBeFalse();
+
+    app(QueuedMessageRunner::class)->startNext($context['thread']->refresh());
+
+    expect(YakTask::query()->where('description', 'Drop the old column')->count())->toBe(1)
+        ->and(PendingSteeringMessage::queuedRequestsFor($context['thread'])->count())->toBe(0);
+});
+
+it('the flush starts a waiting request on the thread that /clear moved the conversation to', function () {
+    $context = runningWidgetsTask(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222']);
+    YakTask::query()->whereKey($context['task']->id)->update(['status' => TaskStatus::Success->value]);
+    app(ClaudeAccountResolver::class)->shouldReceive('forNewThread')->andReturn(new ResolvedAccount($context['thread']->claudeAccount, 'sonnet'));
+    $head = YakTask::factory()->create(['parent_task_id' => $context['task']->id, 'thread_id' => $context['thread']->id, 'repo' => 'acme/widgets', 'branch_name' => 'yak/widgets-1', 'source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222', 'started_by_user_id' => $this->priya->id, 'status' => TaskStatus::Success]);
+    $newThread = ClearCommand::apply($context['thread'], $head);
+    YakTask::query()->whereKey($head->id)->update(['status' => TaskStatus::Running->value]);
+    postQueuedSlackReply('Keep the old column', 'U_JONAS')->assertJson(['handled' => 'steering']);
+
+    $followUp = flushQueuedMessages($head->refresh());
+
+    expect($followUp->description)->toBe('Keep the old column')
+        ->and($followUp->thread_id)->toBe($newThread->id)
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
 });

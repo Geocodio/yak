@@ -161,6 +161,14 @@ export function QueuedMessages({
                     )}
                 </li>
             )}
+            {queue?.state === 'waiting' && queue.canResume && onResume && waitingCount > 0 && (
+                <li className="flex min-h-[30px] min-w-0 items-center gap-2 py-1 pr-1.5 pl-2.5 text-[12.5px]" data-testid="thread-queue-waiting">
+                    <span className="flex-1 whitespace-nowrap text-muted">{requestsWaiting(waitingCount)}</span>
+                    <Button variant="secondary" className="h-6 shrink-0" onClick={resume} pending={isResuming} data-testid="thread-queue-resume">
+                        Resume
+                    </Button>
+                </li>
+            )}
             {working?.person && (
                 <li className="flex min-h-[30px] min-w-0 items-center gap-2 py-1 pr-1.5 pl-2.5 text-[12.5px]" data-testid="thread-queue-working">
                     <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-pill bg-info-soft px-2 text-[11px] font-medium text-info">

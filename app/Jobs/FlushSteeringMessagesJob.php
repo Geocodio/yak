@@ -74,14 +74,17 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
         // A code run still working the branch gets the messages when it pushes
         // or finishes, which dispatches this job again. Answer-only runs never
         // touch the branch, so they do not hold the messages back.
-        $isCodeRunActive = $root->conversation()->contains(fn (YakTask $member): bool => ! $member->answer_only
+        $conversation = $root->conversation();
+        $isCodeRunActive = $conversation->contains(fn (YakTask $member): bool => ! $member->answer_only
             && in_array($member->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true));
 
         if ($isCodeRunActive) {
             return;
         }
 
-        $thread = $root->thread_id === null ? null : Thread::query()->find($root->thread_id);
+        // The head's thread: after `/clear` or a continuation the conversation runs on a later thread than its root.
+        $head = YakTask::headOf($conversation) ?? $root;
+        $thread = $head->thread_id === null ? null : Thread::query()->find($head->thread_id);
 
         // A waiting request runs as its own turn, under its sender; the flush never folds one into a follow-up.
         if ($thread !== null && PendingSteeringMessage::queuedRequestsFor($thread)->exists()) {

@@ -220,11 +220,11 @@ When several people work in one thread, Claude works for one person at a time. T
 - **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.
 - **The queue above the composer.** The row **Working for** names the person and their request. Each waiting request shows **Next**, the sender's name and a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
 - **Handover.** When Claude starts the next request, the conversation says **Now working for** the person and how long the request waited. The person also gets a push notification.
-- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
+- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
 - **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. The conversation records who moved a request up, and who removed someone else's request. **Add to the current work** on a **Next** row turns it into a steer while a turn runs.
 - **Models.** Only the person Claude works for can switch the model of the running turn. A waiting request keeps the model it was sent with.
 
-A person working alone sees none of the names: the rows read **Next** and **Paused**, the conversation gets no extra lines, and no push is sent.
+A person working alone sees none of the names: the rows read **Next**, the conversation gets no extra lines, and no push is sent. A stop or a failed turn does not pause their queue: the waiting request runs after their next turn, or at once with **Resume**.
 
 ## Sandbox lifecycle and restore
 

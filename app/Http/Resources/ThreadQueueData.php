@@ -20,7 +20,7 @@ use App\Services\Threads\ThreadTurns;
  * fact comes from the already-loaded queued rows or from a fixed number of reads.
  *
  * @phpstan-type PersonRef array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
- * @phpstan-type Queue array{state: 'working'|'paused'|'waiting', workingFor: ?array{person: ?PersonRef, text: string}, hasAgentsRunning: bool, pause: ?array{reason: 'stopped'|'failed'|'blocked', label: string, by: ?PersonRef, at: ?string, canResume: bool}, accountNote: ?string}
+ * @phpstan-type Queue array{state: 'working'|'paused'|'waiting', workingFor: ?array{person: ?PersonRef, text: string}, hasAgentsRunning: bool, pause: ?array{reason: 'stopped'|'failed'|'blocked', label: string, by: ?PersonRef, at: ?string, canResume: bool}, canResume: bool, accountNote: ?string}
  */
 final class ThreadQueueData
 {
@@ -38,12 +38,15 @@ final class ThreadQueueData
 
         $pause = self::pause($thread, $viewer);
         $turn = ThreadTurns::activeTurn($thread);
+        $state = $pause !== null ? 'paused' : ($turn !== null ? 'working' : 'waiting');
 
         return [
-            'state' => $pause !== null ? 'paused' : ($turn !== null ? 'working' : 'waiting'),
+            'state' => $state,
             'workingFor' => $turn === null ? null : self::workingFor($thread, $turn),
             'hasAgentsRunning' => ThreadAgent::hasRunning($thread->id),
             'pause' => $pause,
+            // A request that waits while nothing runs and nothing holds the queue can be started by hand.
+            'canResume' => $state === 'waiting' && app(ThreadAccess::class)->canDrive($viewer, $thread),
             'accountNote' => self::accountNote($thread, $viewer, $requests),
         ];
     }
