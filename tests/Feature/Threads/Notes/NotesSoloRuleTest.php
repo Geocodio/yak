@@ -2,11 +2,16 @@
 
 use App\Enums\ThreadSandboxState;
 use App\Events\ThreadDiffUpdated;
+use App\Listeners\PublishDiffUpdated;
+use App\Listeners\RefreshNoteAnchors;
 use App\Models\ThreadDiff;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
@@ -76,6 +81,24 @@ it('a solo thread without notes runs no notes query on page load, on the notes r
 
     $diff = ThreadDiff::query()->where('thread_id', $thread->id)->first() ?? ThreadDiff::factory()->create(['thread_id' => $thread->id]);
     expectNoNotesQuery(statementsOf(fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff)));
+});
+
+it('a diff capture in a thread without notes queues no notes job and runs the statements it ran before notes existed', function () {
+    [$thread] = notesWorld();
+    $diff = ThreadDiff::factory()->create(['thread_id' => $thread->id]);
+
+    $withListener = statementsOf(fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff));
+    Event::forget(ThreadDiffUpdated::class);
+    Event::listen(ThreadDiffUpdated::class, PublishDiffUpdated::class);
+    $withoutListener = statementsOf(fn () => ThreadDiffUpdated::dispatch($thread->refresh(), $diff));
+
+    expect($withListener)->toBe($withoutListener);
+
+    Event::listen(ThreadDiffUpdated::class, RefreshNoteAnchors::class);
+    Queue::fake();
+    ThreadDiffUpdated::dispatch($thread->refresh(), $diff);
+
+    Queue::assertNotPushed(CallQueuedListener::class, fn (CallQueuedListener $job): bool => $job->class === RefreshNoteAnchors::class);
 });
 
 it('a solo person\'s notes store no event, no action and no shared work', function () {

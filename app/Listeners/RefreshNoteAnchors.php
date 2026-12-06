@@ -17,6 +17,14 @@ class RefreshNoteAnchors implements ShouldQueue
 
     public function __construct(private readonly NoteAnchors $anchors) {}
 
+    /**
+     * A thread that never had a note queues nothing.
+     */
+    public function shouldQueue(ThreadDiffUpdated $event): bool
+    {
+        return $event->thread->last_note_number > 0;
+    }
+
     public function handle(ThreadDiffUpdated $event): void
     {
         try {
