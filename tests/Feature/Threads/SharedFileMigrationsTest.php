@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Thread;
 use App\Models\YakTask;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -41,4 +42,14 @@ it('keeps the rows that exist when the column is added', function () {
     keptFromVersionMigration()->up();
 
     expect(DB::table('artifacts')->where('id', $id)->value('kept_from_version'))->toBeNull();
+});
+
+it('the redeliver migration clears the delivery time on open threads only', function () {
+    $open = Thread::factory()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+    $closed = Thread::factory()->closed()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+
+    (require database_path('migrations/2026_12_27_000002_redeliver_shared_file_rule_to_open_threads.php'))->up();
+
+    expect($open->refresh()->standing_instructions_delivered_at)->toBeNull()
+        ->and($closed->refresh()->standing_instructions_delivered_at)->not->toBeNull();
 });

@@ -165,9 +165,11 @@ export type SharedFile = {
     createdAt: string;
     /** When the latest later version was saved; null while the file is unchanged. */
     updatedAt: string | null;
+    /** The first version whose bytes Yak keeps; null for a file not saved since Yak started keeping them. */
+    keptFromVersion: number | null;
     /** Each later version of the file (the first is the card itself), oldest first. */
     versions: { version: number; anchorSequence: number | null; createdAt: string; sizeBytes: number; askedBy: PersonRef[] }[];
-    /** Who asked for the latest version: its requester, then its steerers. Empty when nobody is marked. */
+    /** Who asked for the latest version: its requester, then its steerers, then the authors of the notes it answered. Empty when nobody is marked. */
     askedBy: PersonRef[];
     /** Who asked for the first version, the one the card in the conversation shows. */
     firstAskedBy: PersonRef[];

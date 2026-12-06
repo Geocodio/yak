@@ -4,6 +4,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\ThreadSandboxState;
 use App\Models\Artifact;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -101,10 +102,14 @@ function sendJustBeforeTheNextNoteWrite(Thread $thread, User $sender): void
 }
 
 /**
- * The turn-end collection of a sandbox (the caller fakes the artifacts disk once, so earlier versions stay) whose shared folder holds one HTML file, through the product's own entry point.
- * The sandbox runs and answers with an archive of the capture folder.
+ * The collection of a sandbox whose shared folder holds these files (name to content), through the product's own entry
+ * point. The sandbox runs and answers with an archive of the capture folder. The caller fakes the artifacts disk once,
+ * so earlier versions stay.
+ *
+ * @param  array<string, string>  $files
+ * @return array<string, Artifact> the shared files by name
  */
-function collectSharedHtml(Thread $thread, string $html, string $name = 'board.html'): Artifact
+function collectSharedFiles(Thread $thread, array $files, ?TaskRun $run = null): array
 {
     $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-test'])->save();
     $sandboxes = new FakeSandboxManager;
@@ -112,7 +117,11 @@ function collectSharedHtml(Thread $thread, string $html, string $name = 'board.h
 
     $source = sys_get_temp_dir() . '/yak-shared-' . uniqid();
     File::ensureDirectoryExists("{$source}/.yak-artifacts/shared");
-    File::put("{$source}/.yak-artifacts/shared/{$name}", $html);
+
+    foreach ($files as $name => $content) {
+        File::put("{$source}/.yak-artifacts/shared/{$name}", $content);
+    }
+
     $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
     File::deleteDirectory($source);
 
@@ -121,9 +130,17 @@ function collectSharedHtml(Thread $thread, string $html, string $name = 'board.h
     $sandboxes->queueExecResult(Process::result((string) strlen($archive)));
     $sandboxes->queueExecResult(Process::result(base64_encode($archive)));
 
-    app(ThreadArtifacts::class)->collect($thread->refresh());
+    app(ThreadArtifacts::class)->collect($thread->refresh(), $run);
 
-    return Artifact::query()->shared()->with('versions')->where('filename', $name)->latest('id')->firstOrFail();
+    return Artifact::query()->shared()->with('versions')->whereIn('filename', array_keys($files))->get()->keyBy('filename')->all();
+}
+
+/**
+ * The collection of a sandbox whose shared folder holds one HTML file.
+ */
+function collectSharedHtml(Thread $thread, string $html, string $name = 'board.html', ?TaskRun $run = null): Artifact
+{
+    return collectSharedFiles($thread, [$name => $html], $run)[$name];
 }
 
 /**

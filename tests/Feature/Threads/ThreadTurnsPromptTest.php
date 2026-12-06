@@ -184,6 +184,13 @@ it('tells Claude how to handle a note set and report each note', function () {
         ->not->toContain(ThreadComments::DELIVERY_MARKER);
 });
 
+it('tells Claude to keep element ids in shared HTML files', function () {
+    [$thread, $task] = threadWithTask();
+    $prompt = YakPromptBuilder::threadSystemPrompt($task, $thread);
+
+    expect($prompt)->toContain('Whenever you create, edit or rewrite a shared HTML file, even for a small change, give every meaningful element a data-yak-id attribute, and keep the existing data-yak-id on every element that still exists, so pinned notes keep finding their element.');
+});
+
 it('gives the default system prompt the several-people section exactly once', function () {
     [$thread, $task] = threadWithTask();
 
