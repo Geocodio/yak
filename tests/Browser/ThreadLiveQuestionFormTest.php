@@ -135,7 +135,7 @@ it('shows the files of an answer as a queued message when Claude cannot take the
     $queued = PendingSteeringMessage::query()->sole();
 
     $page->assertSeeIn('[data-testid="queued-message-' . $queued->id . '"]', 'laptop')
-        ->assertSeeIn('[data-testid="queued-message-' . $queued->id . '"]', 'Queued')
+        ->assertSeeIn('[data-testid="queued-message-' . $queued->id . '"]', 'Next')
         ->assertPresent('[data-testid="queued-message-' . $queued->id . '"] [aria-label="1 attached"]')
         ->assertSee('Your files go to Claude with the next message.')
         ->assertNoJavaScriptErrors();

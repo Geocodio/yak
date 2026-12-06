@@ -349,6 +349,14 @@ test('places an action between the entries around its sequence', () => {
     assert.equal(items.find((item) => item.kind === 'action').action.actor.firstName, 'Priya');
 });
 
+test('the queue action kinds project to rows', () => {
+    for (const kind of ['queue.resumed', 'queue.reordered', 'queue.started']) {
+        const { items } = project(feedOf(actionEvent(2, kind)));
+
+        assert.equal(items.filter((item) => item.kind === 'action').length, 1, kind);
+    }
+});
+
 test('an action of a kind the client does not know projects to nothing', () => {
     const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2, 'thread.renamed')));
 

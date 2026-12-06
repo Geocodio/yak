@@ -10,6 +10,8 @@ const expected = {
     'turn.stopped': ['Priya stopped Claude', 'Priya stopped Claude', 'Priya stopped Claude'],
     'queue.removed': ["Priya removed a waiting request", "Priya removed Jonas's waiting request", "Priya removed Lars's waiting request"],
     'queue.steered': ['Priya added a waiting request to the current work', "Priya added Jonas's waiting request to the current work", "Priya added Lars's waiting request to the current work"],
+    'queue.resumed': ['Priya resumed the queue', 'Priya resumed the queue', 'Priya resumed the queue'],
+    'queue.reordered': ['Priya moved a request up the queue', "Priya moved Jonas's request up the queue", "Priya moved Lars's request up the queue"],
     'queue.queued': ['Priya moved a request back to the queue', "Priya moved Jonas's request back to the queue", "Priya moved Lars's request back to the queue"],
 };
 

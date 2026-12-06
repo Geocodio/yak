@@ -42,7 +42,7 @@ it('lists a message waiting for Yak above the composer, and nowhere else', funct
 
     visit(route('threads.show', $thread))
         ->assertSeeIn('[data-testid="thread-queued-messages"]', 'add docs afterwards')
-        ->assertSeeIn('[data-testid="thread-queued-messages"]', 'Queued')
+        ->assertSeeIn('[data-testid="thread-queued-messages"]', 'Next')
         ->assertCount('[data-testid="queued-message-' . $message->id . '"]', 1)
         ->assertDontSeeIn('[data-testid="thread-conversation-scroller"]', 'add docs afterwards')
         ->assertNoJavaScriptErrors();

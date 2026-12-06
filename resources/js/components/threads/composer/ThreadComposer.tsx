@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { Button, Menu, Tooltip, cn } from '@geocodio/console-ui';
+import { Button, Menu, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { Layers, Plus } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -18,9 +18,10 @@ import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
+import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/queue';
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
 import type { PersonRef } from '@/types/people';
-import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadRequest } from '@/types/threads';
+import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadQueue, ThreadRequest } from '@/types/threads';
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
@@ -38,7 +39,7 @@ const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
 const MAX_MESSAGE_LENGTH = 20000;
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null }: { stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null }: { queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -125,6 +126,17 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
             setEditingQueuedId(null);
         }
     }, [queued, editingQueuedId]);
+    const moveUp = (message: QueuedRow) => {
+        const ids = queued.filter((row) => row.mode === 'queue' && row.position != null).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.id);
+        const index = ids.indexOf(message.id);
+
+        if (index < 1) {
+            return;
+        }
+
+        [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]];
+        router.put(orderQueue.url(thread.id), { ids }, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'The queue changed. Try again.') });
+    };
     const canManageQueued = composer.state !== 'readonly' && composer.state !== 'disabled_closed' && composer.state !== 'legacy';
 
     const showTools = hasToolsOpened || disabled || !empty || draft.files.length > 0 || queued.length > 0;
@@ -241,6 +253,9 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                         removeUrl={(message) => destroyQueued.url({ thread: thread.id, message: message.id })}
                         canEdit={canManageQueued}
                         canSteerNow={working}
+                        queue={queue}
+                        onResume={() => router.post(resumeQueue.url(thread.id), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Could not resume the queue.') })}
+                        onMoveUp={moveUp}
                         onEdit={(message) => setEditingQueuedId(message.id)}
                         inlineEditingId={editingQueuedId}
                         onInlineEditEnd={() => setEditingQueuedId(null)}

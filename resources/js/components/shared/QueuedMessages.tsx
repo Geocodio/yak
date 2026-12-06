@@ -1,8 +1,11 @@
 import { router } from '@inertiajs/react';
 import { Button, cn, IconButton, Textarea, toast, Tooltip } from '@geocodio/console-ui';
-import { ListEnd, Navigation, Paperclip, Pencil, X } from 'lucide-react';
+import { ArrowUp, Clock, Info, Navigation, Paperclip, Pause, Pencil, Sparkles, X } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent } from 'react';
+import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
+import { pauseLine, requestsWaiting } from '@/threads/queue/queueLabels';
 import type { QueuedMessage, SteeringMode } from '@/types/tasks';
+import type { ThreadQueue } from '@/types/threads';
 
 /**
  * A waiting message. `canEditText` is false when its text cannot be edited here, and absent where every message can be;
@@ -11,7 +14,7 @@ import type { QueuedMessage, SteeringMode } from '@/types/tasks';
 export type QueuedRow = QueuedMessage & { canEditText?: boolean; canSwitch?: boolean; canRemove?: boolean };
 
 export const STEERING_MODES: { mode: SteeringMode; label: string; waitingLabel: string; icon: typeof ListEnd; hint: string }[] = [
-    { mode: 'queue', label: 'Queue', waitingLabel: 'Queued', icon: ListEnd, hint: 'Give Yak a follow-up task after the current work is done.' },
+    { mode: 'queue', label: 'Queue', waitingLabel: 'Next', icon: Clock, hint: 'Give Yak a follow-up task after the current work is done.' },
     { mode: 'steer', label: 'Steer', waitingLabel: 'Steering', icon: Navigation, hint: 'Adjust the way Yak is doing its current task.' },
 ];
 
@@ -45,6 +48,9 @@ export function QueuedMessages({
     onEdit,
     inlineEditingId = null,
     onInlineEditEnd,
+    queue = null,
+    onResume,
+    onMoveUp,
     testId = 'queued-messages',
     className,
 }: {
@@ -61,11 +67,16 @@ export function QueuedMessages({
     /** The message whose text is open for editing in its row. */
     inlineEditingId?: number | null;
     onInlineEditEnd?: () => void;
+    /** Who Claude works for, why the queue is paused and the account line; null while no request waits. */
+    queue?: ThreadQueue | null;
+    onResume?: () => void;
+    onMoveUp?: (message: QueuedRow) => void;
     testId?: string;
     className?: string;
 }) {
     const [busyId, setBusyId] = useState<number | null>(null);
     const [draft, setDraft] = useState('');
+    const [isResuming, setIsResuming] = useState(false);
 
     // The draft starts from the message's text each time a row opens, whether its pencil or the up arrow opened it.
     useEffect(() => {
@@ -73,7 +84,7 @@ export function QueuedMessages({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [inlineEditingId]);
 
-    if (messages.length === 0) {
+    if (messages.length === 0 && queue === null) {
         return null;
     }
 
@@ -121,6 +132,13 @@ export function QueuedMessages({
 
     // The up arrow edits the most recently sent message, wherever it sits.
     const latestId = latestEditable(messages)?.id;
+    const waitingCount = messages.filter((message) => message.mode === 'queue').length;
+    const isShared = messages.some((message) => message.author) || queue?.pause?.by != null;
+    const working = queue?.pause ? null : queue?.workingFor?.person ? queue.workingFor : null;
+    const resume = () => {
+        setIsResuming(true);
+        onResume?.();
+    };
 
     return (
         <ul
@@ -128,6 +146,34 @@ export function QueuedMessages({
             aria-label="Waiting messages"
             data-testid={testId}
         >
+            {queue?.pause && (
+                <li className="flex min-h-[30px] min-w-0 items-center gap-2 py-1 pr-1.5 pl-2.5 text-[12.5px]" data-testid="thread-queue-paused">
+                    <span className="inline-flex h-5 min-w-0 items-center gap-1 rounded-pill bg-panel px-2 text-[11px] font-medium text-body">
+                        <Pause size={11} aria-hidden="true" className="shrink-0" />
+                        <span className="truncate">{pauseLine(queue.pause, isShared)}</span>
+                    </span>
+                    <span className="flex-1 whitespace-nowrap text-muted">{requestsWaiting(waitingCount)}</span>
+                    {queue.pause.canResume && onResume && (
+                        <Button variant="secondary" className="h-6 shrink-0" onClick={resume} pending={isResuming} data-testid="thread-queue-resume">
+                            Resume
+                        </Button>
+                    )}
+                </li>
+            )}
+            {working?.person && (
+                <li className="flex min-h-[30px] min-w-0 items-center gap-2 py-1 pr-1.5 pl-2.5 text-[12.5px]" data-testid="thread-queue-working">
+                    <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-pill bg-info-soft px-2 text-[11px] font-medium text-info">
+                        <Sparkles size={11} aria-hidden="true" />
+                        Working for
+                    </span>
+                    <PersonAvatar name={working.person.name} avatarUrl={working.person.avatarUrl} size={18} colour={working.person.colour} initials={working.person.initials} />
+                    <span className="shrink-0 font-medium text-body">{working.person.firstName}</span>
+                    <span className="min-w-0 flex-1 truncate text-body" title={working.text}>
+                        {working.text.split('\n')[0]}
+                        {queue?.hasAgentsRunning && <span className="text-faint"> · agents still running</span>}
+                    </span>
+                </li>
+            )}
             {messages.map((message) => {
                 const current = STEERING_MODES.find((option) => option.mode === message.mode) ?? STEERING_MODES[0];
                 const other = STEERING_MODES.find((option) => option.mode !== message.mode) ?? STEERING_MODES[1];
@@ -171,7 +217,11 @@ export function QueuedMessages({
                                     label={
                                         !message.canSteer
                                             ? `${current.hint} A GitHub review waits for the follow-up, so the reviewer is asked to look again.`
-                                            : canSwitch
+                                            : message.mode === 'queue'
+                                              ? canSteerNow
+                                                  ? 'Add to the current work'
+                                                  : 'Waits for its own turn'
+                                              : canSwitch
                                               ? `${current.hint} Click to ${other.label.toLowerCase()} instead.`
                                               : message.canSwitch ?? canEdit
                                                 ? `${current.hint} Steering needs Yak to be working.`
@@ -194,6 +244,12 @@ export function QueuedMessages({
                                         {current.waitingLabel}
                                     </button>
                                 </Tooltip>
+                                {message.author && (
+                                    <span className="inline-flex shrink-0 items-center gap-1.5" data-testid={`queued-message-author-${message.id}`}>
+                                        <PersonAvatar name={message.author.name} avatarUrl={message.author.avatarUrl} size={18} colour={message.author.colour} initials={message.author.initials} />
+                                        <span className="font-medium text-body">{message.author.firstName}</span>
+                                    </span>
+                                )}
                                 <span className="min-w-0 flex-1 truncate text-body" title={message.text}>
                                     {message.text.split('\n')[0]}
                                 </span>
@@ -215,6 +271,17 @@ export function QueuedMessages({
                                         <Pencil size={12} />
                                     </IconButton>
                                 )}
+                                {onMoveUp && canEdit && message.position != null && message.position > 1 && (
+                                    <IconButton
+                                        label="Move up"
+                                        onClick={() => onMoveUp(message)}
+                                        disabled={isBusy}
+                                        className="h-6 w-6 shrink-0 border-0 bg-transparent shadow-none"
+                                        data-testid={`queued-message-up-${message.id}`}
+                                    >
+                                        <ArrowUp size={12} />
+                                    </IconButton>
+                                )}
                                 {(message.canRemove ?? canEdit) && (
                                     <IconButton
                                         label="Remove from queue"
@@ -231,6 +298,12 @@ export function QueuedMessages({
                     </li>
                 );
             })}
+            {queue?.accountNote && (
+                <li className="flex min-h-[26px] items-center gap-1.5 py-1 pr-2 pl-2.5 text-[11.5px] text-faint" data-testid="thread-queue-account">
+                    <Info size={12} aria-hidden="true" className="shrink-0" />
+                    <span>{queue.accountNote}</span>
+                </li>
+            )}
         </ul>
     );
 }

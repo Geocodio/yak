@@ -6,7 +6,7 @@ import type { ConversationItem } from './conversationItem';
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
 type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'childResults' | 'actions'>>;
 
-const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued']);
+const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started']);
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write']);
 
