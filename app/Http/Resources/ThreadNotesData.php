@@ -13,7 +13,7 @@ use Closure;
 /**
  * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
  *
- * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
  */
 final class ThreadNotesData
 {
@@ -100,6 +100,27 @@ final class ThreadNotesData
     }
 
     /**
+     * The page, the element and the address of the picture of the page once it exists. The picture's address is built
+     * from the id the anchor holds, so listing notes never reads attachments.
+     *
+     * @return array{path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}
+     */
+    private static function appAnchor(ThreadNote $note): array
+    {
+        $anchor = $note->appAnchor();
+        $screenshotId = $anchor['screenshotAttachmentId'];
+
+        return [
+            'path' => $anchor['path'],
+            'selector' => $anchor['selector'],
+            'tag' => $anchor['tag'],
+            'text' => $anchor['text'],
+            'frameWidth' => $anchor['frameWidth'],
+            'screenshotUrl' => $screenshotId === null ? null : route('task-attachments.show', $screenshotId),
+        ];
+    }
+
+    /**
      * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
      * @return ThreadNoteItem
      */
@@ -112,7 +133,11 @@ final class ThreadNotesData
             'number' => $note->number,
             'state' => $note->state->value,
             'surface' => $note->surface->value,
-            'anchor' => $note->surface === NoteSurface::Code ? self::codeAnchor($note) : self::sharedFileAnchor($note),
+            'anchor' => match ($note->surface) {
+                NoteSurface::Code => self::codeAnchor($note),
+                NoteSurface::SharedFile => self::sharedFileAnchor($note),
+                NoteSurface::App => self::appAnchor($note),
+            },
             'body' => $note->body,
             'isMine' => $isMine,
             'canEdit' => $isMine && in_array($note->state, [NoteState::Ready, NoteState::Outdated], true),

@@ -9,6 +9,7 @@ use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -50,7 +51,7 @@ class ThreadNotes
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
      * their colour, and the next number comes from the thread, so a removed number is never reused.
      *
-     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}  $anchor
+     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}  $anchor
      *
      * @throws ThreadActionRefused
      */
@@ -100,6 +101,10 @@ class ThreadNotes
             ThreadShowChanged::publish($thread->id);
         }
 
+        if ($surface === NoteSurface::App) {
+            CaptureAppNoteScreenshotJob::dispatch($note->id)->afterCommit();
+        }
+
         return $note;
     }
 
@@ -124,6 +129,21 @@ class ThreadNotes
                 'lines' => $anchor['lines'],
             ],
             NoteSurface::SharedFile => $this->storedSharedFileAnchor($thread, $anchor),
+            NoteSurface::App => [
+                'path' => (string) $anchor['path'],
+                'selector' => (string) $anchor['selector'],
+                'tag' => (string) $anchor['tag'],
+                'text' => (string) $anchor['text'],
+                'elementPath' => isset($anchor['elementPath']) ? (string) $anchor['elementPath'] : null,
+                'frameWidth' => (int) $anchor['frameWidth'],
+                'rect' => [
+                    'x' => $anchor['rect']['x'] + 0,
+                    'y' => $anchor['rect']['y'] + 0,
+                    'width' => $anchor['rect']['width'] + 0,
+                    'height' => $anchor['rect']['height'] + 0,
+                ],
+                'screenshotAttachmentId' => null,
+            ],
         };
     }
 

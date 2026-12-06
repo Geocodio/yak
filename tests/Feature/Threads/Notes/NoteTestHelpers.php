@@ -214,3 +214,38 @@ function pageAnchorOf(Artifact $file, string $selector, int $index = 0): array
         'elementPath' => 'body > ' . implode(' > ', $steps),
     ];
 }
+
+/**
+ * A thread whose install allows notes on the running app and whose sandbox runs, as the Preview tab needs.
+ *
+ * @return array{0: Thread, 1: User}
+ */
+function appNotesWorld(): array
+{
+    config(['yak.threads.app_notes' => true]);
+    [$thread, $priya] = notesWorldWithRunner();
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-test'])->save();
+
+    return [$thread->refresh(), $priya];
+}
+
+/**
+ * The request body the Preview tab sends for an element of the running app: by default a call entry on one page.
+ *
+ * @param  array<string, mixed>  $overrides  replaces keys of the anchor, or `body` and `surface`
+ * @return array<string, mixed>
+ */
+function appNotePayload(array $overrides = []): array
+{
+    $anchor = array_replace([
+        'path' => '/contacts/northwind',
+        'selector' => 'body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)',
+        'tag' => 'li',
+        'text' => 'Call with Marta Visser',
+        'elementPath' => 'body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)',
+        'frameWidth' => 1280,
+        'rect' => ['x' => 40.5, 'y' => 320, 'width' => 600, 'height' => 48],
+    ], $overrides['anchor'] ?? []);
+
+    return array_replace(['body' => 'Show who logged each call.', 'surface' => 'app'], $overrides, ['anchor' => $anchor]);
+}

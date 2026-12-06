@@ -33,6 +33,9 @@ class TaskAttachment extends Model
     /** Sent with a message steered into a run while it was working. */
     public const string CONTEXT_STEERING = 'steering';
 
+    /** The picture of a page a note on the running app was pinned on; never a message attachment. */
+    public const string CONTEXT_NOTE_SCREENSHOT = 'note_screenshot';
+
     /**
      * Formats both a browser and Claude's Read tool render as an image.
      * Everything else is offered as a download, so an uploaded SVG or

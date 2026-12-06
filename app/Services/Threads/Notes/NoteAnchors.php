@@ -263,7 +263,7 @@ class NoteAnchors
     {
         $moved = match ($note->surface) {
             NoteSurface::Code => self::relocateCode($note->codeAnchor(), $fileLines),
-            NoteSurface::SharedFile => $note->anchor,
+            NoteSurface::SharedFile, NoteSurface::App => $note->anchor,
         };
 
         if ($moved === null) {

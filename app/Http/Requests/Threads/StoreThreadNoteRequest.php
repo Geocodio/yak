@@ -16,6 +16,9 @@ class StoreThreadNoteRequest extends FormRequest
     /** The longest range one note can pin. */
     private const int MAX_LINES = 200;
 
+    /** One page path of the preview: a single leading slash (never `//` or `/\`), no control characters, at most 1024. */
+    public const string SAFE_PATH = '/^\/(?![\/\\\\])[^\x00-\x1F\x7F]{0,1023}$/D';
+
     /**
      * The pinned lines arrive untrimmed; the body is trimmed here like every other typed text.
      */
@@ -31,10 +34,14 @@ class StoreThreadNoteRequest extends FormRequest
      */
     public function rules(): array
     {
-        $isSharedFile = $this->input('surface') === 'shared_file';
+        $surfaces = config('yak.threads.app_notes') ? ['code', 'shared_file', 'app'] : ['code', 'shared_file'];
 
-        return ['body' => ['required', 'string', 'max:2000'], 'surface' => ['required', Rule::in(['code', 'shared_file'])], 'anchor' => ['required', 'array']]
-            + ($isSharedFile ? $this->sharedFileRules() : $this->codeRules());
+        return ['body' => ['required', 'string', 'max:2000'], 'surface' => ['required', Rule::in($surfaces)], 'anchor' => ['required', 'array']]
+            + match ($this->input('surface')) {
+                'shared_file' => $this->sharedFileRules(),
+                'app' => config('yak.threads.app_notes') ? $this->appRules() : [],
+                default => $this->codeRules(),
+            };
     }
 
     /**
@@ -71,6 +78,31 @@ class StoreThreadNoteRequest extends FormRequest
             'anchor.tag' => ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,31}$/'],
             'anchor.text' => ['present', 'string', 'max:200'],
             'anchor.elementPath' => ['nullable', 'string', 'max:1024'],
+        ];
+    }
+
+    /**
+     * An element of the thread's running app: the page it is on (one path, never another host), where the element is
+     * in the frame, and the frame's width, which the picture of the page is taken at.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function appRules(): array
+    {
+        $coordinate = ['required', 'numeric', 'min:0', 'max:100000'];
+
+        return [
+            'anchor.path' => ['required', 'string', 'regex:' . self::SAFE_PATH],
+            'anchor.selector' => ['required', 'string', 'max:1024'],
+            'anchor.tag' => ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,31}$/'],
+            'anchor.text' => ['present', 'string', 'max:200'],
+            'anchor.elementPath' => ['nullable', 'string', 'max:1024'],
+            'anchor.frameWidth' => ['required', 'integer', 'min:200', 'max:4000'],
+            'anchor.rect' => ['required', 'array'],
+            'anchor.rect.x' => $coordinate,
+            'anchor.rect.y' => $coordinate,
+            'anchor.rect.width' => $coordinate,
+            'anchor.rect.height' => $coordinate,
         ];
     }
 
