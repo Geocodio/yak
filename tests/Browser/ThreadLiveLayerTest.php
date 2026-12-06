@@ -1,15 +1,25 @@
 <?php
 
+use App\Enums\ThreadSandboxState;
 use App\Models\Artifact;
 use App\Models\Thread;
+use App\Models\ThreadDiff;
+use App\Models\ThreadDiffFile;
 use App\Models\ThreadNote;
+use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeBrokerStreams;
+use App\Services\Threads\FakeSandboxManager;
 
 require_once __DIR__ . '/../Feature/Threads/Realtime/RealtimeRedis.php';
 require_once __DIR__ . '/RealtimeReverb.php';
 require_once __DIR__ . '/../Support/App/AppEmbedHelpers.php';
 require_once __DIR__ . '/../Support/SharedPreviewHelpers.php';
 require_once __DIR__ . '/../Support/ReverbBundle.php';
+require_once __DIR__ . '/../Support/LiveSourceSandbox.php';
+require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 
 const LIVE_CHIP = '[data-testid="live-join-chip"]';
 
@@ -373,5 +383,152 @@ it('shows markup typed into a draft as text', function () {
         startLiveDraft($priyaPage, '<b>x</b>');
 
         $jonasPage->assertSeeIn(LIVE_DRAFT, '<b>x</b>')->assertMissing(LIVE_DRAFT . ' b');
+    });
+});
+
+const LIVE_CODE_PATH = 'resources/js/board/DealCard.tsx';
+
+/**
+ * A team thread with one changed file, built through the product's own entry points, and the two people who work in it.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: string}
+ */
+function liveCodeWorld(): array
+{
+    app()->singleton(BrokerStreams::class, FakeBrokerStreams::class);
+    app()->singleton(SandboxManager::class, FakeSandboxManager::class);
+
+    [$thread, $priya, $jonas] = recapWorld();
+    $diff = ThreadDiff::factory()->for($thread)->create(['files_count' => 1, 'additions' => 3, 'deletions' => 0]);
+    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => LIVE_CODE_PATH, 'additions' => 3, 'deletions' => 0, 'patch' => implode("\n", [
+        '@@ -20,5 +20,8 @@',
+        ' const first = 1;',
+        ' const second = 2;',
+        "+const stamp = toLocaleDateString('en-US', {",
+        "+  month: 'short',",
+        '+});',
+        ' const third = 3;',
+        ' const fourth = 4;',
+        ' const fifth = 5;',
+        '',
+    ])]);
+
+    return [$thread->refresh(), $priya, $jonas, "/threads/{$thread->public_id}"];
+}
+
+/** Opens the Changed view of Files and makes one file the active one, as a click on it in the tree does. */
+function openLiveChanges(mixed $page, string $path = LIVE_CODE_PATH): mixed
+{
+    return $page->click('[data-testid="thread-dock-toggle-files"]')->wait(1)->click("[data-testid=\"changes-file-{$path}\"] button")->wait(1);
+}
+
+/** Selects the lines `from` to `to` on one side of the diff, with a click and a shift click. */
+function selectLiveLines(mixed $page, string $side, int $from, int $to): mixed
+{
+    $page->click("[data-testid=\"diff-line-{$side}-{$from}\"]");
+
+    return $to === $from ? $page : $page->withKeyDown('Shift', fn () => $page->click("[data-testid=\"diff-line-{$side}-{$to}\"]"));
+}
+
+/** Selects lines 22 to 24 of the new side, opens the note box and types without saving. */
+function startLiveLinesDraft(mixed $page, string $text): void
+{
+    selectLiveLines($page, 'new', 22, 24);
+    $page->click('[data-testid="note-add-button"]')->type('[data-testid="note-editor-body"]', $text)->wait(1);
+}
+
+it('shows a teammate\'s note draft on a diff line while it is typed', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $url] = liveCodeWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1300, 900);
+        $jonasPage = joinAs($jonas, $url)->resize(1300, 900);
+        test()->actingAs($priya);
+        openLiveChanges($priyaPage);
+        test()->actingAs($jonas);
+        openLiveChanges($jonasPage);
+        test()->actingAs($priya);
+
+        startLiveLinesDraft($priyaPage, 'Use the shared date helper');
+
+        waitForLive($jonasPage, LIVE_DRAFT)
+            ->assertSeeIn(LIVE_DRAFT, 'Priya')
+            ->assertSeeIn(LIVE_DRAFT, 'writing')
+            ->assertSeeIn(LIVE_DRAFT, 'Use the shared date helper')
+            ->screenshot(filename: 'step-8-draft-diff');
+        expect($jonasPage->script("document.querySelector('[data-testid=\"thread-conversation\"]')?.textContent.includes('shared date helper') ?? false"))->toBeFalse();
+        expect($jonasPage->script("document.querySelector('[data-testid=\"note-editor\"]')"))->toBeNull();
+
+        $priyaPage->click('[data-testid="note-editor-cancel"]')->wait(1);
+        $jonasPage->assertMissing(LIVE_DRAFT);
+        expect(ThreadNote::query()->where('thread_id', $thread->id)->count())->toBe(0);
+    });
+});
+
+it('shows no draft from a teammate who has another file open', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $url] = liveCodeWorld();
+        $diff = $thread->diff()->firstOrFail();
+        ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'resources/js/board/Other.tsx', 'additions' => 1, 'deletions' => 0, 'patch' => "@@ -1,1 +1,2 @@\n a\n+b\n"]);
+        $priyaPage = joinAs($priya, $url)->resize(1300, 900);
+        $jonasPage = joinAs($jonas, $url)->resize(1300, 900);
+        test()->actingAs($priya);
+        openLiveChanges($priyaPage);
+        test()->actingAs($jonas);
+        openLiveChanges($jonasPage);
+        $jonasPage->click('[data-testid="changes-file-resources/js/board/Other.tsx"] button')->wait(1);
+        test()->actingAs($priya);
+
+        startLiveLinesDraft($priyaPage, 'Not for Jonas to see');
+        $jonasPage->wait(1.5)->assertMissing(LIVE_DRAFT);
+    });
+});
+
+/**
+ * A team thread with a running sandbox that holds one source file.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: string}
+ */
+function liveSourceWorld(): array
+{
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    app()->instance(SandboxManager::class, new LiveSourceSandbox);
+    $thread = Thread::factory()->private($priya)->create(['visibility' => 'team', 'sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
+
+    return [$thread->refresh(), $priya, $jonas, "/threads/{$thread->public_id}"];
+}
+
+function openLiveSource(mixed $page): mixed
+{
+    return $page->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
+}
+
+it('shows a teammate\'s note draft in the source editor while it is typed', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $url] = liveSourceWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1300, 900);
+        $jonasPage = joinAs($jonas, $url)->resize(1300, 900);
+        test()->actingAs($priya);
+        openLiveSource($priyaPage);
+        test()->actingAs($jonas);
+        openLiveSource($jonasPage);
+        test()->actingAs($priya);
+
+        $priyaPage->click('[data-testid="file-editor"] .cm-content')
+            ->keys('[data-testid="file-editor"] .cm-content', ['ControlOrMeta+Home', 'ArrowDown', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown', 'Shift+End'])
+            ->click('[data-testid="note-add-button"]')
+            ->type('[data-testid="note-editor-body"]', 'Make these a list')
+            ->wait(1);
+
+        waitForLive($jonasPage, LIVE_DRAFT)
+            ->assertSeeIn(LIVE_DRAFT, 'Priya')
+            ->assertSeeIn(LIVE_DRAFT, 'Make these a list')
+            ->screenshot(filename: 'step-8-draft-source');
+        expect($jonasPage->script("document.querySelector('[data-testid=\"thread-conversation\"]')?.textContent.includes('Make these a list') ?? false"))->toBeFalse();
+
+        $priyaPage->click('[data-testid="note-editor-cancel"]')->wait(1);
+        $jonasPage->assertMissing(LIVE_DRAFT);
+        expect(ThreadNote::query()->where('thread_id', $thread->id)->count())->toBe(0);
     });
 });

@@ -14,6 +14,8 @@ export type NotesEditorHandlers = {
     onAdd: (range: { startLine: number; endLine: number }, lines: string[], body: string) => Promise<void>;
     onEdit: (id: number, body: string) => Promise<void>;
     onRemove: (id: number) => Promise<void>;
+    /** The text of the note being written for these lines, on every change; null once the box closes without a note. */
+    onDraftChange?: (range: { startLine: number; endLine: number }, body: string | null) => void;
 };
 
 type Item = { note: CodeNote; from: number; to: number; anchorStart: number };
@@ -143,9 +145,18 @@ export function notesExtension(handlers: { current: NotesEditorHandlers }): Exte
         const root = createRoot(dom);
         let isWriting = false;
         let shownKey = '';
+        let draftRange: { startLine: number; endLine: number } | null = null;
+
+        const endDraft = (): void => {
+            if (draftRange !== null) {
+                handlers.current.onDraftChange?.(draftRange, null);
+                draftRange = null;
+            }
+        };
 
         const collapse = (): void => {
             isWriting = false;
+            endDraft();
             view.dispatch({ selection: { anchor: view.state.selection.main.head } });
         };
 
@@ -160,8 +171,8 @@ export function notesExtension(handlers: { current: NotesEditorHandlers }): Exte
 
             root.render(
                 isWriting
-                    ? createElement('div', { className: 'p-2.5' }, createElement(NoteEditor, { label: `New note · ${lineLabel(selected.startLine, selected.endLine)}`, onCancel: collapse, onSave: async (body: string) => { await handlers.current.onAdd({ startLine: selected.startLine, endLine: selected.endLine }, selected.lines, body); collapse(); } }))
-                    : createElement('button', { type: 'button', className: 'inline-flex h-[26px] cursor-pointer items-center whitespace-nowrap px-2.5 font-sans text-[12px]', 'data-testid': 'note-add-button', onClick: () => { isWriting = true; render(); } }, 'Add note'),
+                    ? createElement('div', { className: 'p-2.5' }, createElement(NoteEditor, { label: `New note · ${lineLabel(selected.startLine, selected.endLine)}`, onCancel: collapse, onBodyChange: (body: string) => handlers.current.onDraftChange?.({ startLine: selected.startLine, endLine: selected.endLine }, body), onSave: async (body: string) => { await handlers.current.onAdd({ startLine: selected.startLine, endLine: selected.endLine }, selected.lines, body); collapse(); } }))
+                    : createElement('button', { type: 'button', className: 'inline-flex h-[26px] cursor-pointer items-center whitespace-nowrap px-2.5 font-sans text-[12px]', 'data-testid': 'note-add-button', onClick: () => { isWriting = true; draftRange = { startLine: selected.startLine, endLine: selected.endLine }; handlers.current.onDraftChange?.(draftRange, ''); render(); } }, 'Add note'),
             );
         };
 
@@ -176,10 +187,14 @@ export function notesExtension(handlers: { current: NotesEditorHandlers }): Exte
                 if (key !== shownKey) {
                     shownKey = key;
                     isWriting = false;
+                    endDraft();
                     render();
                 }
             },
-            destroy: () => queueMicrotask(() => root.unmount()),
+            destroy: () => {
+                endDraft();
+                queueMicrotask(() => root.unmount());
+            },
         };
     };
 

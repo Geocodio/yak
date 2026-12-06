@@ -24,11 +24,9 @@ export function DraftBubble({ person, text, isTyping }: { person: PersonRef; tex
     );
 }
 
-/** A teammate's draft hung from the element it is about; the caret shows while text keeps arriving. */
-export function TeammateDraft({ person, text, rect, scroll }: { person: PersonRef; text: string; rect: FrameRect; scroll: { x: number; y: number } }) {
-    const [slot, setSlot] = useState<HTMLElement | null>(null);
+/** True for a second after each change of the text, which is how long the caret shows. */
+function useIsTyping(text: string): boolean {
     const [isTyping, setIsTyping] = useState(false);
-    const { left, top } = pagePosition(rect, scroll);
 
     useEffect(() => {
         setIsTyping(true);
@@ -37,6 +35,15 @@ export function TeammateDraft({ person, text, rect, scroll }: { person: PersonRe
         return () => window.clearTimeout(timer);
     }, [text]);
 
+    return isTyping;
+}
+
+/** A teammate's draft hung from the element it is about; the caret shows while text keeps arriving. */
+export function TeammateDraft({ person, text, rect, scroll }: { person: PersonRef; text: string; rect: FrameRect; scroll: { x: number; y: number } }) {
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
+    const isTyping = useIsTyping(text);
+    const { left, top } = pagePosition(rect, scroll);
+
     return (
         <>
             <span ref={setSlot} style={{ position: 'absolute', left, top, width: rect.width, height: rect.height }} aria-hidden />
@@ -44,5 +51,16 @@ export function TeammateDraft({ person, text, rect, scroll }: { person: PersonRe
                 <DraftBubble person={person} text={text} isTyping={isTyping} />
             </FloatingBox>
         </>
+    );
+}
+
+/** A teammate's draft hung from a line of code; `anchor` is the element of that line, null while the line is not on screen. */
+export function LineDraft({ person, text, anchor }: { person: PersonRef; text: string; anchor: HTMLElement | null }) {
+    const isTyping = useIsTyping(text);
+
+    return (
+        <FloatingBox anchor={anchor} placement="below">
+            <DraftBubble person={person} text={text} isTyping={isTyping} />
+        </FloatingBox>
     );
 }

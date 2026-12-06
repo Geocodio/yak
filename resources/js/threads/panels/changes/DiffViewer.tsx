@@ -14,8 +14,12 @@ import yaml from 'highlight.js/lib/languages/yaml';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreadDiffFile, ThreadDiffFilePatch } from '@/types/thread-changes';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
+import { LineDraft } from '@/threads/notes/DraftBubble';
+import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
+import type { PersonRef } from '@/types/people';
+import type { ThreadData } from '@/types/threads';
 import { NoteEditor } from '@/threads/notes/NoteEditor';
-import { lineLabel, selectionRange } from '@/threads/notes/noteRanges';
+import { lineLabel, placeDrafts, selectionRange } from '@/threads/notes/noteRanges';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { useJson } from '../useJson';
 import { DiffSkeleton } from './DiffSkeleton';
@@ -277,7 +281,22 @@ type Props = {
     isLayerOn?: boolean;
     /** Whether a person may select lines and pin a note to them. */
     canAddNotes?: boolean;
+    /** Teammates' drafts on this file's lines show, and mine are told to them, only while this is the file the person has open. */
+    live?: { thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt'>; isActive: boolean };
 };
+
+const NO_THREAD = { id: '', sharedWorkStartedAt: null };
+
+/** A teammate's draft on the row that carries its first line; the row is looked up again whenever the rows change. */
+function RowDraft({ root, slotKey, person, text, watch }: { root: React.RefObject<HTMLDivElement | null>; slotKey: string; person: PersonRef; text: string; watch: string }) {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+
+    useEffect(() => {
+        setAnchor(root.current?.querySelector<HTMLElement>(`[data-note-slot~="${slotKey}"]`) ?? null);
+    }, [root, slotKey, watch]);
+
+    return <LineDraft person={person} text={text} anchor={anchor} />;
+}
 
 /** A selection that grows with shift only over lines that are all on screen; otherwise it starts again at the clicked line. */
 function extendSelection(selection: DiffSelection | null, side: DiffSide, line: number, extend: boolean, visible: Map<number, string>): DiffSelection {
@@ -293,7 +312,7 @@ function extendSelection(selection: DiffSelection | null, side: DiffSide, line: 
     return { side, anchorLine: line, focusLine: line };
 }
 
-export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isLayerOn = false, canAddNotes = false }: Props) {
+export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isLayerOn = false, canAddNotes = false, live }: Props) {
     const { data, isLoading, error } = useJson<ThreadDiffFilePatch>(patchUrl(threadId, file.id));
     const patch = data?.patch ?? null;
     const blocks = useMemo(() => {
@@ -356,6 +375,24 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
     const fileNotes = useMemo(() => (notes?.notes ?? []).filter((note): note is CodeNote => isCodeNote(note) && note.anchor.repo === file.repo && note.anchor.path === file.path), [notes?.notes, file.repo, file.path]);
     const placed = useMemo(() => placeNotes(fileNotes, visible), [fileNotes, visible]);
     const range = selection === null ? null : selectionRange(selection.anchorLine, selection.focusLine);
+    const isLive = notes !== undefined && live?.isActive === true;
+    const liveSpot = useLiveSpot(live?.thread ?? NO_THREAD, isLive ? { target: `code:${file.path}`, path: null } : null);
+    const teammateDrafts = useMemo(() => placeDrafts(liveSpot.drafts, file, visible), [liveSpot.drafts, file, visible]);
+    const draftAnchor = isLive && isWriting && range !== null && selection !== null ? ({ kind: 'lines', repo: file.repo, path: file.path, side: selection.side, startLine: range.startLine, endLine: range.endLine } as const) : null;
+    const draftKey = draftAnchor === null ? '' : `${draftAnchor.side}:${draftAnchor.startLine}:${draftAnchor.endLine}`;
+
+    // A note box I open is told to teammates on this file while it is open, and taken back when it closes.
+    useEffect(() => {
+        if (draftAnchor === null) {
+            return;
+        }
+
+        liveLayer.sendDraft(draftAnchor, '');
+
+        return () => liveLayer.endDraft();
+        // draftKey stands for the anchor; the object changes on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [draftKey]);
 
     // A note that turns done while the page is open fades its lines once; the first load never does.
     useEffect(() => {
@@ -476,6 +513,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
     return (
         <div ref={root} className="font-mono text-[12px] leading-5 text-body" data-testid="changes-diff-viewer">
             {body}
+            {[...teammateDrafts].flatMap(([slotKey, entries]) => entries.map((entry) => <RowDraft key={`${slotKey}:${entry.person.id}`} root={root} slotKey={slotKey} person={entry.person} text={entry.text} watch={`${mode}:${expandedGaps.size}:${blocks?.length ?? 0}:${content?.length ?? 0}`} />))}
             {range !== null && selection !== null && !isWriting && (
                 <FloatingBox anchor={selectionSlot} placement="above" className="rounded-control border border-hair bg-panel shadow-overlay">
                     <button type="button" className="inline-flex h-[26px] cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 font-sans text-[12px] text-body" onClick={() => setIsWriting(true)} data-testid="note-add-button">
@@ -486,7 +524,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
             )}
             {range !== null && selection !== null && isWriting && (
                 <FloatingBox anchor={selectionSlot} placement="below">
-                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} onSave={saveNote} onCancel={clearSelection} />
+                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} onSave={saveNote} onCancel={clearSelection} onBodyChange={draftAnchor === null ? undefined : (body) => liveLayer.sendDraft(draftAnchor, body)} />
                 </FloatingBox>
             )}
         </div>

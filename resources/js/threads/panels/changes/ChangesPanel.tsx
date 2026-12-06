@@ -369,6 +369,7 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                                     canExpand={childId === null && file.repo === thread.repo}
                                     notes={childId === null ? notes : undefined}
                                     isLayerOn={isLayerOn}
+                                    live={{ thread, isActive: activeKey === key }}
                                     canAddNotes={canDrive && childId === null && file.repo === thread.repo && thread.status === 'open'}
                                     isNarrow={isNarrow}
                                     onToggleCollapsed={() => setExpanded((current) => ({ ...current, [key]: isCollapsed(file, index) }))}

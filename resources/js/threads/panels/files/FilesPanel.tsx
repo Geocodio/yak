@@ -243,6 +243,7 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                                             onSave={() => save(active.path)}
                                             notes={scope === 'repo' ? notes : undefined}
                                             repo={thread.repo}
+                                            thread={thread}
                                             isLayerOn={isLayerOn}
                                             canAddNotes={canDrive && scope === 'repo' && thread.status === 'open'}
                                             focusLine={focusRequest?.path === active.path ? (focusRequest.line ?? null) : null}

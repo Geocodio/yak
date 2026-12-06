@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { firstLineOf, lineLabel, notesOnLines, selectionRange } from './noteRanges.ts';
+import { firstLineOf, lineLabel, notesOnLines, placeDrafts, selectionRange } from './noteRanges.ts';
 
 const note = (id, path, side, startLine, endLine) => ({ id, number: id, surface: 'code', anchor: { repo: 'acme/widgets', path, side, startLine, endLine, lines: [] } });
 
@@ -41,4 +41,27 @@ test('ignores shared-file notes on code lines', () => {
 
     assert.deepEqual([...notesOnLines([code, element], 'a.ts', 'new').keys()], [2, 3]);
     assert.equal(firstLineOf(element), 0);
+});
+
+test('places a draft on its first visible line and drops one whose lines are not shown', () => {
+    const visible = { old: new Map([[4, 'a']]), new: new Map([[22, 'b'], [23, 'c'], [30, 'd']]) };
+    const draft = (id, repo, path, side, startLine, endLine) => ({ person: { id }, text: 'x', anchor: { kind: 'lines', repo, path, side, startLine, endLine } });
+    const file = { repo: 'acme/widgets', path: 'a.ts' };
+    const placed = placeDrafts(
+        [
+            draft(1, 'acme/widgets', 'a.ts', 'new', 21, 24),
+            draft(2, 'acme/widgets', 'a.ts', 'file', 30, 31),
+            draft(3, 'acme/widgets', 'a.ts', 'old', 4, 4),
+            draft(4, 'acme/widgets', 'a.ts', 'new', 40, 41),
+            draft(5, 'acme/widgets', 'b.ts', 'new', 22, 22),
+            draft(6, 'other/repo', 'a.ts', 'new', 22, 22),
+            { person: { id: 7 }, text: 'x', anchor: { kind: 'element', element: {} } },
+        ],
+        file,
+        visible,
+    );
+
+    assert.deepEqual([...placed.keys()], ['new:22', 'new:30', 'old:4']);
+    assert.deepEqual(placed.get('new:22')?.map((entry) => entry.person.id), [1]);
+    assert.deepEqual(placed.get('new:30')?.map((entry) => entry.person.id), [2]);
 });
