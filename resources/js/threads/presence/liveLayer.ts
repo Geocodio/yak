@@ -52,7 +52,8 @@ function readPath(value: unknown): string | null | undefined {
         return null;
     }
 
-    return typeof value === 'string' && value.length <= MAX_PATH ? value : undefined;
+    // eslint-disable-next-line no-control-regex
+    return typeof value === 'string' && value.length <= MAX_PATH && !/[\u0000-\u001F\u007F]/.test(value) ? value : undefined;
 }
 
 function isLine(value: unknown): value is number {

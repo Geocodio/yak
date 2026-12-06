@@ -186,3 +186,10 @@ test('keeps the largest payload under 9000 bytes of JSON', () => {
     assert.ok(readNoteDraftPayload(draft) !== null);
     assert.ok(readNoteDraftPayload(lines) !== null);
 });
+
+test('reads no path that carries a control character', () => {
+    assert.equal(readWherePayload(where('app', '/\t/other.test/login')), null);
+    assert.equal(readWherePayload(where('app', '/a\nb')), null);
+    assert.equal(readCursorPayload(cursor({ path: '/a\u0000b' })), null);
+    assert.deepEqual(readWherePayload(where('app', '/deals?x=1 2')), where('app', '/deals?x=1 2'));
+});

@@ -41,6 +41,15 @@ test('the address keeps the host and takes the typed path', () => {
     assert.equal(addressFor('https://t-abc.yak.example.com/', '//evil.test/x'), 'https://t-abc.yak.example.com/evil.test/x');
 });
 
+test('an address path never leaves the preview host, whatever characters it carries', () => {
+    const base = 'https://t-abc.yak.example.com/';
+
+    for (const path of ['/\t/other.test/login', '/\n/other.test/login', '\\\t/other.test', '/\u0000/other.test', 'https://other.test/x', '/ok\r\n/x']) {
+        assert.equal(new URL(addressFor(base, path)).origin, 'https://t-abc.yak.example.com', path);
+    }
+    assert.equal(addressFor(base, '/\t/other.test/login'), 'https://t-abc.yak.example.com/other.test/login');
+});
+
 test('the sandbox keeps the app working but blocks top navigation', () => {
     assert.equal(previewSandbox, 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads');
     assert.equal(previewSandbox.includes('allow-top-navigation'), false);
