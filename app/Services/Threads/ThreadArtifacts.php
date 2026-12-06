@@ -12,9 +12,11 @@ use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ArtifactPersister;
 use App\Services\SandboxArtifactCollector;
+use App\Services\Threads\Notes\NoteAnchors;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Throwable;
 
 /**
  * Moves what Claude recorded into `.yak-artifacts/` during a turn from the
@@ -153,6 +155,13 @@ class ThreadArtifacts
             ->whereNull('anchor_sequence')
             ->whereIn('artifact_id', Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->select('id'))
             ->update(['anchor_sequence' => $sequence]);
+
+        // A note that cannot be moved stays where it was; it never fails a collection.
+        try {
+            app(NoteAnchors::class)->refreshSharedFiles($thread);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function dropSupersededRecording(Thread $thread, YakTask $task, string $collected): void

@@ -4,15 +4,19 @@ use App\Enums\NoteState;
 use App\Enums\ThreadSandboxState;
 use App\Events\ThreadDiffUpdated;
 use App\Events\ThreadEventBroadcast;
+use App\Jobs\CollectSharedFileJob;
+use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadNote;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\ThreadArtifacts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
 
@@ -169,4 +173,85 @@ it('keeps a note sent while its file is read', function () {
     captureHappened($thread->refresh());
 
     expect(ThreadNote::query()->sole()->state->value)->toBe(NoteState::Sent->value);
+});
+
+/**
+ * The id Yak gave the first element of this tag whose text starts with the text, in the first kept version.
+ */
+function keptIdOf(Artifact $file, string $tag, string $text): string
+{
+    $html = Storage::disk('artifacts')->get($file->versionPath(1));
+
+    preg_match('/<' . $tag . '[^>]*data-yak-id="([^"]+)"[^>]*>' . preg_quote($text, '/') . '/', (string) $html, $match);
+
+    return $match[1] ?? throw new LogicException("No {$tag} with {$text} in the kept version.");
+}
+
+function dealBoardHtml(): string
+{
+    return (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'));
+}
+
+it('moves a ready note to the new version and outdates a note whose element is gone', function () {
+    [$thread, $priya, $file] = sharedFileNotesWorld();
+    $meridian = sharedFileNotePayload($file, ['anchor' => ['yakId' => keptIdOf($file, 'h3', 'Meridian Clinics'), 'selector' => 'h3', 'tag' => 'h3', 'text' => 'Meridian Clinics']]);
+    $harbor = sharedFileNotePayload($file, ['anchor' => ['yakId' => keptIdOf($file, 'h3', 'Harbor Supply'), 'selector' => 'h3', 'tag' => 'h3', 'text' => 'Harbor Supply']]);
+    postNote($thread, $priya, $meridian)->assertCreated();
+    postNote($thread->refresh(), $priya, $harbor)->assertCreated();
+
+    $rewritten = preg_replace('#<article class="card"><h3>Harbor Supply</h3>.*?</article>#', '', dealBoardHtml());
+    $rewritten = str_replace('<article class="card"><h3>Meridian Clinics</h3>', '<article class="card"><h3>Lakeside Foods</h3><p>New</p></article><article class="card"><h3>Meridian Clinics</h3>', (string) $rewritten);
+    $second = collectSharedHtml($thread->refresh(), $rewritten);
+
+    $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderBy('number')->get();
+
+    expect($second->currentVersion())->toBe(2)
+        ->and($notes[0]->state)->toBe(NoteState::Ready)
+        ->and($notes[0]->anchor['version'])->toBe(2)
+        ->and($notes[0]->anchor['yakId'])->toBe(keptIdOf($second, 'h3', 'Meridian Clinics'))
+        ->and($notes[1]->state)->toBe(NoteState::Outdated)
+        ->and($notes[1]->anchor['version'])->toBe(1);
+});
+
+it('leaves a sent note where it was', function () {
+    [$thread, $priya, $file] = sharedFileNotesWorld();
+    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
+    sendNotes($thread, $priya)->assertOk();
+
+    collectSharedHtml($thread->refresh(), str_replace('Meridian Clinics', 'Meridian Health', dealBoardHtml()));
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+
+    expect($note->state)->toBe(NoteState::Sent)->and($note->anchor['version'])->toBe(1);
+});
+
+it('runs no notes query in a thread that never had a note', function () {
+    [$thread, , $file] = sharedFileNotesWorld();
+    expect($thread->last_note_number)->toBe(0);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    collectSharedHtml($thread, str_replace('Harbor Supply', 'Harbor Goods', dealBoardHtml()));
+    $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'thread_notes'));
+    DB::disableQueryLog();
+
+    expect($queries)->toHaveCount(0)->and($file->refresh()->currentVersion())->toBe(2);
+});
+
+it('refreshes after a mid-turn collection', function () {
+    [$thread, $priya] = recapWorld();
+    Storage::fake('artifacts');
+    $file = collectSharedHtml($thread, dealBoardHtml());
+    $run = startRecapTurn($thread, recapAsk($thread->refresh(), $priya, 'Tidy the board'));
+    postNote($thread->refresh(), $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Harbor Supply']]))->assertCreated();
+
+    $changed = str_replace('Harbor Supply', 'Harbor Goods', dealBoardHtml());
+    app(SandboxManager::class)->queueExecResult(Process::result((string) strlen($changed)));
+    app(SandboxManager::class)->queueExecResult(Process::result(base64_encode($changed)));
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html'))->handle(app(ThreadArtifacts::class));
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+
+    expect($file->refresh()->currentVersion())->toBe(2)
+        ->and($note->state)->toBe(NoteState::Outdated);
 });

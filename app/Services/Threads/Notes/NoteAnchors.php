@@ -5,9 +5,14 @@ namespace App\Services\Threads\Notes;
 use App\Enums\FileScope;
 use App\Enums\NoteState;
 use App\Enums\NoteSurface;
+use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadNote;
+use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Files\SandboxFiles;
+use Dom\Element;
+use Dom\HTMLDocument;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
@@ -20,6 +25,9 @@ class NoteAnchors
 {
     /** How far from its old place a block of lines may have moved and still be the same lines. */
     public const int NEARBY_LINES = 200;
+
+    /** How many elements of one tag are tried when an element is looked for by its text. */
+    private const int MAX_TEXT_SEARCH_ELEMENTS = 2000;
 
     public function __construct(
         private readonly SandboxFiles $files,
@@ -59,6 +67,133 @@ class NoteAnchors
         }
 
         return null;
+    }
+
+    /**
+     * The anchor of a note on a shared file, pointed at the same element in a newer version of the file: found by its
+     * id (the text must still start the same way), then by its selector, then as the first element of its tag whose
+     * text starts with the anchor's text. Null when the element is gone.
+     *
+     * @param  array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}  $anchor
+     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|null
+     */
+    public static function relocateSharedFile(array $anchor, string $html): ?array
+    {
+        try {
+            $document = HTMLDocument::createFromString($html, LIBXML_NOERROR | \Dom\HTML_NO_DEFAULT_NS);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $textStillMatches = fn (Element $element): bool => $anchor['text'] === '' || str_starts_with(SharedFileIds::textOf($element), $anchor['text']);
+        $found = null;
+
+        if ($anchor['yakId'] !== null && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $anchor['yakId']) === 1) {
+            $found = self::firstMatch($document, '[data-yak-id="' . $anchor['yakId'] . '"]');
+        }
+
+        if ($found === null || ! $textStillMatches($found)) {
+            $found = self::firstMatch($document, $anchor['selector']);
+        }
+
+        if ($found === null || ! $textStillMatches($found)) {
+            $found = null;
+
+            if ($anchor['text'] !== '') {
+                foreach ($document->getElementsByTagName($anchor['tag']) as $index => $candidate) {
+                    if ($index >= self::MAX_TEXT_SEARCH_ELEMENTS) {
+                        break;
+                    }
+
+                    if ($textStillMatches($candidate)) {
+                        $found = $candidate;
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($found === null) {
+            return null;
+        }
+
+        $yakId = $found->getAttribute('data-yak-id');
+
+        return [...$anchor, 'yakId' => $yakId, 'selector' => $yakId === null ? $anchor['selector'] : '[data-yak-id="' . $yakId . '"]'];
+    }
+
+    private static function firstMatch(HTMLDocument $document, string $selector): ?Element
+    {
+        try {
+            return $document->querySelector($selector);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Moves the ready notes on shared files to the newest version of their file, or outdates the ones whose element is
+     * gone. A sent or done note keeps the version Claude read. A thread that never had a note costs no query.
+     */
+    public function refreshSharedFiles(Thread $thread): void
+    {
+        if ($thread->last_note_number === 0) {
+            return;
+        }
+
+        $notes = ThreadNote::query()
+            ->where('thread_id', $thread->id)
+            ->where('state', NoteState::Ready)
+            ->where('surface', NoteSurface::SharedFile)
+            ->get();
+
+        if ($notes->isEmpty()) {
+            return;
+        }
+
+        $files = Artifact::query()
+            ->shared()
+            ->whereIn('public_id', $notes->map(fn (ThreadNote $note): string => $note->sharedFileAnchor()['artifactId'])->unique()->all())
+            ->with('versions')
+            ->get()
+            ->keyBy('public_id');
+        $hasChanged = false;
+
+        foreach ($notes->groupBy(fn (ThreadNote $note): string => $note->sharedFileAnchor()['artifactId']) as $publicId => $notesOfFile) {
+            $file = $files->get($publicId);
+
+            if ($file === null || ! $file->hasKeptVersion($file->currentVersion())) {
+                continue;
+            }
+
+            $current = $file->currentVersion();
+
+            $html = Storage::disk('artifacts')->get($file->versionPath($current));
+
+            if (! is_string($html) || strlen($html) > SharedFileIds::MAX_BYTES) {
+                continue;
+            }
+
+            foreach ($notesOfFile as $note) {
+                $anchor = $note->sharedFileAnchor();
+
+                if ($anchor['version'] >= $current) {
+                    continue;
+                }
+
+                $moved = self::relocateSharedFile($anchor, $html);
+                $changes = $moved === null
+                    ? ['state' => NoteState::Outdated]
+                    : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];
+
+                $hasChanged = ThreadNote::query()->whereKey($note->id)->where('state', NoteState::Ready)->update($changes) > 0 || $hasChanged;
+            }
+        }
+
+        if ($hasChanged) {
+            $this->notes->publishChange($thread->id);
+        }
     }
 
     /**
