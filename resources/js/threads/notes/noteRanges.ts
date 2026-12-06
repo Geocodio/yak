@@ -1,4 +1,4 @@
-import type { ThreadNote } from '../../types/thread-notes.ts';
+import { isCodeNote, type NoteParts } from '../../types/thread-notes.ts';
 
 /** The most lines one note may cover. */
 export const MAX_NOTE_LINES = 200;
@@ -21,10 +21,14 @@ export function selectionRange(anchorLine: number, focusLine: number): { startLi
 }
 
 /** Every line a note of this file covers on this side, mapped to its notes. A new-side view also shows notes made on the whole file. */
-export function notesOnLines(notes: Pick<ThreadNote, 'anchor' | 'id'>[], path: string, side: 'old' | 'new'): Map<number, typeof notes> {
-    const lines = new Map<number, typeof notes>();
+export function notesOnLines<Note extends NoteParts<'id'>>(notes: Note[], path: string, side: 'old' | 'new'): Map<number, Note[]> {
+    const lines = new Map<number, Note[]>();
 
     for (const note of notes) {
+        if (!isCodeNote(note)) {
+            continue;
+        }
+
         const { anchor } = note;
         const isOnSide = side === 'old' ? anchor.side === 'old' : anchor.side === 'new' || anchor.side === 'file';
 
@@ -40,6 +44,6 @@ export function notesOnLines(notes: Pick<ThreadNote, 'anchor' | 'id'>[], path: s
     return lines;
 }
 
-export function firstLineOf(note: Pick<ThreadNote, 'anchor'>): number {
-    return note.anchor.startLine;
+export function firstLineOf(note: NoteParts): number {
+    return isCodeNote(note) ? note.anchor.startLine : 0;
 }

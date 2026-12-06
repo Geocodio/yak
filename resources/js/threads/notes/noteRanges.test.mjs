@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firstLineOf, lineLabel, notesOnLines, selectionRange } from './noteRanges.ts';
 
-const note = (id, path, side, startLine, endLine) => ({ id, number: id, anchor: { repo: 'acme/widgets', path, side, startLine, endLine, lines: [] } });
+const note = (id, path, side, startLine, endLine) => ({ id, number: id, surface: 'code', anchor: { repo: 'acme/widgets', path, side, startLine, endLine, lines: [] } });
 
 test('labels one line and a range', () => {
     assert.equal(lineLabel(22, 22), 'line 22');
@@ -33,4 +33,12 @@ test('maps every covered line of a path and side to its notes', () => {
 
 test('names the first line of a note', () => {
     assert.equal(firstLineOf(note(1, 'a.ts', 'new', 7, 9)), 7);
+});
+
+test('ignores shared-file notes on code lines', () => {
+    const code = note(1, 'a.ts', 'new', 2, 3);
+    const element = { id: 2, number: 2, surface: 'shared_file', anchor: { artifactId: 'x', fileName: 'a.ts', version: 1, yakId: null, selector: 'body', tag: 'div', text: '' } };
+
+    assert.deepEqual([...notesOnLines([code, element], 'a.ts', 'new').keys()], [2, 3]);
+    assert.equal(firstLineOf(element), 0);
 });

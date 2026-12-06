@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { notesCountLabel, trayState, trayWhere } from './trayState.ts';
 
-const note = (number, state, sendKey = null, path = 'resources/js/DealCard.tsx') => ({ id: number, number, state, sendKey, anchor: { path } });
+const note = (number, state, sendKey = null, path = 'resources/js/DealCard.tsx') => ({ id: number, number, state, sendKey, surface: 'code', anchor: { path } });
 
 test('shows nothing without notes', () => {
     assert.equal(trayState([], [], null).state, 'none');
@@ -54,4 +54,11 @@ test('names three places and counts the rest', () => {
 test('labels the count', () => {
     assert.equal(notesCountLabel(1), '1 note');
     assert.equal(notesCountLabel(3), '3 notes');
+});
+
+test('names a shared file by its file name', () => {
+    const element = (number) => ({ id: number, number, state: 'ready', sendKey: null, surface: 'shared_file', anchor: { fileName: 'atlas-crm-review.html' } });
+
+    assert.equal(trayWhere([element(1)]), 'on atlas-crm-review.html');
+    assert.equal(trayWhere([element(1), element(2), note(3, 'ready')]), '2 on atlas-crm-review.html, 1 on DealCard.tsx');
 });

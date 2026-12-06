@@ -1,7 +1,7 @@
 import { Check, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { FloatingBox } from './FloatingBox';
-import type { ThreadNote } from '@/types/thread-notes';
+import { isCodeNote, type ThreadNote } from '@/types/thread-notes';
 import { NoteEditor } from './NoteEditor';
 import { lineLabel } from './noteRanges';
 
@@ -28,12 +28,19 @@ type BubbleProps = {
     onRemove: () => Promise<void>;
 };
 
+/** The element in words: its text, cut to 40 characters, or its tag when it has none. */
+export function elementLabel(anchor: { tag: string; text: string }): string {
+    const text = anchor.text.trim();
+
+    return text === '' ? `${anchor.tag} element` : `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`;
+}
+
 /** The open pin: who and where, the note, how it ended, and Edit and Remove for its author. */
 export function NoteBubble({ note, isLayerOn, onEdit, onRemove }: BubbleProps) {
     const [isEditing, setIsEditing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const lines = outcomeLines(note);
-    const place = `Note ${note.number} · ${lineLabel(note.anchor.startLine, note.anchor.endLine)}`;
+    const place = `Note ${note.number} · ${isCodeNote(note) ? lineLabel(note.anchor.startLine, note.anchor.endLine) : elementLabel(note.anchor)}`;
 
     if (isEditing) {
         return <NoteEditor label={place} initialBody={note.body} saveLabel="Save" onCancel={() => setIsEditing(false)} onSave={async (body) => { await onEdit(body); setIsEditing(false); }} />;
@@ -49,9 +56,9 @@ export function NoteBubble({ note, isLayerOn, onEdit, onRemove }: BubbleProps) {
             <p className="whitespace-pre-wrap break-words">{note.body}</p>
             {note.state === 'outdated' && (
                 <>
-                    <p className="text-muted">The lines changed. This note keeps a copy of what it pointed at.</p>
+                    <p className="text-muted">{isCodeNote(note) ? 'The lines changed. This note keeps a copy of what it pointed at.' : 'The element is gone from the latest version. This note keeps a copy of what it pointed at.'}</p>
                     <pre className="max-h-32 overflow-auto rounded-control bg-panel-2 p-2 font-mono text-[11.5px]">
-                        <code>{note.anchor.lines.join('\n')}</code>
+                        <code>{isCodeNote(note) ? note.anchor.lines.join('\n') : note.anchor.text}</code>
                     </pre>
                 </>
             )}

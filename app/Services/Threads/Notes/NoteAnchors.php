@@ -76,11 +76,11 @@ class NoteAnchors
             ->whereIn('state', [NoteState::Ready, NoteState::Sent, NoteState::Done])
             ->where('surface', NoteSurface::Code)
             ->get()
-            ->filter(fn (ThreadNote $note): bool => in_array($note->anchor['side'], ['new', 'file'], true) && $note->anchor['repo'] === $thread->repo);
+            ->filter(fn (ThreadNote $note): bool => in_array($note->codeAnchor()['side'], ['new', 'file'], true) && $note->codeAnchor()['repo'] === $thread->repo);
 
         $hasChanged = false;
 
-        foreach ($notes->groupBy(fn (ThreadNote $note): string => $note->anchor['path']) as $path => $notesOfPath) {
+        foreach ($notes->groupBy(fn (ThreadNote $note): string => $note->codeAnchor()['path']) as $path => $notesOfPath) {
             $fileLines = $this->linesOf($thread, (string) $path);
 
             if ($fileLines === null) {
@@ -106,7 +106,8 @@ class NoteAnchors
     private function settle(ThreadNote $note, array $fileLines): bool
     {
         $moved = match ($note->surface) {
-            NoteSurface::Code => self::relocateCode($note->anchor, $fileLines),
+            NoteSurface::Code => self::relocateCode($note->codeAnchor(), $fileLines),
+            NoteSurface::SharedFile => $note->anchor,
         };
 
         if ($moved === null) {

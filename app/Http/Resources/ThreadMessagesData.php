@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Card from ChannelCard
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
- * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
+ * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
  * @phpstan-type MessageRow array{noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
  */
 final class ThreadMessagesData
@@ -257,7 +257,7 @@ final class ThreadMessagesData
      * A stored note set as the conversation shows it: where each note points in words, never the stored lines. The
      * author of a note is named later, once for the whole page, by {@see withNoteAuthors()}.
      *
-     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}>}|null  $card
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}>}|null  $card
      * @return NoteSetCard|null
      */
     private static function noteSet(?array $card): ?array
@@ -266,19 +266,41 @@ final class ThreadMessagesData
             return null;
         }
 
-        return ['notes' => array_map(fn (array $note): array => [
-            'id' => $note['id'],
-            'number' => $note['number'],
-            'surface' => $note['surface'],
-            'path' => $note['path'],
-            'side' => $note['side'],
-            'startLine' => $note['startLine'],
-            'endLine' => $note['endLine'],
-            'where' => NoteSetText::where($note),
-            'quote' => $note['quote'],
-            'body' => $note['body'],
-            'author' => null,
-        ], $card['notes'])];
+        $notes = [];
+
+        foreach ($card['notes'] as $note) {
+            $notes[] = $note['surface'] === 'code'
+                ? [
+                    'id' => $note['id'],
+                    'number' => $note['number'],
+                    'surface' => 'code',
+                    'path' => $note['path'],
+                    'side' => $note['side'],
+                    'startLine' => $note['startLine'],
+                    'endLine' => $note['endLine'],
+                    'where' => NoteSetText::where($note),
+                    'quote' => $note['quote'],
+                    'body' => $note['body'],
+                    'author' => null,
+                ]
+                : [
+                    'id' => $note['id'],
+                    'number' => $note['number'],
+                    'surface' => 'shared_file',
+                    'path' => $note['fileName'],
+                    'side' => 'file',
+                    'startLine' => 0,
+                    'endLine' => 0,
+                    'artifactId' => $note['artifactId'],
+                    'version' => $note['version'],
+                    'where' => NoteSetText::where($note),
+                    'quote' => $note['quote'],
+                    'body' => $note['body'],
+                    'author' => null,
+                ];
+        }
+
+        return ['notes' => $notes];
     }
 
     /**

@@ -2,12 +2,20 @@
 
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\ThreadSandboxState;
+use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Notes\ThreadNotes;
+use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -90,4 +98,64 @@ function sendJustBeforeTheNextNoteWrite(Thread $thread, User $sender): void
         $hasSent = true;
         app(ThreadNotes::class)->send($thread->refresh(), $sender, (string) Str::uuid());
     });
+}
+
+/**
+ * The turn-end collection of a sandbox (the caller fakes the artifacts disk once, so earlier versions stay) whose shared folder holds one HTML file, through the product's own entry point.
+ * The sandbox runs and answers with an archive of the capture folder.
+ */
+function collectSharedHtml(Thread $thread, string $html, string $name = 'board.html'): Artifact
+{
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-test'])->save();
+    $sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    $source = sys_get_temp_dir() . '/yak-shared-' . uniqid();
+    File::ensureDirectoryExists("{$source}/.yak-artifacts/shared");
+    File::put("{$source}/.yak-artifacts/shared/{$name}", $html);
+    $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    File::deleteDirectory($source);
+
+    $sandboxes->queueExecResult(Process::result('', '', 0));
+    $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result((string) strlen($archive)));
+    $sandboxes->queueExecResult(Process::result(base64_encode($archive)));
+
+    app(ThreadArtifacts::class)->collect($thread->refresh());
+
+    return Artifact::query()->shared()->with('versions')->where('filename', $name)->latest('id')->firstOrFail();
+}
+
+/**
+ * A thread whose sandbox shared one HTML file (the deal board fixture) with the team.
+ *
+ * @return array{0: Thread, 1: User, 2: Artifact}
+ */
+function sharedFileNotesWorld(): array
+{
+    [$thread, $priya] = notesWorldWithRunner();
+    Storage::fake('artifacts');
+    $file = collectSharedHtml($thread, (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html')));
+
+    return [$thread->refresh(), $priya, $file];
+}
+
+/**
+ * The request body the Preview tab sends for an element of a shared file.
+ *
+ * @param  array<string, mixed>  $overrides  replaces keys of the anchor, or `body` and `surface`
+ * @return array<string, mixed>
+ */
+function sharedFileNotePayload(Artifact $file, array $overrides = []): array
+{
+    $anchor = array_replace([
+        'artifactId' => $file->public_id,
+        'version' => $file->currentVersion(),
+        'yakId' => null,
+        'selector' => 'body > div:nth-of-type(2)',
+        'tag' => 'div',
+        'text' => 'Meridian Clinics',
+    ], $overrides['anchor'] ?? []);
+
+    return array_replace(['body' => 'Make this card wider.', 'surface' => 'shared_file'], $overrides, ['anchor' => $anchor]);
 }

@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card
- * @property array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}>}|null $note_set The notes of a note set, frozen when it was sent.
+ * @property array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}>}|null $note_set The notes of a note set, frozen when it was sent.
  */
 class PendingSteeringMessage extends Model
 {

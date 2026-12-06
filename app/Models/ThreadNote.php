@@ -9,6 +9,7 @@ use Database\Factories\ThreadNoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 /**
  * A note a person pinned to lines of a diff or a source file. A draft lives only in the browser; a stored note is
@@ -21,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $number
  * @property string $body
  * @property NoteSurface $surface
- * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>} $anchor
+ * @property array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string} $anchor
  * @property NoteState $state
  * @property string|null $send_key
  * @property CarbonImmutable|null $sent_at
@@ -52,6 +53,34 @@ class ThreadNote extends Model
             'sent_at' => 'immutable_datetime',
             'answered_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * The anchor of a note on code.
+     *
+     * @return array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, linesHash: string, lines: list<string>}
+     */
+    public function codeAnchor(): array
+    {
+        if ($this->surface !== NoteSurface::Code || ! array_key_exists('repo', $this->anchor)) {
+            throw new LogicException("Note {$this->id} is not a note on code.");
+        }
+
+        return $this->anchor;
+    }
+
+    /**
+     * The anchor of a note on an element of a shared file.
+     *
+     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}
+     */
+    public function sharedFileAnchor(): array
+    {
+        if ($this->surface !== NoteSurface::SharedFile || ! array_key_exists('artifactId', $this->anchor)) {
+            throw new LogicException("Note {$this->id} is not a note on a shared file.");
+        }
+
+        return $this->anchor;
     }
 
     /**

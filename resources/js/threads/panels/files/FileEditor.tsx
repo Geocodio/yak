@@ -1,4 +1,5 @@
 import { RangeSet, StateField, type Extension } from '@codemirror/state';
+import { isCodeNote, type CodeNote } from '@/types/thread-notes';
 import { EditorState } from '@codemirror/state';
 import { EditorView, GutterMarker, gutter } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -73,7 +74,7 @@ export default function FileEditor({ file, draft, canEdit, onDraftChange, onSave
         onEdit: async (id, body) => void (await notes?.update(id, body)),
         onRemove: async (id) => notes?.remove(id),
     };
-    const fileNotes = useMemo(() => (notes?.notes ?? []).filter((note) => note.anchor.path === file.path && note.anchor.side !== 'old'), [notes?.notes, file.path]);
+    const fileNotes = useMemo(() => (notes?.notes ?? []).filter((note): note is CodeNote => isCodeNote(note) && note.anchor.path === file.path && note.anchor.side !== 'old'), [notes?.notes, file.path]);
 
     useEffect(() => {
         view?.dispatch({ effects: setNotesEffect.of(fileNotes) });

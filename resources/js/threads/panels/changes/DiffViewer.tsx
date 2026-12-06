@@ -1,4 +1,5 @@
 import { cn } from '@geocodio/console-ui';
+import { isCodeNote, type CodeNote } from '@/types/thread-notes';
 import { ChevronsUpDown, MapPin } from 'lucide-react';
 import { diffWordsWithSpace, parsePatch } from 'diff';
 import hljs from 'highlight.js/lib/core';
@@ -352,7 +353,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
 
         return visibleLinesOf(shown);
     }, [blocks, expandedGaps, content]);
-    const fileNotes = useMemo(() => (notes?.notes ?? []).filter((note) => note.anchor.repo === file.repo && note.anchor.path === file.path), [notes?.notes, file.repo, file.path]);
+    const fileNotes = useMemo(() => (notes?.notes ?? []).filter((note): note is CodeNote => isCodeNote(note) && note.anchor.repo === file.repo && note.anchor.path === file.path), [notes?.notes, file.repo, file.path]);
     const placed = useMemo(() => placeNotes(fileNotes, visible), [fileNotes, visible]);
     const range = selection === null ? null : selectionRange(selection.anchorLine, selection.focusLine);
 

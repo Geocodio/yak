@@ -1,11 +1,9 @@
 import type { ThreadNote, ThreadNotesResponse } from '../../types/thread-notes.ts';
 
 /** What a person types for a new note, as the notes route takes it. */
-export type NewNoteInput = {
-    body: string;
-    surface: 'code';
-    anchor: { repo: string; path: string; side: 'old' | 'new' | 'file'; startLine: number; endLine: number; lines: string[] };
-};
+export type NewNoteInput =
+    | { body: string; surface: 'code'; anchor: { repo: string; path: string; side: 'old' | 'new' | 'file'; startLine: number; endLine: number; lines: string[] } }
+    | { body: string; surface: 'shared_file'; anchor: { artifactId: string; version: number; yakId: string | null; selector: string; tag: string; text: string } };
 
 /** The HTTP layer of the store; every method throws an `Error` whose message a person can read. */
 export type NotesFetcher = {

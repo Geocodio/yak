@@ -9,6 +9,7 @@ use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -47,15 +48,16 @@ class ThreadNotes
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
      * their colour, and the next number comes from the thread, so a removed number is never reused.
      *
-     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}  $anchor
+     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string}  $anchor
      *
      * @throws ThreadActionRefused
      */
     public function add(Thread $thread, User $author, string $body, NoteSurface $surface, array $anchor): ThreadNote
     {
         $startedSharedWork = false;
+        $stored = $this->storedAnchor($thread, $surface, $anchor);
 
-        $note = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $surface, $anchor, &$startedSharedWork): ThreadNote {
+        $note = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $surface, $stored, &$startedSharedWork): ThreadNote {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if (! $locked->isOpen()) {
@@ -73,8 +75,6 @@ class ThreadNotes
             $number = $locked->last_note_number + 1;
             $locked->forceFill(['last_note_number' => $number])->save();
 
-            $lines = $anchor['lines'];
-
             $note = ThreadNote::query()->create([
                 'thread_id' => $locked->id,
                 'author_user_id' => $author->id,
@@ -82,15 +82,7 @@ class ThreadNotes
                 'number' => $number,
                 'body' => $body,
                 'surface' => $surface,
-                'anchor' => [
-                    'repo' => $anchor['repo'],
-                    'path' => $anchor['path'],
-                    'side' => $anchor['side'],
-                    'startLine' => $anchor['startLine'],
-                    'endLine' => $anchor['endLine'],
-                    'linesHash' => sha1(implode("\n", $lines)),
-                    'lines' => $lines,
-                ],
+                'anchor' => $stored,
                 'state' => NoteState::Ready,
             ]);
 
@@ -107,6 +99,37 @@ class ThreadNotes
         }
 
         return $note;
+    }
+
+    /**
+     * The anchor as it is stored: a code note keeps its lines and their hash; a shared-file note keeps the file name
+     * as the file has it now.
+     *
+     * @param  array<string, mixed>  $anchor
+     * @return array<string, mixed>
+     */
+    private function storedAnchor(Thread $thread, NoteSurface $surface, array $anchor): array
+    {
+        return match ($surface) {
+            NoteSurface::Code => [
+                'repo' => $anchor['repo'],
+                'path' => $anchor['path'],
+                'side' => $anchor['side'],
+                'startLine' => $anchor['startLine'],
+                'endLine' => $anchor['endLine'],
+                'linesHash' => sha1(implode("\n", $anchor['lines'])),
+                'lines' => $anchor['lines'],
+            ],
+            NoteSurface::SharedFile => [
+                'artifactId' => $anchor['artifactId'],
+                'fileName' => (string) Artifact::query()->shared()->where('public_id', $anchor['artifactId'])->whereIn('yak_task_id', $thread->tasks()->select('id'))->value('filename'),
+                'version' => (int) $anchor['version'],
+                'yakId' => $anchor['yakId'] ?? null,
+                'selector' => $anchor['selector'],
+                'tag' => $anchor['tag'],
+                'text' => $anchor['text'],
+            ],
+        };
     }
 
     /**

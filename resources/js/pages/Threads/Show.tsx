@@ -1,4 +1,5 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
+import { isCodeNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -308,7 +309,7 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const showNotePin = (number: number) => {
         const note = notes.notes.find((known) => known.number === number);
 
-        if (note === undefined) {
+        if (note === undefined || !isCodeNote(note)) {
             return;
         }
         if (note.anchor.side === 'old') {

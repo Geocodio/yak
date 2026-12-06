@@ -1,4 +1,4 @@
-import type { ThreadNote } from '@/types/thread-notes';
+import type { CodeNote } from '@/types/thread-notes';
 import { NoteMark } from '@/threads/notes/NoteMark';
 import { NotePin } from '@/threads/notes/NotePin';
 
@@ -30,12 +30,12 @@ export function visibleLinesOf(lines: NoteLine[]): VisibleLines {
 export const lineKey = (side: DiffSide, number: number): string => `${side}:${number}`;
 
 /** The side of the diff a stored note belongs to: notes on the whole file read against the new lines. */
-export const sideOfNote = (note: ThreadNote): DiffSide => (note.anchor.side === 'old' ? 'old' : 'new');
+export const sideOfNote = (note: CodeNote): DiffSide => (note.anchor.side === 'old' ? 'old' : 'new');
 
 /** Where each note of this file draws: the lines it tints and the one visible line that carries its pin. */
-export function placeNotes(notes: ThreadNote[], visible: VisibleLines): { covered: Map<string, ThreadNote[]>; pins: Map<string, ThreadNote[]> } {
-    const covered = new Map<string, ThreadNote[]>();
-    const pins = new Map<string, ThreadNote[]>();
+export function placeNotes(notes: CodeNote[], visible: VisibleLines): { covered: Map<string, CodeNote[]>; pins: Map<string, CodeNote[]> } {
+    const covered = new Map<string, CodeNote[]>();
+    const pins = new Map<string, CodeNote[]>();
 
     for (const note of notes) {
         const side = sideOfNote(note);
@@ -63,8 +63,8 @@ export type DiffNoteUi = {
     canAdd: boolean;
     isLayerOn: boolean;
     selection: { side: DiffSide; startLine: number; endLine: number } | null;
-    covered: Map<string, ThreadNote[]>;
-    pins: Map<string, ThreadNote[]>;
+    covered: Map<string, CodeNote[]>;
+    pins: Map<string, CodeNote[]>;
     justDone: Set<number>;
     openId: number | null;
     onSelect: (side: DiffSide, line: number, extend: boolean) => void;

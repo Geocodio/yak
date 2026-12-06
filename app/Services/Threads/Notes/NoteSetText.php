@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\Notes;
 
+use App\Enums\NoteSurface;
 use App\Models\ThreadNote;
 use App\Services\Threads\SpeakerLine;
 use Illuminate\Support\Collection;
@@ -11,7 +12,9 @@ use Illuminate\Support\Collection;
  * and the list Claude reads under its `[Yak: note set from ...]` line. Everything a person typed (body, quote, path,
  * name) is collapsed to one line and cleaned, so no note can forge a second note or a Yak line.
  *
- * @phpstan-type NoteSetCardNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}
+ * @phpstan-type NoteSetCodeNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}
+ * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}
+ * @phpstan-type NoteSetCardNote NoteSetCodeNote|NoteSetSharedFileNote
  * @phpstan-type NoteSetCard array{notes: list<NoteSetCardNote>}
  */
 final class NoteSetText
@@ -28,18 +31,33 @@ final class NoteSetText
         $cards = [];
 
         foreach ($notes->sortBy('number') as $note) {
-            $cards[] = [
-                'id' => $note->id,
-                'number' => $note->number,
-                'authorUserId' => $note->author_user_id,
-                'authorName' => $note->author_name,
-                'surface' => 'code',
-                'repo' => $note->anchor['repo'],
-                'path' => $note->anchor['path'],
-                'side' => $note->anchor['side'],
-                'startLine' => $note->anchor['startLine'],
-                'endLine' => $note->anchor['endLine'],
-                'quote' => self::quote($note->anchor['lines']),
+            $who = ['id' => $note->id, 'number' => $note->number, 'authorUserId' => $note->author_user_id, 'authorName' => $note->author_name];
+
+            if ($note->surface === NoteSurface::Code) {
+                $anchor = $note->codeAnchor();
+                $cards[] = $who + [
+                    'surface' => 'code',
+                    'repo' => $anchor['repo'],
+                    'path' => $anchor['path'],
+                    'side' => $anchor['side'],
+                    'startLine' => $anchor['startLine'],
+                    'endLine' => $anchor['endLine'],
+                    'quote' => self::quote($anchor['lines']),
+                    'body' => $note->body,
+                ];
+
+                continue;
+            }
+
+            $anchor = $note->sharedFileAnchor();
+            $cards[] = $who + [
+                'surface' => 'shared_file',
+                'artifactId' => $anchor['artifactId'],
+                'fileName' => $anchor['fileName'],
+                'version' => $anchor['version'],
+                'selector' => $anchor['selector'],
+                'tag' => $anchor['tag'],
+                'quote' => self::quote([$anchor['text']]),
                 'body' => $note->body,
             ];
         }
@@ -57,7 +75,8 @@ final class NoteSetText
         $lines = ['Notes for Claude'];
 
         foreach ($card['notes'] as $note) {
-            $lines[] = "{$note['number']}. " . self::clean($note['path']) . ', ' . self::lines($note) . ': ' . self::clean($note['body']);
+            $place = $note['surface'] === 'code' ? self::clean($note['path']) . ', ' . self::lines($note) : self::clean($note['fileName']) . ', ' . self::element($note);
+            $lines[] = "{$note['number']}. {$place}: " . self::clean($note['body']);
         }
 
         return implode("\n", $lines);
@@ -74,19 +93,26 @@ final class NoteSetText
 
         foreach ($card['notes'] as $note) {
             $quote = self::clean($note['quote']);
-            $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ', on ' . self::clean($note['path']) . ' ' . self::lines($note) . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']);
+            $place = $note['surface'] === 'code'
+                ? 'on ' . self::clean($note['path']) . ' ' . self::lines($note)
+                : 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at " . self::clean($note['selector']);
+            $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ", {$place}" . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']);
         }
 
         return implode("\n", $lines);
     }
 
     /**
-     * The place as the conversation shows it: the file name only.
+     * The place as the conversation shows it: the file name only, and for a shared file the element.
      *
-     * @param  array{path: string, startLine: int, endLine: int}  $note
+     * @param  NoteSetCardNote  $note
      */
     public static function where(array $note): string
     {
+        if ($note['surface'] === 'shared_file') {
+            return self::clean($note['fileName']) . ' · ' . self::element($note);
+        }
+
         return basename($note['path']) . ', ' . self::lines($note);
     }
 
@@ -106,6 +132,18 @@ final class NoteSetText
         }
 
         return '';
+    }
+
+    /**
+     * The element in words: its text in quotes, or its tag when it has no text.
+     *
+     * @param  NoteSetSharedFileNote  $note
+     */
+    private static function element(array $note): string
+    {
+        $quote = self::clean($note['quote']);
+
+        return $quote === '' ? self::clean($note['tag']) . ' element' : "“{$quote}”";
     }
 
     /**

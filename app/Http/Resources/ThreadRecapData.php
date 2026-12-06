@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\NoteState;
+use App\Enums\NoteSurface;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -254,7 +255,7 @@ class ThreadRecapData
             'kind' => 'note',
             'at' => $note->created_at->toIso8601String(),
             'person' => $person(null, $note->author_name, $note->author_user_id),
-            'text' => 'left a note on ' . basename($note->anchor['path']) . ': “' . Str::limit(SecretRedactor::redact(trim((string) preg_replace('/\s+/', ' ', $note->body))), self::EXCERPT_LIMIT, '…') . '”',
+            'text' => 'left a note on ' . ($note->surface === NoteSurface::Code ? basename($note->codeAnchor()['path']) : $note->sharedFileAnchor()['fileName']) . ': “' . Str::limit(SecretRedactor::redact(trim((string) preg_replace('/\s+/', ' ', $note->body))), self::EXCERPT_LIMIT, '…') . '”',
             'sequence' => (int) $note->event_sequence,
         ])->all());
     }

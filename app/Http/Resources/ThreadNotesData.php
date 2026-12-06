@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\NoteState;
+use App\Enums\NoteSurface;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadNote;
@@ -12,7 +13,7 @@ use Closure;
 /**
  * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
  *
- * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
  */
 final class ThreadNotesData
 {
@@ -79,6 +80,26 @@ final class ThreadNotesData
     }
 
     /**
+     * @return array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}
+     */
+    private static function codeAnchor(ThreadNote $note): array
+    {
+        $anchor = $note->codeAnchor();
+
+        return ['repo' => $anchor['repo'], 'path' => $anchor['path'], 'side' => $anchor['side'], 'startLine' => $anchor['startLine'], 'endLine' => $anchor['endLine'], 'lines' => $anchor['lines']];
+    }
+
+    /**
+     * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}
+     */
+    private static function sharedFileAnchor(ThreadNote $note): array
+    {
+        $anchor = $note->sharedFileAnchor();
+
+        return ['artifactId' => $anchor['artifactId'], 'fileName' => $anchor['fileName'], 'version' => $anchor['version'], 'yakId' => $anchor['yakId'], 'selector' => $anchor['selector'], 'tag' => $anchor['tag'], 'text' => $anchor['text']];
+    }
+
+    /**
      * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
      * @return ThreadNoteItem
      */
@@ -91,14 +112,7 @@ final class ThreadNotesData
             'number' => $note->number,
             'state' => $note->state->value,
             'surface' => $note->surface->value,
-            'anchor' => [
-                'repo' => $note->anchor['repo'],
-                'path' => $note->anchor['path'],
-                'side' => $note->anchor['side'],
-                'startLine' => $note->anchor['startLine'],
-                'endLine' => $note->anchor['endLine'],
-                'lines' => $note->anchor['lines'],
-            ],
+            'anchor' => $note->surface === NoteSurface::Code ? self::codeAnchor($note) : self::sharedFileAnchor($note),
             'body' => $note->body,
             'isMine' => $isMine,
             'canEdit' => $isMine && in_array($note->state, [NoteState::Ready, NoteState::Outdated], true),

@@ -8,12 +8,18 @@ export type NoteState = 'ready' | 'sent' | 'done' | 'outdated';
 export type ThreadNoteSetItem = {
     id: number;
     number: number;
-    surface: 'code';
+    surface: 'code' | 'shared_file';
+    /** The repository path, or the file name of a shared file. */
     path: string;
+    /** `file` for a shared file. */
     side: NoteSide;
+    /** 0 for a shared file. */
     startLine: number;
     endLine: number;
-    /** The place in words: the file name and the lines, such as `DealCard.tsx, lines 22 to 24`. */
+    /** Only on a shared-file note: the shared file's id and the version the note was pinned to. */
+    artifactId?: string;
+    version?: number;
+    /** The place in words: the file name and the lines, such as `DealCard.tsx, lines 22 to 24`, or the file name and the element for a shared file. */
     where: string;
     /** The first line of the pinned range, cut to 80 characters. */
     quote: string;
@@ -25,13 +31,16 @@ export type ThreadNoteSetItem = {
 /** The frozen notes a message carries; mirrors `ThreadMessagesData` (`NoteSetCard`). */
 export type ThreadNoteSet = { notes: ThreadNoteSetItem[] };
 
-/** A stored note as the Files view reads it; mirrors `ThreadNotesData` (`ThreadNoteItem`). */
-export type ThreadNote = {
+/** Where a note on code points; mirrors `ThreadNotesData` (`ThreadNoteItem`). */
+export type CodeAnchor = { repo: string; path: string; side: NoteSide; startLine: number; endLine: number; lines: string[] };
+
+/** The element of a shared file a note points at, in the version the person saw. */
+export type SharedFileAnchor = { artifactId: string; fileName: string; version: number; yakId: string | null; selector: string; tag: string; text: string };
+
+type ThreadNoteBase = {
     id: number;
     number: number;
     state: NoteState;
-    surface: 'code';
-    anchor: { repo: string; path: string; side: NoteSide; startLine: number; endLine: number; lines: string[] };
     body: string;
     isMine: boolean;
     canEdit: boolean;
@@ -44,6 +53,26 @@ export type ThreadNote = {
     outcomeSummary: string | null;
     createdAt: string;
 };
+
+export type CodeNote = ThreadNoteBase & { surface: 'code'; anchor: CodeAnchor };
+
+export type SharedFileNote = ThreadNoteBase & { surface: 'shared_file'; anchor: SharedFileAnchor };
+
+/** A stored note as the Files view and the Preview tab read it; mirrors `ThreadNotesData` (`ThreadNoteItem`). */
+export type ThreadNote = CodeNote | SharedFileNote;
+
+/** The parts of a note a reader needs, kept apart per surface so `isCodeNote` can narrow the anchor. */
+export type NoteParts<Keys extends keyof ThreadNoteBase = never> = Pick<CodeNote, 'surface' | 'anchor' | Keys> | Pick<SharedFileNote, 'surface' | 'anchor' | Keys>;
+
+/** True for a note pinned to lines of code; narrows the note and its anchor. */
+export function isCodeNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'code' }> {
+    return note.surface === 'code';
+}
+
+/** True for a note pinned to an element of a shared file. */
+export function isSharedFileNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'shared_file' }> {
+    return note.surface === 'shared_file';
+}
 
 /** The answer of `GET threads/{thread}/notes`. */
 export type ThreadNotesResponse = { notes: ThreadNote[]; waitingSendKeys: string[] };

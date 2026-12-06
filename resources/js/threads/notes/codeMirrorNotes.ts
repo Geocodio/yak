@@ -2,7 +2,7 @@ import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/s
 import { Decoration, EditorView, GutterMarker, gutter, showTooltip, type Tooltip, type TooltipView } from '@codemirror/view';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { ThreadNote } from '@/types/thread-notes';
+import type { CodeNote } from '@/types/thread-notes';
 import { NoteBubble } from './NotePin';
 import { NoteEditor } from './NoteEditor';
 import { lineLabel, selectionRange } from './noteRanges';
@@ -16,12 +16,12 @@ export type NotesEditorHandlers = {
     onRemove: (id: number) => Promise<void>;
 };
 
-type Item = { note: ThreadNote; from: number; to: number; anchorStart: number };
+type Item = { note: CodeNote; from: number; to: number; anchorStart: number };
 
 type NotesFieldValue = { items: Item[]; openId: number | null };
 
 /** Replaces the notes the editor draws; the notes of this file on its new side. */
-export const setNotesEffect = StateEffect.define<ThreadNote[]>();
+export const setNotesEffect = StateEffect.define<CodeNote[]>();
 
 const toggleNoteEffect = StateEffect.define<number>();
 
@@ -68,7 +68,7 @@ const notesField = StateField.define<NotesFieldValue>({
 
 class PinMarker extends GutterMarker {
     constructor(
-        readonly note: ThreadNote,
+        readonly note: CodeNote,
         readonly line: number,
         readonly isLayerOn: boolean,
     ) {

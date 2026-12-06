@@ -305,3 +305,22 @@ it('refuses a remove that loses the race to a send', function () {
 
     expect(ThreadNote::query()->find($id)?->state)->toBe(NoteState::Sent);
 });
+
+it('keeps a sent set sent when a second person sends five minutes later', function () {
+    [$thread, $priya, $jonas] = notesWorldWithRunner();
+    postNote($thread, $priya)->assertCreated();
+    sendNotes($thread, $priya)->assertOk();
+    $firstKey = ThreadNote::query()->where('number', 1)->value('send_key');
+
+    $this->travel(5)->minutes();
+    postNote($thread->refresh(), $jonas, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
+    sendNotes($thread->refresh(), $jonas)->assertOk();
+
+    $first = ThreadNote::query()->where('number', 1)->sole();
+    $second = ThreadNote::query()->where('number', 2)->sole();
+
+    expect($first->state)->toBe(NoteState::Sent)
+        ->and($first->send_key)->toBe($firstKey)
+        ->and($second->state)->toBe(NoteState::Sent)
+        ->and($second->send_key)->not->toBe($firstKey);
+});
