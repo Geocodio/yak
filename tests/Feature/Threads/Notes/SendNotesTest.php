@@ -233,3 +233,49 @@ it('queues a teammate\'s note set as its own request even while Priya\'s turn ru
 
     expect(PendingSteeringMessage::queuedRequestsFor($thread)->sole()->author_user_id)->toBe($jonas->id);
 });
+
+it('a repeated send key never marks a note that was readied in between as sent', function () {
+    [$thread, $priya, $jonas] = notesWorldWithRunner();
+    postNote($thread, $priya)->assertCreated();
+    $key = (string) Str::uuid();
+
+    sendNotes($thread, $priya, $key)->assertOk();
+    postNote($thread->refresh(), $jonas, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
+    sendNotes($thread->refresh(), $priya, $key)->assertOk();
+
+    $second = ThreadNote::query()->where('thread_id', $thread->id)->where('number', 2)->sole();
+    $requests = ThreadTurnMessage::query()->where('send_key', $key)->count() + PendingSteeringMessage::query()->where('send_key', $key)->count();
+
+    expect($second->state)->toBe(NoteState::Ready)
+        ->and($second->send_key)->toBeNull()
+        ->and($requests)->toBe(1);
+});
+
+it('gives back a sent note whose request was never stored once it is old enough', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    postNote($thread, $priya)->assertCreated();
+    ThreadNote::query()->where('thread_id', $thread->id)->update(['state' => NoteState::Sent, 'send_key' => (string) Str::uuid(), 'sent_at' => now()->subMinutes(5)]);
+    postNote($thread->refresh(), $priya, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
+
+    sendNotes($thread->refresh(), $priya)->assertOk();
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
+    $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $run->prompt_uuid)->sole();
+
+    expect(array_column($prompt->note_set['notes'], 'number'))->toBe([1, 2]);
+});
+
+it('keeps a sent note whose request is in flight', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    postNote($thread, $priya)->assertCreated();
+    ThreadNote::query()->where('thread_id', $thread->id)->update(['state' => NoteState::Sent, 'send_key' => (string) Str::uuid(), 'sent_at' => now()->subSeconds(20)]);
+    postNote($thread->refresh(), $priya, notePayload('Rename this.', 40, ['const x = 1;']))->assertCreated();
+
+    sendNotes($thread->refresh(), $priya)->assertOk();
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
+    $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $run->prompt_uuid)->sole();
+
+    expect(array_column($prompt->note_set['notes'], 'number'))->toBe([2])
+        ->and(ThreadNote::query()->where('number', 1)->value('state'))->toBe(NoteState::Sent);
+});

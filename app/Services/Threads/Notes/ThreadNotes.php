@@ -37,6 +37,9 @@ class ThreadNotes
 
     public const string ALREADY_SENT_SENTENCE = 'This note was sent to Claude and can no longer change.';
 
+    /** How old a sent set with no stored request must be before a later send gives its notes back. */
+    private const int UNSTORED_SET_SECONDS = 120;
+
     public function __construct(private readonly ThreadEventPublisher $publisher) {}
 
     /**
@@ -107,8 +110,9 @@ class ThreadNotes
 
     /**
      * Sends every ready note of the thread, a teammate's too, as one request that waits for its turn: a note set never
-     * steers Claude, never answers its question and never clears the sender's draft. The notes turn `Sent` under the
-     * thread lock, so two presses of Send make one request; a send the thread refuses puts every note back to ready.
+     * steers Claude, never answers its question and never clears the sender's draft. Under the thread lock a send key
+     * that was seen before moves no note, so a repeat never marks a note readied in between as sent; a send the thread
+     * refuses, or one that stored no request, puts its notes back to ready.
      *
      * @throws ThreadActionRefused
      */
@@ -117,13 +121,15 @@ class ThreadNotes
         $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey): ?array {
             Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
+            if (ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->exists() || $this->requestExists($thread, $sendKey)) {
+                return null;
+            }
+
+            $this->giveBackUnstoredSets($thread);
+
             $ready = ThreadNote::query()->where('thread_id', $thread->id)->where('state', NoteState::Ready)->orderBy('number')->lockForUpdate()->get();
 
             if ($ready->isEmpty()) {
-                if (ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->exists()) {
-                    return null;
-                }
-
                 throw new ThreadActionRefused('nothing_to_send', 'There are no notes to send.', [], 409);
             }
 
@@ -161,7 +167,41 @@ class ThreadNotes
             throw $exception;
         }
 
+        if (! $this->requestExists($thread, $sendKey)) {
+            $this->putBackToReady($thread, $sendKey);
+        }
+
         return $result;
+    }
+
+    /**
+     * Gives back to ready the notes of a set whose request was never stored (the process ended between marking the
+     * notes sent and storing the request). Only a set older than the age gate counts, so a send in flight is safe.
+     */
+    private function giveBackUnstoredSets(Thread $thread): void
+    {
+        $sendKeys = ThreadNote::query()
+            ->where('thread_id', $thread->id)
+            ->where('state', NoteState::Sent)
+            ->where('sent_at', '<', now()->subSeconds(self::UNSTORED_SET_SECONDS))
+            ->distinct()
+            ->pluck('send_key');
+
+        foreach ($sendKeys as $sendKey) {
+            if ($sendKey !== null && ! $this->requestStoredAnywhere($sendKey)) {
+                ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->where('state', NoteState::Sent)
+                    ->update(['state' => NoteState::Ready, 'send_key' => null, 'sent_at' => null]);
+            }
+        }
+    }
+
+    /**
+     * Whether any request carries this send key, in any thread: after `/clear` a set runs in a later thread.
+     */
+    private function requestStoredAnywhere(string $sendKey): bool
+    {
+        return PendingSteeringMessage::query()->where('send_key', $sendKey)->exists()
+            || ThreadTurnMessage::query()->where('send_key', $sendKey)->exists();
     }
 
     /**
