@@ -18,7 +18,6 @@ use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadTurns;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -281,24 +280,6 @@ it('keeps a sent note whose request is in flight', function () {
     expect(array_column($prompt->note_set['notes'], 'number'))->toBe([2])
         ->and(ThreadNote::query()->where('number', 1)->value('state'))->toBe(NoteState::Sent);
 });
-
-/**
- * Runs the send once, right before the next statement that writes `thread_notes`: the send lands between the edit's or
- * the remove's check and its write.
- */
-function sendJustBeforeTheNextNoteWrite(Thread $thread, User $sender): void
-{
-    $hasSent = false;
-
-    DB::beforeExecuting(function (string $query) use ($thread, $sender, &$hasSent): void {
-        if ($hasSent || ! preg_match('/^(update|delete from) "thread_notes"/', $query)) {
-            return;
-        }
-
-        $hasSent = true;
-        app(ThreadNotes::class)->send($thread->refresh(), $sender, (string) Str::uuid());
-    });
-}
 
 it('refuses an edit that loses the race to a send', function () {
     [$thread, $priya, $jonas] = notesWorldWithRunner();

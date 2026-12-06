@@ -156,3 +156,17 @@ it('tells open pages once when notes moved and not when nothing changed', functi
     Event::assertDispatchedTimes(ThreadEventBroadcast::class, 3);
     Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $broadcast): bool => $broadcast->type === 'notes.changed');
 });
+
+it('keeps a note sent while its file is read', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets'])->save();
+    $sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $sandboxes);
+    postNote($thread, $priya, notePayload('Use the helper.', 22, ['alpha();', 'beta();']))->assertCreated();
+    queueSource($sandboxes, "nothing here\n");
+    sendJustBeforeTheNextNoteWrite($thread, $priya);
+
+    captureHappened($thread->refresh());
+
+    expect(ThreadNote::query()->sole()->state->value)->toBe(NoteState::Sent->value);
+});

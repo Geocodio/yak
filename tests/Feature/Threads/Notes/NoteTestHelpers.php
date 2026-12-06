@@ -4,8 +4,10 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -70,4 +72,22 @@ function sendNotes(Thread $thread, User $sender, ?string $sendKey = null)
 function reportNote(Thread $thread, array $input): YakToolResult
 {
     return app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'report_note_outcome', $input));
+}
+
+/**
+ * Runs the send once, right before the next statement that writes `thread_notes`: the send lands between the edit's or
+ * the remove's check and its write.
+ */
+function sendJustBeforeTheNextNoteWrite(Thread $thread, User $sender): void
+{
+    $hasSent = false;
+
+    DB::beforeExecuting(function (string $query) use ($thread, $sender, &$hasSent): void {
+        if ($hasSent || ! preg_match('/^(update|delete from) "thread_notes"/', $query)) {
+            return;
+        }
+
+        $hasSent = true;
+        app(ThreadNotes::class)->send($thread->refresh(), $sender, (string) Str::uuid());
+    });
 }

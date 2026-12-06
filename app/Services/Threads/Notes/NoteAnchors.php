@@ -98,6 +98,9 @@ class NoteAnchors
     }
 
     /**
+     * Outdates a note only while it is still ready in the database: the files are read after the notes were loaded,
+     * and a note sent in between keeps its state.
+     *
      * @param  list<string>  $fileLines
      */
     private function settle(ThreadNote $note, array $fileLines): bool
@@ -111,9 +114,7 @@ class NoteAnchors
                 return false;
             }
 
-            $note->forceFill(['state' => NoteState::Outdated])->save();
-
-            return true;
+            return ThreadNote::query()->whereKey($note->id)->where('state', NoteState::Ready)->update(['state' => NoteState::Outdated]) > 0;
         }
 
         if ($moved === $note->anchor) {
