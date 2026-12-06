@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deal board</title>
+<style>body { font-family: sans-serif; } .scroller { overflow: auto; height: 120px; }</style>
+</head>
+<body>
+<header class="top"><h1>Deal board</h1></header>
+<div class="toolbar">
+<button id="add-deal" type="button">Add deal</button>
+<input type="text" id="search" placeholder="Search deals">
+<span class="count" id="count">0</span>
+</div>
+<main class="columns">
+<section class="column"><h2>Lead</h2>
+<div class="cards"><style>.cards .card { color: #123; }</style><script>window.cardsReady = true;</script>
+<article class="card"><h3>Northwind Freight</h3><p>Renewal in March</p></article>
+<article class="card"><h3>Meridian Clinics</h3><p>Pilot with two sites</p></article>
+</div>
+</section>
+<section class="column"><h2>Proposal</h2>
+<article class="card"><h3>Harbor Supply</h3><p>Waiting on pricing</p></article>
+<div class="tag">New</div>
+<div class="tag">New</div>
+</section>
+<section class="column"><h2>Won</h2>
+<ul class="scroller"><li class="row">Row 1</li><li class="row">Row 2</li><li class="row">Row 3</li><li class="row">Row 4</li><li class="row">Row 5</li><li class="row">Row 6</li><li class="row">Row 7</li><li class="row">Row 8</li><li class="row">Row 9</li><li class="row">Row 10</li><li class="row">Row 11</li><li class="row">Row 12</li><li class="row">Row 13</li><li class="row">Row 14</li><li class="row">Row 15</li><li class="row">Row 16</li><li class="row">Row 17</li><li class="row">Row 18</li><li class="row">Row 19</li><li class="row">Row 20</li></ul>
+</section>
+</main>
+<script>
+document.getElementById('add-deal').addEventListener('click', function () {
+  var count = document.getElementById('count');
+  count.textContent = String(Number(count.textContent) + 1);
+});
+</script>
+</body>
+</html>
