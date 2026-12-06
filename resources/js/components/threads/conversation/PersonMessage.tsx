@@ -12,6 +12,8 @@ import { SourceLink } from '@/components/threads/header/SourceLink';
 import type { MediaItem } from '@/types/tasks';
 import { Timestamp } from './Timestamp';
 import type { ThreadMessage } from '@/types/threads';
+import type { ThreadNote } from '@/types/thread-notes';
+import { NoteSetCard } from './NoteSetCard';
 
 /** A phone folds a message longer than this many characters behind a button. */
 const LONG_MESSAGE_CHARACTERS = 320;
@@ -23,14 +25,14 @@ const INTENT_CAPTIONS: Record<NonNullable<ThreadMessage['intent']>, string> = {
     record_walkthrough_and_open_pr: 'Sent from the Open PR menu: record a walkthrough and open the PR',
 };
 
-export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, isRequest = false }: { isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
+export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
     const [isExpanded, setIsExpanded] = useState(false);
-    const isLong = !message.review && !message.answeredQuestions && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
+    const isLong = !message.review && !message.answeredQuestions && !message.noteSet && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
 
     const avatarUrl = message.review?.avatarUrl ?? message.channelCard?.avatarUrl ?? null;
     const body = (
         <MessageWithAttachments attachments={message.attachments} onOpenMedia={onOpenMedia}>
-            {message.review ? <ReviewFeedback review={message.review} /> : message.answeredQuestions ? <AnsweredQuestionsCard answered={message.answeredQuestions} /> : <Prose html={message.bodyHtml} className={cn(!message.channelCard && 'mt-1', isLong && !isExpanded && 'max-sm:line-clamp-5')} />}
+            {message.review ? <ReviewFeedback review={message.review} /> : message.answeredQuestions ? <AnsweredQuestionsCard answered={message.answeredQuestions} /> : message.noteSet ? <NoteSetCard noteSet={message.noteSet} notes={notes} isLayerOn={isLayerOn} onShowPin={onShowNotePin} /> : <Prose html={message.bodyHtml} className={cn(!message.channelCard && 'mt-1', isLong && !isExpanded && 'max-sm:line-clamp-5')} />}
         </MessageWithAttachments>
     );
 

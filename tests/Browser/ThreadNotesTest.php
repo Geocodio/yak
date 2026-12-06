@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\NoteSurface;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
@@ -13,10 +14,15 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadSandbox;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
+require_once __DIR__ . '/../Support/App/AppEmbedHelpers.php';
 
 const NOTES_TRAY = '[data-testid="notes-tray"]';
 
@@ -304,4 +310,90 @@ it('moves the gutter pin with the line when the person types above it', function
         ->keys('[data-testid="file-editor"] .cm-content', ['ControlOrMeta+Home', 'Enter', 'Enter'])
         ->assertPresent('[data-testid="note-pin"][data-note-line="5"]')
         ->assertMissing('[data-testid="note-pin"][data-note-line="3"]');
+});
+
+/**
+ * Priya pins two notes and sends them; Claude starts on them. The sandbox holds the file the first note points at.
+ *
+ * @return array{0: Thread, 1: User, 2: TaskRun}
+ */
+function sentNotesWorld(): array
+{
+    [$thread, $priya] = notesBrowserWorld();
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+    postNote($thread, $priya, notePayload('Use the shared helper.', 22, ['line 22', 'line 23', 'line 24']))->assertCreated();
+    postNote($thread, $priya, notePayload('Rename this.', 25, ['line 25']))->assertCreated();
+    sendNotes($thread, $priya)->assertOk();
+
+    // The turn start has used the sandbox; what is queued now is what the Files view reads.
+    $bytes = implode("\n", array_map(fn (int $line): string => "line {$line}", range(1, 30))) . "\n";
+    app(ThreadSandbox::class)->shouldReceive('markSessionOpen', 'markSessionClosed')->byDefault();
+    // The tree and the file are read at the same moment, so the sandbox answers by what is asked, not in turn.
+    app()->instance(SandboxManager::class, new class($bytes) extends FakeSandboxManager
+    {
+        public function __construct(private readonly string $bytes) {}
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            $script = (string) ($command[2] ?? '');
+
+            if (str_contains($script, 'find ')) {
+                return Process::result("f\t3\ta.txt\0");
+            }
+
+            return str_contains($script, 'base64') ? Process::result(strlen($this->bytes) . "\n" . base64_encode($this->bytes) . "\n-\n") : Process::result();
+        }
+
+        public function state(Thread $thread): ThreadSandboxState
+        {
+            return ThreadSandboxState::Running;
+        }
+    });
+
+    return [$thread, $priya, TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail()];
+}
+
+it('lists the sent notes in the conversation and jumps to a pin', function () {
+    [$thread, $priya] = sentNotesWorld();
+
+    notesPage($thread, $priya)->wait(1)
+        ->assertPresent('[data-testid="note-set-card"]')
+        ->assertSeeIn('[data-testid="note-set-card"]', '2 notes for Claude')
+        ->assertSeeIn('[data-testid="note-set-card"]', 'DealCard.tsx, lines 22 to 24')
+        ->assertSeeIn('[data-testid="note-set-card"]', 'Use the shared helper.')
+        ->click('[data-testid="note-set-row"][data-note-number="1"] [data-testid="note-set-show-pin"]')
+        ->wait(2)
+        ->assertPresent('[data-testid="files-panel"]')
+        ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-line="22"]');
+});
+
+it('marks a row done when Claude reported it', function () {
+    [$thread, $priya, $run] = sentNotesWorld();
+    startRecapTurn($thread, $run);
+    expect(reportNote($thread, ['note' => 1, 'outcome' => 'done', 'summary' => 'Used the helper.'])->isError)->toBeFalse();
+    expect(reportNote($thread, ['note' => 2, 'outcome' => 'not_done', 'summary' => 'The name is public API.'])->isError)->toBeFalse();
+    pushRecapLine($thread, resultEvent('Done.'));
+    pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+    $this->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    notesPage($thread, $priya)->wait(1)
+        ->assertPresent('[data-testid="note-set-row"][data-note-number="1"] [data-testid="note-mini"][data-done="true"]')
+        ->assertPresent('[data-testid="note-set-row"][data-note-number="2"] [data-testid="note-mini"][data-done="true"]')
+        ->assertSeeIn('[data-testid="note-set-row"][data-note-number="2"]', 'Not done: The name is public API.');
+});
+
+it('reads well at phone width in the embed', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    [, $headers] = phoneWithHeaders(['user_id' => $priya->id]);
+    app(ThreadNotes::class)->add($thread, $priya, 'Use the shared helper.', NoteSurface::Code, notePayload()['anchor']);
+    app(ThreadNotes::class)->add($thread, $priya, 'Rename this.', NoteSurface::Code, notePayload('x', 40, ['const x = 1;'])['anchor']);
+    app(ThreadNotes::class)->send($thread, $priya, (string) Str::uuid());
+
+    visitEmbedThread($thread, $headers, 375, 800)
+        ->assertPresent('[data-testid="note-set-card"]')
+        ->assertSeeIn('[data-testid="note-set-card"]', '2 notes for Claude')
+        ->assertMissing('[data-testid="note-set-show-pin"]')
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth', true)
+        ->assertNoJavaScriptErrors();
 });

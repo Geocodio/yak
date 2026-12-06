@@ -341,6 +341,9 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                                 pending={entry.pending && !isWaitingForRepository}
                                 isRequest={entry === firstPerson}
                                 modelLabels={modelLabels}
+                                notes={notes}
+                                isLayerOn={isLayerOn}
+                                onShowNotePin={onShowNotePin}
                                 onOpenMedia={(media, index) => {
                                     setLightboxMedia(media);
                                     setLightboxIndex(index);
