@@ -2,15 +2,20 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
 use App\Http\Resources\PersonRefData;
 use App\Http\Resources\ThreadMessagesData;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadComment;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Support\Markdown;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -97,6 +102,66 @@ class ThreadComments
         }
 
         return $comment;
+    }
+
+    /**
+     * The comments Claude has not been given yet, oldest first, read under the thread lock the caller holds. A thread
+     * nobody commented in answers from its own row, without a query on comments.
+     *
+     * @return Collection<int, ThreadComment>
+     */
+    public function undeliveredFor(Thread $locked): Collection
+    {
+        if ($locked->first_comment_at === null) {
+            return new Collection;
+        }
+
+        return ThreadComment::query()->where('thread_id', $locked->id)->whereNull('delivered_task_run_id')->orderBy('id')->lockForUpdate()->get();
+    }
+
+    /**
+     * What goes in front of a turn's text: each comment under its own speaker line, separated by a blank line.
+     *
+     * @param  Collection<int, ThreadComment>  $comments
+     */
+    public function block(Collection $comments): ?string
+    {
+        if ($comments->isEmpty()) {
+            return null;
+        }
+
+        return $comments->map(fn (ThreadComment $comment): string => SpeakerLine::wrap('comment', $comment->author_name, $comment->body))->implode("\n\n");
+    }
+
+    /**
+     * @param  Collection<int, ThreadComment>  $comments
+     */
+    public function markDelivered(Collection $comments, TaskRun $run): void
+    {
+        if ($comments->isNotEmpty()) {
+            ThreadComment::query()->whereIn('id', $comments->modelKeys())->update(['delivered_task_run_id' => $run->id]);
+        }
+    }
+
+    /**
+     * Gives the run's comments back when Claude never read its prompt, so the next turn carries them. A prompt that was
+     * started stays delivered. A run whose prompt holds no comment line costs no query on comments.
+     */
+    public function returnUndelivered(TaskRun $run): void
+    {
+        if (! str_contains((string) $run->prompt, self::DELIVERY_MARKER)) {
+            return;
+        }
+
+        $wasRead = ! ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Prompt)
+            ->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued, TurnMessageState::Cancelled])
+            ->exists();
+
+        if (! $wasRead) {
+            ThreadComment::query()->where('delivered_task_run_id', $run->id)->update(['delivered_task_run_id' => null]);
+        }
     }
 
     /**

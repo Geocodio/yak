@@ -82,7 +82,7 @@ final class SpeakerLine
      * comes from (when the source is a service) and that Yak does not vouch for it. `thread` or an empty string says
      * it is unverified without naming a service.
      *
-     * @param  'request'|'steer'  $kind
+     * @param  'request'|'steer'|'comment'  $kind
      */
     public static function wrap(string $kind, ?string $name, string $text, ?string $unverifiedSource = null): string
     {

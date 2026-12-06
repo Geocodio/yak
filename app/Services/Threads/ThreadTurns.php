@@ -19,6 +19,7 @@ use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -33,6 +34,7 @@ use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -213,6 +215,12 @@ class ThreadTurns
                 : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null);
             $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
 
+            $comments = $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
+
+            if ($comments->isNotEmpty()) {
+                $text = app(ThreadComments::class)->block($comments) . "\n\n" . $text;
+            }
+
             if ($prompt === '' && $shownText === null && $drained->contains(fn (PendingSteeringMessage $message): bool => $message->source !== 'system')) {
                 $shownText = '';
             }
@@ -250,6 +258,7 @@ class ThreadTurns
                 $participants->record($thread, User::query()->whereKey($authorUserId)->first(), $run->started_at);
             }
 
+            app(ThreadComments::class)->markDelivered($comments, $run);
             PendingSteeringMessage::drain($task, $drained, $run);
             $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
 
@@ -273,6 +282,28 @@ class ThreadTurns
         }
 
         return $run->refresh();
+    }
+
+    /**
+     * The comments the turn carries in front of its text. A thread nobody commented in answers from its own row, and a
+     * turn that starts with a slash command takes none: they would break the command, so they wait for the next
+     * ordinary turn. Call it under the thread lock.
+     *
+     * @return Collection<int, ThreadComment>
+     */
+    private function commentsFor(Thread $thread, string $text, string $commandText): Collection
+    {
+        if ($thread->first_comment_at === null || $text === '') {
+            return new Collection;
+        }
+
+        $commands = app(SlashCommands::class);
+
+        if ($commands->startsWithKnownCommand($thread, $commandText) || $commands->startsWithKnownCommand($thread, $text)) {
+            return new Collection;
+        }
+
+        return app(ThreadComments::class)->undeliveredFor($thread);
     }
 
     /**
@@ -487,6 +518,8 @@ class ThreadTurns
      */
     public function cancelMessages(TaskRun $run): void
     {
+        app(ThreadComments::class)->returnUndelivered($run);
+
         $unreadSteers = ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
             ->where('kind', TurnMessageKind::Steer)
