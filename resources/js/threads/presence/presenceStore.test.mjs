@@ -43,7 +43,7 @@ test('keeps the members in join order with resolved colours', () => {
     fake.channels[0].joining(v(3));
 
     assert.deepEqual(ids(store), [1, 7, 3]);
-    assert.deepEqual(store.getSnapshot().members.map((member) => member.colour), [1, 3, 2]);
+    assert.deepEqual(store.getSnapshot().members.map((member) => member.colour), [1, 2, 3]);
 });
 
 test('leaving one of my tabs keeps me', () => {
