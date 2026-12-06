@@ -390,7 +390,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         </p>
                     )}
                     <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-sm:basis-full', isPhone && !showTools && 'hidden')} data-testid="thread-composer-tools-row">
-                        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11" data-testid="thread-composer-tools">
+                        <div className={cn('flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11', hasModeSwitch && 'flex-wrap gap-y-1')} data-testid="thread-composer-tools">
                             {hasModeSwitch && <ComposerModeSwitch mode={mode} onChange={setMode} />}
                             {!disabled && onAddSubThread !== undefined && (
                                 <Menu
