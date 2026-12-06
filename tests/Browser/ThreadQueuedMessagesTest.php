@@ -10,6 +10,7 @@ use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
@@ -27,7 +28,7 @@ function threadWithWaitingMessage(string $text = 'add docs afterwards', Steering
     [$thread] = runningTurnFor();
     YakTask::factory()->create(['thread_id' => $thread->id]);
     $user = User::factory()->create();
-    // The runner is still starting, so a message switched to steer stays waiting instead of reaching a turn.
+    // The runner is still starting, so a message switched to steer waits as a request instead of reaching a turn.
     $thread->forceFill(['model' => 'sonnet', 'runner_state' => RunnerState::Starting, 'created_by_user_id' => $user->id, 'owner_user_id' => $user->id])->save();
     $message = app(ThreadTurns::class)->steer($thread, $text, $user, null, source: 'thread', isQueueOnly: true);
     $message->update(['mode' => $mode]);
@@ -47,18 +48,25 @@ it('lists a message waiting for Yak above the composer, and nowhere else', funct
         ->assertNoJavaScriptErrors();
 });
 
-it('switches a waiting message between queued and steered', function () {
+it('keeps a waiting message queued while no turn can take it, and hands it to the turn once one can', function () {
     [$thread, $user, $message] = threadWithWaitingMessage();
     $this->actingAs($user);
+    $this->mock(ThreadCommands::class)->shouldReceive('steer')->once();
 
-    visit(route('threads.show', $thread))
-        ->click("[data-testid=\"queued-message-mode-{$message->id}\"]")
-        ->assertAttribute("[data-testid=\"queued-message-mode-{$message->id}\"]", 'data-mode', 'steer')
-        ->assertSeeIn("[data-testid=\"queued-message-{$message->id}\"]", 'Steering')
-        ->click("[data-testid=\"queued-message-mode-{$message->id}\"]")
+    $page = visit(route('threads.show', $thread));
+    $page->click("[data-testid=\"queued-message-mode-{$message->id}\"]")->wait(1)
         ->assertAttribute("[data-testid=\"queued-message-mode-{$message->id}\"]", 'data-mode', 'queue');
 
     expect($message->fresh()->mode)->toBe(SteeringMode::Queue);
+
+    $thread->forceFill(['runner_state' => RunnerState::Busy])->save();
+
+    $page->click("[data-testid=\"queued-message-mode-{$message->id}\"]")->wait(1)
+        ->assertMissing("[data-testid=\"queued-message-{$message->id}\"]")
+        ->assertSeeIn('[data-testid="thread-conversation-scroller"]', 'add docs afterwards')
+        ->assertNoJavaScriptErrors();
+
+    expect($message->fresh()->mode)->toBe(SteeringMode::Steer);
 });
 
 it('offers steering only while Yak works on the thread', function () {

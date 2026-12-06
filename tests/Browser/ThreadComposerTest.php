@@ -10,7 +10,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Threads\ThreadBusy;
+use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
@@ -169,7 +169,7 @@ it('shows a refused message with its reason and puts the text back on Edit', fun
     [$user, $thread] = composerThread();
     $this->actingAs($user);
     $this->mock(ThreadTurns::class, function ($mock) {
-        $mock->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+        $mock->shouldReceive('start')->once()->andThrow(new ThreadNotOwnedByYak('A device owns this thread.'));
     });
 
     $page = visit("/threads/{$thread->public_id}");
@@ -177,7 +177,7 @@ it('shows a refused message with its reason and puts the text back on Edit', fun
         ->click('[data-testid="thread-send"]');
     $page->wait(2)
         ->assertSeeIn('[data-testid="thread-message-unsent"]', 'Hello')
-        ->assertSeeIn('[data-testid="thread-message-unsent-status"]', 'Not sent. This thread is already starting a turn.')
+        ->assertSeeIn('[data-testid="thread-message-unsent-status"]', 'Not sent. Your computer is working on this thread. Hand it back to Yak before sending a message.')
         ->assertScript("document.querySelector('[data-testid=\"thread-composer-input\"]').value", '')
         ->click('[data-testid="thread-message-unsent-edit"]');
     $page->wait(1)
