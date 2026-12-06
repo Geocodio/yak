@@ -751,6 +751,8 @@ return [
     */
 
     'threads' => [
+        // Notes on the running app in the Preview tab. Set by the Ansible variable yak_thread_app_notes.
+        'app_notes' => (bool) env('YAK_THREADS_APP_NOTES', false),
         'artifact_pull_max_bytes' => (int) env('YAK_THREADS_ARTIFACT_PULL_MAX_BYTES', 256 * 1024 * 1024),
         'auth_proxy_validation_address' => env('YAK_THREADS_AUTH_PROXY_VALIDATION_ADDRESS'),
         'usage_limit_fallback_minutes' => (int) env('YAK_THREADS_USAGE_LIMIT_FALLBACK_MINUTES', 60),
