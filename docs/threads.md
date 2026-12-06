@@ -258,6 +258,19 @@ A note is a comment pinned to a line or a range of lines. Notes are for Claude: 
 - **Alone and with others.** Alone, notes are numbered and neutral: no names, no colours, no "asked by". Once a second person takes part, each pin, row and dot shows who wrote the note ("asked by Priya"), in their colour, and the recap lists a teammate's ready notes made since you left. A person who sends the set is the one who asked; the authors of its notes count as requesters too, so notes count for "Requested by", for the co-owner check on a pull request, and for the push when the turn finishes.
 - **Phone.** The conversation on the phone shows the note set as a card with numbers only; notes are made on the web.
 
+## Shared files in Preview
+
+Preview holds everything rendered. A shared HTML file opens inside the dock as another target in the target switcher, next to the running app and any sub-threads. Yak serves it as a preview of that file. **Open** on a shared file card, the Overview rail, or a note's **Show pin** opens it in the dock; **Open in a new tab** stays for a full-page view. On a phone the card keeps opening a new tab.
+
+Files holds source and diffs. A shared HTML file shown there links to its rendered view with **Open in Preview**.
+
+- **Add note.** Press **Add note** (key **N**) to enter note mode. The element under the pointer gets an outline, and a click pins a note to it. In note mode the page gets no pointer or mouse events of its own, so nothing in the file reacts to your click. **Esc** leaves note mode.
+- **Anchors.** A note on a rendered file keeps the file, its version, a selector, and the element's text. When Yak collects a shared HTML file it adds `data-yak-id` to elements, derived from their content, in its own kept copy. Claude is told to keep ids it finds. When a new version arrives, Yak finds the element again by id, then by selector, then by text. A note on an element that no longer exists is marked outdated and is not sent.
+- **Versions while Claude works.** A file Claude writes or edits under `.yak-artifacts/shared/` becomes a version within seconds, not only when the turn ends. A file written by a shell command arrives when the turn ends.
+- **Before and After.** The viewer can show the version before the current one. Versions saved before this release have no kept copy, so Before is unavailable for them and says so.
+- **The frame.** The file runs in a sandboxed frame with an opaque origin. It cannot reach Yak, its cookies or its API; it only talks to the page through messages that the page checks.
+- **Alone and with others.** Alone, pins are numbered and neutral. Once a second person takes part, pins and the bar show who wrote each note and who asked for the version.
+
 ## Sandbox lifecycle and restore
 
 The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
