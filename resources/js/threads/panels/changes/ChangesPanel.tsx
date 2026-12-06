@@ -23,6 +23,7 @@ import { OpenPullRequestButton } from './OpenPullRequestButton';
 import { RepositoryChangeCard } from './RepositoryChangeCard';
 import { RepositoryTabs } from './RepositoryTabs';
 import { ViewedProgress } from './ViewedProgress';
+import { useReportSpot } from '@/threads/presence/useLiveLayer';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
 
@@ -115,6 +116,8 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
     const visibleFiles = useMemo(() => files.filter((file) => file.path.toLowerCase().includes(filter.trim().toLowerCase())), [files, filter]);
     const tree = useMemo(() => buildFileTree(visibleFiles, primaryRepo, hasSeveralRepositories && selectedRepository === null), [visibleFiles, primaryRepo, hasSeveralRepositories, selectedRepository]);
     const keyOf = useCallback((file: ThreadDiffFile) => fileKey(file, primaryRepo), [primaryRepo]);
+    const activePath = childId === null && activeKey !== null ? (files.find((file) => keyOf(file) === activeKey)?.path ?? null) : null;
+    useReportSpot(activePath === null ? null : { target: `code:${activePath}`, path: null });
     const isAllReposView = hasSeveralRepositories && selectedRepo === null && childId === null;
     const pullRequestRepositories = repositories.filter((repository) => !repository.isThrowaway && repository.filesCount > 0);
     const scratchRepositories = repositories.filter((repository) => repository.isThrowaway && repository.filesCount > 0);

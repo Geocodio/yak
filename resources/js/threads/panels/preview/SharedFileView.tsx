@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { NotesHint } from '@/threads/notes/NotesTray';
 import { trayState } from '@/threads/notes/trayState';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
+import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { OutputStage } from '@/threads/output/OutputStage';
 import { currentVersion } from '@/threads/output/outputTargets';
 import { raw } from '@/routes/shared-files';
@@ -67,6 +68,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
 
     return (
         <div className="relative flex min-h-0 flex-1 flex-col" data-testid="shared-file-view" data-file-id={file.id}>
+            <ReportSpot spot={{ target: `file:${file.id}`, path: isBefore ? 'before' : null }} />
             <SharedFileBar file={file} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} isBefore={isBefore} onBeforeChange={changeBefore} picker={picker} />
             <OutputStage
                 src={src}

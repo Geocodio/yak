@@ -50,7 +50,11 @@ import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
 import { useThreadNotes } from '@/threads/notes/useThreadNotes';
+import { JoinThemChip } from '@/components/threads/composer/JoinThemChip';
+import { joinChipOf, type Spot } from '@/threads/presence/liveLayer';
+import { placeOf } from '@/threads/presence/liveWords';
 import { useJoinThreadPresence, useMultiplayer } from '@/threads/presence/threadPresence';
+import { useLiveLayerSync, useLiveSnapshot } from '@/threads/presence/useLiveLayer';
 import { RecapCard } from '@/components/threads/recap/RecapCard';
 import { holdSeenUntil } from '@/components/shell/useMarkThreadSeen';
 import { dismissedRecaps, nextRecapLatch, recapKey } from '@/threads/recap/recapLatch';
@@ -79,7 +83,8 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const knownPeople = useMemo(() => runs.flatMap((run) => [run.requester, ...run.steeredBy, run.stoppedBy]).filter((person): person is PersonRef => person !== null), [runs]);
     // The phone's app keeps presence natively and a legacy thread has no live layer, so neither joins the channel.
     useJoinThreadPresence(isEmbed || isLegacy ? null : thread.id, knownPeople);
-    const { myId } = useMultiplayer(thread);
+    const { myId, members } = useMultiplayer(thread);
+    useLiveLayerSync(myId);
     const myName = usePage<SharedProps>().props.auth.user?.name ?? '';
     // The first recap of a visit is kept: the page's own seen post and every props reload would otherwise erase it.
     // Coming back to a tab that was hidden is a new visit: the page asks for the recap again before any seen post.
@@ -289,6 +294,19 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         selectDock('preview');
         setPhoneTab('preview');
     };
+    /** Opens the output a teammate has open: a shared file, the running app or a preview, or a code file. */
+    const openSpot = (spot: Spot) => {
+        if (spot.target.startsWith('file:')) {
+            openSharedFile(spot.target.slice('file:'.length));
+        } else if (spot.target.startsWith('code:')) {
+            openFile(spot.target.slice('code:'.length));
+        } else {
+            previewRequestCounter.current += 1;
+            setPreviewRequest({ target: spot.target, noteNumber: null, id: previewRequestCounter.current, path: spot.path });
+            selectDock('preview');
+            setPhoneTab('preview');
+        }
+    };
     const changeFilesMode = (mode: FilesMode) => {
         setFilesMode(mode);
         setFocusRequest(null);
@@ -338,6 +356,14 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
             return;
         }
         openFile(note.anchor.path, note.anchor.startLine);
+    };
+
+    const live = useLiveSnapshot();
+    const joinChip = isEmbed || live.threadId !== thread.id ? null : joinChipOf(live.state, members, myId, live.mine);
+    const joinPlaces = {
+        threadId: thread.id,
+        files: (sharedFiles ?? []).map((file) => ({ id: file.id, name: file.name })),
+        subThreads: thread.preview.targets.map((target) => ({ threadId: target.threadId, title: target.title })),
     };
 
     const panelProps: PanelProps = {
@@ -466,7 +492,7 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                             <div className="mx-auto max-w-[760px]">{recapCard}</div>
                         </div>
                     )}
-                    {!isEmbed && <ThreadComposer stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {!isEmbed && <ThreadComposer joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
                 {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} />}

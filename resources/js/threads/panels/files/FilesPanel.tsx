@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
 import { sharedFileForPath } from '@/threads/output/outputTargets';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { useReportSpot } from '@/threads/presence/useLiveLayer';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { FileContentData, FileEntryData, FileScope } from '@/types/thread-files';
@@ -30,6 +31,7 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
     const tree = useFileTree(thread.id, scope);
     const files = useOpenFile(thread.id);
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
+    useReportSpot(scope === 'repo' && active !== null ? { target: `code:${active.path}`, path: null } : null);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [conflicts, setConflicts] = useState<Record<string, FileContentData>>({});
     const [comparing, setComparing] = useState<Record<string, boolean>>({});

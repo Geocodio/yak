@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isSharedFileNote } from '@/types/thread-notes';
 import { outputTargets, targetFor } from '@/threads/output/outputTargets';
@@ -40,6 +41,9 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
     useEffect(() => {
         if (previewRequest !== null && previewRequest !== undefined) {
             setSelectedId(previewRequest.target);
+            if (previewRequest.path !== undefined && previewRequest.path !== null) {
+                setPath(previewRequest.path);
+            }
         }
     }, [previewRequest?.id]);
 
@@ -82,6 +86,7 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
                 />
             ) : (
                 <>
+            <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />
             <PreviewToolbar picker={picker}
                 host={host}
                 path={path}
