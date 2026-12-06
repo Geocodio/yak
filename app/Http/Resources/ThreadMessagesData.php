@@ -11,10 +11,12 @@ use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
+use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\LegacyConversation;
+use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\ThreadOrigin;
 use App\Support\AttachmentReferences;
 use App\Support\ChannelCard;
@@ -32,7 +34,8 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Card from ChannelCard
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
- * @phpstan-type MessageRow array{answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+ * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
+ * @phpstan-type MessageRow array{noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
  */
 final class ThreadMessagesData
 {
@@ -134,12 +137,14 @@ final class ThreadMessagesData
             }
 
             $answeredQuestions = $isRetry ? null : ($steer !== null ? $steer->answered_questions : $row->answered_questions);
+            $noteSet = $isRetry ? null : ($row->note_set ?? $steer?->note_set);
 
             $messages[] = [
                 'id' => 'turn-message-' . $row->id,
                 'channelCard' => $channelCard === null ? null : self::channelCard($channelCard),
                 'review' => $reviewFeedback === null ? null : self::review($reviewFeedback),
                 'answeredQuestions' => $answeredQuestions === null ? null : self::answeredQuestions($answeredQuestions),
+                'noteSet' => self::noteSet($noteSet),
                 'uuid' => $row->uuid,
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
@@ -190,6 +195,7 @@ final class ThreadMessagesData
 
             $messages[] = [
                 'id' => 'queued-message-' . $queued->id,
+                'noteSet' => self::noteSet($queued->note_set),
                 'uuid' => $queued->uuid,
                 'text' => $queued->text,
                 ...self::author(null, $queued->author_name),
@@ -211,11 +217,11 @@ final class ThreadMessagesData
             ];
         }
 
-        return $messages;
+        return self::withNoteAuthors($thread, $messages);
     }
 
     /**
-     * @return array{id: string, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+     * @return array{id: string, noteSet: null, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
      */
     private static function initialMessage(YakTask $task, Closure $person, bool $isShared): array
     {
@@ -224,6 +230,7 @@ final class ThreadMessagesData
 
         return [
             'id' => 'initial-message',
+            'noteSet' => null,
             'channelCard' => $task->channel_card === null ? null : self::channelCard($task->channel_card),
             'uuid' => null,
             'text' => (string) $task->description,
@@ -244,6 +251,78 @@ final class ThreadMessagesData
             'attachments' => $attachments,
             'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
         ];
+    }
+
+    /**
+     * A stored note set as the conversation shows it: where each note points in words, never the stored lines. The
+     * author of a note is named later, once for the whole page, by {@see withNoteAuthors()}.
+     *
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}>}|null  $card
+     * @return NoteSetCard|null
+     */
+    private static function noteSet(?array $card): ?array
+    {
+        if ($card === null) {
+            return null;
+        }
+
+        return ['notes' => array_map(fn (array $note): array => [
+            'id' => $note['id'],
+            'number' => $note['number'],
+            'surface' => $note['surface'],
+            'path' => $note['path'],
+            'side' => $note['side'],
+            'startLine' => $note['startLine'],
+            'endLine' => $note['endLine'],
+            'where' => NoteSetText::where($note),
+            'quote' => $note['quote'],
+            'body' => $note['body'],
+            'author' => null,
+        ], $card['notes'])];
+    }
+
+    /**
+     * Names the people behind the notes of every note set, in one query for the whole page. Alone, a note has no
+     * author and nothing is read.
+     *
+     * @param  list<MessageRow>  $messages
+     * @return list<MessageRow>
+     */
+    private static function withNoteAuthors(Thread $thread, array $messages): array
+    {
+        if (! $thread->hasSharedWork()) {
+            return $messages;
+        }
+
+        $stored = [];
+
+        foreach ($messages as $message) {
+            foreach (($message['noteSet']['notes'] ?? []) as $note) {
+                $stored[$note['id']] = true;
+            }
+        }
+
+        if ($stored === []) {
+            return $messages;
+        }
+
+        $authors = ThreadNote::query()->whereKey(array_keys($stored))->get(['id', 'author_user_id', 'author_name'])->keyBy('id');
+        $users = User::query()->whereKey($authors->pluck('author_user_id')->filter()->unique()->all())->get()->keyBy('id');
+        $person = PersonRefData::resolver($thread);
+
+        return array_map(function (array $message) use ($authors, $users, $person): array {
+            if (($message['noteSet'] ?? null) === null) {
+                return $message;
+            }
+
+            $message['noteSet']['notes'] = array_map(function (array $note) use ($authors, $users, $person): array {
+                $author = $authors->get($note['id']);
+
+                return [...$note, 'author' => $author === null ? null : $person($users->get($author->author_user_id), $author->author_name, $author->author_user_id)];
+            }, $message['noteSet']['notes']);
+
+            return $message;
+        }, $messages);
     }
 
     /**

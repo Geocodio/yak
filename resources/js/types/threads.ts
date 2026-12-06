@@ -4,6 +4,7 @@ import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAgentsData } from '@/types/thread-agents';
+import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
     repo: string;
@@ -441,6 +442,8 @@ export type ThreadMessage = {
     review?: ThreadReview | null;
     /** Set when the message answers Claude's questions; shown as a card in place of its text. */
     answeredQuestions?: ThreadAnsweredQuestions | null;
+    /** Set when the message is a set of notes pinned to the work; shown as a card of numbered notes. */
+    noteSet?: ThreadNoteSet | null;
     uuid: string | null;
     text: string;
     authorName: string;

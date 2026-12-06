@@ -139,6 +139,7 @@
             "isRetry": false,
             "mode": null,
             "model": "opus",
+            "noteSet": null,
             "readAfterSequence": null,
             "retryNumber": null,
             "review": {
