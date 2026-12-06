@@ -274,11 +274,16 @@ it('does not send a drained message again when its key is repeated after the cac
     $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
 
     $started = app(QueuedMessageRunner::class)->afterTurn($run->refresh());
+    expect($started?->prompt)->toContain('Then update the docs')->not->toContain('And run the linter');
+    $started->forceFill(['turn_state' => TurnState::Completed])->save();
+    $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+
+    $last = app(QueuedMessageRunner::class)->afterTurn($started->refresh());
     $turnCount = TaskRun::query()->where('thread_id', $thread->id)->count();
     $rowCount = ThreadTurnMessage::query()->count();
-    expect($started?->prompt)->toContain('Then update the docs')->toContain('And run the linter')
+    expect($last?->prompt)->toContain('And run the linter')->not->toContain('Then update the docs')
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
-    $started->forceFill(['turn_state' => TurnState::Completed])->save();
+    $last->forceFill(['turn_state' => TurnState::Completed])->save();
     $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
     Cache::flush();
 

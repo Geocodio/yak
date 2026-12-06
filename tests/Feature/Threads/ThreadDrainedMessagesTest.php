@@ -38,9 +38,9 @@ function conversationOf(Thread $thread): array
 it('shows a message typed while a turn ran as its own message once the queued turn starts', function () {
     [$thread, $task] = threadReadyForNextTurn();
     $ada = User::factory()->create(['name' => 'Ada Author']);
-    PendingSteeringMessage::queueFor($task, 'Then update the docs', 'thread', authorName: 'Ada Author', authorUserId: $ada->id);
+    $queued = PendingSteeringMessage::queueFor($task, 'Then update the docs', 'thread', authorName: 'Ada Author', authorUserId: $ada->id);
 
-    $run = app(ThreadTurns::class)->start($task, '', null, null, TaskRunKind::FollowUp);
+    $run = app(ThreadTurns::class)->startRequest($task, $queued->id);
     $rows = conversationOf($thread);
 
     expect($run->prompt)->toBe("[Yak: request from Ada Author]\n\nThen update the docs")
@@ -48,28 +48,27 @@ it('shows a message typed while a turn ran as its own message once the queued tu
         ->and($rows[0])->toMatchArray(['text' => 'Then update the docs', 'authorName' => 'Ada Author', 'via' => null, 'isReply' => false, 'state' => 'pending']);
 });
 
-it('shows every drained message, then the message that started the turn', function () {
+it("shows Yak's notes and the message that started the turn, and leaves waiting requests queued", function () {
     [$thread, $task] = threadReadyForNextTurn();
-    PendingSteeringMessage::queueFor($task, 'First, typed', 'thread', authorName: 'Ada Author');
-    PendingSteeringMessage::queueFor($task, 'Second, from Slack', 'slack', authorName: 'Grace Hopper');
+    $typed = PendingSteeringMessage::queueFor($task, 'First, typed', 'thread', authorName: 'Ada Author');
+    $slack = PendingSteeringMessage::queueFor($task, 'Second, from Slack', 'slack', authorName: 'Grace Hopper');
     PendingSteeringMessage::queueFor($task, 'Yak note', 'system');
+    PendingSteeringMessage::queueFor($task, 'The build is red', 'ci');
 
     $run = app(ThreadTurns::class)->start($task, 'And the new one', null, null, TaskRunKind::FollowUp, shownText: 'And the new one');
     $rows = conversationOf($thread);
 
-    expect($run->prompt)->toContain('First, typed', 'Second, from Slack', 'Yak note', 'And the new one')
-        ->and(array_column($rows, 'text'))->toBe(['First, typed', 'Second, from Slack', 'And the new one'])
-        ->and($rows[0]['via'])->toBeNull()
-        ->and($rows[1])->toMatchArray(['authorName' => 'Grace Hopper', 'isReply' => true])
-        ->and($rows[1]['via'])->toMatchArray(['key' => 'slack', 'label' => 'Slack'])
+    expect($run->prompt)->toContain('Yak note', 'The build is red', 'And the new one')->not->toContain('First, typed')->not->toContain('Second, from Slack')
+        ->and(array_slice(array_column($rows, 'text'), 0, 2))->toBe(['The build is red', 'And the new one'])
+        ->and(PendingSteeringMessage::query()->whereKey([$typed->id, $slack->id])->count())->toBe(2)
         ->and(ThreadMessagesData::for($thread))->each(fn ($message) => $message->toHaveKeys(['id', 'uuid', 'text', 'authorName', 'via', 'isReply', 'state', 'sentAt', 'attachments', 'attachmentIds']));
 });
 
 it('shows a Slack reply that starts a turn alone, never the head task description', function () {
     [$thread, $task] = threadReadyForNextTurn('Described by the head task');
-    PendingSteeringMessage::queueFor($task, 'Please also cover the API', 'slack', authorName: 'Grace Hopper');
+    $queued = PendingSteeringMessage::queueFor($task, 'Please also cover the API', 'slack', authorName: 'Grace Hopper');
 
-    app(ThreadTurns::class)->start($task, '', null, null, TaskRunKind::FollowUp);
+    app(ThreadTurns::class)->startRequest($task, $queued->id);
     $texts = array_column(conversationOf($thread), 'text');
 
     expect($texts)->toBe(['Please also cover the API']);
@@ -78,9 +77,9 @@ it('shows a Slack reply that starts a turn alone, never the head task descriptio
 it('shows the queued text, not a follow-up head task description that differs from the root', function () {
     [$thread, $root] = threadReadyForNextTurn('Root description');
     $head = YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $root->id, 'description' => 'Follow-up description']);
-    PendingSteeringMessage::queueFor($head, 'Queued reply', 'linear', authorName: 'Linus');
+    $queued = PendingSteeringMessage::queueFor($head, 'Queued reply', 'linear', authorName: 'Linus');
 
-    app(ThreadTurns::class)->start($head, '', null, null, TaskRunKind::FollowUp);
+    app(ThreadTurns::class)->startRequest($head, $queued->id);
     $texts = array_column(conversationOf($thread), 'text');
 
     expect($texts)->toBe(['Queued reply']);
@@ -91,7 +90,7 @@ it('keeps the files of a drained message on its row', function () {
     $queued = PendingSteeringMessage::queueFor($task, 'See the screenshot', 'thread', authorName: 'Ada Author');
     $attachment = TaskAttachment::factory()->create(['yak_task_id' => $task->id, 'pending_steering_message_id' => $queued->id]);
 
-    app(ThreadTurns::class)->start($task, '', null, null, TaskRunKind::FollowUp);
+    app(ThreadTurns::class)->startRequest($task, $queued->id);
     $rows = conversationOf($thread);
 
     expect($rows)->toHaveCount(1)->and($rows[0]['attachmentIds'])->toBe([$attachment->id]);
@@ -100,7 +99,7 @@ it('keeps the files of a drained message on its row', function () {
 it('keeps the source and author of a steered channel message after its pending row is deleted', function () {
     [$thread, $task] = threadReadyForNextTurn();
     $queued = PendingSteeringMessage::queueFor($task, 'From Linear', 'linear', authorName: 'Linus');
-    app(ThreadTurns::class)->start($task, '', null, null, TaskRunKind::FollowUp);
+    app(ThreadTurns::class)->startRequest($task, $queued->id);
 
     expect(conversationOf($thread)[0])->toMatchArray(['authorName' => 'Linus', 'isReply' => true])
         ->and(PendingSteeringMessage::query()->whereKey($queued->id)->exists())->toBeFalse();
@@ -111,14 +110,14 @@ it('keeps the pending message uuid on its drained row', function () {
     $queued = PendingSteeringMessage::queueFor($task, 'Typed on the phone', 'thread', authorName: 'Ada Author');
     $queued->forceFill(['uuid' => (string) Str::uuid()])->save();
 
-    app(ThreadTurns::class)->start($task, '', null, null, TaskRunKind::FollowUp);
+    app(ThreadTurns::class)->startRequest($task, $queued->id);
 
     expect(conversationOf($thread)[0]['uuid'])->toBe($queued->uuid);
 });
 
 it('moves drained rows to read with the prompt, through queued, started and completed', function () {
     [$thread, $task] = threadReadyForNextTurn();
-    PendingSteeringMessage::queueFor($task, 'Queued before', 'slack', authorName: 'Grace Hopper');
+    PendingSteeringMessage::queueFor($task, 'CI finished', 'ci');
     $run = app(ThreadTurns::class)->start($task, 'New one', null, null, TaskRunKind::FollowUp, shownText: 'New one');
     $driver = app(ThreadDriver::class);
     $move = new ReflectionMethod($driver, 'moveMessage');

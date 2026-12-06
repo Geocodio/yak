@@ -2,7 +2,6 @@
 
 namespace App\Services\Threads;
 
-use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
@@ -10,7 +9,6 @@ use App\Jobs\AfterTurn\RetryQueuedMessageStartJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
-use App\Models\User;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -97,20 +95,15 @@ class QueuedMessageRunner
             return null;
         }
 
-        $oldest = PendingSteeringMessage::query()
-            ->where('root_task_id', $thread->messagesRootTask()->id)
-            ->where('source', 'thread')
-            ->unread()
-            ->orderBy('id')
-            ->first();
+        $next = PendingSteeringMessage::nextRequestFor($thread);
 
-        if ($oldest === null) {
+        if ($next === null) {
             return null;
         }
 
         try {
-            return $this->turns->start($head, '', $oldest->author_user_id === null ? null : User::query()->find($oldest->author_user_id), $oldest->model, TaskRunKind::FollowUp, effort: $oldest->effort);
-        } catch (ThreadBusy|ThreadNotOwnedByYak) {
+            return $this->turns->startRequest($head, $next->id);
+        } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart) {
             return null;
         }
     }

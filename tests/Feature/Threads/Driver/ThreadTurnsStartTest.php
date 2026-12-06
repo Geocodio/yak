@@ -119,12 +119,28 @@ it('keeps the turn pending on a blocked account', function () {
         ->and($thread->refresh()->blocked_reason)->toBe(ThreadBlockReason::UsageLimit);
 });
 
-it('prepends queued steering messages to the prompt', function () {
+it("prepends Yak's own queued notes to the prompt", function () {
     [, $task] = threadWithTask();
-    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'and the footer', 'source' => 'web', 'mode' => 'queue']);
+    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'and the footer', 'source' => 'system', 'mode' => 'queue']);
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner');
-    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: request from someone without a Yak account]\n\nand the footer\n\ngo");
+    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "- and the footer\n\ngo");
 
     app(ThreadTurns::class)->start($task, 'go', null, null);
+});
+
+it('starts a request from a Slack sender without an account under their unverified name', function () {
+    [$thread, $task] = threadWithTask();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn');
+    $request = PendingSteeringMessage::queueFor($task, 'Can you also fix the label?', 'slack', authorName: 'Sam Example');
+
+    $run = app(ThreadTurns::class)->startRequest($task, $request->id);
+
+    $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->sole();
+    expect($run->prompt)->toBe("[Yak: request from Sam Example, a name from Slack that Yak has not verified]\n\nCan you also fix the label?")
+        ->and($run->driver_user_id)->toBeNull()
+        ->and($prompt->author_user_id)->toBeNull()
+        ->and($prompt->author_name)->toBe('Sam Example')
+        ->and($prompt->source)->toBe('slack');
 });
