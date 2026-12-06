@@ -1,0 +1,45 @@
+<?php
+
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Threads\ThreadParticipants;
+
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../../Support/LiveQuestionHelpers.php';
+require_once __DIR__ . '/../../../Support/RecapHelpers.php';
+
+/**
+ * A thread Priya started and Jonas can see, with an idle head task.
+ *
+ * @return array{0: Thread, 1: User, 2: User}
+ */
+function notesWorld(): array
+{
+    [$thread] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread->forceFill(['visibility' => 'team', 'created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id])->save();
+    app(ThreadParticipants::class)->record($thread, $priya);
+
+    return [$thread->refresh(), $priya, $jonas];
+}
+
+/**
+ * The request body the Files view sends for a range of lines.
+ *
+ * @param  list<string>  $lines
+ * @return array<string, mixed>
+ */
+function notePayload(string $body = 'Use the shared formatDate helper here.', int $startLine = 22, array $lines = ["toLocaleDateString('en-US', {", '  month: "short",', '})'], string $path = 'resources/js/board/DealCard.tsx', string $repo = 'acme/widgets', string $side = 'new'): array
+{
+    return [
+        'body' => $body,
+        'surface' => 'code',
+        'anchor' => ['repo' => $repo, 'path' => $path, 'side' => $side, 'startLine' => $startLine, 'endLine' => $startLine + count($lines) - 1, 'lines' => $lines],
+    ];
+}
+
+function postNote(Thread $thread, User $author, ?array $payload = null)
+{
+    return test()->actingAs($author)->postJson(route('threads.notes.store', $thread), $payload ?? notePayload());
+}

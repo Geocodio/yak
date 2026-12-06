@@ -3,6 +3,7 @@ import messages from './messages'
 import agents from './agents'
 import people from './people'
 import comments from './comments'
+import notes from './notes'
 import stepLimit from './step-limit'
 import repositoryAnswer from './repository-answer'
 import ci from './ci'
@@ -1121,6 +1122,7 @@ const threads = {
     stop: Object.assign(stop, stop),
     people: Object.assign(people, people),
     comments: Object.assign(comments, comments),
+    notes: Object.assign(notes, notes),
     stepLimit: Object.assign(stepLimit, stepLimit),
     repositoryAnswer: Object.assign(repositoryAnswer, repositoryAnswer),
     retry: Object.assign(retry, retry),

@@ -117,6 +117,7 @@ use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
+use App\Http\Controllers\Threads\ThreadNoteController;
 use App\Http\Controllers\Threads\ThreadPeopleController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
@@ -360,9 +361,13 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('thread.drive')->group(function (): void {
         Route::get('threads/{thread}/people', ThreadPeopleController::class)->name('threads.people.index');
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
+        Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
+        Route::post('threads/{thread}/notes', [ThreadNoteController::class, 'store'])->name('threads.notes.store');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
+            Route::patch('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'update'])->name('threads.notes.update');
+            Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');
             Route::post('threads/{thread}/agents/{agent:task_id}/stop', [ThreadAgentController::class, 'stop'])->name('threads.agents.stop');
             Route::post('threads/{thread}/agents/{agent:task_id}/messages', [ThreadAgentController::class, 'message'])->name('threads.agents.messages.store');
         });

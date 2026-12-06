@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Enums\NoteState;
+use App\Models\PendingSteeringMessage;
+use App\Models\Thread;
+use App\Models\ThreadNote;
+use App\Models\User;
+use Closure;
+
+/**
+ * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
+ *
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ */
+final class ThreadNotesData
+{
+    /** The most notes one answer carries; older ones stay stored. */
+    public const int LIMIT = 200;
+
+    /**
+     * A thread nobody pinned a note to answers from its own row, without a query. `waitingSendKeys` names the
+     * requests that still wait in the queue, so the tray can tell "waiting" from "working".
+     *
+     * @return array{notes: list<ThreadNoteItem>, waitingSendKeys: list<string>}
+     */
+    public static function for(Thread $thread, User $viewer): array
+    {
+        if ($thread->last_note_number === 0) {
+            return ['notes' => [], 'waitingSendKeys' => []];
+        }
+
+        $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderByDesc('number')->limit(self::LIMIT)->get()->reverse()->values();
+        $resolver = self::authorResolver($thread, array_values($notes->all()));
+
+        $waiting = [];
+
+        if ($notes->contains(fn (ThreadNote $note): bool => $note->state === NoteState::Sent)) {
+            foreach (PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('note_set')->pluck('send_key') as $sendKey) {
+                if (is_string($sendKey) && $sendKey !== '') {
+                    $waiting[] = $sendKey;
+                }
+            }
+        }
+
+        return [
+            'notes' => array_values($notes->map(fn (ThreadNote $note): array => self::item($note, $viewer, $resolver))->all()),
+            'waitingSendKeys' => $waiting,
+        ];
+    }
+
+    /**
+     * One note, for a route that answers with the note it just changed.
+     *
+     * @return ThreadNoteItem
+     */
+    public static function itemFor(Thread $thread, ThreadNote $note, User $viewer): array
+    {
+        return self::item($note, $viewer, self::authorResolver($thread, [$note]));
+    }
+
+    /**
+     * Names show only once the thread has shared work: alone, notes are numbered and neutral and no author is read.
+     *
+     * @param  list<ThreadNote>  $notes
+     * @return Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
+     */
+    private static function authorResolver(Thread $thread, array $notes): Closure
+    {
+        if (! $thread->hasSharedWork()) {
+            return fn (ThreadNote $note): ?array => null;
+        }
+
+        $resolve = PersonRefData::resolver($thread);
+        $users = User::query()->whereKey(collect($notes)->pluck('author_user_id')->filter()->unique()->all())->get()->keyBy('id');
+
+        return fn (ThreadNote $note): ?array => $resolve($users->get($note->author_user_id), $note->author_name, $note->author_user_id);
+    }
+
+    /**
+     * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
+     * @return ThreadNoteItem
+     */
+    private static function item(ThreadNote $note, User $viewer, Closure $author): array
+    {
+        $isMine = $note->author_user_id !== null && $note->author_user_id === $viewer->id;
+
+        return [
+            'id' => $note->id,
+            'number' => $note->number,
+            'state' => $note->state->value,
+            'surface' => $note->surface->value,
+            'anchor' => [
+                'repo' => $note->anchor['repo'],
+                'path' => $note->anchor['path'],
+                'side' => $note->anchor['side'],
+                'startLine' => $note->anchor['startLine'],
+                'endLine' => $note->anchor['endLine'],
+                'lines' => $note->anchor['lines'],
+            ],
+            'body' => $note->body,
+            'isMine' => $isMine,
+            'canEdit' => $isMine && in_array($note->state, [NoteState::Ready, NoteState::Outdated], true),
+            'author' => $author($note),
+            'sendKey' => $note->send_key,
+            'sentAt' => $note->sent_at?->toIso8601String(),
+            'answeredAt' => $note->answered_at?->toIso8601String(),
+            'outcome' => $note->outcome,
+            'outcomeSummary' => $note->outcome_summary,
+            'createdAt' => $note->created_at->toIso8601String(),
+        ];
+    }
+}
