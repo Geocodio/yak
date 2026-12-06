@@ -207,7 +207,8 @@ class ThreadMessageSender
     private function deliver(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
         $task = $thread->headTask() ?? throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, self::NOT_STARTED_SENTENCE, ['reason' => 'no_task']);
-        $isRunning = ThreadTurns::activeTurn($thread) !== null;
+        $activeTurn = ThreadTurns::activeTurn($thread);
+        $isRunning = $activeTurn !== null;
 
         if ($input->sendKey !== null && ($replayed = $this->alreadyRecorded($thread, $user, $input->sendKey)) !== null) {
             return $replayed;
@@ -233,23 +234,38 @@ class ThreadMessageSender
                     'record_walkthrough', 'record_walkthrough_and_open_pr' => YakPromptBuilder::recordWalkthroughPrompt(),
                     default => $input->text,
                 };
-                $run = $this->turns->start(
-                    $task,
-                    $prompt,
-                    $user,
-                    $input->model,
-                    shownText: $input->text,
-                    intent: $input->intent,
-                    storeAttachments: $input->storeAttachments,
-                    sendKey: $input->sendKey,
-                    answersQuestion: $input->intent === null,
-                    effort: $input->effort,
-                );
+
+                try {
+                    $run = $this->turns->start(
+                        $task,
+                        $prompt,
+                        $user,
+                        $input->model,
+                        shownText: $input->text,
+                        intent: $input->intent,
+                        storeAttachments: $input->storeAttachments,
+                        sendKey: $input->sendKey,
+                        answersQuestion: $input->intent === null,
+                        effort: $input->effort,
+                    );
+                } catch (ThreadBusy $busy) {
+                    // Another message won the start a moment ago: this one waits as its own request. A button's message cannot wait.
+                    if ($input->intent !== null) {
+                        throw $busy;
+                    }
+
+                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort);
+
+                    return new ThreadMessageResult('queued', $message->uuid, null);
+                }
 
                 return new ThreadMessageResult('sent', rescue(fn () => $run->prompt_uuid, null, false), null);
             }
 
-            if ($input->intent === null && $this->answersLiveQuestion($task, $user, $input->text)) {
+            // Only the person Claude works for steers and answers its questions; anyone else's message waits as its own request.
+            $mayRedirect = TurnRequester::mayRedirect($activeTurn, $user);
+
+            if ($mayRedirect && $input->intent === null && $this->answersLiveQuestion($task, $user, $input->text)) {
                 return $this->sendAttachmentsAfterAnswer($thread, $user, $input);
             }
 
@@ -262,7 +278,7 @@ class ThreadMessageSender
                 'thread',
                 $input->sendKey,
                 // A slash command runs as its own turn: the steering preamble in front of it would stop Claude seeing the slash.
-                $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
+                ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
                 $input->effort,
             );
 

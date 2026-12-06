@@ -90,6 +90,21 @@ final readonly class TurnSpeaker
     }
 
     /**
+     * The speaker of a waiting request: its author when that is a Yak user (verified); else the stored name with the
+     * row's source (unverified). Text Yak wrote itself has nobody.
+     */
+    public static function forRequest(PendingSteeringMessage $message): self
+    {
+        if ($message->isFromYak()) {
+            return self::nobody();
+        }
+
+        $author = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->first();
+
+        return $author !== null ? self::person($author) : self::outside($message->author_name, (string) ($message->source ?? 'thread'));
+    }
+
+    /**
      * The person who answered the round of questions that resumes the turn.
      *
      * @param  array<string, mixed>  $round

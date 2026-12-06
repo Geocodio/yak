@@ -10,6 +10,7 @@ use App\Http\Resources\ThreadMessagesData;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -199,4 +200,42 @@ it('carries a steer the turn ended without reading into the next prompt once', f
     $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: steer from someone without a Yak account]\n\nOrder test E\n\nQA test 6");
 
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
+});
+
+it("switches the model only for the requester's steer", function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    app(ThreadTurns::class)->start($task, 'Build the export', $priya, null);
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_model' => 'sonnet'])->save();
+
+    $fakes['commands']->shouldReceive('steer')->twice();
+    $fakes['commands']->shouldReceive('setModel')->once()->with(Mockery::any(), 'opus');
+
+    app(ThreadTurns::class)->steer($thread, 'Think harder', $priya, 'opus', null, 'thread');
+
+    $thread->forceFill(['runner_model' => 'sonnet'])->save();
+    app(ThreadTurns::class)->steer($thread, 'Me too', $jonas, 'haiku', null, 'thread');
+
+    expect($thread->refresh()->model)->toBe('opus');
+});
+
+it("keeps the model when a teammate's request is added to the current work", function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    app(ThreadTurns::class)->start($task, 'Build the export', $priya, null);
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_model' => 'sonnet'])->save();
+    $request = app(ThreadTurns::class)->steer($thread, 'Rename it', $jonas, 'opus', null, 'thread', null, true);
+    $fakes['commands']->shouldNotReceive('setModel');
+    $fakes['commands']->shouldReceive('steer')->once();
+
+    $updated = app(QueuedMessages::class)->update($task, $jonas, $request->id, SteeringMode::Steer, null);
+
+    expect($updated->mode)->toBe(SteeringMode::Steer)
+        ->and($thread->refresh()->model)->not->toBe('opus');
 });

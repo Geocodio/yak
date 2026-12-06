@@ -7,6 +7,7 @@ use App\Enums\SteeringMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -45,14 +46,16 @@ class SteeringDelivery
                 return true;
             }
 
-            if ($message->model !== null && $message->model !== $locked->runner_model) {
+            // Only the person Claude works for may switch the model or effort of its turn.
+            $isExplicitChoice = $message->model !== null || $message->effort !== null;
+            $mayChangeModel = $isExplicitChoice && $this->isRequesterOrNobody($run, $message);
+
+            if ($mayChangeModel && $message->model !== null && $message->model !== $locked->runner_model) {
                 $this->commands->setModel($locked, $message->model);
                 $locked->forceFill(['model' => $message->model])->save();
             }
 
-            $isExplicitChoice = $message->model !== null || $message->effort !== null;
-
-            if ($isExplicitChoice && $message->effort !== $locked->runner_effort) {
+            if ($mayChangeModel && $message->effort !== $locked->runner_effort) {
                 $this->commands->setEffort($locked, $message->effort);
                 $locked->forceFill(['effort' => $message->effort])->save();
             }
@@ -80,5 +83,12 @@ class SteeringDelivery
 
             return true;
         });
+    }
+
+    private function isRequesterOrNobody(TaskRun $run, PendingSteeringMessage $message): bool
+    {
+        $requester = TurnRequester::of($run);
+
+        return $requester->isNobody() || ($requester->user !== null && $requester->user->id === $message->author_user_id);
     }
 }
