@@ -89,17 +89,74 @@ final class ThreadSharedFilesData
             }
         }
 
+        foreach (self::decisionPeopleByRun($thread, array_values($runIds)) as $runId => $people) {
+            foreach ($people as $person) {
+                $askedBy[$runId] ??= [];
+
+                if (! self::isListed($askedBy[$runId], $person)) {
+                    $askedBy[$runId][] = $person;
+                }
+            }
+        }
+
         foreach (self::noteAuthorsByRun($thread, array_keys($askedBy)) as $runId => $authors) {
             foreach ($authors as $author) {
-                $isKnown = collect($askedBy[$runId])->contains(fn (array $person): bool => $author['id'] !== null ? $person['id'] === $author['id'] : $person['name'] === $author['name']);
-
-                if (! $isKnown) {
+                if (! self::isListed($askedBy[$runId], $author)) {
                     $askedBy[$runId][] = $author;
                 }
             }
         }
 
         return $askedBy;
+    }
+
+    /**
+     * @param  list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>  $people
+     * @param  array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $candidate
+     */
+    private static function isListed(array $people, array $candidate): bool
+    {
+        return collect($people)->contains(fn (array $person): bool => $candidate['id'] !== null ? $person['id'] === $candidate['id'] : $person['name'] === $candidate['name']);
+    }
+
+    /**
+     * The two requesters of a decision, for each run that built its variants or settled them: the request of such a
+     * run carries the decision's card, which names the first and the second requester. Two queries, the cards and the
+     * users behind them, whatever the number of runs.
+     *
+     * @param  list<int>  $runIds
+     * @return array<int, list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>>
+     */
+    private static function decisionPeopleByRun(Thread $thread, array $runIds): array
+    {
+        $cards = ThreadTurnMessage::query()->whereIn('task_run_id', $runIds)->whereNotNull('decision')->orderBy('id')->get(['task_run_id', 'decision'])
+            ->filter(fn (ThreadTurnMessage $message): bool => in_array($message->decision['role'] ?? null, ['both', 'pick', 'mix'], true));
+
+        if ($cards->isEmpty()) {
+            return [];
+        }
+
+        $users = User::query()->whereKey($cards->flatMap(fn (ThreadTurnMessage $message): array => [$message->decision['firstUserId'] ?? null, $message->decision['secondUserId'] ?? null])->filter()->unique()->all())->get()->keyBy('id');
+        $resolve = PersonRefData::resolver($thread);
+        $people = [];
+
+        foreach ($cards as $message) {
+            $card = $message->decision;
+
+            if ($card === null) {
+                continue;
+            }
+
+            foreach ([[$card['firstUserId'], $card['firstName']], [$card['secondUserId'], $card['secondName']]] as [$userId, $name]) {
+                $person = $resolve($userId === null ? null : $users->get($userId), $name, $userId);
+
+                if ($person !== null) {
+                    $people[(int) $message->task_run_id][] = $person;
+                }
+            }
+        }
+
+        return $people;
     }
 
     /**

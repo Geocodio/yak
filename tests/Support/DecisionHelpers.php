@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\TaskStatus;
+use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -12,6 +13,7 @@ use App\Models\YakTask;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/RecapHelpers.php';
@@ -129,4 +131,32 @@ function raiseThroughClaude(Thread $thread, ?array $input = null): string
     pushRecapLine($thread, ['type' => 'yak.tool_call', 'call_id' => (string) Str::uuid(), 'tool' => 'raise_decision', 'input' => $input]);
 
     return (string) $answer;
+}
+
+/**
+ * The runs the thread has after `$run`.
+ *
+ * @return list<TaskRun>
+ */
+function runsAfter(Thread $thread, TaskRun $run): array
+{
+    return TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->orderBy('id')->get()->all();
+}
+
+/**
+ * Priya's first request is done and wrote the shared file `board.html` (the deal board fixture); Jonas's request runs
+ * now, which is the turn Claude can raise a decision on. Sam has not acted. The last element is Jonas's running turn.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: User, 4: Artifact, 5: TaskRun}
+ */
+function decisionWorldWithSharedFile(): array
+{
+    require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
+
+    Storage::fake('artifacts');
+    [$thread, $priya, $jonas, $sam, $running] = decisionWorldRunningJonas();
+    $first = TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $running->id)->latest('id')->firstOrFail();
+    $file = collectSharedHtml($thread, (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html')), 'board.html', $first);
+
+    return [$thread->refresh(), $priya, $jonas, $sam, $file, $running];
 }

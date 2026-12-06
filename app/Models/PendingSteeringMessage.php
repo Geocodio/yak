@@ -296,6 +296,15 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * The waiting request that builds the two variants of a shared file: its decision card has the role `both`. It
+     * starts although the queue is paused for that decision. One query, asked only while a decision holds the queue.
+     */
+    public static function decisionBuildFor(Thread $thread): ?self
+    {
+        return self::queuedRequestsFor($thread)->whereNotNull('decision')->get()->first(fn (self $row): bool => ($row->decision['role'] ?? null) === 'both');
+    }
+
+    /**
      * Whether a request waits behind the thread's running turn: a request exists, the task takes code requests and
      * the queue is not paused, so the turn hands over after its short settle time. Two queries, run on every tick of
      * a running turn.

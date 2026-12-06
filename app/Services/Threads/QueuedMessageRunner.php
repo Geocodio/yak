@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\QueuePauseReason;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
@@ -27,7 +28,8 @@ use Throwable;
 /**
  * The one owner of "start the next waiting request": one turn per request, the oldest first, driven by the person
  * who wrote it. A completed turn, a resume, a cleared block and `/clear` all come here. After a failed, stopped or
- * interrupted turn the requests stay queued, unless the person's own action asks for a start after any turn.
+ * interrupted turn the requests stay queued, unless the person's own action asks for a start after any turn. While a
+ * decision holds the queue, only the request that builds its variants starts.
  */
 class QueuedMessageRunner
 {
@@ -143,7 +145,7 @@ class QueuedMessageRunner
             || ! $thread->hasRepository()
             || $thread->status !== ThreadStatus::Open
             || $thread->blocked_reason !== null
-            || ($thread->queue_paused_reason !== null && ! $ignoresPause)
+            || ($thread->queue_paused_reason !== null && $thread->queue_paused_reason !== QueuePauseReason::Decision && ! $ignoresPause)
             || ThreadTurns::activeTurn($thread) !== null) {
             return null;
         }
@@ -159,9 +161,11 @@ class QueuedMessageRunner
             return null;
         }
 
-        $request = $requestId === null
-            ? PendingSteeringMessage::nextRequestFor($thread)
-            : PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->first();
+        $request = match (true) {
+            $thread->queue_paused_reason === QueuePauseReason::Decision && ! $ignoresPause => $this->heldBuildFor($thread, $requestId),
+            $requestId !== null => PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->first(),
+            default => PendingSteeringMessage::nextRequestFor($thread),
+        };
 
         if ($request === null) {
             return null;
@@ -190,6 +194,17 @@ class QueuedMessageRunner
         $this->handOver($thread, $request, $resumedBecause);
 
         return $run;
+    }
+
+    /**
+     * The request that builds a decision's variants, the only one that starts while the decision holds the queue, and
+     * only when `$requestId` is absent or names it.
+     */
+    private function heldBuildFor(Thread $thread, ?int $requestId): ?PendingSteeringMessage
+    {
+        $build = PendingSteeringMessage::decisionBuildFor($thread);
+
+        return $build !== null && ($requestId === null || $requestId === $build->id) ? $build : null;
     }
 
     /**

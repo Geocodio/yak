@@ -21,16 +21,6 @@ use Tests\Support\FakePushEndpoint;
 require_once __DIR__ . '/../../../Support/DecisionHelpers.php';
 
 /**
- * The runs the thread has after `$run`.
- *
- * @return list<TaskRun>
- */
-function runsAfter(Thread $thread, TaskRun $run): array
-{
-    return TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->orderBy('id')->get()->all();
-}
-
-/**
  * A decision raised by Sam on Jonas's waiting request, in a thread where Priya's turn stopped.
  *
  * @return array{0: Thread, 1: User, 2: User, 3: User, 4: ThreadDecision, 5: TaskRun}

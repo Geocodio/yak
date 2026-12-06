@@ -45,8 +45,6 @@ class ThreadDecisions
 
     public const string BUILD_BOTH_CODE_SENTENCE = 'Build both is for shared files. For code changes, pick whose request goes first.';
 
-    public const string BUILD_BOTH_UNAVAILABLE_SENTENCE = 'Build both is not available yet.';
-
     public const string NOT_A_REQUEST_SENTENCE = 'This turn is not a person\'s request.';
 
     public const string NOTE_SET_SENTENCE = 'A set of notes cannot be held for a decision.';
@@ -177,8 +175,9 @@ class ThreadDecisions
     }
 
     /**
-     * A person answers whose request goes first. The held request carries the decision and moves to the front; the
-     * pause lifts, and the request starts now or when the running turn ends. The decider joins the thread's people
+     * A person answers whose request goes first, or asks to build both. The held request carries the decision and moves
+     * to the front; the pause lifts, and the request starts now or when the running turn ends. Build both keeps the
+     * pause until the variants are settled, and starts the request that writes them regardless. The decider joins the thread's people
      * first. A request that left the thread (`/clear`) settles the decision and starts nothing here.
      *
      * @throws ThreadActionRefused
@@ -199,22 +198,22 @@ class ThreadDecisions
                 throw new ThreadActionRefused('build_both_code', self::BUILD_BOTH_CODE_SENTENCE, [], 422);
             }
 
-            if ($choice === DecisionChoice::Both) {
-                throw new ThreadActionRefused('build_both_unavailable', self::BUILD_BOTH_UNAVAILABLE_SENTENCE, [], 409);
-            }
-
             app(ThreadParticipants::class)->record($locked, $decider, now());
-            $current->forceFill(['choice' => $choice, 'decided_by_user_id' => $decider->id, 'decided_at' => now(), 'state' => DecisionState::Settled])->save();
 
             $held = $current->pending_steering_message_id === null ? null : PendingSteeringMessage::queuedRequestsFor($locked)->whereKey($current->pending_steering_message_id)->lockForUpdate()->first();
+            $buildsVariants = $choice === DecisionChoice::Both && $held !== null;
+            $current->forceFill(['choice' => $choice, 'decided_by_user_id' => $decider->id, 'decided_at' => now(), 'state' => $buildsVariants ? DecisionState::Variants : DecisionState::Settled])->save();
 
             if ($held !== null) {
-                $held->forceFill(['decision' => DecisionText::card($current, 'request')])->save();
+                $held->forceFill(['decision' => DecisionText::card($current, $buildsVariants ? 'both' : 'request')])->save();
                 $this->queue->moveToFront($locked, $held);
                 $startId = $held->id;
             }
 
-            $this->queue->liftDecisionPauseLocked($locked);
+            if (! $buildsVariants) {
+                $this->queue->liftDecisionPauseLocked($locked);
+            }
+
             $this->record($locked, $current);
 
             return $current;
@@ -224,7 +223,7 @@ class ThreadDecisions
         ThreadShowChanged::publish($thread->id);
 
         if ($startId !== null) {
-            app(QueuedMessageRunner::class)->startNext($thread->refresh(), requestId: $startId);
+            app(QueuedMessageRunner::class)->startNext($thread->refresh(), ignoresPause: $settled->state === DecisionState::Variants, requestId: $startId);
         }
 
         $this->notifySettled($thread, $settled, $decider);

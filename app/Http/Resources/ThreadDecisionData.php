@@ -30,7 +30,7 @@ final class ThreadDecisionData
         $person = fn (?int $userId, ?string $name): ?array => $resolve($userId === null ? null : $users->get($userId), $name, $userId);
         $file = $decision->artifact_id === null ? null : Artifact::query()->whereKey($decision->artifact_id)->first(['public_id', 'filename']);
         $fileName = $file === null ? null : (string) $file->filename;
-        $hasVariants = $fileName !== null && $decision->choice?->value === 'both';
+        $hasVariants = $fileName !== null;
 
         /** @var array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int} $first */
         $first = $person($decision->first_user_id, $decision->first_name);
