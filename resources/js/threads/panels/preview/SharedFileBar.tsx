@@ -5,6 +5,7 @@ import { copyFileLink } from '@/components/threads/files/SharedFileActions';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { canCompare, currentVersion } from '@/threads/output/outputTargets';
 import type { SharedFile } from '@/types/threads';
+import { NoteModeToggle } from './NoteModeToggle';
 
 export const BEFORE_UNAVAILABLE = 'Yak did not keep the version before this one, so there is nothing to compare.';
 
@@ -64,21 +65,7 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, i
                 </div>
             )}
 
-            <button
-                type="button"
-                aria-pressed={isNoteMode}
-                disabled={isBefore}
-                title="Add note (N)"
-                onClick={() => onNoteModeChange(!isNoteMode)}
-                className={cn(
-                    'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-[12.5px] disabled:cursor-default disabled:opacity-50',
-                    isNoteMode ? 'border-[var(--text)] bg-[var(--text)] text-[var(--panel)]' : 'border-hair bg-panel text-body hover:bg-panel-2',
-                )}
-                data-testid="note-mode-toggle"
-            >
-                Add note
-                <kbd className={cn('rounded-[4px] border px-1 font-sans text-[10.5px] leading-[16px]', isNoteMode ? 'border-current opacity-70' : 'border-hair text-muted')}>N</kbd>
-            </button>
+            <NoteModeToggle isNoteMode={isNoteMode} onChange={onNoteModeChange} isDisabled={isBefore} />
 
             <button type="button" onClick={() => copyFileLink(file)} aria-label="Copy link" title="Copy link" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-bar-copy-link">
                 <LinkIcon size={14} aria-hidden />

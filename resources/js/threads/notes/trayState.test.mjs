@@ -62,3 +62,11 @@ test('names a shared file by its file name', () => {
     assert.equal(trayWhere([element(1)]), 'on atlas-crm-review.html');
     assert.equal(trayWhere([element(1), element(2), note(3, 'ready')]), '2 on atlas-crm-review.html, 1 on DealCard.tsx');
 });
+
+test('names the running app as one place', () => {
+    const app = (number) => ({ id: number, number, state: 'ready', sendKey: null, surface: 'app', anchor: { path: '/contacts' } });
+
+    assert.equal(trayWhere([app(1)]), 'on the running app');
+    assert.equal(trayWhere([app(1), app(2)]), '2 on the running app');
+    assert.equal(trayWhere([app(1), note(2, 'ready'), note(3, 'ready')]), '1 on the running app, 2 on DealCard.tsx');
+});

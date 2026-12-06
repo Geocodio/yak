@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isSafePreviewPath } from './frameMessages';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import { NoteEditor } from '@/threads/notes/NoteEditor';
 import { TeammateDraft } from '@/threads/notes/DraftBubble';
 import { NoteMark } from '@/threads/notes/NoteMark';
 import { NotePin, elementLabel } from '@/threads/notes/NotePin';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
-import type { SharedFileNote } from '@/types/thread-notes';
+import { isSharedFileNote, type AppNote, type SharedFileNote } from '@/types/thread-notes';
 import { pagePosition, type FrameAnchor, type FrameRect } from './frameMessages';
 import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
 import type { Spot } from '@/threads/presence/liveLayer';
@@ -21,18 +22,43 @@ const SCROLL_MARGIN = 80;
 
 const PIN_SIZE = 22;
 
+/** What the stage shows: a version of a shared file, saved against that version, or the running app at a page. */
+export type OutputStageTarget = { kind: 'shared_file'; artifactId: string; version: number } | { kind: 'app'; path: string };
+
+type TrackedElement = { id: string | null; selector: string; tag: string; text: string };
+
+function elementOf(note: SharedFileNote | AppNote): TrackedElement {
+    return { id: isSharedFileNote(note) ? note.anchor.yakId : null, selector: note.anchor.selector, tag: note.anchor.tag, text: note.anchor.text };
+}
+
+/** The page a note on the app is saved against: the page the frame reported, else the address bar's, else the root. */
+function appPath(reported: string | null, fallback: string): string {
+    const candidate = reported ?? fallback.split('#')[0];
+
+    return isSafePreviewPath(candidate) ? candidate : '/';
+}
+
 type Draft = { anchor: FrameAnchor; rect: FrameRect; version: number };
 
 type Props = {
     src: string;
     title: string;
-    artifactId: string;
-    /** The version `src` shows, which a new note is saved against. */
-    version: number;
+    /** What `src` shows, which a new note is saved against. */
+    target: OutputStageTarget;
+    /** The frame's sandbox; a shared file runs in an opaque origin, the running app keeps its own. */
+    sandbox?: string;
+    referrerPolicy?: React.HTMLAttributeReferrerPolicy;
+    /** The origin the framed page must have; null for a shared file, which has none to check. */
+    origin?: string | null;
+    onFrameLoad?: () => void;
+    /** Told when the frame's notes script becomes ready, and when a new page loads in the frame. */
+    onReadyChange?: (isReady: boolean) => void;
+    /** Told the page the frame is on, as its notes script reports it; null before the first report. */
+    onLocationChange?: (path: string | null) => void;
     isNoteMode: boolean;
     notes: ThreadNotesHandle;
     /** The notes to pin on this version's elements; empty where no pins belong. */
-    shownNotes: SharedFileNote[];
+    shownNotes: Array<SharedFileNote | AppNote>;
     focusNoteNumber?: number | null;
     /** Changes each time a note is asked for, so asking for the same note again works. */
     focusToken?: number;
@@ -59,7 +85,8 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, artifactId, version, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
+export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, onReadyChange, onLocationChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
+    const version = target.kind === 'shared_file' ? target.version : 0;
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -67,7 +94,7 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
     const [openNumber, setOpenNumber] = useState<number | null>(null);
     const [justDone, setJustDone] = useState<Set<number>>(new Set());
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
-    const output = useOutputFrame(frame, shown.src);
+    const output = useOutputFrame(frame, shown.src, origin);
     const live = useLiveSpot(thread, spot);
     const teammateDrafts = useMemo(() => live.drafts.flatMap((entry) => (entry.anchor.kind === 'element' ? [{ person: entry.person, anchor: entry.anchor.element, text: entry.text }] : [])), [live.drafts]);
     const isSharingPointer = live.others.length > 0 && live.isPointerVisible;
@@ -94,6 +121,9 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
     }, [src, version, draft, shown.src, shown.version, keepScrollOnReload]);
 
     const { scrollTo, setMode, track, setPointerReports, onPointer } = output;
+
+    useEffect(() => onReadyChange?.(output.isReady), [output.isReady, onReadyChange]);
+    useEffect(() => onLocationChange?.(output.location), [output.location, onLocationChange]);
 
     // The frame reports my pointer only while somebody else is on this file and I let them see it.
     useEffect(() => setPointerReports(isSharingPointer), [isSharingPointer, setPointerReports]);
@@ -129,7 +159,7 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
 
     const anchorsKey = JSON.stringify(
         shownNotes
-            .map((note) => [note.id, note.anchor.yakId, note.anchor.selector, note.anchor.tag, note.anchor.text])
+            .map((note) => [note.id, elementOf(note).id, note.anchor.selector, note.anchor.tag, note.anchor.text])
             .concat(draft === null ? [] : [['draft', draft.anchor.id, draft.anchor.selector, draft.anchor.tag, draft.anchor.text]])
             .concat(live.cursors.map((cursor) => [`cursor:${cursor.person.id}`, cursor.anchor.id, cursor.anchor.selector, cursor.anchor.tag, cursor.anchor.text]))
             .concat(teammateDrafts.map((entry) => [`draft:${entry.person.id}`, entry.anchor.id, entry.anchor.selector, entry.anchor.tag, entry.anchor.text])),
@@ -137,7 +167,7 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
 
     useEffect(() => {
         track([
-            ...shownNotes.map((note) => ({ key: String(note.id), anchor: { id: note.anchor.yakId, selector: note.anchor.selector, tag: note.anchor.tag, text: note.anchor.text } })),
+            ...shownNotes.map((note) => ({ key: String(note.id), anchor: elementOf(note) })),
             ...(draft === null ? [] : [{ key: 'draft', anchor: draft.anchor }]),
             ...live.cursors.map((cursor) => ({ key: `cursor:${cursor.person.id}`, anchor: cursor.anchor })),
             ...teammateDrafts.map((entry) => ({ key: `draft:${entry.person.id}`, anchor: entry.anchor })),
@@ -229,14 +259,21 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
             return;
         }
 
-        await notes.add({ body, surface: 'shared_file', anchor: { artifactId, version: draft.version, yakId: draft.anchor.id, selector: draft.anchor.selector, tag: draft.anchor.tag, text: draft.anchor.text, elementPath: draft.anchor.path ?? null } });
+        const { anchor } = draft;
+
+        if (target.kind === 'shared_file') {
+            await notes.add({ body, surface: 'shared_file', anchor: { artifactId: target.artifactId, version: draft.version, yakId: anchor.id, selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null } });
+        } else {
+            await notes.add({ body, surface: 'app', anchor: { path: appPath(output.location, target.path), selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null, frameWidth: Math.round(frame?.clientWidth ?? 0), rect: draft.rect } });
+        }
+
         setDraft(null);
         onNoteSaved();
     };
 
     return (
         <div className="relative min-h-0 flex-1 bg-white" data-testid="output-stage">
-            <iframe ref={setFrame} src={shown.src} title={title} sandbox="allow-scripts" referrerPolicy="same-origin" className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
+            <iframe ref={setFrame} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
             <div ref={setOverlay} className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="output-overlay">
                 {isNoteMode && output.hover !== null && <div className="output-hover" style={boxStyle(output.hover, output.scroll)} data-testid="output-hover" />}
 

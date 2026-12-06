@@ -27,9 +27,13 @@ type Props = {
     picker?: ReactNode;
     /** The chip that says a teammate is followed; null when nobody is. */
     following?: ReactNode;
+    /** The Add note switch of the running app; placed after the address field. */
+    noteToggle?: ReactNode;
+    /** The pointer switch; null while nobody else is on the app. */
+    pointerToggle?: ReactNode;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, following = null }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, following = null, noteToggle = null, pointerToggle = null }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
@@ -81,6 +85,9 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                 />
                 {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6" testId="preview-copy" />}
             </form>
+
+            {pointerToggle}
+            {noteToggle}
 
             <div role="radiogroup" aria-label="Preview width" className="hidden shrink-0 gap-px rounded-chip border border-hair bg-hair sm:flex">
                 {DEVICES.map(({ id, label, icon: Icon }) => (

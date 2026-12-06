@@ -67,3 +67,15 @@ export function progressPercent(statuses: StepStatus[]): number {
 
     return Math.round((total / statuses.length) * 100);
 }
+
+/** How long after the frame loads the notes script has to say `ready` before notes count as unavailable. */
+export const APP_NOTES_READY_MS = 5000;
+
+/** Why notes on the running app cannot be used: desktop Safari shows no frame; otherwise the script did not say ready in time. */
+export function appNotesUnavailableReason(input: { isSafari: boolean; isReady: boolean; hasTimedOut: boolean }): 'safari' | 'not_ready' | null {
+    if (input.isSafari) {
+        return 'safari';
+    }
+
+    return !input.isReady && input.hasTimedOut ? 'not_ready' : null;
+}

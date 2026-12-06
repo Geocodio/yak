@@ -1,4 +1,4 @@
-import { isCodeNote, type NoteParts, type ThreadNote } from '../../types/thread-notes.ts';
+import { isAppNote, isCodeNote, type NoteParts, type ThreadNote } from '../../types/thread-notes.ts';
 
 export type TrayState = { state: 'none' | 'notes' | 'waiting' | 'working' | 'done'; count: number; notes: ThreadNote[] };
 
@@ -48,9 +48,15 @@ export function trayState(notes: ThreadNote[], waitingSendKeys: string[], runnin
     return { state: 'none', count: 0, notes: [] };
 }
 
-/** The places of a set of notes: `on DealCard.tsx` for one note, else `2 on DealCard.tsx, 1 on api.php`, three places at most. A shared file is named by its file name. */
+/** The places of a set of notes: `on DealCard.tsx` for one note, else `2 on DealCard.tsx, 1 on api.php`, three places at most. A shared file is named by its file name and the running app by `the running app`. */
 export function trayWhere(notes: NoteParts[]): string {
-    const fileName = (note: NoteParts): string => (isCodeNote(note) ? (note.anchor.path.split('/').pop() ?? note.anchor.path) : note.anchor.fileName);
+    const fileName = (note: NoteParts): string => {
+        if (isCodeNote(note)) {
+            return note.anchor.path.split('/').pop() ?? note.anchor.path;
+        }
+
+        return isAppNote(note) ? 'the running app' : note.anchor.fileName;
+    };
 
     if (notes.length === 1) {
         return `on ${fileName(notes[0])}`;

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NotesHint } from '@/threads/notes/NotesTray';
 import { trayState } from '@/threads/notes/trayState';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { OutputStage } from '@/threads/output/OutputStage';
+import { useNoteModeKeys } from '@/threads/output/useNoteModeKeys';
 import { currentVersion } from '@/threads/output/outputTargets';
 import { raw } from '@/routes/shared-files';
 import { isSharedFileNote, type SharedFileNote } from '@/types/thread-notes';
@@ -24,10 +25,6 @@ type Props = {
     thread: ThreadData;
     follow?: PanelProps['follow'];
 };
-
-function isTypingTarget(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
-}
 
 /** One shared HTML file in the dock: the bar, the framed file with its pins, and the note mode hints. */
 export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0, thread, follow = null }: Props) {
@@ -52,22 +49,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
         }
     }, []);
 
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent): void => {
-            if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) {
-                return;
-            }
-            if (event.key === 'n' || event.key === 'N') {
-                handleKey('n');
-            } else if (event.key === 'Escape') {
-                handleKey('Escape');
-            }
-        };
-
-        window.addEventListener('keydown', onKeyDown);
-
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [handleKey]);
+    useNoteModeKeys(handleKey);
 
     const changeBefore = (before: boolean): void => {
         setIsBefore(before);
@@ -83,8 +65,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
             <OutputStage
                 src={src}
                 title={`${file.name}, version ${isBefore ? version - 1 : version}`}
-                artifactId={file.id}
-                version={isBefore ? version - 1 : version}
+                target={{ kind: 'shared_file', artifactId: file.id, version: isBefore ? version - 1 : version }}
                 isNoteMode={isNoteMode}
                 notes={notes}
                 shownNotes={shownNotes}

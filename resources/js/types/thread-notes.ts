@@ -8,7 +8,7 @@ export type NoteState = 'ready' | 'sent' | 'done' | 'outdated';
 export type ThreadNoteSetItem = {
     id: number;
     number: number;
-    surface: 'code' | 'shared_file';
+    surface: 'code' | 'shared_file' | 'app';
     /** The repository path, or the file name of a shared file. */
     path: string;
     /** `file` for a shared file. */
@@ -37,6 +37,9 @@ export type CodeAnchor = { repo: string; path: string; side: NoteSide; startLine
 /** The element of a shared file a note points at, in the version the person saw. */
 export type SharedFileAnchor = { artifactId: string; fileName: string; version: number; yakId: string | null; selector: string; tag: string; text: string };
 
+/** The element of the running app a note points at, on the page it was pinned on; the picture's address is null until it exists. */
+export type AppAnchor = { path: string; selector: string; tag: string; text: string; frameWidth: number; screenshotUrl: string | null };
+
 type ThreadNoteBase = {
     id: number;
     number: number;
@@ -58,11 +61,13 @@ export type CodeNote = ThreadNoteBase & { surface: 'code'; anchor: CodeAnchor };
 
 export type SharedFileNote = ThreadNoteBase & { surface: 'shared_file'; anchor: SharedFileAnchor };
 
+export type AppNote = ThreadNoteBase & { surface: 'app'; anchor: AppAnchor };
+
 /** A stored note as the Files view and the Preview tab read it; mirrors `ThreadNotesData` (`ThreadNoteItem`). */
-export type ThreadNote = CodeNote | SharedFileNote;
+export type ThreadNote = CodeNote | SharedFileNote | AppNote;
 
 /** The parts of a note a reader needs, kept apart per surface so `isCodeNote` can narrow the anchor. */
-export type NoteParts<Keys extends keyof ThreadNoteBase = never> = Pick<CodeNote, 'surface' | 'anchor' | Keys> | Pick<SharedFileNote, 'surface' | 'anchor' | Keys>;
+export type NoteParts<Keys extends keyof ThreadNoteBase = never> = Pick<CodeNote, 'surface' | 'anchor' | Keys> | Pick<SharedFileNote, 'surface' | 'anchor' | Keys> | Pick<AppNote, 'surface' | 'anchor' | Keys>;
 
 /** True for a note pinned to lines of code; narrows the note and its anchor. */
 export function isCodeNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'code' }> {
@@ -72,6 +77,11 @@ export function isCodeNote<Note extends { surface: string }>(note: Note): note i
 /** True for a note pinned to an element of a shared file. */
 export function isSharedFileNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'shared_file' }> {
     return note.surface === 'shared_file';
+}
+
+/** True for a note pinned to an element of the running app. */
+export function isAppNote<Note extends { surface: string }>(note: Note): note is Extract<Note, { surface: 'app' }> {
+    return note.surface === 'app';
 }
 
 /** The answer of `GET threads/{thread}/notes`. */

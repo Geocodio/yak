@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Threads;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ThreadAgentsData;
+use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
 use App\Http\Resources\ThreadPageData;
 use App\Http\Resources\ThreadQueueData;
@@ -40,6 +41,7 @@ class ThreadController extends Controller
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),
             ...(($waitingProgress = ThreadRequestData::waitingForRepositoryProgress($thread)) === null ? [] : ['progress' => $waitingProgress]),
+            ...(($appNotes = ThreadAppNotesData::for($thread)) === null ? [] : ['appNotes' => $appNotes]),
             'turnAnchors' => $thread->is_legacy ? [] : ThreadShowData::turnAnchors($thread),
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),
             'queuedMessages' => $queuedMessages = ThreadQueuedMessagesData::for($thread, $request->user()),

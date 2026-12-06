@@ -327,6 +327,8 @@ export type ThreadPageData = {
     ciChecks: ThreadCiChecks | null;
     /** Web only: the element id of each follow-up task's first message, by the task's public id, for old `#turn-<id>` links. */
     turnAnchors: Record<string, string>;
+    /** Present only while the install setting for notes on the running app is on. */
+    appNotes?: ThreadAppNotes;
     /** The stop card is the head task's own expired co-owner request; web only. */
     isExpiredCoOwnerStop: boolean;
     /** Web only: every message waiting for the next turn, from any channel, with what this viewer may do to each. */
@@ -583,3 +585,6 @@ export type RepositoryProgressData = {
     repositories: { repo: string; role: 'primary' | StartRepositoryRole; status: 'queued' | 'cloning' | 'setup' | 'ready' | 'failed' }[];
     isReady: boolean;
 };
+
+/** What the Preview tab needs to offer notes on the running app; absent while the install setting is off. */
+export type ThreadAppNotes = { policyRewrite: boolean; repositorySlug: string | null };

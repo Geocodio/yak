@@ -3,7 +3,8 @@ import type { ThreadNote, ThreadNotesResponse } from '../../types/thread-notes.t
 /** What a person types for a new note, as the notes route takes it. */
 export type NewNoteInput =
     | { body: string; surface: 'code'; anchor: { repo: string; path: string; side: 'old' | 'new' | 'file'; startLine: number; endLine: number; lines: string[] } }
-    | { body: string; surface: 'shared_file'; anchor: { artifactId: string; version: number; yakId: string | null; selector: string; tag: string; text: string; elementPath: string | null } };
+    | { body: string; surface: 'shared_file'; anchor: { artifactId: string; version: number; yakId: string | null; selector: string; tag: string; text: string; elementPath: string | null } }
+    | { body: string; surface: 'app'; anchor: { path: string; selector: string; tag: string; text: string; elementPath: string | null; frameWidth: number; rect: { x: number; y: number; width: number; height: number } } };
 
 /** The HTTP layer of the store; every method throws an `Error` whose message a person can read. */
 export type NotesFetcher = {
