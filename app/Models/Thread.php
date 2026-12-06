@@ -78,6 +78,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $last_activity_at
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $shared_work_started_at
+ * @property CarbonImmutable|null $first_comment_at
  * @property QueuePauseReason|null $queue_paused_reason
  * @property int|null $queue_paused_by_user_id
  * @property CarbonImmutable|null $queue_paused_at
@@ -163,6 +164,7 @@ class Thread extends Model
             'last_activity_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'shared_work_started_at' => 'immutable_datetime',
+            'first_comment_at' => 'immutable_datetime',
             'first_teleported_at' => 'immutable_datetime',
             'waiting_for_computer_at' => 'immutable_datetime',
             'owner_changed_at' => 'immutable_datetime',
@@ -411,6 +413,14 @@ class Thread extends Model
     public function participants(): HasMany
     {
         return $this->hasMany(ThreadParticipant::class)->orderBy('position');
+    }
+
+    /**
+     * @return HasMany<ThreadComment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(ThreadComment::class);
     }
 
     /**
