@@ -236,6 +236,16 @@ The composer has a second mode next to **Ask Claude**: **Comment**. A comment is
 - **Mentions.** `@Full Name` in a comment notifies that person if they can see the thread. Typing `@` opens a menu of the people who can see it. The **Mentions** switch in the notification settings turns the push off.
 - **Limits.** A comment has no files, model or slash commands, and cannot be edited or removed. The first comment in a thread says "Claude reads this as context and does not act on it".
 
+## Arriving late, coming back
+
+This shows only in a thread where a second person has taken part. A person alone sees no line, no card and no extra request.
+
+- **Unread line.** The conversation marks where you left ("New since you left at 2:55 PM"). "Left" means you opened another page, hid the tab or closed it.
+- **Recap.** A card above the composer lists what happened since you last saw the thread. Each request shows who asked and how it ended: Claude's own closing line, or who stopped it. It also lists comments from others, what waits in the queue and what Claude is doing now. Yak builds it from stored records. Claude does not write it, so it costs nothing and cannot be wrong about who did what.
+- **Jump to first unread** scrolls to the line. **Dismiss** hides the card for this visit.
+- **First visit.** A person who opens a shared thread for the first time gets "Catch up" with the latest items, and no line, because everything is new.
+- The same card serves a person who joins a live session and a person who returns the next day.
+
 ## Sandbox lifecycle and restore
 
 The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
