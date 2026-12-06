@@ -1,6 +1,6 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
 import { ExternalLink, Lock, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { CopyButton } from '@/components/threads/environment/LinkActions';
 import type { DeviceWidth } from './previewState';
 
@@ -23,15 +23,18 @@ type Props = {
     onDeviceChange: (device: DeviceWidth) => void;
     openUrl: string | null;
     isEnabled: boolean;
+    /** The target picker, first in the bar. */
+    picker?: ReactNode;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
 
     return (
         <div className="flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar">
+            {picker}
             <button
                 type="button"
                 onClick={onReload}

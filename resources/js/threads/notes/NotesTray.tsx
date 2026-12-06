@@ -110,3 +110,14 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
         </div>
     );
 }
+
+/** The pill that says how to leave a note on a shared file while the tray has nothing to show. */
+export function NotesHint({ kind }: { kind: 'idle' | 'mode' }) {
+    return (
+        <div className="pointer-events-none absolute bottom-[50px] left-1/2 z-30 flex -translate-x-1/2 justify-center max-sm:w-[calc(100vw-24px)]">
+            <p className="rounded-[10px] border border-hair bg-panel px-3.5 py-2.5 text-[12.5px] text-muted shadow-overlay" data-testid="notes-hint" data-hint={kind}>
+                {kind === 'idle' ? 'Turn on Add note or press N, then click anything to leave a note for Claude' : 'Click anything to pin a note. Esc cancels.'}
+            </p>
+        </div>
+    );
+}

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { isSharedFileNote } from '@/types/thread-notes';
+import { outputTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
@@ -6,6 +9,7 @@ import { PreviewFrame } from './PreviewFrame';
 import { PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
+import { SharedFileView } from './SharedFileView';
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
 import { usePreviewStatus } from './usePreviewStatus';
@@ -13,11 +17,33 @@ import type { ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
 
-export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProps) {
+export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest }: PanelProps) {
     const preview = thread.preview;
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
-    const [selectedId, setSelectedId] = useState(thread.id);
-    const target = preview.targets.find((candidate) => candidate.threadId === selectedId) ?? preview.targets[0];
+    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? []), [thread.id, preview.targets, sharedFiles]);
+    const [selectedId, setSelectedId] = useState('app');
+    const { isLayerOn } = useMultiplayer(thread);
+    const selected = targetFor(targets, selectedId);
+    const target = preview.targets.find((candidate) => candidate.threadId === (selected.threadId ?? thread.id)) ?? preview.targets[0];
+    const openNoteCounts = useMemo(() => {
+        const counts: Record<string, number> = {};
+
+        for (const note of notes?.notes ?? []) {
+            if (isSharedFileNote(note) && ['ready', 'sent', 'outdated'].includes(note.state)) {
+                counts[`file:${note.anchor.artifactId}`] = (counts[`file:${note.anchor.artifactId}`] ?? 0) + 1;
+            }
+        }
+
+        return counts;
+    }, [notes?.notes]);
+
+    useEffect(() => {
+        if (previewRequest !== null && previewRequest !== undefined) {
+            setSelectedId(previewRequest.target);
+        }
+    }, [previewRequest?.id]);
+
+    const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={setSelectedId} openNoteCounts={openNoteCounts} /> : null;
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial);
     const [path, setPath] = useState('/');
@@ -44,8 +70,19 @@ export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProp
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-panel" data-state={status.state}>
-            <TargetSwitcher targets={preview.targets} selectedId={target.threadId} onSelect={setSelectedId} />
-            <PreviewToolbar
+            {selected.kind === 'file' && selected.file !== null && notes !== undefined ? (
+                <SharedFileView
+                    key={selected.file.id}
+                    file={selected.file}
+                    notes={notes}
+                    isLayerOn={isLayerOn}
+                    picker={picker}
+                    focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
+                    focusToken={previewRequest?.id ?? 0}
+                />
+            ) : (
+                <>
+            <PreviewToolbar picker={picker}
                 host={host}
                 path={path}
                 onPathChange={setPath}
@@ -97,6 +134,9 @@ export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProp
                     Preview docs
                 </a>
             </p>
+                </>
+            )}
+
         </div>
     );
 }
