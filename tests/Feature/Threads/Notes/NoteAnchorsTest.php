@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadNote;
 use App\Models\User;
+use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadArtifacts;
@@ -254,4 +255,20 @@ it('refreshes after a mid-turn collection', function () {
 
     expect($file->refresh()->currentVersion())->toBe(2)
         ->and($note->state)->toBe(NoteState::Outdated);
+});
+
+it('leaves ready notes on their version when the new version is over the id caps', function () {
+    [$thread, $priya, $file] = sharedFileNotesWorld();
+    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
+
+    $tooManyTags = str_replace('</body>', str_repeat('<i>x</i>', SharedFileIds::MAX_TAGS) . '</body>', dealBoardHtml());
+    $started = microtime(true);
+    $second = collectSharedHtml($thread->refresh(), $tooManyTags);
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+
+    expect(microtime(true) - $started)->toBeLessThan(5.0)
+        ->and($second->currentVersion())->toBe(2)
+        ->and($note->state)->toBe(NoteState::Ready)
+        ->and($note->anchor['version'])->toBe(1);
 });

@@ -3,6 +3,7 @@
 use App\Services\SharedFiles\SharedFileIds;
 use Dom\Element;
 use Dom\HTMLDocument;
+use Symfony\Component\Process\Process;
 
 function dealBoard(): string
 {
@@ -161,4 +162,60 @@ it('leaves the text of scripts and styles and the void elements as the file wrot
         ->not->toContain('&amp;&amp;')
         ->toMatch('/Call back<br data-yak-id="[^"]+">this week/')
         ->toMatch('/<img class="logo" alt="" src="[^"]+" data-yak-id="[^"]+">/');
+});
+
+it('gives ids to a deeply nested file under the caps within a fixed time', function () {
+    $depth = SharedFileIds::MAX_DEPTH - 10;
+    $html = '<html><body>' . str_repeat('<div>', $depth) . 'Deep' . str_repeat('</div>', $depth) . '</body></html>';
+
+    $started = microtime(true);
+    $result = SharedFileIds::add($html);
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0)
+        ->and(substr_count($result, 'data-yak-id='))->toBe($depth);
+});
+
+it('gives ids to a wide file under the caps within a fixed time', function () {
+    $rows = min(intdiv(SharedFileIds::MAX_ELEMENTS, 3), intdiv(SharedFileIds::MAX_TAGS, 6)) - 10;
+    $html = '<html><body><table>' . str_repeat('<tr><td>Northwind</td><td>Freight</td></tr>', $rows) . '</table></body></html>';
+
+    $started = microtime(true);
+    $result = SharedFileIds::add($html);
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0)
+        ->and(substr_count($result, 'data-yak-id='))->toBe($rows * 3 + 2);
+});
+
+it('returns a file over a cap unchanged and quickly', function (string $html) {
+    $started = microtime(true);
+
+    expect(SharedFileIds::add($html))->toBe($html)
+        ->and(microtime(true) - $started)->toBeLessThan(2.0);
+})->with([
+    'deeper than the nesting cap' => [fn (): string => '<html><body>' . str_repeat('<div>', SharedFileIds::MAX_DEPTH + 1) . 'x</body></html>'],
+    'more elements than the element cap' => [fn (): string => '<html><body>' . str_repeat('<i>x</i>', SharedFileIds::MAX_ELEMENTS + 1) . '</body></html>'],
+    'twenty thousand nested elements' => [fn (): string => '<html><body>' . str_repeat('<div>', 20_000) . 'x' . str_repeat('</div>', 20_000) . '</body></html>'],
+    'a table of sixty thousand rows' => [fn (): string => '<html><body><table>' . str_repeat('<tr><td>a</td><td>b</td><td>c</td><td>d</td></tr>', 60_000) . '</table></body></html>'],
+]);
+
+it('computes the same text for every element in one pass as for each element alone', function () {
+    $html = '<html><body><div>  Lead <b> Meridian </b><script>no</script>' . str_repeat('<span> word </span>', 30) . '</div><p>' . str_repeat(' ', 300) . 'late text</p><ul><li></li><li> a <style>x</style> b </li></ul></body></html>';
+    $parsed = SharedFileIds::parse($html);
+
+    expect($parsed)->not->toBeNull();
+
+    foreach ($parsed->document->querySelectorAll('body, body *') as $element) {
+        expect($parsed->textOf($element))->toBe(SharedFileIds::textOf($element));
+    }
+});
+
+it('stays within the default memory limit on a large table under the byte cap', function () {
+    $script = 'require "vendor/autoload.php";'
+        . '$html = "<html><body><table>" . str_repeat("<tr><td>Row</td><td>Lead</td><td>Northwind</td><td>Open</td></tr>", 60000) . "</table></body></html>";'
+        . 'echo App\\Services\\SharedFiles\\SharedFileIds::add($html) === $html ? "unchanged" : "changed";';
+    $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
+    $process->run();
+
+    expect($process->getExitCode())->toBe(0)
+        ->and($process->getOutput())->toBe('unchanged');
 });

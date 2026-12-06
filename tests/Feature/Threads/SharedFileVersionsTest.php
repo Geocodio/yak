@@ -135,3 +135,17 @@ it('keeps the copy of a file collected at the end of a turn', function () {
     expect(Storage::disk('artifacts')->get($file->versionPath(1)))->toContain('data-yak-id')
         ->and(Storage::disk('artifacts')->get($file->disk_path))->toBe($this->dealBoard);
 });
+
+it('records a shared file over the id caps and its next version, and keeps them without ids', function () {
+    $table = fn (string $word): string => '<html><body><table>' . str_repeat("<tr><td>{$word}</td><td>b</td><td>c</td><td>d</td></tr>", 60_000) . '</table></body></html>';
+    $started = microtime(true);
+
+    pullSharedFile($this->sandboxes, $this->thread, 'large.html', $table('One'));
+    pullSharedFile($this->sandboxes, $this->thread, 'large.html', $table('Two'));
+    $file = sharedFile($this->task);
+
+    expect(microtime(true) - $started)->toBeLessThan(10.0)
+        ->and($file->currentVersion())->toBe(2)
+        ->and(Storage::disk('artifacts')->get($file->versionPath(1)))->toBe($table('One'))
+        ->and(Storage::disk('artifacts')->get($file->versionPath(2)))->toBe($table('Two'));
+});

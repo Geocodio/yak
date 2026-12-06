@@ -8,6 +8,7 @@ use App\Enums\NoteSurface;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadNote;
+use App\Services\SharedFiles\ParsedSharedFile;
 use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Files\SandboxFiles;
 use Dom\Element;
@@ -72,20 +73,22 @@ class NoteAnchors
     /**
      * The anchor of a note on a shared file, pointed at the same element in a newer version of the file: found by its
      * id (the text must still start the same way), then by its selector, then as the first element of its tag whose
-     * text starts with the anchor's text. Null when the element is gone.
+     * text starts with the anchor's text. Null when the element is gone, or when the file is over the caps of
+     * `SharedFileIds::parse`.
      *
      * @param  array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}  $anchor
      * @return array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|null
      */
-    public static function relocateSharedFile(array $anchor, string $html): ?array
+    public static function relocateSharedFile(array $anchor, string|ParsedSharedFile $html): ?array
     {
-        try {
-            $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
-        } catch (Throwable) {
+        $file = is_string($html) ? SharedFileIds::parse($html) : $html;
+
+        if ($file === null) {
             return null;
         }
 
-        $textStillMatches = fn (Element $element): bool => $anchor['text'] === '' || str_starts_with(SharedFileIds::textOf($element), $anchor['text']);
+        $document = $file->document;
+        $textStillMatches = fn (Element $element): bool => $anchor['text'] === '' || str_starts_with($file->textOf($element), $anchor['text']);
         $found = null;
 
         if ($anchor['yakId'] !== null && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $anchor['yakId']) === 1) {
@@ -170,8 +173,9 @@ class NoteAnchors
             $current = $file->currentVersion();
 
             $html = Storage::disk('artifacts')->get($file->versionPath($current));
+            $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
 
-            if (! is_string($html) || strlen($html) > SharedFileIds::MAX_BYTES) {
+            if ($parsed === null) {
                 continue;
             }
 
@@ -182,7 +186,7 @@ class NoteAnchors
                     continue;
                 }
 
-                $moved = self::relocateSharedFile($anchor, $html);
+                $moved = self::relocateSharedFile($anchor, $parsed);
                 $changes = $moved === null
                     ? ['state' => NoteState::Outdated]
                     : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];
