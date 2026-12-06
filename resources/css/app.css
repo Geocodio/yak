@@ -703,6 +703,15 @@ details[open] > summary > .activity-chevron {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
+.cm-editor .cm-tooltip.note-tooltip {
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card, 8px);
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--shadow-overlay);
+}
+
 .cm-notes-gutter {
     width: 26px;
 }

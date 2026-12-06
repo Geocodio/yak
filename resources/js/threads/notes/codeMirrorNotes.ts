@@ -129,6 +129,7 @@ function selectedLines(view: EditorView): { startLine: number; endLine: number; 
 export function notesExtension(handlers: { current: NotesEditorHandlers }): Extension[] {
     const bubbleCreate = (view: EditorView): TooltipView => {
         const dom = document.createElement('div');
+        dom.className = 'note-tooltip';
         const root = createRoot(dom);
 
         renderInto(root, view, handlers);
@@ -138,6 +139,7 @@ export function notesExtension(handlers: { current: NotesEditorHandlers }): Exte
 
     const selectionCreate = (view: EditorView): TooltipView => {
         const dom = document.createElement('div');
+        dom.className = 'note-tooltip';
         const root = createRoot(dom);
         let isWriting = false;
         let shownKey = '';
