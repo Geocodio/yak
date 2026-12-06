@@ -107,13 +107,16 @@ test('sends nothing while nobody else is present', () => {
 });
 
 test('sends where when the spot changes and not when it repeats', () => {
-    const { presence, layer } = setup();
+    const { presence, clock, layer } = setup();
 
     layer.report(board);
     layer.report({ ...board });
     layer.report({ target: 'file:board', path: 'before' });
     layer.report(null);
     layer.report(null);
+    clock.advance(0);
+    layer.report(null);
+    clock.advance(0);
 
     assert.deepEqual(presence.sentOf('where'), [
         { target: 'file:board', path: null, scrollY: null },
@@ -270,4 +273,29 @@ test('moves the idle clock only while a cursor is in the state', () => {
     clock.advance(3000);
 
     assert.ok(layer.getSnapshot().now >= first + 2000);
+});
+
+test('sends one where with the new spot when a spot is swapped for another in the same task', () => {
+    const { presence, clock, layer } = setup();
+
+    layer.report(board);
+    layer.report(null);
+    layer.report({ target: 'app', path: '/deals' });
+    clock.advance(0);
+
+    assert.deepEqual(presence.sentOf('where'), [
+        { target: 'file:board', path: null, scrollY: null },
+        { target: 'app', path: '/deals', scrollY: null },
+    ]);
+});
+
+test('still sends null when a spot ends and no other follows', () => {
+    const { presence, clock, layer } = setup();
+
+    layer.report(board);
+    layer.report(null);
+    clock.advance(0);
+
+    assert.deepEqual(presence.sentOf('where').at(-1), { target: null, path: null, scrollY: null });
+    assert.equal(layer.getSnapshot().mine, null);
 });

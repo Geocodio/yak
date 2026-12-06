@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Models\Thread;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadNote;
 
@@ -590,5 +591,41 @@ it('keeps the live layer out of the phone web view', function () {
         expect(array_values(array_filter($channels, fn (string $name) => str_contains($name, 'presence'))))->toBe([]);
         assertNoLiveLayer($page);
         $page->assertNoJavaScriptErrors();
+    });
+});
+
+/** The thread's running app is up, so the picker offers it and a frame shows it. */
+function liveAppReady(Thread $thread): void
+{
+    config(['yak.deployments.hostname_suffix' => 'yak.example.com']);
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+}
+
+/** Picks a target in the Preview picker of a page whose Preview is already open. */
+function pickLiveTarget(mixed $page, string $target): mixed
+{
+    return $page->click('[data-testid="preview-target-picker"]')->click("[data-testid=\"preview-target-{$target}\"]")->wait(1.5);
+}
+
+it('keeps following while the teammate moves from a file to the running app and back', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        liveAppReady($thread);
+        [$priyaPage, $jonasPage] = priyaScrolledOnLiveFile($file, $priya, $jonas, $url);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5)->assertPresent(LIVE_FOLLOW_CHIP)->assertPresent('[data-testid="shared-file-view"]');
+
+        test()->actingAs($priya);
+        pickLiveTarget($priyaPage, 'app');
+        $jonasPage->wait(2);
+        $jonasPage->assertPresent(LIVE_FOLLOW_CHIP)
+            ->assertAttribute(LIVE_DOCK, 'data-following-person-id', (string) $priya->id)
+            ->assertMissing('[data-testid="shared-file-view"]')
+            ->assertPresent('[data-testid="preview-path"]');
+
+        pickLiveTarget($priyaPage, "file:{$file->public_id}");
+        $jonasPage->wait(2);
+        $jonasPage->assertPresent(LIVE_FOLLOW_CHIP)->assertPresent('[data-testid="shared-file-view"]')->assertNoJavaScriptErrors();
     });
 });

@@ -93,6 +93,7 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
     let isCursorOut = false;
     let lastDraft: { anchor: DraftAnchor } | null = null;
     let tickTimer: unknown = null;
+    let pendingLeave: unknown = null;
     let view: LiveSnapshot = { threadId, state, mine, isPointerVisible, now: clock.now() };
     const listeners = new Set<() => void>();
     const cursorThrottle = createThrottle(clock, CURSOR_EVERY_MS);
@@ -138,6 +139,18 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
         scrollThrottle.cancel();
         isCursorOut = false;
         lastDraft = null;
+    };
+
+    const moveTo = (spot: Spot | null): void => {
+        if (spot === null ? mine === null : isSameSpot(mine, spot)) {
+            return;
+        }
+
+        mine = spot;
+        myScroll = null;
+        stopSending();
+        sendWhere();
+        publish();
     };
 
     const onPresence = (): void => {
@@ -196,16 +209,28 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
             myId = id;
         },
 
+        /**
+         * A null waits one task before it goes out, so leaving one output for another (one panel unmounts,
+         * the next one mounts) reaches teammates as one move and a follower is not dropped in between.
+         */
         report(spot: Spot | null): void {
-            if (spot === null ? mine === null : isSameSpot(mine, spot)) {
+            if (spot === null) {
+                if (mine !== null && pendingLeave === null) {
+                    pendingLeave = clock.setTimeout(() => {
+                        pendingLeave = null;
+                        moveTo(null);
+                    }, 0);
+                }
+
                 return;
             }
 
-            mine = spot;
-            myScroll = null;
-            stopSending();
-            sendWhere();
-            publish();
+            if (pendingLeave !== null) {
+                clock.clearTimeout(pendingLeave);
+                pendingLeave = null;
+            }
+
+            moveTo(spot);
         },
 
         reportScroll(scrollY: number): void {
