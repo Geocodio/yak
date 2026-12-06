@@ -234,3 +234,20 @@ it('shows Yak\'s own folded notes under Yak', function () {
 
     expect($note)->not->toBeNull()->and($note['authorName'])->toBe('Yak');
 });
+
+it('shows the request on the Working row, not Yak\'s CI note that went along with it', function () {
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    [$thread, $run, , , $fakes] = threadWorkingForJonas([$priya, $sam]);
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort');
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    PendingSteeringMessage::queueFor($thread->headTask(), 'CI failed on an earlier push: 3 tests are red.', 'ci');
+
+    expect(app(QueuedMessageRunner::class)->afterTurn($run))->not->toBeNull();
+
+    $queue = buildQueue($thread->refresh(), $sam)[1];
+
+    expect($queue['workingFor']['person']['name'])->toBe('Priya Nair')
+        ->and($queue['workingFor']['text'])->toBe('Request number 0');
+});

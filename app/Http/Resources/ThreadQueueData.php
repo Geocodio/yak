@@ -49,15 +49,16 @@ final class ThreadQueueData
     }
 
     /**
-     * Who the running turn is for and what it was asked: the turn's prompt row, else its first drained message.
+     * Who the running turn is for and what it was asked: the turn's prompt row, else its first drained message that
+     * Yak did not write itself.
      *
      * @return array{person: ?PersonRef, text: string}
      */
     private static function workingFor(Thread $thread, TaskRun $turn): array
     {
-        $messages = ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get(['kind', 'text', 'author_user_id', 'author_name']);
+        $messages = ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get(['kind', 'text', 'author_user_id', 'author_name', 'source']);
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
-        $asked = $messages->first(fn (ThreadTurnMessage $message): bool => filled($message->text));
+        $asked = filled($prompt?->text) ? $prompt : $messages->first(fn (ThreadTurnMessage $message): bool => filled($message->text) && ! in_array($message->source, PendingSteeringMessage::YAK_SOURCES, true));
         $text = (string) strtok((string) ($asked->text ?? ''), "\n");
         $person = null;
 
