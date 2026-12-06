@@ -72,7 +72,8 @@ it('queues a note set while Claude works for the sender', function () {
         ->and($queued->note_set['notes'])->toHaveCount(2)
         ->and($queued->author_user_id)->toBe($priya->id)
         ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
-        ->and($run->refresh()->prompt)->not->toContain('Pinned notes');
+        ->and($run->refresh()->prompt)->not->toContain('Pinned notes')
+        ->and(ThreadNote::query()->where('thread_id', $thread->id)->pluck('state')->unique()->all())->toBe([NoteState::Sent]);
 });
 
 it("does not answer Claude's open question", function () {
