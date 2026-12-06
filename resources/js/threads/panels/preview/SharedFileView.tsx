@@ -7,7 +7,9 @@ import { OutputStage } from '@/threads/output/OutputStage';
 import { currentVersion } from '@/threads/output/outputTargets';
 import { raw } from '@/routes/shared-files';
 import { isSharedFileNote, type SharedFileNote } from '@/types/thread-notes';
-import type { SharedFile } from '@/types/threads';
+import type { SharedFile, ThreadData } from '@/types/threads';
+import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
+import { PointerToggle } from './PointerToggle';
 import { SharedFileBar } from './SharedFileBar';
 
 type Props = {
@@ -17,6 +19,7 @@ type Props = {
     picker: ReactNode;
     focusNoteNumber?: number | null;
     focusToken?: number;
+    thread: ThreadData;
 };
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -24,10 +27,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /** One shared HTML file in the dock: the bar, the framed file with its pins, and the note mode hints. */
-export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0 }: Props) {
+export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0, thread }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isBefore, setIsBefore] = useState(false);
     const version = currentVersion(file);
+    const spot = isBefore ? null : { target: `file:${file.id}`, path: null };
+    const live = useLiveSpot(thread, spot);
     const isBeforeRef = useRef(isBefore);
     isBeforeRef.current = isBefore;
 
@@ -69,7 +74,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
     return (
         <div className="relative flex min-h-0 flex-1 flex-col" data-testid="shared-file-view" data-file-id={file.id}>
             <ReportSpot spot={{ target: `file:${file.id}`, path: isBefore ? 'before' : null }} />
-            <SharedFileBar file={file} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} isBefore={isBefore} onBeforeChange={changeBefore} picker={picker} />
+            <SharedFileBar file={file} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} isBefore={isBefore} onBeforeChange={changeBefore} picker={picker} pointerToggle={live.others.length > 0 ? <PointerToggle isVisible={live.isPointerVisible} onChange={liveLayer.setPointerVisible} /> : null} />
             <OutputStage
                 src={src}
                 title={`${file.name}, version ${isBefore ? version - 1 : version}`}
@@ -83,6 +88,8 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
                 isLayerOn={isLayerOn}
                 onKey={handleKey}
                 onNoteSaved={() => setIsNoteMode(false)}
+                thread={thread}
+                spot={spot}
             />
             {isTrayHidden && !isBefore && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} />}
         </div>

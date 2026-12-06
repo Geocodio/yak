@@ -97,3 +97,180 @@ it('shows no chip to a person who has the same output open', function () {
         $jonasPage->assertMissing(LIVE_CHIP);
     });
 });
+
+const LIVE_CURSOR = '[data-testid="live-cursor"]';
+const LIVE_TOGGLE = '[data-testid="live-pointer-toggle"]';
+
+/** Records every whisper this page sends, with whether the pointer switch was in the page when it left. */
+function recordWhispers(mixed $page, Thread $thread): void
+{
+    $page->script("(() => { window.__whispers = []; const channel = window.Echo.connector.pusher.channel('presence-thread-presence.{$thread->public_id}'); const trigger = channel.trigger.bind(channel); channel.trigger = (event, data) => { window.__whispers.push({ event, hasToggle: document.querySelector('[data-testid=\"live-pointer-toggle\"]') !== null, isGone: data !== null && typeof data === 'object' && data.anchor === null }); return trigger(event, data); }; })()");
+}
+
+/** @return list<array{event: string, hasToggle: bool, isGone: bool}> */
+function whispersOf(mixed $page, string $event): array
+{
+    return $page->script("window.__whispers.filter((whisper) => whisper.event === '{$event}')");
+}
+
+function hoverLiveCard(mixed $page): void
+{
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->hover(SHARED_PREVIEW_CARD));
+    $page->wait(0.6);
+}
+
+/** Priya and Jonas both on board.html; each page is returned already on the file. */
+function bothOnLiveFile(Artifact $file, User $priya, User $jonas, string $url, array $widths = [1280, 1280], array $options = []): array
+{
+    $priyaPage = joinAs($priya, $url, 'light', $options)->resize($widths[0], 800);
+    $jonasPage = joinAs($jonas, $url, 'light', $options)->resize($widths[1], 800);
+    test()->actingAs($priya);
+    openLiveFile($priyaPage, $file);
+    test()->actingAs($jonas);
+    openLiveFile($jonasPage, $file);
+    $priyaPage->wait(1);
+
+    return [$priyaPage, $jonasPage];
+}
+
+it('puts a teammate\'s pointer on the same element at another width and scroll', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url, [1280, 1600]);
+
+        $priyaPage->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->script('window.scrollTo(0, 200); true'));
+        hoverLiveCard($priyaPage);
+        $jonasPage->wait(0.5)->assertPresent(LIVE_CURSOR)->assertAttribute(LIVE_CURSOR, 'data-person-id', (string) $priya->id);
+
+        $card = null;
+        $jonasPage->withinFrame(SHARED_PREVIEW_FRAME, function ($frame) use (&$card): void {
+            $card = $frame->script("(() => { const box = document.querySelector('" . SHARED_PREVIEW_CARD . "').getBoundingClientRect(); return [box.left, box.top, box.right, box.bottom]; })()");
+        });
+        $frameBox = $jonasPage->script("(() => { const box = document.querySelector('[data-testid=\"output-frame\"]').getBoundingClientRect(); return [box.left, box.top]; })()");
+        $cursor = $jonasPage->script("(() => { const box = document.querySelector('" . LIVE_CURSOR . "').getBoundingClientRect(); return [box.left, box.top]; })()");
+
+        expect($cursor[0])->toBeGreaterThanOrEqual($frameBox[0] + $card[0] - 1)->toBeLessThanOrEqual($frameBox[0] + $card[2] + 1)
+            ->and($cursor[1])->toBeGreaterThanOrEqual($frameBox[1] + $card[1] - 1)->toBeLessThanOrEqual($frameBox[1] + $card[3] + 1);
+        $jonasPage->assertNoJavaScriptErrors();
+    });
+});
+
+it('fades a pointer that stops and removes it when its owner leaves the file', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+
+        hoverLiveCard($priyaPage);
+        $jonasPage->wait(0.3)->assertAttribute(LIVE_CURSOR, 'data-idle', 'false');
+        $jonasPage->wait(4)->assertAttribute(LIVE_CURSOR, 'data-idle', 'true');
+
+        test()->actingAs($priya);
+        $priyaPage->click('[data-testid="preview-target-picker"]')->click('[data-testid="preview-target-app"]');
+        $jonasPage->wait(1.5)->assertMissing(LIVE_CURSOR);
+    });
+});
+
+it('shows the pointer toggle before the first pointer leaves', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+        recordWhispers($jonasPage, $thread);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+        test()->actingAs($jonas);
+        $jonasPage->assertMissing(LIVE_TOGGLE);
+        openLiveFile($jonasPage, $file);
+        $jonasPage->assertPresent(LIVE_TOGGLE)->assertSeeIn(LIVE_TOGGLE, 'Pointer visible');
+        hoverLiveCard($jonasPage);
+
+        $cursors = whispersOf($jonasPage, 'client-cursor');
+        expect($cursors)->not->toBeEmpty()
+            ->and(array_filter($cursors, fn (array $whisper): bool => ! $whisper['hasToggle']))->toBeEmpty();
+    });
+});
+
+it('stops sending the pointer when Pointer visible is turned off', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+        recordWhispers($jonasPage, $thread);
+
+        hoverLiveCard($jonasPage);
+        $priyaPage->wait(0.5)->assertPresent(LIVE_CURSOR);
+
+        $jonasPage->click(LIVE_TOGGLE)->assertSeeIn(LIVE_TOGGLE, 'Pointer hidden')->assertAttribute(LIVE_TOGGLE, 'aria-pressed', 'false');
+        $jonasPage->script('window.__whispers.length = 0');
+        hoverLiveCard($jonasPage);
+        $jonasPage->wait(1);
+
+        $sent = whispersOf($jonasPage, 'client-cursor');
+        expect(array_filter($sent, fn (array $whisper): bool => ! $whisper['isGone']))->toBeEmpty();
+        $priyaPage->assertMissing(LIVE_CURSOR);
+    });
+});
+
+it('sends no pointer while the teammate is in the conversation only', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        joinAs($jonas, $url)->resize(1280, 800);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+        recordWhispers($priyaPage, $thread);
+
+        hoverLiveCard($priyaPage);
+        $priyaPage->wait(2);
+
+        expect(whispersOf($priyaPage, 'client-cursor'))->toBeEmpty();
+        $priyaPage->assertMissing(LIVE_TOGGLE);
+    });
+});
+
+it('shows no pointers on Before', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'));
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+        recordWhispers($jonasPage, $thread);
+
+        test()->actingAs($priya);
+        $priyaPage->click('[data-testid="shared-file-before"]')->wait(1);
+        test()->actingAs($jonas);
+        $jonasPage->click('[data-testid="shared-file-before"]')->wait(1);
+        $jonasPage->script('window.__whispers.length = 0');
+        hoverLiveCard($jonasPage);
+        $priyaPage->wait(0.5);
+
+        expect(whispersOf($jonasPage, 'client-cursor'))->toBeEmpty();
+        $priyaPage->assertMissing(LIVE_CURSOR)->assertMissing(LIVE_TOGGLE);
+    });
+});
+
+it('shows the cursor with its note marker while its owner is in note mode', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+
+        test()->actingAs($priya);
+        $priyaPage->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+        hoverLiveCard($priyaPage);
+
+        $jonasPage->wait(0.5)->assertAttribute(LIVE_CURSOR, 'data-mode', 'note')->assertPresent(LIVE_CURSOR . ' .live-cursor-note')
+            ->screenshot(filename: "step-8-cursor-{$theme}")
+            ->assertNoJavaScriptErrors();
+    });
+})->with(['light']);
+
+it('jumps without a glide when the person prefers reduced motion', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url, [1280, 1280], ['reducedMotion' => 'reduce']);
+
+        hoverLiveCard($priyaPage);
+        $jonasPage->wait(0.5)->assertPresent(LIVE_CURSOR);
+
+        // The page's reduced-motion reset rounds every duration down to a hundred thousandth of a second.
+        expect((float) $jonasPage->script("getComputedStyle(document.querySelector('" . LIVE_CURSOR . "')).transitionDuration"))->toBeLessThan(0.001);
+    });
+});

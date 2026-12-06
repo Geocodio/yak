@@ -81,6 +81,7 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
                     notes={notes}
                     isLayerOn={isLayerOn}
                     picker={picker}
+                    thread={thread}
                     focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
                     focusToken={previewRequest?.id ?? 0}
                 />

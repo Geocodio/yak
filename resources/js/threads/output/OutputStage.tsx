@@ -6,6 +6,10 @@ import { NotePin, elementLabel } from '@/threads/notes/NotePin';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import type { SharedFileNote } from '@/types/thread-notes';
 import { pagePosition, type FrameAnchor, type FrameRect } from './frameMessages';
+import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
+import type { Spot } from '@/threads/presence/liveLayer';
+import type { ThreadData } from '@/types/threads';
+import { LiveCursors } from './LiveCursors';
 import { useOutputFrame } from './useOutputFrame';
 
 /** How long the tint over an element lasts after Claude finishes its note. */
@@ -36,6 +40,9 @@ type Props = {
     /** Called after a note is saved, so the caller can leave note mode. */
     onNoteSaved: () => void;
     keepScrollOnReload?: boolean;
+    thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt'>;
+    /** Where this person is while the frame shows; null where teammates' pointers and drafts do not belong. */
+    spot: Spot | null;
 };
 
 function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSProperties {
@@ -49,7 +56,7 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, artifactId, version, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true }: Props) {
+export function OutputStage({ src, title, artifactId, version, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot }: Props) {
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -58,6 +65,8 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
     const [justDone, setJustDone] = useState<Set<number>>(new Set());
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
     const output = useOutputFrame(frame, shown.src);
+    const live = useLiveSpot(thread, spot);
+    const isSharingPointer = live.others.length > 0 && live.isPointerVisible;
     const isNoteModeRef = useRef(isNoteMode);
     const draftRef = useRef<Draft | null>(null);
     const versionRef = useRef(shown.version);
@@ -80,7 +89,12 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
         }
     }, [src, version, draft, shown.src, shown.version, keepScrollOnReload]);
 
-    const { scrollTo, setMode, track } = output;
+    const { scrollTo, setMode, track, setPointerReports, onPointer } = output;
+
+    // The frame reports my pointer only while somebody else is on this file and I let them see it.
+    useEffect(() => setPointerReports(isSharingPointer), [isSharingPointer, setPointerReports]);
+
+    useEffect(() => onPointer((pointer) => (pointer.anchor === null ? liveLayer.hideCursor() : liveLayer.sendCursor(pointer.anchor, pointer.x, pointer.y, pointer.mode))), [onPointer]);
 
     useEffect(() => {
         if (output.isReady && restoreScroll.current !== null) {
@@ -91,12 +105,18 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
 
     useEffect(() => setMode(isNoteMode), [isNoteMode, setMode, output.isReady]);
 
-    const anchorsKey = JSON.stringify(shownNotes.map((note) => [note.id, note.anchor.yakId, note.anchor.selector, note.anchor.tag, note.anchor.text]).concat(draft === null ? [] : [['draft', draft.anchor.id, draft.anchor.selector, draft.anchor.tag, draft.anchor.text]]));
+    const anchorsKey = JSON.stringify(
+        shownNotes
+            .map((note) => [note.id, note.anchor.yakId, note.anchor.selector, note.anchor.tag, note.anchor.text])
+            .concat(draft === null ? [] : [['draft', draft.anchor.id, draft.anchor.selector, draft.anchor.tag, draft.anchor.text]])
+            .concat(live.cursors.map((cursor) => [`cursor:${cursor.person.id}`, cursor.anchor.id, cursor.anchor.selector, cursor.anchor.tag, cursor.anchor.text])),
+    );
 
     useEffect(() => {
         track([
             ...shownNotes.map((note) => ({ key: String(note.id), anchor: { id: note.anchor.yakId, selector: note.anchor.selector, tag: note.anchor.tag, text: note.anchor.text } })),
             ...(draft === null ? [] : [{ key: 'draft', anchor: draft.anchor }]),
+            ...live.cursors.map((cursor) => ({ key: `cursor:${cursor.person.id}`, anchor: cursor.anchor })),
         ]);
         // anchorsKey stands for the anchors; the arrays themselves change on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -216,6 +236,8 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
                     .map((note) => (
                         <div key={`tint-${note.id}`} className="note-just-done" style={boxStyle(output.rects[String(note.id)] as FrameRect, output.scroll)} data-testid="note-just-done" />
                     ))}
+
+                <LiveCursors cursors={live.cursors} rects={output.rects} scroll={output.scroll} width={width} height={height} />
 
                 {draft !== null && draftRect !== null && (
                     <>

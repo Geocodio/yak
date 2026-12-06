@@ -752,3 +752,64 @@ details[open] > summary > .activity-chevron {
     outline: 1.5px solid var(--accent);
     outline-offset: 1px;
 }
+
+/*
+ * A teammate's pointer on a shared file: an arrow in their colour, a tag with their first name and, in note mode, the
+ * small note marker. It glides and fades only when the person allows motion; otherwise it jumps and changes opacity.
+ */
+.live-cursor {
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 5;
+}
+
+.live-cursor[data-idle='true'] {
+    opacity: 0.3;
+}
+
+.live-cursor-tag {
+    position: absolute;
+    top: 17px;
+    left: 14px;
+    border-radius: 6px;
+    background: var(--person);
+    padding: 1px 6px;
+    color: var(--accent-ink);
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.live-cursor[data-idle='true'] .live-cursor-tag {
+    opacity: 0;
+}
+
+.live-cursor-note {
+    position: absolute;
+    top: -3px;
+    left: 15px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50% 50% 50% 2px;
+    background: var(--person);
+    box-shadow: 0 0 0 1.5px var(--bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .live-cursor {
+        transition: translate 100ms linear;
+    }
+
+    .live-cursor[data-idle='true'] {
+        transition:
+            translate 100ms linear,
+            opacity 700ms ease;
+    }
+
+    .live-cursor-tag {
+        transition: opacity 400ms ease;
+    }
+}

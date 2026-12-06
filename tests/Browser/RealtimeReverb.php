@@ -73,11 +73,13 @@ function useRealtimeReverb(): mixed
 /**
  * Signs in as the person (in the light or the dark theme), opens the thread page and waits until its presence subscription succeeded.
  * The browser runs the app in the test's own process, so the next call signs the next person in.
+ *
+ * @param  array<string, mixed>  $options  Playwright page options, such as `['reducedMotion' => 'reduce']`.
  */
-function joinAs(User $user, string $url, string $theme = 'light'): mixed
+function joinAs(User $user, string $url, string $theme = 'light', array $options = []): mixed
 {
     test()->actingAs($user);
-    $page = $theme === 'dark' ? visit($url)->inDarkMode() : visit($url);
+    $page = $theme === 'dark' ? visit($url, $options)->inDarkMode() : visit($url, $options);
     $threadId = basename(parse_url($url, PHP_URL_PATH));
 
     for ($attempt = 0; $attempt < 60; $attempt++) {

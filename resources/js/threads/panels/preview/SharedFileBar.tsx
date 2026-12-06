@@ -16,12 +16,14 @@ type Props = {
     isBefore: boolean;
     onBeforeChange: (before: boolean) => void;
     picker: ReactNode;
+    /** The pointer switch; null while nobody else is on the file. */
+    pointerToggle?: ReactNode;
 };
 
 const SEGMENT = 'h-6 cursor-pointer rounded-control px-2 text-[12px] disabled:cursor-default disabled:opacity-50';
 
 /** The bar over a shared file in Preview: the target picker, the version, who asked, Before and After, Add note, link and new tab. */
-export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, picker }: Props) {
+export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, picker, pointerToggle = null }: Props) {
     const version = currentVersion(file);
     const isCompareAvailable = version >= 2;
 
@@ -34,6 +36,8 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, i
             {isLayerOn && file.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
 
             <span className="ml-auto" />
+
+            {pointerToggle}
 
             {isCompareAvailable && (
                 <div className="inline-flex items-center gap-0.5 rounded-control border border-hair bg-panel-2 p-0.5" role="group" aria-label="Version shown">
