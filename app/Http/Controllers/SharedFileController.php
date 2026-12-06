@@ -39,7 +39,9 @@ class SharedFileController extends Controller
     /**
      * The file's bytes, for the viewer's frame and for downloads. An HTML report is served in a sandbox so a
      * report's scripts run in an opaque origin (`allow-scripts` without `allow-same-origin`), so they
-     * cannot read Yak's cookies or storage or call Yak as the person, whether framed or opened directly.
+     * cannot read Yak's cookies or storage or call Yak as the person, whether framed or opened directly. Sharing
+     * with the team shares the file as it is now: a version other than the current one is served only to people
+     * who can read the thread, and everyone else gets the missing-file 404.
      */
     public function raw(Request $request, string $publicId): Response|BinaryFileResponse|StreamedResponse
     {
@@ -57,6 +59,7 @@ class SharedFileController extends Controller
             : null;
 
         abort_if($keptPath === null && $version !== $file->currentVersion(), 404);
+        abort_if($version !== $file->currentVersion() && ! $this->canReadThread($request, $file), 404);
 
         $withNotes = $file->sharedKind() === 'report' && $request->boolean('notes');
         $needsIds = $keptPath === null && $file->sharedKind() === 'report';

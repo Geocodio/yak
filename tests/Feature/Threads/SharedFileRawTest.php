@@ -191,3 +191,23 @@ it('serves the file\'s scripts, styles and line breaks as the file wrote them', 
         ->not->toContain('</br>')
         ->not->toContain('</img>');
 })->with(['plain' => [''], 'notes' => ['notes=1'], 'notes and version' => ['notes=1&version=1']]);
+
+it('serves an earlier version of a file shared with the team only to people who can see the thread', function () {
+    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+    collectSharedFile($this->sandboxes, $this->thread, 'board.html', str_replace('Meridian Clinics', 'Redacted Co', $this->dealBoard));
+    $file->refresh()->update(['shared_with_team' => true]);
+    $missing = $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26) . '/raw');
+
+    $current = rawBody($this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw")->assertOk());
+    $currentByNumber = rawBody($this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?version=2")->assertOk());
+    $earlier = $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?version=1");
+    $earlierWithNotes = $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?version=1&notes=1");
+
+    expect($current)->not->toContain('Meridian Clinics')
+        ->and($currentByNumber)->not->toContain('Meridian Clinics')
+        ->and($earlier->getStatusCode())->toBe(404)
+        ->and($earlier->getContent())->toBe($missing->getContent())
+        ->and($earlierWithNotes->getStatusCode())->toBe(404);
+
+    expect(rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=1")->assertOk()))->toContain('Meridian Clinics');
+});
