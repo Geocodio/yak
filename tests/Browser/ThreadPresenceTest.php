@@ -144,7 +144,7 @@ it('shows nothing new to a person alone', function () {
 it('shows four faces and a count for five people', function (string $theme) {
     withReverbBundle(function () use ($theme) {
         [$priya, , , $url] = presenceThread();
-        $others = collect(['Jonas Lund', 'Sam Example', 'Elena Costa', 'Marta Ruiz'])->map(fn (string $name) => User::factory()->create(['name' => $name]));
+        $others = collect(['Jonas Lund', 'Sam Example', 'Elena Costa', 'Robin Example'])->map(fn (string $name) => User::factory()->create(['name' => $name]));
 
         $priyaPage = joinAs($priya, $url, $theme)->resize(1440, 800);
         $others->each(fn (User $user) => joinAs($user, $url));

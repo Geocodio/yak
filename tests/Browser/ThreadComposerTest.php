@@ -104,13 +104,16 @@ it('says whose work a stop would end', function (string $theme) {
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
     $this->actingAs($sam);
+    $this->mock(ThreadTurns::class, function ($mock) {
+        $mock->shouldReceive('stop')->once();
+    });
 
     $page = ($theme === 'dark' ? visit("/threads/{$thread->public_id}")->inDarkMode() : visit("/threads/{$thread->public_id}"))->resize(1280, 800);
     $page->hover('[data-testid="thread-stop"]')->wait(1);
     $page
         ->assertSeeIn('[data-testid="thread-stop-hint"]', "Stops Claude's work for Jonas")
-        ->screenshot(filename: "step-2-stop-hint-{$theme}")
-        ->assertNoJavaScriptErrors();
+        ->screenshot(filename: "step-2-stop-hint-{$theme}");
+    $page->click('[data-testid="thread-stop"]')->wait(2)->assertNoJavaScriptErrors();
 })->with(['light', 'dark']);
 
 it('gives Stop no hint in a thread with one person', function () {
