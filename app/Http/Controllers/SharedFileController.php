@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\SharedFiles\SharedFileIds;
 use App\Support\ServedFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * One shared file by its unguessable id. People who can read the thread may always open it; when the file is shared
@@ -39,11 +41,88 @@ class SharedFileController extends Controller
      * report's scripts run in an opaque origin (`allow-scripts` without `allow-same-origin`), so they
      * cannot read Yak's cookies or storage or call Yak as the person, whether framed or opened directly.
      */
-    public function raw(Request $request, string $publicId): BinaryFileResponse
+    public function raw(Request $request, string $publicId): Response|BinaryFileResponse|StreamedResponse
     {
         $file = $this->openable($request, $publicId);
 
-        return $this->deliver($file, inline: ! $request->boolean('download') && in_array($file->sharedKind(), ['report', 'image'], true));
+        if ($request->boolean('download')) {
+            return $this->deliver($file, inline: false);
+        }
+
+        $inline = in_array($file->sharedKind(), ['report', 'image'], true);
+        $file->load('versions');
+        $version = $this->requestedVersion($request, $file);
+        $keptPath = $file->hasKeptVersion($version) && Storage::disk('artifacts')->exists($file->versionPath($version))
+            ? $file->versionPath($version)
+            : null;
+
+        abort_if($keptPath === null && $version !== $file->currentVersion(), 404);
+
+        $withNotes = $file->sharedKind() === 'report' && $request->boolean('notes');
+        $needsIds = $keptPath === null && $file->sharedKind() === 'report';
+
+        if (! $withNotes && ! $needsIds) {
+            return ServedFile::response(Storage::disk('artifacts')->path($keptPath ?? (string) $file->disk_path), $file->filename, $inline);
+        }
+
+        $bytes = (string) Storage::disk('artifacts')->get($keptPath ?? (string) $file->disk_path);
+        $bytes = $needsIds ? SharedFileIds::add($bytes) : $bytes;
+
+        if ($withNotes) {
+            $bytes = $this->withNotesScript($bytes);
+        }
+
+        return ServedFile::streamed($bytes, $file->filename, $inline);
+    }
+
+    /**
+     * The version the request asks for: the current one without `version`, else the number, which must be a plain positive integer.
+     */
+    private function requestedVersion(Request $request, Artifact $file): int
+    {
+        $asked = $request->query('version');
+
+        if ($asked === null) {
+            return $file->currentVersion();
+        }
+
+        abort_unless(is_string($asked) && ctype_digit($asked) && (int) $asked >= 1, 404);
+
+        return (int) $asked;
+    }
+
+    /**
+     * Puts the notes script first in `<head>` so its capture listeners run before the file's own. Without a head it
+     * goes after `<html>`, else after the byte order mark and the doctype, else at the very start. Tags inside
+     * comments do not count, and only the first 64 KiB are searched.
+     */
+    private function withNotesScript(string $html): string
+    {
+        $script = '<script>' . (string) file_get_contents(public_path('yak-notes.js')) . '</script>';
+        $bom = str_starts_with($html, "\xEF\xBB\xBF") ? 3 : 0;
+        $head = substr($html, 0, 65536);
+
+        foreach (['head', 'html'] as $tag) {
+            if (preg_match_all('/<!--.*?-->|<' . $tag . '(?:\s[^>]*)?>/is', $head, $matches, PREG_OFFSET_CAPTURE) === false) {
+                continue;
+            }
+
+            foreach ($matches[0] as [$text, $offset]) {
+                if (! str_starts_with($text, '<!--')) {
+                    $end = $offset + strlen($text);
+
+                    return substr($html, 0, $end) . $script . substr($html, $end);
+                }
+            }
+        }
+
+        $at = $bom;
+
+        if (preg_match('/\G\s*(?:<!--.*?-->\s*)*<!doctype[^>]*>/is', $head, $doctype, 0, $bom) === 1) {
+            $at = $bom + strlen($doctype[0]);
+        }
+
+        return substr($html, 0, $at) . $script . substr($html, $at);
     }
 
     private function openable(Request $request, string $publicId): Artifact
