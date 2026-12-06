@@ -1,7 +1,9 @@
 import { cn } from '@geocodio/console-ui';
 import { MessageSquare, Sparkles } from 'lucide-react';
 
-export type ComposerMode = 'ask' | 'comment';
+import type { ComposerMode } from '@/threads/comments/composerMode';
+
+export type { ComposerMode };
 
 const OPTIONS: { id: ComposerMode; label: string; icon: typeof Sparkles }[] = [
     { id: 'ask', label: 'Ask Claude', icon: Sparkles },

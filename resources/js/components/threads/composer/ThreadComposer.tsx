@@ -17,6 +17,7 @@ import { useTypingSignal } from '@/threads/presence/useTypingSignal';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
 import { useMentionPeople } from '@/threads/comments/useMentionPeople';
+import { composerModeState } from '@/threads/comments/composerMode';
 import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
@@ -72,13 +73,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
-    const hasModeSwitch = multiplayer.isLayerOn && !disabled;
-    const isComment = hasModeSwitch && mode === 'comment';
+    const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, mode, disabled });
 
-    // The switch goes away with the layer, and a thread starts on Ask Claude.
+    // A thread starts on Ask Claude; a sent comment switches back too.
     useEffect(() => {
         setMode('ask');
-    }, [multiplayer.isLayerOn, thread.id]);
+    }, [thread.id]);
     const isOwnerless = request !== null && request.starter.key === 'yak' && request.responsibleName === null && !thread.isOwner;
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
     const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
