@@ -44,10 +44,11 @@ private final class StepClock: YakClock, @unchecked Sendable {
         }
     }
 
-    /// Waits until a sleeper is registered, so the advance cannot run ahead of the task that sleeps.
-    func advance(by duration: Duration) async {
+    /// Waits until `sleeperCount` sleepers are registered, so the advance cannot run ahead of the tasks that sleep. A
+    /// sleeper that registers after the advance measures its deadline from the advanced time.
+    func advance(by duration: Duration, sleeperCount: Int = 1) async {
         let deadline = ContinuousClock.now.advanced(by: TestTimeScale.waitBound)
-        while lock.withLock({ sleepers.isEmpty }), ContinuousClock.now < deadline {
+        while lock.withLock({ sleepers.count < sleeperCount }), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(1))
         }
         let target = lock.withLock { elapsed + duration }
@@ -335,10 +336,11 @@ private func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
         await composer.load()
         composer.text = "Half a rep"
         composer.text = "Half a reply"
-        await clock.advance(by: .milliseconds(500))
+        // The draft save (500 ms) and the server sync (700 ms) both sleep before the clock moves.
+        await clock.advance(by: .milliseconds(500), sleeperCount: 2)
         #expect(backend.putTexts.isEmpty)
         await clock.advance(by: .milliseconds(200))
-        #expect(backend.putTexts == ["Half a reply"])
+        #expect(await TestTimeScale.poll { backend.putTexts == ["Half a reply"] })
     }
 
     @Test func flushSavesTheReplyAtOnceAndOnlyWhenItChanged() async throws {

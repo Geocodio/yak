@@ -266,6 +266,58 @@ private struct UnreadableTokenStore: TokenStore {
     }
 }
 
+/// What the real store removals and listings did during one erase: how many ran, how long the slowest took, how many
+/// removals threw, how many listings still held the store and the last events with their offsets. WebKit can list a
+/// removed store again some seconds later, so the order of events shows whether the store keeps coming back or the
+/// calls are slow. It is the failure message of a wait that ran out.
+@MainActor private final class RemovalLog {
+    private var removals = 0
+    private var removalFailures = 0
+    private var slowestRemoval: Duration = .zero
+    private var listings = 0
+    private var slowestListing: Duration = .zero
+    private var listedWithStore = 0
+    private let started = ContinuousClock.now
+    private let storeIDs: Set<UUID>
+    private var timeline: [String] = []
+
+    init(storeIDs: Set<UUID> = []) { self.storeIDs = storeIDs }
+
+    private func note(_ event: String) { timeline.append("\(ContinuousClock.now - started) \(event)") }
+
+    var removal: PreviewWebData.Removal {
+        { [self] storeID in
+            let begin = ContinuousClock.now
+            defer { slowestRemoval = max(slowestRemoval, ContinuousClock.now - begin) }
+            removals += 1
+            note("remove")
+            do { try await PreviewWebData.liveRemoval(storeID) } catch {
+                removalFailures += 1
+                throw error
+            }
+        }
+    }
+
+    var listing: PreviewWebData.Listing {
+        { [self] in
+            let begin = ContinuousClock.now
+            let stores = await PreviewWebData.liveListing()
+            slowestListing = max(slowestListing, ContinuousClock.now - begin)
+            listings += 1
+            let isListed = !storeIDs.isDisjoint(with: stores)
+            if isListed { listedWithStore += 1 }
+            note("list \(isListed)")
+            return stores
+        }
+    }
+
+    var summary: String {
+        "after \(ContinuousClock.now - started): \(removals) removals (\(removalFailures) threw, slowest \(slowestRemoval)), "
+            + "\(listings) listings (slowest \(slowestListing), \(listedWithStore) listed the store); last events: "
+            + timeline.suffix(12).joined(separator: ", ")
+    }
+}
+
 /// The tests that use real WebKit data stores. WebKit's stores are process-global and its network process is shared by
 /// every web view in the test process, so these run one at a time and next to no other WebKit work: they sit in
 /// the one serialized suite that every test using a web view lives in. Each test uses identifiers of its own, and what
@@ -313,8 +365,13 @@ extension WebKitTests {
         }
 
         /// WebKit lets go of a released store a moment later, so an erase that finds it still in use is repeated until it succeeds.
-        private func eraseEventually(_ instance: UUID, defaults: PreviewDefaults) async -> Bool {
-            await TestTimeScale.poll { await PreviewWebData.erase(instanceID: instance, defaults: defaults) }
+        private func eraseEventually(_ instance: UUID, defaults: PreviewDefaults, log: RemovalLog = RemovalLog()) async
+            -> Bool
+        {
+            await TestTimeScale.poll {
+                await PreviewWebData.erase(
+                    instanceID: instance, defaults: defaults, remove: log.removal, listStores: log.listing)
+            }
         }
 
         private func isUnlisted(_ ids: [UUID]) async -> Bool {
@@ -362,7 +419,8 @@ extension WebKitTests {
             let defaults = PreviewDefaults()
             let instance = UUID()
             await setCookie("saved", for: instance, defaults: defaults)
-            #expect(await eraseEventually(instance, defaults: defaults))
+            let log = RemovalLog(storeIDs: [PreviewDataStoreID.for(instanceID: instance)])
+            #expect(await eraseEventually(instance, defaults: defaults, log: log), "\(log.summary)")
             #expect(await isUnlistedEventually([PreviewDataStoreID.for(instanceID: instance)], defaults: defaults))
             #expect(defaults.data(forKey: PreviewWebData.pendingKey) == nil)
             #expect(try known(defaults).isEmpty)
