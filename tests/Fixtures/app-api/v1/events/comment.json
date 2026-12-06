@@ -1,0 +1,97 @@
+{
+    "broadcasts": [
+        {
+            "createdAt": "2026-11-15T12:00:00+00:00",
+            "data": {
+                "author": {
+                    "avatarUrl": null,
+                    "colour": 2,
+                    "firstName": "Priya",
+                    "id": 2,
+                    "initials": "PN",
+                    "name": "Priya Nair"
+                },
+                "html": "<p><mark data-mention>@Jonas Lund</mark>, the Won column is the one to rename</p>\n",
+                "id": 1,
+                "isFirst": true,
+                "mentions": [
+                    {
+                        "avatarUrl": null,
+                        "colour": 1,
+                        "firstName": "Jonas",
+                        "id": 1,
+                        "initials": "JL",
+                        "name": "Jonas Lund"
+                    }
+                ]
+            },
+            "sequence": 1,
+            "type": "comment"
+        },
+        {
+            "createdAt": "2026-11-15T12:00:00+00:00",
+            "data": {
+                "blockedReason": null,
+                "ownerSide": "yak",
+                "pullRequestOpening": null,
+                "runnerState": "none",
+                "sandboxState": "none",
+                "showKey": "<volatile:string>",
+                "status": "open"
+            },
+            "sequence": 2,
+            "type": "thread"
+        }
+    ],
+    "catchUp": {
+        "events": [
+            {
+                "createdAt": "2026-11-15T12:00:00+00:00",
+                "data": {
+                    "author": {
+                        "avatarUrl": null,
+                        "colour": 2,
+                        "firstName": "Priya",
+                        "id": 2,
+                        "initials": "PN",
+                        "name": "Priya Nair"
+                    },
+                    "html": "<p><mark data-mention>@Jonas Lund</mark>, the Won column is the one to rename</p>\n",
+                    "id": 1,
+                    "isFirst": true,
+                    "mentions": [
+                        {
+                            "avatarUrl": null,
+                            "colour": 1,
+                            "firstName": "Jonas",
+                            "id": 1,
+                            "initials": "JL",
+                            "name": "Jonas Lund"
+                        }
+                    ]
+                },
+                "sequence": 1,
+                "type": "comment"
+            },
+            {
+                "createdAt": "2026-11-15T12:00:00+00:00",
+                "data": {
+                    "blockedReason": null,
+                    "ownerSide": "yak",
+                    "pullRequestOpening": null,
+                    "runnerState": "none",
+                    "sandboxState": "none",
+                    "showKey": "<volatile:string>",
+                    "status": "open"
+                },
+                "sequence": 2,
+                "type": "thread"
+            }
+        ],
+        "latestSequence": 2,
+        "source": "window"
+    },
+    "pointers": [],
+    "scenario": "comment",
+    "source": "synthetic"
+}

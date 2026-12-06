@@ -16,6 +16,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadEventWindow;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadQuestionEvents;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 use Tests\Support\InMemoryThreadEventWindow;
 
-const EVENT_FIXTURE_SCENARIOS = ['simple-turn', 'steer', 'question', 'failed-turn', 'stream-reset', 'pointer', 'diff-updated'];
+const EVENT_FIXTURE_SCENARIOS = ['simple-turn', 'steer', 'question', 'failed-turn', 'stream-reset', 'pointer', 'diff-updated', 'comment'];
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
@@ -349,6 +350,24 @@ it('records a diff update after a turn', function () {
         ->and(json_encode($last['data']))->toBe('{}')
         ->and($turn['data']['state'])->toBe('completed')
         ->and(end($recorded['catchUp']['events'])['type'])->toBe('diff.updated');
+});
+
+it('records a comment with a mention', function () {
+    $teammate = User::factory()->create(['name' => 'Priya Nair']);
+    $this->user->update(['name' => 'Jonas Lund']);
+    app(ThreadParticipants::class)->record($this->thread, $this->user);
+
+    $this->actingAs($teammate)->postJson(route('threads.comments.store', $this->thread), ['body' => '@Jonas Lund, the Won column is the one to rename'])->assertOk();
+
+    $recorded = writeScenario($this, 'comment', 'synthetic', dispatchedBroadcasts());
+    $comment = collect($recorded['broadcasts'])->firstWhere('type', 'comment');
+
+    expect(array_keys($comment['data']))->toBe(['id', 'author', 'html', 'mentions', 'isFirst'])
+        ->and($comment['data']['author']['name'])->toBe('Priya Nair')
+        ->and($comment['data']['isFirst'])->toBeTrue()
+        ->and($comment['data']['mentions'][0]['name'])->toBe('Jonas Lund')
+        ->and($comment['data']['author']['colour'])->not->toBeNull()
+        ->and(collect($recorded['catchUp']['events'])->firstWhere('type', 'comment')['data'])->toBe($comment['data']);
 });
 
 it('writes every scenario', function () {
