@@ -9,6 +9,7 @@ use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
@@ -159,6 +160,55 @@ class ThreadNotes
         }
 
         return $result;
+    }
+
+    /**
+     * Records Claude's outcome for one note of the set the run reads. Only a note of this run's own set counts, and
+     * only while it is sent (or already answered, so Claude can correct itself); the note keeps its own thread, which
+     * after `/clear` is an earlier one.
+     */
+    public function reportOutcome(TaskRun $run, int $number, string $outcome, string $summary): bool
+    {
+        $noteIds = $this->noteIdsOf($run);
+
+        if ($noteIds === []) {
+            return false;
+        }
+
+        $note = ThreadNote::query()->whereKey($noteIds)->where('number', $number)->whereIn('state', [NoteState::Sent, NoteState::Done])->first();
+
+        if ($note === null) {
+            return false;
+        }
+
+        $note->forceFill([
+            'state' => NoteState::Done,
+            'outcome' => $outcome,
+            'outcome_summary' => $summary,
+            'outcome_task_run_id' => $run->id,
+            'answered_at' => now(),
+        ])->save();
+        $this->publishChange($note->thread_id);
+
+        return true;
+    }
+
+    /**
+     * The ids of the notes on the cards of the run's own messages.
+     *
+     * @return list<int>
+     */
+    private function noteIdsOf(TaskRun $run): array
+    {
+        $ids = [];
+
+        foreach (ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereNotNull('note_set')->pluck('note_set') as $card) {
+            foreach ($card['notes'] ?? [] as $entry) {
+                $ids[] = $entry['id'];
+            }
+        }
+
+        return $ids;
     }
 
     /**

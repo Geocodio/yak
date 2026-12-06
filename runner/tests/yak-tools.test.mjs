@@ -67,11 +67,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the six Yak tools on a server named yak', () => {
+test('it defines exactly the seven Yak tools on a server named yak', () => {
   const { yak } = setup();
   assert.equal(yak.server.name, 'yak');
   assert.deepEqual(yak.server.instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'list_threads', 'request_refresh', 'send_message', 'set_merge_order', 'spawn_thread']);
+    ['add_repository', 'list_threads', 'report_note_outcome', 'request_refresh', 'send_message', 'set_merge_order', 'spawn_thread']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -100,6 +100,14 @@ test('it validates inputs with zod', () => {
   assert.throws(() => byName('add_repository').schema.parse({}));
   assert.deepEqual(byName('list_threads').schema.parse({}), {});
   assert.deepEqual(byName('request_refresh').schema.parse({}), {});
+});
+
+test('report_note_outcome takes a number, done or not_done, and a summary', () => {
+  const { byName } = setup();
+  const schema = byName('report_note_outcome').schema;
+  assert.deepEqual(schema.parse({ note: 2, outcome: 'done', summary: 'x' }), { note: 2, outcome: 'done', summary: 'x' });
+  assert.throws(() => schema.parse({ outcome: 'done' }));
+  assert.throws(() => schema.parse({ note: 2, outcome: 'maybe', summary: 'x' }));
 });
 
 test('it forwards the validated input unchanged in the tool_call line', () => {
