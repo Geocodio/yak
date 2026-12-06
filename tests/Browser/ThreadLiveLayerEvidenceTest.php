@@ -146,8 +146,7 @@ it('records following a file and following into Files', function (string $theme)
         scrollLiveFrameTo($priyaPage, 0.1);
         $priyaPage->wait(1.5);
 
-        // The pointer cannot open this tooltip under the test driver (the rail's tooltips open), so the face gets keyboard focus, which opens it the same way.
-        $jonasPage->assertAttribute(liveFace($priya), 'data-followable', 'true')->keys('[data-testid="thread-dock-toggle-preview"]', ['Shift+Tab'])->wait(1);
+        $jonasPage->assertAttribute(liveFace($priya), 'data-followable', 'true')->hover(liveFace($priya))->wait(1);
         expect($jonasPage->script("[...document.querySelectorAll('[role=tooltip]')].some((tooltip) => tooltip.textContent === 'Follow Priya')"))->toBeTrue();
         evidenceShot($jonasPage, 'follow-face-hover', $theme);
 
