@@ -8,6 +8,7 @@ use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\Decisions\DecisionText;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\SpeakerLine;
@@ -417,7 +418,7 @@ class PendingSteeringMessage extends Model
             foreach ($messages->where('source', '!=', 'system') as $message) {
                 $row = ThreadTurnMessage::query()->updateOrCreate(
                     ['pending_steering_message_id' => $message->id],
-                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, ...$message->conversationAuthor()],
+                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, 'decision' => $message->decision, ...$message->conversationAuthor()],
                 );
                 $row->forceFill(['created_at' => $message->created_at])->save();
 
@@ -517,12 +518,24 @@ class PendingSteeringMessage extends Model
 
     /**
      * The message as Claude reads it, whether it is drained into a turn or steered into a running one: the line
-     * naming its sender in front of its text. `$verifiedName` is the Yak user's name when the author has an
+     * naming its sender in front of its text. A request that waited on a decision starts with the block that says what
+     * the team decided. `$verifiedName` is the Yak user's name when the author has an
      * account; otherwise the stored name is marked as unverified with the message's source. Yak's own text and a
      * message that starts with one of the thread's slash commands stay bare, because the line in front of a slash
      * command would stop Claude seeing the slash.
      */
     public function forTurn(?Thread $thread, ?string $verifiedName): string
+    {
+        $request = $this->requestBlock($thread, $verifiedName);
+
+        if ($this->decision === null) {
+            return $request;
+        }
+
+        return SpeakerLine::wrap('decision', $this->decision['decidedBy'], DecisionText::forClaude($this->decision)) . "\n\n" . $request;
+    }
+
+    private function requestBlock(?Thread $thread, ?string $verifiedName): string
     {
         if ($this->note_set !== null) {
             return SpeakerLine::wrap('note set', $verifiedName ?? $this->author_name, NoteSetText::forClaude($this->note_set));

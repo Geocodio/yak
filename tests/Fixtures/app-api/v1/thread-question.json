@@ -131,6 +131,7 @@
             "bodyHtml": "<p>Fix the checkout bug</p>\n",
             "canEditText": false,
             "channelCard": null,
+            "decision": null,
             "effort": null,
             "id": "<volatile:string>",
             "intent": null,

@@ -132,6 +132,7 @@
             "bodyHtml": "<p>@alice submitted a review (changes requested):</p>\n",
             "canEditText": false,
             "channelCard": null,
+            "decision": null,
             "effort": null,
             "id": "<volatile:string>",
             "intent": null,

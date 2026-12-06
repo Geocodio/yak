@@ -369,6 +369,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
+            Route::post('threads/{thread}/decisions/{decision}/choice', [ThreadDecisionController::class, 'choose'])->name('threads.decisions.choose');
             Route::patch('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'update'])->name('threads.notes.update');
             Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');
             Route::post('threads/{thread}/agents/{agent:task_id}/stop', [ThreadAgentController::class, 'stop'])->name('threads.agents.stop');

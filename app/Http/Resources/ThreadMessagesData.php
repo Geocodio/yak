@@ -35,7 +35,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
- * @phpstan-type MessageRow array{noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+ * @phpstan-type MessageRow array{decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
  */
 final class ThreadMessagesData
 {
@@ -145,6 +145,7 @@ final class ThreadMessagesData
                 'review' => $reviewFeedback === null ? null : self::review($reviewFeedback),
                 'answeredQuestions' => $answeredQuestions === null ? null : self::answeredQuestions($answeredQuestions),
                 'noteSet' => self::noteSet($noteSet),
+                'decision' => $isRetry ? null : self::decision($row->decision ?? $steer?->decision),
                 'uuid' => $row->uuid,
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
@@ -196,6 +197,7 @@ final class ThreadMessagesData
             $messages[] = [
                 'id' => 'queued-message-' . $queued->id,
                 'noteSet' => self::noteSet($queued->note_set),
+                'decision' => self::decision($queued->decision),
                 'uuid' => $queued->uuid,
                 'text' => $queued->text,
                 ...self::author(null, $queued->author_name),
@@ -221,7 +223,7 @@ final class ThreadMessagesData
     }
 
     /**
-     * @return array{id: string, noteSet: null, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+     * @return array{id: string, noteSet: null, decision: null, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
      */
     private static function initialMessage(YakTask $task, Closure $person, bool $isShared): array
     {
@@ -231,6 +233,7 @@ final class ThreadMessagesData
         return [
             'id' => 'initial-message',
             'noteSet' => null,
+            'decision' => null,
             'channelCard' => $task->channel_card === null ? null : self::channelCard($task->channel_card),
             'uuid' => null,
             'text' => (string) $task->description,
@@ -251,6 +254,17 @@ final class ThreadMessagesData
             'attachments' => $attachments,
             'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
         ];
+    }
+
+    /**
+     * The decision a request waited on, as the conversation names it: which decision and what the message is in it.
+     *
+     * @param  array<string, mixed>|null  $card
+     * @return array{id: int, role: 'request'|'both'|'pick'|'mix'}|null
+     */
+    private static function decision(?array $card): ?array
+    {
+        return $card === null ? null : ['id' => $card['id'], 'role' => $card['role']];
     }
 
     /**

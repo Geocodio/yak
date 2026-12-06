@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::store
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:20
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:23
 * @route '/threads/{thread}/decisions'
 */
 export const store = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::store
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:20
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:23
 * @route '/threads/{thread}/decisions'
 */
 store.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ store.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::store
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:20
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:23
 * @route '/threads/{thread}/decisions'
 */
 store.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -57,6 +57,61 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
     method: 'post',
 })
 
-const ThreadDecisionController = { store }
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::choose
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:32
+* @route '/threads/{thread}/decisions/{decision}/choice'
+*/
+export const choose = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: choose.url(args, options),
+    method: 'post',
+})
+
+choose.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/decisions/{decision}/choice',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::choose
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:32
+* @route '/threads/{thread}/decisions/{decision}/choice'
+*/
+choose.url = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            decision: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        decision: typeof args.decision === 'object'
+        ? args.decision.id
+        : args.decision,
+    }
+
+    return choose.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{decision}', parsedArgs.decision.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::choose
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:32
+* @route '/threads/{thread}/decisions/{decision}/choice'
+*/
+choose.post = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: choose.url(args, options),
+    method: 'post',
+})
+
+const ThreadDecisionController = { store, choose }
 
 export default ThreadDecisionController
