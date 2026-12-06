@@ -369,7 +369,7 @@ it('links the shared HTML file in Files to its rendered view', function () {
         $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
     }
 
-    $page = sharedPreviewPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
+    $page = sharedPreviewPage($thread, $priya, 'light', 1600)->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
     $page->assertPresent('[data-testid="files-view-open-preview"]')
         ->click('[data-testid="files-view-open-preview"]')
         ->wait(1.5);
