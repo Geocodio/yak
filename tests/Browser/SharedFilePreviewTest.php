@@ -404,3 +404,97 @@ it('keeps opening a new tab from the card in the phone\'s web view', function ()
         ->assertMissing('[data-testid="shared-file-open-tab"]')
         ->assertNoJavaScriptErrors();
 });
+
+function sharedPreviewShot(mixed $page, string $state, string $theme): void
+{
+    $page->wait(1.5)->assertNoJavaScriptErrors()->screenshot(fullPage: false, filename: "step7-{$state}-{$theme}");
+}
+
+function skipUnlessSharedFileEvidence(): void
+{
+    if (! env('SHARED_FILE_EVIDENCE')) {
+        test()->markTestSkipped('Set SHARED_FILE_EVIDENCE=1 to record the shared file screenshots.');
+    }
+}
+
+it('records the shared file note flow for the evidence folder', function (string $theme) {
+    skipUnlessSharedFileEvidence();
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+
+    $page = sharedPreviewPage($thread, $priya, $theme);
+    sharedPreviewShot($page, 'card-open-buttons', $theme);
+
+    $page->click('[data-testid="thread-shared-files"] [data-testid="shared-file-open"]')->wait(1.5);
+    sharedPreviewShot($page, 'file-in-preview', $theme);
+
+    $page->click('[data-testid="preview-target-picker"]');
+    sharedPreviewShot($page, 'target-menu', $theme);
+    $page->click('[data-testid="preview-target-picker"]')->wait(0.3);
+
+    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->hover(SHARED_PREVIEW_CARD));
+    sharedPreviewShot($page, 'note-mode-hover', $theme);
+
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'Make this card wider.');
+    sharedPreviewShot($page, 'note-draft', $theme);
+
+    $page->click('[data-testid="note-editor-save"]')->wait(1);
+    sharedPreviewShot($page, 'pins-and-tray', $theme);
+
+    $page->click('[data-testid="notes-tray-send"]')->wait(1);
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    startRecapTurn($thread, $run);
+    expect(reportNote($thread, ['note' => 1, 'outcome' => 'done', 'summary' => 'Widened it.'])->isError)->toBeFalse();
+    pushRecapLine($thread, resultEvent('Done.'));
+    pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+    test()->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+    app(ThreadDriver::class)->tick();
+    $page->wait(8)->assertAttribute('[data-testid="note-pin"]', 'data-note-state', 'done');
+    sharedPreviewShot($page, 'done-mark', $theme);
+})->with(['light', 'dark']);
+
+it('records the before and after states for the evidence folder', function (string $theme) {
+    skipUnlessSharedFileEvidence();
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+    collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'));
+
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya, $theme), $file);
+    $page->click('[data-testid="shared-file-before"]')->wait(1);
+    sharedPreviewShot($page, 'before-after', $theme);
+
+    Artifact::query()->whereKey($file->id)->update(['kept_from_version' => null]);
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya, $theme), $file);
+    $page->hover('[data-testid="shared-file-before-wrap"]')->wait(1);
+    sharedPreviewShot($page, 'before-unavailable', $theme);
+})->with(['light', 'dark']);
+
+it('records the files link and the teammate states for the evidence folder', function (string $theme) {
+    skipUnlessSharedFileEvidence();
+    [$thread, $priya, $jonas, $file] = sharedPreviewWorld();
+    $sandboxes = app(SandboxManager::class);
+    $bytes = sharedPreviewHtml();
+    $sandboxes->queueExecResult(Process::result("f\t" . strlen($bytes) . "\t.yak-artifacts/shared/board.html\0"));
+    foreach ([1, 2] as $_) {
+        $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
+    }
+    $page = sharedPreviewPage($thread, $priya, $theme, 1600)->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
+    sharedPreviewShot($page, 'files-open-in-preview', $theme);
+
+    $run = recapAsk($thread, $jonas, 'Add a footer to the board.');
+    startRecapTurn($thread, $run);
+    collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'), 'board.html', $run);
+    postNote($thread, $jonas, sharedFileNotePayload($file->refresh(), ['body' => 'Make this card wider.', 'anchor' => ['selector' => '.cards article:nth-of-type(2) h3', 'tag' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
+    $page = openSharedPreviewFile(sharedPreviewPage($thread->refresh(), $priya, $theme), $file);
+    $page->click('[data-testid="note-pin"]');
+    sharedPreviewShot($page, 'with-teammate', $theme);
+})->with(['light', 'dark']);
+
+it('records the app target for the evidence folder', function (string $theme) {
+    skipUnlessSharedFileEvidence();
+    [$thread, $priya] = sharedPreviewWorld();
+    Artifact::query()->delete();
+
+    $page = sharedPreviewPage($thread->refresh(), $priya, $theme)->click('[data-testid="thread-dock-toggle-preview"]')->wait(1.5);
+    sharedPreviewShot($page, 'app-target-unchanged', $theme);
+})->with(['light', 'dark']);
