@@ -7,6 +7,7 @@ use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\MessageDelivery;
 use App\Enums\NoteState;
 use App\Enums\NoteSurface;
+use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -19,6 +20,7 @@ use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -191,6 +193,62 @@ class ThreadNotes
         $this->publishChange($note->thread_id);
 
         return true;
+    }
+
+    /**
+     * Settles the notes of the set a turn read when the turn ends. A completed turn answers every note Claude did not
+     * report on (done, with no outcome), any other end gives them back so a person can send them again. A turn that
+     * read no note set costs no query.
+     */
+    public function settleAtTurnEnd(TaskRun $run, TurnState $to): void
+    {
+        if (! str_contains((string) $run->prompt, self::SET_MARKER)) {
+            return;
+        }
+
+        $sent = ThreadNote::query()->whereKey($this->noteIdsOf($run))->where('state', NoteState::Sent);
+        $threadIds = (clone $sent)->get(['thread_id'])->map(fn (ThreadNote $note): int => $note->thread_id)->unique()->values();
+
+        if ($threadIds->isEmpty()) {
+            return;
+        }
+
+        if ($to === TurnState::Completed) {
+            $sent->update(['state' => NoteState::Done, 'answered_at' => now()]);
+        } else {
+            $sent->update(['state' => NoteState::Ready, 'send_key' => null, 'sent_at' => null]);
+        }
+
+        $this->publishAfterCommit($threadIds);
+    }
+
+    /**
+     * Gives the notes of a waiting set that was withdrawn back to ready.
+     */
+    public function returnToReady(PendingSteeringMessage $request): void
+    {
+        $ids = array_column($request->note_set['notes'] ?? [], 'id');
+        $sent = ThreadNote::query()->whereKey($ids)->where('state', NoteState::Sent);
+        $threadIds = (clone $sent)->get(['thread_id'])->map(fn (ThreadNote $note): int => $note->thread_id)->unique()->values();
+
+        if ($threadIds->isEmpty()) {
+            return;
+        }
+
+        $sent->update(['state' => NoteState::Ready, 'send_key' => null, 'sent_at' => null]);
+        $this->publishAfterCommit($threadIds);
+    }
+
+    /**
+     * @param  Collection<int, int>  $threadIds
+     */
+    private function publishAfterCommit(Collection $threadIds): void
+    {
+        DB::afterCommit(function () use ($threadIds): void {
+            foreach ($threadIds as $threadId) {
+                $this->publishChange($threadId);
+            }
+        });
     }
 
     /**

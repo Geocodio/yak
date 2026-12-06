@@ -12,6 +12,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\Notes\ThreadNotes;
 use Closure;
 use Throwable;
 
@@ -58,6 +59,8 @@ class TurnFinisher
         if ($to !== TurnState::Completed) {
             app(ThreadComments::class)->returnUndelivered($run);
         }
+
+        app(ThreadNotes::class)->settleAtTurnEnd($run, $to);
 
         // A failure that blocked the thread leaves the queue unpaused: the block holds it and lifts it when it clears.
         if (in_array($to, [TurnState::Failed, TurnState::StoppedByGuard], true) && $thread->blocked_reason === null) {

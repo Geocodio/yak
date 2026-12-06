@@ -1,8 +1,11 @@
 <?php
 
+use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -62,4 +65,9 @@ function notesWorldWithRunner(): array
 function sendNotes(Thread $thread, User $sender, ?string $sendKey = null)
 {
     return test()->actingAs($sender)->postJson(route('threads.notes.send', $thread), ['send_key' => $sendKey ?? (string) Str::uuid()]);
+}
+
+function reportNote(Thread $thread, array $input): YakToolResult
+{
+    return app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'report_note_outcome', $input));
 }

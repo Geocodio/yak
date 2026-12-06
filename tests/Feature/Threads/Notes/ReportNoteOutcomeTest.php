@@ -1,8 +1,6 @@
 <?php
 
 use App\DataTransferObjects\ResolvedAccount;
-use App\DataTransferObjects\YakToolCall;
-use App\DataTransferObjects\YakToolResult;
 use App\Enums\NoteState;
 use App\Enums\TurnState;
 use App\Models\PendingSteeringMessage;
@@ -13,7 +11,6 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ClearCommand;
 use App\Services\Threads\ThreadTurns;
-use App\Services\Threads\YakToolRouter;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
 
@@ -30,11 +27,6 @@ function runningNoteSet(): array
     sendNotes($thread, $priya)->assertOk();
 
     return [$thread->refresh(), $priya, ThreadTurns::activeTurn($thread)];
-}
-
-function reportNote(Thread $thread, array $input): YakToolResult
-{
-    return app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'report_note_outcome', $input));
 }
 
 it('marks a note done with its summary', function () {

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Notes\ThreadNotes;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -98,6 +99,10 @@ class QueuedMessages
             $pending = $this->findLocked($rootTask, $message);
             $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
             $pending->withdraw();
+
+            if ($pending->note_set !== null) {
+                app(ThreadNotes::class)->returnToReady($pending);
+            }
 
             if ($thread !== null) {
                 app(ThreadQueue::class)->clearWhenNothingWaits($thread);
