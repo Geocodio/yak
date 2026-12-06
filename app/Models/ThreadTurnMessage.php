@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $review_feedback A GitHub review as structured data, shown in place of its text.
  * @property array<string, mixed>|null $channel_card Where a Slack, Linear or email message came from, shown as a card around its text.
  * @property array<string, mixed>|null $answered_questions The questions Claude asked and the person's answers, shown as a card in place of its text.
+ * @property array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}>}|null $note_set The notes of a note set, frozen when it was sent, shown as a card.
  */
 class ThreadTurnMessage extends Model
 {
@@ -48,6 +49,7 @@ class ThreadTurnMessage extends Model
             'review_feedback' => 'array',
             'channel_card' => 'array',
             'answered_questions' => 'array',
+            'note_set' => 'array',
         ];
     }
 

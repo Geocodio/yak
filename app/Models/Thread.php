@@ -79,6 +79,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $shared_work_started_at
  * @property CarbonImmutable|null $first_comment_at
+ * @property int $last_note_number
  * @property QueuePauseReason|null $queue_paused_reason
  * @property int|null $queue_paused_by_user_id
  * @property CarbonImmutable|null $queue_paused_at
@@ -152,6 +153,7 @@ class Thread extends Model
             'queue_paused_reason' => QueuePauseReason::class,
             'queue_paused_at' => 'datetime',
             'destroy_after_hours' => 'integer',
+            'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
             'slash_commands' => 'array',
             'wip_rescue' => 'array',
@@ -421,6 +423,14 @@ class Thread extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(ThreadComment::class);
+    }
+
+    /**
+     * @return HasMany<ThreadNote, $this>
+     */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(ThreadNote::class);
     }
 
     /**
