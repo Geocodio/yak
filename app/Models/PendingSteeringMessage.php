@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card
  * @property array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null $note_set The notes of a note set, frozen when it was sent.
+ * @property array{id: int, role: 'request'|'both'|'pick'|'mix', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}|null $decision The decision card the request waited on, frozen when the team answered.
  */
 class PendingSteeringMessage extends Model
 {
@@ -46,7 +47,7 @@ class PendingSteeringMessage extends Model
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -78,6 +79,7 @@ class PendingSteeringMessage extends Model
             'channel_card' => 'array',
             'answered_questions' => 'array',
             'note_set' => 'array',
+            'decision' => 'array',
         ];
     }
 

@@ -426,6 +426,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<ThreadDecision, $this>
+     */
+    public function decisions(): HasMany
+    {
+        return $this->hasMany(ThreadDecision::class);
+    }
+
+    /**
      * @return HasMany<ThreadNote, $this>
      */
     public function notes(): HasMany
