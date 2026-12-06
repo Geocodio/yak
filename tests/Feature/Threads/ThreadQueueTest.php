@@ -171,13 +171,24 @@ it('reorders the waiting requests and records whose request moved up', function 
         ->and($moved->payload['forPerson']['name'])->toBe('Sam Example');
 });
 
-it('records no action when a person moves their own request up', function () {
+it('records a person moving their own request up without naming them as its owner', function () {
     ['thread' => $thread, 'sam' => $sam, 'first' => $first, 'second' => $second] = queueWithTwoWaiting();
 
     $this->actingAs($sam)->put(route('threads.queue.order', $thread), ['ids' => [$second->id, $first->id]])->assertRedirect();
 
+    $moved = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->get()->firstWhere('payload.kind', 'queue.reordered');
+
     expect(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('id')->all())->toBe([$second->id, $first->id])
-        ->and(queueActions($thread))->not->toContain('queue.reordered');
+        ->and($moved?->payload['actor']['name'])->toBe('Sam Example')
+        ->and($moved?->payload['forPerson'])->toBeNull();
+});
+
+it('records nothing for an order that did not change', function () {
+    ['thread' => $thread, 'sam' => $sam, 'first' => $first, 'second' => $second] = queueWithTwoWaiting();
+
+    $this->actingAs($sam)->put(route('threads.queue.order', $thread), ['ids' => [$first->id, $second->id]])->assertRedirect();
+
+    expect(queueActions($thread))->not->toContain('queue.reordered');
 });
 
 it('refuses an order that does not match the waiting requests', function () {

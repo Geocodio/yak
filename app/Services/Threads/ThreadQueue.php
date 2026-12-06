@@ -85,7 +85,8 @@ class ThreadQueue
     }
 
     /**
-     * Writes the waiting requests' order. `$ids` must be exactly the waiting requests, each once.
+     * Writes the waiting requests' order and records the request that climbed furthest, without an owner when it is the
+     * actor's own. `$ids` must be exactly the waiting requests, each once.
      *
      * @param  list<int>  $ids
      *
@@ -116,9 +117,10 @@ class ThreadQueue
                 $request->forceFill(['position' => $index + 1])->saveQuietly();
                 $climbed = (int) array_search($id, $current, true) - $index;
 
-                if ($climbed > $furthest && $request->author_user_id !== $user->id) {
+                if ($climbed > $furthest) {
                     $furthest = $climbed;
-                    $moved = ['authorUserId' => $request->author_user_id, 'authorName' => $request->author_name, 'text' => (string) $request->text];
+                    $isOwn = $request->author_user_id === $user->id;
+                    $moved = ['authorUserId' => $isOwn ? null : $request->author_user_id, 'authorName' => $isOwn ? null : $request->author_name, 'text' => (string) $request->text];
                 }
             }
 
