@@ -127,3 +127,19 @@ it('cannot touch a note of another thread through this thread', function () {
     $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertNotFound();
     expect(ThreadNote::query()->whereKey($id)->exists())->toBeTrue();
 });
+
+it('keeps the indentation, blank lines and trailing spaces of the pinned lines byte for byte', function () {
+    [$thread, $priya] = notesWorld();
+    $lines = ['    indented();', '', 'tail();  '];
+
+    postNote($thread, $priya, notePayload('Look at this.', 5, $lines))->assertCreated();
+
+    expect(ThreadNote::query()->where('thread_id', $thread->id)->sole()->anchor['lines'])->toBe($lines);
+});
+
+it('trims the note body but not the pinned lines', function () {
+    [$thread, $priya] = notesWorld();
+
+    postNote($thread, $priya, notePayload("  padded body \n", 5, ['  x  ']))->assertCreated()->assertJsonPath('note.body', 'padded body');
+    postNote($thread, $priya, notePayload('   ', 9, ['y']))->assertUnprocessable();
+});

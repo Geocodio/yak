@@ -1,5 +1,6 @@
 import { Check, Minus } from 'lucide-react';
 import { useState } from 'react';
+import { FloatingBox } from './FloatingBox';
 import type { ThreadNote } from '@/types/thread-notes';
 import { NoteEditor } from './NoteEditor';
 import { lineLabel } from './noteRanges';
@@ -85,11 +86,13 @@ type Props = BubbleProps & {
 
 /** The dot a note leaves on its lines: its number while waiting, a check or a dash once answered; the bubble opens on a click. */
 export function NotePin({ note, isOpen, onToggle, isLayerOn, onEdit, onRemove }: Props) {
+    const [button, setButton] = useState<HTMLButtonElement | null>(null);
     const outcome = note.state === 'done' ? (note.outcome === 'not_done' ? 'not_done' : 'done') : null;
 
     return (
-        <span className="relative inline-flex" data-testid="note-pin-wrap">
+        <span className="inline-flex" data-testid="note-pin-wrap">
             <button
+                ref={setButton}
                 type="button"
                 className="note-pin"
                 onClick={onToggle}
@@ -103,9 +106,9 @@ export function NotePin({ note, isOpen, onToggle, isLayerOn, onEdit, onRemove }:
                 {outcome === 'done' ? <Check size={12} aria-hidden /> : outcome === 'not_done' ? <Minus size={12} aria-hidden /> : note.number}
             </button>
             {isOpen && (
-                <div className="absolute top-[26px] right-0 z-30 rounded-card border border-hair bg-panel p-2.5 shadow-overlay">
+                <FloatingBox anchor={button} onDismiss={onToggle}>
                     <NoteBubble note={note} isLayerOn={isLayerOn} onEdit={onEdit} onRemove={onRemove} />
-                </div>
+                </FloatingBox>
             )}
         </span>
     );

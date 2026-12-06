@@ -15,6 +15,16 @@ class StoreThreadNoteRequest extends FormRequest
     private const int MAX_LINES = 200;
 
     /**
+     * The pinned lines arrive untrimmed; the body is trimmed here like every other typed text.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('body'))) {
+            $this->merge(['body' => trim((string) $this->input('body'))]);
+        }
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     public function rules(): array

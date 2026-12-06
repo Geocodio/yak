@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown, MapPin } from 'lucide-react';
 import { diffWordsWithSpace, parsePatch } from 'diff';
 import hljs from 'highlight.js/lib/core';
 import css from 'highlight.js/lib/languages/css';
@@ -10,11 +10,16 @@ import php from 'highlight.js/lib/languages/php';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreadDiffFile, ThreadDiffFilePatch } from '@/types/thread-changes';
+import { FloatingBox } from '@/threads/notes/FloatingBox';
+import { NoteEditor } from '@/threads/notes/NoteEditor';
+import { lineLabel, selectionRange } from '@/threads/notes/noteRanges';
+import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { useJson } from '../useJson';
 import { DiffSkeleton } from './DiffSkeleton';
 import { patchUrl } from './useThreadDiff';
+import { lineKey, NoteSlot, placeNotes, rowNoteProps, visibleLinesOf, type DiffNoteUi, type DiffSelection, type DiffSide } from './diffNotes';
 
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
     php: 'php',
@@ -138,29 +143,53 @@ function Code({ line, language }: { line: Line; language: string | null }) {
 
 const NUMBER_CLASS = 'select-none px-1.5 text-right tabular-nums';
 
-function Cell({ line, side, language }: { line: Line | null; side: 'old' | 'new'; language: string | null }) {
+/** A line number. With notes on, the number of a line that can be pinned is a button that selects it. */
+function NumberCell({ line, side, ui }: { line: Line; side: DiffSide; ui?: DiffNoteUi }) {
+    const number = side === 'old' ? line.oldNumber : line.newNumber;
+    const className = cn(NUMBER_CLASS, NUMBER_TINT[line.kind]);
+
+    if (ui?.canAdd !== true || number === null || (side === 'old' && line.kind !== 'removed')) {
+        return <span className={className}>{number ?? ''}</span>;
+    }
+
     return (
-        <div className={cn('grid min-w-full w-max grid-cols-[40px_18px_1fr]', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind])}>
-            <span className={cn(NUMBER_CLASS, line !== null && NUMBER_TINT[line.kind])}>{(side === 'old' ? line?.oldNumber : line?.newNumber) ?? ''}</span>
+        <button type="button" className={cn(className, 'cursor-pointer hover:text-accent-text')} aria-label={`Select line ${number}`} data-testid={`diff-line-${side}-${number}`} onClick={(event) => ui.onSelect(side, number, event.shiftKey)}>
+            {number}
+        </button>
+    );
+}
+
+function Cell({ line, side, language, ui }: { line: Line | null; side: DiffSide; language: string | null; ui?: DiffNoteUi }) {
+    const noteProps = rowNoteProps(ui, line, [side]);
+
+    return (
+        <div className={cn('grid min-w-full w-max grid-cols-[40px_18px_1fr_auto]', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
+            {line === null ? <span className={NUMBER_CLASS} /> : <NumberCell line={line} side={side} ui={ui} />}
             <span className={cn('select-none text-center', line !== null && SIGN_TINT[line.kind])}>{line === null ? '' : MARKER[line.kind]}</span>
             <span className="whitespace-pre px-1.5">{line !== null && <Code line={line} language={language} />}</span>
+            <NoteSlot ui={ui} line={line} sides={[side]} />
         </div>
     );
 }
 
-function Unified({ lines, language }: { lines: Line[]; language: string | null }) {
+function Unified({ lines, language, ui }: { lines: Line[]; language: string | null; ui?: DiffNoteUi }) {
     return (
         <div className="overflow-x-auto">
-            {lines.map((line, index) => (
-                <div key={index} className={cn('grid min-w-full w-max grid-cols-[40px_40px_18px_1fr]', ROW_TINT[line.kind])}>
-                    <span className={cn(NUMBER_CLASS, NUMBER_TINT[line.kind])}>{line.oldNumber ?? ''}</span>
-                    <span className={cn(NUMBER_CLASS, NUMBER_TINT[line.kind])}>{line.newNumber ?? ''}</span>
-                    <span className={cn('select-none text-center', SIGN_TINT[line.kind])}>{MARKER[line.kind]}</span>
-                    <span className="whitespace-pre px-1.5">
-                        <Code line={line} language={language} />
-                    </span>
-                </div>
-            ))}
+            {lines.map((line, index) => {
+                const noteProps = rowNoteProps(ui, line, ['old', 'new']);
+
+                return (
+                    <div key={index} className={cn('grid min-w-full w-max grid-cols-[40px_40px_18px_1fr_auto]', ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
+                        <NumberCell line={line} side="old" ui={ui} />
+                        <NumberCell line={line} side="new" ui={ui} />
+                        <span className={cn('select-none text-center', SIGN_TINT[line.kind])}>{MARKER[line.kind]}</span>
+                        <span className="whitespace-pre px-1.5">
+                            <Code line={line} language={language} />
+                        </span>
+                        <NoteSlot ui={ui} line={line} sides={['old', 'new']} />
+                    </div>
+                );
+            })}
         </div>
     );
 }
@@ -190,19 +219,19 @@ function splitRows(lines: Line[]): [Line | null, Line | null][] {
     return rows;
 }
 
-function Split({ lines, language }: { lines: Line[]; language: string | null }) {
+function Split({ lines, language, ui }: { lines: Line[]; language: string | null; ui?: DiffNoteUi }) {
     const rows = splitRows(lines);
 
     return (
         <div className="grid grid-cols-2 divide-x divide-hair" data-testid="changes-diff-split">
             <div className="overflow-x-auto">
                 {rows.map(([left], index) => (
-                    <Cell key={index} line={left} side="old" language={language} />
+                    <Cell key={index} line={left} side="old" language={language} ui={ui} />
                 ))}
             </div>
             <div className="overflow-x-auto">
                 {rows.map(([, right], index) => (
-                    <Cell key={index} line={right} side="new" language={language} />
+                    <Cell key={index} line={right} side="new" language={language} ui={ui} />
                 ))}
             </div>
         </div>
@@ -242,9 +271,28 @@ type Props = {
     mode: 'unified' | 'split';
     /** Whether hidden lines can be read from the sandbox's copy of the file. */
     canExpand?: boolean;
+    /** The thread's notes; their pins and ranges are drawn over the lines they point at. */
+    notes?: ThreadNotesHandle;
+    isLayerOn?: boolean;
+    /** Whether a person may select lines and pin a note to them. */
+    canAddNotes?: boolean;
 };
 
-export function DiffViewer({ threadId, file, mode, canExpand = false }: Props) {
+/** A selection that grows with shift only over lines that are all on screen; otherwise it starts again at the clicked line. */
+function extendSelection(selection: DiffSelection | null, side: DiffSide, line: number, extend: boolean, visible: Map<number, string>): DiffSelection {
+    if (extend && selection !== null && selection.side === side) {
+        const { startLine, endLine } = selectionRange(selection.anchorLine, line);
+        const isWhole = Array.from({ length: endLine - startLine + 1 }, (_, offset) => startLine + offset).every((number) => visible.has(number));
+
+        if (isWhole) {
+            return { side, anchorLine: selection.anchorLine, focusLine: line };
+        }
+    }
+
+    return { side, anchorLine: line, focusLine: line };
+}
+
+export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isLayerOn = false, canAddNotes = false }: Props) {
     const { data, isLoading, error } = useJson<ThreadDiffFilePatch>(patchUrl(threadId, file.id));
     const patch = data?.patch ?? null;
     const blocks = useMemo(() => {
@@ -282,6 +330,109 @@ export function DiffViewer({ threadId, file, mode, canExpand = false }: Props) {
             .finally(() => setIsLoadingContent(false));
     }, [expandedGaps, content, isLoadingContent, threadId, file.path]);
 
+    const root = useRef<HTMLDivElement>(null);
+    const [selection, setSelection] = useState<DiffSelection | null>(null);
+    const [isWriting, setIsWriting] = useState(false);
+    const [openNoteId, setOpenNoteId] = useState<number | null>(null);
+    const [selectionSlot, setSelectionSlot] = useState<HTMLElement | null>(null);
+    const [justDone, setJustDone] = useState<Set<number>>(new Set());
+    const previousStates = useRef<Map<number, string> | null>(null);
+
+    // Every line on screen: the hunks and the gaps that were opened.
+    const visible = useMemo(() => {
+        const shown: Line[] = [];
+
+        for (const block of blocks ?? []) {
+            if (block.kind === 'lines') {
+                shown.push(...block.lines);
+            } else if (expandedGaps.has(block.id) && content !== null) {
+                shown.push(...contextLines(content, block));
+            }
+        }
+
+        return visibleLinesOf(shown);
+    }, [blocks, expandedGaps, content]);
+    const fileNotes = useMemo(() => (notes?.notes ?? []).filter((note) => note.anchor.repo === file.repo && note.anchor.path === file.path), [notes?.notes, file.repo, file.path]);
+    const placed = useMemo(() => placeNotes(fileNotes, visible), [fileNotes, visible]);
+    const range = selection === null ? null : selectionRange(selection.anchorLine, selection.focusLine);
+
+    // A note that turns done while the page is open fades its lines once; the first load never does.
+    useEffect(() => {
+        const current = new Map(fileNotes.map((note) => [note.id, note.state as string]));
+        const previous = previousStates.current;
+        previousStates.current = current;
+        const fresh = previous === null ? [] : fileNotes.filter((note) => note.state === 'done' && previous.has(note.id) && previous.get(note.id) !== 'done').map((note) => note.id);
+
+        if (fresh.length === 0) {
+            return;
+        }
+
+        setJustDone(new Set(fresh));
+        const timer = window.setTimeout(() => setJustDone(new Set()), 2600);
+
+        return () => window.clearTimeout(timer);
+    }, [fileNotes]);
+
+    // The floating Add note button and the editor hang from the right end of the last selected row.
+    useEffect(() => {
+        setSelectionSlot(range === null || selection === null ? null : (root.current?.querySelector<HTMLElement>(`[data-note-slot~="${lineKey(selection.side, range.endLine)}"]`) ?? null));
+    }, [range?.endLine, selection?.side, mode, blocks, expandedGaps, content]);
+
+    const clearSelection = (): void => {
+        setSelection(null);
+        setIsWriting(false);
+    };
+
+    useEffect(() => {
+        if (selection === null) {
+            return;
+        }
+
+        const clearOnEscape = (event: KeyboardEvent): void => {
+            if (event.key === 'Escape') {
+                clearSelection();
+            }
+        };
+
+        document.addEventListener('keydown', clearOnEscape);
+
+        return () => document.removeEventListener('keydown', clearOnEscape);
+    }, [selection === null]);
+
+    const ui: DiffNoteUi | undefined =
+        notes === undefined
+            ? undefined
+            : {
+                  canAdd: canAddNotes,
+                  isLayerOn,
+                  selection: range === null || selection === null ? null : { side: selection.side, ...range },
+                  covered: placed.covered,
+                  pins: placed.pins,
+                  justDone,
+                  openId: openNoteId,
+                  onSelect: (side, line, extend) => {
+                      setIsWriting(false);
+                      setSelection((current) => extendSelection(current, side, line, extend, visible[side]));
+                  },
+                  onToggle: (id) => setOpenNoteId((current) => (current === id ? null : id)),
+                  onEdit: async (id, body) => void (await notes.update(id, body)),
+                  onRemove: async (id) => {
+                      await notes.remove(id);
+                      setOpenNoteId(null);
+                  },
+              };
+
+    const saveNote = async (body: string): Promise<void> => {
+        if (selection === null || range === null || notes === undefined) {
+            return;
+        }
+
+        const lines = Array.from({ length: range.endLine - range.startLine + 1 }, (_, offset) => visible[selection.side].get(range.startLine + offset) ?? '');
+
+        await notes.add({ body, surface: 'code', anchor: { repo: file.repo, path: file.path, side: selection.side, startLine: range.startLine, endLine: range.endLine, lines } });
+        clearSelection();
+    };
+
     let body;
     if (file.isBinary) {
         body = <p className="p-3 font-sans text-[12.5px] text-muted">Binary file</p>;
@@ -294,7 +445,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false }: Props) {
     } else if (patch === null || blocks.length === 0) {
         body = <p className="p-3 font-sans text-[12.5px] text-muted">No content changes</p>;
     } else {
-        const render = (lines: Line[]) => (mode === 'split' ? <Split lines={lines} language={language} /> : <Unified lines={lines} language={language} />);
+        const render = (lines: Line[]) => (mode === 'split' ? <Split lines={lines} language={language} ui={ui} /> : <Unified lines={lines} language={language} ui={ui} />);
         const canExpandFile = canExpand && file.status !== 'deleted' && file.status !== 'added';
 
         body = blocks.map((block, index) => {
@@ -322,8 +473,21 @@ export function DiffViewer({ threadId, file, mode, canExpand = false }: Props) {
     }
 
     return (
-        <div className="font-mono text-[12px] leading-5 text-body" data-testid="changes-diff-viewer">
+        <div ref={root} className="font-mono text-[12px] leading-5 text-body" data-testid="changes-diff-viewer">
             {body}
+            {range !== null && selection !== null && !isWriting && (
+                <FloatingBox anchor={selectionSlot} placement="above" className="rounded-control border border-hair bg-panel shadow-overlay">
+                    <button type="button" className="inline-flex h-[26px] cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 font-sans text-[12px] text-body" onClick={() => setIsWriting(true)} data-testid="note-add-button">
+                        <MapPin size={12} aria-hidden />
+                        Add note
+                    </button>
+                </FloatingBox>
+            )}
+            {range !== null && selection !== null && isWriting && (
+                <FloatingBox anchor={selectionSlot} placement="below">
+                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} onSave={saveNote} onCancel={clearSelection} />
+                </FloatingBox>
+            )}
         </div>
     );
 }

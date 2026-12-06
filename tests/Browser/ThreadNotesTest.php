@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -10,6 +11,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\ThreadDriver;
 
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 
@@ -106,4 +108,127 @@ it('shows no tray in a thread without notes and makes no notes request until the
         ->assertMissing(NOTES_TRAY);
 
     expect(ThreadNote::query()->where('thread_id', $thread->id)->count())->toBe(0);
+});
+
+/**
+ * A changed file of the thread with its own patch.
+ */
+function notesDiffFile(Thread $thread, string $path, string $patch): void
+{
+    $diff = $thread->diff()->firstOrFail();
+    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => $path, 'additions' => 1, 'deletions' => 1, 'patch' => $patch]);
+}
+
+/** Selects the lines `from` to `to` on one side of the diff, with a click and a shift click. */
+function selectDiffLines(mixed $page, string $side, int $from, int $to): mixed
+{
+    $page->click("[data-testid=\"diff-line-{$side}-{$from}\"]");
+
+    return $to === $from ? $page : $page->withKeyDown('Shift', fn () => $page->click("[data-testid=\"diff-line-{$side}-{$to}\"]"));
+}
+
+it('adds a note to a range of a diff', function () {
+    [$thread, $priya] = notesBrowserWorld();
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    selectDiffLines($page, 'new', 22, 24)
+        ->click('[data-testid="note-add-button"]')
+        ->assertSeeIn('[data-testid="note-editor"]', 'New note · lines 22 to 24')
+        ->type('[data-testid="note-editor-body"]', 'Use the shared formatDate helper here.')
+        ->click('[data-testid="note-editor-save"]')
+        ->wait(1)
+        ->assertMissing('[data-testid="note-editor"]')
+        ->click('[data-testid="note-pin"]')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Note 1 · lines 22 to 24')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Use the shared formatDate helper here.');
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    expect($note->anchor)->toMatchArray(['repo' => 'acme/widgets', 'path' => 'resources/js/board/DealCard.tsx', 'side' => 'new', 'startLine' => 22, 'endLine' => 24])
+        ->and($note->anchor['lines'])->toBe(["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});'])
+        ->and($note->author_user_id)->toBe($priya->id);
+});
+
+it('adds a note to a removed line on the old side', function () {
+    [$thread, $priya] = notesBrowserWorld();
+    notesDiffFile($thread, 'app/Format.php', implode("\n", ['@@ -10,3 +10,3 @@', ' keep();', '-oldCall();', '+newCall();', ' keep();', '']));
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    selectDiffLines($page, 'old', 11, 11)
+        ->click('[data-testid="note-add-button"]')
+        ->type('[data-testid="note-editor-body"]', 'Why was this removed?')
+        ->click('[data-testid="note-editor-save"]')
+        ->wait(1);
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    expect($note->anchor)->toMatchArray(['path' => 'app/Format.php', 'side' => 'old', 'startLine' => 11, 'endLine' => 11])
+        ->and($note->anchor['lines'])->toBe(['oldCall();']);
+});
+
+it('cancels a draft without storing anything', function () {
+    [$thread, $priya] = notesBrowserWorld();
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    selectDiffLines($page, 'new', 22, 22)
+        ->click('[data-testid="note-add-button"]')
+        ->type('[data-testid="note-editor-body"]', 'Never mind.')
+        ->keys('[data-testid="note-editor-body"]', 'Escape')
+        ->assertMissing('[data-testid="note-editor"]')
+        ->assertMissing('[data-testid="note-add-button"]');
+
+    expect(ThreadNote::query()->count())->toBe(0);
+});
+
+it('offers no selection on a context repository diff', function () {
+    [$thread, $priya] = notesBrowserWorld();
+    $thread->repositories()->create(['repo' => 'acme/docs', 'role' => 'context', 'sandbox_path' => '/home/yak/extras/docs']);
+    $diff = $thread->diff()->firstOrFail();
+    $docs = $diff->repositories()->create(['repo' => 'acme/docs', 'role' => 'context', 'base_sha' => 'a', 'head_sha' => 'b', 'files_count' => 1, 'additions' => 3, 'is_throwaway' => true]);
+    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'guide.md', 'thread_diff_repository_id' => $docs->id, 'patch' => notesDiffPatch()]);
+
+    notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')
+        ->click('[data-testid="changes-tab-acme/docs"]')
+        ->wait(1)
+        ->assertPresent('[data-testid="changes-diff-viewer"]')
+        ->assertMissing('[data-testid^="diff-line-"]');
+});
+
+it('offers no selection on a closed thread', function () {
+    [$thread, $priya] = notesBrowserWorld();
+    $thread->forceFill(['status' => 'closed'])->save();
+
+    notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')
+        ->wait(1)
+        ->assertPresent('[data-testid="changes-diff-viewer"]')
+        ->assertMissing('[data-testid^="diff-line-"]');
+});
+
+it('shows each pin outcome when Claude is done', function () {
+    [$thread, $priya] = notesBrowserWorld();
+    postNote($thread, $priya, notePayload('Use the shared helper.', 22, ["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});']))->assertCreated();
+    postNote($thread, $priya, notePayload('Rename this.', 25, ['const third = 3;']))->assertCreated();
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    $page->click('[data-testid="notes-tray-send"]')->wait(1);
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    startRecapTurn($thread, $run);
+    expect(reportNote($thread, ['note' => 1, 'outcome' => 'done', 'summary' => 'Used the helper.'])->isError)->toBeFalse();
+    expect(reportNote($thread, ['note' => 2, 'outcome' => 'not_done', 'summary' => 'The name is public API.'])->isError)->toBeFalse();
+    pushRecapLine($thread, resultEvent('Done.'));
+    pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+    $this->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+    app(ThreadDriver::class)->tick();
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
+
+    $page->wait(8)
+        ->assertPresent(NOTES_TRAY . '[data-tray-state="done"]')
+        ->assertSeeIn(NOTES_TRAY, '2 notes done')
+        ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-state="done"]')
+        ->assertPresent('[data-testid="note-pin"][data-note-number="2"][data-note-state="done"]')
+        ->click('[data-testid="note-pin"][data-note-number="1"]')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Done by Claude')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Used the helper.')
+        ->click('[data-testid="note-pin"][data-note-number="2"]')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Not done by Claude')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'The name is public API.');
 });

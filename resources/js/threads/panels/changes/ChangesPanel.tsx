@@ -9,6 +9,7 @@ import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadDiffFile } from '@/types/thread-changes';
 import type { ThreadPageData } from '@/types/threads';
@@ -50,7 +51,8 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView }: PanelProps) {
+export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes }: PanelProps) {
+    const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
     const isNarrow = !useMediaQuery('(min-width: 1024px)');
     const [childId, setChildId] = useState<string | null>(null);
@@ -362,6 +364,9 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                                     isViewed={viewed.has(key)}
                                     mark={marks.get(key)}
                                     canExpand={childId === null && file.repo === thread.repo}
+                                    notes={childId === null ? notes : undefined}
+                                    isLayerOn={isLayerOn}
+                                    canAddNotes={canDrive && childId === null && file.repo === thread.repo && thread.status === 'open'}
                                     isNarrow={isNarrow}
                                     onToggleCollapsed={() => setExpanded((current) => ({ ...current, [key]: isCollapsed(file, index) }))}
                                     onToggleViewed={() => toggleViewed(key)}
