@@ -94,7 +94,8 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
     /**
      * The marked picture, as PNG bytes. The browser shows the page in a window of the person's frame width, scrolled to
      * just above the element, and the picture is of that window only, so its size does not grow with the page. The
-     * session and the remote file carry a random suffix so nothing else in the sandbox can guess or plant the file. The
+     * scroll is instant, so a page with `scroll-behavior: smooth` is already in place when its position is read and the
+     * picture is taken. The session and the remote file carry a random suffix so nothing else in the sandbox can guess or plant the file. The
      * remote file is removed and the browser session closed whenever a command ran, and the local temp file is removed
      * in every case.
      *
@@ -117,7 +118,7 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
                 $this->run($sandboxes, $thread, ['yak-browser', '--session', $session, ...$arguments]);
             }
 
-            $scrolledTo = trim($this->run($sandboxes, $thread, ['yak-browser', '--session', $session, 'eval', "window.scrollTo(0, {$scrollTarget}); Math.round(window.scrollY)"])->output());
+            $scrolledTo = trim($this->run($sandboxes, $thread, ['yak-browser', '--session', $session, 'eval', "window.scrollTo({top: {$scrollTarget}, left: 0, behavior: \"instant\"}); Math.round(window.scrollY)"])->output());
 
             if (preg_match('/^\d{1,7}$/', $scrolledTo) !== 1) {
                 throw new RuntimeException('The browser did not say where it scrolled to.');

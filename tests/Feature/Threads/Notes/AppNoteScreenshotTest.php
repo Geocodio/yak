@@ -79,7 +79,7 @@ it('stores a marked picture of the page and links it to the note', function () {
         'yak-browser --session {session} set viewport 1280 900',
         'yak-browser --session {session} open http://localhost:5173/contacts/northwind',
         'yak-browser --session {session} wait 1500',
-        'yak-browser --session {session} eval window.scrollTo(0, 0); Math.round(window.scrollY)',
+        'yak-browser --session {session} eval window.scrollTo({top: 0, left: 0, behavior: "instant"}); Math.round(window.scrollY)',
         'yak-browser --session {session} screenshot /tmp/{session}.png',
         'rm -f /tmp/{session}.png',
         'yak-browser --session {session} close',
@@ -106,7 +106,7 @@ it('pictures the window scrolled to 400 pixels above the element of a long page'
     $attachment = TaskAttachment::query()->sole();
     $image = imagecreatefromstring((string) Storage::disk('artifacts')->get($attachment->disk_path));
 
-    expect(sandboxCommandsOf($sandboxes)[3])->toBe('yak-browser --session {session} eval window.scrollTo(0, 1100); Math.round(window.scrollY)')
+    expect(sandboxCommandsOf($sandboxes)[3])->toBe('yak-browser --session {session} eval window.scrollTo({top: 1100, left: 0, behavior: "instant"}); Math.round(window.scrollY)')
         ->and(imagesy($image))->toBe(900)
         ->and(imagecolorat($image, 98, 400 + 10))->toBe(0x2563EB);
 });
