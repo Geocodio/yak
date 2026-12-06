@@ -260,3 +260,82 @@ it('reads well in the app\'s embedded conversation at phone width', function (st
 
     $page->click('[data-testid="thread-recap-dismiss"]')->assertMissing(RECAP_CARD);
 })->with(['light', 'dark']);
+
+/** Forces the tab's visibility the way the browser reports it and tells the page. */
+function setTabVisibility(mixed $page, string $state): mixed
+{
+    $page->script("Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '{$state}' }); document.dispatchEvent(new Event('visibilitychange'));");
+
+    return $page;
+}
+
+/** Counts, from now on, the props reloads that ask the server for the recap. */
+function countRecapReloads(mixed $page): mixed
+{
+    $page->script("window.__recapReloads = 0; const setHeader = XMLHttpRequest.prototype.setRequestHeader; XMLHttpRequest.prototype.setRequestHeader = function (name, value) { if (name.toLowerCase() === 'x-inertia-partial-data' && String(value).split(',').includes('recap')) { window.__recapReloads += 1; } return setHeader.call(this, name, value); }; true;");
+
+    return $page;
+}
+
+it('keeps the position while the tab is hidden and a teammate\'s turn finishes', function () {
+    [$thread, , $priya, $jonas] = recapBrowserThread();
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1);
+    setTabVisibility($page, 'hidden')->wait(1);
+    $hidden = readPositionOf($thread, $priya);
+    recapFinishedAsk($thread, $jonas, 'The Won column is now Closed.');
+    expect((int) $thread->refresh()->event_sequence)->toBeGreaterThan($hidden);
+
+    // The sidebar list refreshes every 5 seconds, in a hidden tab too, and brings the open thread's row back unread.
+    $page->wait(8);
+
+    expect(readPositionOf($thread, $priya))->toBe($hidden);
+});
+
+it('keeps the position when a hidden tab is closed', function () {
+    [$thread, , $priya, $jonas] = recapBrowserThread();
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1);
+    setTabVisibility($page, 'hidden')->wait(1);
+    $hidden = readPositionOf($thread, $priya);
+    app(ThreadComments::class)->add($thread, $jonas, 'First thought.');
+    app(ThreadComments::class)->add($thread, $jonas, 'Second thought.');
+
+    $page->script("window.dispatchEvent(new PageTransitionEvent('pagehide'))");
+    $page->wait(2);
+
+    expect(readPositionOf($thread, $priya))->toBe($hidden);
+});
+
+it('shows the line and the card when Priya comes back to a tab hidden while Jonas\'s request finished', function () {
+    [$thread, , $priya, $jonas] = recapBrowserThread();
+    recapComment($thread, $jonas, 'Welcome to the thread.');
+    recapSeen($thread, $priya);
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1)->assertMissing(RECAP_CARD);
+    countRecapReloads(setTabVisibility($page, 'hidden'))->wait(1);
+    recapFinishedAsk($thread, $jonas, "Renamed the column.\n\nThe Won column is now Closed.");
+    $page->wait(7);
+
+    setTabVisibility($page, 'visible')->wait(2)
+        ->assertPresent(RECAP_LINE)
+        ->assertSeeIn(RECAP_CARD, 'Since you left')
+        ->assertSeeIn(RECAP_CARD, 'Jonas asked. Claude: “The Won column is now Closed.”')
+        ->assertNoJavaScriptErrors();
+    expect($page->script('window.__recapReloads'))->toBe(1);
+
+    setTabVisibility($page, 'hidden')->wait(2);
+
+    expect(readPositionOf($thread, $priya))->toBe((int) $thread->refresh()->event_sequence);
+});
+
+it('sends no extra request when Priya comes back to a thread she works in alone', function () {
+    [$thread, , $priya] = recapBrowserThread();
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1);
+    countRecapReloads(setTabVisibility($page, 'hidden'))->wait(1);
+
+    setTabVisibility($page, 'visible')->wait(2)->assertNoJavaScriptErrors();
+
+    expect($page->script('window.__recapReloads'))->toBe(0);
+});

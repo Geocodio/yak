@@ -1,5 +1,5 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
-import { Head, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failedStepReason, isProgressShownOnPhone } from '@/threads/phoneHeader';
@@ -50,6 +50,7 @@ import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
 import { useJoinThreadPresence, useMultiplayer } from '@/threads/presence/threadPresence';
 import { RecapCard } from '@/components/threads/recap/RecapCard';
+import { holdSeenUntil } from '@/components/shell/useMarkThreadSeen';
 import { dismissedRecaps, nextRecapLatch, recapKey } from '@/threads/recap/recapLatch';
 import { recapNowLine } from '@/threads/recap/recapWords';
 import type { PersonRef } from '@/types/people';
@@ -76,8 +77,30 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const { myId } = useMultiplayer(thread);
     const myName = usePage<SharedProps>().props.auth.user?.name ?? '';
     // The first recap of a visit is kept: the page's own seen post and every props reload would otherwise erase it.
-    const [latch, setLatch] = useState(() => nextRecapLatch(null, thread.id, recap));
-    const currentLatch = nextRecapLatch(latch, thread.id, recap);
+    // Coming back to a tab that was hidden is a new visit: the page asks for the recap again before any seen post.
+    const [visit, setVisit] = useState(0);
+    const hasSharedWork = thread.sharedWorkStartedAt !== null;
+    useEffect(() => {
+        if (isEmbed || !hasSharedWork) {
+            return;
+        }
+        let wasHidden = document.visibilityState === 'hidden';
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                wasHidden = true;
+                return;
+            }
+            if (!wasHidden) {
+                return;
+            }
+            wasHidden = false;
+            holdSeenUntil(new Promise((answered) => router.reload({ only: ['recap'], onSuccess: () => setVisit((count) => count + 1), onFinish: answered })));
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [isEmbed, hasSharedWork]);
+    const [latch, setLatch] = useState(() => nextRecapLatch(null, thread.id, visit, recap));
+    const currentLatch = nextRecapLatch(latch, thread.id, visit, recap);
     if (currentLatch !== latch) {
         setLatch(currentLatch);
     }
