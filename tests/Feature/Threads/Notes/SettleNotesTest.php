@@ -93,5 +93,5 @@ it('runs no notes query at the end of a turn without a note set', function () {
     finishRecapTurn($thread, $run, 'Done.');
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Completed)
-        ->and(collect($statements)->filter(fn (string $sql): bool => str_contains($sql, 'thread_notes') || str_contains($sql, 'note_set'))->all())->toBe([]);
+        ->and(collect($statements)->filter(fn (string $sql): bool => str_contains($sql, 'thread_notes') || str_starts_with($sql, 'select "note_set" from'))->all())->toBe([]);
 });

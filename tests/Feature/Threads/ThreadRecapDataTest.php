@@ -13,6 +13,7 @@ use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
+require_once __DIR__ . '/Notes/NoteTestHelpers.php';
 require_once __DIR__ . '/../../Support/AgentFixtureHelpers.php';
 
 function recapFor(Thread $thread, User $viewer): ?array
@@ -282,11 +283,15 @@ it("skips Claude's own follow-up without a closing line and names Claude with on
 });
 
 it('builds the recap in a fixed number of queries', function () {
-    $count = function (int $requests, int $comments, int $people): int {
+    $count = function (int $requests, int $comments, int $people, int $notes): int {
         [$thread, $priya, $jonas] = recapWorld();
         $others = User::factory()->count($people - 2)->create();
         recapComment($thread, $jonas, 'Welcome');
         recapSeen($thread, $priya);
+
+        foreach (range(1, $notes) as $number) {
+            postNote($thread, $number % 2 === 0 ? $jonas : ($others[0] ?? $jonas), notePayload("Note {$number}", $number * 10, ["line {$number}"]))->assertCreated();
+        }
 
         foreach (range(1, $requests) as $number) {
             recapFinishedAsk($thread, $jonas, "Result {$number}.");
@@ -310,8 +315,8 @@ it('builds the recap in a fixed number of queries', function () {
         return $queries;
     };
 
-    $small = $count(1, 1, 2);
-    $large = $count(6, 12, 4);
+    $small = $count(1, 1, 2, 1);
+    $large = $count(6, 12, 4, 9);
 
-    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(4);
+    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(5);
 });

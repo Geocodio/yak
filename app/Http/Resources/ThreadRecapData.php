@@ -2,10 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\NoteState;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
+use App\Models\ThreadNote;
 use App\Models\ThreadView;
 use App\Models\User;
 use App\Services\Threads\ThreadTurns;
@@ -83,6 +85,7 @@ class ThreadRecapData
         $items = [
             ...self::requestItems($viewer, $runs, $position['after'], $position['since']),
             ...self::commentItems($thread, $viewer, $position['after']),
+            ...self::noteItems($thread, $viewer, $position['after']),
         ];
 
         if ($items === []) {
@@ -220,6 +223,39 @@ class ThreadRecapData
             'person' => $event->payload['author'] ?? null,
             'text' => 'commented: “' . self::excerpt((string) ($event->payload['html'] ?? '')) . '”',
             'sequence' => $event->sequence,
+        ])->all());
+    }
+
+    /**
+     * The open notes of other people after the viewer left: still ready, not yet sent. A thread that never had a note
+     * reads nothing; otherwise one query lists them and the person comes from the stored author name and id (no colour
+     * or picture, which would need the author's row).
+     *
+     * @return list<RecapItem>
+     */
+    private static function noteItems(Thread $thread, User $viewer, int $after): array
+    {
+        if ($thread->last_note_number === 0) {
+            return [];
+        }
+
+        $notes = ThreadNote::query()
+            ->where('thread_id', $thread->id)
+            ->where('state', NoteState::Ready)
+            ->where('event_sequence', '>', $after)
+            ->where(fn ($author) => $author->whereNull('author_user_id')->orWhere('author_user_id', '<>', $viewer->id))
+            ->orderByDesc('event_sequence')
+            ->limit(self::MAX_ITEMS + 1)
+            ->get();
+
+        $person = PersonRefData::resolver($thread);
+
+        return array_values($notes->map(fn (ThreadNote $note): array => [
+            'kind' => 'note',
+            'at' => $note->created_at->toIso8601String(),
+            'person' => $person(null, $note->author_name, $note->author_user_id),
+            'text' => 'left a note on ' . basename($note->anchor['path']) . ': “' . Str::limit(SecretRedactor::redact(trim((string) preg_replace('/\s+/', ' ', $note->body))), self::EXCERPT_LIMIT, '…') . '”',
+            'sequence' => (int) $note->event_sequence,
         ])->all());
     }
 

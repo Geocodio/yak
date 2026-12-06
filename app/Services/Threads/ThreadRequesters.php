@@ -47,7 +47,7 @@ class ThreadRequesters
     {
         $messages = $this->messages([$thread->id], $after)->get();
 
-        return $this->distinct($messages, fallsBackToSource: false);
+        return $this->distinct($messages->concat($this->noteAuthors($messages)), fallsBackToSource: false);
     }
 
     /**
@@ -111,7 +111,40 @@ class ThreadRequesters
             ? $person($row->author_user_id, 'queued')
             : new ThreadTurnMessage(['author_name' => $row->author_name ?: $row->source, 'source' => (string) $row->source]));
 
-        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue), fallsBackToSource: true);
+        $fromNotes = $this->noteAuthors($messages);
+
+        return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue)->concat($fromNotes), fallsBackToSource: true);
+    }
+
+    /**
+     * The people who wrote the notes of the note sets among the messages: a note set is sent by one person but holds
+     * a teammate's notes, which shaped the work as well. The card names each author; the users are read once, and
+     * only when a card names someone the messages did not already load. A message without a note set costs nothing.
+     *
+     * @param  Collection<int, ThreadTurnMessage>  $messages
+     * @return Collection<int, ThreadTurnMessage>
+     */
+    private function noteAuthors(Collection $messages): Collection
+    {
+        $entries = $messages
+            ->flatMap(fn (ThreadTurnMessage $message): array => $message->note_set['notes'] ?? [])
+            ->unique(fn (array $note): string => $note['authorUserId'] !== null ? 'user:' . $note['authorUserId'] : 'name:' . $note['authorName']);
+
+        if ($entries->isEmpty()) {
+            return collect();
+        }
+
+        $known = $messages->pluck('author')->filter()->keyBy('id');
+        $missingIds = $entries->pluck('authorUserId')->filter()->unique()->reject(fn (int $id): bool => $known->has($id))->values();
+        $users = $known->union($missingIds->isEmpty() ? [] : User::query()->whereIn('id', $missingIds)->get()->keyBy('id'));
+
+        return $entries->map(function (array $note) use ($users): ThreadTurnMessage {
+            $user = $note['authorUserId'] === null ? null : $users->get($note['authorUserId']);
+            $message = new ThreadTurnMessage(['author_user_id' => $user?->id, 'author_name' => $note['authorName'], 'source' => 'note']);
+            $message->setRelation('author', $user);
+
+            return $message;
+        })->values();
     }
 
     /**
