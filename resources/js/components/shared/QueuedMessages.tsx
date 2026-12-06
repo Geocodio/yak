@@ -69,7 +69,8 @@ export function QueuedMessages({
     onInlineEditEnd?: () => void;
     /** Who Claude works for, why the queue is paused and the account line; null while no request waits. */
     queue?: ThreadQueue | null;
-    onResume?: () => void;
+    /** Resumes the queue and calls `onFinish` once the request ends, whatever its outcome. */
+    onResume?: (onFinish: () => void) => void;
     onMoveUp?: (message: QueuedRow) => void;
     testId?: string;
     className?: string;
@@ -137,7 +138,7 @@ export function QueuedMessages({
     const working = queue?.pause ? null : queue?.workingFor?.person ? queue.workingFor : null;
     const resume = () => {
         setIsResuming(true);
-        onResume?.();
+        onResume?.(() => setIsResuming(false));
     };
 
     return (

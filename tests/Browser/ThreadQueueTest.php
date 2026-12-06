@@ -107,6 +107,24 @@ it('pauses with the stopper\'s name and resumes for everyone', function (string 
     expect(TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->count())->toBe(1);
 })->with(['light', 'dark']);
 
+it('resumes again after a second stop in the same visit', function () {
+    ['thread' => $thread, 'run' => $run, 'priya' => $priya, 'jonas' => $jonas] = queuePageWithTwoWaiting();
+    $this->actingAs($priya)->post(route('threads.stop', $thread))->assertRedirect();
+    $this->actingAs($jonas);
+
+    queuePage($thread, 'light')
+        ->click('[data-testid="thread-queue-resume"]')->wait(2)
+        ->assertSeeIn('[data-testid="thread-queue-working"]', 'Jonas')
+        ->click('[data-testid="thread-stop"]')->wait(2)
+        ->assertSeeIn('[data-testid="thread-queue-paused"]', 'Paused by Jonas')
+        ->assertEnabled('[data-testid="thread-queue-resume"]')
+        ->click('[data-testid="thread-queue-resume"]')->wait(2)
+        ->assertMissing('[data-testid="thread-queue-paused"]')
+        ->assertNoJavaScriptErrors();
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->count())->toBe(2);
+});
+
 it('shows a failed turn as a pause everyone can resume', function (string $theme) {
     ['thread' => $thread, 'jonas' => $jonas] = queuePageWithTwoWaiting();
     $this->travel(241)->minutes();

@@ -254,7 +254,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         canEdit={canManageQueued}
                         canSteerNow={working}
                         queue={queue}
-                        onResume={() => router.post(resumeQueue.url(thread.id), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Could not resume the queue.') })}
+                        onResume={(onFinish) => router.post(resumeQueue.url(thread.id), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Could not resume the queue.'), onFinish })}
                         onMoveUp={moveUp}
                         onEdit={(message) => setEditingQueuedId(message.id)}
                         inlineEditingId={editingQueuedId}
