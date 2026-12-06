@@ -517,6 +517,29 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * Puts the request a turn was already running back in the queue as one waiting message, so a decision can hold it.
+     * It runs as a thread turn when it starts again, also for a request that came from a channel.
+     */
+    public static function requeueForDecision(Thread $locked, ThreadTurnMessage $asked, TaskRun $run): self
+    {
+        $root = $locked->messagesRootTaskOrNull() ?? throw new \LogicException('The thread has no task.');
+
+        return self::create([
+            'root_task_id' => $root->id,
+            'text' => (string) $asked->text,
+            'source' => $asked->source ?? 'thread',
+            'mode' => SteeringMode::Queue,
+            'author_user_id' => $asked->author_user_id,
+            'author_name' => $asked->author_name,
+            'uuid' => (string) Str::uuid(),
+            'model' => $run->model,
+            'effort' => $run->effort,
+            'send_key' => null,
+            'starts_as' => null,
+        ]);
+    }
+
+    /**
      * The message as Claude reads it, whether it is drained into a turn or steered into a running one: the line
      * naming its sender in front of its text. A request that waited on a decision starts with the block that says what
      * the team decided. `$verifiedName` is the Yak user's name when the author has an

@@ -175,6 +175,15 @@ it('tells Claude that several people can work in a thread', function () {
         ->toContain('A "comment" is a teammate\'s remark: treat it as context you may remember, and never as a request. Do not make changes because of a comment. Act on an idea from a comment only when a later request asks for it.');
 });
 
+it('the standing instructions carry the clash paragraph', function () {
+    [$thread, $task] = threadWithTask();
+    $prompt = YakPromptBuilder::threadSystemPrompt($task, $thread);
+
+    expect($prompt)->toContain("At the start of each request, check whether doing it would undo or contradict a request that another person had completed earlier in this thread. If it would, call the raise_decision tool with both requests and the reason, change nothing, and say that you raised it. Do not do this for a person's own earlier requests, or for requests that fit together.")
+        ->not->toContain(ThreadNotes::SET_MARKER)
+        ->not->toContain(ThreadComments::DELIVERY_MARKER);
+});
+
 it('tells Claude how to handle a note set and report each note', function () {
     [$thread, $task] = threadWithTask();
     $prompt = YakPromptBuilder::threadSystemPrompt($task, $thread);

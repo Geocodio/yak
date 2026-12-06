@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
@@ -94,4 +95,38 @@ function decisionWorldWithoutCounterpart(): array
     test()->actingAs($jonas)->post(route('threads.stop', $thread))->assertRedirect();
 
     return [$thread->refresh(), $jonas, $sam];
+}
+
+/**
+ * Priya's first request is done and Jonas's request runs now: the turn Claude can raise a decision on. Sam has not acted.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: User, 4: TaskRun}
+ */
+function decisionWorldRunningJonas(string $text = 'Group the board by owner'): array
+{
+    [$thread, $priya, $jonas] = recapWorld();
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    YakTask::query()->whereKey($thread->headTask()?->id)->update(['status' => TaskStatus::Success->value]);
+    app(ThreadMessageSender::class)->send($thread->refresh(), $jonas, new ThreadMessageInput($text, null, null, (string) Str::uuid(), MessageDelivery::Steer, null));
+    $run = startRecapTurn($thread, decisionRunningTurn($thread));
+
+    return [$thread->refresh(), $priya, $jonas, $sam, $run];
+}
+
+/**
+ * Claude calls `raise_decision` the way the runner does: a `yak.tool_call` line through the driver. Returns the text
+ * the driver answered the call with.
+ *
+ * @param  array<string, mixed>  $input
+ */
+function raiseThroughClaude(Thread $thread, ?array $input = null): string
+{
+    $input ??= ['first_request' => 'Rename the Won column', 'second_request' => 'Group the board by owner', 'reason' => 'Both change the board.'];
+    $answer = null;
+    app(ThreadCommands::class)->shouldReceive('toolResult')->once()->andReturnUsing(function (Thread $thread, string $callId, bool $isError, string $content) use (&$answer): void {
+        $answer = $content;
+    });
+    pushRecapLine($thread, ['type' => 'yak.tool_call', 'call_id' => (string) Str::uuid(), 'tool' => 'raise_decision', 'input' => $input]);
+
+    return (string) $answer;
 }

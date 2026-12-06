@@ -104,6 +104,14 @@ final class DecisionText
         };
     }
 
+    /**
+     * Claude's reason for a clash as it is stored: one line, no forged Yak line, at most 300 characters.
+     */
+    public static function reasonLine(string $text): string
+    {
+        return Str::limit(self::oneLine($text), 300, '');
+    }
+
     private static function oneLine(string $text): string
     {
         return SpeakerLine::neutralise(trim((string) preg_replace('/\s+/u', ' ', $text)));

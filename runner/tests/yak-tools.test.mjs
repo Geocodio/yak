@@ -67,11 +67,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the seven Yak tools on a server named yak', () => {
+test('it defines exactly the eight Yak tools on a server named yak', () => {
   const { yak } = setup();
   assert.equal(yak.server.name, 'yak');
   assert.deepEqual(yak.server.instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'list_threads', 'report_note_outcome', 'request_refresh', 'send_message', 'set_merge_order', 'spawn_thread']);
+    ['add_repository', 'list_threads', 'raise_decision', 'report_note_outcome', 'request_refresh', 'send_message', 'set_merge_order', 'spawn_thread']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -108,6 +108,17 @@ test('report_note_outcome takes a number, done or not_done, and a summary', () =
   assert.deepEqual(schema.parse({ note: 2, outcome: 'done', summary: 'x' }), { note: 2, outcome: 'done', summary: 'x' });
   assert.throws(() => schema.parse({ outcome: 'done' }));
   assert.throws(() => schema.parse({ note: 2, outcome: 'maybe', summary: 'x' }));
+});
+
+test('raise_decision takes first_request, second_request and reason and forwards them', () => {
+  const { written, byName } = setup();
+  const tool = byName('raise_decision');
+  const input = { first_request: 'Group the board by stage', second_request: 'Group the board by owner', reason: 'Both change the grouping.' };
+  assert.deepEqual(tool.schema.parse(input), input);
+  assert.throws(() => tool.schema.parse({ first_request: 'a', second_request: 'b' }));
+  assert.match(tool.description, /^Raise a decision for the team when a new request would undo or contradict a request another person completed in this thread\. Nothing is changed until a person decides\./);
+  tool.handler(input);
+  assert.deepEqual(written[0], { type: 'yak.tool_call', call_id: 'call-1', tool: 'raise_decision', input });
 });
 
 test('it forwards the validated input unchanged in the tool_call line', () => {

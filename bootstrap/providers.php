@@ -2,6 +2,7 @@
 
 use App\Providers\AppServiceProvider;
 use App\Providers\ChannelServiceProvider;
+use App\Providers\DecisionsServiceProvider;
 use App\Providers\E2eServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Providers\MultiRepoServiceProvider;
@@ -14,6 +15,7 @@ use App\Providers\ThreadSandboxServiceProvider;
 return [
     AppServiceProvider::class,
     ChannelServiceProvider::class,
+    DecisionsServiceProvider::class,
     E2eServiceProvider::class,
     FortifyServiceProvider::class,
     MultiRepoServiceProvider::class,

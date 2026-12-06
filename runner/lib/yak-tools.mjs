@@ -38,6 +38,7 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
     define('add_repository', 'Add a repository to this thread. Use role changes when you will edit it, context for read only.', { repo: z.string(), role: z.enum(['changes', 'context']).default('changes'), reason: z.string().optional() }),
     define('set_merge_order', 'Set the order to merge this thread\'s pull requests, first to merge first. List each repository once.', { repos: z.array(z.string()) }),
     define('request_refresh', 'Ask Yak to refresh this sandbox environment.', { reason: z.string().optional() }),
+    define('raise_decision', 'Raise a decision for the team when a new request would undo or contradict a request another person completed in this thread. Nothing is changed until a person decides.', { first_request: z.string(), second_request: z.string(), reason: z.string() }),
     define('report_note_outcome', 'Report the outcome of one pinned note from a note set.', { note: z.number(), outcome: z.enum(['done', 'not_done']), summary: z.string() }),
   ];
 

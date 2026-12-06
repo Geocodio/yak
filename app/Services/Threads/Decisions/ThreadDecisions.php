@@ -47,6 +47,10 @@ class ThreadDecisions
 
     public const string BUILD_BOTH_UNAVAILABLE_SENTENCE = 'Build both is not available yet.';
 
+    public const string NOT_A_REQUEST_SENTENCE = 'This turn is not a person\'s request.';
+
+    public const string NOTE_SET_SENTENCE = 'A set of notes cannot be held for a decision.';
+
     public const string DECISION_WAITS_SENTENCE = 'This request waits for a decision. Answer the decision first.';
 
     public function __construct(
@@ -121,6 +125,53 @@ class ThreadDecisions
         $this->publisher->flush();
         ThreadShowChanged::publish($thread->id);
         $this->notifyOpened($thread, $decision, $raiser);
+
+        return $decision;
+    }
+
+    /**
+     * Claude holds the request it is working on, because a person who finished earlier work would see it undone. The
+     * drained request goes back into the queue as one waiting message, which the decision holds, and the queue pauses
+     * until a person answers. The raising turn ends and starts nothing.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function raiseFromClaude(Thread $thread, TaskRun $run, string $reason): ThreadDecision
+    {
+        $decision = ShortLockWait::threadTransaction(function () use ($thread, $run, $reason): ThreadDecision {
+            $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
+
+            if ($locked->queue_paused_reason === QueuePauseReason::Decision) {
+                throw new ThreadActionRefused('decision_open', self::DECISION_OPEN_SENTENCE, [], 409);
+            }
+
+            $speaker = TurnRequester::of($run);
+            $asked = TurnRequester::requestMessage($run);
+
+            if ($speaker->isNobody() || $asked === null) {
+                throw new ThreadActionRefused('not_a_request', self::NOT_A_REQUEST_SENTENCE, [], 409);
+            }
+
+            if ($asked->note_set !== null) {
+                throw new ThreadActionRefused('note_set', self::NOTE_SET_SENTENCE, [], 409);
+            }
+
+            $secondName = (string) ($speaker->name ?? 'Someone');
+            $counterpart = $this->counterpartFor($locked, $speaker->user?->id, $secondName, null);
+
+            if ($counterpart === null) {
+                throw new ThreadActionRefused('no_counterpart', self::NO_COUNTERPART_SENTENCE, [], 409);
+            }
+
+            $held = PendingSteeringMessage::requeueForDecision($locked, $asked, $run);
+            $this->queue->moveToFront($locked, $held);
+
+            return $this->open($locked, $counterpart['run'], $counterpart['isDone'], $held, $secondName, DecisionText::reasonLine($reason), null, $run);
+        });
+
+        $this->publisher->flush();
+        ThreadShowChanged::publish($thread->id);
+        $this->notifyOpened($thread, $decision, null);
 
         return $decision;
     }
