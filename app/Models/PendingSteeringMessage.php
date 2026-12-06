@@ -388,7 +388,13 @@ class PendingSteeringMessage extends Model
     public static function drain(YakTask $task, Collection $messages, ?TaskRun $run = null): void
     {
         DB::transaction(fn () => self::drainLocked($task, $messages, $run));
-        self::publishChange($task->rootTask()->id);
+
+        // The task's own thread: after `/clear` it is not the thread of the conversation's root.
+        if ($task->thread_id === null) {
+            self::publishChange($task->rootTask()->id);
+        } else {
+            ThreadShowChanged::publish($task->thread_id);
+        }
     }
 
     /**

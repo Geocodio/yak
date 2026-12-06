@@ -19,8 +19,10 @@ use App\Services\CoOwner\EarlyWarningState;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -186,10 +188,12 @@ it('publishes the thread state when the flush job hands channel replies to a fol
     expect(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
-it('changes the show key when the queue pauses, is reordered, or a new run starts', function () {
+it('changes the show key of a shared thread when the queue pauses, is reordered, or a new run starts', function () {
     $task = showChangedTask(['status' => TaskStatus::Running]);
     $thread = Thread::findOrFail($task->thread_id);
     $jonas = User::factory()->create();
+    app(ThreadParticipants::class)->record($thread, $this->user);
+    app(ThreadParticipants::class)->record($thread, $jonas);
     $first = PendingSteeringMessage::queueFor($task, 'Rename the helper', 'thread', authorUserId: $jonas->id);
     $second = PendingSteeringMessage::queueFor($task, 'Update the readme', 'thread', authorUserId: $jonas->id);
     $keys = [ThreadShowChanged::key($thread->id)];
@@ -205,4 +209,21 @@ it('changes the show key when the queue pauses, is reordered, or a new run start
     $keys[] = ThreadShowChanged::key($thread->id);
 
     expect(array_unique($keys))->toHaveCount(4);
+});
+
+it('publishes one thread state per turn start and reads no run for the key of a thread with one person', function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort');
+    [$thread, $task] = threadWithTask();
+
+    $events = threadEventsDuring($thread, fn () => app(ThreadTurns::class)->start($task, 'Add the export', $this->user, null));
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    ThreadShowChanged::key($thread->id);
+    $runQueries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'task_runs') && str_contains($query, 'max('))->values()->all();
+    DB::disableQueryLog();
+
+    expect(array_values(array_filter($events, fn (array $data): bool => isset($data['showKey']))))->toHaveCount(1)
+        ->and($runQueries)->toBe([]);
 });
