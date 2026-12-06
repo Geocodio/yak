@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
-use App\Enums\RunnerState;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -153,7 +152,7 @@ it('turns a refused thread action into a redirect back with the error, only on t
         ->assertSessionMissing('error');
 });
 
-it('publishes the thread state when a queued message is queued, edited, switched and withdrawn', function () {
+it('publishes the thread state when a queued message is queued, edited and withdrawn', function () {
     [$thread, $run] = runningTurnFor();
     YakTask::factory()->create(['thread_id' => $thread->id]);
     $author = User::factory()->create();
@@ -164,8 +163,6 @@ it('publishes the thread state when a queued message is queued, edited, switched
         $message = app(ThreadTurns::class)->steer($thread, 'Then update the docs', $author, null, source: 'thread', isQueueOnly: true);
     });
     expectShowChanged($thread, fn () => $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['text' => 'Then the README'])->assertRedirect());
-    $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
-    expectShowChanged($thread, fn () => $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'steer'])->assertRedirect());
     expectShowChanged($thread, fn () => $this->actingAs($author)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect());
 });
 
@@ -174,6 +171,7 @@ it('publishes the thread state when a message is queued from a channel and when 
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
 
     expectShowChanged($thread, fn () => PendingSteeringMessage::queueFor($task, 'from slack', 'slack'));
+    PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
     expectShowChanged($thread, fn () => PendingSteeringMessage::drainFor($task));
 });
 

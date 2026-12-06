@@ -90,14 +90,15 @@ class TaskActions
 
     /**
      * @param  bool  $isTimeBounded  fail fast on every GitHub call (2 s connect, 3 s total), for the app that waits on the answer
+     * @param  PendingSteeringMessage|null  $note  the reply to a stopped task that this retry takes into its description; other waiting requests stay queued
      */
-    public function retry(YakTask $task, bool $isTimeBounded = false): TaskActionOutcome
+    public function retry(YakTask $task, bool $isTimeBounded = false, ?PendingSteeringMessage $note = null): TaskActionOutcome
     {
         // Only reads GitHub. The rerun of failed jobs happens after the claim, so one request does it.
         $ciResume = in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired], true) ? $this->readCiAfterTimeout($task, $isTimeBounded) : null;
 
         /** @var array{outcome: TaskActionOutcome, after: ?Closure} $result */
-        $result = $this->locked($task, function (YakTask $locked) use ($ciResume, $isTimeBounded): array {
+        $result = $this->locked($task, function (YakTask $locked) use ($ciResume, $isTimeBounded, $note): array {
             if (in_array($locked->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi], true)) {
                 return ['outcome' => new TaskActionOutcome('queued', 'Task is already queued.'), 'after' => null];
             }
@@ -116,7 +117,7 @@ class TaskActions
                 return $this->claimRetryOnBranch($locked, $original);
             }
 
-            return $this->claimFreshRetry($locked);
+            return $this->claimFreshRetry($locked, withNote: $note);
         });
 
         if ($result['after'] !== null) {
@@ -497,7 +498,7 @@ class TaskActions
     /**
      * @return array{outcome: TaskActionOutcome, after: ?Closure}
      */
-    private function claimFreshRetry(YakTask $task, bool $isAutomatic = false): array
+    private function claimFreshRetry(YakTask $task, bool $isAutomatic = false, ?PendingSteeringMessage $withNote = null): array
     {
         /** @var TaskMode $mode */
         $mode = $task->mode;
@@ -508,7 +509,7 @@ class TaskActions
         // for a new task, so the task gets the full CI-retry budget again.
         $task->update([
             'status' => TaskStatus::Pending,
-            'description' => $this->withQueuedReplies($task, $mode),
+            'description' => $this->withQueuedReplies($task, $mode, $withNote),
             'attempts_at_manual_retry' => $task->attempts,
             'auto_recovery_count' => $task->auto_recovery_count + ($isAutomatic ? 1 : 0),
             'error_log' => null,
@@ -740,18 +741,18 @@ class TaskActions
     }
 
     /**
-     * Thread replies queued while the failed run was going would otherwise
-     * wait for a success that never came. A fresh start folds them into the
-     * description so this run does them too. Setup and review runs do not
-     * read the description, so their replies stay queued.
+     * Yak's own notes queued while the failed run was going would otherwise wait for a success that never came, and
+     * so would the reply that asked for this retry. A fresh start folds them into the description so this run does
+     * them too. Every other waiting request stays queued as its own request. Setup and review runs do not read the
+     * description, so their notes stay queued.
      */
-    private function withQueuedReplies(YakTask $task, TaskMode $mode): string
+    private function withQueuedReplies(YakTask $task, TaskMode $mode, ?PendingSteeringMessage $withNote): string
     {
         if (in_array($mode, [TaskMode::Setup, TaskMode::Review], true)) {
             return $task->description;
         }
 
-        $replies = PendingSteeringMessage::drainFor($task);
+        $replies = PendingSteeringMessage::drainFor($task, $withNote);
 
         if ($replies === null) {
             return $task->description;

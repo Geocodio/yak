@@ -328,14 +328,21 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Take every undelivered reply queued on the task's conversation and render it as
-     * markdown, deleting the rows. Their files move onto `$task`, whose run
-     * now carries the replies, so the agent still gets them. Returns null
-     * when nothing is queued.
+     * Take Yak's own unread notes on the task's conversation, plus `$withNote` when it still waits, and render them
+     * as markdown, deleting the rows. Their files move onto `$task`, whose run now carries them, so the agent still
+     * gets them. Every other waiting request stays queued. Returns null when nothing was taken.
      */
-    public static function drainFor(YakTask $task): ?string
+    public static function drainFor(YakTask $task, ?self $withNote = null): ?string
     {
-        $messages = self::takeableFor($task);
+        $messages = self::yakNotesFor($task);
+
+        if ($withNote !== null && ! $task->answer_only) {
+            $note = self::query()->whereKey($withNote->id)->unread()->with('attachments')->first();
+
+            if ($note !== null) {
+                $messages = $messages->push($note)->sortBy('id')->values();
+            }
+        }
 
         if ($messages->isEmpty()) {
             return null;

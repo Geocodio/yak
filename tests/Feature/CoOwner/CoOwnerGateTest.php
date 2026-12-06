@@ -693,7 +693,7 @@ it('passes the shortcut when a CI failure was handed to Claude', function () {
 
 /**
  * A failed task whose only requester is the writer, with a reply queued by `$queue`, then a fresh retry through
- * the real TaskActions path, which folds the queued reply into the description.
+ * the real TaskActions path, which folds that reply into the description the way a reply to a stopped task does.
  */
 function retryWithQueuedReply(object $test, User $writer, Closure $queue): void
 {
@@ -701,9 +701,9 @@ function retryWithQueuedReply(object $test, User $writer, Closure $queue): void
     $thread = Thread::factory()->create();
     $test->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard', 'status' => TaskStatus::Failed, 'branch_name' => null]);
     ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($test->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
-    $queue($test->task->fresh());
+    $note = $queue($test->task->fresh());
 
-    app(TaskActions::class)->retry($test->task->fresh());
+    app(TaskActions::class)->retry($test->task->fresh(), note: $note);
 
     expect($test->task->fresh()->description)->toContain('Replies added in the thread since this request')
         ->and(PendingSteeringMessage::query()->count())->toBe(0);

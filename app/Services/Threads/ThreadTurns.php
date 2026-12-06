@@ -481,10 +481,25 @@ class ThreadTurns
 
     /**
      * Ends the messages of a stopped turn: the ones Claude never read are cancelled, the ones it already
-     * started on stay in the conversation as done.
+     * started on stay in the conversation as done. A steer from a person or a channel that Claude never read is
+     * not cancelled: it goes back to the queue as its sender's own request, and its sent record is removed.
      */
     public function cancelMessages(TaskRun $run): void
     {
+        $unreadSteers = ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Steer)
+            ->where('state', TurnMessageState::Sent)
+            ->whereNotNull('pending_steering_message_id')
+            ->pluck('pending_steering_message_id');
+
+        $requestIds = PendingSteeringMessage::query()->whereIn('id', $unreadSteers)->whereNotIn('source', PendingSteeringMessage::YAK_SOURCES)->pluck('id');
+
+        if ($requestIds->isNotEmpty()) {
+            PendingSteeringMessage::query()->whereIn('id', $requestIds)->update(['mode' => SteeringMode::Queue]);
+            ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereIn('pending_steering_message_id', $requestIds)->delete();
+        }
+
         ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
             ->where('state', TurnMessageState::Started)

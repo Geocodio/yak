@@ -73,6 +73,18 @@ it('switches the mode and edits the text of a queued message', function () {
     expect($message->fresh()->text)->toBe('Then update the README');
 });
 
+it('keeps a switch to steer queued when no turn can take it', function () {
+    [$thread, $author, $message] = queuedListThread();
+    $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
+
+    $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'steer'])
+        ->assertRedirect(route('threads.show', $thread));
+
+    expect($message->fresh()->mode)->toBe(SteeringMode::Queue)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('id')->all())->toBe([$message->id])
+        ->and(ThreadTurnMessage::query()->where('pending_steering_message_id', $message->id)->exists())->toBeFalse();
+});
+
 it('withdraws a queued message', function () {
     [$thread, $author, $message] = queuedListThread();
 
@@ -166,7 +178,7 @@ it('lists a message queued from a channel with its source and lets a driver swit
 
     $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
     $this->actingAs($teammate)->patch(route('threads.queued-messages.update', [$thread, $slack->id]), ['mode' => 'steer'])->assertRedirect();
-    expect($slack->fresh()->mode)->toBe(SteeringMode::Steer);
+    expect($slack->fresh()->mode)->toBe(SteeringMode::Queue);
 
     $this->actingAs($teammate)->patch(route('threads.queued-messages.update', [$thread, $slack->id]), ['text' => 'rewritten'])
         ->assertSessionHas('error', QueuedMessages::NOT_YOUR_MESSAGE_SENTENCE);
@@ -237,7 +249,7 @@ it('refuses a text edit of a channel message on the web and app routes, even fro
     expect($slack->fresh()->text)->toBe('from slack');
 
     $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $slack->id]), ['mode' => 'steer'])->assertRedirect();
-    expect($slack->fresh()->mode)->toBe(SteeringMode::Steer);
+    expect($slack->fresh()->mode)->toBe(SteeringMode::Queue);
     $this->actingAs($author)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
         ->where('queuedMessages', fn ($queued) => collect($queued)->firstWhere('id', $slack->id)['canEditText'] === false));
 });

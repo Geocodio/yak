@@ -40,7 +40,7 @@ function queuedMessagePath(Thread $thread, string $uuid): string
     return appThreadPath($thread, "/queued-messages/{$uuid}");
 }
 
-it('switches a queued message to steer and edits its text', function () {
+it('edits the text of a queued message and keeps it queued when no turn can take the switch to steer', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
     [$thread, $user, $message] = threadWithQueuedMessage();
     $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
@@ -49,10 +49,10 @@ it('switches a queued message to steer and edits its text', function () {
     $response = $this->patchJson(queuedMessagePath($thread, $message->uuid), ['mode' => 'steer', 'text' => 'Then update the README'], $headers)
         ->assertOk()->assertJson(['status' => 'updated']);
 
-    expect($message->fresh())->text->toBe('Then update the README')->mode->toBe(SteeringMode::Steer);
+    expect($message->fresh())->text->toBe('Then update the README')->mode->toBe(SteeringMode::Queue);
     $thread->forceFill(['runner_state' => RunnerState::Busy])->save();
     $this->getJson(appThreadPath($thread), $headers)->assertOk()
-        ->assertJsonFragment(['uuid' => $message->uuid, 'text' => 'Then update the README', 'mode' => 'steer', 'state' => 'pending']);
+        ->assertJsonFragment(['uuid' => $message->uuid, 'text' => 'Then update the README', 'mode' => 'queue', 'state' => 'pending']);
     ContractFixture::assertMatches('app', 'queued-message-updated', $response->json());
 });
 
@@ -69,7 +69,7 @@ it('hands a message switched to steer to the running turn', function () {
     $this->patchJson(queuedMessagePath($otherThread, $notReady->uuid), ['mode' => 'steer'], phoneHeadersFor($otherUser))->assertOk();
 
     expect(ThreadTurnMessage::where('uuid', $notReady->uuid)->exists())->toBeFalse()
-        ->and($notReady->fresh()->mode)->toBe(SteeringMode::Steer);
+        ->and($notReady->fresh()->mode)->toBe(SteeringMode::Queue);
 });
 
 it('withdraws a queued message', function () {

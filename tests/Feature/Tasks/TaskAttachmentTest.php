@@ -146,7 +146,7 @@ test('attachment labels must look like Image #N or File #N', function () {
     ])->assertSessionHasErrors('attachment_refs.0');
 });
 
-test('files on queued replies move onto the task when a retry folds the replies in', function () {
+test('files on the note that asked for a retry move onto the task when the retry folds it in', function () {
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed]);
     $message = PendingSteeringMessage::queueFor($task, 'Also match [Image #1]', 'dashboard');
     $attachment = TaskAttachment::factory()->create([
@@ -155,7 +155,7 @@ test('files on queued replies move onto the task when a retry folds the replies 
         'reference' => 'Image #1',
     ]);
 
-    expect(PendingSteeringMessage::drainFor($task))->toContain('Also match [Image #1]');
+    expect(PendingSteeringMessage::drainFor($task, $message))->toContain('Also match [Image #1]');
 
     expect($attachment->fresh()->yak_task_id)->toBe($task->id)
         ->and($attachment->fresh()->pending_steering_message_id)->toBeNull()

@@ -190,6 +190,21 @@ it('keeps a steer that was never delivered queued as its own request behind a di
     expect(PendingSteeringMessage::query()->whereKey($queued->id)->where('mode', SteeringMode::Queue)->exists())->toBeTrue();
 });
 
+it('keeps a steer that was never delivered queued as its own request behind earlier requests', function () {
+    [$thread, $run, $task] = runningThreadWithTask();
+    $fakes = fakeTurnCollaborators();
+    $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
+    $fakes['commands']->shouldNotReceive('steer');
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+
+    $earlier = app(ThreadTurns::class)->steer($thread, 'Update the readme', User::factory()->create(['name' => 'Sam Example']), null, null, 'thread', null, true);
+    $steer = app(ThreadTurns::class)->steer($thread, 'Rename the helper', $jonas, null, null, 'thread');
+
+    expect($steer->fresh()->mode)->toBe(SteeringMode::Queue)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('id')->all())->toBe([$earlier->id, $steer->id])
+        ->and(PendingSteeringMessage::nextRequestFor($thread)->id)->toBe($earlier->id);
+});
+
 it('does not carry a steer the turn ended without reading into the next prompt', function () {
     [$thread, $run, $task] = runningThreadWithTask();
     $fakes = fakeTurnCollaborators();

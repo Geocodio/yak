@@ -324,7 +324,7 @@ it('still answers a repeated send key with the first message after a retry folde
     $user = User::factory()->create();
     $message = PendingSteeringMessage::query()->create(['root_task_id' => $task->rootTask()->id, 'text' => 'Then update the docs', 'source' => 'thread', 'mode' => SteeringMode::Queue, 'author_name' => $user->name, 'author_user_id' => $user->id, 'uuid' => (string) Str::uuid(), 'send_key' => SEND_KEY]);
 
-    PendingSteeringMessage::drainFor($task);
+    PendingSteeringMessage::drainFor($task, $message);
     Cache::flush();
     $replayed = app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Then update the docs', null, null, SEND_KEY, MessageDelivery::AfterTurn, null));
 

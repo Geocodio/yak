@@ -66,7 +66,7 @@ class StoppedTaskReplies
         }
 
         try {
-            $this->taskActions->retry($task);
+            $this->taskActions->retry($task, note: $note);
         } catch (ThreadActionRefused) {
             $note->withdraw();
 

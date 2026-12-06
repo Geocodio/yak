@@ -66,7 +66,11 @@ class QueuedMessages
                     $pending->forceFill(['uuid' => (string) Str::uuid()])->save();
                 }
 
-                $this->delivery->deliver($thread, $pending);
+                // A steer no turn can take waits as the sender's own request, and nothing is announced.
+                if (! $this->delivery->deliver($thread, $pending)) {
+                    $pending->forceFill(['mode' => SteeringMode::Queue])->save();
+                    $action = null;
+                }
             }
 
             return $pending;
