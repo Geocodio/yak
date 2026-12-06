@@ -13,11 +13,14 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -54,7 +57,7 @@ class QueuedMessageRunner
 
         return $this->underLock(
             $threadId,
-            fn (): ?TaskRun => $this->isLatestRun($run) ? $this->startLocked($threadId, $startAfterAnyTurn, null) : null,
+            fn (): ?TaskRun => $this->isLatestRun($run) ? $this->startLocked($threadId, $startAfterAnyTurn, null, null) : null,
             fn () => $this->retryLater($run, $attempt, $startAfterAnyTurn),
         );
     }
@@ -69,7 +72,7 @@ class QueuedMessageRunner
     {
         return $this->underLock(
             $thread->id,
-            fn (): ?TaskRun => $this->startLocked($thread->id, $ignoresPause, $requestId),
+            fn (): ?TaskRun => $this->startLocked($thread->id, $ignoresPause, $requestId, $resumedBecause),
             fn () => $this->retryThreadLater($thread, $ignoresPause, $requestId, $attempt),
         );
     }
@@ -132,7 +135,7 @@ class QueuedMessageRunner
         return TaskRun::query()->where('thread_id', $run->thread_id)->max('id') === $run->id;
     }
 
-    private function startLocked(int $threadId, bool $ignoresPause, ?int $requestId): ?TaskRun
+    private function startLocked(int $threadId, bool $ignoresPause, ?int $requestId, ?string $resumedBecause): ?TaskRun
     {
         $thread = Thread::query()->find($threadId);
 
@@ -163,16 +166,45 @@ class QueuedMessageRunner
         }
 
         if ($request->starts_as === PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK && $this->startAsFollowUpTask($head, $request)) {
+            $this->handOver($thread, $request, $resumedBecause);
+
             return null;
         }
 
         $kind = $request->starts_as === PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT ? TaskRunKind::RepositoryEvent : TaskRunKind::FollowUp;
 
         try {
-            return $this->turns->startRequest($head, $request->id, $kind);
+            $run = $this->turns->startRequest($head, $request->id, $kind);
         } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart) {
             return null;
         }
+
+        $this->handOver($thread, $request, $resumedBecause);
+
+        return $run;
+    }
+
+    /**
+     * Says who Claude works for now and tells that person: the handover line and a push, both only once the thread
+     * has shared work. A failure here never fails the start.
+     */
+    private function handOver(Thread $thread, PendingSteeringMessage $request, ?string $resumedBecause): void
+    {
+        rescue(function () use ($thread, $request, $resumedBecause): void {
+            $actions = app(ThreadActions::class);
+
+            if (! $actions->hasSharedWork($thread)) {
+                return;
+            }
+
+            $requester = $request->author_user_id === null ? null : User::query()->find($request->author_user_id);
+            $waitedSeconds = (int) ($request->created_at?->diffInSeconds(now(), true) ?? 0);
+            $actions->recordHandover($thread, $requester, $request->author_name, $waitedSeconds, $resumedBecause);
+
+            if ($requester !== null) {
+                app(ThreadPush::class)->send(PushEvent::RequestStarted, $thread, [$requester], 'Claude started your request: ' . Str::limit((string) $request->text, 80, ''), 'request-' . ($request->uuid ?? "row-{$request->id}"));
+            }
+        });
     }
 
     /**

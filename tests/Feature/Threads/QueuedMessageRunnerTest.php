@@ -24,6 +24,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -38,6 +39,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Support\FakePushEndpoint;
 
 require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -550,4 +552,58 @@ it("runs three people's queued requests in order through tick, listener and fini
     expect($fourth->driver_user_id)->toBe($people[2]->id)
         ->and($fourth->prompt)->toContain($texts[2])->not->toContain($texts[1])
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('records the handover with how long the request waited', function () {
+    [$thread, $run, $first] = completedTurnWithTwoQueuedPeople();
+    $this->travel(3)->minutes();
+
+    app(QueuedMessageRunner::class)->afterTurn($run);
+
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->where('payload->kind', 'queue.started')->sole();
+
+    expect($event->payload['actor']['name'])->toBe('Jonas Lund')
+        ->and($event->payload['forPerson'])->toBeNull()
+        ->and($event->payload['text'])->toBeNull()
+        ->and($event->payload['waitedSeconds'])->toBeGreaterThanOrEqual(180)->toBeLessThan(200);
+});
+
+it('records why the queue resumed on the handover line', function () {
+    [$thread] = completedTurnWithTwoQueuedPeople();
+
+    app(QueuedMessageRunner::class)->startNext($thread->refresh(), resumedBecause: 'resumed after the usage limit reset');
+
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->where('payload->kind', 'queue.started')->sole();
+
+    expect($event->payload['text'])->toBe('resumed after the usage limit reset');
+});
+
+it('pushes to the requester when their waiting request starts', function () {
+    $push = FakePushEndpoint::install();
+    [$thread, $run, $first] = completedTurnWithTwoQueuedPeople();
+    $device = $push->subscription(User::query()->findOrFail($first->author_user_id));
+    $push->subscription(User::query()->findOrFail(PendingSteeringMessage::query()->whereKeyNot($first->id)->value('author_user_id')));
+    $push->respondWith();
+
+    app(QueuedMessageRunner::class)->afterTurn($run);
+
+    $push->assertSentTo($device->endpoint);
+    expect($push->requests())->toHaveCount(1)
+        ->and((string) $push->requests()[0]->getBody())->not->toBe('');
+});
+
+it('sends no push and records no handover in a thread with one person', function () {
+    $push = FakePushEndpoint::install();
+    [$thread, $run, , $message] = completedTurnWithQueuedMessage(state: TurnState::Running);
+    $message->delete();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    queueRequest($thread, 'Rename the helper', $jonas);
+    $push->subscription($jonas);
+    completeTurn($run);
+
+    $started = app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($started)->not->toBeNull()
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->count())->toBe(0);
+    $push->assertNothingSent();
 });

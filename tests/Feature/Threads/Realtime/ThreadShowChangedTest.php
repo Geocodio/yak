@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\QueuePauseReason;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -10,6 +11,7 @@ use App\Jobs\FlushSteeringMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -182,4 +184,25 @@ it('publishes the thread state when the flush job hands channel replies to a fol
 
     expectShowChanged($thread, fn () => (new FlushSteeringMessagesJob($task->id))->handle(app(FollowUpTaskFactory::class)));
     expect(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('changes the show key when the queue pauses, is reordered, or a new run starts', function () {
+    $task = showChangedTask(['status' => TaskStatus::Running]);
+    $thread = Thread::findOrFail($task->thread_id);
+    $jonas = User::factory()->create();
+    $first = PendingSteeringMessage::queueFor($task, 'Rename the helper', 'thread', authorUserId: $jonas->id);
+    $second = PendingSteeringMessage::queueFor($task, 'Update the readme', 'thread', authorUserId: $jonas->id);
+    $keys = [ThreadShowChanged::key($thread->id)];
+
+    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped, 'queue_paused_by_user_id' => $jonas->id, 'queue_paused_at' => now()])->save();
+    $keys[] = ThreadShowChanged::key($thread->id);
+
+    $first->forceFill(['position' => 2])->saveQuietly();
+    $second->forceFill(['position' => 1])->saveQuietly();
+    $keys[] = ThreadShowChanged::key($thread->id);
+
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    $keys[] = ThreadShowChanged::key($thread->id);
+
+    expect(array_unique($keys))->toHaveCount(4);
 });

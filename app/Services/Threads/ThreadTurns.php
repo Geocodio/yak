@@ -263,6 +263,8 @@ class ThreadTurns
                 'lock_acquired_at' => now(),
             ])->save();
 
+            ThreadShowChanged::publish($thread->id);
+
             $blocked = in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit], true);
 
             return [$thread, $run, $account, $blocked];

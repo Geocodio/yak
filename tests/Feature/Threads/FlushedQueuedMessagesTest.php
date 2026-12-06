@@ -16,6 +16,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -23,6 +24,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\FollowUpTaskFactory;
 use App\Services\ReviewReplyPoster;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -362,4 +364,21 @@ it('counts the author of a queued request that ran as its own turn as a requeste
 
     expect(app(QueuedMessageRunner::class)->afterTurn($run))->not->toBeNull()
         ->and(app(ThreadRequesters::class)->everyoneWhoAskedIn($context['thread'])->pluck('name')->all())->toContain('Jonas Lund');
+});
+
+it('records the handover for a Slack sender without an account under their name', function () {
+    $context = runningWidgetsTask(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222']);
+    $participants = app(ThreadParticipants::class);
+    $participants->record($context['thread'], User::factory()->create(['name' => 'Priya Nair']));
+    $participants->record($context['thread'], User::factory()->create(['name' => 'Sam Example']));
+    postQueuedSlackReply('Keep the old column', 'U_JONAS')->assertJson(['handled' => 'steering']);
+    $this->travel(2)->minutes();
+
+    flushAndStartFollowUp($context);
+
+    $event = ThreadEvent::query()->where('thread_id', $context['thread']->id)->where('type', 'action')->where('payload->kind', 'queue.started')->sole();
+
+    expect($event->payload['actor']['name'])->toBe('Jonas Lund')
+        ->and($event->payload['actor']['id'])->toBeNull()
+        ->and($event->payload['waitedSeconds'])->toBeGreaterThanOrEqual(120);
 });

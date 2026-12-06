@@ -9,6 +9,7 @@ const EVENTS: { key: PushEventKey; title: string; body: string }[] = [
     { key: 'needs_you', title: 'Needs you', body: 'Claude asked a question, a thread is blocked, an unattended event is waiting for approval, or a child thread escalated.' },
     { key: 'turn_finished', title: 'Turn finished', body: 'Claude finished a turn on a thread while you were looking at something else.' },
     { key: 'stack_usage', title: 'Stack usage alerts', body: 'A stack of threads you own passes a turn, active-hours or sub-thread mark.' },
+    { key: 'request_started', title: 'Your request started', body: 'Claude started a request you had waiting in a thread that more than one person works in.' },
     { key: 'pull_request', title: 'Pull request and CI events', body: 'A pull request opened, or CI failed or passed, on a thread you own.' },
 ];
 

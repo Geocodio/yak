@@ -15,5 +15,11 @@ export function actionSentence(action: Action): string {
             return `added ${owner ?? 'a'} waiting request to the current work`;
         case 'queue.queued':
             return `moved ${owner ?? 'a'} request back to the queue`;
+        case 'queue.resumed':
+            return 'resumed the queue';
+        case 'queue.reordered':
+            return `moved ${owner ?? 'a'} request up the queue`;
+        case 'queue.started':
+            return 'started the next request';
     }
 }

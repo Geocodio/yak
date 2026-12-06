@@ -125,7 +125,7 @@ export type ThreadEventDataMap = {
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued'; actor: PersonRef; forPerson: PersonRef | null; text: string | null };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
 };
 
 export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
