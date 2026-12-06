@@ -313,7 +313,7 @@ class ThreadRecapData
                 $decision->state === DecisionState::Open => [$person(null, $decision->raised_by_name, $decision->raised_by_user_id), "raised a decision: {$clash}."],
                 $decision->state === DecisionState::Variants => [null, "is waiting for a pick: variant A for {$first}, B for {$second}."],
                 $decision->pick === DecisionPick::Mix => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'asked for a mix of the two variants.'],
-                $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . strtoupper((string) $decision->pick?->value) . '.'],
+                $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . strtoupper((string) $decision->pick->value) . '.'],
                 default => [$person(null, (string) $decision->getAttribute('decider_name'), $decision->decided_by_user_id), match ($decision->choice) {
                     DecisionChoice::First => "chose {$first}'s first.",
                     DecisionChoice::Second => "chose {$second}'s first.",
