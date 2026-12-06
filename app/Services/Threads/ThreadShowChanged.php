@@ -54,6 +54,13 @@ class ThreadShowChanged
             ->map(fn (object $message): array => [$message->id, $message->mode, md5((string) $message->text), $message->position])
             ->all();
 
+        $sharedFiles = DB::table('artifacts')
+            ->leftJoin('artifact_versions', 'artifact_versions.artifact_id', '=', 'artifacts.id')
+            ->where('artifacts.role', 'shared')
+            ->whereIn('artifacts.yak_task_id', DB::table('tasks')->where('thread_id', $threadId)->select('id'))
+            ->selectRaw('max(artifacts.id) as file, max(artifact_versions.id) as version')
+            ->first();
+
         $warning = $root?->early_warning === null ? null : (json_decode((string) $root->early_warning, true)['state'] ?? null);
 
         return substr(md5(json_encode([
@@ -64,6 +71,7 @@ class ThreadShowChanged
             $thread?->queue_paused_reason, $thread?->queue_paused_by_user_id,
             $thread?->shared_work_started_at === null ? null : DB::table('task_runs')->where('thread_id', $threadId)->max('id'),
             ThreadCiChecks::fingerprint($threadId),
+            $sharedFiles?->file, $sharedFiles?->version,
         ], JSON_THROW_ON_ERROR)), 0, 12);
     }
 }

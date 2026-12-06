@@ -21,6 +21,7 @@ use App\Events\ThreadActivity;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
+use App\Jobs\CollectSharedFileJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -345,6 +346,10 @@ class ThreadDriver
 
         if ($run !== null && $run->task !== null) {
             ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
+        }
+
+        if ($run !== null && ($sharedName = SharedFileWrites::nameFrom($line)) !== null) {
+            $events[] = fn () => CollectSharedFileJob::dispatch($thread->id, $run->id, $sharedName)->delay(now()->addSeconds(2));
         }
 
         if ($run !== null) {
