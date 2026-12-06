@@ -3,6 +3,9 @@
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\SandboxWake;
+use App\Enums\QueuePauseReason;
+use App\Enums\RunnerState;
+use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
@@ -28,7 +31,10 @@ use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\NothingToStart;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnTracker;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -343,4 +349,187 @@ it('startRequest throws ThreadBusy while a turn runs and leaves the request queu
 
     expect(fn () => app(ThreadTurns::class)->startRequest($thread->headTask(), $second->id))->toThrow(ThreadBusy::class)
         ->and(PendingSteeringMessage::query()->whereKey($second->id)->exists())->toBeTrue();
+});
+
+it('starts one turn per queued person, oldest first', function () {
+    [$thread, $run, $first, $second] = completedTurnWithTwoQueuedPeople();
+
+    $next = app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($next->prompt)->toContain($first->text)->not->toContain($second->text)
+        ->and($next->driver_user_id)->toBe($first->author_user_id)
+        ->and(PendingSteeringMessage::query()->whereKey($second->id)->exists())->toBeTrue();
+});
+
+it("starts the second person's turn when the first one completes", function () {
+    [$thread, $run, $first, $second] = completedTurnWithTwoQueuedPeople();
+    $next = app(QueuedMessageRunner::class)->afterTurn($run);
+    completeTurn($next);
+
+    $last = app(QueuedMessageRunner::class)->afterTurn($next->refresh());
+
+    expect($last->prompt)->toContain($second->text)->not->toContain($first->text)
+        ->and($last->driver_user_id)->toBe($second->author_user_id)
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('drives the turn from the queued request, not an older steered message', function () {
+    [$thread, $run, , $steered] = completedTurnWithQueuedMessage('Steered note', TurnState::Running);
+    $steered->forceFill(['mode' => SteeringMode::Steer, 'author_user_id' => User::factory()->create()->id, 'model' => 'opus'])->save();
+    $author = User::factory()->create();
+    $request = app(ThreadTurns::class)->steer($thread, 'The real request', $author, 'sonnet', null, 'thread', null, true);
+    completeTurn($run);
+
+    $next = app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($next->driver_user_id)->toBe($author->id)
+        ->and($next->model)->toBe('sonnet')
+        ->and($next->prompt)->toContain($request->text)->not->toContain('Steered note');
+});
+
+it('drives the turn from the request it takes when the first queued request is withdrawn before the start', function () {
+    [$thread, $run, $first, $second] = completedTurnWithTwoQueuedPeople();
+    $first->withdraw();
+
+    $started = app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($started->prompt)->toContain($second->text)->not->toContain($first->text)
+        ->and($started->driver_user_id)->toBe($second->author_user_id);
+});
+
+it('starts nothing when the only queued request was withdrawn before the start', function () {
+    [$thread, $run, $first, $second] = completedTurnWithTwoQueuedPeople();
+    $first->withdraw();
+    $second->withdraw();
+
+    expect(app(QueuedMessageRunner::class)->afterTurn($run))->toBeNull()
+        ->and(newRunsOf($thread, $run))->toBe(0);
+});
+
+it('starts nothing for a repeated afterTurn of an older run', function () {
+    [$thread, $run, , $second] = completedTurnWithTwoQueuedPeople();
+    $next = app(QueuedMessageRunner::class)->afterTurn($run);
+    $next->forceFill(['turn_state' => TurnState::Interrupted, 'finished_at' => now()])->save();
+    $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+
+    $again = app(QueuedMessageRunner::class)->afterTurn($run->refresh());
+
+    expect($again)->toBeNull()
+        ->and(newRunsOf($thread, $run))->toBe(1)
+        ->and(PendingSteeringMessage::query()->whereKey($second->id)->exists())->toBeTrue();
+});
+
+it('starts the request once from the retry job after the lock was held', function () {
+    Queue::fake();
+    [$thread, $run, , $second] = completedTurnWithTwoQueuedPeople();
+    $lock = Cache::lock("thread-queued-start:{$thread->id}", 30);
+    expect($lock->get())->toBeTrue();
+    $runner = new QueuedMessageRunner(app(ThreadTurns::class));
+
+    try {
+        $runner->startNext($thread);
+    } finally {
+        $lock->release();
+    }
+
+    Queue::assertPushed(RetryQueuedMessageStartJob::class, fn ($job) => $job->threadId === $thread->id && $job->attempt === 2);
+
+    (new RetryQueuedMessageStartJob($run->id, 2, false, $thread->id))->handle(app(QueuedMessageRunner::class));
+    (new RetryQueuedMessageStartJob($run->id, 2, false, $thread->id))->handle(app(QueuedMessageRunner::class));
+
+    expect(newRunsOf($thread, $run))->toBe(1)
+        ->and(PendingSteeringMessage::query()->whereKey($second->id)->exists())->toBeTrue();
+});
+
+it('starts nothing for a thread that is paused or blocked unless the person asks for it', function () {
+    [$thread, , $first] = completedTurnWithTwoQueuedPeople();
+    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
+
+    expect(app(QueuedMessageRunner::class)->startNext($thread->refresh()))->toBeNull();
+
+    $thread->forceFill(['queue_paused_reason' => null, 'blocked_reason' => ThreadBlockReason::UsageLimit])->save();
+
+    expect(app(QueuedMessageRunner::class)->startNext($thread->refresh(), ignoresPause: true))->toBeNull();
+
+    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped, 'blocked_reason' => null])->save();
+
+    expect(app(QueuedMessageRunner::class)->startNext($thread->refresh(), ignoresPause: true, requestId: $first->id)?->prompt)->toContain($first->text);
+});
+
+it('starts nothing while the head is a follow-up task that has not started its own turn', function () {
+    [$thread, $run, $head] = completedTurnWithQueuedMessage();
+    YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $head->id, 'status' => TaskStatus::Running]);
+
+    expect(app(QueuedMessageRunner::class)->afterTurn($run))->toBeNull()
+        ->and(newRunsOf($thread, $run))->toBe(0);
+});
+
+it('a queued start on a paused sandbox waits for the wake and sends the request exactly once', function () {
+    $fakes = fakeTurnCollaborators(wake: new SandboxWake(false, false, false));
+    $sent = [];
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort');
+    $fakes['commands']->shouldReceive('turn')->andReturnUsing(function ($thread, $uuid, $text) use (&$sent): void {
+        $sent[] = $text;
+    });
+    [$thread, $run] = runningTurnFor();
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Running]);
+    $thread->forceFill(['runner_state' => RunnerState::Idle])->save();
+    $request = queueRequest($thread, 'Rename the helper', User::factory()->create(['name' => 'Jonas Lund']));
+    completeTurn($run);
+
+    $started = app(QueuedMessageRunner::class)->afterTurn($run->refresh());
+
+    expect($started->turn_state)->toBe(TurnState::WaitingForSandbox)
+        ->and($sent)->toBe([])
+        ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeFalse();
+
+    $fakes['sandbox']->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
+    app(ThreadTurns::class)->resumeWaiting();
+    app(ThreadTurns::class)->resumeWaiting();
+
+    expect($sent)->toBe(["[Yak: request from Jonas Lund]\n\nRename the helper"])
+        ->and($started->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and(newRunsOf($thread, $run))->toBe(1);
+});
+
+it("runs three people's queued requests in order through tick, listener and finisher", function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort');
+    [$thread, $first] = runningTurnFor(['kind' => TaskRunKind::Review]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Running]);
+    $first->forceFill(['yak_task_id' => $task->id])->save();
+    $thread->forceFill(['runner_model' => 'sonnet', 'model' => 'sonnet'])->save();
+    $people = User::factory()->count(3)->create();
+    $texts = ['Rename the helper', 'Update the readme', 'Fix the footer'];
+
+    foreach ($people as $index => $person) {
+        queueRequest($thread, $texts[$index], $person);
+    }
+
+    $settle = function (TaskRun $run): void {
+        $tracker = new TurnTracker(30);
+        $tracker->apply(['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'session_id' => 's1'], CarbonImmutable::now()->subSeconds(60));
+        $run->forceFill(['tracker_state' => json_encode($tracker->state())])->save();
+        app(ThreadDriver::class)->tick();
+    };
+
+    $settle($first);
+    $second = ThreadTurns::activeTurn($thread->refresh());
+    expect($second->driver_user_id)->toBe($people[0]->id)
+        ->and($second->prompt)->toContain($texts[0])->not->toContain($texts[1])->not->toContain($texts[2]);
+
+    $settle($second);
+    runFinisher($second->refresh(), IdleFinishJob::class);
+    $third = ThreadTurns::activeTurn($thread->refresh());
+    expect($third->driver_user_id)->toBe($people[1]->id)
+        ->and($third->prompt)->toContain($texts[1])->not->toContain($texts[0])->not->toContain($texts[2]);
+
+    $settle($third);
+    runFinisher($third->refresh(), IdleFinishJob::class);
+    $fourth = ThreadTurns::activeTurn($thread->refresh());
+
+    expect($fourth->driver_user_id)->toBe($people[2]->id)
+        ->and($fourth->prompt)->toContain($texts[2])->not->toContain($texts[1])
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
 });

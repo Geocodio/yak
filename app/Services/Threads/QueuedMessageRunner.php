@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
@@ -10,16 +11,16 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 /**
- * Starts one turn for the messages a person queued while a turn ran. A
- * completed turn is the trigger: after a failed, stopped or interrupted
- * turn the messages stay queued for the next message the person sends,
- * unless the person's own action asks for a start after any turn.
+ * The one owner of "start the next waiting request": one turn per request, the oldest first, driven by the person
+ * who wrote it. A completed turn, a resume, a cleared block and `/clear` all come here. After a failed, stopped or
+ * interrupted turn the requests stay queued, unless the person's own action asks for a start after any turn.
  */
 class QueuedMessageRunner
 {
@@ -34,26 +35,54 @@ class QueuedMessageRunner
     public function __construct(private readonly ThreadTurns $turns) {}
 
     /**
-     * The new turn, or null when nothing was started. Safe to call more than
-     * once for the same turn: the first call drains the messages, so a repeat
-     * finds nothing to send. A start that meets a lock that stays held is
-     * retried by a delayed job, so the messages are not left waiting for the
-     * person to send again.
+     * The new turn, or null when nothing was started. Only the thread's latest run starts a turn, so a repeated call
+     * for an older run starts nothing, and a repeated call for the latest run finds its request already taken. A
+     * start that meets a lock that stays held is retried by a delayed job, so the requests are not left waiting for
+     * the person to send again.
      */
     public function afterTurn(TaskRun $run, int $attempt = 1, bool $startAfterAnyTurn = false): ?TaskRun
     {
-        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $run->thread_id === null) {
+        $threadId = $run->thread_id;
+
+        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $threadId === null || ! $this->isLatestRun($run)) {
             return null;
         }
 
+        return $this->underLock(
+            $threadId,
+            fn (): ?TaskRun => $this->isLatestRun($run) ? $this->startLocked($threadId, $startAfterAnyTurn, null) : null,
+            fn () => $this->retryLater($run, $attempt, $startAfterAnyTurn),
+        );
+    }
+
+    /**
+     * Starts the thread's next waiting request, or `$requestId` when it still waits. Nothing starts while the thread
+     * is closed, has no repository, is blocked, is paused (unless `$ignoresPause`), runs a turn, waits on an answer,
+     * or its head is a follow-up task that has not started yet. `$resumedBecause` names why a block cleared, for the
+     * handover line.
+     */
+    public function startNext(Thread $thread, bool $ignoresPause = false, ?int $requestId = null, int $attempt = 1, ?string $resumedBecause = null): ?TaskRun
+    {
+        return $this->underLock(
+            $thread->id,
+            fn (): ?TaskRun => $this->startLocked($thread->id, $ignoresPause, $requestId),
+            fn () => $this->retryThreadLater($thread, $ignoresPause, $requestId, $attempt),
+        );
+    }
+
+    /**
+     * @param  Closure(): ?TaskRun  $start
+     * @param  Closure(): null  $retry
+     */
+    private function underLock(int $threadId, Closure $start, Closure $retry): ?TaskRun
+    {
         try {
-            return Cache::lock("thread-queued-start:{$run->thread_id}", self::LOCK_SECONDS)
-                ->block(self::LOCK_WAIT_SECONDS, fn (): ?TaskRun => $this->startQueuedTurn($run->thread_id));
+            return Cache::lock("thread-queued-start:{$threadId}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $start);
         } catch (LockTimeoutException) {
-            return $this->retryLater($run, $attempt, $startAfterAnyTurn);
+            return $retry();
         } catch (HttpException $exception) {
             if ($exception->getStatusCode() === 503) {
-                return $this->retryLater($run, $attempt, $startAfterAnyTurn);
+                return $retry();
             }
 
             report($exception);
@@ -77,7 +106,29 @@ class QueuedMessageRunner
         return null;
     }
 
-    private function startQueuedTurn(int $threadId): ?TaskRun
+    private function retryThreadLater(Thread $thread, bool $ignoresPause, ?int $requestId, int $attempt): null
+    {
+        if ($attempt < self::MAX_ATTEMPTS) {
+            $latestRunId = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
+            RetryQueuedMessageStartJob::dispatch($latestRunId, $attempt + 1, $ignoresPause, $thread->id, $requestId)->delay(now()->addSeconds(self::RETRY_SECONDS * $attempt));
+        } else {
+            report(new \RuntimeException("Queued messages of thread {$thread->id} still could not start after {$attempt} attempts."));
+        }
+
+        return null;
+    }
+
+    /**
+     * Reads the database, so it is asked again inside the lock.
+     *
+     * @phpstan-impure
+     */
+    private function isLatestRun(TaskRun $run): bool
+    {
+        return TaskRun::query()->where('thread_id', $run->thread_id)->max('id') === $run->id;
+    }
+
+    private function startLocked(int $threadId, bool $ignoresPause, ?int $requestId): ?TaskRun
     {
         $thread = Thread::query()->find($threadId);
 
@@ -85,24 +136,32 @@ class QueuedMessageRunner
             || ! $thread->hasRepository()
             || $thread->status !== ThreadStatus::Open
             || $thread->blocked_reason !== null
+            || ($thread->queue_paused_reason !== null && ! $ignoresPause)
             || ThreadTurns::activeTurn($thread) !== null) {
             return null;
         }
 
         $head = $thread->headTask();
 
-        if ($head === null || $head->status === TaskStatus::AwaitingClarification) {
+        // A follow-up task that has no run yet is about to start its own turn.
+        if ($head === null
+            || $head->status === TaskStatus::AwaitingClarification
+            || ($head->parent_task_id !== null && ! TaskRun::query()->where('yak_task_id', $head->id)->exists())) {
             return null;
         }
 
-        $next = PendingSteeringMessage::nextRequestFor($thread);
+        $request = $requestId === null
+            ? PendingSteeringMessage::nextRequestFor($thread)
+            : PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->first();
 
-        if ($next === null) {
+        if ($request === null) {
             return null;
         }
+
+        $kind = $request->starts_as === PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT ? TaskRunKind::RepositoryEvent : TaskRunKind::FollowUp;
 
         try {
-            return $this->turns->startRequest($head, $next->id);
+            return $this->turns->startRequest($head, $request->id, $kind);
         } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart) {
             return null;
         }
