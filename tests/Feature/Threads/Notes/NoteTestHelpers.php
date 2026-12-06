@@ -255,7 +255,7 @@ function appNotePayload(array $overrides = []): array
 /**
  * A white page picture, as the sandbox's browser writes it.
  */
-function notePagePng(int $width = 1280, int $height = 2000): string
+function notePagePng(int $width = 1280, int $height = 900): string
 {
     $image = imagecreatetruecolor($width, $height);
     imagefill($image, 0, 0, (int) imagecolorallocate($image, 255, 255, 255));
@@ -296,6 +296,25 @@ function noteFakeShell(Closure $onPull): SandboxShell
         public function fileExists(string $containerName, string $path): bool
         {
             return false;
+        }
+    };
+}
+
+/**
+ * A sandbox whose browser answers the picture job's scroll with `$scrolledTo`, as `yak-browser eval` prints it; every
+ * other command behaves as in the plain fake, and queued results still come first.
+ */
+function noteFakeSandboxes(int $scrolledTo = 0): FakeSandboxManager
+{
+    return new class($scrolledTo) extends FakeSandboxManager
+    {
+        public function __construct(private readonly int $scrolledTo) {}
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            $result = parent::exec($thread, $command, $stdin, $env, $timeout);
+
+            return ($command[3] ?? null) === 'eval' && $result->successful() && $result->output() === '' ? Process::result("{$this->scrolledTo}\n") : $result;
         }
     };
 }

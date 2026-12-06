@@ -6,7 +6,6 @@ use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
@@ -112,7 +111,7 @@ function runAppNoteScreenshot(Thread $thread, ThreadNote $note): void
 {
     Storage::fake('artifacts');
     Cache::put("thread-preview:ready:{$thread->id}", ['port' => 5173, 'at' => now()->getTimestamp()], 60);
-    app()->instance(SandboxManager::class, new FakeSandboxManager);
+    app()->instance(SandboxManager::class, noteFakeSandboxes());
     $shell = noteFakeShell(fn (): string => notePagePng());
     app()->bind(ThreadShell::class, fn () => $shell);
 

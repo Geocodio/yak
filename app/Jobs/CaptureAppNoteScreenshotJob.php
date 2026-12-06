@@ -17,6 +17,7 @@ use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -29,10 +30,20 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
 {
     use Queueable;
 
-    /** The longest part of the page a picture keeps, and how far above the element it starts. */
-    private const int MAX_HEIGHT = 1600;
-
+    /** How far above the element the picture starts, and the height of the browser's window in frame pixels. */
     private const int LEAD = 400;
+
+    private const int VIEWPORT_HEIGHT = 900;
+
+    /**
+     * The largest picture the job decodes. GD holds about 4 bytes per pixel, so the budget keeps the decode near 32 MB,
+     * well inside a queue worker's default 128 MB; the sides and the bytes are capped before anything is read whole.
+     */
+    private const int MAX_PIXELS = 8_000_000;
+
+    private const int MAX_SIDE = 8000;
+
+    private const int MAX_BYTES = 16 * 1024 * 1024;
 
     private const int COMMAND_TIMEOUT_SECONDS = 30;
 
@@ -81,41 +92,78 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
     }
 
     /**
-     * The marked picture, as PNG bytes. The browser session is closed whenever a command ran, and the local temp file
-     * is removed in every case.
+     * The marked picture, as PNG bytes. The browser shows the page in a window of the person's frame width, scrolled to
+     * just above the element, and the picture is of that window only, so its size does not grow with the page. The
+     * session and the remote file carry a random suffix so nothing else in the sandbox can guess or plant the file. The
+     * remote file is removed and the browser session closed whenever a command ran, and the local temp file is removed
+     * in every case.
      *
      * @throws Throwable
      */
     private function capture(SandboxManager $sandboxes, Thread $thread, ThreadNote $note, int $port): string
     {
         $anchor = $note->appAnchor();
-        $session = "yak-note-{$note->id}";
+        $session = "yak-note-{$note->id}-" . Str::lower(Str::random(16));
         $remote = "/tmp/{$session}.png";
         $local = tempnam(sys_get_temp_dir(), 'yak-note');
+        $scrollTarget = max(0, (int) floor($anchor['rect']['y']) - self::LEAD);
 
         try {
             foreach ([
-                ['set', 'viewport', (string) $anchor['frameWidth'], '900'],
+                ['set', 'viewport', (string) $anchor['frameWidth'], (string) self::VIEWPORT_HEIGHT],
                 ['open', "http://localhost:{$port}{$anchor['path']}"],
                 ['wait', '1500'],
-                ['screenshot', '--full', $remote],
             ] as $arguments) {
                 $this->run($sandboxes, $thread, ['yak-browser', '--session', $session, ...$arguments]);
             }
 
-            ThreadShell::for($thread)->pullFile((string) $thread->sandbox_container, $remote, (string) $local);
-            $sandboxes->exec($thread, ['rm', '-f', $remote], null, [], self::COMMAND_TIMEOUT_SECONDS);
+            $scrolledTo = trim($this->run($sandboxes, $thread, ['yak-browser', '--session', $session, 'eval', "window.scrollTo(0, {$scrollTarget}); Math.round(window.scrollY)"])->output());
 
-            return $this->marked((string) file_get_contents((string) $local), $anchor['rect'], $anchor['frameWidth']);
+            if (preg_match('/^\d{1,7}$/', $scrolledTo) !== 1) {
+                throw new RuntimeException('The browser did not say where it scrolled to.');
+            }
+
+            $this->run($sandboxes, $thread, ['yak-browser', '--session', $session, 'screenshot', $remote]);
+            ThreadShell::for($thread)->pullFile((string) $thread->sandbox_container, $remote, (string) $local);
+
+            return $this->marked($this->readPicture((string) $local), $anchor['rect'], $anchor['frameWidth'], (int) $scrolledTo);
         } finally {
             @unlink((string) $local);
 
-            try {
-                $sandboxes->exec($thread, ['yak-browser', '--session', $session, 'close'], null, [], self::COMMAND_TIMEOUT_SECONDS);
-            } catch (Throwable) {
-                // The session is already gone or the sandbox is; the picture's outcome does not depend on it.
+            foreach ([['rm', '-f', $remote], ['yak-browser', '--session', $session, 'close']] as $command) {
+                try {
+                    $sandboxes->exec($thread, $command, null, [], self::COMMAND_TIMEOUT_SECONDS);
+                } catch (Throwable) {
+                    // The file, the session or the sandbox is already gone; the picture's outcome does not depend on it.
+                }
             }
         }
+    }
+
+    /**
+     * The pulled bytes, once they are known to be a PNG small enough to decode: the size is read from the header,
+     * which costs nothing, so a picture that would not fit the worker is refused before GD allocates it.
+     */
+    private function readPicture(string $local): string
+    {
+        $bytes = filesize($local);
+
+        if ($bytes === false || $bytes > self::MAX_BYTES) {
+            throw new RuntimeException('The browser wrote a picture that is too large.');
+        }
+
+        $png = (string) file_get_contents($local);
+        $size = @getimagesizefromstring($png);
+
+        if ($size === false || $size[2] !== IMAGETYPE_PNG) {
+            throw new RuntimeException('The browser wrote something that is not a PNG.');
+        }
+
+        if ($size[0] < 1 || $size[1] < 1 || $size[0] > self::MAX_SIDE || $size[1] > self::MAX_SIDE || $size[0] * $size[1] > self::MAX_PIXELS) {
+            throw new RuntimeException("The browser wrote a picture of {$size[0]} x {$size[1]} pixels, more than the job decodes.");
+        }
+
+        return $png;
     }
 
     /**
@@ -135,38 +183,31 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
     }
 
     /**
-     * Crops to at most 1600 pixels starting 400 above the element and draws a 3 pixel marker around its rectangle.
-     * The rectangle is in frame pixels, so it is scaled when the browser wrote a wider picture.
+     * Draws a 3 pixel marker around the element's rectangle. The rectangle is in page pixels of the person's frame, so
+     * it is moved up by how far the browser scrolled, and scaled when the browser wrote a wider picture.
      *
      * @param  array{x: float|int, y: float|int, width: float|int, height: float|int}  $rect
      */
-    private function marked(string $png, array $rect, int $frameWidth): string
+    private function marked(string $png, array $rect, int $frameWidth, int $scrolledTo): string
     {
-        $source = imagecreatefromstring($png);
+        $image = imagecreatefromstring($png);
 
-        if ($source === false) {
+        if ($image === false) {
             throw new RuntimeException('The browser wrote a picture that cannot be read.');
         }
 
-        $scale = imagesx($source) / max(1, $frameWidth);
+        $scale = imagesx($image) / max(1, $frameWidth);
         $left = (int) round($rect['x'] * $scale);
-        $top = (int) round($rect['y'] * $scale);
+        $top = (int) round(($rect['y'] - $scrolledTo) * $scale);
         $right = (int) round(($rect['x'] + $rect['width']) * $scale);
-        $bottom = (int) round(($rect['y'] + $rect['height']) * $scale);
-
-        $cropTop = min(max(0, $top - self::LEAD), max(0, imagesy($source) - 1));
-        $cropped = imagecrop($source, ['x' => 0, 'y' => $cropTop, 'width' => imagesx($source), 'height' => min(self::MAX_HEIGHT, imagesy($source) - $cropTop)]);
-
-        if ($cropped === false) {
-            throw new RuntimeException('The picture could not be cropped.');
-        }
+        $bottom = (int) round(($rect['y'] + $rect['height'] - $scrolledTo) * $scale);
 
         for ($offset = 1; $offset <= self::MARKER_WIDTH; $offset++) {
-            imagerectangle($cropped, $left - $offset, $top - $cropTop - $offset, $right + $offset, $bottom - $cropTop + $offset, self::MARKER_COLOUR);
+            imagerectangle($image, $left - $offset, $top - $offset, $right + $offset, $bottom + $offset, self::MARKER_COLOUR);
         }
 
         ob_start();
-        imagepng($cropped);
+        imagepng($image);
 
         return (string) ob_get_clean();
     }
