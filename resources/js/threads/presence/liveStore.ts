@@ -4,6 +4,7 @@ import {
     applyNoteDraft,
     applyWhere,
     CURSOR_EVERY_MS,
+    CURSOR_GONE_MS,
     DRAFT_EVERY_MS,
     DRAFT_TEXT_MAX,
     EMPTY_LIVE_STATE,
@@ -114,6 +115,8 @@ export function createLiveLayer(presence: Presence, clock: LiveClock) {
         if (needsTick && tickTimer === null) {
             tickTimer = clock.setTimeout(() => {
                 tickTimer = null;
+                const now = clock.now();
+                state = { ...state, cursors: Object.fromEntries(Object.entries(state.cursors).filter(([, cursor]) => now - cursor.at <= CURSOR_GONE_MS)) };
                 publish();
                 syncTick();
             }, TICK_MS);

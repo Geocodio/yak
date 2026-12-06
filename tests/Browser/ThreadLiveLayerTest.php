@@ -629,3 +629,22 @@ it('keeps following while the teammate moves from a file to the running app and 
         $jonasPage->assertPresent(LIVE_FOLLOW_CHIP)->assertPresent('[data-testid="shared-file-view"]')->assertNoJavaScriptErrors();
     });
 });
+
+it('shows no draft from a teammate who left the file with a draft open and came back', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        liveAppReady($thread);
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+        test()->actingAs($priya);
+
+        startLiveDraft($priyaPage, 'Ghost draft text');
+        waitForLive($jonasPage, LIVE_DRAFT)->assertSeeIn(LIVE_DRAFT, 'Ghost draft text');
+
+        pickLiveTarget($priyaPage, 'app');
+        pickLiveTarget($priyaPage, "file:{$file->public_id}");
+        $jonasPage->wait(2);
+
+        $priyaPage->assertMissing('[data-testid="note-editor-body"]');
+        $jonasPage->assertMissing(LIVE_DRAFT)->assertDontSee('Ghost draft text');
+    });
+});

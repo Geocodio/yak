@@ -193,3 +193,22 @@ test('reads no path that carries a control character', () => {
     assert.equal(readCursorPayload(cursor({ path: '/a\u0000b' })), null);
     assert.deepEqual(readWherePayload(where('app', '/deals?x=1 2')), where('app', '/deals?x=1 2'));
 });
+
+test("drops a sender's cursor and draft when their where moves to another spot and keeps them on a scroll", () => {
+    const draft = { target: 'file:board', path: null, anchor: { kind: 'element', element: anchor }, text: 'Ghost draft text' };
+    let state = applyWhere(EMPTY_LIVE_STATE, 2, where('file:board'), 100);
+    state = applyCursor(state, 2, cursor(), 200);
+    state = applyNoteDraft(state, 2, draft, 200);
+    state = applyWhere(state, 2, where('file:board', null, 0.4), 300);
+
+    assert.equal(cursorsAt(state, [priya, jonas], 1, board, 400).length, 1);
+    assert.equal(draftsAt(state, [priya, jonas], 1, board).length, 1);
+
+    state = applyWhere(state, 2, where('app'), 500);
+    state = applyWhere(state, 2, where('file:board'), 600);
+
+    assert.equal(state.cursors[2], undefined);
+    assert.equal(state.drafts[2], undefined);
+    assert.deepEqual(cursorsAt(state, [priya, jonas], 1, board, 700), []);
+    assert.deepEqual(draftsAt(state, [priya, jonas], 1, board), []);
+});

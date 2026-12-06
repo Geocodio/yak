@@ -299,3 +299,19 @@ test('still sends null when a spot ends and no other follows', () => {
     assert.deepEqual(presence.sentOf('where').at(-1), { target: null, path: null, scrollY: null });
     assert.equal(layer.getSnapshot().mine, null);
 });
+
+test('stops the idle clock once no cursor is live', () => {
+    const { presence, clock, layer } = setup();
+    let notified = 0;
+
+    layer.subscribe(() => notified++);
+    presence.deliver('where', jonasAt(), 2);
+    presence.deliver('cursor', { ...jonasAt(), anchor, x: 0.2, y: 0.2, mode: 'point' }, 2);
+    clock.advance(62_000);
+
+    assert.deepEqual(layer.getSnapshot().state.cursors, {});
+    const afterGone = notified;
+    clock.advance(600_000);
+
+    assert.equal(notified, afterGone);
+});

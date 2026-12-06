@@ -149,9 +149,19 @@ export function applyWhere(state: LiveState, senderId: number, payload: WherePay
     const spot = payload.target === null ? null : { target: payload.target, path: payload.path };
     const earlier = state.where[senderId];
     // Moving within the same spot (a scroll) keeps the time the person arrived, which orders the join chip.
-    const at = earlier !== undefined && isSameSpot(earlier.spot, spot) ? earlier.at : now;
+    const isStaying = earlier !== undefined && isSameSpot(earlier.spot, spot);
+    const at = isStaying ? earlier.at : now;
+    const where = { ...state.where, [senderId]: { spot, scrollY: payload.scrollY, at } };
 
-    return { ...state, where: { ...state.where, [senderId]: { spot, scrollY: payload.scrollY, at } } };
+    if (isStaying) {
+        return { ...state, where };
+    }
+
+    // A person who moves leaves their pointer and draft behind: drop both, so neither comes back with them.
+    const { [senderId]: _cursor, ...cursors } = state.cursors;
+    const { [senderId]: _draft, ...drafts } = state.drafts;
+
+    return { where, cursors, drafts };
 }
 
 export function applyCursor(state: LiveState, senderId: number, payload: CursorPayload, now: number): LiveState {
