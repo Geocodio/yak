@@ -184,7 +184,7 @@ it('shows the handover line in the phone\'s embedded conversation at phone width
         ->assertNoJavaScriptErrors();
 })->with(['light', 'dark']);
 
-it('shows a person alone neutral rows and a neutral Paused row', function (string $theme) {
+it('shows a person alone neutral rows and no stored pause after a stop', function (string $theme) {
     $fakes = queuePageFakes();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'interrupt', 'steer');
     [$thread, $task] = threadWithTask();
@@ -206,9 +206,7 @@ it('shows a person alone neutral rows and a neutral Paused row', function (strin
     $this->actingAs($solo)->post(route('threads.stop', $thread))->assertRedirect();
 
     queuePage($thread, $theme)
-        ->assertSeeIn('[data-testid="thread-queue-paused"]', 'Paused')
-        ->assertDontSeeIn('[data-testid="thread-queue-paused"]', 'Paused by')
-        ->assertSeeIn('[data-testid="thread-queue-paused"]', '1 request waiting')
-        ->assertPresent('[data-testid="thread-queue-resume"]')
+        ->assertSeeIn(QUEUE_ROWS, 'Then the docs')
+        ->assertMissing('[data-testid="thread-queue-paused"]')
         ->assertNoJavaScriptErrors();
 })->with(['light', 'dark']);

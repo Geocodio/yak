@@ -10,8 +10,8 @@ use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 
 /**
- * The queue's pause state and order. A pause is stored only while a request waits: a stop or a failure with
- * nothing waiting leaves no trace. Anyone who can drive the thread may resume or reorder, and the change is
+ * The queue's pause state and order. A pause is stored only while a request waits in a thread with shared work: a
+ * stop or a failure with nothing waiting, or in a thread with one person, leaves no trace. Anyone who can drive the thread may resume or reorder, and the change is
  * recorded under their name.
  */
 class ThreadQueue
@@ -24,8 +24,9 @@ class ThreadQueue
     }
 
     /**
-     * Pauses the queue when a request waits. The caller holds the thread row lock. A queue that is already paused
-     * keeps its first reason and person. Returns whether the queue is paused now.
+     * Pauses the queue when a request waits in a thread with shared work. The caller holds the thread row lock. A
+     * queue that is already paused keeps its first reason and person. Alone, nothing is stored: the waiting request
+     * runs after the person's next completed turn, or at once with Resume. Returns whether the queue is paused now.
      */
     public function pauseLocked(Thread $locked, QueuePauseReason $reason, ?User $by): bool
     {
@@ -33,7 +34,7 @@ class ThreadQueue
             return true;
         }
 
-        if (! PendingSteeringMessage::queuedRequestsFor($locked)->reorder()->exists()) {
+        if (! $locked->hasSharedWork() || ! PendingSteeringMessage::queuedRequestsFor($locked)->reorder()->exists()) {
             return false;
         }
 

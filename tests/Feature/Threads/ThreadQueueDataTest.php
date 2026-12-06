@@ -193,15 +193,21 @@ it('labels each pause reason', function (Closure $pause, string $reason, string 
     'credential exposure' => [fn (Thread $thread) => $thread->forceFill(['blocked_reason' => ThreadBlockReason::CredentialExposure, 'blocked_at' => now()])->save(), 'blocked', 'Paused: blocked', false, false],
 ]);
 
-it('reads a stop in a thread with one person as a neutral Paused', function () {
+it('stores no pause for a stop in a thread with one person and shows the request waiting', function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'interrupt');
+    [$thread, $task] = threadWithTask();
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
-    fakeTurnCollaborators();
-    [$thread] = runningTurnFor();
-    YakTask::factory()->create(['thread_id' => $thread->id]);
+    app(ThreadTurns::class)->start($task, 'Fix the footer', $jonas, null);
     app(ThreadTurns::class)->steer($thread, 'After that, the header', $jonas, null, null, 'thread', null, true);
-    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped, 'queue_paused_by_user_id' => $jonas->id, 'queue_paused_at' => now()])->save();
 
-    expect(buildQueue($thread->refresh(), $jonas)[1]['pause']['label'])->toBe('Paused');
+    $this->actingAs($jonas)->post(route('threads.stop', $thread))->assertRedirect();
+    $queue = buildQueue($thread->refresh(), $jonas)[1];
+
+    expect($thread->queue_paused_reason)->toBeNull()
+        ->and($thread->queue_paused_by_user_id)->toBeNull()
+        ->and($queue['state'])->toBe('waiting')
+        ->and($queue['pause'])->toBeNull();
 });
 
 it('shows a request that ran from the queue under its sender, not the starter', function () {
