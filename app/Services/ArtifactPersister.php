@@ -7,6 +7,7 @@ use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\YakTask;
+use App\Services\SharedFiles\SharedFileIds;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -279,7 +280,9 @@ class ArtifactPersister
         $type = $role === Artifact::SHARED_ROLE ? 'file' : self::detectArtifactType($file->getExtension());
         $role ??= Artifact::roleFor($type, $name);
 
-        if ($artifactsPath !== $taskDir) {
+        $collectedFromCollection = $artifactsPath !== $taskDir;
+
+        if ($collectedFromCollection) {
             $targetPath = Storage::disk('artifacts')->path($storagePath);
             if ($file->getPathname() !== $targetPath) {
                 File::ensureDirectoryExists(dirname($targetPath));
@@ -298,9 +301,11 @@ class ArtifactPersister
                 $existing = Artifact::where('yak_task_id', $task->id)->where('disk_path', $storagePath)->first();
                 $hash = md5_file(Storage::disk('artifacts')->path($storagePath));
 
-                // A file saved before hashes existed gets its first hash without counting as a change.
-                if ($existing !== null && $existing->content_hash !== null && $existing->content_hash !== $hash) {
-                    $existing->versions()->create(['version' => max(1, (int) $existing->versions()->max('version')) + 1, 'content_hash' => $hash, 'size_bytes' => Storage::disk('artifacts')->size($storagePath), 'task_run_id' => $run?->id]);
+                // A bare re-scan of the stored folder never makes a version; a file saved before hashes existed gets its first hash without counting as a change.
+                if ($collectedFromCollection && $existing !== null && $existing->content_hash !== null && $existing->content_hash !== $hash) {
+                    $version = max(1, (int) $existing->versions()->max('version')) + 1;
+                    $existing->versions()->create(['version' => $version, 'content_hash' => $hash, 'size_bytes' => Storage::disk('artifacts')->size($storagePath), 'task_run_id' => $run?->id]);
+                    self::keepVersion($existing, $version);
                 }
 
                 $existing?->update(['size_bytes' => Storage::disk('artifacts')->size($storagePath), 'content_hash' => $hash]);
@@ -358,6 +363,10 @@ class ArtifactPersister
             'task_run_id' => $role === Artifact::SHARED_ROLE ? $run?->id : null,
         ]);
 
+        if ($role === Artifact::SHARED_ROLE) {
+            self::keepVersion($artifact, 1);
+        }
+
         if ($type === 'video' && ! $isV3) {
             RenderVideoJob::dispatch($artifact->id);
 
@@ -370,6 +379,27 @@ class ArtifactPersister
         }
 
         return $artifact;
+    }
+
+    /**
+     * Keeps Yak's own copy of a version of a shared file: an HTML report gets element ids added, any other
+     * file is copied as it is. The file at `disk_path` is not touched. The first kept version is remembered.
+     */
+    private static function keepVersion(Artifact $file, int $version): void
+    {
+        $disk = Storage::disk('artifacts');
+        $target = $file->versionPath($version);
+
+        if ($file->sharedKind() === 'report') {
+            $disk->put($target, SharedFileIds::add((string) $disk->get((string) $file->disk_path)));
+        } else {
+            $disk->delete($target);
+            $disk->copy((string) $file->disk_path, $target);
+        }
+
+        if ($file->kept_from_version === null) {
+            $file->update(['kept_from_version' => $version]);
+        }
     }
 
     /**

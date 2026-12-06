@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property int|null $task_run_id
+ * @property int|null $kept_from_version
  * @property CarbonImmutable|null $created_at
  */
 class Artifact extends Model
@@ -157,6 +158,33 @@ class Artifact extends Model
             'md', 'txt' => 'text',
             default => 'file',
         };
+    }
+
+    /**
+     * The number of the newest saved state: 1 until a second version exists. Callers load `versions` first.
+     */
+    public function currentVersion(): int
+    {
+        return max(1, (int) $this->versions->max('version'));
+    }
+
+    /**
+     * Where Yak keeps its own copy of one version of a shared file on the artifacts disk. The stored file at
+     * `disk_path` stays what the sandbox had; the copy of an HTML file also carries element ids.
+     */
+    public function versionPath(int $version): string
+    {
+        return "{$this->yak_task_id}/shared-versions/{$this->public_id}/{$version}." . strtolower(pathinfo((string) $this->filename, PATHINFO_EXTENSION));
+    }
+
+    /**
+     * Whether a copy of this version was kept: from `kept_from_version` up to the current version.
+     */
+    public function hasKeptVersion(int $version): bool
+    {
+        return $this->kept_from_version !== null
+            && $version >= $this->kept_from_version
+            && $version <= $this->currentVersion();
     }
 
     /**

@@ -1,0 +1,137 @@
+<?php
+
+use App\Enums\ThreadSandboxState;
+use App\Models\Artifact;
+use App\Models\Thread;
+use App\Models\YakTask;
+use App\Services\ArtifactPersister;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\ThreadArtifacts;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    Storage::fake('artifacts');
+    Queue::fake();
+    $this->sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $this->sandboxes);
+    $this->thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    $this->task = YakTask::factory()->create(['thread_id' => $this->thread->id]);
+    $this->dealBoard = (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'));
+});
+
+/** The sandbox answers one mid-turn pull of a single shared file. */
+function pullSharedFile(FakeSandboxManager $sandboxes, Thread $thread, string $name, string $content): void
+{
+    $sandboxes->queueExecResult(Process::result((string) strlen($content)));
+    $sandboxes->queueExecResult(Process::result(base64_encode($content)));
+    app(ThreadArtifacts::class)->collectShared($thread, [$name]);
+}
+
+function sharedFile(YakTask $task): Artifact
+{
+    return $task->artifacts()->shared()->with('versions')->sole();
+}
+
+it('keeps version 1 of a new shared HTML file with ids and leaves the stored file as the sandbox had it', function () {
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+
+    $file = sharedFile($this->task);
+    $disk = Storage::disk('artifacts');
+
+    expect($disk->get($file->versionPath(1)))->toContain('data-yak-id')
+        ->and($disk->get($file->disk_path))->toBe($this->dealBoard)
+        ->and($file->content_hash)->toBe(md5($this->dealBoard))
+        ->and($file->kept_from_version)->toBe(1)
+        ->and($file->currentVersion())->toBe(1)
+        ->and($file->hasKeptVersion(1))->toBeTrue()
+        ->and($file->versionPath(1))->toBe("{$this->task->id}/shared-versions/{$file->public_id}/1.html");
+});
+
+it('keeps each changed version under its number', function () {
+    $second = str_replace('Harbor Supply', 'Lakeside Supply', $this->dealBoard);
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $second);
+
+    $file = sharedFile($this->task);
+    $disk = Storage::disk('artifacts');
+
+    expect($file->currentVersion())->toBe(2)
+        ->and($disk->get($file->versionPath(1)))->toContain('Harbor Supply')
+        ->and($disk->get($file->versionPath(2)))->toContain('Lakeside Supply')->not->toContain('Harbor Supply')
+        ->and($disk->get($file->disk_path))->toBe($second)
+        ->and($file->content_hash)->toBe(md5($second))
+        ->and($file->kept_from_version)->toBe(1)
+        ->and($file->hasKeptVersion(2))->toBeTrue()
+        ->and($file->hasKeptVersion(3))->toBeFalse();
+});
+
+it('keeps no copy and adds no version when the file is unchanged', function () {
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+
+    $file = sharedFile($this->task);
+
+    expect($file->versions)->toHaveCount(0)
+        ->and(Storage::disk('artifacts')->exists($file->versionPath(2)))->toBeFalse();
+});
+
+it('adds no version when the stored folder is scanned again', function () {
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+    $file = sharedFile($this->task);
+    Storage::disk('artifacts')->put($file->disk_path, $this->dealBoard . '<!-- edited on disk -->');
+
+    ArtifactPersister::persist($this->task);
+
+    expect(sharedFile($this->task)->versions)->toHaveCount(0)
+        ->and(Storage::disk('artifacts')->exists($file->versionPath(2)))->toBeFalse();
+});
+
+it('starts keeping at the next version of a file saved before Yak kept versions', function () {
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+    $file = sharedFile($this->task);
+    Storage::disk('artifacts')->delete($file->versionPath(1));
+    $file->update(['kept_from_version' => null]);
+    expect($file->fresh()->hasKeptVersion(1))->toBeFalse();
+
+    pullSharedFile($this->sandboxes, $this->thread, 'board.html', str_replace('Harbor Supply', 'Lakeside Supply', $this->dealBoard));
+
+    $file = sharedFile($this->task);
+    expect($file->currentVersion())->toBe(2)
+        ->and($file->kept_from_version)->toBe(2)
+        ->and($file->hasKeptVersion(1))->toBeFalse()
+        ->and($file->hasKeptVersion(2))->toBeTrue()
+        ->and(Storage::disk('artifacts')->exists($file->versionPath(1)))->toBeFalse()
+        ->and(Storage::disk('artifacts')->exists($file->versionPath(2)))->toBeTrue();
+});
+
+it('keeps a non-HTML shared file byte for byte', function () {
+    $bytes = "name,amount\nNorthwind,10\n";
+    pullSharedFile($this->sandboxes, $this->thread, 'deals.csv', $bytes);
+
+    $file = sharedFile($this->task);
+
+    expect(Storage::disk('artifacts')->get($file->versionPath(1)))->toBe($bytes)
+        ->and($file->versionPath(1))->toEndWith('/1.csv');
+});
+
+it('keeps the copy of a file collected at the end of a turn', function () {
+    $source = sys_get_temp_dir() . '/yak-keep-' . uniqid();
+    File::ensureDirectoryExists("{$source}/.yak-artifacts/shared");
+    File::put("{$source}/.yak-artifacts/shared/board.html", $this->dealBoard);
+    $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    File::deleteDirectory($source);
+    $this->sandboxes->queueExecResult(Process::result('', '', 0));
+    $this->sandboxes->queueExecResult(Process::result());
+    $this->sandboxes->queueExecResult(Process::result((string) strlen($archive)));
+    $this->sandboxes->queueExecResult(Process::result(base64_encode($archive)));
+
+    app(ThreadArtifacts::class)->collect($this->thread);
+
+    $file = sharedFile($this->task);
+    expect(Storage::disk('artifacts')->get($file->versionPath(1)))->toContain('data-yak-id')
+        ->and(Storage::disk('artifacts')->get($file->disk_path))->toBe($this->dealBoard);
+});
