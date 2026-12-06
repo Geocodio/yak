@@ -14,13 +14,14 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
 
 /**
  * Web only: the queue above the composer. It is null while no request waits, and then costs no query: every
  * fact comes from the already-loaded queued rows or from a fixed number of reads.
  *
  * @phpstan-type PersonRef array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
- * @phpstan-type Queue array{state: 'working'|'paused'|'waiting', workingFor: ?array{person: ?PersonRef, text: string}, hasAgentsRunning: bool, pause: ?array{reason: 'stopped'|'failed'|'blocked', label: string, by: ?PersonRef, at: ?string, canResume: bool}, canResume: bool, accountNote: ?string}
+ * @phpstan-type Queue array{state: 'working'|'paused'|'waiting', workingFor: ?array{person: ?PersonRef, text: string}, hasAgentsRunning: bool, pause: ?array{reason: 'stopped'|'failed'|'blocked'|'decision', label: string, by: ?PersonRef, at: ?string, canResume: bool}, canResume: bool, accountNote: ?string}
  */
 final class ThreadQueueData
 {
@@ -61,7 +62,7 @@ final class ThreadQueueData
     {
         $messages = ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get(['kind', 'text', 'author_user_id', 'author_name', 'source']);
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
-        $asked = filled($prompt?->text) ? $prompt : $messages->first(fn (ThreadTurnMessage $message): bool => filled($message->text) && ! in_array($message->source, PendingSteeringMessage::YAK_SOURCES, true));
+        $asked = TurnRequester::requestMessageOf($messages);
         $text = (string) strtok((string) ($asked->text ?? ''), "\n");
         $person = null;
 
@@ -74,7 +75,7 @@ final class ThreadQueueData
     }
 
     /**
-     * @return array{reason: 'stopped'|'failed'|'blocked', label: string, by: ?PersonRef, at: ?string, canResume: bool}|null
+     * @return array{reason: 'stopped'|'failed'|'blocked'|'decision', label: string, by: ?PersonRef, at: ?string, canResume: bool}|null
      */
     private static function pause(Thread $thread, User $viewer): ?array
     {
@@ -87,6 +88,10 @@ final class ThreadQueueData
         }
 
         $by = $thread->queue_paused_by_user_id === null || ! $thread->hasSharedWork() ? null : PersonRefData::for($thread, $thread->queuePausedBy);
+        if ($thread->queue_paused_reason === QueuePauseReason::Decision) {
+            return ['reason' => 'decision', 'label' => 'Paused: waiting for a decision', 'by' => $by, 'at' => $thread->queue_paused_at?->toIso8601String(), 'canResume' => false];
+        }
+
         $isFailure = $thread->queue_paused_reason === QueuePauseReason::Failed;
 
         return [

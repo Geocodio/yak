@@ -8,11 +8,13 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Threads\Decisions\ThreadDecisions;
 
 /**
  * The queue's pause state and order. A pause is stored only while a request waits in a thread with shared work: a
  * stop or a failure with nothing waiting, or in a thread with one person, leaves no trace. Anyone who can drive the
- * thread may resume or reorder, and the change is recorded under their name.
+ * thread may resume or reorder, and the change is recorded under their name. A pause for an open decision lifts only
+ * when someone answers the decision: Resume is refused and nothing that clears a pause touches it.
  */
 class ThreadQueue
 {
@@ -52,11 +54,38 @@ class ThreadQueue
     }
 
     /**
+     * Holds the queue for an open decision, whatever paused it before. Only an answer lifts it. The caller holds the
+     * thread row lock and has checked that the thread has shared work and a held request.
+     */
+    public function pauseForDecisionLocked(Thread $locked, ?User $by): void
+    {
+        if ($locked->queue_paused_reason === QueuePauseReason::Decision) {
+            return;
+        }
+
+        $this->writePause($locked, ['queue_paused_reason' => QueuePauseReason::Decision, 'queue_paused_by_user_id' => $by?->id, 'queue_paused_at' => now()]);
+    }
+
+    /**
+     * Lifts a pause that an open decision holds, and no other. The caller holds the thread row lock.
+     */
+    public function liftDecisionPauseLocked(Thread $locked): void
+    {
+        if ($locked->queue_paused_reason === QueuePauseReason::Decision) {
+            $this->writePause($locked, ['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);
+        }
+    }
+
+    /**
      * Clears the pause once no request waits, so a pause never outlives the requests it held back. The caller holds
      * the thread row lock.
      */
     public function clearWhenNothingWaits(Thread $locked): void
     {
+        if ($locked->queue_paused_reason === QueuePauseReason::Decision) {
+            return;
+        }
+
         if ($locked->queue_paused_reason !== null && ! PendingSteeringMessage::queuedRequestsFor($locked)->reorder()->exists()) {
             $this->writePause($locked, ['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);
         }
@@ -70,6 +99,10 @@ class ThreadQueue
         $wasPaused = ShortLockWait::threadTransaction(function () use ($thread): bool {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $wasPaused = $locked->queue_paused_reason !== null;
+
+            if ($locked->queue_paused_reason === QueuePauseReason::Decision) {
+                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
 
             if ($wasPaused) {
                 $this->writePause($locked, ['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);

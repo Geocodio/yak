@@ -4,9 +4,11 @@ namespace App\Services\Threads;
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TurnMessageKind;
+use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -36,6 +38,27 @@ class TurnRequester
         return filled($prompt->source) || filled($prompt->author_name)
             ? TurnSpeaker::outside($prompt->author_name, filled($prompt->source) ? (string) $prompt->source : 'thread')
             : TurnSpeaker::nobody();
+    }
+
+    /**
+     * The message that says what the run was asked: its Prompt row when its text is filled, else its first message
+     * with filled text that Yak did not write.
+     */
+    public static function requestMessage(TaskRun $run): ?ThreadTurnMessage
+    {
+        return self::requestMessageOf(ThreadTurnMessage::query()->where('task_run_id', $run->id)->orderBy('id')->get());
+    }
+
+    /**
+     * {@see requestMessage()} for messages of one run that are already loaded, oldest first.
+     *
+     * @param  Collection<int, ThreadTurnMessage>  $messages
+     */
+    public static function requestMessageOf(Collection $messages): ?ThreadTurnMessage
+    {
+        $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
+
+        return filled($prompt?->text) ? $prompt : $messages->first(fn (ThreadTurnMessage $message): bool => filled($message->text) && ! in_array($message->source, PendingSteeringMessage::YAK_SOURCES, true));
     }
 
     public static function userIdOf(TaskRun $run): ?int

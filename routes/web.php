@@ -108,6 +108,7 @@ use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
 use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
+use App\Http\Controllers\Threads\ThreadDecisionController;
 use App\Http\Controllers\Threads\ThreadDestroyController;
 use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
@@ -363,6 +364,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
         Route::post('threads/{thread}/notes', [ThreadNoteController::class, 'store'])->name('threads.notes.store');
+        Route::post('threads/{thread}/decisions', [ThreadDecisionController::class, 'store'])->name('threads.decisions.store');
         Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');

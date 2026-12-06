@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Decisions\ThreadDecisions;
 use App\Services\Threads\Notes\ThreadNotes;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +59,11 @@ class QueuedMessages
             }
 
             $changesMode = $mode !== null && $mode !== $pending->mode;
+
+            if ($changesMode && $thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {
+                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
             $pending->update(array_filter(['mode' => $mode, 'text' => $text], fn (mixed $value): bool => $value !== null));
 
             if ($changesMode && $thread !== null) {
@@ -97,6 +103,11 @@ class QueuedMessages
         $this->shortTransaction(function () use ($rootTask, $message, &$action): void {
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
+
+            if ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {
+                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
             $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
             $pending->withdraw();
 

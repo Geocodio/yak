@@ -1,0 +1,97 @@
+<?php
+
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
+use App\Enums\TaskStatus;
+use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadDecision;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Str;
+
+require_once __DIR__ . '/RecapHelpers.php';
+
+/**
+ * Priya's first request is done. Her second request runs, and Jonas asked while it ran, so his request waits. With
+ * `$isRunning` false Priya then stops her turn: the queue is paused and Jonas's request still waits, with no turn
+ * running. Sam has not acted yet.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: User}
+ */
+function decisionWorld(bool $isRunning = true): array
+{
+    [$thread, $priya, $jonas] = recapWorld();
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    YakTask::query()->whereKey($thread->headTask()?->id)->update(['status' => TaskStatus::Success->value]);
+
+    $send = fn (User $person, string $text) => app(ThreadMessageSender::class)->send($thread->refresh(), $person, new ThreadMessageInput($text, null, null, (string) Str::uuid(), MessageDelivery::Steer, null));
+    $send($priya, 'Group the board by stage');
+    $run = decisionRunningTurn($thread);
+    $send($jonas, 'Group the board by owner');
+
+    if (! $isRunning) {
+        test()->actingAs($priya)->post(route('threads.stop', $thread))->assertRedirect();
+    }
+
+    expect($run->refresh()->thread_id)->toBe($thread->id);
+
+    return [$thread->refresh(), $priya, $jonas, $sam];
+}
+
+/**
+ * The only waiting request of the thread.
+ */
+function heldDecisionRequest(Thread $thread): PendingSteeringMessage
+{
+    return PendingSteeringMessage::queuedRequestsFor($thread)->firstOrFail();
+}
+
+/**
+ * The turn that runs now.
+ */
+function decisionRunningTurn(Thread $thread): TaskRun
+{
+    return TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+}
+
+/**
+ * A person raises a decision on a waiting request, through the route the queue row posts to.
+ */
+function raiseByHand(Thread $thread, User $person, PendingSteeringMessage $request, string $reason = 'Both change how the board is grouped.')
+{
+    return test()->actingAs($person)->postJson(route('threads.decisions.store', $thread), ['request_id' => $request->id, 'reason' => $reason]);
+}
+
+/**
+ * A person answers a decision, through the route the card posts to.
+ */
+function chooseDecision(Thread $thread, User $person, ThreadDecision $decision, string $choice)
+{
+    return test()->actingAs($person)->postJson(route('threads.decisions.choose', [$thread, $decision]), ['choice' => $choice]);
+}
+
+/**
+ * Jonas's request is the only one that ran for anybody: Sam's request waits behind it, Jonas stopped his turn, and
+ * nothing was ever completed. Nobody else has a request to weigh Sam's against.
+ *
+ * @return array{0: Thread, 1: User, 2: User}
+ */
+function decisionWorldWithoutCounterpart(): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'steer', 'interrupt')->byDefault();
+    [$thread, $task] = threadWithTask();
+    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success->value]);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    $thread->forceFill(['visibility' => 'team', 'created_by_user_id' => $jonas->id, 'owner_user_id' => $jonas->id])->save();
+    app(ThreadTurns::class)->start($task, 'Group the board by owner', $jonas, 'sonnet');
+    app(ThreadMessageSender::class)->send($thread->refresh(), $sam, new ThreadMessageInput('Group the board by stage', null, null, (string) Str::uuid(), MessageDelivery::Steer, null));
+    test()->actingAs($jonas)->post(route('threads.stop', $thread))->assertRedirect();
+
+    return [$thread->refresh(), $jonas, $sam];
+}

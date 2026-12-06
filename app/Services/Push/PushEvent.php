@@ -10,4 +10,5 @@ enum PushEvent: string
     case PullRequest = 'pull_request';
     case RequestStarted = 'request_started';
     case Mention = 'mention';
+    case Decision = 'decision';
 }

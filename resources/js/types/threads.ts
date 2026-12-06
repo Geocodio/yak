@@ -398,7 +398,7 @@ export type ThreadQueue = {
     state: 'working' | 'paused' | 'waiting';
     workingFor: { person: PersonRef | null; text: string } | null;
     hasAgentsRunning: boolean;
-    pause: { reason: 'stopped' | 'failed' | 'blocked'; label: string; by: PersonRef | null; at: string | null; canResume: boolean } | null;
+    pause: { reason: 'stopped' | 'failed' | 'blocked' | 'decision'; label: string; by: PersonRef | null; at: string | null; canResume: boolean } | null;
     /** A request waits, no turn runs and nothing pauses the queue: Resume starts it. */
     canResume: boolean;
     accountNote: string | null;

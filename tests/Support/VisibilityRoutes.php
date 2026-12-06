@@ -59,6 +59,7 @@ class VisibilityRoutes
         'threads.notes.index' => ['GET', '/threads/{thread}/notes'],
         'threads.notes.store' => ['POST', '/threads/{thread}/notes', ['body' => 'Use the helper.', 'surface' => 'code', 'anchor' => ['repo' => 'other/repo', 'path' => 'a.txt', 'side' => 'new', 'startLine' => 1, 'endLine' => 1, 'lines' => ['x']]], 302],
         'threads.notes.send' => ['POST', '/threads/{thread}/notes/send', ['send_key' => '5b3c1d0e-7f1a-4c53-9a64-0d2f7f6a1e11'], 302],
+        'threads.decisions.store' => ['POST', '/threads/{thread}/decisions', ['request_id' => 5, 'reason' => 'They change the same board.'], 302],
         'threads.notes.update' => ['PATCH', '/threads/{thread}/notes/5', ['body' => 'Edited'], 404],
         'threads.notes.destroy' => ['DELETE', '/threads/{thread}/notes/5', [], 404],
         'threads.stop' => ['POST', '/threads/{thread}/stop'],

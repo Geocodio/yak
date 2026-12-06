@@ -11,7 +11,7 @@ it('defaults to every event on', function () {
     $this->actingAs($user)->get(route('settings.notifications'))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Settings/Notifications', false)
-            ->where('events', ['needs_you' => true, 'turn_finished' => true, 'stack_usage' => true, 'pull_request' => true, 'request_started' => true, 'mention' => true])
+            ->where('events', ['needs_you' => true, 'turn_finished' => true, 'stack_usage' => true, 'pull_request' => true, 'request_started' => true, 'mention' => true, 'decision' => true])
             ->where('devices', [])
             ->where('isIosSupported', true));
 });
@@ -22,11 +22,12 @@ it('stores event toggles and lists only my devices', function () {
     PushDevice::factory()->forUser(User::factory()->create())->create();
 
     $this->actingAs($user)->put(route('settings.notifications.preferences'), [
-        'needs_you' => true, 'turn_finished' => false, 'stack_usage' => true, 'pull_request' => false, 'request_started' => true, 'mention' => false,
+        'needs_you' => true, 'turn_finished' => false, 'stack_usage' => true, 'pull_request' => false, 'request_started' => true, 'mention' => false, 'decision' => false,
     ])->assertRedirect();
 
     expect($user->fresh()->wantsPush(PushEvent::TurnFinished))->toBeFalse()
         ->and($user->fresh()->wantsPush(PushEvent::Mention))->toBeFalse()
+        ->and($user->fresh()->wantsPush(PushEvent::Decision))->toBeFalse()
         ->and($user->fresh()->wantsPush(PushEvent::NeedsYou))->toBeTrue();
 
     $this->actingAs($user)->get(route('settings.notifications', ['endpoint' => 'https://push.example.test/mine']))
@@ -39,7 +40,7 @@ it('stores event toggles and lists only my devices', function () {
 it('requires a boolean for every event', function () {
     $this->actingAs(User::factory()->create())
         ->put(route('settings.notifications.preferences'), ['needs_you' => 'maybe'])
-        ->assertSessionHasErrors(['needs_you', 'turn_finished', 'stack_usage', 'pull_request', 'request_started', 'mention']);
+        ->assertSessionHasErrors(['needs_you', 'turn_finished', 'stack_usage', 'pull_request', 'request_started', 'mention', 'decision']);
 });
 
 it('never lists another account\'s devices', function () {

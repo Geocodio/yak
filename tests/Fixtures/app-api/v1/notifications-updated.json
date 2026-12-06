@@ -1,5 +1,6 @@
 {
     "events": {
+        "decision": true,
         "mention": true,
         "needs_you": true,
         "pull_request": true,

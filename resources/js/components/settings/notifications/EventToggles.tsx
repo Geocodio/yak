@@ -11,6 +11,7 @@ const EVENTS: { key: PushEventKey; title: string; body: string }[] = [
     { key: 'stack_usage', title: 'Stack usage alerts', body: 'A stack of threads you own passes a turn, active-hours or sub-thread mark.' },
     { key: 'request_started', title: 'Your request started', body: 'Claude started a request you had waiting in a thread that more than one person works in.' },
     { key: 'mention', title: 'Mentions', body: 'A teammate mentioned you in a comment.' },
+    { key: 'decision', title: 'Decisions', body: 'A request of yours is held on a decision, or the team settled one about your work.' },
     { key: 'pull_request', title: 'Pull request and CI events', body: 'A pull request opened, or CI failed or passed, on a thread you own.' },
 ];
 
