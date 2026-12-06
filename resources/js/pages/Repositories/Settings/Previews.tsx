@@ -77,6 +77,15 @@ export default function Previews({ header, repository, manifest, runningPreviews
                         checked={repository.previewRepairEnabled}
                     />
                 )}
+                {repository.previewNotesPolicyRewriteEnabled !== undefined && (
+                    <InstantToggle
+                        slug={repository.slug}
+                        field="preview_notes_policy_rewrite_enabled"
+                        label="Allow notes on apps with a nonce-only policy"
+                        description="Yak adds its own nonce to this app's content security policy inside thread previews, so the notes script can run. This weakens the app's protection against injected scripts in the preview only."
+                        checked={repository.previewNotesPolicyRewriteEnabled}
+                    />
+                )}
             </SettingsCard>
 
             {showsManifest && isReadingConfig && <Skeleton className="mb-4 h-64 w-full rounded-card" />}

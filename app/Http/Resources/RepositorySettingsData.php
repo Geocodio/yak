@@ -26,7 +26,7 @@ use Inertia\Inertia;
  *
  * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
- * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
+ * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
@@ -139,7 +139,7 @@ final class RepositorySettingsData
                 ),
             ],
             'previews' => [
-                'repository' => fn () => self::repositoryData($repository, ['slug', 'deploymentsEnabled', 'previewRepairEnabled']),
+                'repository' => fn () => self::repositoryData($repository, ['slug', 'deploymentsEnabled', 'previewRepairEnabled', ...(config('yak.threads.app_notes') ? ['previewNotesPolicyRewriteEnabled'] : [])]),
                 'manifest' => fn () => self::manifestData($repository),
                 'runningPreviews' => fn () => $repository->branchDeployments()->where('status', 'running')->count(),
                 'docsLinks' => self::docsLinks(),
@@ -217,6 +217,7 @@ final class RepositorySettingsData
             'prReviewEnabled' => fn () => (bool) $repository->pr_review_enabled,
             'deploymentsEnabled' => fn () => (bool) $repository->deployments_enabled,
             'previewRepairEnabled' => fn () => (bool) $repository->preview_repair_enabled,
+            'previewNotesPolicyRewriteEnabled' => fn () => (bool) $repository->preview_notes_policy_rewrite_enabled,
             'pathExcludes' => fn () => $repository->pr_review_path_excludes,
             'githubFullName' => fn () => $repository->github_full_name,
             'githubUrl' => fn () => $repository->githubUrl(),

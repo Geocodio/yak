@@ -121,6 +121,7 @@ class Repository extends Model
             'pr_review_policy' => 'array',
             'deployments_enabled' => 'boolean',
             'preview_repair_enabled' => 'boolean',
+            'preview_notes_policy_rewrite_enabled' => 'boolean',
             'preview_manifest' => 'array',
             'preview_env_overrides' => 'array',
             'current_template_version' => 'integer',
