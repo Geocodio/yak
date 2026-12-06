@@ -509,12 +509,13 @@ class ThreadTurns
      * is never handed to the running turn; it waits for the next prompt.
      * `$author`, when given, is stored as the sender instead of `$sender`: a
      * person outside Yak (name only) or a linked Yak user under a channel source.
+     * `$startsAs` names how a waiting request starts when it is not a thread turn.
      *
      * Delivery is at least once: when the command reached the runner but its
      * answer was lost, or the bookkeeping after it failed, the message is queued
      * and Claude reads it again in the next prompt.
      */
-    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null): PendingSteeringMessage
+    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null): PendingSteeringMessage
     {
         app(ThreadOwnership::class)->assertYakMayRunTurns($thread->fresh() ?? $thread);
 
@@ -531,6 +532,7 @@ class ThreadTurns
             'model' => $model,
             'effort' => $effort,
             'send_key' => $sendKey,
+            'starts_as' => $startsAs,
         ]);
 
         if ($storeAttachments !== null) {

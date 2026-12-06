@@ -5,13 +5,13 @@ namespace App\Jobs;
 use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
-use App\Models\User;
+use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Threads\QueuedMessageRunner;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
@@ -53,24 +53,6 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
         return (string) $this->rootTaskId;
     }
 
-    /**
-     * The Yak user who wrote every folded message, so the follow-up speaks for them as a reply on an idle thread
-     * does. Null when the messages have two or more authors, an author without a Yak account, or any text Yak wrote
-     * itself (a CI result or a system note): the follow-up then speaks for nobody.
-     *
-     * @param  Collection<int, PendingSteeringMessage>  $messages
-     */
-    private static function soleLinkedSender(Collection $messages): ?User
-    {
-        $authorIds = $messages->pluck('author_user_id')->unique();
-
-        if ($messages->contains(fn (PendingSteeringMessage $message): bool => $message->isFromYak()) || $authorIds->count() !== 1 || $authorIds->first() === null) {
-            return null;
-        }
-
-        return User::query()->whereKey((int) $authorIds->first())->first();
-    }
-
     public function handle(FollowUpTaskFactory $factory): void
     {
         $messages = PendingSteeringMessage::where('root_task_id', $this->rootTaskId)->with('attachments')->orderBy('id')->get();
@@ -99,6 +81,21 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $thread = $root->thread_id === null ? null : Thread::query()->find($root->thread_id);
+
+        // A waiting request runs as its own turn, under its sender; the flush never folds one into a follow-up.
+        if ($thread !== null && PendingSteeringMessage::queuedRequestsFor($thread)->exists()) {
+            app(QueuedMessageRunner::class)->startNext($thread);
+
+            return;
+        }
+
+        $messages = $messages->filter(fn (PendingSteeringMessage $message): bool => $message->isFromYak())->values();
+
+        if ($messages->isEmpty()) {
+            return;
+        }
+
         $instructions = "While you were working, these replies arrived:\n\n"
             . PendingSteeringMessage::render($messages);
 
@@ -107,7 +104,7 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
         // The follow-up, the record of who sent each folded message, its mark and the deletion of the queued rows
         // commit together: a message is never removed without its record, and a failed record leaves no follow-up.
         $child = DB::transaction(function () use ($factory, $root, $instructions, $reviewerLogins, $messages): ?YakTask {
-            $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values(), replier: self::soleLinkedSender($messages));
+            $child = $factory->create($root, $instructions, 'steering', null, $reviewerLogins, attachments: $messages->flatMap->attachments->values());
 
             if ($child !== null) {
                 PendingSteeringMessage::recordDrained($messages, isFoldedWithoutRun: true);

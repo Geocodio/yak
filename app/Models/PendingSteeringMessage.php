@@ -35,6 +35,9 @@ class PendingSteeringMessage extends Model
     /** Sources Yak writes itself (its own notes and CI hand-offs): never a person's request. */
     public const array YAK_SOURCES = ['system', 'ci'];
 
+    /** Sources whose queued messages run as their own follow-up task. */
+    public const array FOLLOW_UP_TASK_SOURCES = ['slack', 'linear', 'github_review'];
+
     /** Queued on a task chain from a channel: runs as its own follow-up task. */
     public const string STARTS_AS_FOLLOW_UP_TASK = 'follow_up_task';
 
@@ -122,6 +125,7 @@ class PendingSteeringMessage extends Model
             'review_feedback' => $reviewFeedback,
             'channel_card' => $channelCard,
             'answered_questions' => $answeredQuestions,
+            'starts_as' => in_array($source, self::FOLLOW_UP_TASK_SOURCES, true) ? self::STARTS_AS_FOLLOW_UP_TASK : null,
         ]);
     }
 

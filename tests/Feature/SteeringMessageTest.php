@@ -21,10 +21,10 @@ test('queueFor resolves the chain root', function () {
     expect($msg->root_task_id)->toBe($root->id);
 });
 
-test('flush composes queued messages into one follow-up and clears them', function () {
+test('flush composes Yak\'s own queued notes into one follow-up and clears them', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
-    PendingSteeringMessage::queueFor($root, 'first note', 'dashboard');
-    PendingSteeringMessage::queueFor($root, 'second note', 'slack');
+    PendingSteeringMessage::queueFor($root, 'first note', 'system');
+    PendingSteeringMessage::queueFor($root, 'second note', 'ci');
 
     $this->mock(FollowUpTaskFactory::class)
         ->shouldReceive('create')
@@ -41,7 +41,7 @@ test('flush composes queued messages into one follow-up and clears them', functi
 
 test('flush keeps messages when the follow-up cannot be created', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success]);
-    PendingSteeringMessage::queueFor($root, 'note', 'dashboard');
+    PendingSteeringMessage::queueFor($root, 'note', 'system');
 
     $this->mock(FollowUpTaskFactory::class)
         ->shouldReceive('create')->once()->andReturn(null);
@@ -91,43 +91,20 @@ test('queueFor records the reviewer login when given', function () {
     expect($msg->reviewer_login)->toBe('alice');
 });
 
-test('flush renders a github_review message as its own paragraph, not a bullet', function () {
+test('flush starts a waiting review as its own follow-up and leaves Yak\'s notes for that turn', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
-    PendingSteeringMessage::queueFor($root, 'plain note', 'dashboard');
-    PendingSteeringMessage::queueFor(
-        $root,
-        "> Quoted summary\n\nInline comments:\n```\nsome hunk\n```",
-        'github_review',
-        reviewerLogin: 'alice',
-    );
+    PendingSteeringMessage::queueFor($root, 'plain note', 'system');
+    PendingSteeringMessage::queueFor($root, "> Quoted summary\n\nInline comments:", 'github_review', reviewerLogin: 'alice');
 
     $this->mock(FollowUpTaskFactory::class)
         ->shouldReceive('create')
         ->once()
-        ->withArgs(function (YakTask $parent, string $instructions, string $source) {
-            return str_contains($instructions, "- plain note\n")
-                && str_contains($instructions, "\n> Quoted summary\n\nInline comments:\n```\nsome hunk\n```\n")
-                && ! str_contains($instructions, '- > Quoted summary');
-        })
+        ->withArgs(fn (YakTask $parent, string $instructions, string $source, ?string $authorName, array $reRequestReviewFrom) => $instructions === "> Quoted summary\n\nInline comments:" && $source === 'github' && $reRequestReviewFrom === ['alice'])
         ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
 
     (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
-});
 
-test('flush passes the distinct reviewer logins to the factory', function () {
-    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
-    PendingSteeringMessage::queueFor($root, 'first', 'github_review', reviewerLogin: 'alice');
-    PendingSteeringMessage::queueFor($root, 'second', 'github_review', reviewerLogin: 'bob');
-    PendingSteeringMessage::queueFor($root, 'third', 'github_review', reviewerLogin: 'alice');
-    PendingSteeringMessage::queueFor($root, 'fourth', 'slack');
-
-    $this->mock(FollowUpTaskFactory::class)
-        ->shouldReceive('create')
-        ->once()
-        ->withArgs(fn (YakTask $parent, string $instructions, string $source, ?string $authorName, array $reRequestReviewFrom) => $reRequestReviewFrom === ['alice', 'bob'])
-        ->andReturnUsing(fn () => YakTask::factory()->create(['parent_task_id' => $root->id]));
-
-    (new FlushSteeringMessagesJob($root->id))->handle(app(FollowUpTaskFactory::class));
+    expect(PendingSteeringMessage::query()->pluck('source')->all())->toBe(['system']);
 });
 
 test('delivering steered messages hands them to the run and records them in the thread', function () {
@@ -205,9 +182,9 @@ test('a steered message keeps its source in the thread', function () {
     expect($entry->source)->toBe('slack');
 });
 
-test('a steered message the run never took still flushes as a follow-up', function () {
+test('a Yak note steered but never taken still flushes as a follow-up', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
-    PendingSteeringMessage::queueFor($root, 'steered too late', 'dashboard', mode: SteeringMode::Steer);
+    PendingSteeringMessage::queueFor($root, 'steered too late', 'system', mode: SteeringMode::Steer);
 
     $this->mock(FollowUpTaskFactory::class)
         ->shouldReceive('create')
@@ -222,7 +199,7 @@ test('a steered message the run never took still flushes as a follow-up', functi
 
 test('a flushed follow-up description has no wrapper lines', function () {
     $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/widgets/pull/1']);
-    PendingSteeringMessage::queueFor($root, 'plain note', 'dashboard', authorName: 'Priya Nair');
+    PendingSteeringMessage::queueFor($root, 'plain note', 'system');
 
     $this->mock(FollowUpTaskFactory::class)
         ->shouldReceive('create')

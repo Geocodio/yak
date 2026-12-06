@@ -10,10 +10,14 @@ use App\Jobs\AfterTurn\RetryQueuedMessageStartJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\FollowUpTaskFactory;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -158,6 +162,10 @@ class QueuedMessageRunner
             return null;
         }
 
+        if ($request->starts_as === PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK && $this->startAsFollowUpTask($head, $request)) {
+            return null;
+        }
+
         $kind = $request->starts_as === PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT ? TaskRunKind::RepositoryEvent : TaskRunKind::FollowUp;
 
         try {
@@ -165,5 +173,48 @@ class QueuedMessageRunner
         } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart) {
             return null;
         }
+    }
+
+    /**
+     * Turns a channel request into its own follow-up task on the conversation, so the finisher that follows the task
+     * still re-requests the reviewer, posts the review's replies and keeps the request's text for CI prompts. The
+     * follow-up's job starts the turn, under the request's sender. Returns false when the head takes no follow-up or
+     * the request is gone: the request then starts as a thread turn.
+     */
+    private function startAsFollowUpTask(YakTask $head, PendingSteeringMessage $request): bool
+    {
+        $child = DB::transaction(function () use ($head, $request): ?YakTask {
+            $locked = PendingSteeringMessage::query()->whereKey($request->id)->queuedRequests()->lockForUpdate()->with('attachments')->first();
+
+            if ($locked === null) {
+                return null;
+            }
+
+            $child = app(FollowUpTaskFactory::class)->create(
+                $head,
+                (string) $locked->text,
+                $locked->source === 'github_review' ? 'github' : (string) $locked->source,
+                authorName: $locked->author_name,
+                reRequestReviewFrom: array_filter([(string) $locked->reviewer_login]),
+                attachments: $locked->attachments,
+                replier: $locked->author_user_id === null ? null : User::query()->find($locked->author_user_id),
+                reviewFeedback: $locked->review_feedback,
+                channelCard: $locked->channel_card,
+            );
+
+            if ($child !== null) {
+                PendingSteeringMessage::recordDrained(collect([$locked]), isFoldedWithoutRun: true);
+
+                if ($child->id !== $head->id) {
+                    $child->forceFill(['senders_recorded_at' => now()])->save();
+                }
+
+                $locked->delete();
+            }
+
+            return $child;
+        });
+
+        return $child !== null;
     }
 }
