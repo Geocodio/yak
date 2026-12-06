@@ -480,6 +480,27 @@ it('follows a teammate into a code file', function () {
     });
 });
 
+it('keeps following while the teammate opens another source file', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $url] = liveSourceWorld(['a.txt', 'b.txt']);
+        $priyaPage = joinAs($priya, $url)->resize(1300, 900);
+        $jonasPage = joinAs($jonas, $url)->resize(1300, 900);
+        test()->actingAs($priya);
+        $priyaPage->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"][data-path="a.txt"]')->wait(1.5);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5);
+        $jonasPage->assertPresent(LIVE_FOLLOW_CHIP)->assertSeeIn('[data-testid="files-open-path"]', 'a.txt');
+
+        $priyaPage->click('[data-testid="files-tree-item"][data-path="b.txt"]');
+        $jonasPage->wait(2.5);
+
+        $jonasPage->assertPresent(LIVE_FOLLOW_CHIP)
+            ->assertAttribute(LIVE_DOCK, 'data-following-person-id', (string) $priya->id)
+            ->assertSeeIn('[data-testid="files-open-path"]', 'b.txt')
+            ->assertNoJavaScriptErrors();
+    });
+});
+
 it('follows a teammate to the running app address', function () {
     withReverbBundle(function () {
         config(['yak.deployments.hostname_suffix' => 'yak.example.com']);

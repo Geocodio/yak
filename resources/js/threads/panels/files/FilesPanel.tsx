@@ -31,7 +31,7 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
     const tree = useFileTree(thread.id, scope);
     const files = useOpenFile(thread.id);
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
-    useReportSpot(scope === 'repo' && active !== null ? { target: `code:${active.path}`, path: null } : null);
+    useReportSpot(scope === 'repo' && files.activePath !== null ? { target: `code:${files.activePath}`, path: null } : null);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [conflicts, setConflicts] = useState<Record<string, FileContentData>>({});
     const [comparing, setComparing] = useState<Record<string, boolean>>({});

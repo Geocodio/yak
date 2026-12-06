@@ -153,13 +153,14 @@ function startLiveLinesDraft(mixed $page, string $text): void
 /**
  * A team thread with a running sandbox that holds one source file.
  *
+ * @param  list<string>  $paths
  * @return array{0: Thread, 1: User, 2: User, 3: string}
  */
-function liveSourceWorld(): array
+function liveSourceWorld(array $paths = ['a.txt']): array
 {
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
-    app()->instance(SandboxManager::class, new LiveSourceSandbox);
+    app()->instance(SandboxManager::class, new LiveSourceSandbox($paths));
     $thread = Thread::factory()->private($priya)->create(['visibility' => 'team', 'sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets']);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
 
