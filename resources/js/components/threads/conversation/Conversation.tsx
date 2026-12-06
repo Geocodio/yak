@@ -12,6 +12,7 @@ import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { AgentContinuedRow, AgentItemCard } from './AgentCard';
 import { ChildCard } from './ChildCard';
 import { ActionRow } from './ActionRow';
+import { CommentMessage } from './CommentMessage';
 import { ChildResultRow } from './ChildResultRow';
 import { nextStreamingLatch } from './nextStreamingLatch';
 import { shouldShowWaitingRow, WAITING_ROW_DELAY_MS } from './shouldShowWaitingRow';
@@ -61,6 +62,10 @@ function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges
 
     if (item.kind === 'action') {
         return item.action && item.at ? <ActionRow action={item.action} at={item.at} /> : null;
+    }
+
+    if (item.kind === 'comment') {
+        return item.comment && item.at ? <CommentMessage comment={item.comment} at={item.at} /> : null;
     }
 
     if (item.kind === 'childResult') {

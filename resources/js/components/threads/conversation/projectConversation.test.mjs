@@ -371,3 +371,14 @@ test('keeps an action after a read message that came before it', () => {
 
     assert.deepEqual(merged.map((entry) => (entry.type === 'person' ? entry.message.id : entry.item.key)), ['h1', 'm1:0', 'a1', 'action:3', 'm2:0']);
 });
+
+const commentEvent = (sequence, id) => ({ sequence, type: 'comment', createdAt: at, data: { id, author: { id: 2, name: 'Jonas Lund', firstName: 'Jonas', initials: 'JL', avatarUrl: null, colour: 2 }, html: '<p>The Won column</p>', mentions: [], isFirst: id === 1 } });
+
+test('projects each comment as its own item at its sequence, between the items around it', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), commentEvent(2, 1), commentEvent(3, 2), assistant(4, 'm2', [{ type: 'text', text: 'later' }])));
+    const ordered = [...items].sort((a, b) => a.sequence - b.sequence);
+
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'comment:1', 'comment:2', 'm2:0']);
+    assert.equal(items.find((item) => item.kind === 'comment' && item.comment.id === 1).comment.isFirst, true);
+    assert.equal(items.find((item) => item.key === 'comment:2').at, at);
+});

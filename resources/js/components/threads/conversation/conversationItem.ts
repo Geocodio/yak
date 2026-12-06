@@ -2,7 +2,7 @@ import type { StepView } from '@/components/activity/types';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -35,6 +35,8 @@ export type ConversationItem = {
     repository?: RepositoryCardData;
     /** The attributed action of an `action` item. */
     action?: ThreadEventDataMap['action'];
+    /** The comment of a `comment` item. */
+    comment?: ThreadEventDataMap['comment'];
     /** The tool call of an `agent` item; the agent started by it carries the same id. */
     toolUseId?: string;
 };

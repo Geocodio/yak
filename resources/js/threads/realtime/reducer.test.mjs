@@ -226,3 +226,12 @@ test('keeps action events in order', () => {
 
     assert.deepEqual(state.actions.map((action) => [action.sequence, action.data.kind, action.at]), [[5, 'turn.stopped', at], [7, 'queue.removed', at]]);
 });
+
+const commentEvent = (sequence, id, html = '<p>Hello</p>') => ({ sequence, type: 'comment', createdAt: at, data: { id, author: person, html, mentions: [], isFirst: id === 1 } });
+
+test('keeps comments in sequence and replaces one with the same id', () => {
+    const state = apply(initialEventState(), commentEvent(4, 1), commentEvent(6, 2), commentEvent(9, 1, '<p>Edited</p>'));
+
+    assert.deepEqual(state.comments.map((comment) => [comment.sequence, comment.data.id, comment.data.html]), [[4, 1, '<p>Edited</p>'], [6, 2, '<p>Hello</p>']]);
+    assert.deepEqual(initialEventState().comments, []);
+});

@@ -4,7 +4,7 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'childResults' | 'actions'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'childResults' | 'actions' | 'comments'>>;
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started']);
 
@@ -241,6 +241,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
 
     (state.actions ?? []).filter(({ data }) => knownActionKinds.has(data.kind)).forEach(({ sequence, at, data }) => {
         items.push({ kind: 'action', key: `action:${sequence}`, sequence, role: 'assistant', at, action: data });
+    });
+
+    (state.comments ?? []).forEach(({ sequence, at, data }) => {
+        items.push({ kind: 'comment', key: `comment:${data.id}`, sequence, role: 'assistant', at, comment: data });
     });
 
     Object.values(state.repositories ?? {}).forEach(({ sequence, data }) => {
