@@ -3,6 +3,7 @@
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadParticipants;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../../Support/LiveQuestionHelpers.php';
@@ -42,4 +43,23 @@ function notePayload(string $body = 'Use the shared formatDate helper here.', in
 function postNote(Thread $thread, User $author, ?array $payload = null)
 {
     return test()->actingAs($author)->postJson(route('threads.notes.store', $thread), $payload ?? notePayload());
+}
+
+/**
+ * The same world with every runner command faked, for tests that start turns.
+ *
+ * @return array{0: Thread, 1: User, 2: User}
+ */
+function notesWorldWithRunner(): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'steer', 'interrupt')->byDefault();
+    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
+
+    return notesWorld();
+}
+
+function sendNotes(Thread $thread, User $sender, ?string $sendKey = null)
+{
+    return test()->actingAs($sender)->postJson(route('threads.notes.send', $thread), ['send_key' => $sendKey ?? (string) Str::uuid()]);
 }

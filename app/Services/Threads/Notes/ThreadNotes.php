@@ -2,16 +2,24 @@
 
 namespace App\Services\Threads\Notes;
 
+use App\DataTransferObjects\ThreadMessageInput;
+use App\DataTransferObjects\ThreadMessageResult;
+use App\Enums\MessageDelivery;
 use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Exceptions\ThreadActionRefused;
+use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadNote;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\ThreadEventPublisher;
+use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Notes people pin to lines of a diff or a source file. A note is stored as `Ready`, collected in the tray and sent
@@ -95,6 +103,65 @@ class ThreadNotes
     }
 
     /**
+     * Sends every ready note of the thread, a teammate's too, as one request that waits for its turn: a note set never
+     * steers Claude, never answers its question and never clears the sender's draft. The notes turn `Sent` under the
+     * thread lock, so two presses of Send make one request; a send the thread refuses puts every note back to ready.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function send(Thread $thread, User $sender, string $sendKey): ThreadMessageResult
+    {
+        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey): ?array {
+            Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
+
+            $ready = ThreadNote::query()->where('thread_id', $thread->id)->where('state', NoteState::Ready)->orderBy('number')->lockForUpdate()->get();
+
+            if ($ready->isEmpty()) {
+                if (ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->exists()) {
+                    return null;
+                }
+
+                throw new ThreadActionRefused('nothing_to_send', 'There are no notes to send.', [], 409);
+            }
+
+            ThreadNote::query()->whereKey($ready->modelKeys())->update(['state' => NoteState::Sent, 'send_key' => $sendKey, 'sent_at' => now()]);
+
+            return NoteSetText::card($ready);
+        });
+
+        if ($card === null) {
+            return new ThreadMessageResult('sent', null, null);
+        }
+
+        $this->publishChange($thread->id);
+
+        try {
+            $result = app(ThreadMessageSender::class)->send($thread, $sender, new ThreadMessageInput(
+                text: NoteSetText::forPeople($card),
+                model: null,
+                intent: null,
+                sendKey: $sendKey,
+                delivery: MessageDelivery::AfterTurn,
+                storeAttachments: null,
+                noteSet: $card,
+            ));
+        } catch (ThreadActionRefused $refusal) {
+            $this->putBackToReady($thread, $sendKey);
+
+            throw $refusal;
+        } catch (Throwable $exception) {
+            // A failure after the request was stored leaves the notes sent: the request exists and will run.
+            if (! $this->requestExists($thread, $sendKey)) {
+                $this->putBackToReady($thread, $sendKey);
+            }
+
+            throw $exception;
+        }
+
+        return $result;
+    }
+
+    /**
      * @throws ThreadActionRefused
      */
     public function update(ThreadNote $note, User $actor, string $body): ThreadNote
@@ -116,6 +183,26 @@ class ThreadNotes
 
         $note->delete();
         $this->publishChange($note->thread_id);
+    }
+
+    private function putBackToReady(Thread $thread, string $sendKey): void
+    {
+        DB::transaction(fn () => ThreadNote::query()
+            ->where('thread_id', $thread->id)
+            ->where('send_key', $sendKey)
+            ->where('state', NoteState::Sent)
+            ->update(['state' => NoteState::Ready, 'send_key' => null, 'sent_at' => null]));
+
+        $this->publishChange($thread->id);
+    }
+
+    /**
+     * Whether a request carrying this send key was stored: still waiting, or already read by a turn.
+     */
+    private function requestExists(Thread $thread, string $sendKey): bool
+    {
+        return PendingSteeringMessage::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->where('send_key', $sendKey)->exists()
+            || ThreadTurnMessage::query()->where('send_key', $sendKey)->whereIn('task_run_id', $thread->runs()->select('id'))->exists();
     }
 
     /**

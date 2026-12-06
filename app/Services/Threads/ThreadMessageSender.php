@@ -62,13 +62,13 @@ class ThreadMessageSender
     }
 
     /**
-     * A message typed in the composer is the draft it replaces. A button's message (an intent) leaves the draft alone.
+     * A message typed in the composer is the draft it replaces. A button's message (an intent) and a note set leave the draft alone.
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
         $result = $this->sendOnce($thread, $user, $input);
 
-        if ($input->intent === null) {
+        if ($input->intent === null && $input->noteSet === null) {
             ThreadDraft::forget($user, $thread);
         }
 
@@ -113,7 +113,7 @@ class ThreadMessageSender
             ThreadPublishGuard::assertAcknowledged($thread, $input->acknowledgedPrivatePublish);
         }
 
-        $head = $input->intent === null && ! ClearCommand::matches($input->text) ? $thread->headTask() : null;
+        $head = $input->intent === null && $input->noteSet === null && ! ClearCommand::matches($input->text) ? $thread->headTask() : null;
 
         if ($head !== null && StoppedTaskReplies::appliesTo($head)) {
             return $this->replyToStoppedTask($head, $user, $input);
@@ -245,8 +245,9 @@ class ThreadMessageSender
                         intent: $input->intent,
                         storeAttachments: $input->storeAttachments,
                         sendKey: $input->sendKey,
-                        answersQuestion: $input->intent === null,
+                        answersQuestion: $input->intent === null && $input->noteSet === null,
                         effort: $input->effort,
+                        noteSet: $input->noteSet,
                     );
                 } catch (ThreadBusy $busy) {
                     // Another message won the start a moment ago: this one waits as its own request. A button's message cannot wait.
@@ -254,7 +255,7 @@ class ThreadMessageSender
                         throw $busy;
                     }
 
-                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort);
+                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort, noteSet: $input->noteSet);
 
                     return new ThreadMessageResult('queued', $message->uuid, null);
                 }
@@ -265,7 +266,7 @@ class ThreadMessageSender
             // Only the person Claude works for steers and answers its questions; anyone else's message waits as its own request.
             $mayRedirect = TurnRequester::mayRedirect($activeTurn, $user);
 
-            if ($mayRedirect && $input->intent === null && $this->answersLiveQuestion($task, $user, $input->text)) {
+            if ($mayRedirect && $input->intent === null && $input->noteSet === null && $this->answersLiveQuestion($task, $user, $input->text)) {
                 return $this->sendAttachmentsAfterAnswer($thread, $user, $input);
             }
 
@@ -280,6 +281,7 @@ class ThreadMessageSender
                 // A slash command runs as its own turn: the steering preamble in front of it would stop Claude seeing the slash.
                 ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
                 $input->effort,
+                noteSet: $input->noteSet,
             );
 
             return new ThreadMessageResult($message->mode === SteeringMode::Steer ? 'sent' : 'queued', $message->uuid, null);

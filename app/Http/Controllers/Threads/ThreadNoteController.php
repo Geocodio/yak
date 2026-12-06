@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Threads;
 
 use App\Enums\NoteSurface;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Threads\SendThreadNotesRequest;
 use App\Http\Requests\Threads\StoreThreadNoteRequest;
 use App\Http\Requests\Threads\UpdateThreadNoteRequest;
 use App\Http\Resources\ThreadNotesData;
@@ -28,6 +29,11 @@ class ThreadNoteController extends Controller
         $note = $notes->add($thread, $user, (string) $request->validated('body'), NoteSurface::from((string) $request->validated('surface')), $request->validated('anchor'));
 
         return response()->json(['note' => ThreadNotesData::itemFor($thread, $note, $user)], 201);
+    }
+
+    public function send(SendThreadNotesRequest $request, Thread $thread, ThreadNotes $notes): JsonResponse
+    {
+        return response()->json($notes->send($thread, $request->user() ?? abort(401), (string) $request->validated('send_key'))->toArray());
     }
 
     public function update(UpdateThreadNoteRequest $request, Thread $thread, ThreadNote $note, ThreadNotes $notes): JsonResponse

@@ -8,6 +8,7 @@ use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadShowChanged;
@@ -26,7 +27,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card
- * @property array<string, mixed>|null $note_set
+ * @property array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}>}|null $note_set The notes of a note set, frozen when it was sent.
  */
 class PendingSteeringMessage extends Model
 {
@@ -217,7 +218,7 @@ class PendingSteeringMessage extends Model
      */
     public function canSteer(): bool
     {
-        return $this->reviewer_login === null;
+        return $this->reviewer_login === null && $this->note_set === null;
     }
 
     /**
@@ -226,7 +227,7 @@ class PendingSteeringMessage extends Model
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->author_user_id === $user->id;
+        return $user !== null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->author_user_id === $user->id;
     }
 
     /**
@@ -414,7 +415,7 @@ class PendingSteeringMessage extends Model
             foreach ($messages->where('source', '!=', 'system') as $message) {
                 $row = ThreadTurnMessage::query()->updateOrCreate(
                     ['pending_steering_message_id' => $message->id],
-                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, ...$message->conversationAuthor()],
+                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, ...$message->conversationAuthor()],
                 );
                 $row->forceFill(['created_at' => $message->created_at])->save();
 
@@ -521,6 +522,10 @@ class PendingSteeringMessage extends Model
      */
     public function forTurn(?Thread $thread, ?string $verifiedName): string
     {
+        if ($this->note_set !== null) {
+            return SpeakerLine::wrap('note set', $verifiedName ?? $this->author_name, NoteSetText::forClaude($this->note_set));
+        }
+
         $text = (string) $this->text;
 
         if ($this->isFromYak() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {

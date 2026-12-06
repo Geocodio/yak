@@ -27,6 +27,8 @@ class QueuedMessages
 
     public const REVIEW_SENTENCE = 'A GitHub review waits for the follow-up, so the reviewer is asked to look again.';
 
+    public const NOTE_SET_SENTENCE = 'A note set waits for its turn and cannot be added to the current work.';
+
     public const BUSY_SENTENCE = 'Yak is busy with this conversation. Try again in a few seconds.';
 
     public function __construct(private readonly SteeringDelivery $delivery) {}
@@ -51,7 +53,7 @@ class QueuedMessages
             }
 
             if ($mode === SteeringMode::Steer && ! $pending->canSteer()) {
-                throw ValidationException::withMessages(['mode' => self::REVIEW_SENTENCE]);
+                throw ValidationException::withMessages(['mode' => $pending->note_set === null ? self::REVIEW_SENTENCE : self::NOTE_SET_SENTENCE]);
             }
 
             $changesMode = $mode !== null && $mode !== $pending->mode;

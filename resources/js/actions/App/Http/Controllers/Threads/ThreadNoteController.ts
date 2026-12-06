@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::index
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:19
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:20
 * @route '/threads/{thread}/notes'
 */
 export const index = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::index
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:19
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:20
 * @route '/threads/{thread}/notes'
 */
 index.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ index.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::index
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:19
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:20
 * @route '/threads/{thread}/notes'
 */
 index.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ index.get = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::index
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:19
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:20
 * @route '/threads/{thread}/notes'
 */
 index.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ index.head = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::store
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:24
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:25
 * @route '/threads/{thread}/notes'
 */
 export const store = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -84,7 +84,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::store
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:24
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:25
 * @route '/threads/{thread}/notes'
 */
 store.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ store.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::store
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:24
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:25
 * @route '/threads/{thread}/notes'
 */
 store.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -126,8 +126,66 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ThreadNoteController::send
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:34
+* @route '/threads/{thread}/notes/send'
+*/
+export const send = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: send.url(args, options),
+    method: 'post',
+})
+
+send.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/notes/send',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadNoteController::send
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:34
+* @route '/threads/{thread}/notes/send'
+*/
+send.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return send.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadNoteController::send
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:34
+* @route '/threads/{thread}/notes/send'
+*/
+send.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: send.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::update
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:33
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:39
 * @route '/threads/{thread}/notes/{note}'
 */
 export const update = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -142,7 +200,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::update
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:33
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:39
 * @route '/threads/{thread}/notes/{note}'
 */
 update.url = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -172,7 +230,7 @@ update.url = (args: { thread: string | { public_id: string }, note: number | { i
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::update
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:33
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:39
 * @route '/threads/{thread}/notes/{note}'
 */
 update.patch = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -182,7 +240,7 @@ update.patch = (args: { thread: string | { public_id: string }, note: number | {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::destroy
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:42
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:48
 * @route '/threads/{thread}/notes/{note}'
 */
 export const destroy = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -197,7 +255,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::destroy
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:42
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:48
 * @route '/threads/{thread}/notes/{note}'
 */
 destroy.url = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -227,7 +285,7 @@ destroy.url = (args: { thread: string | { public_id: string }, note: number | { 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadNoteController::destroy
-* @see app/Http/Controllers/Threads/ThreadNoteController.php:42
+* @see app/Http/Controllers/Threads/ThreadNoteController.php:48
 * @route '/threads/{thread}/notes/{note}'
 */
 destroy.delete = (args: { thread: string | { public_id: string }, note: number | { id: number } } | [thread: string | { public_id: string }, note: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -235,6 +293,6 @@ destroy.delete = (args: { thread: string | { public_id: string }, note: number |
     method: 'delete',
 })
 
-const ThreadNoteController = { index, store, update, destroy }
+const ThreadNoteController = { index, store, send, update, destroy }
 
 export default ThreadNoteController

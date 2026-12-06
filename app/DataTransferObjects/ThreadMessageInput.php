@@ -11,6 +11,7 @@ final readonly class ThreadMessageInput
 {
     /**
      * @param  (Closure(ThreadTurnMessage|PendingSteeringMessage): mixed)|null  $storeAttachments  Receives the ThreadTurnMessage or PendingSteeringMessage the message became.
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}>}|null  $noteSet  The frozen card of a note set: the message is the set, never a draft, an answer or a reply to a stopped task.
      */
     public function __construct(
         public string $text,
@@ -23,5 +24,6 @@ final readonly class ThreadMessageInput
         public ?string $effort = null,
         public bool $queueWithoutRepository = false,
         public bool $hasAttachments = false,
+        public ?array $noteSet = null,
     ) {}
 }
