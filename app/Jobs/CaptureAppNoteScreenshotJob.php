@@ -36,14 +36,17 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
     private const int VIEWPORT_HEIGHT = 900;
 
     /**
-     * The largest picture the job decodes. GD holds about 4 bytes per pixel, so the budget keeps the decode near 32 MB,
-     * well inside a queue worker's default 128 MB; the sides and the bytes are capped before anything is read whole.
+     * The largest picture the job reads. A real picture is at most 4000 x 900 (the widest frame a note accepts by the
+     * window's height), 3.6M pixels. At the caps the job holds, at its peak, the pulled bytes (up to 8 MB), GD's decoded
+     * image (4 bytes per pixel, 16 MB), the output buffer of the marked PNG and the string it returns (each about as
+     * large as a noisy input): about 45 MB above what the worker held before, inside a queue worker's default 128 MB.
+     * The sides and the bytes are checked before anything is read whole or decoded.
      */
-    private const int MAX_PIXELS = 8_000_000;
+    private const int MAX_PIXELS = 4_000_000;
 
     private const int MAX_SIDE = 8000;
 
-    private const int MAX_BYTES = 16 * 1024 * 1024;
+    private const int MAX_BYTES = 8 * 1024 * 1024;
 
     private const int COMMAND_TIMEOUT_SECONDS = 30;
 

@@ -278,6 +278,55 @@ it('refuses a picture that is not a PNG', function () {
         ->and(collect(sandboxCommandsOf($sandboxes))->last())->toBe('yak-browser --session {session} close');
 });
 
+/**
+ * A true colour PNG whose first `$noiseRows` rows are random bytes, so the file barely compresses: the costliest picture
+ * of its size for the job to read, decode and write again.
+ */
+function noisyNotePng(int $width, int $height, int $noiseRows): string
+{
+    $chunk = fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+    $blankRow = str_repeat("\0", 1 + 3 * $width);
+    $rows = '';
+
+    for ($row = 0; $row < $height; $row++) {
+        $rows .= $row < $noiseRows ? "\0" . random_bytes(3 * $width) : $blankRow;
+    }
+
+    return "\x89PNG\r\n\x1a\n"
+        . $chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0))
+        . $chunk('IDAT', (string) gzcompress($rows, 1))
+        . $chunk('IEND', '');
+}
+
+it('decodes the largest picture it accepts well inside a queue worker\'s memory', function () {
+    $largest = noisyNotePng(4000, 1000, 640);
+    [, , $note] = noteCaptureWorld(fn (): string => $largest, ['anchor' => ['frameWidth' => 4000]]);
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+
+    runNoteCapture($note);
+
+    expect(strlen($largest))->toBeGreaterThan(7 * 1024 * 1024)
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(64 * 1024 * 1024)
+        ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBe(TaskAttachment::query()->sole()->id);
+});
+
+it('refuses a picture just over the pixel or the byte budget', function (Closure $picture) {
+    $png = $picture();
+    [, , $note, $sandboxes] = noteCaptureWorld(fn (): string => $png, ['anchor' => ['frameWidth' => 4000]]);
+
+    runNoteCapture($note);
+
+    expect($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull()
+        ->and($note->body)->toBe('Show who logged each call.')
+        ->and(TaskAttachment::query()->count())->toBe(0)
+        ->and(Storage::disk('artifacts')->allFiles())->toBe([])
+        ->and(collect(sandboxCommandsOf($sandboxes))->last())->toBe('yak-browser --session {session} close');
+})->with([
+    'pixels' => [fn (): string => notePagePng(4001, 1000)],
+    'bytes' => [fn (): string => noisyNotePng(4000, 900, 900)],
+]);
+
 it('names the browser session and the remote file with a random suffix', function () {
     [, , $note, $sandboxes, $shell] = noteCaptureWorld();
 
