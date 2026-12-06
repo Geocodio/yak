@@ -173,7 +173,7 @@ it('lists app notes with their screenshot address in a fixed number of queries',
         'tag' => 'li',
         'text' => 'Call with Marta Visser',
         'frameWidth' => 1280,
-        'screenshotUrl' => route('task-attachments.show', $attachment->id),
+        'screenshotUrl' => TaskAttachment::urlFor($attachment->id),
     ])
         ->and($many['notes'])->toHaveCount(20)
         ->and($many['notes'][1]['anchor']['screenshotUrl'])->toBeNull()

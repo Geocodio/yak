@@ -298,12 +298,20 @@ class TaskAttachment extends Model
 
     public function url(): string
     {
-        return $this->signedRoute(['attachment' => $this]);
+        return self::signedRoute(['attachment' => $this]);
+    }
+
+    /**
+     * The same address as `url()`, built from the id alone, for lists that know an attachment's id without loading it.
+     */
+    public static function urlFor(int $attachmentId): string
+    {
+        return self::signedRoute(['attachment' => $attachmentId]);
     }
 
     public function downloadUrl(): string
     {
-        return $this->signedRoute(['attachment' => $this, 'download' => 1]);
+        return self::signedRoute(['attachment' => $this, 'download' => 1]);
     }
 
     /**
@@ -313,7 +321,7 @@ class TaskAttachment extends Model
      *
      * @param  array<string, mixed>  $parameters
      */
-    private function signedRoute(array $parameters): string
+    private static function signedRoute(array $parameters): string
     {
         return URL::temporarySignedRoute('task-attachments.show', now()->startOfHour()->addHours(25), $parameters);
     }

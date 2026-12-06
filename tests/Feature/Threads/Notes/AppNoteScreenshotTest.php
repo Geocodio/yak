@@ -2,11 +2,13 @@
 
 use App\Contracts\SandboxShell;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Events\ThreadEventBroadcast;
 use App\Exceptions\SandboxCommandFailed;
 use App\Http\Resources\TaskDetailData;
 use App\Http\Resources\ThreadComposerData;
 use App\Http\Resources\ThreadMessagesData;
+use App\Http\Resources\ThreadNotesData;
 use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -285,4 +287,15 @@ it('names the browser session and the remote file with a random suffix', functio
 
     expect($session)->toMatch('/^yak-note-' . $note->id . '-[a-z0-9]{16}$/')
         ->and($shell->pulled)->toBe(["/tmp/{$session}.png"]);
+});
+
+it('hands out a picture link that opens for a member and stays hidden from anyone who cannot see the thread', function () {
+    [$thread, $priya, $note] = noteCaptureWorld();
+    $thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $priya->id])->save();
+    runNoteCapture($note);
+
+    $url = ThreadNotesData::for($thread->refresh(), $priya)['notes'][0]['anchor']['screenshotUrl'];
+
+    $this->actingAs($priya)->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+    $this->actingAs(User::factory()->create(['name' => 'Sam Example']))->get($url)->assertNotFound();
 });

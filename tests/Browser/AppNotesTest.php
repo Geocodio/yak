@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\ThreadSandboxState;
 use App\Models\Repository;
 use App\Models\ThreadNote;
+use Illuminate\Support\Facades\Cache;
 
 require_once __DIR__ . '/../Support/AppNotesFixtures.php';
 require_once __DIR__ . '/../Support/SharedPreviewHelpers.php';
@@ -168,7 +170,29 @@ it('shows the picture link once the picture exists', function () {
 
     expect($attachmentId)->not->toBeNull();
     $page->assertSeeIn('[data-testid="note-pin-screenshot"]', 'Screenshot')
-        ->assertAttributeContains('[data-testid="note-pin-screenshot"]', 'href', "/task-attachments/{$attachmentId}");
+        ->assertAttributeContains('[data-testid="note-pin-screenshot"]', 'href', "/task-attachments/{$attachmentId}?expires=")
+        ->assertAttributeContains('[data-testid="note-pin-screenshot"]', 'href', '&signature=');
+});
+
+it('shows the picture link on the conversation row once the preview has stopped', function () {
+    [$thread, $priya] = appNotesPreviewWorld();
+    postNote($thread, $priya, appNotePayload())->assertCreated();
+    sendNotes($thread, $priya)->assertOk();
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    runAppNoteScreenshot($thread, $note);
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Stopped])->save();
+    Cache::forget("thread-preview:state:{$thread->id}");
+    Cache::forget("thread-preview:ready:{$thread->id}");
+    $attachmentId = $note->refresh()->appAnchor()['screenshotAttachmentId'];
+
+    test()->actingAs($priya);
+    $page = visit(route('threads.show', $thread))->inLightMode()->resize(1300, 900)->wait(1);
+
+    expect($attachmentId)->not->toBeNull();
+    $page->assertSeeIn('[data-testid="note-set-row"][data-note-number="1"] [data-testid="note-set-screenshot"]', 'Screenshot')
+        ->assertAttributeContains('[data-testid="note-set-screenshot"]', 'href', "/task-attachments/{$attachmentId}?expires=")
+        ->assertAttributeContains('[data-testid="note-set-screenshot"]', 'href', '&signature=')
+        ->assertNoJavaScriptErrors();
 });
 
 it('counts open notes on the running app in the picker', function () {

@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\User;
@@ -116,7 +117,7 @@ final class ThreadNotesData
             'tag' => $anchor['tag'],
             'text' => $anchor['text'],
             'frameWidth' => $anchor['frameWidth'],
-            'screenshotUrl' => $screenshotId === null ? null : route('task-attachments.show', $screenshotId),
+            'screenshotUrl' => $screenshotId === null ? null : TaskAttachment::urlFor($screenshotId),
         ];
     }
 

@@ -1,4 +1,5 @@
-import { Check, MapPin, Minus } from 'lucide-react';
+import { Check, Image, MapPin, Minus } from 'lucide-react';
+import { isAppNote } from '@/types/thread-notes';
 import type { ThreadNote, ThreadNoteSet } from '@/types/thread-notes';
 
 type Props = {
@@ -45,6 +46,12 @@ export function NoteSetCard({ noteSet, notes, isLayerOn, onShowPin }: Props) {
                                         <MapPin size={11} aria-hidden />
                                         Show pin
                                     </button>
+                                )}
+                                {stored !== undefined && isAppNote(stored) && stored.anchor.screenshotUrl !== null && (
+                                    <a href={stored.anchor.screenshotUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-text hover:underline" data-testid="note-set-screenshot">
+                                        <Image size={11} aria-hidden />
+                                        Screenshot
+                                    </a>
                                 )}
                             </span>
                             {stored?.outcome === 'not_done' && stored.outcomeSummary !== null && stored.outcomeSummary !== '' && <span className="mt-0.5 block text-[12px] text-muted">Not done: {stored.outcomeSummary}</span>}
