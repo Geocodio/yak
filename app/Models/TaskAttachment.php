@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Database\Factories\TaskAttachmentFactory;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -81,6 +82,18 @@ class TaskAttachment extends Model
     ];
 
     protected $guarded = [];
+
+    /**
+     * Every file a person or a channel attached to a message: not the pictures of notes on the running app, which hang
+     * off the task only so they go with it. Readers that list, count or number message attachments start here.
+     *
+     * @param  Builder<TaskAttachment>  $query
+     * @return Builder<TaskAttachment>
+     */
+    public function scopeOfMessages(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhere('context', '!=', self::CONTEXT_NOTE_SCREENSHOT));
+    }
 
     protected static function booted(): void
     {

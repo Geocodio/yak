@@ -26,6 +26,7 @@ final class AttachmentNumbering
     public static function nextNumberFor(Collection $conversation): int
     {
         $references = TaskAttachment::query()
+            ->ofMessages()
             ->where(fn ($query) => $query
                 ->whereIn('yak_task_id', $conversation->pluck('id'))
                 ->orWhereIn('pending_steering_message_id', PendingSteeringMessage::where('root_task_id', $conversation->first()?->id)->select('id')))

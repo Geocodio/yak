@@ -265,6 +265,7 @@ final class TaskDetailData
         );
 
         $attachments = TaskAttachment::query()
+            ->ofMessages()
             ->whereIn('yak_task_id', $conversation->pluck('id'))
             ->orderBy('id')
             ->get();
