@@ -4,11 +4,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\QueuePauseReason;
 use App\Http\Resources\ThreadSharedFilesData;
-use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
-use App\Models\TaskRun;
-use App\Models\Thread;
-use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -19,33 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/DecisionHelpers.php';
-
-/**
- * Claude raised a decision on Jonas's request in a thread where Priya's finished request wrote `board.html`, and the
- * raising turn ended.
- *
- * @return array{0: Thread, 1: User, 2: User, 3: User, 4: ThreadDecision, 5: TaskRun}
- */
-function openSharedFileDecision(): array
-{
-    [$thread, $priya, $jonas, $sam, , $running] = decisionWorldWithSharedFile();
-    raiseThroughClaude($thread);
-    finishRecapTurn($thread, $running, 'Raised a decision.');
-
-    return [$thread->refresh(), $priya, $jonas, $sam, ThreadDecision::query()->sole(), $running->refresh()];
-}
-
-/**
- * The two variants the build turn wrote, collected the way any shared file is.
- *
- * @return array<string, Artifact>
- */
-function collectVariants(Thread $thread, TaskRun $build, array $names = ['board.variant-a.html', 'board.variant-b.html']): array
-{
-    $html = (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'));
-
-    return collectSharedFiles($thread, array_fill_keys($names, $html), $build);
-}
 
 it('knows its shared file', function () {
     [$thread] = decisionWorldWithSharedFile();

@@ -4,6 +4,7 @@ namespace App\Services\Threads\Decisions;
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\DecisionChoice;
+use App\Enums\DecisionPick;
 use App\Enums\DecisionState;
 use App\Enums\QueuePauseReason;
 use App\Enums\TurnState;
@@ -48,6 +49,8 @@ class ThreadDecisions
     public const string NOT_A_REQUEST_SENTENCE = 'This turn is not a person\'s request.';
 
     public const string NOTE_SET_SENTENCE = 'A set of notes cannot be held for a decision.';
+
+    public const string VARIANT_MISSING_SENTENCE = 'That variant is not ready yet.';
 
     public const string DECISION_WAITS_SENTENCE = 'This request waits for a decision. Answer the decision first.';
 
@@ -232,19 +235,125 @@ class ThreadDecisions
     }
 
     /**
+     * A person says which variant they prefer, or takes it back with null. The preference is a name on the variant,
+     * never a count. The person joins the thread's people first. Only while the variants wait for a pick.
+     *
+     * @param  'a'|'b'|string|null  $variant
+     *
+     * @throws ThreadActionRefused
+     */
+    public function prefer(Thread $thread, ThreadDecision $decision, User $person, ?string $variant): ThreadDecision
+    {
+        $updated = ShortLockWait::threadTransaction(function () use ($thread, $decision, $person, $variant): ThreadDecision {
+            $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
+            $current = $this->variantsDecisionLocked($locked, $decision);
+
+            app(ThreadParticipants::class)->record($locked, $person, now());
+            $preferences = $current->preferences ?? [];
+
+            if ($variant === null) {
+                unset($preferences[(string) $person->id]);
+            } else {
+                $preferences[(string) $person->id] = $variant === 'b' ? 'b' : 'a';
+            }
+
+            $current->forceFill(['preferences' => $preferences === [] ? null : $preferences])->save();
+            $this->record($locked, $current);
+
+            return $current;
+        });
+
+        $this->publisher->flush();
+
+        return $updated;
+    }
+
+    /**
+     * A person settles the variants: one of them, or a mix of the two. Yak writes the request that carries it out,
+     * under the person's name, and starts it now or when the running turn ends. A variant that was never written
+     * cannot be picked; a mix needs no file. The person joins the thread's people first.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function pick(Thread $thread, ThreadDecision $decision, User $picker, DecisionPick $pick, ?string $mixText): ThreadDecision
+    {
+        $startId = null;
+
+        $settled = ShortLockWait::threadTransaction(function () use ($thread, $decision, $picker, $pick, $mixText, &$startId): ThreadDecision {
+            $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
+            $current = $this->variantsDecisionLocked($locked, $decision);
+            $fileName = (string) Artifact::query()->whereKey($current->artifact_id)->value('filename');
+
+            if ($pick !== DecisionPick::Mix && ! $this->variantExists($locked, DecisionText::variantName($fileName, $pick->value))) {
+                throw new ThreadActionRefused('variant_missing', self::VARIANT_MISSING_SENTENCE, [], 409);
+            }
+
+            app(ThreadParticipants::class)->record($locked, $picker, now());
+            $current->forceFill(['pick' => $pick, 'mix_text' => $pick === DecisionPick::Mix ? $mixText : null, 'picked_by_user_id' => $picker->id, 'picked_at' => now(), 'state' => DecisionState::Settled])->save();
+
+            $request = PendingSteeringMessage::queueForDecisionPick(
+                $locked,
+                $pick === DecisionPick::Mix ? (string) $mixText : 'Use variant ' . strtoupper($pick->value) . " for {$fileName}",
+                $picker,
+                DecisionText::card($current, $pick === DecisionPick::Mix ? 'mix' : 'pick', $pick),
+            );
+            $this->queue->moveToFront($locked, $request);
+            $startId = $request->id;
+            $this->queue->liftDecisionPauseLocked($locked);
+            $this->record($locked, $current);
+
+            return $current;
+        });
+
+        $this->publisher->flush();
+        ThreadShowChanged::publish($thread->id);
+
+        if ($startId !== null) {
+            app(QueuedMessageRunner::class)->startNext($thread->refresh(), requestId: $startId);
+        }
+
+        $this->notifySettled($thread, $settled, $picker);
+
+        return $settled;
+    }
+
+    /**
+     * The decision, locked, while its variants wait for a pick.
+     *
+     * @throws ThreadActionRefused
+     */
+    private function variantsDecisionLocked(Thread $locked, ThreadDecision $decision): ThreadDecision
+    {
+        $current = ThreadDecision::query()->where('thread_id', $locked->id)->whereKey($decision->id)->lockForUpdate()->firstOrFail();
+
+        if ($current->state !== DecisionState::Variants) {
+            throw new ThreadActionRefused('decision_answered', self::DECISION_ANSWERED_SENTENCE, [], 409);
+        }
+
+        return $current;
+    }
+
+    private function variantExists(Thread $thread, string $fileName): bool
+    {
+        return Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->where('filename', $fileName)->exists();
+    }
+
+    /**
      * Tells the first and the second requester who answered and what, never the person who answered.
      */
     public function notifySettled(Thread $thread, ThreadDecision $decision, User $actor): void
     {
         $who = DecisionText::firstName($actor->name);
-        $what = match ($decision->choice) {
-            DecisionChoice::First => DecisionText::firstName($decision->first_name) . "'s first",
-            DecisionChoice::Second => DecisionText::firstName($decision->second_name) . "'s first",
+        $what = match (true) {
+            $decision->pick === DecisionPick::Mix => 'asked for a mix of the two variants',
+            $decision->pick !== null => 'picked variant ' . strtoupper($decision->pick->value),
+            $decision->choice === DecisionChoice::First => 'chose ' . DecisionText::firstName($decision->first_name) . "'s first",
+            $decision->choice === DecisionChoice::Second => 'chose ' . DecisionText::firstName($decision->second_name) . "'s first",
             default => null,
         };
 
         if ($what !== null) {
-            $this->pushToRequesters($thread, $decision, $actor, "{$who} chose {$what}");
+            $this->pushToRequesters($thread, $decision, $actor, "{$who} {$what}");
         }
     }
 

@@ -160,3 +160,46 @@ function decisionWorldWithSharedFile(): array
 
     return [$thread->refresh(), $priya, $jonas, $sam, $file, $running];
 }
+
+/**
+ * Claude raised a decision on Jonas's request in a thread where Priya's finished request wrote `board.html`, and the
+ * raising turn ended.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: User, 4: ThreadDecision, 5: TaskRun}
+ */
+function openSharedFileDecision(): array
+{
+    [$thread, $priya, $jonas, $sam, , $running] = decisionWorldWithSharedFile();
+    raiseThroughClaude($thread);
+    finishRecapTurn($thread, $running, 'Raised a decision.');
+
+    return [$thread->refresh(), $priya, $jonas, $sam, ThreadDecision::query()->sole(), $running->refresh()];
+}
+
+/**
+ * The two variants the build turn wrote, collected the way any shared file is.
+ *
+ * @return array<string, Artifact>
+ */
+function collectVariants(Thread $thread, TaskRun $build, array $names = ['board.variant-a.html', 'board.variant-b.html']): array
+{
+    $html = (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'));
+
+    return collectSharedFiles($thread, array_fill_keys($names, $html), $build);
+}
+
+/**
+ * A person says which variant they prefer, through the route the Preview posts to. `null` takes it back.
+ */
+function preferVariant(Thread $thread, User $person, ThreadDecision $decision, ?string $variant)
+{
+    return test()->actingAs($person)->putJson(route('threads.decisions.prefer', [$thread, $decision]), ['variant' => $variant]);
+}
+
+/**
+ * A person settles the variants, through the route the variants card posts to.
+ */
+function pickVariant(Thread $thread, User $person, ThreadDecision $decision, string $pick, ?string $text = null)
+{
+    return test()->actingAs($person)->postJson(route('threads.decisions.pick', [$thread, $decision]), array_filter(['pick' => $pick, 'text' => $text], fn (?string $value): bool => $value !== null));
+}

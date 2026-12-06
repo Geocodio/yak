@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::store
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:23
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:26
 * @route '/threads/{thread}/decisions'
 */
 export const store = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::store
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:23
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:26
 * @route '/threads/{thread}/decisions'
 */
 store.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ store.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::store
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:23
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:26
 * @route '/threads/{thread}/decisions'
 */
 store.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::choose
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:32
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:35
 * @route '/threads/{thread}/decisions/{decision}/choice'
 */
 export const choose = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +74,7 @@ choose.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::choose
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:32
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:35
 * @route '/threads/{thread}/decisions/{decision}/choice'
 */
 choose.url = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -104,7 +104,7 @@ choose.url = (args: { thread: string | { public_id: string }, decision: number |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadDecisionController::choose
-* @see app/Http/Controllers/Threads/ThreadDecisionController.php:32
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:35
 * @route '/threads/{thread}/decisions/{decision}/choice'
 */
 choose.post = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -112,6 +112,116 @@ choose.post = (args: { thread: string | { public_id: string }, decision: number 
     method: 'post',
 })
 
-const ThreadDecisionController = { store, choose }
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::prefer
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:44
+* @route '/threads/{thread}/decisions/{decision}/preference'
+*/
+export const prefer = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: prefer.url(args, options),
+    method: 'put',
+})
+
+prefer.definition = {
+    methods: ["put"],
+    url: '/threads/{thread}/decisions/{decision}/preference',
+} satisfies RouteDefinition<["put"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::prefer
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:44
+* @route '/threads/{thread}/decisions/{decision}/preference'
+*/
+prefer.url = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            decision: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        decision: typeof args.decision === 'object'
+        ? args.decision.id
+        : args.decision,
+    }
+
+    return prefer.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{decision}', parsedArgs.decision.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::prefer
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:44
+* @route '/threads/{thread}/decisions/{decision}/preference'
+*/
+prefer.put = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: prefer.url(args, options),
+    method: 'put',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::pick
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:54
+* @route '/threads/{thread}/decisions/{decision}/pick'
+*/
+export const pick = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: pick.url(args, options),
+    method: 'post',
+})
+
+pick.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/decisions/{decision}/pick',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::pick
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:54
+* @route '/threads/{thread}/decisions/{decision}/pick'
+*/
+pick.url = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            decision: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        decision: typeof args.decision === 'object'
+        ? args.decision.id
+        : args.decision,
+    }
+
+    return pick.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{decision}', parsedArgs.decision.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadDecisionController::pick
+* @see app/Http/Controllers/Threads/ThreadDecisionController.php:54
+* @route '/threads/{thread}/decisions/{decision}/pick'
+*/
+pick.post = (args: { thread: string | { public_id: string }, decision: number | { id: number } } | [thread: string | { public_id: string }, decision: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: pick.url(args, options),
+    method: 'post',
+})
+
+const ThreadDecisionController = { store, choose, prefer, pick }
 
 export default ThreadDecisionController

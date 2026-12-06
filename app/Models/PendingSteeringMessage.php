@@ -549,6 +549,31 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * The waiting request Yak writes for a person who settles two variants: it carries the decision's card, so the turn
+     * that starts it is told what the team picked. It runs as a thread turn, under the picker's name.
+     *
+     * @param  array{id: int, role: 'request'|'both'|'pick'|'mix', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}  $card
+     */
+    public static function queueForDecisionPick(Thread $locked, string $text, User $picker, array $card): self
+    {
+        $root = $locked->messagesRootTaskOrNull() ?? throw new \LogicException('The thread has no task.');
+        $latest = TaskRun::query()->where('thread_id', $locked->id)->latest('id')->first();
+
+        return self::create([
+            'root_task_id' => $root->id,
+            'text' => $text,
+            'source' => 'thread',
+            'mode' => SteeringMode::Queue,
+            'author_user_id' => $picker->id,
+            'author_name' => $picker->name,
+            'uuid' => (string) Str::uuid(),
+            'model' => $latest?->model,
+            'effort' => $latest?->effort,
+            'decision' => $card,
+        ]);
+    }
+
+    /**
      * The message as Claude reads it, whether it is drained into a turn or steered into a running one: the line
      * naming its sender in front of its text. A request that waited on a decision starts with the block that says what
      * the team decided. `$verifiedName` is the Yak user's name when the author has an

@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Threads;
 
 use App\Enums\DecisionChoice;
+use App\Enums\DecisionPick;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Threads\Concerns\GuardsThreadActions;
 use App\Http\Requests\Threads\ChooseThreadDecisionRequest;
+use App\Http\Requests\Threads\PickThreadVariantRequest;
+use App\Http\Requests\Threads\PreferThreadVariantRequest;
 use App\Http\Requests\Threads\RaiseThreadDecisionRequest;
 use App\Http\Resources\ThreadDecisionData;
 use App\Models\Thread;
@@ -34,6 +37,26 @@ class ThreadDecisionController extends Controller
         $this->refuseClosed($thread);
 
         $settled = $decisions->choose($thread, $decision, $request->user() ?? abort(401), DecisionChoice::from((string) $request->validated('choice')));
+
+        return response()->json(['decision' => ThreadDecisionData::for($thread->refresh(), $settled)]);
+    }
+
+    public function prefer(PreferThreadVariantRequest $request, Thread $thread, ThreadDecision $decision, ThreadDecisions $decisions): JsonResponse
+    {
+        $this->refuseClosed($thread);
+
+        $variant = $request->validated('variant');
+        $updated = $decisions->prefer($thread, $decision, $request->user() ?? abort(401), $variant === null ? null : (string) $variant);
+
+        return response()->json(['decision' => ThreadDecisionData::for($thread->refresh(), $updated)]);
+    }
+
+    public function pick(PickThreadVariantRequest $request, Thread $thread, ThreadDecision $decision, ThreadDecisions $decisions): JsonResponse
+    {
+        $this->refuseClosed($thread);
+
+        $text = $request->validated('text');
+        $settled = $decisions->pick($thread, $decision, $request->user() ?? abort(401), DecisionPick::from((string) $request->validated('pick')), $text === null ? null : trim((string) $text));
 
         return response()->json(['decision' => ThreadDecisionData::for($thread->refresh(), $settled)]);
     }
