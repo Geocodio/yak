@@ -6,6 +6,7 @@ use App\Http\Resources\ThreadRecapData;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
 use App\Models\ThreadView;
 use App\Models\User;
@@ -15,6 +16,7 @@ use App\Services\Threads\ThreadTurns;
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
 require_once __DIR__ . '/Notes/NoteTestHelpers.php';
 require_once __DIR__ . '/../../Support/AgentFixtureHelpers.php';
+require_once __DIR__ . '/../../Support/DecisionHelpers.php';
 
 function recapFor(Thread $thread, User $viewer): ?array
 {
@@ -211,7 +213,7 @@ it('places an old seen row by its time', function () {
     [$recap, $queries] = countingQueries(fn () => ThreadRecapData::for($thread, $priya, $runs));
 
     expect(array_column($recap['items'], 'text'))->toBe(['commented: “After she looked”'])
-        ->and($queries)->toBe(4);
+        ->and($queries)->toBe(5);
 });
 
 it("does not list the viewer's earlier request when only a comment followed it", function () {
@@ -282,8 +284,58 @@ it("skips Claude's own follow-up without a closing line and names Claude with on
     expect(collect(recapFor($thread, $priya)['items'])->pluck('text')->all())->not->toContain($last['text']);
 });
 
+/**
+ * The decision items of a person who never opened the thread, as [person name, text].
+ *
+ * @return list<array{0: ?string, 1: string}>
+ */
+function decisionItemsFor(Thread $thread, User $viewer): array
+{
+    return collect(recapFor(Thread::query()->findOrFail($thread->id), $viewer)['items'] ?? [])->where('kind', 'decision')->map(fn (array $item): array => [$item['person']['name'] ?? null, $item['text']])->values()->all();
+}
+
+it('lists a decision a person raised and then settled', function () {
+    [$thread, , , $sam] = decisionWorld(isRunning: false);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+
+    raiseByHand($thread, $sam, heldDecisionRequest($thread))->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([['Sam Example', "raised a decision: Jonas's request would undo Priya's."]]);
+
+    chooseDecision($thread, $sam, ThreadDecision::query()->sole(), 'first')->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([['Sam Example', "chose Priya's first."]]);
+});
+
+it('lists a decision Claude raised, one that waits for a pick, and the pick', function () {
+    [$thread, , , $sam, $decision, $raising] = openSharedFileDecision();
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+
+    expect(decisionItemsFor($thread, $elena))->toBe([[null, "raised a decision: Jonas's request would undo Priya's."]]);
+
+    chooseDecision($thread, $sam, $decision, 'both')->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([[null, 'is waiting for a pick: variant A for Priya, B for Jonas.']]);
+
+    $build = runsAfter($thread, $raising)[0];
+    collectVariants($thread, $build);
+    finishRecapTurn($thread, $build, 'Built both.');
+    pickVariant($thread, $sam, $decision, 'b')->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([['Sam Example', 'picked B.']]);
+});
+
+it('lists a mix of the two variants', function () {
+    [$thread, , , $sam, $decision] = decisionWithVariants();
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+
+    pickVariant($thread, $sam, $decision, 'mix', 'B with the order of A')->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([['Sam Example', 'asked for a mix of the two variants.']]);
+});
+
 it('builds the recap in a fixed number of queries', function () {
-    $count = function (int $requests, int $comments, int $people, int $notes): int {
+    $count = function (int $requests, int $comments, int $people, int $notes, int $decisions): int {
         [$thread, $priya, $jonas] = recapWorld();
         $others = User::factory()->count($people - 2)->create();
         recapComment($thread, $jonas, 'Welcome');
@@ -301,6 +353,7 @@ it('builds the recap in a fixed number of queries', function () {
             recapComment($thread, $others[($number - 1) % max(1, $others->count())] ?? $jonas, "Comment {$number}");
         }
 
+        ThreadDecision::factory()->count($decisions)->create(['thread_id' => $thread->id, 'event_sequence' => $thread->event_sequence + 1]);
         $run = startRecapTurn($thread, recapAsk($thread, $jonas, 'Stop this one'));
         PendingSteeringMessage::queueFor($thread->headTask(), 'Fix the footer', 'slack', authorName: 'Sam Example');
         app(ThreadTurns::class)->stop($thread->refresh(), $others->first() ?? $jonas);
@@ -315,8 +368,8 @@ it('builds the recap in a fixed number of queries', function () {
         return $queries;
     };
 
-    $small = $count(1, 1, 2, 1);
-    $large = $count(6, 12, 4, 9);
+    $small = $count(1, 1, 2, 1, 1);
+    $large = $count(6, 12, 4, 9, 4);
 
-    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(5);
+    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(6);
 });

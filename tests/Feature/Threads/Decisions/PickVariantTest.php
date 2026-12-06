@@ -2,8 +2,6 @@
 
 use App\Enums\QueuePauseReason;
 use App\Http\Resources\ThreadSharedFilesData;
-use App\Models\TaskRun;
-use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
 use App\Models\ThreadParticipant;
@@ -14,22 +12,6 @@ use Illuminate\Support\Facades\Notification;
 use Tests\Support\FakePushEndpoint;
 
 require_once __DIR__ . '/../../../Support/DecisionHelpers.php';
-
-/**
- * The team chose Build both and the build turn wrote both variant files.
- *
- * @return array{0: Thread, 1: User, 2: User, 3: User, 4: ThreadDecision, 5: TaskRun}
- */
-function decisionWithVariants(bool $bothFiles = true): array
-{
-    [$thread, $priya, $jonas, $sam, $decision, $raising] = openSharedFileDecision();
-    chooseDecision($thread, $sam, $decision, 'both')->assertOk();
-    $build = runsAfter($thread, $raising)[0];
-    collectVariants($thread, $build, $bothFiles ? ['board.variant-a.html', 'board.variant-b.html'] : ['board.variant-a.html']);
-    finishRecapTurn($thread, $build, 'Built both.');
-
-    return [$thread->refresh(), $priya, $jonas, $sam, $decision->refresh(), $build->refresh()];
-}
 
 it('names a preference and never counts it', function () {
     [$thread, $priya, , , $decision] = decisionWithVariants();

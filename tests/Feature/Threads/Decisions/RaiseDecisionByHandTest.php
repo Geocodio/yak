@@ -210,3 +210,14 @@ it('refuses to switch, remove or resume through the services too', function () {
         expect($refused?->errorCode)->toBe('decision_waits')->and($refused->status)->toBe(409);
     }
 });
+
+it('refuses the phone app to remove or switch a request an open decision holds', function () {
+    require_once __DIR__ . '/../../../Support/AppApiHelpers.php';
+    [$thread, , $jonas, $sam] = decisionWorld(isRunning: false);
+    $held = heldDecisionRequest($thread);
+    raiseByHand($thread, $sam, $held)->assertOk();
+    $path = appThreadPath($thread, "/queued-messages/{$held->uuid}");
+
+    $this->deleteJson($path, [], phoneHeadersFor($jonas))->assertStatus(409)->assertJson(['error' => 'decision_waits', 'message' => 'This request waits for a decision. Answer the decision first.']);
+    $this->patchJson($path, ['mode' => 'steer'], phoneHeadersFor($jonas))->assertStatus(409)->assertJson(['error' => 'decision_waits']);
+});

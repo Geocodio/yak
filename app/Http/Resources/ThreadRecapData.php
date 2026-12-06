@@ -2,18 +2,24 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\DecisionChoice;
+use App\Enums\DecisionPick;
+use App\Enums\DecisionState;
 use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
 use App\Models\ThreadNote;
 use App\Models\ThreadView;
 use App\Models\User;
+use App\Services\Threads\Decisions\DecisionText;
 use App\Services\Threads\ThreadTurns;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 
@@ -83,10 +89,16 @@ class ThreadRecapData
             return null;
         }
 
+        $person = null;
+        $resolver = function () use ($thread, &$person): Closure {
+            return $person ??= PersonRefData::resolver($thread);
+        };
+
         $items = [
             ...self::requestItems($viewer, $runs, $position['after'], $position['since']),
             ...self::commentItems($thread, $viewer, $position['after']),
-            ...self::noteItems($thread, $viewer, $position['after']),
+            ...self::noteItems($thread, $viewer, $position['after'], $resolver),
+            ...self::decisionItems($thread, $position['after'], $resolver),
         ];
 
         if ($items === []) {
@@ -232,9 +244,10 @@ class ThreadRecapData
      * reads nothing; otherwise one query lists them and the person comes from the stored author name and id (no colour
      * or picture, which would need the author's row).
      *
+     * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
      * @return list<RecapItem>
      */
-    private static function noteItems(Thread $thread, User $viewer, int $after): array
+    private static function noteItems(Thread $thread, User $viewer, int $after, Closure $resolver): array
     {
         if ($thread->last_note_number === 0) {
             return [];
@@ -249,7 +262,7 @@ class ThreadRecapData
             ->limit(self::MAX_ITEMS + 1)
             ->get();
 
-        $person = PersonRefData::resolver($thread);
+        $person = $resolver();
 
         return array_values($notes->map(fn (ThreadNote $note): array => [
             'kind' => 'note',
@@ -262,6 +275,60 @@ class ThreadRecapData
             } . ': “' . Str::limit(SecretRedactor::redact(trim((string) preg_replace('/\s+/', ' ', $note->body))), self::EXCERPT_LIMIT, '…') . '”',
             'sequence' => (int) $note->event_sequence,
         ])->all());
+    }
+
+    /**
+     * The decisions that changed after the viewer left, one item each, in the state they are in now: open, waiting
+     * for a pick, or settled. One query lists them with the names of who decided and who picked, so the person comes
+     * from stored names and ids (no colour or picture, which would need the users' rows).
+     *
+     * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
+     * @return list<RecapItem>
+     */
+    private static function decisionItems(Thread $thread, int $after, Closure $resolver): array
+    {
+        $decisions = ThreadDecision::query()
+            ->select('thread_decisions.*', 'decider.name as decider_name', 'picker.name as picker_name')
+            ->leftJoin('users as decider', 'decider.id', '=', 'thread_decisions.decided_by_user_id')
+            ->leftJoin('users as picker', 'picker.id', '=', 'thread_decisions.picked_by_user_id')
+            ->where('thread_decisions.thread_id', $thread->id)
+            ->where('thread_decisions.event_sequence', '>', $after)
+            ->orderByDesc('thread_decisions.event_sequence')
+            ->limit(self::MAX_ITEMS + 1)
+            ->get();
+
+        if ($decisions->isEmpty()) {
+            return [];
+        }
+
+        $person = $resolver();
+
+        return array_values($decisions->map(function (ThreadDecision $decision) use ($person): array {
+            $first = DecisionText::firstName($decision->first_name);
+            $second = DecisionText::firstName($decision->second_name);
+            $clash = DecisionText::clashTitle($decision->second_name, $decision->first_name);
+            $isPick = $decision->pick !== null;
+
+            [$who, $text] = match (true) {
+                $decision->state === DecisionState::Open => [$person(null, $decision->raised_by_name, $decision->raised_by_user_id), "raised a decision: {$clash}."],
+                $decision->state === DecisionState::Variants => [null, "is waiting for a pick: variant A for {$first}, B for {$second}."],
+                $decision->pick === DecisionPick::Mix => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'asked for a mix of the two variants.'],
+                $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . strtoupper((string) $decision->pick?->value) . '.'],
+                default => [$person(null, (string) $decision->getAttribute('decider_name'), $decision->decided_by_user_id), match ($decision->choice) {
+                    DecisionChoice::First => "chose {$first}'s first.",
+                    DecisionChoice::Second => "chose {$second}'s first.",
+                    default => 'chose to build both.',
+                }],
+            };
+
+            return [
+                'kind' => 'decision',
+                'at' => ($decision->picked_at ?? $decision->decided_at ?? $decision->created_at)->toIso8601String(),
+                'person' => $who,
+                'text' => $text,
+                'sequence' => (int) $decision->event_sequence,
+            ];
+        })->all());
     }
 
     private static function excerpt(string $html): string

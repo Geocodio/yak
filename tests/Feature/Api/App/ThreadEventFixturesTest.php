@@ -9,22 +9,28 @@ use App\Events\ThreadEventBroadcast;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
+use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadDecision;
 use App\Models\ThreadDiff;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\Decisions\ThreadDecisions;
+use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadEventWindow;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadQuestionEvents;
+use App\Services\Threads\ThreadQueue;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 use Tests\Support\InMemoryThreadEventWindow;
 
-const EVENT_FIXTURE_SCENARIOS = ['simple-turn', 'steer', 'question', 'failed-turn', 'stream-reset', 'pointer', 'diff-updated', 'comment'];
+const EVENT_FIXTURE_SCENARIOS = ['simple-turn', 'steer', 'question', 'failed-turn', 'stream-reset', 'pointer', 'diff-updated', 'comment', 'decision'];
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
@@ -233,7 +239,7 @@ function writeScenario($test, string $scenario, string $source, array $broadcast
         'broadcasts' => $broadcasts,
         'catchUp' => $catchUp,
         'pointers' => $pointers,
-    ], ['broadcasts.*.data.turnId', 'catchUp.events.*.data.turnId', 'broadcasts.*.data.showKey', 'catchUp.events.*.data.showKey']);
+    ], ['broadcasts.*.data.turnId', 'catchUp.events.*.data.turnId', 'broadcasts.*.data.showKey', 'catchUp.events.*.data.showKey', 'broadcasts.*.data.file.artifactId', 'catchUp.events.*.data.file.artifactId']);
 
     return ['broadcasts' => $broadcasts, 'catchUp' => $catchUp, 'pointers' => $pointers];
 }
@@ -374,4 +380,32 @@ it('writes every scenario', function () {
     foreach (EVENT_FIXTURE_SCENARIOS as $scenario) {
         expect(base_path("tests/Fixtures/app-api/v1/events/{$scenario}.json"))->toBeFile();
     }
+});
+
+it('records a decision with its shared file and a named preference', function () {
+    $teammate = User::factory()->create(['name' => 'Priya Nair']);
+    $this->user->update(['name' => 'Jonas Lund']);
+    app(ThreadParticipants::class)->record($this->thread, $this->user);
+    app(ThreadParticipants::class)->record($this->thread, $teammate);
+    $file = Artifact::factory()->create(['yak_task_id' => $this->task->id, 'role' => Artifact::SHARED_ROLE, 'type' => 'file', 'filename' => 'board.html', 'disk_path' => 'board.html']);
+    $decision = ThreadDecision::factory()->variants()->create([
+        'thread_id' => $this->thread->id,
+        'artifact_id' => $file->id,
+        'first_user_id' => $teammate->id,
+        'second_user_id' => $this->user->id,
+        'preferences' => [(string) $teammate->id => 'b'],
+    ]);
+
+    $publisher = app(ThreadEventPublisher::class);
+    DB::transaction(fn () => (new ThreadDecisions($publisher, app(ThreadQueue::class)))->record($this->thread, $decision));
+    $publisher->flush();
+
+    $recorded = writeScenario($this, 'decision', 'synthetic', dispatchedBroadcasts());
+    $event = collect($recorded['broadcasts'])->firstWhere('type', 'decision');
+
+    expect(array_keys($event['data']))->toBe(['id', 'state', 'raisedBy', 'first', 'second', 'reason', 'outputKind', 'file', 'variants', 'choice', 'decidedBy', 'decidedAt', 'preferences', 'pick', 'mixText', 'pickedBy', 'pickedAt'])
+        ->and($event['data']['state'])->toBe('variants')
+        ->and($event['data']['preferences'][0]['person']['name'])->toBe('Priya Nair')
+        ->and($event['data']['preferences'][0]['variant'])->toBe('b')
+        ->and(collect($recorded['catchUp']['events'])->firstWhere('type', 'decision')['data'])->toBe($event['data']);
 });

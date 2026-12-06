@@ -203,3 +203,19 @@ function pickVariant(Thread $thread, User $person, ThreadDecision $decision, str
 {
     return test()->actingAs($person)->postJson(route('threads.decisions.pick', [$thread, $decision]), array_filter(['pick' => $pick, 'text' => $text], fn (?string $value): bool => $value !== null));
 }
+
+/**
+ * The team chose Build both and the build turn wrote both variant files.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: User, 4: ThreadDecision, 5: TaskRun}
+ */
+function decisionWithVariants(bool $bothFiles = true): array
+{
+    [$thread, $priya, $jonas, $sam, $decision, $raising] = openSharedFileDecision();
+    chooseDecision($thread, $sam, $decision, 'both')->assertOk();
+    $build = runsAfter($thread, $raising)[0];
+    collectVariants($thread, $build, $bothFiles ? ['board.variant-a.html', 'board.variant-b.html'] : ['board.variant-a.html']);
+    finishRecapTurn($thread, $build, 'Built both.');
+
+    return [$thread->refresh(), $priya, $jonas, $sam, $decision->refresh(), $build->refresh()];
+}
