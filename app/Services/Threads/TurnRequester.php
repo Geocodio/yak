@@ -5,9 +5,9 @@ namespace App\Services\Threads;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TurnMessageKind;
 use App\Models\TaskRun;
-use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Who a turn works for: the author of its first prompt. The requester steers the turn; anyone else's message waits
@@ -57,7 +57,8 @@ class TurnRequester
 
     /**
      * Whether the person with `$userId` may steer the run: it works for nobody, or for them, or for a sender without
-     * a Yak account while no second Yak person has worked in the thread, so the one Yak person keeps steering.
+     * a Yak account while no other Yak person has worked in the thread, so the one Yak person keeps steering. Read
+     * without the thread visibility scope, so the answer does not depend on who is signed in.
      */
     public static function mayRedirectAs(TaskRun $run, ?int $userId): bool
     {
@@ -75,6 +76,7 @@ class TurnRequester
             return $requester->user->id === $userId;
         }
 
-        return Thread::query()->whereKey($run->thread_id)->whereNull('shared_work_started_at')->exists();
+        return DB::table('threads')->where('id', $run->thread_id)->whereNull('shared_work_started_at')->exists()
+            && ! DB::table('thread_participants')->where('thread_id', $run->thread_id)->where('user_id', '!=', $userId)->exists();
     }
 }
