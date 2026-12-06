@@ -226,6 +226,16 @@ When several people work in one thread, Claude works for one person at a time. T
 
 A person working alone sees none of the names: the rows read **Next**, the conversation gets no extra lines, and no push is sent. A stop or a failed turn does not pause their queue: the waiting request runs after their next turn, or at once with **Resume**.
 
+## Comments
+
+The composer has a second mode next to **Ask Claude**: **Comment**. A comment is a message for the team. Claude reads it as context and does not act on it. The switch shows once a second person takes part in the thread or has it open; a person working alone sees no switch and no extra request.
+
+- **A comment never asks.** It does not start a turn, does not steer a running turn and does not answer one of Claude's questions. It counts as taking part in the thread, not as a request: it adds no "Requested by" name and no queue row.
+- **What Claude gets.** At the start of its next turn, Claude receives the comments made since its last turn, each with its author's name, and is told to use them as context only. Comments are never delivered into a turn that is running.
+- **Comments stay in the thread.** They are not used in pull request text and are not copied to Slack or Linear. To get a point into a pull request or a reply, ask Claude to include it.
+- **Mentions.** `@Full Name` in a comment notifies that person if they can see the thread. Typing `@` opens a menu of the people who can see it. The **Mentions** switch in the notification settings turns the push off.
+- **Limits.** A comment has no files, model or slash commands, and cannot be edited or removed. The first comment in a thread says "Claude reads this as context and does not act on it".
+
 ## Sandbox lifecycle and restore
 
 The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
