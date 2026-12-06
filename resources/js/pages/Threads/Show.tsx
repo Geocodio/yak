@@ -66,6 +66,9 @@ const WIDE_RAIL_QUERY = '(min-width: 1200px)';
 /** From this width the page shows the views side by side; below it the phone tabs take over. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
+/** How long a return to the tab waits before it asks for the recap again after a failed request. */
+const RECAP_RETRY_MS = 3000;
+
 export default function Show({ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, recap }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
@@ -85,19 +88,61 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
             return;
         }
         let wasHidden = document.visibilityState === 'hidden';
+        let retryTimer = 0;
+        // Set while the seen hold of a return is on; the hold ends when this is called.
+        let releaseHold: (() => void) | null = null;
+        const stopAsking = (): (() => void) | null => {
+            window.clearTimeout(retryTimer);
+            const release = releaseHold;
+            releaseHold = null;
+            return release;
+        };
+        // A request the page sends by itself shows no error. A dead network or a failing server keeps the hold and
+        // asks again, so the work done while the person was away stays unread until a recap of it arrives.
+        const askForRecap = () => {
+            let shouldRetry = false;
+            const retry = (): false => {
+                shouldRetry = true;
+                return false;
+            };
+            router.reload({
+                only: ['recap'],
+                onSuccess: () => setVisit((count) => count + 1),
+                onNetworkError: retry,
+                onHttpException: (response) => (response.status >= 500 ? retry() : false),
+                onFinish: () => {
+                    if (shouldRetry && releaseHold !== null) {
+                        retryTimer = window.setTimeout(askForRecap, RECAP_RETRY_MS);
+                        return;
+                    }
+                    stopAsking()?.();
+                },
+            });
+        };
         const onVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
                 wasHidden = true;
+                // The hold lasts past this event, so the post on hiding stays skipped and the position stays where the person left.
+                const release = stopAsking();
+                if (release !== null) {
+                    window.setTimeout(release, 0);
+                }
                 return;
             }
             if (!wasHidden) {
                 return;
             }
             wasHidden = false;
-            holdSeenUntil(new Promise((answered) => router.reload({ only: ['recap'], onSuccess: () => setVisit((count) => count + 1), onFinish: answered })));
+            holdSeenUntil(new Promise<void>((answered) => {
+                releaseHold = answered;
+            }));
+            askForRecap();
         };
         document.addEventListener('visibilitychange', onVisibilityChange);
-        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            stopAsking()?.();
+        };
     }, [isEmbed, hasSharedWork]);
     const [latch, setLatch] = useState(() => nextRecapLatch(null, thread.id, visit, recap));
     const currentLatch = nextRecapLatch(latch, thread.id, visit, recap);

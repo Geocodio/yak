@@ -339,3 +339,35 @@ it('sends no extra request when Priya comes back to a thread she works in alone'
 
     expect($page->script('window.__recapReloads'))->toBe(0);
 });
+
+/** Makes the next props reload that asks for the recap fail the way a dead network reports it. */
+function failNextRecapReload(mixed $page): mixed
+{
+    $page->script("window.__recapFailures = 0; const setHeaderForFailure = XMLHttpRequest.prototype.setRequestHeader; XMLHttpRequest.prototype.setRequestHeader = function (name, value) { if (name.toLowerCase() === 'x-inertia-partial-data' && String(value).split(',').includes('recap')) { this.__asksForRecap = true; } return setHeaderForFailure.call(this, name, value); }; const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (body) { if (this.__asksForRecap && window.__recapFailures === 0) { window.__recapFailures = 1; setTimeout(() => this.onerror && this.onerror(new ProgressEvent('error')), 50); return; } return send.call(this, body); }; window.__sawNetworkToast = false; new MutationObserver(() => { if (document.body.textContent.includes('Could not reach the server')) { window.__sawNetworkToast = true; } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true;");
+
+    return $page;
+}
+
+it('tries the recap again without a toast when the request on Priya\'s return fails', function () {
+    [$thread, , $priya, $jonas] = recapBrowserThread();
+    recapComment($thread, $jonas, 'Welcome to the thread.');
+    recapSeen($thread, $priya);
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1)->assertMissing(RECAP_CARD);
+    failNextRecapReload(countRecapReloads(setTabVisibility($page, 'hidden')))->wait(1);
+    $hidden = readPositionOf($thread, $priya);
+    recapFinishedAsk($thread, $jonas, "Renamed the column.\n\nThe Won column is now Closed.");
+    $page->wait(7);
+
+    setTabVisibility($page, 'visible')->wait(1);
+    expect($page->script('window.__recapFailures'))->toBe(1);
+    expect($page->script('window.__sawNetworkToast'))->toBeFalse();
+    expect(readPositionOf($thread, $priya))->toBe($hidden);
+
+    $page->wait(5)
+        ->assertPresent(RECAP_LINE)
+        ->assertSeeIn(RECAP_CARD, 'Jonas asked. Claude: “The Won column is now Closed.”')
+        ->assertNoJavaScriptErrors();
+    expect($page->script('window.__sawNetworkToast'))->toBeFalse();
+    expect($page->script('window.__recapReloads'))->toBe(2);
+});
