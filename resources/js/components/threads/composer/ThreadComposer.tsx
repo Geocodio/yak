@@ -15,6 +15,8 @@ import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
 import { TypingLine } from './TypingLine';
 import { useTypingSignal } from '@/threads/presence/useTypingSignal';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
+import { useMentionPeople } from '@/threads/comments/useMentionPeople';
 import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
@@ -25,6 +27,7 @@ import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, Th
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
+import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
 import { SLASH_MENU_ID, SlashMenu, slashOptionId } from './SlashMenu';
@@ -61,6 +64,10 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const [editingQueuedId, setEditingQueuedId] = useState<number | null>(null);
     const [highlightedCommand, setHighlightedCommand] = useState<string | null>(null);
     const [isMenuDismissed, setIsMenuDismissed] = useState(false);
+    const [caret, setCaret] = useState(0);
+    const [highlightedPersonId, setHighlightedPersonId] = useState<number | null>(null);
+    const [isMentionDismissed, setIsMentionDismissed] = useState(false);
+    const pendingCaret = useRef<number | null>(null);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
@@ -116,6 +123,37 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         setHighlightedCommand(null);
         inputRef.current?.focus();
     };
+
+    const mention = isComment ? mentionQuery(form.data.message, caret) : null;
+    const mentionPeople = useMentionPeople(thread.id, isComment);
+    const mentionMatches = useMemo(() => (mention === null || mentionPeople.people === null ? [] : matchPeople(mentionPeople.people, mention.query)), [mention?.query, mentionPeople.people]);
+    const isMentionMenuOpen = mention !== null && !isMentionDismissed && (mentionPeople.failed || mentionPeople.people !== null);
+    const activePerson = isMentionMenuOpen ? (mentionMatches.find((person) => person.id === highlightedPersonId) ?? mentionMatches[0] ?? null) : null;
+
+    const pickMention = (person: PersonRef) => {
+        if (mention === null) {
+            return;
+        }
+
+        const inserted = insertMention(form.data.message, mention.start, caret, person);
+        form.setData('message', inserted.text);
+        pendingCaret.current = inserted.caret;
+        setCaret(inserted.caret);
+        inputRef.current?.focus();
+    };
+
+    // The caret moves to the end of an inserted name once the field shows it.
+    useEffect(() => {
+        if (pendingCaret.current !== null) {
+            inputRef.current?.setSelectionRange(pendingCaret.current, pendingCaret.current);
+            pendingCaret.current = null;
+        }
+    }, [form.data.message]);
+
+    useEffect(() => {
+        setHighlightedPersonId(null);
+        setIsMentionDismissed(false);
+    }, [mention?.query, mention?.start]);
 
     // A new query starts the highlight over at the first row, and a closed menu opens again when the text changes.
     useEffect(() => {
@@ -185,6 +223,33 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (isMentionMenuOpen && !event.nativeEvent.isComposing) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setIsMentionDismissed(true);
+
+                return;
+            }
+
+            if (activePerson !== null) {
+                const index = mentionMatches.indexOf(activePerson);
+
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setHighlightedPersonId(mentionMatches[(index + (event.key === 'ArrowDown' ? 1 : mentionMatches.length - 1)) % mentionMatches.length].id);
+
+                    return;
+                }
+
+                if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && !event.shiftKey)) {
+                    event.preventDefault();
+                    pickMention(activePerson);
+
+                    return;
+                }
+            }
+        }
+
         if (isMenuOpen && !event.nativeEvent.isComposing) {
             if (event.key === 'Escape') {
                 event.preventDefault();
@@ -268,6 +333,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                 <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" onFocus={() => setHasToolsOpened(true)} {...draft.dropzoneProps}>
                     <TypingLine people={typing.typists.length > 0 ? typing.typists : typing.commentTypists} mode={typing.typists.length > 0 ? 'ask' : 'comment'} />
                     <AttachmentDropOverlay draft={draft} />
+                    {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
                     <AgentsBar />
                     <QueuedMessages
@@ -295,9 +361,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         value={form.data.message}
                         onValueChange={(value) => {
                             form.setData('message', value);
+                            setCaret(inputRef.current?.selectionStart ?? value.length);
                             typing.notify(value, isComment ? 'comment' : 'ask');
                         }}
                         onKeyDown={onKeyDown}
+                        onKeyUp={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
+                        onClick={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
                         onPaste={draft.onPaste}
                         disabled={disabled}
                         aria-label={waitsForRepository ? waitingPlaceholder : undefined}
@@ -305,9 +374,9 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         role="combobox"
                         aria-autocomplete="list"
                         aria-haspopup="listbox"
-                        aria-expanded={isMenuOpen && slashOrder.length > 0}
-                        aria-controls={isMenuOpen && slashOrder.length > 0 ? SLASH_MENU_ID : undefined}
-                        aria-activedescendant={activeCommand === null ? undefined : slashOptionId(activeCommand)}
+                        aria-expanded={(isMenuOpen && slashOrder.length > 0) || (isMentionMenuOpen && mentionMatches.length > 0)}
+                        aria-controls={isMentionMenuOpen && mentionMatches.length > 0 ? MENTION_MENU_ID : isMenuOpen && slashOrder.length > 0 ? SLASH_MENU_ID : undefined}
+                        aria-activedescendant={activePerson !== null ? mentionOptionId(activePerson) : activeCommand === null ? undefined : slashOptionId(activeCommand)}
                         className="w-full resize-none border-0 shadow-none focus:ring-0 max-sm:min-h-11"
                         data-testid="thread-composer-input"
                     />
