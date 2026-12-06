@@ -397,3 +397,58 @@ it('reads well at phone width in the embed', function () {
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth', true)
         ->assertNoJavaScriptErrors();
 });
+
+/**
+ * The first note is `author`'s; Priya sends the set, Claude reports it done and the turn ends.
+ *
+ * @return array{0: Thread, 1: User, 2: User}
+ */
+function settledNotesWorld(bool $isFromTeammate): array
+{
+    [$thread, $priya, $jonas] = notesBrowserWorld();
+    $author = $isFromTeammate ? $jonas : $priya;
+    postNote($thread, $author, notePayload('Use the shared helper.', 22, ["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});']))->assertCreated();
+    sendNotes($thread, $priya)->assertOk();
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    startRecapTurn($thread, $run);
+    expect(reportNote($thread, ['note' => 1, 'outcome' => 'done', 'summary' => 'Used the helper.'])->isError)->toBeFalse();
+    pushRecapLine($thread, resultEvent('Done.'));
+    pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+    test()->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    return [$thread->refresh(), $priya, $jonas];
+}
+
+it('alone, notes are numbered and neutral', function () {
+    [$thread, $priya] = settledNotesWorld(isFromTeammate: false);
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(2);
+    $page->assertPresent('[data-testid="note-pin"][data-note-number="1"]')
+        ->assertPresent('[data-testid="note-mark"]')
+        ->assertAttribute('[data-testid="note-mark"]', 'title', 'from note 1')
+        ->assertMissing('[data-testid="note-pin"][data-person-colour]')
+        ->assertMissing('[data-testid="note-mark"][data-person-colour]')
+        ->assertMissing('[data-testid="note-mini"][data-person-colour]')
+        ->assertMissing('[data-testid="note-set-card"] [data-person-colour]')
+        ->click('[data-testid="note-pin"][data-note-number="1"]')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Note 1 · lines 22 to 24')
+        ->assertDontSeeIn('[data-testid="note-pin-bubble"]', 'Priya')
+        ->assertDontSeeIn('[data-testid="note-set-card"]', 'Priya')
+        ->assertDontSee('asked by');
+
+    expect($thread->participants()->count())->toBe(1);
+});
+
+it('with a teammate, a note shows its author\'s name and colour', function () {
+    [$thread, $priya] = settledNotesWorld(isFromTeammate: true);
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(2);
+    $page->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-person-colour]')
+        ->assertAttribute('[data-testid="note-mark"]', 'title', 'asked by Jonas')
+        ->assertPresent('[data-testid="note-mark"][data-person-colour]')
+        ->click('[data-testid="note-pin"][data-note-number="1"]')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Jonas')
+        ->assertPresent('[data-testid="note-set-card"] [data-person-colour]');
+});
