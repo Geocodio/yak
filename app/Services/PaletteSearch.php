@@ -29,14 +29,14 @@ class PaletteSearch
     ) {}
 
     /**
-     * @return array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}
+     * @return array{threads: list<Thread>, previewUrls: array<int, ?string>, statuses: array<int, string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}
      */
     public function search(User $user, string $query): array
     {
         $query = trim($query);
 
         if (mb_strlen($query) < self::MINIMUM_LENGTH) {
-            return ['threads' => [], 'previewUrls' => [], 'repositories' => [], 'pullRequests' => []];
+            return ['threads' => [], 'previewUrls' => [], 'statuses' => [], 'repositories' => [], 'pullRequests' => []];
         }
 
         $pattern = ThreadList::likePattern($query);
@@ -47,6 +47,7 @@ class PaletteSearch
         return [
             'threads' => $threads,
             'previewUrls' => $this->previewUrls($threads),
+            'statuses' => ThreadList::statusesFor(collect($threads)),
             'repositories' => $this->repositories($pattern),
             'pullRequests' => $this->pullRequests($user, $pattern, $number),
         ];
@@ -80,11 +81,13 @@ class PaletteSearch
         $threads = Thread::query()
             ->withoutVisibilityScope()
             ->visibleTo($user)
+            ->select('threads.*')
+            ->addSelect(['latest_run_id' => ThreadList::latestRunId()])
             ->where(fn (Builder $match) => $match
                 ->whereRaw("lower(threads.title) like ? escape '!'", [$pattern])
                 ->orWhereRaw("lower(threads.repo) like ? escape '!'", [$pattern])
                 ->orWhereRaw("lower(threads.branch) like ? escape '!'", [$pattern]))
-            ->with(['repositories' => fn ($repositories) => $repositories->where('role', '!=', RepositoryRole::Context->value)->whereNotNull('pull_request_url')->orderBy('id')])
+            ->with(['root', 'repositories' => fn ($repositories) => $repositories->where('role', '!=', RepositoryRole::Context->value)->whereNotNull('pull_request_url')->orderBy('id')])
             ->orderByRaw("threads.status = 'open' desc")
             ->orderByRaw('threads.last_activity_at is null')
             ->orderByDesc('threads.last_activity_at')

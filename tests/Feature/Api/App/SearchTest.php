@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\TurnState;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\ContractFixture;
 
 it('finds threads, repositories and pull requests as one list', function () {
@@ -97,4 +101,57 @@ it('counts searches in their own bucket', function () {
 
     $this->getJson('/api/app/v1/search?q=uploads', $headers)->assertTooManyRequests();
     $this->getJson('/api/app/v1/threads/new/repository-access', $headers)->assertStatus(422);
+});
+
+it('gives a thread result the list status and privacy of its row, and none to other types', function () {
+    $user = User::factory()->create();
+    $running = Thread::factory()->create(['title' => 'Uploads running', 'created_by_user_id' => $user->id]);
+    $task = YakTask::factory()->create(['thread_id' => $running->id]);
+    TaskRun::factory()->create(['thread_id' => $running->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    $closed = Thread::factory()->closed()->create(['title' => 'Uploads closed', 'created_by_user_id' => $user->id]);
+    $private = privateThreadOf($user, ['title' => 'Uploads private']);
+    $child = Thread::factory()->child($private)->create(['title' => 'Uploads child', 'created_by_user_id' => $user->id]);
+    Repository::factory()->create(['slug' => 'example/uploads', 'name' => 'Uploads', 'git_url' => 'https://github.com/example/uploads.git']);
+
+    $response = $this->getJson('/api/app/v1/search?q=uploads', phoneHeadersFor($user))->assertOk();
+    $results = collect($response->json('results'));
+    $rows = collect($this->getJson('/api/app/v1/threads?filter=everyone', phoneHeadersFor($user))->json('threads'))->flatMap(fn (array $row) => [$row, ...$row['children']])->keyBy('id');
+
+    expect($results->firstWhere('id', $running->public_id))->toMatchArray(['status' => 'running', 'isPrivate' => false])
+        ->and($results->firstWhere('id', $closed->public_id))->toMatchArray(['status' => 'closed', 'isPrivate' => false])
+        ->and($results->firstWhere('id', $private->public_id)['isPrivate'])->toBeTrue()
+        ->and($results->firstWhere('id', $child->public_id)['isPrivate'])->toBeTrue()
+        ->and($results->firstWhere('type', 'repository'))->not->toHaveKeys(['status', 'isPrivate']);
+
+    foreach ($results->where('type', 'thread') as $result) {
+        if ($rows->has($result['id'])) {
+            expect($result['status'])->toBe($rows[$result['id']]['status'])->and($result['isPrivate'])->toBe($rows[$result['id']]['isPrivate']);
+        }
+    }
+
+    ContractFixture::assertMatches('app', 'search-threads-state', $response->json(), ['results.*.id', 'results.*.threadId', 'results.*.path']);
+});
+
+it('runs the same number of queries however many threads match', function () {
+    $user = User::factory()->create();
+    $headers = phoneHeadersFor($user);
+    $queries = function () use ($headers): int {
+        $this->getJson('/api/app/v1/search?q=uploads', $headers)->assertOk();
+        DB::flushQueryLog();
+        $this->getJson('/api/app/v1/search?q=uploads', $headers)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    DB::enableQueryLog();
+
+    $root = Thread::factory()->create(['title' => 'Uploads root', 'created_by_user_id' => $user->id]);
+    Thread::factory()->child($root)->create(['title' => 'Uploads first child', 'created_by_user_id' => $user->id]);
+    $withOne = $queries();
+    Thread::factory()->child($root)->count(3)->create(['title' => 'Uploads child', 'created_by_user_id' => $user->id]);
+    Thread::factory()->count(3)->create(['title' => 'Uploads more', 'created_by_user_id' => $user->id])->each(function (Thread $thread): void {
+        $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+        TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    });
+
+    expect($queries())->toBe($withOne);
 });

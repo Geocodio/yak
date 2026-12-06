@@ -7,14 +7,14 @@ use App\Models\Thread;
 
 /**
  * The app's search results: the command palette's matches as one flat list. `type` is `thread`, `repository` or
- * `pull_request`; treat an unknown type as a row to show by title. A thread row carries the `threadId` to open;
+ * `pull_request`; treat an unknown type as a row to show by title. A thread row carries the `threadId` to open, its list `status` and `isPrivate` (as its list row shows them);
  * the others carry the web `path` (a pull request without a review has none) and, for a pull request, its GitHub `url`.
  */
 final class AppSearchData
 {
     /**
-     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}  $results
-     * @return array{results: list<array{type: string, id: string, title: string, subtitle: string, threadId: ?string, path: ?string, url: ?string}>}
+     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, statuses: array<int, string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}  $results
+     * @return array{results: list<array{type: string, id: string, title: string, subtitle: string, threadId: ?string, path: ?string, url: ?string, status?: string, isPrivate?: bool}>}
      */
     public static function from(array $results): array
     {
@@ -29,6 +29,8 @@ final class AppSearchData
                 'threadId' => $thread->public_id,
                 'path' => route('threads.show', $thread, false),
                 'url' => $thread->repositories->first()?->pull_request_url,
+                'status' => $results['statuses'][$thread->id],
+                'isPrivate' => $thread->isPrivate(),
             ];
         }
 
