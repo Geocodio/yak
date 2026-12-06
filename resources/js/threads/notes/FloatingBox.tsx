@@ -8,12 +8,14 @@ type Props = {
     /** `end` lines the box's right edge up with the anchor's; `start` its left edge. */
     align?: 'start' | 'end';
     onDismiss?: () => void;
+    /** Changes when the anchor moves without the page scrolling or resizing, so the box is placed again. */
+    watch?: string;
     className?: string;
     children: ReactNode;
 };
 
 /** A box fixed to the page and placed against an anchor, so a scrolling diff or a clipped card never cuts it off. */
-export function FloatingBox({ anchor, placement = 'below', align = 'end', onDismiss, className, children }: Props) {
+export function FloatingBox({ anchor, placement = 'below', align = 'end', onDismiss, watch, className, children }: Props) {
     const box = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<{ top: number; right?: number; left?: number } | null>(null);
 
@@ -37,7 +39,7 @@ export function FloatingBox({ anchor, placement = 'below', align = 'end', onDism
             window.removeEventListener('scroll', place, true);
             window.removeEventListener('resize', place);
         };
-    }, [anchor, placement, align]);
+    }, [anchor, placement, align, watch]);
 
     useEffect(() => {
         if (onDismiss === undefined) {

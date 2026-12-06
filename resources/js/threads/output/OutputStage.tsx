@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import { NoteEditor } from '@/threads/notes/NoteEditor';
+import { TeammateDraft } from '@/threads/notes/DraftBubble';
 import { NoteMark } from '@/threads/notes/NoteMark';
 import { NotePin, elementLabel } from '@/threads/notes/NotePin';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
@@ -66,6 +67,7 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
     const output = useOutputFrame(frame, shown.src);
     const live = useLiveSpot(thread, spot);
+    const teammateDrafts = useMemo(() => live.drafts.flatMap((entry) => (entry.anchor.kind === 'element' ? [{ person: entry.person, anchor: entry.anchor.element, text: entry.text }] : [])), [live.drafts]);
     const isSharingPointer = live.others.length > 0 && live.isPointerVisible;
     const isNoteModeRef = useRef(isNoteMode);
     const draftRef = useRef<Draft | null>(null);
@@ -109,7 +111,8 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
         shownNotes
             .map((note) => [note.id, note.anchor.yakId, note.anchor.selector, note.anchor.tag, note.anchor.text])
             .concat(draft === null ? [] : [['draft', draft.anchor.id, draft.anchor.selector, draft.anchor.tag, draft.anchor.text]])
-            .concat(live.cursors.map((cursor) => [`cursor:${cursor.person.id}`, cursor.anchor.id, cursor.anchor.selector, cursor.anchor.tag, cursor.anchor.text])),
+            .concat(live.cursors.map((cursor) => [`cursor:${cursor.person.id}`, cursor.anchor.id, cursor.anchor.selector, cursor.anchor.tag, cursor.anchor.text]))
+            .concat(teammateDrafts.map((entry) => [`draft:${entry.person.id}`, entry.anchor.id, entry.anchor.selector, entry.anchor.tag, entry.anchor.text])),
     );
 
     useEffect(() => {
@@ -117,10 +120,22 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
             ...shownNotes.map((note) => ({ key: String(note.id), anchor: { id: note.anchor.yakId, selector: note.anchor.selector, tag: note.anchor.tag, text: note.anchor.text } })),
             ...(draft === null ? [] : [{ key: 'draft', anchor: draft.anchor }]),
             ...live.cursors.map((cursor) => ({ key: `cursor:${cursor.person.id}`, anchor: cursor.anchor })),
+            ...teammateDrafts.map((entry) => ({ key: `draft:${entry.person.id}`, anchor: entry.anchor })),
         ]);
         // anchorsKey stands for the anchors; the arrays themselves change on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [anchorsKey, track, output.isReady]);
+
+    // A draft I open is told to teammates on this file while it is open, and taken back when it closes or the stage goes.
+    useEffect(() => {
+        if (draft === null) {
+            return;
+        }
+
+        liveLayer.sendDraft({ kind: 'element', element: draft.anchor }, '');
+
+        return () => liveLayer.endDraft();
+    }, [draft]);
 
     // Only a pick that arrives while note mode is on opens an editor, and one editor at a time.
     const { onPick, onKey: onFrameKey } = output;
@@ -239,12 +254,18 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
 
                 <LiveCursors cursors={live.cursors} rects={output.rects} scroll={output.scroll} width={width} height={height} />
 
+                {teammateDrafts.map((entry) => {
+                    const rect = output.rects[`draft:${entry.person.id}`];
+
+                    return rect == null || !isInside(rect) ? null : <TeammateDraft key={entry.person.id} person={entry.person} text={entry.text} rect={rect} scroll={output.scroll} />;
+                })}
+
                 {draft !== null && draftRect !== null && (
                     <>
                         <div className="output-pinned" style={boxStyle(draftRect, output.scroll)} />
                         <span ref={setDraftSlot} style={boxStyle(draftRect, output.scroll)} aria-hidden />
                         <FloatingBox anchor={draftSlot}>
-                            <NoteEditor label={`New note · ${elementLabel(draft.anchor)}`} onSave={save} onCancel={() => setDraft(null)} />
+                            <NoteEditor label={`New note · ${elementLabel(draft.anchor)}`} onSave={save} onCancel={() => setDraft(null)} onBodyChange={(body) => liveLayer.sendDraft({ kind: 'element', element: draft.anchor }, body)} />
                         </FloatingBox>
                     </>
                 )}

@@ -2,6 +2,7 @@
 
 use App\Models\Artifact;
 use App\Models\Thread;
+use App\Models\ThreadNote;
 use App\Models\User;
 
 require_once __DIR__ . '/../Feature/Threads/Realtime/RealtimeRedis.php';
@@ -113,6 +114,20 @@ function whispersOf(mixed $page, string $event): array
     return $page->script("window.__whispers.filter((whisper) => whisper.event === '{$event}')");
 }
 
+/** Waits up to six seconds for a live element: whispers and the frame's measurements travel in separate hops. */
+function waitForLive(mixed $page, string $selector): mixed
+{
+    for ($attempt = 0; $attempt < 24; $attempt++) {
+        if ($page->script("document.querySelector('" . str_replace("'", "\\'", $selector) . "') !== null") === true) {
+            break;
+        }
+
+        usleep(250_000);
+    }
+
+    return $page->assertPresent($selector);
+}
+
 function hoverLiveCard(mixed $page): void
 {
     $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->hover(SHARED_PREVIEW_CARD));
@@ -140,7 +155,7 @@ it('puts a teammate\'s pointer on the same element at another width and scroll',
 
         $priyaPage->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->script('window.scrollTo(0, 200); true'));
         hoverLiveCard($priyaPage);
-        $jonasPage->wait(0.5)->assertPresent(LIVE_CURSOR)->assertAttribute(LIVE_CURSOR, 'data-person-id', (string) $priya->id);
+        waitForLive($jonasPage, LIVE_CURSOR)->assertAttribute(LIVE_CURSOR, 'data-person-id', (string) $priya->id);
 
         $card = null;
         $jonasPage->withinFrame(SHARED_PREVIEW_FRAME, function ($frame) use (&$card): void {
@@ -197,7 +212,7 @@ it('stops sending the pointer when Pointer visible is turned off', function () {
         recordWhispers($jonasPage, $thread);
 
         hoverLiveCard($jonasPage);
-        $priyaPage->wait(0.5)->assertPresent(LIVE_CURSOR);
+        waitForLive($priyaPage, LIVE_CURSOR);
 
         $jonasPage->click(LIVE_TOGGLE)->assertSeeIn(LIVE_TOGGLE, 'Pointer hidden')->assertAttribute(LIVE_TOGGLE, 'aria-pressed', 'false');
         $jonasPage->script('window.__whispers.length = 0');
@@ -256,7 +271,8 @@ it('shows the cursor with its note marker while its owner is in note mode', func
         $priyaPage->click('[data-testid="note-mode-toggle"]')->wait(0.3);
         hoverLiveCard($priyaPage);
 
-        $jonasPage->wait(0.5)->assertAttribute(LIVE_CURSOR, 'data-mode', 'note')->assertPresent(LIVE_CURSOR . ' .live-cursor-note')
+        waitForLive($jonasPage, LIVE_CURSOR);
+        $jonasPage->assertAttribute(LIVE_CURSOR, 'data-mode', 'note')->assertPresent(LIVE_CURSOR . ' .live-cursor-note')
             ->screenshot(filename: "step-8-cursor-{$theme}")
             ->assertNoJavaScriptErrors();
     });
@@ -268,9 +284,94 @@ it('jumps without a glide when the person prefers reduced motion', function () {
         [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url, [1280, 1280], ['reducedMotion' => 'reduce']);
 
         hoverLiveCard($priyaPage);
-        $jonasPage->wait(0.5)->assertPresent(LIVE_CURSOR);
+        waitForLive($jonasPage, LIVE_CURSOR);
 
         // The page's reduced-motion reset rounds every duration down to a hundred thousandth of a second.
         expect((float) $jonasPage->script("getComputedStyle(document.querySelector('" . LIVE_CURSOR . "')).transitionDuration"))->toBeLessThan(0.001);
+    });
+});
+
+const LIVE_DRAFT = '[data-testid="live-draft"]';
+
+/** Priya turns note mode on, clicks the Meridian Clinics card and types into the editor without saving. */
+function startLiveDraft(mixed $page, string $text): void
+{
+    if ($page->script("document.querySelector('[data-testid=\"note-mode-toggle\"]').getAttribute('aria-pressed')") !== 'true') {
+        $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    }
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    $page->wait(0.5)->type('[data-testid="note-editor-body"]', $text)->wait(1);
+}
+
+it('shows a teammate\'s note draft on the output as it is typed', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        $priyaPage = joinAs($priya, $url, $theme)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url, $theme)->resize(1280, 800);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+        test()->actingAs($jonas);
+        openLiveFile($jonasPage, $file);
+        test()->actingAs($priya);
+
+        startLiveDraft($priyaPage, 'Make the amount bold');
+
+        waitForLive($jonasPage, LIVE_DRAFT)
+            ->assertSeeIn(LIVE_DRAFT, 'Priya')
+            ->assertSeeIn(LIVE_DRAFT, 'writing')
+            ->assertSeeIn(LIVE_DRAFT, 'Make the amount bold')
+            ->assertAttribute(LIVE_DRAFT, 'data-person-id', (string) $priya->id)
+            ->screenshot(filename: "step-8-draft-{$theme}");
+
+        $priyaPage->click('[data-testid="note-editor-save"]')->wait(1.5);
+        $jonasPage->assertMissing(LIVE_DRAFT);
+        $priyaPage->assertPresent('[data-testid="note-pin"]');
+        expect(ThreadNote::query()->where('thread_id', $thread->id)->sole()->body)->toBe('Make the amount bold');
+    });
+})->with(['light', 'dark']);
+
+it('shows a teammate\'s note draft on the output and nowhere else', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+
+        test()->actingAs($priya);
+        startLiveDraft($priyaPage, 'Secret wording for the card');
+        hoverLiveCard($priyaPage);
+        waitForLive($jonasPage, LIVE_DRAFT);
+
+        $leaks = $jonasPage->script("(() => ['thread-conversation', 'thread-composer', 'thread-typing', 'thread-header'].flatMap((id) => [...document.querySelectorAll('[data-testid=\"' + id + '\"]')]).filter((node) => node.textContent.includes('Secret wording') || (node.value ?? '').includes('Secret') || node.querySelector('[data-testid=\"live-draft\"], [data-testid=\"live-cursor\"]') !== null).length)()");
+        expect($leaks)->toBe(0);
+        expect($jonasPage->script("document.querySelector('[data-testid=\"thread-composer-input\"]').value"))->toBe('');
+    });
+});
+
+it('removes the draft when its author cancels or closes the page', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+
+        test()->actingAs($priya);
+        startLiveDraft($priyaPage, 'First thought');
+        waitForLive($jonasPage, LIVE_DRAFT);
+        $priyaPage->click('[data-testid="note-editor-cancel"]');
+        $jonasPage->wait(1)->assertMissing(LIVE_DRAFT);
+
+        startLiveDraft($priyaPage, 'Second thought');
+        waitForLive($jonasPage, LIVE_DRAFT);
+        $priyaPage->navigate('/settings');
+        $jonasPage->wait(3)->assertMissing(LIVE_DRAFT);
+    });
+});
+
+it('shows markup typed into a draft as text', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveFile($file, $priya, $jonas, $url);
+
+        test()->actingAs($priya);
+        startLiveDraft($priyaPage, '<b>x</b>');
+
+        $jonasPage->assertSeeIn(LIVE_DRAFT, '<b>x</b>')->assertMissing(LIVE_DRAFT . ' b');
     });
 });

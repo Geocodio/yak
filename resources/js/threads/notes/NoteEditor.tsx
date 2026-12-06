@@ -11,10 +11,12 @@ type Props = {
     onCancel: () => void;
     initialBody?: string;
     saveLabel?: string;
+    /** Called with the whole text on every change. */
+    onBodyChange?: (body: string) => void;
 };
 
 /** The box a person writes a note in. Nothing is stored until it is saved. */
-export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabel = 'Add note' }: Props) {
+export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabel = 'Add note', onBodyChange }: Props) {
     const [body, setBody] = useState(initialBody);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,10 @@ export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabe
             <textarea
                 ref={field}
                 value={body}
-                onChange={(event) => setBody(event.target.value)}
+                onChange={(event) => {
+                    setBody(event.target.value);
+                    onBodyChange?.(event.target.value);
+                }}
                 onKeyDown={(event) => {
                     if (event.key === 'Escape') {
                         event.preventDefault();

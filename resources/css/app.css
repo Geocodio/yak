@@ -813,3 +813,25 @@ details[open] > summary > .activity-chevron {
         transition: opacity 400ms ease;
     }
 }
+
+/* The caret after a teammate's draft text while text keeps arriving; it blinks only when the person allows motion. */
+.live-draft-caret {
+    display: inline-block;
+    width: 1.5px;
+    height: 1em;
+    margin-left: 1px;
+    vertical-align: text-bottom;
+    background: var(--person);
+}
+
+@keyframes live-draft-caret-blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .live-draft-caret {
+        animation: live-draft-caret-blink 1s steps(1) infinite;
+    }
+}
