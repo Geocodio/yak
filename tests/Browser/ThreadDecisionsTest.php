@@ -2,6 +2,7 @@
 
 use App\Models\Artifact;
 use App\Models\ThreadDecision;
+use App\Models\ThreadNote;
 use App\Models\User;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -10,6 +11,7 @@ use App\Services\Threads\FakeSandboxManager;
 
 require_once __DIR__ . '/../Support/DecisionHelpers.php';
 require_once __DIR__ . '/../Support/App/AppEmbedHelpers.php';
+require_once __DIR__ . '/../Support/SharedPreviewHelpers.php';
 
 /**
  * The turn helpers push runner lines through the in-memory broker the feature suite binds; the browser run binds it too.
@@ -182,5 +184,117 @@ it('one person alone sees no raise action', function () {
         ->assertPresent('[data-testid="thread-queued-messages"]')
         ->assertMissing('[data-testid^="queued-message-raise-"]')
         ->assertMissing('[data-testid="decision-card"]')
+        ->assertNoJavaScriptErrors();
+});
+
+/**
+ * Preview open on the decision's own file, which shows the variants while the decision waits for a pick.
+ */
+function openVariantsPreview(mixed $page, string $fileName = 'board.html'): mixed
+{
+    $file = Artifact::query()->where('filename', $fileName)->firstOrFail();
+
+    return openSharedPreviewFile($page, $file);
+}
+
+const VARIANT_FRAME_B = '[data-testid="variants-pane-b"] [data-testid="output-frame"]';
+
+it('shows both variants side by side with their authors', function (string $theme) {
+    decisionBrowserBindings();
+    [$thread, , , $sam] = decisionWithVariants();
+
+    $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, $theme, 1400))
+        ->assertPresent('[data-testid="variants-view"]')
+        ->assertSeeIn('[data-testid="variants-view"]', '2 variants of board.html')
+        ->assertSeeIn('[data-testid="variants-pane-a"]', 'asked by Priya')
+        ->assertSeeIn('[data-testid="variants-pane-b"]', 'asked by Jonas')
+        ->assertAttribute('[data-testid="variants-segment-both"]', 'aria-pressed', 'true')
+        ->assertMissing('[data-testid="shared-file-view"]')
+        ->screenshot(filename: "step-10-variants-view-{$theme}")
+        ->assertNoJavaScriptErrors();
+
+    expect($page->script("document.querySelectorAll('[data-testid=\"variants-view\"] [data-testid=\"output-frame\"]').length"))->toBe(2);
+
+    $page->click('[data-testid="variants-segment-a"]')->wait(0.5);
+    expect($page->script("document.querySelectorAll('[data-testid=\"variants-view\"] [data-testid=\"output-frame\"]').length"))->toBe(1);
+    $page->assertMissing('[data-testid="variants-pane-b"]');
+})->with(['light', 'dark']);
+
+it('a preference shows as a name and moves with the person', function () {
+    decisionBrowserBindings();
+    [$thread, , , $sam, $decision] = decisionWithVariants();
+
+    $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1400))
+        ->click('[data-testid="variants-prefer-b"]')->wait(1)
+        ->assertAttribute('[data-testid="variants-prefer-b"]', 'aria-pressed', 'true')
+        ->assertSeeIn('[data-testid="variants-pane-prefs-b"]', 'Sam');
+    $page->wait(5)->assertSeeIn('[data-testid="variants-row-b"]', 'Sam prefers B');
+
+    $page->click('[data-testid="variants-prefer-a"]')->wait(1)
+        ->assertSeeIn('[data-testid="variants-pane-prefs-a"]', 'Sam')
+        ->assertDontSeeIn('[data-testid="variants-pane-prefs-b"]', 'Sam')
+        ->assertAttribute('[data-testid="variants-prefer-b"]', 'aria-pressed', 'false');
+    $page->wait(5)->assertSeeIn('[data-testid="variants-row-a"]', 'Sam prefers A')
+        ->assertDontSeeIn('[data-testid="variants-row-b"]', 'Sam prefers');
+
+    $chips = (string) $page->script("[...document.querySelectorAll('[data-testid=\"variants-pref\"]')].map((chip) => chip.textContent).join('|')");
+    expect($decision->refresh()->preferences)->toBe([(string) $sam->id => 'a'])
+        ->and($chips)->not->toBe('')
+        ->and($chips)->not->toMatch('/\d/');
+
+    $page->click('[data-testid="variants-prefer-a"]')->wait(1)->assertDontSeeIn('[data-testid="variants-pane-prefs-a"]', 'Sam');
+    expect($decision->refresh()->preferences ?? [])->toBe([]);
+});
+
+it('a note pins on a variant', function () {
+    decisionBrowserBindings();
+    [$thread, , , $sam] = decisionWithVariants();
+    $variantB = Artifact::query()->where('filename', 'board.variant-b.html')->firstOrFail();
+
+    $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1500));
+    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(VARIANT_FRAME_B, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    $page->wait(0.5)
+        ->type('[data-testid="note-editor-body"]', 'Make the owner column wider.')
+        ->click('[data-testid="note-editor-save"]')
+        ->wait(1.5)
+        ->assertPresent('[data-testid="variants-pane-b"] [data-testid="note-pin"]')
+        ->assertMissing('[data-testid="variants-pane-a"] [data-testid="note-pin"]')
+        ->assertNoJavaScriptErrors();
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    expect($note->anchor['artifactId'])->toBe($variantB->public_id);
+});
+
+it('says Claude is building a missing variant while a turn runs and that it was not built after', function () {
+    decisionBrowserBindings();
+    [$thread, , , $sam, $decision, $raising] = openSharedFileDecision();
+    chooseDecision($thread, $sam, $decision, 'both')->assertOk();
+    $build = runsAfter($thread, $raising)[0];
+
+    $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1400))
+        ->assertSeeIn('[data-testid="variants-building-b"]', 'Claude is building this for Jonas')
+        ->assertSeeIn('[data-testid="variants-building-a"]', 'Claude is building this for Priya')
+        ->assertAttribute('[data-testid="variants-pick-b"]', 'disabled', '')
+        ->screenshot(filename: 'step-10-variants-building');
+
+    collectVariants($thread, $build, ['board.variant-a.html']);
+    test()->actingAs($sam);
+    finishRecapTurn($thread, $build, 'Built one.');
+    $page->wait(6)
+        ->assertSeeIn('[data-testid="variants-building-b"]', 'Claude did not build this variant.')
+        ->assertAttribute('[data-testid="variants-pick-b"]', 'disabled', '')
+        ->assertMissing('[data-testid="variants-building-a"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows the file again in Preview after the pick', function () {
+    decisionBrowserBindings();
+    [$thread, , , $sam, $decision] = decisionWithVariants();
+    pickVariant($thread, $sam, $decision, 'b')->assertOk();
+
+    openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1400))
+        ->assertPresent('[data-testid="shared-file-view"]')
+        ->assertMissing('[data-testid="variants-view"]')
         ->assertNoJavaScriptErrors();
 });

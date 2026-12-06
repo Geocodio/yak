@@ -14,6 +14,8 @@ import { PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
 import { SharedFileView } from './SharedFileView';
+import { VariantsView } from './VariantsView';
+import { variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
 import { usePreviewStatus } from './usePreviewStatus';
@@ -21,7 +23,7 @@ import type { ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
 
-export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
     const preview = thread.preview;
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
     const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? []), [thread.id, preview.targets, sharedFiles]);
@@ -56,6 +58,8 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
         onPersonNavigate?.();
         setSelectedId(id);
     }} openNoteCounts={openNoteCounts} /> : null;
+    // While a decision waits for a pick, the file it is about shows both variants instead of itself.
+    const variantsDecision = selected.kind === 'file' && selected.file !== null ? decisions?.find((decision) => decision.state === 'variants' && decision.file?.artifactId === selected.file?.id) : undefined;
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial);
     const [path, setPath] = useState('/');
@@ -108,7 +112,18 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-panel" data-state={status.state}>
-            {selected.kind === 'file' && selected.file !== null && notes !== undefined ? (
+            {selected.kind === 'file' && selected.file !== null && notes !== undefined && variantsDecision !== undefined ? (
+                <VariantsView
+                    key={variantsDecision.id}
+                    thread={thread}
+                    decision={variantsDecision}
+                    files={variantFiles(variantsDecision, sharedFiles ?? [])}
+                    notes={notes}
+                    isLayerOn={isLayerOn}
+                    isWorking={composerState === 'working'}
+                    picker={picker}
+                />
+            ) : selected.kind === 'file' && selected.file !== null && notes !== undefined ? (
                 <SharedFileView
                     key={selected.file.id}
                     file={selected.file}
