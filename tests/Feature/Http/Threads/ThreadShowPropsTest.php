@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadLockHolder;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
@@ -9,6 +10,7 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -194,4 +196,30 @@ it('says whether a listed run is the latest run of the thread, even when the lat
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'interrupted', 'started_at' => now()]);
 
     $this->actingAs($priya)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->has('runs', 1)->where('runs.0.isLatestRun', false));
+});
+
+it('adds a web-only queue prop that the app thread payload does not carry', function () {
+    $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'runner_model' => 'sonnet', 'model' => 'sonnet', 'shared_work_started_at' => now()->subHour()]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $run = runWithEvent($thread, $task, 1, User::factory()->create());
+    $run->forceFill(['turn_state' => 'running', 'finished_at' => null])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => (string) $run->id])->save();
+    app(ThreadTurns::class)->steer($thread, 'Then the header', $priya, null, null, 'thread', null, true);
+    [, $headers] = phoneWithHeaders(['user_id' => $priya->id]);
+
+    $this->actingAs($priya)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('queue.state', 'working')->where('queuedMessages.0.author.name', 'Priya Nair')->where('queuedMessages.0.position', 1));
+
+    $payload = $this->getJson(appThreadPath($thread), $headers)->assertOk();
+
+    expect($payload->json())->not->toHaveKey('queue');
+});
+
+it('sends a null queue for a thread with nothing waiting', function () {
+    $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+    $viewer = User::factory()->create();
+
+    $this->actingAs($viewer)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('queue', null)->where('queuedMessages', []));
 });

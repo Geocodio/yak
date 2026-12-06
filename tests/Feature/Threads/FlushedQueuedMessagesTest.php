@@ -6,6 +6,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadMessagesData;
 use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RunFollowUpJob;
@@ -381,4 +382,8 @@ it('records the handover for a Slack sender without an account under their name'
     expect($event->payload['actor']['name'])->toBe('Jonas Lund')
         ->and($event->payload['actor']['id'])->toBeNull()
         ->and($event->payload['waitedSeconds'])->toBeGreaterThanOrEqual(120);
+
+    $shown = collect(ThreadMessagesData::for($context['thread']->refresh(), User::factory()->create()))->first(fn (array $message): bool => str_contains($message['text'], 'Keep the old column'));
+
+    expect($shown['authorName'])->toBe('Jonas Lund')->and($shown['author']['name'])->toBe('Jonas Lund');
 });

@@ -313,6 +313,8 @@ export type ThreadPageData = {
     isExpiredCoOwnerStop: boolean;
     /** Web only: every message waiting for the next turn, from any channel, with what this viewer may do to each. */
     queuedMessages: ThreadQueuedMessage[];
+    /** Web only: the queue above the composer, or null while no request waits. */
+    queue: ThreadQueue | null;
     /** Web only: the runs of the thread, so each answer can offer its full log. */
     runs: ThreadRunSummary[];
     /** Web only: Claude's agents and workflows and the sub-threads, for the Agents panel. */
@@ -363,6 +365,19 @@ export type ThreadQueuedMessage = {
     canRemove: boolean;
     canEditText: boolean;
     attachments: AttachmentData[];
+    /** Who wrote it; only once the thread has shared work. */
+    author: PersonRef | null;
+    /** 1-based place among the waiting requests; null for a steer. */
+    position: number | null;
+};
+
+/** Mirrors ThreadQueueData. */
+export type ThreadQueue = {
+    state: 'working' | 'paused' | 'waiting';
+    workingFor: { person: PersonRef | null; text: string } | null;
+    hasAgentsRunning: boolean;
+    pause: { reason: 'stopped' | 'failed' | 'blocked'; label: string; by: PersonRef | null; at: string | null; canResume: boolean } | null;
+    accountNote: string | null;
 };
 
 /** Claude's questions with every option and the ones the person picked; mirrors ThreadBuilder::answeredQuestions(). */

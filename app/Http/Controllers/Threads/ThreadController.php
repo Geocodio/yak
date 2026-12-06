@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadCardsData;
 use App\Http\Resources\ThreadPageData;
+use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Http\Resources\ThreadRequestData;
 use App\Http\Resources\ThreadRunLogData;
@@ -40,7 +41,8 @@ class ThreadController extends Controller
             ...(($waitingProgress = ThreadRequestData::waitingForRepositoryProgress($thread)) === null ? [] : ['progress' => $waitingProgress]),
             'turnAnchors' => $thread->is_legacy ? [] : ThreadShowData::turnAnchors($thread),
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),
-            'queuedMessages' => ThreadQueuedMessagesData::for($thread, $request->user()),
+            'queuedMessages' => $queuedMessages = ThreadQueuedMessagesData::for($thread, $request->user()),
+            'queue' => ThreadQueueData::for($thread, $request->user(), $queuedMessages),
             'runs' => ThreadRunLogData::runs($thread),
             'agents' => ThreadAgentsData::for($thread),
             'slashCommands' => app(SlashCommands::class)->forThread($thread),

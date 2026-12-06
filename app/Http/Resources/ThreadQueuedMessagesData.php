@@ -11,9 +11,11 @@ use App\Services\Threads\ThreadAccess;
 
 /**
  * Web only: the messages waiting for the thread's next turn, whatever channel they came from, with what
- * the viewer may do to each. Steered messages lead, as they reach Yak first.
+ * the viewer may do to each. Steered messages lead, as they reach Yak first; the requests follow in queue order, each with
+ * its 1-based position and, once the thread has shared work, its author.
  *
- * @phpstan-type QueuedMessage array{id: int, text: string, mode: 'steer'|'queue', source: string, sourceLabel: ?string, authorName: ?string, sentAt: string, canSteer: bool, canSwitch: bool, canRemove: bool, canEditText: bool, attachments: list<array<string, mixed>>}
+ * @phpstan-type QueuedMessage array{id: int, text: string, mode: 'steer'|'queue', source: string, sourceLabel: ?string, authorName: ?string, sentAt: string, canSteer: bool, canSwitch: bool, canRemove: bool, canEditText: bool, attachments: list<array<string, mixed>>, author: ?PersonRef, position: ?int}
+ * @phpstan-type PersonRef array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
  */
 final class ThreadQueuedMessagesData
 {
@@ -40,22 +42,32 @@ final class ThreadQueuedMessagesData
             ->with('attachments')
             ->orderBy('id')
             ->get()
-            ->sortBy(fn (PendingSteeringMessage $message): int => $message->mode === SteeringMode::Steer ? 0 : 1, SORT_REGULAR)
-            ->all();
+            ->sortBy(fn (PendingSteeringMessage $message): array => [$message->mode === SteeringMode::Steer ? 0 : 1, $message->position ?? $message->id, $message->id], SORT_REGULAR)
+            ->values();
 
+        if ($messages->isEmpty()) {
+            return [];
+        }
+
+        $person = PersonRefData::resolver($thread);
+        $users = $thread->hasSharedWork() ? User::query()->whereKey($messages->pluck('author_user_id')->filter()->unique())->get()->keyBy('id') : collect();
         $rows = [];
+        $position = 0;
 
         foreach ($messages as $message) {
-            $rows[] = self::row($message, $canDrive, $viewer);
+            $isRequest = $message->mode === SteeringMode::Queue && ! in_array($message->source, PendingSteeringMessage::YAK_SOURCES, true);
+            $author = $thread->hasSharedWork() ? $person($users->get($message->author_user_id), $message->author_name, $message->author_user_id) : null;
+            $rows[] = self::row($message, $canDrive, $viewer, $author, $isRequest ? ++$position : null);
         }
 
         return $rows;
     }
 
     /**
+     * @param  PersonRef|null  $author
      * @return QueuedMessage
      */
-    private static function row(PendingSteeringMessage $message, bool $canDrive, User $viewer): array
+    private static function row(PendingSteeringMessage $message, bool $canDrive, User $viewer, ?array $author, ?int $position): array
     {
         return [
             'id' => $message->id,
@@ -70,6 +82,8 @@ final class ThreadQueuedMessagesData
             'canRemove' => $canDrive,
             'canEditText' => $canDrive && $message->canEditTextBy($viewer),
             'attachments' => array_values($message->attachments->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all()),
+            'author' => $author,
+            'position' => $position,
         ];
     }
 }
