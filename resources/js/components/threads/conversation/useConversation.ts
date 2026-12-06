@@ -11,7 +11,7 @@ import { createReadTracker, mergeConversation, type ConversationEntry } from './
 
 export { mergeConversation, type ConversationEntry };
 
-export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children'] } {
+export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number } {
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     useRefreshThreadProps(livePropsSignature(threadId, events));
@@ -23,5 +23,5 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
 
     const liveSteps = useMemo(() => liveStepCount(events.entries, entrySequences, events.turnStartSequence ?? fallbackTurnStart), [events.entries, entrySequences, events.turnStartSequence, fallbackTurnStart]);
 
-    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children };
+    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion };
 }

@@ -48,6 +48,7 @@ import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
+import { useThreadNotes } from '@/threads/notes/useThreadNotes';
 import { useJoinThreadPresence, useMultiplayer } from '@/threads/presence/threadPresence';
 import { RecapCard } from '@/components/threads/recap/RecapCard';
 import { holdSeenUntil } from '@/components/shell/useMarkThreadSeen';
@@ -246,9 +247,9 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
             setIsRailOpen(true);
         }
     };
-    const requestFile = (path: string | undefined) => {
+    const requestFile = (path: string | undefined, line?: number) => {
         focusCounter.current += 1;
-        setFocusRequest(path === undefined ? null : { path, id: focusCounter.current });
+        setFocusRequest(path === undefined ? null : { path, id: focusCounter.current, ...(line === undefined ? {} : { line }) });
     };
     const openChanges = (path?: string) => {
         if (embed !== null) {
@@ -261,14 +262,14 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         selectDock('files', 'changed');
         setPhoneTab('files');
     };
-    const openFile = (path: string) => {
+    const openFile = (path: string, line?: number) => {
         if (embed !== null) {
             embed.post({ type: 'openPane', pane: 'files', mode: 'everything', path });
 
             return;
         }
         setFilesMode('everything');
-        requestFile(path);
+        requestFile(path, line);
         selectDock('files', 'everything');
         setPhoneTab('files');
     };
@@ -299,8 +300,28 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     // The note says what changed at the latest move to Yak.
     const noteSwitch = [...teleport.environmentSwitches].reverse().find((entry) => entry.to === 'Yak');
 
+    const [notesVersion, setNotesVersion] = useState(0);
+    const notesWanted = !isEmbed && (activeDock !== null || messages.some((message) => message.noteSet));
+    const notes = useThreadNotes(thread.id, notesWanted, notesVersion);
+    const { isLayerOn } = useMultiplayer(thread);
+    /** Opens the pinned lines: a note on a removed line opens the diff, any other the file at its line. */
+    const showNotePin = (number: number) => {
+        const note = notes.notes.find((known) => known.number === number);
+
+        if (note === undefined) {
+            return;
+        }
+        if (note.anchor.side === 'old') {
+            openChanges(note.anchor.path);
+
+            return;
+        }
+        openFile(note.anchor.path, note.anchor.startLine);
+    };
+
     const panelProps: PanelProps = {
         thread,
+        notes,
         canDrive,
         notice,
         sharedFiles,
@@ -415,7 +436,7 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard brief={brief} parentTitle={stackParent.title} />}
                     <TeleportConversationNotices thread={thread} teleport={teleport} />
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} question={question} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto mb-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} /></> : null} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} question={question} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto mb-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} /></> : null} />}
                     {!isPhone && <ThreadCards page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />}
                     {!isPhone && recapCard !== null && (
                         <div className="px-4 pb-2 sm:px-8">

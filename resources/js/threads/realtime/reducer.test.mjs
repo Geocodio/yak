@@ -235,3 +235,12 @@ test('keeps comments in sequence and replaces one with the same id', () => {
     assert.deepEqual(state.comments.map((comment) => [comment.sequence, comment.data.id, comment.data.html]), [[4, 1, '<p>Edited</p>'], [6, 2, '<p>Hello</p>']]);
     assert.deepEqual(initialEventState().comments, []);
 });
+
+test('counts notes.changed without storing an item', () => {
+    const state = apply(initialEventState(), { sequence: 1, type: 'notes.changed', createdAt: at, data: {} }, { sequence: 2, type: 'notes.changed', createdAt: at, data: {} });
+
+    assert.equal(state.notesVersion, 2);
+    assert.equal(state.lastSequence, 2);
+    assert.deepEqual(state.entries, []);
+    assert.equal(initialEventState().notesVersion, 0);
+});

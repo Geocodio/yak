@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createNotesStore } from './notesStore.ts';
+
+const note = (id, state = 'ready') => ({ id, number: id, state, sendKey: null });
+
+function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((done, fail) => ((resolve = done), (reject = fail)));
+
+    return { promise, resolve, reject };
+}
+
+function fakeFetcher(overrides = {}) {
+    const calls = [];
+    const fetcher = {
+        list: async (threadId) => (calls.push(['list', threadId]), { notes: [note(1)], waitingSendKeys: [] }),
+        add: async (threadId, input) => (calls.push(['add', threadId, input]), note(2)),
+        update: async (threadId, id, body) => (calls.push(['update', threadId, id, body]), { ...note(id), body }),
+        remove: async (threadId, id) => void calls.push(['remove', threadId, id]),
+        send: async (threadId, key) => void calls.push(['send', threadId, key]),
+        ...overrides,
+    };
+
+    return { calls, fetcher };
+}
+
+test('loads the notes of a thread and tells subscribers', async () => {
+    const { fetcher } = fakeFetcher();
+    const store = createNotesStore(fetcher);
+    let heard = 0;
+    store.subscribe(() => heard++);
+
+    const loading = store.load('t1');
+    assert.equal(store.getSnapshot().isLoading, true);
+    await loading;
+
+    assert.equal(store.getSnapshot().threadId, 't1');
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [1]);
+    assert.equal(store.getSnapshot().isLoading, false);
+    assert.ok(heard >= 2);
+});
+
+test('drops the earlier thread notes when another thread loads', async () => {
+    const { fetcher } = fakeFetcher();
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+
+    const loading = store.load('t2');
+    assert.equal(store.getSnapshot().threadId, 't2');
+    assert.deepEqual(store.getSnapshot().notes, []);
+    await loading;
+});
+
+test('ignores the answer of a thread that is no longer shown', async () => {
+    const slow = deferred();
+    const { fetcher } = fakeFetcher({ list: (threadId) => (threadId === 't1' ? slow.promise : Promise.resolve({ notes: [note(9)], waitingSendKeys: [] })) });
+    const store = createNotesStore(fetcher);
+
+    const first = store.load('t1');
+    await store.load('t2');
+    slow.resolve({ notes: [note(1)], waitingSendKeys: [] });
+    await first;
+
+    assert.equal(store.getSnapshot().threadId, 't2');
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [9]);
+});
+
+test('keeps the notes and says what failed when a load fails', async () => {
+    let fail = false;
+    const { fetcher } = fakeFetcher({ list: async () => { if (fail) { throw new Error('boom'); } return { notes: [note(1)], waitingSendKeys: [] }; } });
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+    fail = true;
+    await store.load('t1');
+
+    assert.equal(store.getSnapshot().error, 'boom');
+    assert.equal(store.getSnapshot().notes.length, 1);
+});
+
+test('adds, updates and removes in place', async () => {
+    const { fetcher } = fakeFetcher();
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+
+    const added = await store.add('t1', { body: 'x' });
+    assert.equal(added.id, 2);
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [1, 2]);
+
+    await store.update('t1', 2, 'new body');
+    assert.equal(store.getSnapshot().notes[1].body, 'new body');
+
+    await store.remove('t1', 1);
+    assert.deepEqual(store.getSnapshot().notes.map((entry) => entry.id), [2]);
+});
+
+test('a refused add rejects and changes nothing', async () => {
+    const { fetcher } = fakeFetcher({ add: async () => { throw new Error('This thread is closed.'); } });
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+
+    await assert.rejects(store.add('t1', { body: 'x' }), /closed/);
+    assert.equal(store.getSnapshot().notes.length, 1);
+});
+
+test('sending reloads the notes', async () => {
+    const { fetcher, calls } = fakeFetcher();
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+    await store.send('t1', 'key-1');
+
+    assert.deepEqual(calls.filter((call) => call[0] !== 'list'), [['send', 't1', 'key-1']]);
+    assert.equal(calls.filter((call) => call[0] === 'list').length, 2);
+});

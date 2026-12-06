@@ -106,7 +106,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed';
 
 export type ThreadEventDataMap = {
     entry: TranscriptEntry;
@@ -117,6 +117,8 @@ export type ThreadEventDataMap = {
     thread: { status: ThreadStatus; sandboxState: string; runnerState: string; blockedReason: string | null; pullRequestOpening?: 'opening' | 'failed' | null; ownerSide?: 'yak' | 'device'; showKey?: string };
     'message.state': { uuid: string; state: 'sent' | 'queued' | 'started' | 'completed' | 'cancelled' };
     'diff.updated': Record<string, never>;
+    /** A note was added, changed, sent, answered or moved; live only, with no data. */
+    'notes.changed': Record<string, never>;
     child: ChildCardData;
     'child.result': Omit<ChildResultData, 'at'>;
     repository: RepositoryCardData;
@@ -161,6 +163,8 @@ export type ThreadEventState = {
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */
     agents: Record<string, ThreadAgent>;
+    /** How many `notes.changed` events arrived; the notes store reads again when it changes. */
+    notesVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
     lastSequence: number;
 };

@@ -4,6 +4,7 @@ import type { CoOwnerData } from '@/types/coOwner';
 import type { StackData } from '@/types/stack';
 import type { SharedFile, TeleportData, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
+import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 
 export type PanelProps = {
     thread: ThreadData;
@@ -58,6 +59,8 @@ export type PanelProps = {
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
     focusRequest?: FocusRequest | null;
+    /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
+    notes?: ThreadNotesHandle;
     /** The Changed / Everything switch, placed at the top of the file tree. */
     modeSwitch?: ReactNode;
 };
