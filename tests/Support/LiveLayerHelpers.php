@@ -151,7 +151,7 @@ function startLiveLinesDraft(mixed $page, string $text): void
 }
 
 /**
- * A team thread with a running sandbox that holds one source file.
+ * A team thread with a running sandbox that holds the given source files (`a.txt` by default).
  *
  * @param  list<string>  $paths
  * @return array{0: Thread, 1: User, 2: User, 3: string}
