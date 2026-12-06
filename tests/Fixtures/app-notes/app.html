@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contacts</title>
+<style>body { font-family: sans-serif; margin: 24px; } li { padding: 6px 0; }</style>
+<script>window.__got = []; window.addEventListener("message", function (event) { window.__got.push(event.data); });</script>
+__NOTES_SCRIPT__
+</head>
+<body>
+<h1>Contacts</h1>
+<ul id="contacts">
+    <li id="marta">Call with Marta Visser</li>
+    <li>Renewal with Northwind Freight</li>
+</ul>
+<p><a id="open-northwind" href="#" onclick="history.pushState({}, '', '/contacts/northwind?tab=calls'); document.getElementById('page').textContent = 'Northwind'; return false;">Open Northwind</a>
+<a id="go-back" href="#" onclick="history.back(); return false;">Back</a></p>
+<p id="page">Contacts</p>
+</body>
+</html>

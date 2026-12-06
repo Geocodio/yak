@@ -11,13 +11,26 @@ export type FrameMessage =
     | { type: 'yak.notes.rects'; items: { key: string; rect: FrameRect | null }[] }
     | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null }
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
-    | { type: 'yak.notes.key'; key: 'n' | 'Escape' };
+    | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
+    | { type: 'yak.notes.location'; path: string };
 
 const MAX_SELECTOR = 1024;
 const MAX_TEXT = 200;
 const MAX_ITEMS = 500;
 const TAG = /^[a-z][a-z0-9-]{0,31}$/;
+const MAX_PATH = 1024;
 const YAK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** One rule for a page path, the same as the server's: one leading slash, no `//` or backslash second character, at most 1024 characters, no control characters. */
+export function isSafePreviewPath(path: string): boolean {
+    // eslint-disable-next-line no-control-regex
+    return path.length <= MAX_PATH && /^\/(?![/\\])/.test(path) && !/[\u0000-\u001F\u007F]/.test(path);
+}
+
+/** True when a message came from this frame's own window and, when the preview's origin is known, from that origin. */
+export function acceptsFrameMessage(event: { source: unknown; origin: string }, frameWindow: unknown, origin: string | null): boolean {
+    return frameWindow !== null && event.source === frameWindow && (origin === null || event.origin === origin);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -119,6 +132,8 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         }
         case 'yak.notes.key':
             return data.key === 'n' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
+        case 'yak.notes.location':
+            return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
         default:
             return null;
     }

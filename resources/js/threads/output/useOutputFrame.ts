@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readFrameMessage, type FrameAnchor, type FrameMessage, type FrameRect } from './frameMessages';
+import { acceptsFrameMessage, readFrameMessage, type FrameAnchor, type FrameMessage, type FrameRect } from './frameMessages';
 
 type Pick = { anchor: FrameAnchor; rect: FrameRect };
 type TrackedAnchor = { key: string; anchor: FrameAnchor };
@@ -7,6 +7,8 @@ type PointerReport = { anchor: FrameAnchor | null; x: number; y: number; mode: '
 
 export type OutputFrame = {
     isReady: boolean;
+    /** The framed page's path and query as its script last reported it; null before the first report. */
+    location: string | null;
     scroll: { x: number; y: number; maxY: number | null };
     rects: Record<string, FrameRect | null>;
     hover: FrameRect | null;
@@ -20,15 +22,18 @@ export type OutputFrame = {
 };
 
 /**
- * Talks to the notes script inside a framed shared file. The file runs in the same frame and can post anything, so
- * only messages whose source is this frame's own window and whose shape and size pass `readFrameMessage` count.
+ * Talks to the notes script inside a frame. The page in the frame can post anything, so only messages whose source is
+ * this frame's own window and whose shape and size pass `readFrameMessage` count. With an `origin` (the running app),
+ * the message must also come from that origin and every post goes to it; without one (a shared file in an opaque
+ * origin) the posts go to any origin.
  * Nothing goes to the frame before its `ready`; then the latest mode, anchors and scroll are sent at once.
  */
-export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): OutputFrame {
+export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, origin: string | null = null): OutputFrame {
     const [isReady, setIsReady] = useState(false);
     const [scroll, setScroll] = useState<{ x: number; y: number; maxY: number | null }>({ x: 0, y: 0, maxY: null });
     const [rects, setRects] = useState<Record<string, FrameRect | null>>({});
     const [hover, setHover] = useState<FrameRect | null>(null);
+    const [location, setLocation] = useState<string | null>(null);
     const readyRef = useRef(false);
     const modeRef = useRef(false);
     const pointerReportsRef = useRef(false);
@@ -40,20 +45,21 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
 
     const post = useCallback(
         (message: unknown): void => {
-            frame?.contentWindow?.postMessage(message, '*');
+            frame?.contentWindow?.postMessage(message, origin ?? '*');
         },
-        [frame],
+        [frame, origin],
     );
 
     useEffect(() => {
         readyRef.current = false;
         setIsReady(false);
+        setLocation(null);
         setHover(null);
     }, [src, frame]);
 
     useEffect(() => {
         const receive = (event: MessageEvent): void => {
-            if (frame === null || event.source !== frame.contentWindow) {
+            if (!acceptsFrameMessage(event, frame?.contentWindow ?? null, origin)) {
                 return;
             }
 
@@ -91,6 +97,9 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
                 case 'yak.notes.pointer':
                     pointerHandlers.current.forEach((handler) => handler({ anchor: message.anchor, x: message.x, y: message.y, mode: message.mode }));
                     break;
+                case 'yak.notes.location':
+                    setLocation(message.path);
+                    break;
                 case 'yak.notes.key':
                     keyHandlers.current.forEach((handler) => handler(message.key));
                     break;
@@ -100,7 +109,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
         window.addEventListener('message', receive);
 
         return () => window.removeEventListener('message', receive);
-    }, [frame, post]);
+    }, [frame, origin, post]);
 
     const setMode = useCallback(
         (on: boolean): void => {
@@ -164,5 +173,5 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): Ou
         return () => void keyHandlers.current.delete(handler);
     }, []);
 
-    return { isReady, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, onPick, onKey, onPointer };
+    return { isReady, location, scroll, rects, hover, setMode, track, scrollTo, setPointerReports, onPick, onKey, onPointer };
 }

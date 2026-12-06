@@ -12,6 +12,8 @@ use App\Services\Threads\ThreadArtifacts;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 
+require_once __DIR__ . '/../Support/AppNotesFixtures.php';
+
 const BLOCKED_NOTE_MODE_EVENTS = [
     'click', 'dblclick', 'contextmenu', 'auxclick',
     'pointerdown', 'pointerup', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointermove',
@@ -348,4 +350,43 @@ it('sends the scrollable height after ready and on scroll', function () {
     expect($last['y'])->toBe(80)
         ->and($last['maxY'])->toBe(scrollableHeight($page))
         ->and($last['maxY'])->toBeGreaterThan(1000);
+});
+
+it('reports the page when it starts, after pushState and after back, and nothing for a hash change', function () {
+    registerAppNotesFixtureRoutes();
+    test()->actingAs(User::factory()->create());
+
+    $page = visit('/test/app-notes/app')->wait(0.5);
+
+    expect(frameMessages($page, 'yak.notes.location'))->toBe([['type' => 'yak.notes.location', 'path' => '/test/app-notes/app']]);
+
+    $page->click('#open-northwind')->wait(0.2);
+
+    expect(array_last(frameMessages($page, 'yak.notes.location')))->toBe(['type' => 'yak.notes.location', 'path' => '/contacts/northwind?tab=calls']);
+
+    $page->click('#go-back')->wait(0.3);
+
+    expect(array_last(frameMessages($page, 'yak.notes.location')))->toBe(['type' => 'yak.notes.location', 'path' => '/test/app-notes/app']);
+
+    clearFrameMessages($page);
+    $page->script("location.hash = '#section'; true");
+    $page->wait(0.2);
+
+    expect(frameMessages($page, 'yak.notes.location'))->toBe([]);
+});
+
+it('posts only to the origin named in data-yak-parent', function () {
+    registerAppNotesFixtureRoutes();
+    test()->actingAs(User::factory()->create());
+
+    $page = visit('/test/app-notes/app?parent=' . urlencode('https://dashboard.example.test'))->wait(0.5);
+    $page->click('#open-northwind')->wait(0.2);
+
+    expect(frameMessages($page))->toBe([]);
+});
+
+it('keeps posting to any origin when the tag names no parent, as a shared file does', function () {
+    $page = frameScriptPage();
+
+    expect(frameMessages($page, 'yak.notes.ready'))->toHaveCount(1);
 });

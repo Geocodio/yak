@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pagePosition, readFrameMessage } from './frameMessages.ts';
+import { acceptsFrameMessage, isSafePreviewPath, pagePosition, readFrameMessage } from './frameMessages.ts';
 
 const rect = { x: 10, y: 20, width: 30, height: 40 };
 const anchor = { id: 'abc', selector: '[data-yak-id="abc"]', tag: 'button', text: 'Add deal', path: 'body > div:nth-of-type(1) > button:nth-of-type(1)' };
@@ -65,4 +65,35 @@ test('reads a scroll message with and without maxY', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: 'tall' }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: -5 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null });
+});
+
+test('readFrameMessage drops unsafe locations', () => {
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.location', path: '/contacts/northwind?tab=calls' }), { type: 'yak.notes.location', path: '/contacts/northwind?tab=calls' });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.location', path: '/' }), { type: 'yak.notes.location', path: '/' });
+    assert.equal(readFrameMessage({ type: 'yak.notes.location', path: '//x' }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.location', path: '/\\x' }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.location', path: '/a\tb' }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.location', path: `/${'a'.repeat(1024)}` }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.location', path: 5 }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.location' }), null);
+});
+
+test('isSafePreviewPath holds the same rule as the server', () => {
+    assert.equal(isSafePreviewPath('/a'), true);
+    assert.equal(isSafePreviewPath(`/${'a'.repeat(1023)}`), true);
+    assert.equal(isSafePreviewPath('a'), false);
+    assert.equal(isSafePreviewPath(''), false);
+    assert.equal(isSafePreviewPath('/a\nb'), false);
+    assert.equal(isSafePreviewPath('/a\u007fb'), false);
+});
+
+test('acceptsFrameMessage needs the frame window and, when given, the preview origin', () => {
+    const frameWindow = {};
+    assert.equal(acceptsFrameMessage({ source: frameWindow, origin: 'null' }, frameWindow, null), true);
+    assert.equal(acceptsFrameMessage({ source: {}, origin: 'null' }, frameWindow, null), false);
+    assert.equal(acceptsFrameMessage({ source: frameWindow, origin: 'https://t-1.yak.test' }, frameWindow, 'https://t-1.yak.test'), true);
+    assert.equal(acceptsFrameMessage({ source: frameWindow, origin: 'https://other.test' }, frameWindow, 'https://t-1.yak.test'), false);
+    assert.equal(acceptsFrameMessage({ source: frameWindow, origin: 'null' }, frameWindow, 'https://t-1.yak.test'), false);
+    assert.equal(acceptsFrameMessage({ source: {}, origin: 'https://t-1.yak.test' }, frameWindow, 'https://t-1.yak.test'), false);
+    assert.equal(acceptsFrameMessage({ source: null, origin: 'null' }, null, null), false);
 });
