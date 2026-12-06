@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Deal board</title>
-<style>body { font-family: sans-serif; } .scroller { overflow: auto; height: 120px; }</style>
+<style>body { font-family: sans-serif; } .scroller { overflow: auto; height: 120px; } .columns > .column { padding: 4px; }</style>
 </head>
 <body>
 <header class="top"><h1>Deal board</h1></header>
@@ -27,8 +27,21 @@
 <section class="column"><h2>Won</h2>
 <ul class="scroller"><li class="row">Row 1</li><li class="row">Row 2</li><li class="row">Row 3</li><li class="row">Row 4</li><li class="row">Row 5</li><li class="row">Row 6</li><li class="row">Row 7</li><li class="row">Row 8</li><li class="row">Row 9</li><li class="row">Row 10</li><li class="row">Row 11</li><li class="row">Row 12</li><li class="row">Row 13</li><li class="row">Row 14</li><li class="row">Row 15</li><li class="row">Row 16</li><li class="row">Row 17</li><li class="row">Row 18</li><li class="row">Row 19</li><li class="row">Row 20</li></ul>
 </section>
+<section class="column"><h2>Follow-ups</h2>
+<p class="followup-note">Call back<br>this week</p>
+<img class="logo" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<ul class="followups" id="followups"></ul>
+</section>
 </main>
 <script>
+(function () {
+  var list = document.getElementById('followups');
+  var html = '';
+  for (var i = 1; i < 4 && i >= 0; i++) {
+    html += '<li class="followup">Follow-up ' + i + '</li>';
+  }
+  list.innerHTML = html;
+}());
 document.getElementById('add-deal').addEventListener('click', function () {
   var count = document.getElementById('count');
   count.textContent = String(Number(count.textContent) + 1);

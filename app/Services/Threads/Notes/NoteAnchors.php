@@ -80,7 +80,7 @@ class NoteAnchors
     public static function relocateSharedFile(array $anchor, string $html): ?array
     {
         try {
-            $document = HTMLDocument::createFromString($html, LIBXML_NOERROR | \Dom\HTML_NO_DEFAULT_NS);
+            $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
         } catch (Throwable) {
             return null;
         }

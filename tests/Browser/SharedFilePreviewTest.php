@@ -498,3 +498,30 @@ it('records the app target for the evidence folder', function (string $theme) {
     $page = sharedPreviewPage($thread->refresh(), $priya, $theme)->click('[data-testid="thread-dock-toggle-preview"]')->wait(1.5);
     sharedPreviewShot($page, 'app-target-unchanged', $theme);
 })->with(['light', 'dark']);
+
+it('runs the file\'s own script and styles in the dock and in the viewer, with its line breaks as written', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
+    $rendered = fn (mixed $frame): array => [
+        (int) $frame->script("document.querySelectorAll('li.followup').length"),
+        (string) $frame->script("document.querySelector('li.followup:last-child') ? document.querySelector('li.followup:last-child').textContent : ''"),
+        (int) $frame->script("document.querySelectorAll('.followup-note br').length"),
+        (string) $frame->script("getComputedStyle(document.querySelector('.columns > .column')).paddingTop"),
+    ];
+
+    $inDock = [];
+    $page->withinFrame(SHARED_PREVIEW_FRAME, function ($frame) use (&$inDock, $rendered): void {
+        $inDock = $rendered($frame);
+    });
+
+    test()->actingAs($priya);
+    $viewer = visit(route('shared-files.show', ['publicId' => $file->public_id]))->wait(1);
+    $inViewer = [];
+    $viewer->withinFrame('iframe', function ($frame) use (&$inViewer, $rendered): void {
+        $inViewer = $rendered($frame);
+    });
+
+    expect($inDock)->toBe([3, 'Follow-up 3', 1, '4px'])
+        ->and($inViewer)->toBe([3, 'Follow-up 3', 1, '4px']);
+});

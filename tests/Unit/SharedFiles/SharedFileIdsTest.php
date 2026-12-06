@@ -11,7 +11,7 @@ function dealBoard(): string
 
 function parseBoard(string $html): HTMLDocument
 {
-    return HTMLDocument::createFromString($html, LIBXML_NOERROR | \Dom\HTML_NO_DEFAULT_NS);
+    return HTMLDocument::createFromString($html, LIBXML_NOERROR);
 }
 
 function cardNamed(HTMLDocument $document, string $heading): Element
@@ -147,4 +147,18 @@ it('is stable on its own output', function () {
     $once = SharedFileIds::add(dealBoard());
 
     expect(SharedFileIds::add($once))->toBe($once);
+});
+
+it('leaves the text of scripts and styles and the void elements as the file wrote them', function () {
+    $html = SharedFileIds::add(dealBoard());
+
+    expect($html)->toContain('for (var i = 1; i < 4 && i >= 0; i++) {')
+        ->toContain("html += '<li class=\"followup\">Follow-up ' + i + '</li>';")
+        ->toContain('.columns > .column { padding: 4px; }')
+        ->not->toContain('</br>')
+        ->not->toContain('</img>')
+        ->not->toContain('</input>')
+        ->not->toContain('&amp;&amp;')
+        ->toMatch('/Call back<br data-yak-id="[^"]+">this week/')
+        ->toMatch('/<img class="logo" alt="" src="[^"]+" data-yak-id="[^"]+">/');
 });

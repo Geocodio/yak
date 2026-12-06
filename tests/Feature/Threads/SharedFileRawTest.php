@@ -178,3 +178,16 @@ it('answers a signed-in person without thread access with the missing-file 404 o
     $file->update(['shared_with_team' => true]);
     $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?{$query}")->assertOk();
 })->with(['plain' => [''], 'notes' => ['notes=1'], 'version' => ['version=1'], 'notes and version' => ['notes=1&version=1'], 'download' => ['download=1'], 'download and notes' => ['download=1&notes=1']]);
+
+it('serves the file\'s scripts, styles and line breaks as the file wrote them', function (string $query) {
+    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+
+    $body = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?{$query}")->assertOk());
+
+    expect($body)->toContain('for (var i = 1; i < 4 && i >= 0; i++) {')
+        ->toContain("html += '<li class=\"followup\">Follow-up ' + i + '</li>';")
+        ->toContain('.columns > .column { padding: 4px; }')
+        ->toMatch('/Call back<br data-yak-id="[^"]+">this week/')
+        ->not->toContain('</br>')
+        ->not->toContain('</img>');
+})->with(['plain' => [''], 'notes' => ['notes=1'], 'notes and version' => ['notes=1&version=1']]);

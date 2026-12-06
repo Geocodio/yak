@@ -29,7 +29,7 @@ final class SharedFileIds
         }
 
         try {
-            $document = HTMLDocument::createFromString($html, LIBXML_NOERROR | \Dom\HTML_NO_DEFAULT_NS);
+            $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
             $body = $document->querySelector('body');
 
             if ($body === null) {
