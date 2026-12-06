@@ -6,11 +6,13 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function harness(outcomes) {
     const posted = [];
+    const kinds = [];
     const timers = [];
     let keys = 0;
     const outbox = createOutbox({
         post: async (threadId, message) => {
             posted.push(`${message.key}:${message.text}`);
+            kinds.push(message.kind);
 
             return outcomes.shift() ?? { kind: 'sent' };
         },
@@ -19,7 +21,7 @@ function harness(outcomes) {
         schedule: (callback) => timers.push(callback),
     });
 
-    return { outbox, posted, runTimers: () => timers.splice(0).forEach((timer) => timer()) };
+    return { outbox, posted, kinds, runTimers: () => timers.splice(0).forEach((timer) => timer()) };
 }
 
 test('sends in order and empties the queue', async () => {
@@ -84,4 +86,19 @@ test('queues of different threads do not hold each other', async () => {
 
     assert.deepEqual(posted, ['k1:stuck', 'k2:free']);
     assert.deepEqual(outbox.messages(2), []);
+});
+
+test('sends a comment with its kind and keeps the kind on a retry', async () => {
+    const { outbox, posted, kinds, runTimers } = harness([{ kind: 'unreachable' }]);
+    outbox.enqueue(1, 'for the team', null, null, [], [], 'comment');
+    outbox.enqueue(1, 'ask', null);
+    await settle();
+
+    assert.deepEqual(outbox.messages(1).map((message) => message.kind), ['comment', 'ask']);
+
+    runTimers();
+    await settle();
+
+    assert.deepEqual(posted, ['k1:for the team', 'k1:for the team', 'k2:ask']);
+    assert.deepEqual(kinds, ['comment', 'comment', 'ask']);
 });

@@ -25,6 +25,7 @@ import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, Th
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
+import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
 import { SLASH_MENU_ID, SlashMenu, slashOptionId } from './SlashMenu';
 import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand, type SlashCommand, type SlashCommandsData } from './slashCommands';
@@ -37,6 +38,8 @@ const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
 };
 
 const MAX_MESSAGE_LENGTH = 20000;
+const COMMENT_PLACEHOLDER = 'Comment for the team. Claude reads it but does not act on it.';
+const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Claude.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
 export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null }: { queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
@@ -50,6 +53,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const typing = useTypingSignal(thread);
     const multiplayer = useMultiplayer(thread);
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
+    const [mode, setMode] = useState<ComposerMode>('ask');
     const isPhone = useMediaQuery('(max-width: 639px)');
     // The phone composer is one line with Send; the attach button, model picker and hint appear once the field has
     // been focused, and stay so, so a picker's popup taking focus does not fold the row away.
@@ -61,13 +65,20 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
+    const hasModeSwitch = multiplayer.isLayerOn && !disabled;
+    const isComment = hasModeSwitch && mode === 'comment';
+
+    // The switch goes away with the layer, and a thread starts on Ask Claude.
+    useEffect(() => {
+        setMode('ask');
+    }, [multiplayer.isLayerOn, thread.id]);
     const isOwnerless = request !== null && request.starter.key === 'yak' && request.responsibleName === null && !thread.isOwner;
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
     const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
-    const placeholder = waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Claude' ? 'Message Claude to take over this thread' : copy.placeholder;
+    const placeholder = isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Claude' ? 'Message Claude to take over this thread' : copy.placeholder;
     const draftStatus = useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
     const draft = useAttachmentDraft({
         enabled: !disabled,
@@ -91,12 +102,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const errors = form.errors as Record<string, string | undefined>;
     const empty = form.data.message.trim() === '';
 
-    const commandQuery = slashQuery(form.data.message);
+    const commandQuery = isComment ? null : slashQuery(form.data.message);
     const slashSections = useMemo(() => (commandQuery === null ? [] : groupCommands(filterCommands(slashCommands.commands, commandQuery))), [commandQuery, slashCommands.commands]);
     const slashOrder = useMemo(() => menuOrder(slashSections), [slashSections]);
     const isMenuOpen = !disabled && commandQuery !== null && !isMenuDismissed && (slashOrder.length > 0 || commandQuery !== '');
     const activeCommand = isMenuOpen ? (slashOrder.find((command) => command.name === highlightedCommand) ?? slashOrder[0] ?? null) : null;
-    const messageCommand = startsWithCommand(form.data.message, slashCommands.commands);
+    const messageCommand = isComment ? null : startsWithCommand(form.data.message, slashCommands.commands);
     // A Claude command runs as its own turn, so while Claude works it waits for the next one instead of steering.
     const isQueuedCommand = working && messageCommand !== null && messageCommand.kind !== 'yak';
 
@@ -146,6 +157,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
             return;
         }
 
+        if (isComment && draft.files.length > 0) {
+            form.setError('message', COMMENT_WITH_FILES);
+
+            return;
+        }
+
         typing.stop();
 
         // Every message goes through the send queue: it shows at once, with its images, and survives a bad link.
@@ -155,7 +172,13 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
             return;
         }
 
-        outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs);
+        if (isComment) {
+            outbox.enqueue(thread.id, form.data.message, null, null, [], [], 'comment');
+            setMode('ask');
+        } else {
+            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs);
+        }
+
         form.clearErrors();
         form.setData('message', '');
         draft.clear();
@@ -234,7 +257,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     disabled={disabled || empty}
                     data-testid="thread-send"
                 >
-                    {waitsForRepository ? 'Queue' : 'Send'}
+                    {isComment ? 'Comment' : waitsForRepository ? 'Queue' : 'Send'}
                 </Button>
             </div>
     );
@@ -243,7 +266,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         <div className="shrink-0 border-t border-hair bg-app px-4 py-4 max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8" data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
                 <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" onFocus={() => setHasToolsOpened(true)} {...draft.dropzoneProps}>
-                    <TypingLine people={typing.typists} />
+                    <TypingLine people={typing.typists.length > 0 ? typing.typists : typing.commentTypists} mode={typing.typists.length > 0 ? 'ask' : 'comment'} />
                     <AttachmentDropOverlay draft={draft} />
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
                     <AgentsBar />
@@ -272,7 +295,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         value={form.data.message}
                         onValueChange={(value) => {
                             form.setData('message', value);
-                            typing.notify(value);
+                            typing.notify(value, isComment ? 'comment' : 'ask');
                         }}
                         onKeyDown={onKeyDown}
                         onPaste={draft.onPaste}
@@ -299,6 +322,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     )}
                     <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-sm:basis-full', isPhone && !showTools && 'hidden')} data-testid="thread-composer-tools-row">
                         <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11" data-testid="thread-composer-tools">
+                            {hasModeSwitch && <ComposerModeSwitch mode={mode} onChange={setMode} />}
                             {!disabled && onAddSubThread !== undefined && (
                                 <Menu
                                     trigger={<Plus size={14} aria-hidden />}
@@ -308,9 +332,9 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                                     data-testid="composer-plus-menu"
                                 />
                             )}
-                            {!disabled && <AttachButton draft={draft} disabled={form.processing} />}
-                            <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />
-                            <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />
+                            {!disabled && !isComment && <AttachButton draft={draft} disabled={form.processing} />}
+                            {!isComment && <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />}
+                            {!isComment && <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />}
                             {draftStatus === 'idle' ? (
                                 <span className="text-[11px] text-faint sm:truncate max-sm:basis-full" data-testid="thread-composer-hint">
                                     {isQueuedCommand ? 'Sent as the next turn while Claude is working' : hint}

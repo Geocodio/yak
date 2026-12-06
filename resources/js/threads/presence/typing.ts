@@ -43,6 +43,12 @@ export function shouldSend(lastSentAt: number | null, now: number, every = 3000)
     return lastSentAt === null || now - lastSentAt >= every;
 }
 
-export function typingLabel(people: PersonRef[]): string | null {
-    return people.length === 0 ? null : `${namesSentence(people)} ${people.length === 1 ? 'is' : 'are'} writing to Claude`;
+export function typingLabel(people: PersonRef[], mode: TypingMode = 'ask'): string | null {
+    if (people.length === 0) {
+        return null;
+    }
+
+    const isOne = people.length === 1;
+
+    return `${namesSentence(people)} ${isOne ? 'is' : 'are'} writing ${mode === 'comment' ? (isOne ? 'a comment' : 'comments') : 'to Claude'}`;
 }

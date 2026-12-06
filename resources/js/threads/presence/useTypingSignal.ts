@@ -11,7 +11,7 @@ const STALE_MS = 5000;
  * Who is writing to Claude, and the whispers that say I am. Whispers go out only while someone else is here and never
  * carry text; the sender of an incoming one comes from the socket.
  */
-export function useTypingSignal(thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt'>): { typists: PersonRef[]; notify: (text: string) => void; stop: () => void } {
+export function useTypingSignal(thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt'>): { typists: PersonRef[]; commentTypists: PersonRef[]; notify: (text: string, mode?: TypingMode) => void; stop: () => void } {
     const { members, myId } = useMultiplayer(thread);
     const [state, setState] = useState<TypingState>({});
     const [now, setNow] = useState(() => Date.now());
@@ -69,7 +69,7 @@ export function useTypingSignal(thread: Pick<ThreadData, 'id' | 'sharedWorkStart
     }, [send]);
 
     const notify = useCallback(
-        (text: string) => {
+        (text: string, mode: TypingMode = 'ask') => {
             if (text.trim() === '') {
                 stop();
 
@@ -78,7 +78,7 @@ export function useTypingSignal(thread: Pick<ThreadData, 'id' | 'sharedWorkStart
 
             const at = Date.now();
 
-            if (shouldSend(lastSentAt.current, at) && send('ask')) {
+            if (shouldSend(lastSentAt.current, at) && send(mode)) {
                 lastSentAt.current = at;
                 hasSignalOut.current = true;
             }
@@ -86,5 +86,5 @@ export function useTypingSignal(thread: Pick<ThreadData, 'id' | 'sharedWorkStart
         [send, stop],
     );
 
-    return { typists: typistsOf(state, members, myId, now, 'ask', STALE_MS), notify, stop };
+    return { typists: typistsOf(state, members, myId, now, 'ask', STALE_MS), commentTypists: typistsOf(state, members, myId, now, 'comment', STALE_MS), notify, stop };
 }

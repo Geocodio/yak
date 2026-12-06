@@ -75,3 +75,13 @@ test('the label names one, two or more people', () => {
     assert.equal(typingLabel([jonas, priya]), 'Jonas and Priya are writing to Claude');
     assert.equal(typingLabel([jonas, priya, sam]), 'Jonas, Priya and 1 more are writing to Claude');
 });
+
+test('says who is writing a comment', () => {
+    assert.equal(typingLabel([jonas], 'comment'), 'Jonas is writing a comment');
+    assert.equal(typingLabel([jonas, priya], 'comment'), 'Jonas and Priya are writing comments');
+    const more = v(4, 'Elena Costa');
+    const another = v(5, 'Amir Khan');
+    assert.equal(typingLabel([priya, jonas, sam, more], 'comment'), 'Priya, Jonas and 2 more are writing comments');
+    assert.equal(typingLabel([], 'comment'), null);
+    assert.equal(typingLabel([another]), 'Amir is writing to Claude');
+});

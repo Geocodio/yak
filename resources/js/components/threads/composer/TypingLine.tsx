@@ -1,11 +1,11 @@
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { namesSentence } from '@/threads/presence/people';
-import { typingLabel } from '@/threads/presence/typing';
+import { typingLabel, type TypingMode } from '@/threads/presence/typing';
 import type { PersonRef } from '@/types/people';
 
 /** "Jonas is writing to Claude": names and a pulse, never the text. Sits above the composer box, which positions it, without moving anything. */
-export function TypingLine({ people }: { people: PersonRef[] }) {
-    const label = typingLabel(people);
+export function TypingLine({ people, mode = 'ask' }: { people: PersonRef[]; mode?: TypingMode }) {
+    const label = typingLabel(people, mode);
 
     if (label === null) {
         return null;
