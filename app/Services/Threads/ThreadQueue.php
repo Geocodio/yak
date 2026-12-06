@@ -11,8 +11,8 @@ use App\Services\Devices\ShortLockWait;
 
 /**
  * The queue's pause state and order. A pause is stored only while a request waits in a thread with shared work: a
- * stop or a failure with nothing waiting, or in a thread with one person, leaves no trace. Anyone who can drive the thread may resume or reorder, and the change is
- * recorded under their name.
+ * stop or a failure with nothing waiting, or in a thread with one person, leaves no trace. Anyone who can drive the
+ * thread may resume or reorder, and the change is recorded under their name.
  */
 class ThreadQueue
 {
