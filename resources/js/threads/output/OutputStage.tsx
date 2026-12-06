@@ -136,12 +136,13 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     }, [followScrollY, output.isReady, output.scroll.maxY, scrollTo]);
 
     // Where I am scrolled is told to teammates on this file, so they can follow; it is told again when somebody arrives.
+    // The running app is followed by its page address only, because each person has their own session in it.
     const isFollowing = followScrollY !== null;
     const hasCompany = live.others.length > 0;
     const scrollFraction = output.scroll.maxY !== null && output.scroll.maxY > 0 ? Math.min(1, Math.max(0, output.scroll.y / output.scroll.maxY)) : null;
 
     useEffect(() => {
-        if (spot !== null && hasCompany && !isFollowing && scrollFraction !== null) {
+        if (target.kind === 'shared_file' && spot !== null && hasCompany && !isFollowing && scrollFraction !== null) {
             liveLayer.reportScroll(scrollFraction);
         }
     }, [spot === null, hasCompany, isFollowing, scrollFraction]);

@@ -6,7 +6,6 @@ import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { OutputStage } from '@/threads/output/OutputStage';
 import { useNoteModeKeys } from '@/threads/output/useNoteModeKeys';
 import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
-import type { PanelProps } from '@/threads/panels';
 import { isAppNote, type AppNote } from '@/types/thread-notes';
 import type { ThreadAppNotes, ThreadData } from '@/types/threads';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
@@ -25,7 +24,6 @@ type Props = {
     reloadKey: number;
     title: string;
     appNotes: ThreadAppNotes;
-    follow?: PanelProps['follow'];
     focusNoteNumber?: number | null;
     focusToken?: number;
     /** Draws the toolbar, with the switches this view owns placed in it. */
@@ -38,7 +36,7 @@ type Props = {
  * The running app in the Preview tab with notes: the toolbar with Add note, the framed app inside the stage, and the
  * line that says why notes are unavailable when the app's page never starts the notes script.
  */
-export function AppPreviewView({ thread, notes, isLayerOn, address, path, device, reloadKey, title, appNotes, follow = null, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null }: Props) {
+export function AppPreviewView({ thread, notes, isLayerOn, address, path, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isReady, setIsReady] = useState(false);
     const [loadCount, setLoadCount] = useState(0);
@@ -124,7 +122,6 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, device
                         onNoteSaved={() => setIsNoteMode(false)}
                         thread={thread}
                         spot={spot}
-                        followScrollY={follow !== null && live.others.some((person) => person.id === follow.person.id) ? follow.scrollY : null}
                     />
                 </div>
             </div>

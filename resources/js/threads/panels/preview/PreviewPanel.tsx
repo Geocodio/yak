@@ -134,7 +134,6 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
                     reloadKey={reloadKey}
                     title={`Preview of ${target.title}`}
                     appNotes={appNotes}
-                    follow={follow}
                     focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
                     focusToken={previewRequest?.id ?? 0}
                     renderToolbar={toolbarFor}

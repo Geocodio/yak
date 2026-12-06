@@ -39,7 +39,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
     useEffect(() => setDraft(path), [path]);
 
     return (
-        <div className="flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
             {picker}
             {following}
             <button
@@ -54,7 +54,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
             </button>
 
             <form
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-chip border border-hair bg-app px-2.5 py-1"
+                className="flex min-w-[9rem] flex-1 items-center gap-2 rounded-chip border border-hair bg-app px-2.5 py-1"
                 onSubmit={(event) => {
                     event.preventDefault();
                     onPathChange(draft);
