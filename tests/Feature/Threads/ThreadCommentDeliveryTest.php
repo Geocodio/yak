@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\StreamEntry;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageKind;
@@ -12,7 +13,9 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadComments;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
@@ -135,6 +138,56 @@ it('gives comments back when a held turn fails', function () {
     app(ThreadTurns::class)->failWaiter($run);
 
     expect($comment->refresh()->delivered_task_run_id)->toBeNull();
+});
+
+it('gives comments back when the driver fails a turn before Claude read the prompt', function () {
+    [$thread, $task, $priya, $jonas] = commentDeliveryWorld();
+    $comment = commentAsPerson($thread, $jonas, 'Not read before the failure');
+    $run = app(ThreadTurns::class)->start($task, 'One', $priya, null);
+
+    app(ThreadDriver::class)->failTurnOf(new StreamEntry('threads:' . $thread->id, '1-0', 1, 1, ['type' => 'bad']));
+    $next = app(ThreadTurns::class)->start($task, 'Two', $priya, null);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($comment->refresh()->delivered_task_run_id)->toBe($next->id)
+        ->and($next->prompt)->toContain("[Yak: comment from Jonas Lund]\n\nNot read before the failure");
+});
+
+it('gives comments back when runner recovery fails a turn at the restart cap before Claude read the prompt', function () {
+    [$thread, $task, $priya, $jonas] = commentDeliveryWorld();
+    config(['yak.threads.runner_restart_cap' => 0]);
+    $comment = commentAsPerson($thread, $jonas, 'Not read before the restart cap');
+    $run = app(ThreadTurns::class)->start($task, 'One', $priya, null);
+
+    $locked = $thread->refresh();
+    app(RunnerRecovery::class)->recover($locked);
+    $locked->save();
+    $next = app(ThreadTurns::class)->start($task, 'Two', $priya, null);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($comment->refresh()->delivered_task_run_id)->toBe($next->id)
+        ->and($next->prompt)->toContain("[Yak: comment from Jonas Lund]\n\nNot read before the restart cap");
+});
+
+it('keeps comments delivered when a turn whose prompt Claude read fails after a runner restart', function () {
+    [$thread, $task, $priya, $jonas, $commands] = commentDeliveryWorld();
+    $commands->shouldReceive('kill');
+    config(['yak.threads.runner_restart_cap' => 1]);
+    $comment = commentAsPerson($thread, $jonas, 'Read before the restart');
+    $run = app(ThreadTurns::class)->start($task, 'One', $priya, null);
+    markPromptRead($run);
+
+    $locked = $thread->refresh();
+    app(RunnerRecovery::class)->recover($locked);
+    $locked->save();
+    $locked = $thread->refresh();
+    app(RunnerRecovery::class)->recover($locked);
+    $locked->save();
+    $next = app(ThreadTurns::class)->start($task, 'Two', $priya, null);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($comment->refresh()->delivered_task_run_id)->toBe($run->id)
+        ->and($next->prompt)->not->toContain('Read before the restart');
 });
 
 it("delivers to a queued request's turn once", function () {

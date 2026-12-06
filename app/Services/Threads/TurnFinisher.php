@@ -55,6 +55,10 @@ class TurnFinisher
 
         $run->refresh();
 
+        if ($to !== TurnState::Completed) {
+            app(ThreadComments::class)->returnUndelivered($run);
+        }
+
         // A failure that blocked the thread leaves the queue unpaused: the block holds it and lifts it when it clears.
         if (in_array($to, [TurnState::Failed, TurnState::StoppedByGuard], true) && $thread->blocked_reason === null) {
             app(ThreadQueue::class)->pauseLocked($thread, QueuePauseReason::Failed, null);

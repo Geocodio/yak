@@ -2,7 +2,6 @@
 
 namespace App\Services\Threads;
 
-use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Http\Resources\PersonRefData;
 use App\Http\Resources\ThreadMessagesData;
@@ -145,7 +144,8 @@ class ThreadComments
 
     /**
      * Gives the run's comments back when Claude never read its prompt, so the next turn carries them. A prompt that was
-     * started stays delivered. A run whose prompt holds no comment line costs no query on comments.
+     * started stays delivered, also when a runner restart later marked it cancelled and sent a continuation. A run
+     * whose prompt holds no comment line costs no query on comments.
      */
     public function returnUndelivered(TaskRun $run): void
     {
@@ -155,8 +155,8 @@ class ThreadComments
 
         $wasRead = ! ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
-            ->where('kind', TurnMessageKind::Prompt)
-            ->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued, TurnMessageState::Cancelled])
+            ->where('uuid', $run->prompt_uuid)
+            ->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued])
             ->exists();
 
         if (! $wasRead) {
