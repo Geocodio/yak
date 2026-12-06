@@ -13,7 +13,7 @@ import type { ThreadQueue } from '@/types/threads';
  */
 export type QueuedRow = QueuedMessage & { canEditText?: boolean; canSwitch?: boolean; canRemove?: boolean };
 
-export const STEERING_MODES: { mode: SteeringMode; label: string; waitingLabel: string; icon: typeof ListEnd; hint: string }[] = [
+export const STEERING_MODES: { mode: SteeringMode; label: string; waitingLabel: string; icon: typeof Clock; hint: string }[] = [
     { mode: 'queue', label: 'Queue', waitingLabel: 'Next', icon: Clock, hint: 'Give Yak a follow-up task after the current work is done.' },
     { mode: 'steer', label: 'Steer', waitingLabel: 'Steering', icon: Navigation, hint: 'Adjust the way Yak is doing its current task.' },
 ];
