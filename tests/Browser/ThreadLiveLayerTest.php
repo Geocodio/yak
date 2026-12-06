@@ -4,6 +4,7 @@ use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadNote;
+use App\Models\User;
 
 require_once __DIR__ . '/../Feature/Threads/Realtime/RealtimeRedis.php';
 require_once __DIR__ . '/RealtimeReverb.php';
@@ -12,6 +13,7 @@ require_once __DIR__ . '/../Support/SharedPreviewHelpers.php';
 require_once __DIR__ . '/../Support/ReverbBundle.php';
 require_once __DIR__ . '/../Support/LiveSourceSandbox.php';
 require_once __DIR__ . '/../Support/LiveLayerHelpers.php';
+require_once __DIR__ . '/../Support/AppNotesFixtures.php';
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 
 it('shows the chip with who is in which output and opens it on Join them', function (string $theme) {
@@ -711,5 +713,84 @@ it('keeps the end of the conversation clear of the Join them chip', function () 
         $priyaPage->type('[data-testid="thread-composer-input"]', 'a question');
         $jonasPage->wait(1.5)->assertPresent('[data-testid="thread-typing"]')->assertPresent(LIVE_CHIP);
         expect($jonasPage->script($gap))->toBeGreaterThanOrEqual(0);
+    });
+});
+
+const LIVE_APP_FRAME = '[data-testid="output-frame"]';
+
+/**
+ * Priya and Jonas on a thread whose preview is ready on the app fixture, notes on the running app on.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: string}
+ */
+function liveAppWorld(): array
+{
+    [$thread, $priya, $jonas, , $url] = liveLayerWorld();
+
+    return [enableAppPreview($thread), $priya, $jonas, $url];
+}
+
+/** Both people open Preview, which frames the running app at its root page. */
+function bothOnLiveApp(User $priya, User $jonas, string $url): array
+{
+    $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+    $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+    test()->actingAs($priya);
+    $priyaPage->click('[data-testid="thread-dock-toggle-preview"]')->wait(2);
+    test()->actingAs($jonas);
+    $jonasPage->click('[data-testid="thread-dock-toggle-preview"]')->wait(2);
+    $priyaPage->wait(1);
+    test()->actingAs($priya);
+
+    return [$priyaPage, $jonasPage];
+}
+
+it('shows a teammate\'s pointer on the running app', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $url] = liveAppWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveApp($priya, $jonas, $url);
+
+        $priyaPage->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->hover('#marta'));
+        $priyaPage->wait(0.6);
+
+        waitForLive($jonasPage, LIVE_CURSOR)->assertAttribute(LIVE_CURSOR, 'data-person-id', (string) $priya->id)
+            ->assertSeeIn(LIVE_CURSOR, 'Priya')
+            ->assertSeeIn(LIVE_TOGGLE, 'Pointer visible')
+            ->assertNoJavaScriptErrors();
+    });
+});
+
+it('sends nothing and shows nothing new to a person alone on the running app', function () {
+    withReverbBundle(function () {
+        [$thread, $priya, , $url] = liveAppWorld();
+        $page = joinAs($priya, $url)->resize(1280, 800);
+        $page->click('[data-testid="thread-dock-toggle-preview"]')->wait(2);
+        recordWhispers($page, $thread);
+
+        $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->hover('#marta'));
+        $page->wait(0.6);
+        $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+        $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->click('#marta'));
+        $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'A note typed alone')->wait(1);
+        $page->click('[data-testid="note-editor-save"]')->wait(1);
+
+        expect($page->script('window.__whispers.length'))->toBe(0);
+        assertNoLiveLayer($page);
+        $page->assertMissing(LIVE_TOGGLE)->assertPresent('[data-testid="note-pin"]')->assertNoJavaScriptErrors();
+    });
+});
+
+it('follows a teammate to the page of the running app and shares nothing else', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $url] = liveAppWorld();
+        [$priyaPage, $jonasPage] = bothOnLiveApp($priya, $jonas, $url);
+        $priyaPage->fill('[data-testid="preview-path"]', '/contacts/northwind')->keys('[data-testid="preview-path"]', 'Enter')->wait(1.5);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5);
+
+        $jonasPage->assertPresent('[data-testid="output-stage"]')
+            ->assertValue('[data-testid="preview-path"]', '/contacts/northwind')
+            ->assertSeeIn(LIVE_FOLLOW_CHIP, 'Following Priya · same page')
+            ->assertNoJavaScriptErrors();
     });
 });

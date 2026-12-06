@@ -8,9 +8,11 @@ use App\Http\Resources\ThreadRecapData;
 use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
+use App\Models\ThreadEvent;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
@@ -188,4 +190,34 @@ it('the recap names the running app', function () {
     $items = collect(ThreadRecapData::for(recapFresh($thread), $priya, recapRuns($thread))['items'])->where('kind', 'note')->values();
 
     expect($items)->toHaveCount(1)->and($items[0]['text'])->toBe('left a note on the running app: “Show who logged it.”');
+});
+
+it("a second person's first app note starts shared work and shows their name", function () {
+    [$thread, $priya, $jonas] = appNotesWorld();
+
+    postNote($thread, $priya, appNotePayload())->assertCreated();
+
+    expect($thread->refresh()->shared_work_started_at)->toBeNull();
+
+    postNote($thread, $jonas, appNotePayload(['anchor' => ['text' => 'Renewal with Northwind Freight']]))->assertCreated();
+
+    $names = array_map(fn (array $note): ?string => $note['author']['name'] ?? null, ThreadNotesData::for($thread->refresh(), $priya)['notes']);
+
+    expect($thread->shared_work_started_at)->not->toBeNull()
+        ->and($names)->toBe(['Priya Nair', 'Jonas Lund']);
+});
+
+it("stores nothing multiplayer for one person's app notes", function () {
+    [$thread, $priya] = appNotesWorld();
+
+    postNote($thread, $priya, appNotePayload())->assertCreated();
+    postNote($thread, $priya, appNotePayload(['anchor' => ['text' => 'Renewal with Northwind Freight']]))->assertCreated();
+
+    $notes = ThreadNotesData::for($thread->refresh(), $priya)['notes'];
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->count())->toBe(0)
+        ->and(DB::table('thread_participants')->where('thread_id', $thread->id)->count())->toBe(1)
+        ->and($thread->shared_work_started_at)->toBeNull()
+        ->and(array_column($notes, 'author'))->toBe([null, null])
+        ->and(collect(ThreadRecapData::for($thread, $priya, [])['items'] ?? [])->where('kind', 'note')->count())->toBe(0);
 });

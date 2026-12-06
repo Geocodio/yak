@@ -220,15 +220,15 @@ function pageAnchorOf(Artifact $file, string $selector, int $index = 0): array
 /**
  * A thread whose install allows notes on the running app and whose sandbox runs, as the Preview tab needs.
  *
- * @return array{0: Thread, 1: User}
+ * @return array{0: Thread, 1: User, 2: User}
  */
 function appNotesWorld(): array
 {
     config(['yak.threads.app_notes' => true]);
-    [$thread, $priya] = notesWorldWithRunner();
+    [$thread, $priya, $jonas] = notesWorldWithRunner();
     $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-test'])->save();
 
-    return [$thread->refresh(), $priya];
+    return [$thread->refresh(), $priya, $jonas];
 }
 
 /**
