@@ -104,7 +104,10 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             // A turn that stopped running streams nothing more; its unfinished text arrives as stored entries.
             const streamingBlocks = turn.state === 'running' ? state.streamingBlocks : {};
 
-            return { ...next, turn, turnStartSequence: isStart ? event.sequence : state.turnStartSequence, streamingBlocks };
+            // Settling notes at a turn's end is stored with the turn; a page that missed the live event still reads them again.
+            const hasEnded = turn.state !== 'running' && turn.state !== 'pending' && turn.state !== 'waiting_for_account' && turn.state !== 'waiting_for_sandbox';
+
+            return { ...next, turn, turnStartSequence: isStart ? event.sequence : state.turnStartSequence, streamingBlocks, notesVersion: hasEnded ? state.notesVersion + 1 : state.notesVersion };
         }
         case 'thread': {
             const data = event.data as ThreadEventEnvelope<'thread'>['data'];

@@ -244,3 +244,10 @@ test('counts notes.changed without storing an item', () => {
     assert.deepEqual(state.entries, []);
     assert.equal(initialEventState().notesVersion, 0);
 });
+
+test('a turn that ended also counts as a notes change, since the live event is not stored', () => {
+    const turn = (sequence, state) => ({ sequence, type: 'turn', createdAt: at, data: { turnId: 1, state } });
+    const state = apply(initialEventState(), turn(1, 'running'), turn(2, 'completed'), turn(3, 'failed'));
+
+    assert.equal(state.notesVersion, 2);
+});
