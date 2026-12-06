@@ -90,3 +90,13 @@ it('a data migration lets open threads receive the current standing instructions
     expect($open->refresh()->standing_instructions_delivered_at)->toBeNull()
         ->and($closed->refresh()->standing_instructions_delivered_at)->not->toBeNull();
 });
+
+it('gives open threads the standing instructions again once they name the comment rule', function () {
+    $open = Thread::factory()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+    $closed = Thread::factory()->closed()->create(['standing_instructions_delivered_at' => now()->subDay()]);
+
+    (require database_path('migrations/2026_12_24_000003_redeliver_comment_rule_to_open_threads.php'))->up();
+
+    expect($open->refresh()->standing_instructions_delivered_at)->toBeNull()
+        ->and($closed->refresh()->standing_instructions_delivered_at)->not->toBeNull();
+});
