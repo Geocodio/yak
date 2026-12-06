@@ -2,17 +2,22 @@
 
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
+use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Models\PendingSteeringMessage;
-use App\Models\Thread;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadActions;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Mockery\MockInterface;
 
 require_once __DIR__ . '/../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../Support/ThreadTurnsHelpers.php';
@@ -23,7 +28,7 @@ const QUEUE_ROWS = '[data-testid="thread-queued-messages"]';
 /**
  * The turn collaborators, with the account's held slots answered because the page reads them.
  *
- * @return array<string, Mockery\MockInterface>
+ * @return array<string, MockInterface>
  */
 function queuePageFakes(): array
 {
@@ -105,7 +110,7 @@ it('pauses with the stopper\'s name and resumes for everyone', function (string 
 it('shows a failed turn as a pause everyone can resume', function (string $theme) {
     ['thread' => $thread, 'jonas' => $jonas] = queuePageWithTwoWaiting();
     $this->travel(241)->minutes();
-    app(App\Services\Threads\ThreadDriver::class)->tick();
+    app(ThreadDriver::class)->tick();
     $this->actingAs($jonas);
 
     queuePage($thread, $theme)
@@ -131,7 +136,7 @@ it('shows the handover line with how long the request waited', function (string 
     ['thread' => $thread, 'run' => $run, 'priya' => $priya] = queuePageWithTwoWaiting();
     $this->travel(3)->minutes();
     $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
-    $thread->forceFill(['lock_holder' => App\Enums\ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
     app(QueuedMessageRunner::class)->afterTurn($run->refresh());
     $this->actingAs($priya);
 
@@ -144,11 +149,11 @@ it('shows the handover line with how long the request waited', function (string 
 })->with(['light', 'dark']);
 
 it('shows the handover line in the phone\'s embedded conversation at phone width', function (string $theme) {
-    Illuminate\Support\Facades\Queue::fake();
+    Queue::fake();
     [$user, , $headers] = embedPhone();
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'title' => 'Add the export to the reports page']);
-    App\Models\YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $user->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $user->id]);
     app(ThreadParticipants::class)->record($thread, $user);
     app(ThreadParticipants::class)->record($thread, $jonas);
     app(ThreadActions::class)->recordHandover($thread->refresh(), $jonas, null, 3600 + 300, null);
