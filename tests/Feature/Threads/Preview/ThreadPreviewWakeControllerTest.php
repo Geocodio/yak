@@ -1,10 +1,12 @@
 <?php
 
 use App\DataTransferObjects\PreviewWakeOutcome;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\VisibilityWorld;
 
 beforeEach(function () {
@@ -82,3 +84,38 @@ it('answers a hidden thread like an unknown host', function (string $stranger) {
     expect($hidden->getStatusCode())->toBe(404)->and($missing->getStatusCode())->toBe(404)
         ->and($hidden->getContent())->toBe($missing->getContent());
 })->with(['other', 'admin']);
+
+it('sends today\'s headers when the setting is off', function () {
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    config(['yak.threads.app_notes' => false]);
+    Repository::query()->update(['preview_notes_policy_rewrite_enabled' => true]);
+    DB::enableQueryLog();
+
+    $response = wakeRequest($this, $this->host, previewCookie($this->host, $this->world->owner->id))->assertOk();
+
+    $custom = collect($response->headers->keys())->filter(fn (string $name): bool => str_starts_with($name, 'x-upstream-') || str_starts_with($name, 'x-yak-'))->sort()->values()->all();
+
+    expect($custom)->toBe(['x-upstream-host', 'x-upstream-port', 'x-yak-thread-id'])
+        ->and(collect(DB::getQueryLog())->contains(fn (array $query): bool => str_contains($query['query'], 'from "repositories"')))->toBeFalse();
+});
+
+it('answers the policy header only when both settings are on', function () {
+    config(['yak.threads.app_notes' => true]);
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(
+        PreviewWakeOutcome::ready('10.0.0.7', 3000),
+        PreviewWakeOutcome::ready('10.0.0.7', 3000),
+        PreviewWakeOutcome::waking(['Waking']),
+        PreviewWakeOutcome::failing('closed'),
+    );
+    $cookie = previewCookie($this->host, $this->world->owner->id);
+    $repository = Repository::query()->where('slug', $this->thread->repo)->firstOrFail();
+
+    wakeRequest($this, $this->host, $cookie)->assertOk()->assertHeaderMissing('X-Yak-App-Notes-Policy');
+
+    $repository->update(['preview_notes_policy_rewrite_enabled' => true]);
+    wakeRequest($this, $this->host, $cookie)->assertOk()->assertHeader('X-Yak-App-Notes-Policy', 'rewrite');
+
+    wakeRequest($this, $this->host, $cookie)->assertStatus(425)->assertHeaderMissing('X-Yak-App-Notes-Policy');
+
+    wakeRequest($this, $this->host, $cookie)->assertStatus(502)->assertHeaderMissing('X-Yak-App-Notes-Policy');
+});
