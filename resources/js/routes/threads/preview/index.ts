@@ -243,7 +243,7 @@ restore.post = (args: { thread: string | { public_id: string } } | [thread: stri
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:27
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:29
 * @route '/internal/threads/preview/wake'
 */
 export const wake = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -258,7 +258,7 @@ wake.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:27
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:29
 * @route '/internal/threads/preview/wake'
 */
 wake.url = (options?: RouteQueryOptions) => {
@@ -267,7 +267,7 @@ wake.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:27
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:29
 * @route '/internal/threads/preview/wake'
 */
 wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -277,7 +277,7 @@ wake.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\ThreadPreviewWakeController::__invoke
-* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:27
+* @see app/Http/Controllers/Internal/ThreadPreviewWakeController.php:29
 * @route '/internal/threads/preview/wake'
 */
 wake.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
