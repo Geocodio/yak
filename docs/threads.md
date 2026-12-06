@@ -71,6 +71,8 @@ The composer is disabled, with a short reason, when the thread is closed, when i
 
 A turn does not end the moment Claude writes its answer. Yak waits 30 seconds with no activity, and it never ends a turn while Claude has a tool call or a background task still running. During this window the header still shows **Working** and **Stop** stays visible. A message you send in that window is handed to the running turn instead of starting a new one. After the window the turn ends and the sandbox can pause. You can change the 30 seconds with `YAK_THREADS_TURN_GRACE_SECONDS`.
 
+When the turn ends and a request is waiting, Yak waits a further 2 seconds so messages that arrive together are not split across turns, then starts the next request. You can change the 2 seconds with `YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS`.
+
 ## Statuses
 
 The pill beside the thread title shows what the thread is doing. It shows nothing when the thread is idle.
@@ -209,6 +211,20 @@ While a teammate types a request, "Jonas is writing to Claude" appears at the to
 Hovering Stop says whose work it would end and who is here, for example "Stops Claude's work for Jonas" and "Jonas and Priya are here". A thread with one person shows no hint.
 
 All of this needs realtime (Reverb) to be configured. Without it the thread works as before and shows none of it.
+
+## Asking Claude: steer and queue
+
+When several people work in one thread, Claude works for one person at a time. The person Claude works for steers: their messages go into the running turn. A message from anyone else, and every message from Slack, Linear or a GitHub review, waits as its own request with its sender's name on it. A message that answers one of Claude's questions counts only from the person Claude works for.
+
+- **One turn per request.** Yak starts each waiting request as its own turn, in order, after the 2 second settle time (`YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS`). Requests are never merged.
+- **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.
+- **The queue above the composer.** The row **Working for** names the person and their request. Each waiting request shows **Next**, the sender's name and a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
+- **Handover.** When Claude starts the next request, the conversation says **Now working for** the person and how long the request waited. The person also gets a push notification.
+- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
+- **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. When the request is someone else's, the conversation records who did it. **Add to the current work** on a **Next** row turns it into a steer while a turn runs.
+- **Models.** Only the person Claude works for can switch the model of the running turn. A waiting request keeps the model it was sent with.
+
+A person working alone sees none of the names: the rows read **Next** and **Paused**, the conversation gets no extra lines, and no push is sent.
 
 ## Sandbox lifecycle and restore
 
