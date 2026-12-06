@@ -35,7 +35,13 @@ class PendingSteeringMessage extends Model
     /** Sources Yak writes itself (its own notes and CI hand-offs): never a person's request. */
     public const array YAK_SOURCES = ['system', 'ci'];
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions'];
+    /** Queued on a task chain from a channel: runs as its own follow-up task. */
+    public const string STARTS_AS_FOLLOW_UP_TASK = 'follow_up_task';
+
+    /** A pull request comment on a thread: runs as a repository event turn. */
+    public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
+
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -227,6 +233,65 @@ class PendingSteeringMessage extends Model
         $query->whereNotExists(fn ($read) => $read->from('thread_turn_messages')
             ->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id')
             ->whereIn('thread_turn_messages.state', [TurnMessageState::Started->value, TurnMessageState::Completed->value]));
+    }
+
+    /**
+     * A waiting request: a message queued behind the running turn that the agent has not read and that Yak did not
+     * write itself. Each runs as its own turn, under its own sender.
+     *
+     * @param  Builder<PendingSteeringMessage>  $query
+     */
+    public function scopeQueuedRequests(Builder $query): void
+    {
+        $query->where('mode', SteeringMode::Queue)->whereNotIn('source', self::YAK_SOURCES)->unread();
+    }
+
+    /**
+     * Queue order: by position where one was written, else by arrival.
+     *
+     * @param  Builder<PendingSteeringMessage>  $query
+     */
+    public function scopeInQueueOrder(Builder $query): void
+    {
+        $query->orderByRaw('coalesce(position, id)')->orderBy('id');
+    }
+
+    /**
+     * The thread's waiting requests in queue order. Matches nothing for a thread without a task.
+     *
+     * @return Builder<PendingSteeringMessage>
+     */
+    public static function queuedRequestsFor(Thread $thread): Builder
+    {
+        return self::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->queuedRequests()->inQueueOrder();
+    }
+
+    /**
+     * The request that runs next.
+     */
+    public static function nextRequestFor(Thread $thread): ?self
+    {
+        return self::queuedRequestsFor($thread)->first();
+    }
+
+    /**
+     * Yak's own unread notes (`system`, `ci`) on the task's conversation, with their files, oldest first. They ride
+     * along with whatever turn starts next. An answer-only task takes none.
+     *
+     * @return Collection<int, self>
+     */
+    public static function yakNotesFor(YakTask $task): Collection
+    {
+        if ($task->answer_only) {
+            return new Collection;
+        }
+
+        return self::where('root_task_id', $task->rootTask()->id)
+            ->whereIn('source', self::YAK_SOURCES)
+            ->unread()
+            ->with('attachments')
+            ->orderBy('id')
+            ->get();
     }
 
     /**

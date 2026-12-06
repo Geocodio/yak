@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -76,6 +78,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $last_activity_at
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $shared_work_started_at
+ * @property QueuePauseReason|null $queue_paused_reason
+ * @property int|null $queue_paused_by_user_id
+ * @property CarbonImmutable|null $queue_paused_at
  * @property CarbonImmutable|null $first_teleported_at
  * @property CarbonImmutable|null $waiting_for_computer_at
  * @property string|null $teleport_requested_running_turn
@@ -143,6 +148,8 @@ class Thread extends Model
             'lock_holder' => ThreadLockHolder::class,
             'owner_side' => ThreadOwnerSide::class,
             'blocked_reason' => ThreadBlockReason::class,
+            'queue_paused_reason' => QueuePauseReason::class,
+            'queue_paused_at' => 'datetime',
             'destroy_after_hours' => 'integer',
             'fresh_session_pending' => 'boolean',
             'slash_commands' => 'array',
@@ -301,7 +308,25 @@ class Thread extends Model
      */
     public function messagesRootTask(): YakTask
     {
-        return $this->tasks()->oldest('id')->firstOrFail()->rootTask();
+        return $this->messagesRootTaskOrNull() ?? throw (new ModelNotFoundException)->setModel(YakTask::class);
+    }
+
+    /**
+     * The same root, or null for a thread that has no task yet.
+     */
+    public function messagesRootTaskOrNull(): ?YakTask
+    {
+        return $this->tasks()->oldest('id')->first()?->rootTask();
+    }
+
+    /**
+     * The person who paused the thread's queue.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function queuePausedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'queue_paused_by_user_id');
     }
 
     /**
