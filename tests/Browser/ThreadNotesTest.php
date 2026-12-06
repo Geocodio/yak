@@ -3,6 +3,7 @@
 use App\Enums\NoteSurface;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Events\ThreadDiffUpdated;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -452,3 +453,117 @@ it('with a teammate, a note shows its author\'s name and colour', function () {
         ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Jonas')
         ->assertPresent('[data-testid="note-set-card"] [data-person-colour]');
 });
+
+/**
+ * One screenshot of the page, named for the evidence folder; the PNG lands in tests/Browser/Screenshots.
+ */
+function notesShot(mixed $page, string $name, string $theme, ?string $selector = null): void
+{
+    $page->wait(1.5);
+    $selector === null ? $page->screenshot(fullPage: false, filename: "{$name}-{$theme}") : $page->screenshotElement($selector, "{$name}-{$theme}");
+}
+
+/**
+ * Ends the running turn the way the runner does: its last line, then the grace period and the driver tick.
+ */
+function endNotesTurn(Thread $thread, TaskRun $run): void
+{
+    pushRecapLine($thread, resultEvent('Done.'));
+    pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
+    test()->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
+    app(ThreadDriver::class)->tick();
+}
+
+it('records the notes states for the evidence folder', function (string $theme) {
+    if (! env('NOTES_EVIDENCE')) {
+        $this->markTestSkipped('Set NOTES_EVIDENCE=1 to record the notes screenshots.');
+    }
+
+    [$thread, $priya, $jonas] = notesBrowserWorld();
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets'])->save();
+    $open = fn (): mixed => notesPage($thread, $priya, $theme, 1440)->click('[data-testid="thread-dock-toggle-files"]')->wait(1.5);
+
+    // 01 and 02: a selection with the Add note button, then the draft.
+    $page = $open();
+    selectDiffLines($page, 'new', 22, 24);
+    notesShot($page, '01-diff-selection-add-note', $theme);
+    $page->click('[data-testid="note-add-button"]')->type('[data-testid="note-editor-body"]', 'Use the shared formatDate helper here.');
+    notesShot($page, '02-note-draft', $theme);
+    $page->click('[data-testid="note-editor-save"]')->wait(1);
+    postNote($thread, $priya, notePayload('Rename this.', 25, ['const third = 3;']))->assertCreated();
+
+    // 03: pins and the tray with two ready notes.
+    $page = $open();
+    notesShot($page, '03-pins-and-tray-ready', $theme);
+
+    // 04: Claude is busy, the set waits in the queue.
+    $busy = recapAsk($thread->refresh(), $priya, 'Also check the footer.');
+    startRecapTurn($thread, $busy);
+    sendNotes($thread, $priya)->assertOk();
+    notesShot($open(), '04-tray-waiting', $theme);
+
+    // 05: the first turn ends, Claude starts on the set.
+    endNotesTurn($thread, $busy);
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    startRecapTurn($thread, $run);
+    notesShot($open(), '05-tray-working-and-card', $theme);
+
+    // 06: one note done, one not done.
+    expect(reportNote($thread, ['note' => 1, 'outcome' => 'done', 'summary' => 'Used the helper.'])->isError)->toBeFalse();
+    expect(reportNote($thread, ['note' => 2, 'outcome' => 'not_done', 'summary' => 'The name is public API.'])->isError)->toBeFalse();
+    endNotesTurn($thread, $run);
+    $page = $open();
+    notesShot($page, '06-done-pins-mark-and-tray', $theme);
+
+    // 07: a new note whose lines are gone from the file turns outdated at the next capture.
+    postNote($thread, $priya, notePayload('Check this line.', 26, ['const fourth = 4;']))->assertCreated();
+    $source = implode("\n", array_map(fn (int $line): string => "filler {$line}", range(1, 60))) . "\n";
+    app()->instance(SandboxManager::class, new class($source) extends FakeSandboxManager
+    {
+        public function __construct(private readonly string $source) {}
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            return str_contains((string) ($command[2] ?? ''), 'base64') ? Process::result(strlen($this->source) . "\n" . base64_encode($this->source) . "\n-\n") : Process::result("f\t3\ta.txt\0");
+        }
+
+        public function state(Thread $thread): ThreadSandboxState
+        {
+            return ThreadSandboxState::Running;
+        }
+    });
+    ThreadDiffUpdated::dispatch($thread->refresh(), ThreadDiff::query()->where('thread_id', $thread->id)->firstOrFail());
+    $page = $open();
+    $page->assertPresent('[data-testid="note-pin"][data-note-number="3"][data-note-state="outdated"]')->click('[data-testid="note-pin"][data-note-number="3"]');
+    notesShot($page, '07-not-done-and-outdated', $theme);
+
+    // 09: the note set card in the conversation.
+    notesShot($open(), '09-note-set-card', $theme, '[data-testid="note-set-card"]');
+
+    // 10: a teammate's note shows its author.
+    postNote($thread, $jonas, notePayload('Is this covered by a test?', 27, ['const fifth = 5;']))->assertCreated();
+    $page = $open();
+    $page->click('[data-testid="note-pin"][data-note-number="4"]');
+    notesShot($page, '10-with-a-teammate', $theme);
+
+    // 11: the phone's embedded conversation.
+    [, $headers] = phoneWithHeaders(['user_id' => $priya->id]);
+    notesShot(visitEmbedThread($thread, $headers, 375, 800, $theme === 'dark'), '11-embed-card-375', $theme);
+})->with(['light', 'dark']);
+
+it('records the source file pin for the evidence folder', function (string $theme) {
+    if (! env('NOTES_EVIDENCE')) {
+        $this->markTestSkipped('Set NOTES_EVIDENCE=1 to record the notes screenshots.');
+    }
+
+    [$thread] = notesSourceWorld();
+    test()->actingAs($thread->owner)->postJson(route('threads.notes.store', $thread), notePayload('Make these a list.', 3, ['three', 'four', 'five'], 'a.txt'))->assertCreated();
+
+    $pending = visit(route('threads.show', $thread));
+    $page = ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1440, 900)
+        ->click('[data-testid="thread-dock-toggle-files"]')
+        ->click('[data-testid="files-tree-item"]')
+        ->wait(1.5)
+        ->click('[data-testid="note-pin"]');
+    notesShot($page, '08-source-file-pin', $theme);
+})->with(['light', 'dark']);
