@@ -25,6 +25,7 @@ function recapWorld(): array
 {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'steer', 'interrupt')->byDefault();
+    $fakes['concurrency']->shouldReceive('heldCount')->andReturn(0)->byDefault();
     [$thread, $task] = threadWithTask();
     $priya = User::factory()->create(['name' => 'Priya Nair']);
     $jonas = User::factory()->create(['name' => 'Jonas Lund']);

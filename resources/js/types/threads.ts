@@ -202,6 +202,21 @@ export type ThreadRunDetails = {
     errorLogTruncated: boolean;
 };
 
+export type ThreadRecapItem = {
+    kind: 'request' | 'comment' | (string & {});
+    at: string;
+    person: PersonRef | null;
+    text: string;
+    sequence: number;
+};
+
+export type ThreadRecap = {
+    since: string | null;
+    afterSequence: number | null;
+    items: ThreadRecapItem[];
+    hasEarlier: boolean;
+};
+
 export type ThreadRunSummary = { runId: string; afterSequence: number; durationSeconds: number; stepCount: number; isRetry: boolean; model: string | null; /** The run's turn has not ended. */ isActive: boolean; startedAt: string | null;
     /** Who asked for this run: the author of its first message. */
     requester: PersonRef | null;
@@ -317,6 +332,8 @@ export type ThreadPageData = {
     queue: ThreadQueue | null;
     /** Web only: the runs of the thread, so each answer can offer its full log. */
     runs: ThreadRunSummary[];
+    /** Web only: what happened since the viewer last left, or null. */
+    recap: ThreadRecap | null;
     /** Web only: Claude's agents and workflows and the sub-threads, for the Agents panel. */
     agents: ThreadAgentsData;
     /** Web only: the slash commands the composer offers, Yak's own first. */

@@ -8,6 +8,7 @@ use App\Http\Resources\ThreadCardsData;
 use App\Http\Resources\ThreadPageData;
 use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
+use App\Http\Resources\ThreadRecapData;
 use App\Http\Resources\ThreadRequestData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadShowData;
@@ -43,7 +44,8 @@ class ThreadController extends Controller
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),
             'queuedMessages' => $queuedMessages = ThreadQueuedMessagesData::for($thread, $request->user()),
             'queue' => ThreadQueueData::for($thread, $request->user(), $queuedMessages),
-            'runs' => ThreadRunLogData::runs($thread),
+            'runs' => $runs = ThreadRunLogData::runs($thread),
+            'recap' => ThreadRecapData::for($thread, $request->user(), $runs),
             'agents' => ThreadAgentsData::for($thread),
             'slashCommands' => app(SlashCommands::class)->forThread($thread),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
