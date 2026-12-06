@@ -384,7 +384,7 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
 
             return;
         }
-        if (followed === null || followed === 'gone' || followedKey === openedByFollow.current) {
+        if (followed === null || followedKey === openedByFollow.current) {
             return;
         }
         openedByFollow.current = followedKey;
