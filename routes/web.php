@@ -105,6 +105,7 @@ use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
+use App\Http\Controllers\Threads\ThreadCommentController;
 use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
 use App\Http\Controllers\Threads\ThreadDestroyController;
@@ -356,6 +357,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('thread.drive')
         ->name('threads.stop');
     Route::middleware('thread.drive')->group(function (): void {
+        Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {

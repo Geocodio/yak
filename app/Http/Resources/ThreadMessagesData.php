@@ -332,8 +332,18 @@ final class ThreadMessagesData
      */
     private static function markMentions(string $html, ?array $card): string
     {
-        foreach ((array) ($card['mentions'] ?? []) as $name) {
-            if (is_string($name) && $name !== '') {
+        return self::markNames($html, array_values(array_filter((array) ($card['mentions'] ?? []), 'is_string')));
+    }
+
+    /**
+     * Wraps each `@name` of the rendered HTML in a `<mark data-mention>`.
+     *
+     * @param  list<string>  $names
+     */
+    public static function markNames(string $html, array $names): string
+    {
+        foreach ($names as $name) {
+            if ($name !== '') {
                 $mention = '@' . e($name);
                 $html = str_replace($mention, "<mark data-mention>{$mention}</mark>", $html);
             }
