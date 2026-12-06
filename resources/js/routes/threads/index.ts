@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 import messages from './messages'
 import agents from './agents'
+import people from './people'
 import comments from './comments'
 import stepLimit from './step-limit'
 import repositoryAnswer from './repository-answer'
@@ -1118,6 +1119,7 @@ const threads = {
     messages: Object.assign(messages, messages),
     agents: Object.assign(agents, agents),
     stop: Object.assign(stop, stop),
+    people: Object.assign(people, people),
     comments: Object.assign(comments, comments),
     stepLimit: Object.assign(stepLimit, stepLimit),
     repositoryAnswer: Object.assign(repositoryAnswer, repositoryAnswer),

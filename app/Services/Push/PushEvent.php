@@ -9,4 +9,5 @@ enum PushEvent: string
     case StackUsage = 'stack_usage';
     case PullRequest = 'pull_request';
     case RequestStarted = 'request_started';
+    case Mention = 'mention';
 }

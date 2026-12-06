@@ -117,6 +117,7 @@ use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
+use App\Http\Controllers\Threads\ThreadPeopleController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
@@ -357,6 +358,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('thread.drive')
         ->name('threads.stop');
     Route::middleware('thread.drive')->group(function (): void {
+        Route::get('threads/{thread}/people', ThreadPeopleController::class)->name('threads.people.index');
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');

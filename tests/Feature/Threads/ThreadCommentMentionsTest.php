@@ -1,0 +1,128 @@
+<?php
+
+use App\Enums\ThreadVisibility;
+use App\Models\Thread;
+use App\Models\ThreadComment;
+use App\Models\ThreadEvent;
+use App\Models\ThreadShare;
+use App\Models\User;
+use App\Services\Push\ThreadPresence;
+use App\Services\Push\ThreadPushNotification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Tests\Support\FakePushEndpoint;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+beforeEach(function () {
+    Notification::fake();
+    $this->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnFalse()->byDefault();
+    $this->push = FakePushEndpoint::install();
+    [$this->thread] = threadWithTask();
+    $this->priya = User::factory()->create(['name' => 'Priya Nair']);
+    $this->jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $this->push->subscription($this->jonas);
+});
+
+function commentAs(User $author, Thread $thread, string $body): void
+{
+    test()->actingAs($author)->postJson(route('threads.comments.store', $thread), ['body' => $body])->assertOk();
+}
+
+function mentionNotifications(User $user)
+{
+    return Notification::sent($user, ThreadPushNotification::class);
+}
+
+it("notifies a mentioned teammate once with the comment's start", function () {
+    commentAs($this->priya, $this->thread, '@Jonas Lund can you check');
+
+    $comment = ThreadComment::query()->sole();
+    $notifications = mentionNotifications($this->jonas);
+    $event = ThreadEvent::query()->where('type', 'comment')->sole();
+
+    expect($notifications)->toHaveCount(1)
+        ->and($notifications->first()->payload['event'])->toBe('mention')
+        ->and($notifications->first()->payload['body'])->toBe('Priya mentioned you: @Jonas Lund can you check')
+        ->and($notifications->first()->payload['url'])->toEndWith("#comment-{$comment->id}")
+        ->and($notifications->first()->payload['tag'])->toBe("comment-{$comment->id}")
+        ->and($comment->mentions)->toBe([$this->jonas->id])
+        ->and($event->payload['mentions'][0]['id'])->toBe($this->jonas->id)
+        ->and($event->payload['html'])->toContain('<mark data-mention>@Jonas Lund</mark>');
+});
+
+it('notifies once for a repeated send key', function () {
+    $key = '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e11';
+
+    foreach ([1, 2] as $attempt) {
+        $this->actingAs($this->priya)->postJson(route('threads.comments.store', $this->thread), ['body' => '@Jonas Lund hi', 'send_key' => $key])->assertOk();
+    }
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(1);
+});
+
+it('does not notify someone who cannot see a private thread', function () {
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id])->save();
+
+    commentAs($this->priya, $this->thread, '@Jonas Lund are you there');
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(0)
+        ->and(ThreadComment::query()->sole()->mentions)->toBe([])
+        ->and(ThreadEvent::query()->where('type', 'comment')->sole()->payload['html'])->not->toContain('<mark');
+
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
+    commentAs($this->priya, $this->thread, '@Jonas Lund now you can');
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(1);
+});
+
+it('does not notify the author', function () {
+    $this->push->subscription($this->priya);
+
+    commentAs($this->priya, $this->thread, 'Note to self: @Priya Nair');
+
+    expect(mentionNotifications($this->priya))->toHaveCount(0)->and(ThreadComment::query()->sole()->mentions)->toBe([]);
+});
+
+it('matches the longest name', function (string $body, array $expected) {
+    $sam = User::factory()->create(['name' => 'Sam']);
+    $samExample = User::factory()->create(['name' => 'Sam Example']);
+    $byName = ['Sam' => $sam->id, 'Sam Example' => $samExample->id];
+
+    commentAs($this->priya, $this->thread, $body);
+
+    expect(ThreadComment::query()->sole()->mentions)->toBe(array_map(fn (string $name): int => $byName[$name], $expected));
+})->with([
+    'the full name wins' => ['@Sam Example hi', ['Sam Example']],
+    'a comma ends a name' => ['@Sam, hi', ['Sam']],
+    'a longer word is nobody' => ['@Samuel', []],
+    'both people' => ['@Sam Example and @Sam', ['Sam Example', 'Sam']],
+    'case does not matter' => ['@sam example hi', ['Sam Example']],
+    'not inside an email address' => ['mail jo@Sam.example', []],
+]);
+
+it('skips a person who has the thread open or turned mentions off', function () {
+    $this->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnTrue();
+    commentAs($this->priya, $this->thread, '@Jonas Lund look');
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(0);
+
+    $this->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnFalse();
+    $this->jonas->setPushPreferences(['mention' => false]);
+    commentAs($this->priya, $this->thread, '@Jonas Lund again');
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(0);
+});
+
+it('runs no user query for a comment without an at sign', function () {
+    $selectsOnUsers = 0;
+    DB::listen(function ($query) use (&$selectsOnUsers) {
+        if (str_starts_with(strtolower($query->sql), 'select') && str_contains($query->sql, 'from "users"')) {
+            $selectsOnUsers++;
+        }
+    });
+
+    commentAs($this->priya, $this->thread, 'No names here');
+
+    expect($selectsOnUsers)->toBe(0);
+});

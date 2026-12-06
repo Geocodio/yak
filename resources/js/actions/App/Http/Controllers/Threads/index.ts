@@ -1,6 +1,7 @@
 import ThreadController from './ThreadController'
 import ThreadMessageController from './ThreadMessageController'
 import ThreadAgentController from './ThreadAgentController'
+import ThreadPeopleController from './ThreadPeopleController'
 import ThreadCommentController from './ThreadCommentController'
 import ThreadStepLimitController from './ThreadStepLimitController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
@@ -45,6 +46,7 @@ const Threads = {
     ThreadController: Object.assign(ThreadController, ThreadController),
     ThreadMessageController: Object.assign(ThreadMessageController, ThreadMessageController),
     ThreadAgentController: Object.assign(ThreadAgentController, ThreadAgentController),
+    ThreadPeopleController: Object.assign(ThreadPeopleController, ThreadPeopleController),
     ThreadCommentController: Object.assign(ThreadCommentController, ThreadCommentController),
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),

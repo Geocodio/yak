@@ -54,6 +54,7 @@ class VisibilityRoutes
         'threads.teleport-request.store' => ['POST', '/threads/{thread}/teleport-request', ['acknowledged_private_publish' => true]],
         'threads.teleport-request.destroy' => ['DELETE', '/threads/{thread}/teleport-request'],
         'threads.messages.store' => ['POST', '/threads/{thread}/messages', ['message' => ''], 302],
+        'threads.people.index' => ['GET', '/threads/{thread}/people'],
         'threads.comments.store' => ['POST', '/threads/{thread}/comments', ['body' => ''], 302],
         'threads.stop' => ['POST', '/threads/{thread}/stop'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],

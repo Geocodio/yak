@@ -32,6 +32,25 @@ class ThreadAccess
     }
 
     /**
+     * Everyone who can see the thread: the whole team for a team thread, the owner and the people it is shared with
+     * for a private one. `canSee` keeps a faster path for one person; both answer the same.
+     *
+     * @return Builder<User>
+     */
+    public function peopleWhoCanSee(Thread $thread): Builder
+    {
+        if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
+            return User::query();
+        }
+
+        $ownerId = $thread->effectiveOwnerUserId();
+
+        return User::query()->where(fn (Builder $people) => $people
+            ->whereIn('id', ThreadShare::query()->where('thread_id', $thread->root_thread_id ?? $thread->id)->select('user_id'))
+            ->when($ownerId !== null, fn (Builder $query) => $query->orWhere('id', $ownerId)));
+    }
+
+    /**
      * Whoever can see a thread can take part in it. Only sharing stays with the owner.
      */
     public function canDrive(?User $user, Thread $thread): bool

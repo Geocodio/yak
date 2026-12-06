@@ -8,8 +8,12 @@ use App\Models\Thread;
 use App\Models\ThreadComment;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
 use App\Support\Markdown;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Comments are remarks for the team: stored on their own, shown in the conversation from a stored `comment` thread
@@ -30,8 +34,10 @@ class ThreadComments
     public function add(Thread $thread, User $author, string $body, ?string $sendKey = null): ThreadComment
     {
         $startedSharedWork = false;
+        $isNew = false;
+        $mentioned = [];
 
-        $comment = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $sendKey, &$startedSharedWork): ThreadComment {
+        $comment = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $sendKey, &$startedSharedWork, &$isNew, &$mentioned): ThreadComment {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if ($sendKey !== null) {
@@ -42,6 +48,7 @@ class ThreadComments
                 }
             }
 
+            $isNew = true;
             $hadSharedWork = $locked->hasSharedWork();
             app(ThreadParticipants::class)->record($locked, $author, now());
             $startedSharedWork = ! $hadSharedWork && $locked->hasSharedWork();
@@ -85,16 +92,62 @@ class ThreadComments
             ThreadShowChanged::publish($thread->id);
         }
 
+        if ($isNew) {
+            $this->pushMentions($thread, $author, $comment, $mentioned);
+        }
+
         return $comment;
     }
 
     /**
-     * The people `@Full Name` names in the comment who can see the thread.
+     * The people `@Full Name` names in the comment who can see the thread, never the author. The longest name wins and
+     * a matched span is not matched again, so `@Sam Example` is not also `@Sam`. A name ends at a letter or digit
+     * boundary and an `@` inside a word (an email address) names nobody. A comment with no `@` reads no user.
      *
      * @return list<User>
      */
     private function mentionedIn(Thread $locked, User $author, string $body): array
     {
-        return [];
+        if (! str_contains($body, '@')) {
+            return [];
+        }
+
+        $candidates = app(ThreadAccess::class)->peopleWhoCanSee($locked)->whereKeyNot($author->id)->get()
+            ->sortByDesc(fn (User $user): int => mb_strlen($user->name));
+        $remaining = $body;
+        $mentioned = [];
+
+        foreach ($candidates as $candidate) {
+            $pattern = '/(?<![\p{L}\p{N}])@' . preg_quote($candidate->name, '/') . '(?![\p{L}\p{N}])/iu';
+            $masked = preg_replace($pattern, '', $remaining, -1, $matches);
+
+            if ($masked !== null && $matches > 0) {
+                $mentioned[] = $candidate;
+                $remaining = $masked;
+            }
+        }
+
+        return $mentioned;
+    }
+
+    /**
+     * Pushes each mentioned person once the comment is stored. A failure is reported and never fails the comment.
+     *
+     * @param  list<User>  $mentioned
+     */
+    private function pushMentions(Thread $thread, User $author, ThreadComment $comment, array $mentioned): void
+    {
+        if ($mentioned === []) {
+            return;
+        }
+
+        try {
+            $firstName = Str::before(trim($author->name), ' ');
+            $start = Str::limit(Markdown::toPlainText($comment->body), 80, '');
+
+            app(ThreadPush::class)->send(PushEvent::Mention, $thread, $mentioned, "{$firstName} mentioned you: {$start}", "comment-{$comment->id}", "comment-{$comment->id}");
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 }
