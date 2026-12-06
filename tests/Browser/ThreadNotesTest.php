@@ -1,17 +1,20 @@
 <?php
 
+use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadNote;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadDriver;
+use Illuminate\Support\Facades\Process;
 
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 
@@ -231,4 +234,74 @@ it('shows each pin outcome when Claude is done', function () {
         ->click('[data-testid="note-pin"][data-note-number="2"]')
         ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Not done by Claude')
         ->assertSeeIn('[data-testid="note-pin-bubble"]', 'The name is public API.');
+});
+
+/**
+ * A private thread with a running sandbox whose one file, `a.txt`, holds five lines.
+ *
+ * @return array{0: Thread, 1: FakeSandboxManager}
+ */
+function notesSourceWorld(): array
+{
+    $owner = User::factory()->create();
+    test()->actingAs($owner);
+    $sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $sandboxes);
+    $thread = Thread::factory()->private($owner)->create(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
+    $bytes = "one\ntwo\nthree\nfour\nfive\n";
+    $sandboxes->queueExecResult(Process::result("f\t3\ta.txt\0"));
+    foreach ([1, 2] as $_) {
+        $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
+    }
+
+    return [$thread, $sandboxes];
+}
+
+function openSourceFile(Thread $thread): mixed
+{
+    return visit(route('threads.show', $thread))
+        ->resize(1300, 900)
+        ->click('[data-testid="thread-dock-toggle-files"]')
+        ->click('[data-testid="files-tree-item"]')
+        ->wait(1);
+}
+
+it('adds a note to a range of a source file', function () {
+    [$thread] = notesSourceWorld();
+
+    $page = openSourceFile($thread);
+    $page->click('[data-testid="file-editor"] .cm-content')
+        ->keys('[data-testid="file-editor"] .cm-content', ['ControlOrMeta+Home', 'ArrowDown', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown', 'Shift+End'])
+        ->click('[data-testid="note-add-button"]')
+        ->assertSeeIn('[data-testid="note-editor"]', 'New note · lines 3 to 5')
+        ->type('[data-testid="note-editor-body"]', 'Make these a list.')
+        ->click('[data-testid="note-editor-save"]')
+        ->wait(1)
+        ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-line="3"]');
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    expect($note->anchor)->toMatchArray(['repo' => 'acme/widgets', 'path' => 'a.txt', 'side' => 'file', 'startLine' => 3, 'endLine' => 5])
+        ->and($note->anchor['lines'])->toBe(['three', 'four', 'five']);
+});
+
+it('shows a note made on the diff in the editor too', function () {
+    [$thread] = notesSourceWorld();
+    test()->actingAs($thread->owner)->postJson(route('threads.notes.store', $thread), notePayload('From the diff.', 4, ['four'], 'a.txt'))->assertCreated();
+
+    openSourceFile($thread)
+        ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-line="4"]')
+        ->assertPresent('[data-testid="note-range"]');
+});
+
+it('moves the gutter pin with the line when the person types above it', function () {
+    [$thread] = notesSourceWorld();
+    test()->actingAs($thread->owner)->postJson(route('threads.notes.store', $thread), notePayload('Stays with its line.', 3, ['three'], 'a.txt'))->assertCreated();
+
+    openSourceFile($thread)
+        ->assertPresent('[data-testid="note-pin"][data-note-line="3"]')
+        ->click('[data-testid="file-editor"] .cm-content')
+        ->keys('[data-testid="file-editor"] .cm-content', ['ControlOrMeta+Home', 'Enter', 'Enter'])
+        ->assertPresent('[data-testid="note-pin"][data-note-line="5"]')
+        ->assertMissing('[data-testid="note-pin"][data-note-line="3"]');
 });

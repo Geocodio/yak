@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { ChevronRight, FileCode2, FileDiff, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { FileContentData, FileEntryData, FileScope } from '@/types/thread-files';
@@ -22,7 +23,8 @@ const SCOPES: { id: FileScope; label: string }[] = [
 ];
 
 /** The Everything side of the Files view: the repository and sandbox tree beside the editor. */
-export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges }: PanelProps) {
+export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes }: PanelProps) {
+    const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const tree = useFileTree(thread.id, scope);
     const files = useOpenFile(thread.id);
@@ -231,6 +233,11 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                                             canEdit={active.canEdit}
                                             onDraftChange={(content) => setDrafts((current) => ({ ...current, [active.path]: content }))}
                                             onSave={() => save(active.path)}
+                                            notes={scope === 'repo' ? notes : undefined}
+                                            repo={thread.repo}
+                                            isLayerOn={isLayerOn}
+                                            canAddNotes={canDrive && scope === 'repo' && thread.status === 'open'}
+                                            focusLine={focusRequest?.path === active.path ? (focusRequest.line ?? null) : null}
                                         />
                                     </Suspense>
                                 )}

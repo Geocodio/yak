@@ -14,6 +14,7 @@ export function CodeEditor({
     'data-testid': dataTestId,
     languageExtensions,
     wrapLines = true,
+    onReady,
 }: {
     value: string;
     onChange: (value: string) => void;
@@ -31,16 +32,20 @@ export function CodeEditor({
     languageExtensions?: Extension[];
     /** Wraps long lines instead of letting them widen the editor and the page. On by default; pass `false` to opt out. */
     wrapLines?: boolean;
+    /** Called with the editor view once it exists, and with null when it is torn down. */
+    onReady?: (view: EditorView | null) => void;
 }) {
     const host = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
     const variablesRef = useRef(variables);
     const onChangeRef = useRef(onChange);
     const onSaveRef = useRef(onSave);
+    const onReadyRef = useRef(onReady);
 
     variablesRef.current = variables;
     onChangeRef.current = onChange;
     onSaveRef.current = onSave;
+    onReadyRef.current = onReady;
 
     useEffect(() => {
         const el = host.current!;
@@ -79,8 +84,10 @@ export function CodeEditor({
 
         const view = new EditorView({ state, parent: el });
         viewRef.current = view;
+        onReadyRef.current?.(view);
 
         return () => {
+            onReadyRef.current?.(null);
             view.destroy();
             viewRef.current = null;
         };
