@@ -838,6 +838,18 @@ it("a teammate's composer message does not answer Claude's question and waits as
     expect($task->refresh()->liveClarificationRound())->toBeNull();
 });
 
+it("the one Yak person answers Claude's question in a turn a Slack sender without an account asked for", function () {
+    [$thread, $run, $task, $priya] = threadWithRunningTurn();
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'author_user_id' => null, 'author_name' => 'Jonas Lund', 'source' => 'slack']);
+    questionLineFor($thread, [widthQuestion()]);
+
+    $result = app(ThreadMessageSender::class)->send($thread, $priya, new ThreadMessageInput('laptop', null, null, null, MessageDelivery::Steer, null));
+
+    expect($result->status)->toBe('sent')
+        ->and((array) runnerCommands($thread, 'answer_question')[0]['answers'])->toBe(['Which width?' => 'Laptop'])
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0);
+});
+
 it('starts the queued answer of a detached question, not an older request, while the queue is paused', function () {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');

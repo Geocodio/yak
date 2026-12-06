@@ -214,7 +214,7 @@ All of this needs realtime (Reverb) to be configured. Without it the thread work
 
 ## Asking Claude: steer and queue
 
-When several people work in one thread, Claude works for one person at a time. The person Claude works for steers: their messages go into the running turn. A message from anyone else, and every message from Slack, Linear or a GitHub review, waits as its own request with its sender's name on it. A message that answers one of Claude's questions counts only from the person Claude works for.
+When several people work in one thread, Claude works for one person at a time. The person Claude works for steers: their messages go into the running turn. A message from anyone else, and every message from Slack, Linear or a GitHub review, waits as its own request with its sender's name on it. A message that answers one of Claude's questions counts only from the person Claude works for. When Claude works for a Slack, Linear or GitHub sender without a Yak account, the one Yak person in the thread steers and answers, until a second Yak person works in it.
 
 - **One turn per request.** Yak starts each waiting request as its own turn, in order, after the 2 second settle time (`YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS`). Requests are never merged.
 - **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.

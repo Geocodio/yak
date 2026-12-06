@@ -3,6 +3,9 @@
 use App\Ai\Agents\ReviewFeedbackTriage;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\ResolvedAccount;
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
+use App\Enums\RunnerState;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\TurnState;
@@ -12,16 +15,21 @@ use App\Jobs\RunYakJob;
 use App\Jobs\TriageReviewJob;
 use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\FakeSandboxManager;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -187,4 +195,24 @@ it('puts no person on a task whose source is Yak itself', function () {
     expect($turn['text'])->not->toContain('[Yak: request from')
         ->and($turn['message']->author_user_id)->toBeNull()
         ->and($turn['message']->author_name)->toBeNull();
+});
+
+it('lets the one Yak person steer a turn asked for by a Slack sender without an account, until a second person works in the thread', function () {
+    $context = pendingRunYak(['source' => 'slack', 'started_by_user_id' => null, 'author_user_id' => null, 'author_name' => 'Jonas Lund']);
+    app(ThreadCommands::class)->shouldReceive('steer', 'setModel', 'setEffort');
+    (new RunYakJob($context['task']))->handle();
+    // The runner reports itself busy once the turn goes out; the fake runner never does.
+    $thread = $context['thread']->refresh();
+    $thread->forceFill(['runner_state' => RunnerState::Busy])->save();
+    $send = fn (User $person, string $text, ?string $model = null): string => app(ThreadMessageSender::class)->send($thread->refresh(), $person, new ThreadMessageInput($text, $model, null, (string) Str::uuid(), MessageDelivery::Steer, null))->status;
+
+    expect($send($this->priya, 'Keep the old column', 'opus'))->toBe('sent')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0)
+        ->and($thread->refresh()->model)->toBe('opus')
+        ->and($thread->refresh()->hasSharedWork())->toBeFalse();
+
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    app(ThreadParticipants::class)->record($thread, $sam);
+
+    expect($send($this->priya, 'Also rename the button'))->toBe('queued');
 });

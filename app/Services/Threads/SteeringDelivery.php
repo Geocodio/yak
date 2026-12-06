@@ -7,7 +7,6 @@ use App\Enums\SteeringMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
-use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -48,7 +47,7 @@ class SteeringDelivery
 
             // Only the person Claude works for may switch the model or effort of its turn.
             $isExplicitChoice = $message->model !== null || $message->effort !== null;
-            $mayChangeModel = $isExplicitChoice && $this->isRequesterOrNobody($run, $message);
+            $mayChangeModel = $isExplicitChoice && TurnRequester::mayRedirectAs($run, $message->author_user_id);
 
             if ($mayChangeModel && $message->model !== null && $message->model !== $locked->runner_model) {
                 $this->commands->setModel($locked, $message->model);
@@ -83,12 +82,5 @@ class SteeringDelivery
 
             return true;
         });
-    }
-
-    private function isRequesterOrNobody(TaskRun $run, PendingSteeringMessage $message): bool
-    {
-        $requester = TurnRequester::of($run);
-
-        return $requester->isNobody() || ($requester->user !== null && $requester->user->id === $message->author_user_id);
     }
 }

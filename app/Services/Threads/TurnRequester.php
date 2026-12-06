@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TurnMessageKind;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 
@@ -47,12 +48,33 @@ class TurnRequester
     }
 
     /**
-     * Whether `$user` may steer the run: it works for nobody, or for them.
+     * Whether `$user` may steer the run.
      */
     public static function mayRedirect(TaskRun $run, User $user): bool
     {
+        return self::mayRedirectAs($run, $user->id);
+    }
+
+    /**
+     * Whether the person with `$userId` may steer the run: it works for nobody, or for them, or for a sender without
+     * a Yak account while no second Yak person has worked in the thread, so the one Yak person keeps steering.
+     */
+    public static function mayRedirectAs(TaskRun $run, ?int $userId): bool
+    {
         $requester = self::of($run);
 
-        return $requester->isNobody() || $requester->user?->id === $user->id;
+        if ($requester->isNobody()) {
+            return true;
+        }
+
+        if ($userId === null) {
+            return false;
+        }
+
+        if ($requester->user !== null) {
+            return $requester->user->id === $userId;
+        }
+
+        return Thread::query()->whereKey($run->thread_id)->whereNull('shared_work_started_at')->exists();
     }
 }
