@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readFrameMessage, type FrameAnchor, type FrameMessage, type FrameRect } from './frameMessages';
+
+type Pick = { anchor: FrameAnchor; rect: FrameRect };
+type TrackedAnchor = { key: string; anchor: FrameAnchor };
+
+export type OutputFrame = {
+    isReady: boolean;
+    scroll: { x: number; y: number };
+    rects: Record<string, FrameRect | null>;
+    hover: FrameRect | null;
+    setMode: (on: boolean) => void;
+    track: (anchors: TrackedAnchor[]) => void;
+    scrollTo: (x: number, y: number) => void;
+    onPick: (handler: (pick: Pick) => void) => () => void;
+    onKey: (handler: (key: 'n' | 'Escape') => void) => () => void;
+};
+
+/**
+ * Talks to the notes script inside a framed shared file. The file runs in the same frame and can post anything, so
+ * only messages whose source is this frame's own window and whose shape and size pass `readFrameMessage` count.
+ * Nothing goes to the frame before its `ready`; then the latest mode, anchors and scroll are sent at once.
+ */
+export function useOutputFrame(frame: HTMLIFrameElement | null, src: string): OutputFrame {
+    const [isReady, setIsReady] = useState(false);
+    const [scroll, setScroll] = useState({ x: 0, y: 0 });
+    const [rects, setRects] = useState<Record<string, FrameRect | null>>({});
+    const [hover, setHover] = useState<FrameRect | null>(null);
+    const readyRef = useRef(false);
+    const modeRef = useRef(false);
+    const anchorsRef = useRef<TrackedAnchor[]>([]);
+    const scrollToRef = useRef<{ x: number; y: number } | null>(null);
+    const pickHandlers = useRef(new Set<(pick: Pick) => void>());
+    const keyHandlers = useRef(new Set<(key: 'n' | 'Escape') => void>());
+
+    const post = useCallback(
+        (message: unknown): void => {
+            frame?.contentWindow?.postMessage(message, '*');
+        },
+        [frame],
+    );
+
+    useEffect(() => {
+        readyRef.current = false;
+        setIsReady(false);
+        setHover(null);
+    }, [src, frame]);
+
+    useEffect(() => {
+        const receive = (event: MessageEvent): void => {
+            if (frame === null || event.source !== frame.contentWindow) {
+                return;
+            }
+
+            const message: FrameMessage | null = readFrameMessage(event.data);
+
+            if (message === null) {
+                return;
+            }
+
+            switch (message.type) {
+                case 'yak.notes.ready':
+                    readyRef.current = true;
+                    setIsReady(true);
+                    setScroll({ x: 0, y: 0 });
+                    post({ type: 'yak.notes.mode', on: modeRef.current });
+                    post({ type: 'yak.notes.track', anchors: anchorsRef.current });
+                    if (scrollToRef.current !== null) {
+                        post({ type: 'yak.notes.scrollTo', ...scrollToRef.current });
+                        scrollToRef.current = null;
+                    }
+                    break;
+                case 'yak.notes.pick':
+                    pickHandlers.current.forEach((handler) => handler({ anchor: message.anchor, rect: message.rect }));
+                    break;
+                case 'yak.notes.hover':
+                    setHover(message.rect);
+                    break;
+                case 'yak.notes.rects':
+                    setRects(Object.fromEntries(message.items.map((item) => [item.key, item.rect])));
+                    break;
+                case 'yak.notes.scroll':
+                    setScroll({ x: message.x, y: message.y });
+                    break;
+                case 'yak.notes.key':
+                    keyHandlers.current.forEach((handler) => handler(message.key));
+                    break;
+            }
+        };
+
+        window.addEventListener('message', receive);
+
+        return () => window.removeEventListener('message', receive);
+    }, [frame, post]);
+
+    const setMode = useCallback(
+        (on: boolean): void => {
+            modeRef.current = on;
+            if (readyRef.current) {
+                post({ type: 'yak.notes.mode', on });
+            }
+            if (!on) {
+                setHover(null);
+            }
+        },
+        [post],
+    );
+
+    const track = useCallback(
+        (anchors: TrackedAnchor[]): void => {
+            anchorsRef.current = anchors;
+            if (readyRef.current) {
+                post({ type: 'yak.notes.track', anchors });
+            }
+        },
+        [post],
+    );
+
+    const scrollTo = useCallback(
+        (x: number, y: number): void => {
+            if (readyRef.current) {
+                post({ type: 'yak.notes.scrollTo', x, y });
+            } else {
+                scrollToRef.current = { x, y };
+            }
+        },
+        [post],
+    );
+
+    const onPick = useCallback((handler: (pick: Pick) => void) => {
+        pickHandlers.current.add(handler);
+
+        return () => void pickHandlers.current.delete(handler);
+    }, []);
+
+    const onKey = useCallback((handler: (key: 'n' | 'Escape') => void) => {
+        keyHandlers.current.add(handler);
+
+        return () => void keyHandlers.current.delete(handler);
+    }, []);
+
+    return { isReady, scroll, rects, hover, setMode, track, scrollTo, onPick, onKey };
+}

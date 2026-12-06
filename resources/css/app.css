@@ -734,3 +734,21 @@ details[open] > summary > .activity-chevron {
         transition: opacity 200ms ease;
     }
 }
+
+/*
+ * Outlines drawn over a framed shared file, in the page's own tokens so both themes follow: a dashed line under the
+ * pointer in note mode, and a ring in the note ink around an element a note points at.
+ */
+.output-hover {
+    pointer-events: none;
+    border-radius: 3px;
+    outline: 1.5px dashed var(--text-2);
+    outline-offset: 1px;
+}
+
+.output-pinned {
+    pointer-events: none;
+    border-radius: 3px;
+    outline: 1.5px solid var(--accent);
+    outline-offset: 1px;
+}
