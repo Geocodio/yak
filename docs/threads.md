@@ -246,6 +246,18 @@ This shows only in a thread where a second person has taken part. A person alone
 - **First visit.** A person who opens a shared thread for the first time gets "Catch up" with the latest items, and no line, because everything is new.
 - The same card serves a person who joins a live session and a person who returns the next day.
 
+## Notes on code
+
+A note is a comment pinned to a line or a range of lines. Notes are for Claude: you collect them, send them as one request, and see what became of each one.
+
+- **Make a note.** In the Changes view, select a line or a range in a diff (click a line number, shift-click to extend it). In the Files view, select text in a source file. Press **Add note**, write what you want, and save. A note exists once you save it; an unsaved draft is never stored. Notes can be made on the thread's own repository, in the diff and in the Files view's repository scope, while the thread is open. Context repositories and the whole sandbox do not take notes.
+- **States.** A note is *ready* until it is sent, *sent* while Claude works on it, and *done* when the turn ends. A ready note whose lines have moved or gone is *outdated*: it is not sent, and its author can remove it.
+- **The tray.** The notes you can send collect in a tray at the foot of the Files and Preview views ("3 notes for Claude"). **Send to Claude** sends every ready note as one request. The tray then says "Claude is working on 3 notes", or "3 notes wait in the queue" when Claude is busy with something else. A set is always its own request: it waits in the queue behind the running turn, even for you, and it cannot be edited or switched to "Add to the current work" while it waits.
+- **Outcomes.** Claude reports each note as done or not done, with one line. The pin turns into a check or a dash, the note set in the conversation shows the line ("Not done: The name is public API."), and code Claude wrote for a note carries a small dot ("from note 2"). If Claude finishes without reporting on a note, the note shows done with "Claude did not report on this note". If the turn is stopped or fails, notes Claude had not reported on go back to ready, so they reappear in the tray.
+- **Moving with the code.** After each capture of the diff, Yak finds a ready note's lines again nearby. If it cannot, the note turns outdated. Sent and done notes keep their last place.
+- **Alone and with others.** Alone, notes are numbered and neutral: no names, no colours, no "asked by". Once a second person takes part, each pin, row and dot shows who wrote the note ("asked by Priya"), in their colour, and the recap lists a teammate's ready notes made since you left. A person who sends the set is the one who asked; the authors of its notes count as requesters too, so notes count for "Requested by", for the co-owner check on a pull request, and for the push when the turn finishes.
+- **Phone.** The conversation on the phone shows the note set as a card with numbers only; notes are made on the web.
+
 ## Sandbox lifecycle and restore
 
 The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
