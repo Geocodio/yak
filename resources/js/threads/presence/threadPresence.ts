@@ -7,9 +7,24 @@ import { getEcho } from '../realtime/echo';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
 
-/** The one presence store of the page; the thread page joins it, the header, composer and sidebar read it. */
+const OFFLINE_STATES = ['unavailable', 'disconnected', 'failed'];
+let isWatchingConnection = false;
+
+/**
+ * The one presence store of the page; the thread page joins it, the header, composer and sidebar read it.
+ * While the socket is down nobody counts as here; a short `connecting` blip keeps the faces.
+ */
 export const threadPresence = createThreadPresence((channelName) => {
     const echo = getEcho();
+
+    if (echo !== null && !isWatchingConnection) {
+        isWatchingConnection = true;
+        echo.connector.pusher.connection.bind('state_change', ({ current }: { current: string }) => {
+            if (OFFLINE_STATES.includes(current)) {
+                threadPresence.forgetMembers();
+            }
+        });
+    }
 
     return echo === null ? null : { channel: echo.join(channelName) as unknown as PresenceChannelLike, leave: () => echo.leave(channelName) };
 });

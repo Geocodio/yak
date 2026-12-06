@@ -86,6 +86,30 @@ it('removes a person who closes the thread', function () {
     });
 });
 
+it('forgets who is here while the socket is down and shows them again after a reconnect', function () {
+    withReverbBundle(function () {
+        [$priya, $jonas, $thread, $url] = presenceThread();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        joinAs($jonas, $url);
+        $priyaPage->wait(1)->assertPresent('[data-testid="thread-presence"]');
+
+        $priyaPage->script('window.Echo.connector.pusher.disconnect()');
+        $priyaPage->wait(2)
+            ->assertMissing('[data-testid="thread-presence"]')
+            ->assertMissing("[data-testid=\"thread-row-presence-{$thread->public_id}\"]")
+            ->assertPresent("[data-testid=\"thread-starter-{$thread->public_id}\"]")
+            ->assertNoJavaScriptErrors();
+
+        // The in-process server authorises the rejoin as the last person signed in.
+        test()->actingAs($priya);
+        $priyaPage->script('window.Echo.connector.pusher.connect()');
+        $priyaPage->wait(3)->assertPresent('[data-testid="thread-presence"]');
+
+        expect($priyaPage->script("document.querySelectorAll('" . FACES . "').length"))->toBe(2);
+    });
+});
+
 it('shows nothing to one person in two tabs', function () {
     withReverbBundle(function () {
         [$priya, , $thread, $url] = presenceThread();

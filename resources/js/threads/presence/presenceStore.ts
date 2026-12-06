@@ -106,6 +106,12 @@ export function createThreadPresence(joinChannel: JoinChannel) {
             };
         },
 
+        /** Forgets who is here while the socket is down; the channel's next `here` fills the list again. */
+        forgetMembers(): void {
+            rawMembers = [];
+            publish();
+        },
+
         setKnownPeople(people: PersonRef[]): void {
             knownPeople = people;
             publish();

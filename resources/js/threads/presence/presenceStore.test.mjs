@@ -166,3 +166,19 @@ test('known people recolour the members and notify listeners', () => {
     assert.equal(store.getSnapshot().members[1].colour, 4);
     assert.ok(notified > before);
 });
+
+test('forgets everyone when the socket is down and fills again on here', () => {
+    const fake = fakeJoin();
+    const store = createThreadPresence(fake.joinChannel);
+    store.join('abc');
+    fake.channels[0].here([v(1), v(2)]);
+
+    store.forgetMembers();
+
+    assert.deepEqual(store.getSnapshot(), { threadId: 'abc', members: [] });
+    assert.equal(store.send('typing', { mode: 'ask' }, 1), false);
+
+    fake.channels[0].here([v(1), v(3)]);
+
+    assert.deepEqual(ids(store), [1, 3]);
+});
