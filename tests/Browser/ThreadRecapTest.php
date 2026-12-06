@@ -2,12 +2,13 @@
 
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
+use App\Models\ThreadView;
+use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
-use App\Models\ThreadView;
-use App\Models\User;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadTurns;
 
@@ -28,7 +29,7 @@ function recapBrowserThread(): array
 
     [$thread, $priya, $jonas] = recapWorld();
     $other = Thread::factory()->create(['created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id, 'visibility' => 'team', 'title' => 'Another thread']);
-    \App\Models\YakTask::factory()->create(['thread_id' => $other->id, 'started_by_user_id' => $priya->id]);
+    YakTask::factory()->create(['thread_id' => $other->id, 'started_by_user_id' => $priya->id]);
 
     return [$thread, $other, $priya, $jonas];
 }
