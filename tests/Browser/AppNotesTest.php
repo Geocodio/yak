@@ -4,6 +4,7 @@ use App\Models\Repository;
 use App\Models\ThreadNote;
 
 require_once __DIR__ . '/../Support/AppNotesFixtures.php';
+require_once __DIR__ . '/../Support/SharedPreviewHelpers.php';
 
 const APP_FRAME = '[data-testid="output-frame"]';
 const APP_UNAVAILABLE = '[data-testid="app-notes-unavailable"]';
@@ -93,11 +94,11 @@ it('says only that the script did not start when the repository already allows t
 });
 
 it('recovers when the script starts late', function () {
-    [$thread, $priya] = appNotesPreviewWorld('strict', 7);
+    [$thread, $priya] = appNotesPreviewWorld('strict', 9);
 
     $page = appNotesPage($thread, $priya);
     $page->wait(5.5)->assertPresent(APP_UNAVAILABLE);
-    $page->wait(3)->assertMissing(APP_UNAVAILABLE);
+    $page->wait(4)->assertMissing(APP_UNAVAILABLE);
     $page->click('[data-testid="note-mode-toggle"]')->assertAttribute('[data-testid="note-mode-toggle"]', 'aria-pressed', 'true');
 });
 
@@ -125,4 +126,59 @@ it('shows the plain preview frame when the install setting is off', function () 
         ->assertMissing('[data-testid="note-mode-toggle"]')
         ->assertMissing(APP_UNAVAILABLE)
         ->assertNoJavaScriptErrors();
+});
+
+it('sends app notes to Claude with the others and jumps from Show pin to the pin on the running app', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+    $thread = enableAppPreview($thread);
+
+    $page = appNotesPage($thread, $priya);
+    pinAppNote($page);
+    $page->click('[data-testid="preview-target-picker"]')->click("[data-testid=\"preview-target-file:{$file->public_id}\"]")->wait(1.5);
+    pinSharedPreviewNote($page);
+
+    $page->assertSeeIn('[data-testid="notes-tray"]', '2 notes for Claude')
+        ->assertSeeIn('[data-testid="notes-tray"]', '1 on the running app, 1 on board.html');
+
+    $page->click('[data-testid="notes-tray-send"]')->wait(1.5);
+    $page->click('[data-testid="thread-dock-toggle-preview"]')->wait(0.5)->assertMissing('[data-testid="preview-panel"]');
+    $page->assertSeeIn('[data-testid="note-set-card"]', 'Running app · “Call with Marta Visser”');
+
+    $page->hover('[data-testid="note-set-card"]')->click('[data-testid="note-set-row"][data-note-number="1"] [data-testid="note-set-show-pin"]')->wait(3);
+
+    $page->assertPresent('[data-testid="app-preview-view"]')
+        ->assertPresent('[data-testid="note-pin-bubble"]')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Add the call date here.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows the picture link once the picture exists', function () {
+    [$thread, $priya] = appNotesPreviewWorld();
+
+    $page = appNotesPage($thread, $priya);
+    pinAppNote($page);
+    $page->click('[data-testid="note-pin"]')->wait(0.3)->assertPresent('[data-testid="note-pin-bubble"]')->assertMissing('[data-testid="note-pin-screenshot"]');
+
+    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    runAppNoteScreenshot($thread, $note);
+
+    $page = appNotesPage($thread, $priya);
+    $page->click('[data-testid="note-pin"]')->wait(0.3);
+    $attachmentId = $note->refresh()->appAnchor()['screenshotAttachmentId'];
+
+    expect($attachmentId)->not->toBeNull();
+    $page->assertSeeIn('[data-testid="note-pin-screenshot"]', 'Screenshot')
+        ->assertAttributeContains('[data-testid="note-pin-screenshot"]', 'href', "/task-attachments/{$attachmentId}");
+});
+
+it('counts open notes on the running app in the picker', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+    $thread = enableAppPreview($thread);
+
+    $page = appNotesPage($thread, $priya);
+    pinAppNote($page);
+    $page->click('[data-testid="preview-target-picker"]')->wait(0.3);
+
+    $page->assertSeeIn('[data-testid="preview-target-app"] [data-testid="preview-target-notes"]', '1')
+        ->assertMissing("[data-testid=\"preview-target-file:{$file->public_id}\"] [data-testid=\"preview-target-notes\"]");
 });

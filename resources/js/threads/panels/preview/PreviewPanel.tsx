@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
-import { isSharedFileNote } from '@/types/thread-notes';
+import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
 import { outputTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import type { PanelProps } from '@/threads/panels';
@@ -35,6 +35,8 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
         for (const note of notes?.notes ?? []) {
             if (isSharedFileNote(note) && ['ready', 'sent', 'outdated'].includes(note.state)) {
                 counts[`file:${note.anchor.artifactId}`] = (counts[`file:${note.anchor.artifactId}`] ?? 0) + 1;
+            } else if (isAppNote(note) && ['ready', 'sent', 'outdated'].includes(note.state)) {
+                counts.app = (counts.app ?? 0) + 1;
             }
         }
 

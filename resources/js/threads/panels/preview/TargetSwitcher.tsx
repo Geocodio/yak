@@ -33,7 +33,7 @@ function Row({ target, isActive, isSelected, count, onChoose }: { target: Output
             <span className="shrink-0 text-muted">{iconFor(target)}</span>
             <span className="min-w-0 flex-1 truncate">{labelFor(target)}</span>
             {target.host !== null && <span className="shrink-0 text-[11.5px] font-normal text-faint">{target.host}</span>}
-            {target.kind === 'file' && count > 0 && (
+            {count > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] font-normal text-muted" data-testid="preview-target-notes">
                     <MapPin size={11} aria-hidden />
                     {count}

@@ -18,7 +18,6 @@ use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Support\AttachmentNumbering;
-use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
@@ -26,54 +25,6 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
-
-/**
- * A white page picture, as the sandbox's browser writes it.
- */
-function notePagePng(int $width = 1280, int $height = 2000): string
-{
-    $image = imagecreatetruecolor($width, $height);
-    imagefill($image, 0, 0, (int) imagecolorallocate($image, 255, 255, 255));
-    ob_start();
-    imagepng($image);
-
-    return (string) ob_get_clean();
-}
-
-/**
- * The shell the job pulls the picture with: it writes what `$onPull` gives (or throws what it throws) and records the
- * remote path it was asked for.
- */
-function noteFakeShell(Closure $onPull): SandboxShell
-{
-    return new class($onPull) implements SandboxShell
-    {
-        /** @var list<string> */
-        public array $pulled = [];
-
-        public function __construct(private readonly Closure $onPull) {}
-
-        public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null): ProcessResult
-        {
-            return Process::result();
-        }
-
-        public function pullFile(string $containerName, string $remotePath, string $localPath): void
-        {
-            $this->pulled[] = $remotePath;
-            file_put_contents($localPath, ($this->onPull)($localPath));
-        }
-
-        public function pullDirectory(string $containerName, string $remotePath, string $localPath): void {}
-
-        public function pushFile(string $containerName, string $localPath, string $remotePath): void {}
-
-        public function fileExists(string $containerName, string $path): bool
-        {
-            return false;
-        }
-    };
-}
 
 /**
  * A thread with a running sandbox, a dev server that answered on port 5173 and one app note, with the browser and the

@@ -1,5 +1,5 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
-import { isCodeNote, isSharedFileNote } from '@/types/thread-notes';
+import { isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -301,6 +301,13 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         selectDock('preview');
         setPhoneTab('preview');
     };
+    /** Opens Preview on the running app at a page, on a note's pin. */
+    const openRunningApp = (path: string, noteNumber: number) => {
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: 'app', noteNumber, id: previewRequestCounter.current, path });
+        selectDock('preview');
+        setPhoneTab('preview');
+    };
     /** Opens the output a teammate has open: a shared file, the running app or a preview, or a code file. */
     const openSpot = (spot: Spot) => {
         if (spot.target.startsWith('file:')) {
@@ -351,6 +358,11 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
 
         if (note !== undefined && isSharedFileNote(note)) {
             openSharedFile(note.anchor.artifactId, number);
+
+            return;
+        }
+        if (note !== undefined && isAppNote(note)) {
+            openRunningApp(note.anchor.path, number);
 
             return;
         }

@@ -1,7 +1,7 @@
-import { Check, Minus } from 'lucide-react';
+import { Check, Image, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { FloatingBox } from './FloatingBox';
-import { isCodeNote, type ThreadNote } from '@/types/thread-notes';
+import { isAppNote, isCodeNote, type ThreadNote } from '@/types/thread-notes';
 import { NoteEditor } from './NoteEditor';
 import { lineLabel } from './noteRanges';
 
@@ -61,6 +61,12 @@ export function NoteBubble({ note, isLayerOn, onEdit, onRemove }: BubbleProps) {
                         <code>{isCodeNote(note) ? note.anchor.lines.join('\n') : note.anchor.text}</code>
                     </pre>
                 </>
+            )}
+            {isAppNote(note) && note.anchor.screenshotUrl !== null && (
+                <a href={note.anchor.screenshotUrl} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 text-[12px] text-accent-text hover:underline" data-testid="note-pin-screenshot">
+                    <Image size={12} aria-hidden />
+                    Screenshot
+                </a>
             )}
             {lines.map((line, index) => (
                 <p key={index} className={index === 0 ? 'font-medium' : 'text-muted'}>
