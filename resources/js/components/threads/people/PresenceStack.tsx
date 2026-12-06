@@ -42,29 +42,29 @@ export function PresenceStack({ members, myId, variant, testId, followableIds = 
                 const isFollowed = followingId !== null && person.id === followingId;
                 const dot = <span className="absolute -right-0.5 -bottom-0.5 size-[9px] rounded-pill bg-ok ring-2 ring-app" aria-hidden />;
 
-                if (isFollowable) {
-                    return (
-                        <Tooltip key={person.id} label={followTooltip(person, isFollowed)}>
-                            <button
-                                type="button"
-                                className={`presence-enter relative flex shrink-0 cursor-pointer rounded-pill ${isFollowed ? 'ring-2 ring-[var(--person)] ring-offset-2 ring-offset-app' : ''}`}
-                                onClick={() => onFollow(person)}
-                                aria-pressed={isFollowed}
-                                aria-label={followTooltip(person, isFollowed)}
-                                data-person-id={person.id}
-                                data-followable="true"
-                                data-person-colour={person.colour ?? undefined}
-                            >
-                                {face}
-                                {dot}
-                            </button>
-                        </Tooltip>
-                    );
-                }
+                const label = isFollowable ? followTooltip(person, isFollowed) : person.id === myId ? `${person.name} (you)` : person.name;
+                const follow = (): void => onFollow?.(person);
 
+                // One element in both states, so opening or closing an output neither replays the entrance nor loses the tooltip.
                 return isHeader ? (
-                    <Tooltip key={person.id} label={person.id === myId ? `${person.name} (you)` : person.name}>
-                        <span className="presence-enter relative flex shrink-0" data-person-id={person.id}>
+                    <Tooltip key={person.id} label={label}>
+                        <span
+                            className={`presence-enter relative flex shrink-0 rounded-pill ${isFollowable ? 'cursor-pointer' : ''} ${isFollowed ? 'ring-2 ring-[var(--person)] ring-offset-2 ring-offset-app' : ''}`}
+                            role={isFollowable ? 'button' : undefined}
+                            tabIndex={isFollowable ? 0 : undefined}
+                            onClick={isFollowable ? follow : undefined}
+                            onKeyDown={isFollowable ? (event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    follow();
+                                }
+                            } : undefined}
+                            aria-pressed={isFollowable ? isFollowed : undefined}
+                            aria-label={isFollowable ? label : undefined}
+                            data-person-id={person.id}
+                            data-followable={isFollowable ? 'true' : undefined}
+                            data-person-colour={isFollowable ? (person.colour ?? undefined) : undefined}
+                        >
                             {face}
                             {dot}
                         </span>

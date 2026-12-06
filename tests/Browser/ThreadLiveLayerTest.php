@@ -648,3 +648,29 @@ it('shows no draft from a teammate who left the file with a draft open and came 
         $jonasPage->assertMissing(LIVE_DRAFT)->assertDontSee('Ghost draft text');
     });
 });
+
+it('offers Follow Priya on hover and the name again once she closes the output, on the same face', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800)->wait(1.5);
+        $face = liveFace($priya);
+        $jonasPage->script("window.__face = document.querySelector('" . addslashes($face) . "'); true");
+
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+        $jonasPage->wait(1.5)->assertAttribute($face, 'data-followable', 'true');
+        expect($jonasPage->script("document.querySelector('" . addslashes($face) . "') === window.__face"))->toBeTrue();
+
+        $jonasPage->hover($face)->wait(1);
+        $jonasPage->assertPresent('[role="tooltip"]')->assertSeeIn('[role="tooltip"]', 'Follow Priya');
+        $jonasPage->hover('[data-testid="thread-composer-input"]')->wait(0.5);
+
+        $priyaPage->click('[data-testid="thread-dock-toggle-preview"]');
+        $jonasPage->wait(1.5)->assertAttributeMissing($face, 'data-followable');
+        expect($jonasPage->script("document.querySelector('" . addslashes($face) . "') === window.__face"))->toBeTrue();
+
+        $jonasPage->hover($face)->wait(1);
+        $jonasPage->assertPresent('[role="tooltip"]')->assertSeeIn('[role="tooltip"]', 'Priya Nair');
+    });
+});
