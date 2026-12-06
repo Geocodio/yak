@@ -1,8 +1,9 @@
 import type { StepView } from '@/components/activity/types';
+import type { ThreadDecision } from '@/types/thread-decisions';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -37,6 +38,8 @@ export type ConversationItem = {
     action?: ThreadEventDataMap['action'];
     /** The comment of a `comment` item. */
     comment?: ThreadEventDataMap['comment'];
+    /** The decision of a `decision`, `decisionVariants` or `decisionOutcome` item. */
+    decision?: ThreadDecision;
     /** The tool call of an `agent` item; the agent started by it carries the same id. */
     toolUseId?: string;
 };

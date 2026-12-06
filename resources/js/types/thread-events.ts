@@ -1,5 +1,6 @@
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { PersonRef } from '@/types/people';
+import type { ThreadDecision } from '@/types/thread-decisions';
 
 export type CutReason = 'stopped' | 'restarted';
 
@@ -106,7 +107,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision';
 
 export type ThreadEventDataMap = {
     entry: TranscriptEntry;
@@ -130,6 +131,8 @@ export type ThreadEventDataMap = {
     action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
+    /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
+    decision: ThreadDecision;
 };
 
 export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
@@ -159,6 +162,8 @@ export type ThreadEventState = {
     actions: { sequence: number; at: string; data: ThreadEventDataMap['action'] }[];
     /** Every comment in the order it arrived; a repeated id replaces its entry in place. */
     comments: { sequence: number; at: string; data: ThreadEventDataMap['comment'] }[];
+    /** Every decision, in the order its first event arrived, with the latest record and the sequences at which its variants and its pick first showed. */
+    decisions: { sequence: number; at: string; data: ThreadDecision; variantsSequence: number | null; pickSequence: number | null }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */

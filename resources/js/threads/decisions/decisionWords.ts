@@ -1,0 +1,81 @@
+import type { PersonRef } from '../../types/people.ts';
+import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '../../types/thread-decisions.ts';
+import type { SharedFile } from '../../types/threads.ts';
+
+/** The head of the card: the second person's request, then the first person's. */
+export function clashTitle(decision: ThreadDecision): string {
+    return `${decision.second.person.firstName}'s request would undo ${decision.first.person.firstName}'s`;
+}
+
+/** The button for a choice: `first` and `second` name whose request goes first. */
+export function choiceLabel(decision: ThreadDecision, choice: DecisionChoiceKey): string {
+    if (choice === 'both') {
+        return 'Build both';
+    }
+
+    return `${(choice === 'first' ? decision.first : decision.second).person.firstName}'s first`;
+}
+
+/** Where one request stands: the first is done (in a version of the file) or still running, the second waits. */
+export function askStatus(decision: ThreadDecision, side: 'first' | 'second'): string {
+    if (side === 'second') {
+        return 'Waiting.';
+    }
+
+    if (!decision.first.isDone) {
+        return 'In progress.';
+    }
+
+    return decision.first.version === null ? 'Done.' : `Done in v${decision.first.version}.`;
+}
+
+/** What the foot of an answered card says after the name; null while the card is open. */
+export function answeredLabel(decision: ThreadDecision): string | null {
+    return decision.choice === null ? null : `chose ${choiceLabel(decision, decision.choice)}`;
+}
+
+/** The line that stands for a pick or a mix; null until one was made. `viewVariant` is the variant that stays in the history. */
+export function outcomeSentence(decision: ThreadDecision): { text: string; viewVariant: VariantKey | null } | null {
+    const name = decision.pickedBy?.firstName ?? 'Someone';
+
+    if (decision.pick === 'a' || decision.pick === 'b') {
+        const other = decision.pick === 'a' ? 'B' : 'A';
+
+        return { text: `${name} picked ${decision.pick.toUpperCase()}. Variant ${other} stays in the file's history.`, viewVariant: decision.pick === 'a' ? 'b' : 'a' };
+    }
+
+    if (decision.pick === 'mix') {
+        return { text: `${name} asked for a mix: “${decision.mixText ?? ''}”. Both variants stay in the file's history.`, viewVariant: null };
+    }
+
+    return null;
+}
+
+/** A preference as a name, never a count: the card says who prefers which, a pane only the name. */
+export function preferenceLabel(person: PersonRef, variant: VariantKey, where: 'card' | 'pane'): string {
+    return where === 'card' ? `${person.firstName} prefers ${variant.toUpperCase()}` : person.firstName;
+}
+
+/** The two variant files, matched by the names the decision gives them; null while one is not written. */
+export function variantFiles(decision: ThreadDecision, sharedFiles: SharedFile[]): { a: SharedFile | null; b: SharedFile | null } {
+    const find = (name: string | undefined): SharedFile | null => (name === undefined ? null : (sharedFiles.find((file) => file.name === name) ?? null));
+
+    return { a: find(decision.variants?.a), b: find(decision.variants?.b) };
+}
+
+/** The decision that is still unsettled: open, or waiting for a pick. */
+export function openDecisionOf(decisions: ThreadDecision[]): ThreadDecision | null {
+    return decisions.find((decision) => decision.state === 'open' || decision.state === 'variants') ?? null;
+}
+
+/** Whose request a variant answers: A the first person's, B the second's. */
+export function variantPerson(decision: ThreadDecision, variant: VariantKey): PersonRef {
+    return (variant === 'a' ? decision.first : decision.second).person;
+}
+
+/** The request a variant answers, as the one line the rows show. */
+export function variantTitle(decision: ThreadDecision, variant: VariantKey): string {
+    const text = (variant === 'a' ? decision.first : decision.second).text;
+
+    return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}

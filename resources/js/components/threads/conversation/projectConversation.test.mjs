@@ -382,3 +382,29 @@ test('projects each comment as its own item at its sequence, between the items a
     assert.equal(items.find((item) => item.kind === 'comment' && item.comment.id === 1).comment.isFirst, true);
     assert.equal(items.find((item) => item.key === 'comment:2').at, at);
 });
+
+const decisionEvent = (sequence, data) => ({ sequence, type: 'decision', createdAt: at, data });
+const decisionData = (state, changes = {}) => ({ id: 7, state, choice: null, pick: null, first: { person: priya }, second: { person: priya }, ...changes });
+
+test('a decision projects the card at its first sequence, the variants card and the outcome line later', () => {
+    const { items } = project(
+        feedOf(
+            assistant(1, 'm1', [{ type: 'text', text: 'first' }]),
+            decisionEvent(2, decisionData('open')),
+            assistant(3, 'm2', [{ type: 'text', text: 'between' }]),
+            decisionEvent(4, decisionData('variants', { choice: 'both' })),
+            assistant(5, 'm3', [{ type: 'text', text: 'built' }]),
+            decisionEvent(6, decisionData('settled', { choice: 'both', pick: 'a' })),
+        ),
+    );
+    const ordered = [...items].sort((a, b) => a.sequence - b.sequence);
+
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'decision:7', 'm2:0', 'decision-variants:7', 'm3:0', 'decision-outcome:7']);
+    assert.equal(items.find((item) => item.key === 'decision:7').decision.pick, 'a');
+});
+
+test('an open decision projects only the card', () => {
+    const { items } = project(feedOf(decisionEvent(2, decisionData('open'))));
+
+    assert.deepEqual(items.map((item) => item.key), ['decision:7']);
+});

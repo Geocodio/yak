@@ -22,6 +22,7 @@ export function initialEventState(): ThreadEventState {
         childResults: [],
         actions: [],
         comments: [],
+        decisions: [],
         repositories: {},
         agents: {},
         notesVersion: 0,
@@ -148,6 +149,19 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             const known = state.comments.some((comment) => comment.data.id === data.id);
 
             return { ...next, comments: known ? state.comments.map((comment) => (comment.data.id === data.id ? { ...comment, data } : comment)) : [...state.comments, { sequence: event.sequence, at: event.createdAt, data }] };
+        }
+        case 'decision': {
+            const data = event.data as ThreadEventEnvelope<'decision'>['data'];
+            const known = state.decisions.find((decision) => decision.data.id === data.id);
+            const record = {
+                sequence: known?.sequence ?? event.sequence,
+                at: known?.at ?? event.createdAt,
+                data,
+                variantsSequence: known?.variantsSequence ?? (data.state === 'variants' ? event.sequence : null),
+                pickSequence: known?.pickSequence ?? (data.pick !== null ? event.sequence : null),
+            };
+
+            return { ...next, decisions: known === undefined ? [...state.decisions, record] : state.decisions.map((decision) => (decision.data.id === data.id ? record : decision)) };
         }
         default:
             return next;

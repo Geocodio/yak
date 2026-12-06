@@ -251,3 +251,28 @@ test('a turn that ended also counts as a notes change, since the live event is n
 
     assert.equal(state.notesVersion, 2);
 });
+
+const decisionPayload = (state, changes = {}) => ({ id: 7, state, pick: null, ...changes });
+const decisionEvent = (sequence, data) => ({ sequence, type: 'decision', createdAt: at, data });
+
+test('a decision update replaces by id and remembers when variants and the pick arrived', () => {
+    const state = apply(
+        initialEventState(),
+        decisionEvent(4, decisionPayload('open')),
+        decisionEvent(6, decisionPayload('variants', { choice: 'both' })),
+        decisionEvent(8, decisionPayload('variants', { choice: 'both', preferences: [1] })),
+        decisionEvent(9, decisionPayload('settled', { choice: 'both', pick: 'b' })),
+        decisionEvent(10, decisionPayload('settled', { choice: 'both', pick: 'b', extra: true })),
+    );
+
+    assert.equal(state.decisions.length, 1);
+    assert.deepEqual([state.decisions[0].sequence, state.decisions[0].variantsSequence, state.decisions[0].pickSequence], [4, 6, 9]);
+    assert.equal(state.decisions[0].data.extra, true);
+    assert.deepEqual(initialEventState().decisions, []);
+});
+
+test('a decision settled without variants has neither later sequence', () => {
+    const state = apply(initialEventState(), decisionEvent(4, decisionPayload('open')), decisionEvent(5, decisionPayload('settled', { choice: 'first' })));
+
+    assert.deepEqual([state.decisions[0].variantsSequence, state.decisions[0].pickSequence], [null, null]);
+});

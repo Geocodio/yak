@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
+import type { ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { StackData } from '@/types/stack';
@@ -13,6 +14,8 @@ export type PanelProps = {
     notice?: ThreadNotice | null;
     /** The files Claude made for the person, newest last. */
     sharedFiles?: SharedFile[];
+    /** Every decision of the thread, as the conversation's event feed last carried it. */
+    decisions?: ThreadDecision[];
     /** The latest walkthrough recording; null when the thread has none. */
     walkthrough?: ThreadWalkthrough | null;
     /** The newest research report; null when the thread has none. */

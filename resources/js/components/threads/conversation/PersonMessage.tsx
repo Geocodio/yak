@@ -74,6 +74,11 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                             Your computer
                         </span>
                     )}
+                    {(message.decision?.role === 'request' || message.decision?.role === 'both') && (
+                        <span className="text-faint" data-testid="message-after-decision">
+                            After the decision
+                        </span>
+                    )}
                     {pending && (
                         <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-not-read">
                             <Clock className="size-3" aria-hidden />

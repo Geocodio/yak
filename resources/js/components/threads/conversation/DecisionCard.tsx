@@ -1,0 +1,268 @@
+import { Button, TextInput, cn } from '@geocodio/console-ui';
+import { CircleCheck, Columns2, GitMerge, Split, Users } from 'lucide-react';
+import { useState } from 'react';
+import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
+import { PersonChip } from '@/components/threads/people/PersonChip';
+import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, variantPerson, variantTitle } from '@/threads/decisions/decisionWords';
+import type { PersonRef } from '@/types/people';
+import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
+import type { SharedFile } from '@/types/threads';
+import { Timestamp } from './Timestamp';
+
+/** Settles to the sentence that refused the answer, or null when it went through. */
+type Answer<Value> = (value: Value) => Promise<string | null>;
+
+const FIRST_LINE_LIMIT = 160;
+
+function oneLine(text: string): string {
+    return text.length > FIRST_LINE_LIMIT ? `${text.slice(0, FIRST_LINE_LIMIT - 1)}…` : text;
+}
+
+function Ask({ side, decision }: { side: 'first' | 'second'; decision: ThreadDecision }) {
+    const { person, text } = decision[side];
+
+    return (
+        <div className="min-w-0 rounded-control bg-[var(--person-soft)] px-3 py-2 text-[12.5px] text-body" data-testid={`decision-ask-${side}`} data-person-colour={person.colour ?? undefined}>
+            <span className="mb-1 flex items-center gap-1.5">
+                <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} size={16} colour={person.colour} initials={person.initials} />
+                <b className="font-semibold">{person.firstName}</b>
+            </span>
+            <span className="break-words">{oneLine(text)}</span> <span className="text-muted">{askStatus(decision, side)}</span>
+        </div>
+    );
+}
+
+/** A request that cannot be done together with another person's work: both asks, the reason, and whose goes first. */
+export function DecisionCard({ decision, canAnswer, onChoose }: { decision: ThreadDecision; canAnswer: boolean; onChoose: Answer<DecisionChoiceKey> }) {
+    const [pending, setPending] = useState<DecisionChoiceKey | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const isShared = decision.outputKind === 'shared_file';
+    const label = answeredLabel(decision);
+    const isAnswerable = canAnswer && decision.choice === null;
+    const answer = async (choice: DecisionChoiceKey) => {
+        setPending(choice);
+        setError(null);
+        const refusal = await onChoose(choice);
+        setError(refusal);
+        // A sent answer keeps the buttons off until the decision's own update arrives and takes them away.
+        if (refusal !== null) {
+            setPending(null);
+        }
+    };
+
+    return (
+        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="decision-card" data-decision-id={decision.id} data-state={decision.state}>
+            <p className="flex items-center gap-2 px-3.5 pt-3 text-[13px] font-semibold text-body">
+                <Split size={14} className="shrink-0 text-muted" aria-hidden />
+                {clashTitle(decision)}
+            </p>
+            <div className="px-3.5 pt-2.5 pb-3">
+                <div className="@container">
+                    <div className="grid grid-cols-1 gap-2 @[480px]:grid-cols-2">
+                        <Ask side="first" decision={decision} />
+                        <Ask side="second" decision={decision} />
+                    </div>
+                </div>
+                <p className="mt-2.5 text-[12.5px] text-muted" data-testid="decision-reason">
+                    {decision.reason}
+                </p>
+                {isAnswerable && (
+                    <>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                            {isShared && (
+                                <Button variant="primary" className="col-span-2" onClick={() => answer('both')} pending={pending === 'both'} disabled={pending !== null} data-testid="decision-choice-both">
+                                    <Columns2 size={13} aria-hidden />
+                                    {choiceLabel(decision, 'both')}
+                                </Button>
+                            )}
+                            <Button variant="secondary" onClick={() => answer('second')} pending={pending === 'second'} disabled={pending !== null} data-testid="decision-choice-second">
+                                {choiceLabel(decision, 'second')}
+                            </Button>
+                            <Button variant="secondary" onClick={() => answer('first')} pending={pending === 'first'} disabled={pending !== null} data-testid="decision-choice-first">
+                                {choiceLabel(decision, 'first')}
+                            </Button>
+                        </div>
+                        <p className="mt-2 text-[11.5px] text-faint" data-testid="decision-code-line">
+                            For code changes, pick whose request goes first.
+                        </p>
+                    </>
+                )}
+                {error !== null && (
+                    <p className="mt-2 text-[12px] text-bad" role="alert" data-testid="decision-error">
+                        {error}
+                    </p>
+                )}
+            </div>
+            <div className="flex items-center gap-2 border-t border-hair bg-panel-2 px-3.5 py-2 text-[12px] text-muted" data-testid="decision-foot">
+                {label !== null && decision.decidedBy !== null ? (
+                    <>
+                        <PersonAvatar name={decision.decidedBy.name} avatarUrl={decision.decidedBy.avatarUrl} size={16} colour={decision.decidedBy.colour} initials={decision.decidedBy.initials} />
+                        <span className="min-w-0 flex-1">
+                            <b className="font-semibold text-body">{decision.decidedBy.firstName}</b> chose <b className="font-semibold text-body">{label.slice('chose '.length)}</b>
+                        </span>
+                        {decision.decidedAt !== null && <Timestamp at={decision.decidedAt} className="text-faint" />}
+                    </>
+                ) : (
+                    <>
+                        <Users size={12} className="shrink-0" aria-hidden />
+                        <span>
+                            Anyone in the thread can answer · <b className="font-semibold text-body">Open until someone decides</b>
+                        </span>
+                    </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function PreferenceChip({ person, variant, where }: { person: PersonRef; variant: VariantKey; where: 'card' | 'pane' }) {
+    return (
+        <span className="presence-enter inline-flex h-[22px] items-center gap-1 rounded-pill bg-[var(--person-soft)] pr-2 pl-[3px] text-[11.5px] whitespace-nowrap text-body" data-testid="variants-pref" data-person-id={person.id ?? undefined} data-person-colour={person.colour ?? undefined}>
+            <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} size={16} colour={person.colour} initials={person.initials} />
+            {preferenceLabel(person, variant, where)}
+        </span>
+    );
+}
+
+export { PreferenceChip };
+
+/** The tag of a variant, tinted with the colour of the person it was built for. */
+export function VariantTag({ variant, person, large = false }: { variant: VariantKey; person: PersonRef; large?: boolean }) {
+    return (
+        <span
+            className={cn('inline-grid shrink-0 place-items-center rounded-control bg-[var(--person-soft)] font-mono font-semibold text-[var(--person)]', large ? 'size-[22px] text-[12px]' : 'size-[18px] text-[11px]')}
+            data-person-colour={person.colour ?? undefined}
+            data-testid={`variants-tag-${variant}`}
+        >
+            {variant.toUpperCase()}
+        </span>
+    );
+}
+
+/** Both variants of a shared file, who asked for each, who prefers which, and how to settle: a pick or a mix. */
+export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, onShowVariant }: { decision: ThreadDecision; files: { a: SharedFile | null; b: SharedFile | null }; canAnswer: boolean; isWorking: boolean; onPick: (kind: VariantKey | 'mix', text?: string) => Promise<string | null>; onShowVariant?: (fileId: string) => void }) {
+    const [isMixing, setIsMixing] = useState(false);
+    const [mixText, setMixText] = useState('');
+    const [pending, setPending] = useState<VariantKey | 'mix' | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const isSettled = decision.state === 'settled';
+    const fileName = decision.file?.fileName ?? '';
+    const answer = async (kind: VariantKey | 'mix', text?: string) => {
+        setPending(kind);
+        setError(null);
+        const refusal = await onPick(kind, text);
+        setError(refusal);
+        if (refusal !== null) {
+            setPending(null);
+        }
+    };
+
+    return (
+        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="variants-card" data-decision-id={decision.id}>
+            <div className="flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold text-body">
+                <Columns2 size={14} className="shrink-0 text-muted" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">2 variants of {fileName}</span>
+                <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-panel-2 px-2 text-[11px] font-medium text-muted" data-testid="variants-status">
+                    {isSettled ? 'Decided' : 'Waiting for a pick'}
+                </span>
+            </div>
+            {(['a', 'b'] as const).map((variant) => {
+                const person = variantPerson(decision, variant);
+                const file = files[variant];
+
+                return (
+                    <div key={variant} className="flex items-start gap-2.5 border-t border-hair px-3.5 py-2.5" data-testid={`variants-row-${variant}`}>
+                        <VariantTag variant={variant} person={person} large />
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            {file !== null && onShowVariant !== undefined ? (
+                                <button type="button" onClick={() => onShowVariant(file.id)} className="cursor-pointer truncate text-left text-[13px] font-medium text-body hover:underline" data-testid={`variants-open-${variant}`}>
+                                    {variantTitle(decision, variant)}
+                                </button>
+                            ) : (
+                                <b className="truncate text-[13px] font-medium text-body">{variantTitle(decision, variant)}</b>
+                            )}
+                            <span className="flex flex-wrap items-center gap-1.5">
+                                <PersonChip person={person} label="asked by" />
+                                {decision.preferences
+                                    .filter((preference) => preference.variant === variant)
+                                    .map((preference) => (
+                                        <PreferenceChip key={preference.person.id ?? preference.person.name} person={preference.person} variant={variant} where="card" />
+                                    ))}
+                            </span>
+                        </div>
+                    </div>
+                );
+            })}
+            {canAnswer && !isSettled && (
+                <>
+                    <div className="flex flex-wrap gap-2 border-t border-hair px-3.5 py-2.5">
+                        {(['a', 'b'] as const).map((variant) => (
+                            <Button
+                                key={variant}
+                                variant="secondary"
+                                onClick={() => answer(variant)}
+                                pending={pending === variant}
+                                disabled={pending !== null || files[variant] === null}
+                                title={files[variant] === null ? (isWorking ? 'Claude is still building this variant.' : 'That variant is not ready yet.') : undefined}
+                                data-testid={`variants-pick-${variant}`}
+                            >
+                                Pick {variant.toUpperCase()}
+                            </Button>
+                        ))}
+                        <Button variant="secondary" onClick={() => setIsMixing(true)} disabled={pending !== null} aria-expanded={isMixing} data-testid="variants-mix">
+                            <GitMerge size={13} aria-hidden />
+                            Mix the two
+                        </Button>
+                    </div>
+                    {isMixing && (
+                        <form
+                            className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                if (mixText.trim() !== '') {
+                                    void answer('mix', mixText.trim());
+                                }
+                            }}
+                        >
+                            <TextInput autoFocus value={mixText} onChange={(event) => setMixText(event.target.value)} placeholder="Say how to mix them" maxLength={2000} aria-label="Say how to mix them" className="min-w-0 flex-1" data-testid="variants-mix-input" />
+                            <Button type="submit" variant="primary" pending={pending === 'mix'} disabled={mixText.trim() === '' || pending !== null} data-testid="variants-mix-apply">
+                                Apply
+                            </Button>
+                        </form>
+                    )}
+                </>
+            )}
+            {error !== null && (
+                <p className="border-t border-hair px-3.5 py-2 text-[12px] text-bad" role="alert" data-testid="variants-error">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** The line that stands for a pick or a mix; it replaces the message the pick sent to Claude. */
+export function DecisionOutcomeRow({ decision, onView }: { decision: ThreadDecision; onView?: (variant: VariantKey) => void }) {
+    const outcome = outcomeSentence(decision);
+
+    if (outcome === null) {
+        return null;
+    }
+
+    return (
+        <div className="row-enter ml-9 flex items-start gap-2.5 rounded-card bg-panel-2 px-3 py-2 text-[12.5px] text-muted" data-testid="decision-outcome">
+            <CircleCheck size={14} className="mt-0.5 shrink-0 text-ok" aria-hidden />
+            <span>
+                {outcome.text}
+                {outcome.viewVariant !== null && onView !== undefined && (
+                    <>
+                        {' '}
+                        <button type="button" onClick={() => onView(outcome.viewVariant as VariantKey)} className="cursor-pointer whitespace-nowrap text-accent-text hover:underline" data-testid="decision-outcome-view">
+                            View {outcome.viewVariant.toUpperCase()}
+                        </button>
+                    </>
+                )}
+            </span>
+        </div>
+    );
+}
