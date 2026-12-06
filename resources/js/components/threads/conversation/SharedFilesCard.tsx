@@ -10,7 +10,7 @@ import type { SharedFile } from '@/types/threads';
 
 const formatTime = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-function FileRow({ file, threadId, canShare, isTeamThread }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean }) {
+function FileRow({ file, threadId, canShare, isTeamThread, onOpenSharedFile }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean; onOpenSharedFile?: (fileId: string) => void }) {
     const [isSharing, setIsSharing] = useState(false);
 
     return (
@@ -28,7 +28,7 @@ function FileRow({ file, threadId, canShare, isTeamThread }: { file: SharedFile;
                 </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1 max-[520px]:justify-start">
-                <OpenFileButton file={file} />
+                <OpenFileButton file={file} onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
                 <CopyLinkButton file={file} />
                 <ShareButton file={file} canShare={canShare} onClick={() => setIsSharing(true)} />
             </div>
@@ -38,7 +38,7 @@ function FileRow({ file, threadId, canShare, isTeamThread }: { file: SharedFile;
 }
 
 /** The files one Claude reply produced, in the same gutter and weight as the walkthrough card. */
-export function SharedFilesCard({ files, threadId, canShare, isTeamThread, askedBy }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean; askedBy?: PersonRef[] }) {
+export function SharedFilesCard({ files, threadId, canShare, isTeamThread, askedBy, onOpenSharedFile }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean; askedBy?: PersonRef[]; onOpenSharedFile?: (fileId: string) => void }) {
     const people = cardPeople(files, askedBy);
 
     return (
@@ -57,7 +57,7 @@ export function SharedFilesCard({ files, threadId, canShare, isTeamThread, asked
                         )}
                     </div>
                     {files.map((file) => (
-                        <FileRow key={file.id} file={file} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} />
+                        <FileRow key={file.id} file={file} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
                     ))}
                 </div>
             </div>
@@ -66,7 +66,7 @@ export function SharedFilesCard({ files, threadId, canShare, isTeamThread, asked
 }
 
 /** Claude saved a shared file again under the same name: a small row saying so, then the card with the same link. */
-export function SharedFileUpdate({ file, version, threadId, canShare, isTeamThread }: { file: SharedFile; version: SharedFile['versions'][number]; threadId: string; canShare: boolean; isTeamThread: boolean }) {
+export function SharedFileUpdate({ file, version, threadId, canShare, isTeamThread, onOpenSharedFile }: { file: SharedFile; version: SharedFile['versions'][number]; threadId: string; canShare: boolean; isTeamThread: boolean; onOpenSharedFile?: (fileId: string) => void }) {
     return (
         <div className="flex flex-col gap-2" data-testid="shared-file-update" data-file-name={file.name} data-version={version.version}>
             <div className="ml-9 flex flex-wrap items-center gap-2 text-[13px] text-muted">
@@ -74,7 +74,7 @@ export function SharedFileUpdate({ file, version, threadId, canShare, isTeamThre
                 <span>Updated <span className="font-medium text-body">{file.name}</span></span>
                 <span className="rounded-pill bg-panel-2 px-2 py-px text-[12px] text-body">Version {version.version}</span>
             </div>
-            <SharedFilesCard files={[file]} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} askedBy={version.askedBy} />
+            <SharedFilesCard files={[file]} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} askedBy={version.askedBy} onOpenSharedFile={onOpenSharedFile} />
         </div>
     );
 }

@@ -1,8 +1,9 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
-import { ChevronRight, FileCode2, FileDiff, X } from 'lucide-react';
+import { ChevronRight, FileCode2, FileDiff, Globe, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
+import { sharedFileForPath } from '@/threads/output/outputTargets';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
@@ -23,7 +24,7 @@ const SCOPES: { id: FileScope; label: string }[] = [
 ];
 
 /** The Everything side of the Files view: the repository and sandbox tree beside the editor. */
-export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes }: PanelProps) {
+export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile }: PanelProps) {
     const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const tree = useFileTree(thread.id, scope);
@@ -167,6 +168,11 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                                     {onOpenChanges !== undefined && (changed.changedPaths.includes(active.path) || changed.addedPaths.includes(active.path)) && (
                                         <Button variant="secondary" className="h-7" icon={<FileDiff size={12} />} onClick={() => onOpenChanges(active.path)} data-testid="files-view-diff">
                                             View diff
+                                        </Button>
+                                    )}
+                                    {onOpenSharedFile !== undefined && sharedFileForPath(active.path, sharedFiles ?? []) !== null && (
+                                        <Button variant="secondary" className="h-7" icon={<Globe size={12} />} onClick={() => onOpenSharedFile(sharedFileForPath(active.path, sharedFiles ?? [])!.id)} data-testid="files-view-open-preview">
+                                            Open in Preview
                                         </Button>
                                     )}
                                     {active.canEdit && (

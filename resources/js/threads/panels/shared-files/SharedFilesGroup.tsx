@@ -9,7 +9,7 @@ import type { PanelProps } from '@/threads/panels';
 import type { SharedFile } from '@/types/threads';
 import { OverviewGroup } from '../environment/OverviewRow';
 
-function Row({ file, threadId, canShare, isTeamThread }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean }) {
+function Row({ file, threadId, canShare, isTeamThread, onOpenSharedFile }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean; onOpenSharedFile?: (fileId: string) => void }) {
     const [isSharing, setIsSharing] = useState(false);
 
     return (
@@ -27,7 +27,7 @@ function Row({ file, threadId, canShare, isTeamThread }: { file: SharedFile; thr
                     </div>
                 )}
             </div>
-            <OpenFileButton file={file} className="!min-h-[26px] !px-2" />
+            <OpenFileButton file={file} className="!min-h-[26px] !px-2" onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
             <Menu
                 trigger={<MoreHorizontal size={14} aria-hidden />}
                 aria-label={`More for ${file.name}`}
@@ -44,7 +44,7 @@ function Row({ file, threadId, canShare, isTeamThread }: { file: SharedFile; thr
 }
 
 /** Every file Claude made for the person on this thread, newest first. Hidden when there are none. */
-export function SharedFilesGroup({ thread, canDrive, sharedFiles = [] }: PanelProps) {
+export function SharedFilesGroup({ thread, canDrive, sharedFiles = [], onOpenSharedFile }: PanelProps) {
     if (sharedFiles.length === 0) {
         return null;
     }
@@ -53,7 +53,7 @@ export function SharedFilesGroup({ thread, canDrive, sharedFiles = [] }: PanelPr
         <OverviewGroup title="Files" aside={<span className="ml-auto font-normal" data-testid="rail-shared-files-count">{sharedFiles.length}</span>} testId="overview-shared-files">
             <ul className="m-0 flex list-none flex-col p-0">
                 {[...sharedFiles].reverse().map((file) => (
-                    <Row key={file.id} file={file} threadId={thread.id} canShare={canDrive} isTeamThread={thread.visibility === 'team'} />
+                    <Row key={file.id} file={file} threadId={thread.id} canShare={canDrive} isTeamThread={thread.visibility === 'team'} onOpenSharedFile={onOpenSharedFile} />
                 ))}
             </ul>
         </OverviewGroup>

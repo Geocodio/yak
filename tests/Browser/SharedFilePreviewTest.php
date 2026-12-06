@@ -11,9 +11,11 @@ use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
+require_once __DIR__ . '/../Support/App/AppEmbedHelpers.php';
 
 const SHARED_PREVIEW_FRAME = '[data-testid="output-frame"]';
 const SHARED_PREVIEW_CARD = '.cards article:nth-of-type(2) h3';
@@ -30,8 +32,8 @@ function sharedPreviewWorld(): array
     app()->singleton(SandboxManager::class, FakeSandboxManager::class);
 
     [$thread, $priya, $jonas] = recapWorld();
-    // Typing in the composer wakes the sandbox's idle timer.
-    app(ThreadSandbox::class)->shouldReceive('touch')->byDefault();
+    // Typing in the composer and opening Files tell the sandbox's idle timer.
+    app(ThreadSandbox::class)->shouldReceive('touch', 'markSessionOpen')->byDefault();
     Storage::fake('artifacts');
     $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
     $file = collectSharedHtml($thread, sharedPreviewHtml(), 'board.html', $run);
@@ -332,4 +334,73 @@ it('with a teammate, the bar names who asked for the version and pins carry the 
         ->assertSeeIn('[data-testid="shared-file-bar"] [data-testid="person-chip"]', 'asked by Jonas')
         ->click('[data-testid="note-pin"]')
         ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Jonas');
+});
+
+it('opens a shared file card\'s Open in the Preview tab, and Open in a new tab still opens the viewer', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+
+    $page = sharedPreviewPage($thread, $priya);
+    $page->assertAttribute('[data-testid="thread-shared-files"] [data-testid="shared-file-open-tab"]', 'href', route('shared-files.show', ['publicId' => $file->public_id]))
+        ->assertAttribute('[data-testid="thread-shared-files"] [data-testid="shared-file-open-tab"]', 'target', '_blank')
+        ->click('[data-testid="thread-shared-files"] [data-testid="shared-file-open"]')
+        ->wait(1.5);
+
+    $page->assertVisible('[data-testid="preview-panel"]')
+        ->assertPresent('[data-testid="shared-file-view"]')
+        ->assertSeeIn('[data-testid="preview-target-picker"]', 'board.html')
+        ->assertNoJavaScriptErrors();
+});
+
+it('opens the file from the Overview rail in Preview', function () {
+    [$thread, $priya] = sharedPreviewWorld();
+
+    $page = sharedPreviewPage($thread, $priya);
+    $page->click('[data-testid="rail-shared-file"] [data-testid="shared-file-open"]')->wait(1.5);
+
+    $page->assertVisible('[data-testid="preview-panel"]')->assertPresent('[data-testid="shared-file-view"]')->assertNoJavaScriptErrors();
+});
+
+it('links the shared HTML file in Files to its rendered view', function () {
+    [$thread, $priya] = sharedPreviewWorld();
+    $sandboxes = app(SandboxManager::class);
+    $bytes = sharedPreviewHtml();
+    $sandboxes->queueExecResult(Process::result("f\t" . strlen($bytes) . "\t.yak-artifacts/shared/board.html\0"));
+    foreach ([1, 2] as $_) {
+        $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
+    }
+
+    $page = sharedPreviewPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
+    $page->assertPresent('[data-testid="files-view-open-preview"]')
+        ->click('[data-testid="files-view-open-preview"]')
+        ->wait(1.5);
+
+    $page->assertPresent('[data-testid="shared-file-view"]')->assertNoJavaScriptErrors();
+});
+
+it('jumps from a note set\'s Show pin to the pin on the shared file', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+    collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p class="deep" style="margin-top: 1500px">Deep element</p>'));
+
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
+    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click('.deep'));
+    $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'Say more here.')->click('[data-testid="note-editor-save"]')->wait(1);
+    $page->click('[data-testid="notes-tray-send"]')->wait(1.5);
+    $page->click('[data-testid="thread-dock-toggle-preview"]')->wait(0.5)->assertMissing('[data-testid="preview-panel"]');
+
+    $page->hover('[data-testid="note-set-card"]')->click('[data-testid="note-set-show-pin"]')->wait(2);
+
+    $page->assertPresent('[data-testid="shared-file-view"]')->assertPresent('[data-testid="note-pin-bubble"]')->assertSeeIn('[data-testid="note-pin-bubble"]', 'Say more here.');
+    expect(sharedPreviewFrameScroll($page))->toBeGreaterThan(1000.0);
+});
+
+it('keeps opening a new tab from the card in the phone\'s web view', function () {
+    [$thread, $priya] = sharedPreviewWorld();
+    [, $headers] = phoneWithHeaders(['user_id' => $priya->id]);
+
+    visitEmbedThread($thread, $headers, 390, 800)
+        ->assertPresent('[data-testid="shared-file-open"]')
+        ->assertAttribute('[data-testid="shared-file-open"]', 'target', '_blank')
+        ->assertMissing('[data-testid="shared-file-open-tab"]')
+        ->assertNoJavaScriptErrors();
 });
