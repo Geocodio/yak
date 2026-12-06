@@ -1,5 +1,5 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failedStepReason, isProgressShownOnPhone } from '@/threads/phoneHeader';
@@ -48,10 +48,13 @@ import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
-import { useJoinThreadPresence } from '@/threads/presence/threadPresence';
+import { useJoinThreadPresence, useMultiplayer } from '@/threads/presence/threadPresence';
+import { RecapCard } from '@/components/threads/recap/RecapCard';
+import { dismissedRecaps, nextRecapLatch, recapKey } from '@/threads/recap/recapLatch';
+import { recapNowLine } from '@/threads/recap/recapWords';
 import type { PersonRef } from '@/types/people';
 import { useFragmentScroll } from '@/components/threads/useFragmentScroll';
-import type { PageProps } from '@/types/shared';
+import type { PageProps, SharedProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = PageProps<ThreadPageData>;
@@ -62,7 +65,7 @@ const WIDE_RAIL_QUERY = '(min-width: 1200px)';
 /** From this width the page shows the views side by side; below it the phone tabs take over. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
-export default function Show({ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks }: Props) {
+export default function Show({ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, recap }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -70,6 +73,35 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const knownPeople = useMemo(() => runs.flatMap((run) => [run.requester, ...run.steeredBy, run.stoppedBy]).filter((person): person is PersonRef => person !== null), [runs]);
     // The phone's app keeps presence natively and a legacy thread has no live layer, so neither joins the channel.
     useJoinThreadPresence(isEmbed || isLegacy ? null : thread.id, knownPeople);
+    const { myId } = useMultiplayer(thread);
+    const myName = usePage<SharedProps>().props.auth.user?.name ?? '';
+    // The first recap of a visit is kept: the page's own seen post and every props reload would otherwise erase it.
+    const [latch, setLatch] = useState(() => nextRecapLatch(null, thread.id, recap));
+    const currentLatch = nextRecapLatch(latch, thread.id, recap);
+    if (currentLatch !== latch) {
+        setLatch(currentLatch);
+    }
+    const latchedRecap = currentLatch.recap;
+    const [, setDismissals] = useState(0);
+    const isRecapDismissed = latchedRecap !== null && dismissedRecaps.has(recapKey(thread.id, latchedRecap));
+    const [isUnreadLineShown, setIsUnreadLineShown] = useState(false);
+    const waitingCount = queuedMessages.filter((row) => row.position !== null).length;
+    const nowLine = recapNowLine({ queue, waitingCount, isWorking: composer.state === 'working', workingFor: queue?.workingFor?.person ?? runs.filter((run) => run.isActive).at(-1)?.requester ?? null, myId });
+    const recapCard =
+        latchedRecap === null || isRecapDismissed ? null : (
+            <RecapCard
+                recap={latchedRecap}
+                myId={myId}
+                myFirstName={myName.split(' ')[0] ?? ''}
+                nowLine={nowLine}
+                canJump={isUnreadLineShown}
+                onJump={() => document.getElementById('thread-unread-line')?.scrollIntoView({ block: 'center' })}
+                onDismiss={() => {
+                    dismissedRecaps.add(recapKey(thread.id, latchedRecap));
+                    setDismissals((count) => count + 1);
+                }}
+            />
+        );
     const conversation = useMemo(() => withoutQueuedMessages(messages), [messages]);
     const dockPanels = dockPanelsFor(thread);
     const dock = useDockState();
@@ -315,8 +347,13 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard brief={brief} parentTitle={stackParent.title} />}
                     <TeleportConversationNotices thread={thread} teleport={teleport} />
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} question={question} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} footer={isPhone ? <ThreadCards isInline={isPhone} page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} /> : null} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} question={question} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto mb-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} /></> : null} />}
                     {!isPhone && <ThreadCards page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />}
+                    {!isPhone && recapCard !== null && (
+                        <div className="px-4 pb-2 sm:px-8">
+                            <div className="mx-auto max-w-[760px]">{recapCard}</div>
+                        </div>
+                    )}
                     {!isEmbed && <ThreadComposer stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 

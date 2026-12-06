@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -8,6 +9,7 @@ use App\Services\Threads\FakeSandboxManager;
 use App\Models\ThreadView;
 use App\Models\User;
 use App\Services\Threads\ThreadComments;
+use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../Support/RecapHelpers.php';
 require_once __DIR__ . '/../Support/App/AppEmbedHelpers.php';
@@ -91,3 +93,169 @@ it('posts nothing while Priya scrolls', function () {
 
     expect($page->script('window.__seenPosts'))->toBe(0);
 });
+
+/** Sends a comment from the composer; the page then reloads its props the way every delivered message does. */
+function sendCommentFrom(mixed $page, string $text): mixed
+{
+    return $page->click('[data-testid="composer-mode-comment"]')
+        ->type('[data-testid="thread-composer-input"]', $text)
+        ->keys('[data-testid="thread-composer-input"]', 'Enter')
+        ->wait(2);
+}
+
+const RECAP_LINE = '[data-testid="thread-unread-line"]';
+const RECAP_CARD = '[data-testid="thread-recap"]';
+
+/**
+ * Priya has seen the thread; then Jonas asks Claude (finished with a closing line) and comments. Priya opens it next.
+ *
+ * @return array{0: Thread, 1: Thread, 2: User, 3: User}
+ */
+function returningRecapWorld(int $comments = 1): array
+{
+    [$thread, $other, $priya, $jonas] = recapBrowserThread();
+    recapSeen($thread, $priya);
+    test()->travel(2)->minutes();
+    recapFinishedAsk($thread, $jonas, "Renamed the column.\n\nThe Won column is now Closed.");
+
+    for ($number = 1; $number <= $comments; $number++) {
+        recapComment($thread, $jonas, "Comment {$number} for the team, long enough to take some room in the conversation so that the page needs to scroll.");
+    }
+
+    return [$thread->refresh(), $other, $priya, $jonas];
+}
+
+it('shows Priya the line and the card when she comes back', function (string $theme) {
+    [$thread, , $priya] = returningRecapWorld();
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya, $theme)->wait(1)
+        ->assertPresent(RECAP_LINE)
+        ->assertSeeIn(RECAP_LINE, 'New since you left at')
+        ->assertSeeIn(RECAP_CARD, 'Since you left')
+        ->assertSeeIn(RECAP_CARD, 'Jonas asked. Claude: “The Won column is now Closed.”')
+        ->assertSeeIn(RECAP_CARD, 'commented: “Comment 1 for the team')
+        ->assertSeeIn('[data-testid="thread-recap-now"]', 'Nothing queued. Waiting for the next request.')
+        ->screenshot(filename: "step-5-returning-{$theme}")
+        ->assertNoJavaScriptErrors();
+
+    expect($page->script("[...document.querySelectorAll('[data-testid=\"thread-recap-item\"]')].map((row) => row.dataset.kind).join(',')"))->toBe('request,comment');
+})->with(['light', 'dark']);
+
+it('jumps to the first unread item', function () {
+    [$thread, , $priya] = returningRecapWorld(25);
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1)->click('[data-testid="thread-recap-jump"]')->wait(1);
+
+    expect($page->script("(() => { const line = document.querySelector('[data-testid=\"thread-unread-line\"]').getBoundingClientRect(); const box = document.querySelector('[data-testid=\"thread-conversation-scroller\"]').getBoundingClientRect(); return line.top >= box.top && line.bottom <= box.bottom; })()"))->toBeTrue();
+});
+
+it('keeps the card and the line after the page says seen and reloads its props', function () {
+    [$thread, , $priya] = returningRecapWorld();
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(2);
+    expect(readPositionOf($thread, $priya))->toBe((int) $thread->event_sequence);
+
+    sendCommentFrom($page, 'A note from Priya that reloads the page props.')
+        ->assertPresent(RECAP_LINE)
+        ->assertPresent(RECAP_CARD)
+        ->assertNoJavaScriptErrors();
+});
+
+it('does not open a card when a comment arrives while Priya reads', function () {
+    [$thread, , $priya, $jonas] = recapBrowserThread();
+    recapSeen($thread, $priya);
+    recapComment($thread, $jonas, 'Before Priya came back.');
+    recapSeen($thread, $priya);
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1)->assertMissing(RECAP_CARD);
+    app(ThreadComments::class)->add($thread, $jonas, 'While Priya reads.');
+    sendCommentFrom($page, 'A note from Priya that reloads the page props.')
+        ->assertMissing(RECAP_CARD)
+        ->assertMissing(RECAP_LINE)
+        ->assertNoJavaScriptErrors();
+});
+
+it('hides the card on Dismiss and keeps it hidden after a reload and after Back', function (string $theme) {
+    [$thread, $other, $priya] = returningRecapWorld();
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya, $theme)->wait(1)
+        ->click('[data-testid="thread-recap-dismiss"]')
+        ->assertMissing(RECAP_CARD)
+        ->assertPresent(RECAP_LINE);
+    $page->script("document.getElementById('thread-unread-line').scrollIntoView({ block: 'center' })");
+    $page->wait(1)->screenshot(filename: "step-5-dismissed-{$theme}");
+
+    sendCommentFrom($page, 'A note from Priya that reloads the page props.')->assertMissing(RECAP_CARD)->assertPresent(RECAP_LINE);
+
+    // The page left A and comes back to it: the position was stored on leave, so Back finds nothing new and no card.
+    $page->click("[data-testid=\"thread-title-{$other->public_id}\"]")->wait(2);
+    $page->script('history.back()');
+    $page->wait(2)->assertMissing(RECAP_CARD)->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('catches Elena up on her first visit', function (string $theme) {
+    [$thread, , , $jonas] = recapBrowserThread();
+    recapComment($thread, $jonas, 'Hello from Jonas.');
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+
+    recapPage("/threads/{$thread->public_id}", $elena, $theme)->wait(1)
+        ->assertSeeIn(RECAP_CARD, 'Catch up, Elena')
+        ->assertSeeIn(RECAP_CARD, 'Only you see this')
+        ->assertMissing(RECAP_LINE)
+        ->assertMissing('[data-testid="thread-recap-jump"]')
+        ->assertPresent('[data-testid="thread-recap-dismiss"]')
+        ->screenshot(filename: "step-5-catch-up-{$theme}")
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('shows the live queue row', function (string $theme) {
+    [$thread, , $priya, $jonas] = recapBrowserThread();
+    recapSeen($thread, $priya);
+    test()->travel(2)->minutes();
+    recapComment($thread, $jonas, 'Something new for Priya.');
+    $run = recapAsk($thread->refresh(), $priya, 'Add the export');
+    startRecapTurn($thread, $run);
+    PendingSteeringMessage::queueFor($thread->headTask(), 'Show the full name on each card', 'slack', authorName: 'Sam Example');
+    app(ThreadTurns::class)->stop($thread->refresh(), $priya);
+
+    recapPage("/threads/{$thread->public_id}", $priya, $theme)->wait(1)
+        ->assertSeeIn('[data-testid="thread-recap-now"]', 'Paused by Priya. 1 request waiting.')
+        ->screenshot(filename: "step-5-paused-now-{$theme}")
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('shows nothing new to a person alone', function () {
+    [$thread, , $priya] = recapBrowserThread();
+    recapSeen($thread, $priya);
+    ThreadView::query()->update(['last_seen_at' => now()->subDay()]);
+    test()->travel(2)->minutes();
+    recapFinishedAsk($thread, $priya, 'Done for you.');
+
+    $page = recapPage("/threads/{$thread->public_id}", $priya)->wait(1)
+        ->assertMissing(RECAP_LINE)
+        ->assertMissing(RECAP_CARD)
+        ->assertNoJavaScriptErrors();
+
+    // The page posts seen when it opens, and once more when the sidebar row of a thread with new turns arrives unread.
+    expect($page->script("performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /\\/seen/.test(name)).length"))->toBeLessThanOrEqual(2);
+});
+
+it('reads well in the app\'s embedded conversation at phone width', function (string $theme) {
+    [$thread, , , $jonas] = recapBrowserThread();
+    [$user, , $headers] = embedPhone();
+    $thread->forceFill(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id])->save();
+    recapSeen($thread->refresh(), $user);
+    test()->travel(2)->minutes();
+    recapFinishedAsk($thread, $jonas, "Renamed the column.\n\nThe Won column is now Closed.");
+    recapComment($thread, $jonas, 'A comment for the team that is long enough to wrap onto a second line on a narrow phone screen.');
+
+    $page = visitEmbedThread($thread, $headers, 375, 812, $theme === 'dark')->wait(1)
+        ->assertPresent(RECAP_CARD)
+        ->assertPresent(RECAP_LINE)
+        ->screenshot(filename: "step-5-embed-phone-{$theme}")
+        ->assertNoJavaScriptErrors();
+
+    expect($page->script('document.documentElement.scrollWidth <= document.documentElement.clientWidth'))->toBeTrue();
+
+    $page->click('[data-testid="thread-recap-dismiss"]')->assertMissing(RECAP_CARD);
+})->with(['light', 'dark']);
