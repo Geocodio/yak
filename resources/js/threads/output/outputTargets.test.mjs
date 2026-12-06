@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { canCompare, currentVersion, outputTargets, sharedFileForPath, targetFor } from './outputTargets.ts';
+
+const preview = (threadId, title = 'Thread') => ({ threadId, title, kind: 'thread', url: null, state: 'ready', canRestore: false });
+const file = (id, name, overrides = {}) => ({ id, name, kind: 'report', keptFromVersion: 1, versions: [], url: `/files/${id}`, ...overrides });
+
+test('lists the running app, sub-threads, then shared HTML files only', () => {
+    const targets = outputTargets(
+        'main',
+        [preview('main', 'Main'), preview('sub1', 'Billing')],
+        [file('f1', 'a.html'), file('f2', 'chart.png', { kind: 'image' }), file('f3', 'b.html')],
+    );
+
+    assert.deepEqual(targets.map((target) => target.id), ['app', 'thread:sub1', 'file:f1', 'file:f3']);
+    assert.equal(targets[1].threadId, 'sub1');
+    assert.equal(targets[0].threadId, 'main');
+    assert.equal(targets[2].title, 'a.html');
+    assert.equal(targets[2].version, 1);
+});
+
+test('has one target when there is no shared HTML file', () => {
+    const targets = outputTargets('main', [preview('main')], [file('f2', 'chart.png', { kind: 'image' })]);
+
+    assert.equal(targets.length, 1);
+    assert.equal(targets[0].id, 'app');
+});
+
+test('knows when Before and After can compare', () => {
+    const later = (version) => ({ version, anchorSequence: null, createdAt: '', sizeBytes: 1, askedBy: [] });
+
+    assert.equal(currentVersion(file('f', 'a.html')), 1);
+    assert.equal(currentVersion(file('f', 'a.html', { versions: [later(2), later(3)] })), 3);
+    assert.equal(canCompare(file('f', 'a.html')), false);
+    assert.equal(canCompare(file('f', 'a.html', { versions: [later(2)] })), true);
+    assert.equal(canCompare(file('f', 'a.html', { keptFromVersion: null, versions: [later(2)] })), false);
+    assert.equal(canCompare(file('f', 'a.html', { keptFromVersion: 2, versions: [later(2)] })), false);
+    assert.equal(canCompare(file('f', 'a.html', { keptFromVersion: 2, versions: [later(2), later(3)] })), true);
+});
+
+test('finds a shared file from its sandbox path', () => {
+    const files = [file('f1', 'a.html'), file('f2', 'chart.png', { kind: 'image' })];
+
+    assert.equal(sharedFileForPath('.yak-artifacts/shared/a.html', files)?.id, 'f1');
+    assert.equal(sharedFileForPath('x/.yak-artifacts/shared/a.html', files)?.id, 'f1');
+    assert.equal(sharedFileForPath('.yak-artifacts/shared/chart.png', files), null);
+    assert.equal(sharedFileForPath('src/a.html', files), null);
+    assert.equal(sharedFileForPath('.yak-artifacts/shared/b.html', files), null);
+});
+
+test('falls back to the first target', () => {
+    const targets = outputTargets('main', [preview('main')], [file('f1', 'a.html')]);
+
+    assert.equal(targetFor(targets, 'file:f1').id, 'file:f1');
+    assert.equal(targetFor(targets, 'file:gone').id, 'app');
+});
