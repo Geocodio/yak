@@ -271,6 +271,19 @@ Files holds source and diffs. A shared HTML file shown there links to its render
 - **The frame.** The file runs in a sandboxed frame with an opaque origin. It cannot reach Yak, its cookies or its API; it only talks to the page through messages that the page checks.
 - **Alone and with others.** Alone, pins are numbered and neutral. Once a second person takes part, pins and the bar show who wrote each note and who asked for the version.
 
+## Working on output together
+
+Only when two or more people have the same output open does anything below show. A thread with one person, a person in two tabs, a deployment without realtime (Reverb) and the phone app show and send none of it. Everything here appears on the output (a shared file, the running app's preview, code) and never in the composer or the conversation.
+
+- **Pointers.** A teammate's pointer shows on a shared file with a name tag in their colour. It is placed on the element they are over, so it lands in the right place at another window width or scroll position, and it never leaves the output. It fades when the teammate stops moving and goes away when they leave the file. **Pointer visible** in the bar of the file hides your own pointer from others; it is on by default and shows only once someone else is on the same file. There are no pointers on the Before view. In note mode the pointer carries a small note marker. Cursors on the running app come with notes on the running app.
+- **Note drafts.** While a teammate types a note on a shared file, on diff lines or in the source editor, the text appears next to the lines or element they are writing about ("Priya is writing: Make the amount bold"), with a caret that blinks briefly after each keystroke. It disappears when they save, cancel, select something else or leave. A draft is shown as plain text and is not saved anywhere until the note is saved.
+- **Follow.** Click a teammate's face in the header when they have an output open. Yak opens what they have open and shows "Following Priya · same page" on that output, with a ring in their colour. On a shared file the scroll position follows too; on the running app only the page address follows. One click on **Stop** or on the same face ends it. Choosing another output, a file in a tree, closing the dock, the teammate leaving or going offline also ends it.
+- **Join them.** When teammates have an output open that you do not, a chip above the composer says who is where ("Priya and Jonas are in board.html"). **Join them** opens that output.
+
+How it travels: these are client events on the thread's presence channel (`client-where`, `client-cursor`, `client-note-draft`). They are not stored, they carry no email and the sender is always the channel member that sent them. Pointer updates are throttled to about 15 a second and drafts to 4 a second, and a slow connection sees fewer updates, never a backlog. A person's own pointer is sent only while someone else is at the same spot, and a note draft only while someone else is at the same output.
+
+If an install turns on Reverb's rate limiting (`REVERB_APP_RATE_LIMITING_ENABLED`, off by default, 60 messages a minute), pointer events reach that limit quickly; leave it off, or raise the limit, for threads people work in together.
+
 ## Sandbox lifecycle and restore
 
 The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
