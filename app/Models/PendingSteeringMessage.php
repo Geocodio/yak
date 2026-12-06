@@ -279,6 +279,20 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * Whether a request waits behind the thread's running turn: a request exists, the task takes code requests and
+     * the queue is not paused, so the turn hands over after its short settle time. Two queries, run on every tick of
+     * a running turn.
+     */
+    public static function hasQueuedRequestFor(Thread $thread, YakTask $task): bool
+    {
+        if ($task->answer_only || $thread->queue_paused_reason !== null) {
+            return false;
+        }
+
+        return self::queuedRequestsFor($thread)->reorder()->exists();
+    }
+
+    /**
      * Yak's own unread notes (`system`, `ci`) on the task's conversation, with their files, oldest first. They ride
      * along with whatever turn starts next. An answer-only task takes none.
      *

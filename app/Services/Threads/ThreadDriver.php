@@ -224,6 +224,7 @@ class ThreadDriver
             }
 
             $tracker = $this->trackerFor($run);
+            $tracker->requestWaiting($run->task !== null && PendingSteeringMessage::hasQueuedRequestFor($thread, $run->task));
             $this->isolated(function () use ($thread, $run, $tracker, &$events): void {
                 $this->applyChange($thread, $run, $tracker, $tracker->tick(CarbonImmutable::now()), $events);
             });

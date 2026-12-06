@@ -15,10 +15,16 @@ use Carbon\CarbonImmutable;
  */
 class TurnTracker
 {
+    private const array AGENT_TASK_TYPES = ['local_agent', 'local_workflow'];
+
     /** @var array<string, TurnMessageState> */
     private array $uuids = [];
 
     private int $backgroundTaskCount = 0;
+
+    private int $agentTaskCount = 0;
+
+    private bool $isRequestWaiting = false;
 
     /** @var array<string, true> */
     private array $openToolUses = [];
@@ -46,9 +52,19 @@ class TurnTracker
 
     /**
      * With `$ignoresAgentTasks` the agents and workflows Claude runs in the background do not hold the turn
-     * open: they are tracked on their own, and a reply ends when its own work is over.
+     * open: they are tracked on their own, and a reply ends when its own work is over. While a request waits, the
+     * agents hold the turn after all, and the turn ends `$waitingRequestGraceSeconds` after its last activity
+     * instead of after the grace window.
      */
-    public function __construct(private readonly int $graceSeconds, private readonly bool $ignoresAgentTasks = false) {}
+    public function __construct(private readonly int $graceSeconds, private readonly bool $ignoresAgentTasks = false, private readonly int $waitingRequestGraceSeconds = 2) {}
+
+    /**
+     * Whether a request waits behind this turn. Set before each tick; it is not stored with the state.
+     */
+    public function requestWaiting(bool $isWaiting): void
+    {
+        $this->isRequestWaiting = $isWaiting;
+    }
 
     public function track(string $uuid): void
     {
@@ -100,7 +116,9 @@ class TurnTracker
                 $moved = $this->advance((string) ($line['command_uuid'] ?? ''), TurnMessageState::tryFrom((string) ($line['state'] ?? '')));
                 break;
             case $type === 'system' && ($line['subtype'] ?? null) === 'background_tasks_changed':
-                $this->backgroundTaskCount = count(array_filter((array) ($line['tasks'] ?? []), fn (mixed $task): bool => ! $this->ignoresAgentTasks || ! in_array($task['task_type'] ?? null, ['local_agent', 'local_workflow'], true)));
+                $tasks = (array) ($line['tasks'] ?? []);
+                $this->agentTaskCount = count(array_filter($tasks, fn (mixed $task): bool => in_array($task['task_type'] ?? null, self::AGENT_TASK_TYPES, true)));
+                $this->backgroundTaskCount = count(array_filter($tasks, fn (mixed $task): bool => ! $this->ignoresAgentTasks || ! in_array($task['task_type'] ?? null, self::AGENT_TASK_TYPES, true)));
                 $this->lastActivityAt = $at;
                 break;
             case $type === 'assistant':
@@ -168,7 +186,7 @@ class TurnTracker
             return new TurnTrackerChange(resultCount: $this->resultCount);
         }
 
-        $ends = $this->backgroundTaskCount === 0 && $this->othersSettled($now);
+        $ends = ! $this->isHeldOpenByTasks() && $this->othersSettled($now);
 
         if ($ends) {
             $this->ended = true;
@@ -189,6 +207,8 @@ class TurnTracker
         return [
             'grace_seconds' => $this->graceSeconds,
             'ignores_agent_tasks' => $this->ignoresAgentTasks,
+            'waiting_request_grace_seconds' => $this->waitingRequestGraceSeconds,
+            'agent_task_count' => $this->agentTaskCount,
             'uuids' => array_map(fn (TurnMessageState $state) => $state->value, $this->uuids),
             'background_task_count' => $this->backgroundTaskCount,
             'open_tool_uses' => array_keys($this->openToolUses),
@@ -214,9 +234,10 @@ class TurnTracker
      */
     public static function fromState(array $state): self
     {
-        $tracker = new self((int) $state['grace_seconds'], (bool) ($state['ignores_agent_tasks'] ?? false));
+        $tracker = new self((int) $state['grace_seconds'], (bool) ($state['ignores_agent_tasks'] ?? false), (int) ($state['waiting_request_grace_seconds'] ?? 2));
         $tracker->uuids = array_map(fn (string $value) => TurnMessageState::from($value), $state['uuids'] ?? []);
         $tracker->backgroundTaskCount = (int) ($state['background_task_count'] ?? 0);
+        $tracker->agentTaskCount = (int) ($state['agent_task_count'] ?? 0);
         $tracker->openToolUses = array_fill_keys($state['open_tool_uses'] ?? [], true);
         $tracker->resultCount = (int) ($state['result_count'] ?? 0);
         $tracker->lastActivityAt = self::parse($state['last_activity_at'] ?? null);
@@ -289,12 +310,23 @@ class TurnTracker
             }
         }
 
-        return $now >= $this->lastActivityAt->addSeconds($this->graceSeconds);
+        $window = $this->isRequestWaiting ? min($this->graceSeconds, $this->waitingRequestGraceSeconds) : $this->graceSeconds;
+
+        return $now >= $this->lastActivityAt->addSeconds($window);
+    }
+
+    /**
+     * Background commands hold the turn open; so do Claude's agents and workflows while a request waits, even when
+     * they are otherwise ignored.
+     */
+    private function isHeldOpenByTasks(): bool
+    {
+        return $this->backgroundTaskCount > 0 || ($this->isRequestWaiting && $this->agentTaskCount > 0);
     }
 
     private function isWaitingOnBackgroundTask(CarbonImmutable $now): bool
     {
-        return $this->backgroundTaskCount > 0 && $this->othersSettled($now);
+        return $this->isHeldOpenByTasks() && $this->othersSettled($now);
     }
 
     /**

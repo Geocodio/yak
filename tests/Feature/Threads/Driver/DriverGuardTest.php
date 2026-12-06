@@ -3,6 +3,7 @@
 use App\DataTransferObjects\StreamEntry;
 use App\DataTransferObjects\TurnTrackerChange;
 use App\Enums\NotificationType;
+use App\Enums\QueuePauseReason;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -10,13 +11,19 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Jobs\SendNotificationJob;
 use App\Models\TaskLog;
+use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\GuardStopNotifier;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnTracker;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -147,4 +154,66 @@ it('stores how long a turn ran and how many steps it took when it ends', functio
 
     expect($run->refresh()->total_ms)->toBe(241 * 60_000)
         ->and($run->num_turns)->toBe(42);
+});
+
+/**
+ * A running turn whose last result arrived three seconds ago, on a thread with a root task.
+ *
+ * @return array{0: Thread, 1: TaskRun, 2: YakTask}
+ */
+function settledTurnFor(): array
+{
+    $tracker = new TurnTracker(30);
+    $tracker->apply(['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'session_id' => 's1'], CarbonImmutable::now()->subSeconds(3));
+    [$thread, $run] = runningTurnFor(['tracker_state' => json_encode($tracker->state())]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run->forceFill(['yak_task_id' => $task->id])->save();
+
+    return [$thread, $run, $task];
+}
+
+it('ends a settled turn at once only while a person\'s request waits behind it', function () {
+    Event::fake([TurnCompleted::class]);
+    [$thread, $run] = settledTurnFor();
+
+    app(ThreadDriver::class)->tick();
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running);
+
+    app(ThreadTurns::class)->steer($thread, 'Next request', User::factory()->create(), null, source: 'thread', isQueueOnly: true);
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
+});
+
+it('looks for a waiting request on the thread\'s message root, also for a run of a child task', function () {
+    Event::fake([TurnCompleted::class]);
+    [$thread, $run, $root] = settledTurnFor();
+    $child = YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $root->id]);
+    $run->forceFill(['yak_task_id' => $child->id])->save();
+    app(ThreadTurns::class)->steer($thread, 'Next request', User::factory()->create(), null, source: 'thread', isQueueOnly: true);
+
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
+});
+
+it('does not shorten the turn while the queue is paused', function () {
+    Event::fake([TurnCompleted::class]);
+    [$thread, $run] = settledTurnFor();
+    app(ThreadTurns::class)->steer($thread, 'Next request', User::factory()->create(), null, source: 'thread', isQueueOnly: true);
+    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped])->save();
+
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running);
+});
+
+it('does not shorten the turn for Yak\'s own notes', function () {
+    Event::fake([TurnCompleted::class]);
+    [$thread, $run] = settledTurnFor();
+    app(ThreadTurns::class)->steer($thread, 'The build is red', null, null, source: 'ci', isQueueOnly: true);
+
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running);
 });

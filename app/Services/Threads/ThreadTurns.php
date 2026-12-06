@@ -92,7 +92,7 @@ class ThreadTurns
 
         return is_array($state) && $state !== []
             ? TurnTracker::fromState($state)
-            : app()->make(TurnTracker::class, ['graceSeconds' => (int) config('yak.threads.turn_grace_seconds'), 'ignoresAgentTasks' => (bool) config('yak.threads.subagents')]);
+            : app()->make(TurnTracker::class, ['graceSeconds' => (int) config('yak.threads.turn_grace_seconds'), 'ignoresAgentTasks' => (bool) config('yak.threads.subagents'), 'waitingRequestGraceSeconds' => (int) config('yak.threads.waiting_request_grace_seconds')]);
     }
 
     /**

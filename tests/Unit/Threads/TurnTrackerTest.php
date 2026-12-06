@@ -282,3 +282,119 @@ it('keeps ignoring agent tasks after the state is stored and restored', function
     expect($restored->tick(turnTrackerAt(60))->ended)->toBeTrue()
         ->and(TurnTracker::fromState(['grace_seconds' => 30])->state()['ignores_agent_tasks'])->toBeFalse();
 });
+
+function trackerWithResultAt(CarbonImmutable $at, int $graceSeconds = 30, int $waitingRequestGraceSeconds = 2): TurnTracker
+{
+    $tracker = new TurnTracker($graceSeconds, waitingRequestGraceSeconds: $waitingRequestGraceSeconds);
+    $tracker->apply(turnTrackerResultLine(), $at);
+
+    return $tracker;
+}
+
+it('ends after the short settle time following the result when a request waits', function () {
+    $tracker = trackerWithResultAt($at = turnTrackerAt(0));
+    $tracker->requestWaiting(true);
+
+    expect($tracker->tick($at->addSecond())->ended)->toBeFalse()
+        ->and($tracker->tick($at->addSeconds(2))->ended)->toBeTrue();
+});
+
+it('settles for the configured time when a request waits', function () {
+    $tracker = trackerWithResultAt($at = turnTrackerAt(0), waitingRequestGraceSeconds: 5);
+    $tracker->requestWaiting(true);
+
+    expect($tracker->tick($at->addSeconds(4))->ended)->toBeFalse()
+        ->and($tracker->tick($at->addSeconds(5))->ended)->toBeTrue();
+});
+
+it('never settles for longer than the normal grace window', function () {
+    $tracker = trackerWithResultAt($at = turnTrackerAt(0), graceSeconds: 1, waitingRequestGraceSeconds: 5);
+    $tracker->requestWaiting(true);
+
+    expect($tracker->tick($at->addSecond())->ended)->toBeTrue();
+});
+
+it('keeps the settle time after the state is stored and restored', function () {
+    $stored = trackerWithResultAt($at = turnTrackerAt(0), waitingRequestGraceSeconds: 7)->state();
+    $restored = TurnTracker::fromState($stored);
+    $restored->requestWaiting(true);
+
+    expect($stored['waiting_request_grace_seconds'])->toBe(7)
+        ->and($restored->tick($at->addSeconds(6))->ended)->toBeFalse()
+        ->and($restored->tick($at->addSeconds(7))->ended)->toBeTrue()
+        ->and(TurnTracker::fromState(['grace_seconds' => 30])->state()['waiting_request_grace_seconds'])->toBe(2);
+});
+
+it('does not end before any result when a request waits', function () {
+    $tracker = new TurnTracker(30);
+    $tracker->requestWaiting(true);
+
+    expect($tracker->tick(turnTrackerAt(999))->ended)->toBeFalse();
+});
+
+it('still waits on an open tool call when a request waits', function () {
+    $tracker = trackerWithResultAt($at = turnTrackerAt(0));
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 't1']]]], $at);
+    $tracker->requestWaiting(true);
+
+    expect($tracker->tick($at->addMinutes(5))->ended)->toBeFalse();
+});
+
+it('still waits on a background task when a request waits', function () {
+    $tracker = new TurnTracker(30);
+    $tracker->apply(turnTrackerBackgroundTasks('local_bash'), turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(1));
+    $tracker->requestWaiting(true);
+
+    expect($tracker->tick(turnTrackerAt(300))->ended)->toBeFalse();
+});
+
+it('keeps the grace window when nothing waits', function () {
+    $tracker = trackerWithResultAt($at = turnTrackerAt(0));
+
+    expect($tracker->tick($at->addSeconds(29))->ended)->toBeFalse()
+        ->and($tracker->tick($at->addSeconds(30))->ended)->toBeTrue();
+});
+
+it('restores the grace window after a request stops waiting', function () {
+    $tracker = trackerWithResultAt($at = turnTrackerAt(0));
+    $tracker->requestWaiting(true);
+    $tracker->requestWaiting(false);
+
+    expect($tracker->tick($at->addSeconds(5))->ended)->toBeFalse();
+});
+
+it('keeps the turn open while Claude\'s agents run and a request waits', function () {
+    $tracker = new TurnTracker(30, ignoresAgentTasks: true);
+    $tracker->apply(turnTrackerBackgroundTasks('local_agent'), turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(1));
+    $tracker->requestWaiting(true);
+
+    $held = $tracker->tick(turnTrackerAt(300));
+
+    expect($held->ended)->toBeFalse()
+        ->and($held->waitingOnBackgroundTask)->toBeTrue();
+
+    $tracker->apply(turnTrackerBackgroundTasks(), turnTrackerAt(301));
+
+    expect($tracker->tick(turnTrackerAt(303))->ended)->toBeTrue();
+});
+
+it('keeps the agent count after the state is stored and restored', function () {
+    $tracker = new TurnTracker(30, ignoresAgentTasks: true);
+    $tracker->apply(turnTrackerBackgroundTasks('local_agent', 'local_workflow', 'local_bash'), turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(1));
+    $restored = TurnTracker::fromState($tracker->state());
+    $restored->requestWaiting(true);
+
+    expect($tracker->state()['agent_task_count'])->toBe(2)
+        ->and($restored->tick(turnTrackerAt(300))->ended)->toBeFalse();
+});
+
+it('ends under running agents when nothing waits', function () {
+    $tracker = new TurnTracker(30, ignoresAgentTasks: true);
+    $tracker->apply(turnTrackerBackgroundTasks('local_agent'), turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(1));
+
+    expect($tracker->tick(turnTrackerAt(60))->ended)->toBeTrue();
+});
