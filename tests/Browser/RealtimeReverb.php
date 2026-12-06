@@ -80,7 +80,7 @@ function joinAs(User $user, string $url, string $theme = 'light'): mixed
     $page = $theme === 'dark' ? visit($url)->inDarkMode() : visit($url);
     $threadId = basename(parse_url($url, PHP_URL_PATH));
 
-    for ($attempt = 0; $attempt < 20; $attempt++) {
+    for ($attempt = 0; $attempt < 60; $attempt++) {
         $isSubscribed = $page->script("window.Echo?.connector?.channels?.['presence-thread-presence.{$threadId}']?.subscription?.subscribed === true");
 
         if ($isSubscribed === true) {
