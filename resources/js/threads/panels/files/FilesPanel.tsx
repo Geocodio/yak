@@ -25,7 +25,7 @@ const SCOPES: { id: FileScope; label: string }[] = [
 ];
 
 /** The Everything side of the Files view: the repository and sandbox tree beside the editor. */
-export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile }: PanelProps) {
+export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate }: PanelProps) {
     const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const tree = useFileTree(thread.id, scope);
@@ -128,7 +128,10 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                         </button>
                     ))}
                 </div>
-                {unavailable === null && <FileBrowser repoName={thread.repo.split('/').pop() ?? thread.repo} tree={tree} changed={changed} activePath={files.activePath} onOpen={(entry: FileEntryData) => files.open(scope, entry.path)} />}
+                {unavailable === null && <FileBrowser repoName={thread.repo.split('/').pop() ?? thread.repo} tree={tree} changed={changed} activePath={files.activePath} onOpen={(entry: FileEntryData) => {
+                    onPersonNavigate?.();
+                    files.open(scope, entry.path);
+                }} />}
                 {scope === 'sandbox' && unavailable === null && (
                     <p className="border-t border-hair px-3 py-2 text-[12px] text-muted">System folders are read only. You can change anything under your home folder and the workspace.</p>
                 )}

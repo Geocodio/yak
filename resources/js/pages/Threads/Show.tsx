@@ -51,7 +51,7 @@ import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
 import { useThreadNotes } from '@/threads/notes/useThreadNotes';
 import { JoinThemChip } from '@/components/threads/composer/JoinThemChip';
-import { joinChipOf, type Spot } from '@/threads/presence/liveLayer';
+import { followedSpot, isSameSpot, joinChipOf, type Spot } from '@/threads/presence/liveLayer';
 import { placeOf } from '@/threads/presence/liveWords';
 import { useJoinThreadPresence, useMultiplayer } from '@/threads/presence/threadPresence';
 import { useLiveLayerSync, useLiveSnapshot } from '@/threads/presence/useLiveLayer';
@@ -180,6 +180,9 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const conversation = useMemo(() => withoutQueuedMessages(messages), [messages]);
     const dockPanels = dockPanelsFor(thread);
     const dock = useDockState();
+    const [following, setFollowing] = useState<number | null>(null);
+    const isFollowOpening = useRef(false);
+    useEffect(() => setFollowing(null), [thread.id]);
     const dockPanelIds = dockPanels.map((panel) => panel.id);
     const activeDock = dockPanels.find((panel) => panel.id === dock.activeId) ?? null;
     const isWide = useMediaQuery(WIDE_RAIL_QUERY);
@@ -235,6 +238,10 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
 
     /** Opens a view and decides the rail: Files in Changed mode takes the full width, a narrow screen floats the rail, otherwise it stays beside the view. */
     const selectDock = (id: string | null, requestedMode: FilesMode | null = filesMode) => {
+        // Following a teammate opens views itself; any other choice of view is the person's own and ends it.
+        if (!isFollowOpening.current) {
+            setFollowing(null);
+        }
         if (embed !== null) {
             // The panes are native: the app opens the one the page asks for.
             if (id === 'preview' || id === 'terminal') {
@@ -359,7 +366,44 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     };
 
     const live = useLiveSnapshot();
-    const joinChip = isEmbed || live.threadId !== thread.id ? null : joinChipOf(live.state, members, myId, live.mine);
+    const joinChip = isEmbed || following !== null || live.threadId !== thread.id ? null : joinChipOf(live.state, members, myId, live.mine);
+    // Following opens what the teammate has open whenever it changes, and ends when they leave the thread or every output.
+    const followed = following === null || live.threadId !== thread.id ? null : followedSpot(live.state, members, following);
+    const followedKey = followed === null || followed === 'gone' ? null : `${followed.spot.target}|${followed.spot.path ?? ''}`;
+    const isFollowedGone = followed === 'gone';
+    const openedByFollow = useRef<string | null>(null);
+    const followedPerson = following === null ? null : (members.find((member) => member.id === following) ?? null);
+    useEffect(() => {
+        if (following === null) {
+            openedByFollow.current = null;
+
+            return;
+        }
+        if (isFollowedGone) {
+            setFollowing(null);
+
+            return;
+        }
+        if (followed === null || followed === 'gone' || followedKey === openedByFollow.current) {
+            return;
+        }
+        openedByFollow.current = followedKey;
+        if (isSameSpot(live.mine, followed.spot)) {
+            return;
+        }
+        isFollowOpening.current = true;
+        try {
+            openSpot(followed.spot);
+        } finally {
+            isFollowOpening.current = false;
+        }
+        // The effect runs when the followed output changes; the closures it reads are the latest render's.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [following, followedKey, isFollowedGone]);
+    const followPerson = (person: PersonRef): void => {
+        openedByFollow.current = null;
+        setFollowing((current) => (current === person.id ? null : (person.id as number)));
+    };
     const joinPlaces = {
         threadId: thread.id,
         files: (sharedFiles ?? []).map((file) => ({ id: file.id, name: file.name })),
@@ -405,6 +449,8 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         onCloseRail: isOverlayRail ? () => setIsRailOpen(false) : undefined,
         onAddSubThread: canAddSubThread ? () => setIsAddingSubThread(true) : undefined,
         onTeleport: () => setIsTeleportOpen(true),
+        follow: followedPerson === null || followed === null || followed === 'gone' ? null : { person: followedPerson, scrollY: followed.scrollY, onStop: () => setFollowing(null) },
+        onPersonNavigate: () => setFollowing(null),
     };
 
     const handlers: ShowActionOptions['handlers'] = {
@@ -470,6 +516,8 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                 onMove={() => setIsMoving(true)}
                 failedStepLabel={failedStepReason(progress?.steps.find((step) => step.state === 'failed')?.label ?? null)}
                 isLegacy={isLegacy}
+                following={following}
+                onFollow={followPerson}
             />}
             {progress !== null && <ProgressRow progress={progress} isShownOnPhone={isProgressShownOnPhone(request.status.key)} />}
             <FailedStepStrip notice={notice} threadId={thread.id} readonly={composer.state === 'readonly'} />

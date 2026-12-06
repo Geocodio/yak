@@ -52,7 +52,7 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes }: PanelProps) {
+export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps) {
     const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
     const isNarrow = !useMediaQuery('(min-width: 1024px)');
@@ -337,13 +337,16 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                                         files={visibleFiles.filter((file) => file.repo === repository.repo)}
                                         primaryRepo={primaryRepo}
                                         viewed={viewed}
-                                        onOpen={reveal}
+                                        onOpen={(key) => {
+                                            onPersonNavigate?.();
+                                            reveal(key);
+                                        }}
                                         onReview={setSelectedRepo}
                                     />
                                 ))}
                             </div>
                         ) : (
-                            <FileTree nodes={tree} viewed={viewed} onOpen={reveal} marks={marks} />
+                            <FileTree nodes={tree} viewed={viewed} onOpen={(key) => { onPersonNavigate?.(); reveal(key); }} marks={marks} />
                         )}
                     </nav>
                 )}

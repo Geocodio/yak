@@ -532,3 +532,167 @@ it('shows a teammate\'s note draft in the source editor while it is typed', func
         expect(ThreadNote::query()->where('thread_id', $thread->id)->count())->toBe(0);
     });
 });
+
+const LIVE_FOLLOW_CHIP = '[data-testid="live-follow-chip"]';
+const LIVE_DOCK = '[data-testid="thread-dock"]';
+
+/** A person's face in the header stack. */
+function liveFace(User $person): string
+{
+    return "[data-testid=\"thread-presence\"] [data-person-id=\"{$person->id}\"]";
+}
+
+/** How far the shared file's frame is scrolled, from 0 (top) to 1 (end), as the frame measures it. */
+function liveScrollFraction(mixed $page): float
+{
+    $fraction = 0.0;
+    $page->withinFrame(SHARED_PREVIEW_FRAME, function ($frame) use (&$fraction): void {
+        $fraction = (float) $frame->script('window.scrollY / (document.documentElement.scrollHeight - window.innerHeight)');
+    });
+
+    return $fraction;
+}
+
+function scrollLiveFrameTo(mixed $page, float $fraction): void
+{
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->script("window.scrollTo(0, {$fraction} * (document.documentElement.scrollHeight - window.innerHeight)); true"));
+}
+
+/** Priya has the file open, scrolled to 60 percent; Jonas is on the conversation. */
+function priyaScrolledOnLiveFile(Artifact $file, User $priya, User $jonas, string $url): array
+{
+    $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+    $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+    test()->actingAs($priya);
+    openLiveFile($priyaPage, $file);
+    scrollLiveFrameTo($priyaPage, 0.6);
+    $priyaPage->wait(1.5);
+
+    return [$priyaPage, $jonasPage];
+}
+
+it('follows a teammate onto the file they have open and shares their scroll', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = priyaScrolledOnLiveFile($file, $priya, $jonas, $url);
+
+        $jonasPage->assertAttribute(liveFace($priya), 'data-followable', 'true')->click(liveFace($priya))->wait(2.5);
+
+        $jonasPage->assertPresent(LIVE_FOLLOW_CHIP)
+            ->assertSeeIn(LIVE_FOLLOW_CHIP, 'Following Priya · same page')
+            ->assertAttribute(LIVE_DOCK, 'data-following-person-id', (string) $priya->id)
+            ->assertPresent('[data-testid="shared-file-view"]')
+            ->screenshot(filename: 'step-8-follow-file');
+        expect(abs(liveScrollFraction($jonasPage) - 0.6))->toBeLessThan(0.05);
+
+        scrollLiveFrameTo($priyaPage, 0.0);
+        $jonasPage->wait(2);
+        expect(liveScrollFraction($jonasPage))->toBeLessThan(0.05);
+    });
+});
+
+it('ends following with one click on Stop or on the same face', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = priyaScrolledOnLiveFile($file, $priya, $jonas, $url);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5)->assertPresent(LIVE_FOLLOW_CHIP);
+        $jonasPage->click('[data-testid="live-follow-stop"]')->wait(0.5)->assertMissing(LIVE_FOLLOW_CHIP);
+        $jonasPage->assertAttributeMissing(LIVE_DOCK, 'data-following-person-id');
+        $position = liveScrollFraction($jonasPage);
+        scrollLiveFrameTo($priyaPage, 0.1);
+        $jonasPage->wait(1.5);
+        expect(abs(liveScrollFraction($jonasPage) - $position))->toBeLessThan(0.02);
+
+        $jonasPage->click(liveFace($priya))->wait(1.5)->assertPresent(LIVE_FOLLOW_CHIP);
+        $jonasPage->click(liveFace($priya))->wait(0.5)->assertMissing(LIVE_FOLLOW_CHIP);
+    });
+});
+
+it('ends following when the person picks another target', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [, $jonasPage] = priyaScrolledOnLiveFile($file, $priya, $jonas, $url);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5)->assertPresent(LIVE_FOLLOW_CHIP);
+        $jonasPage->click('[data-testid="preview-target-picker"]')->click('[data-testid="preview-target-app"]')->wait(0.5);
+
+        $jonasPage->assertMissing(LIVE_FOLLOW_CHIP)->assertAttributeMissing(LIVE_DOCK, 'data-following-person-id');
+    });
+});
+
+it('ends following when the person closes the view', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [, $jonasPage] = priyaScrolledOnLiveFile($file, $priya, $jonas, $url);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5)->assertPresent(LIVE_FOLLOW_CHIP);
+        $jonasPage->click('[data-testid="thread-dock-toggle-preview"]')->wait(0.5)->assertMissing(LIVE_FOLLOW_CHIP)->assertMissing(LIVE_DOCK);
+        $jonasPage->wait(1.5)->assertMissing(LIVE_DOCK);
+    });
+});
+
+it('ends following and clears the cursor when the teammate leaves', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+        [$priyaPage, $jonasPage] = priyaScrolledOnLiveFile($file, $priya, $jonas, $url);
+        test()->actingAs($priya);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5);
+        hoverLiveCard($priyaPage);
+        waitForLive($jonasPage, LIVE_CURSOR);
+        $jonasPage->assertPresent(LIVE_FOLLOW_CHIP);
+
+        $priyaPage->navigate('/settings');
+        $jonasPage->wait(2);
+
+        $jonasPage->assertMissing(LIVE_FOLLOW_CHIP)->assertMissing(LIVE_CURSOR)->assertAttributeMissing(LIVE_DOCK, 'data-following-person-id');
+    });
+});
+
+it('does not offer to follow a teammate who has no output open', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, , $url] = liveLayerWorld();
+        joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800)->wait(1.5);
+
+        $jonasPage->assertPresent(liveFace($priya))->assertAttributeMissing(liveFace($priya), 'data-followable');
+    });
+});
+
+it('follows a teammate into a code file', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $url] = liveSourceWorld();
+        $priyaPage = joinAs($priya, $url)->resize(1300, 900);
+        $jonasPage = joinAs($jonas, $url)->resize(1300, 900);
+        test()->actingAs($priya);
+        openLiveSource($priyaPage);
+        $priyaPage->wait(1);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5);
+
+        $jonasPage->assertPresent('[data-testid="file-editor"]')
+            ->assertSeeIn('[data-testid="file-editor"]', 'three')
+            ->assertPresent(LIVE_FOLLOW_CHIP)
+            ->assertSeeIn(LIVE_FOLLOW_CHIP, 'Following Priya · same page');
+    });
+});
+
+it('follows a teammate to the running app address', function () {
+    withReverbBundle(function () {
+        config(['yak.deployments.hostname_suffix' => 'yak.example.com']);
+        [$thread, $priya, $jonas, , $url] = liveLayerWorld();
+        $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+        Cache::put("thread-preview:state:{$thread->id}", 'ready');
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+        test()->actingAs($priya);
+        $priyaPage->click('[data-testid="thread-dock-toggle-preview"]')->wait(1)->fill('[data-testid="preview-path"]', '/deals')->keys('[data-testid="preview-path"]', 'Enter')->wait(1.5);
+
+        $jonasPage->click(liveFace($priya))->wait(2.5);
+
+        $jonasPage->assertPresent('[data-testid="preview-panel"]')
+            ->assertValue('[data-testid="preview-path"]', '/deals')
+            ->assertPresent(LIVE_FOLLOW_CHIP);
+    });
+});

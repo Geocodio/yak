@@ -835,3 +835,34 @@ details[open] > summary > .activity-chevron {
         animation: live-draft-caret-blink 1s steps(1) infinite;
     }
 }
+
+/*
+ * Following a teammate: the dock gets a 2px inset ring in their colour and its bar a tint of it. The ring is always
+ * laid over the dock so the colour can change without moving anything.
+ */
+.dock-follow::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 37;
+    pointer-events: none;
+    border: 2px solid transparent;
+}
+
+.dock-follow[data-following-person-id]::after {
+    border-color: var(--person);
+}
+
+.dock-follow[data-following-person-id] [data-follow-bar] {
+    background-color: var(--person-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .dock-follow::after {
+        transition: border-color 220ms ease;
+    }
+
+    .dock-follow [data-follow-bar] {
+        transition: background-color 220ms ease;
+    }
+}

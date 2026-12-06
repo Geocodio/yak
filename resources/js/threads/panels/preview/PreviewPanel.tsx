@@ -6,6 +6,7 @@ import { outputTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
+import { FollowChip } from './FollowChip';
 import { PreviewFrame } from './PreviewFrame';
 import { PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
@@ -18,7 +19,7 @@ import type { ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
 
-export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest }: PanelProps) {
+export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate }: PanelProps) {
     const preview = thread.preview;
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
     const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? []), [thread.id, preview.targets, sharedFiles]);
@@ -47,7 +48,10 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
         }
     }, [previewRequest?.id]);
 
-    const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={setSelectedId} openNoteCounts={openNoteCounts} /> : null;
+    const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={(id) => {
+        onPersonNavigate?.();
+        setSelectedId(id);
+    }} openNoteCounts={openNoteCounts} /> : null;
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial);
     const [path, setPath] = useState('/');
@@ -84,11 +88,13 @@ export function PreviewPanel({ thread, canDrive, onShowConversation, sharedFiles
                     thread={thread}
                     focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
                     focusToken={previewRequest?.id ?? 0}
+                    follow={follow}
                 />
             ) : (
                 <>
             <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />
             <PreviewToolbar picker={picker}
+                following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
                 host={host}
                 path={path}
                 onPathChange={setPath}

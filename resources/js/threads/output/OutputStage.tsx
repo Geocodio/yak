@@ -44,6 +44,8 @@ type Props = {
     thread: Pick<ThreadData, 'id' | 'sharedWorkStartedAt'>;
     /** Where this person is while the frame shows; null where teammates' pointers and drafts do not belong. */
     spot: Spot | null;
+    /** The followed teammate's scroll as a fraction of the scrollable height; null while nobody is followed or they have not scrolled. */
+    followScrollY?: number | null;
 };
 
 function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSProperties {
@@ -57,7 +59,7 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, artifactId, version, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot }: Props) {
+export function OutputStage({ src, title, artifactId, version, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -95,6 +97,24 @@ export function OutputStage({ src, title, artifactId, version, isNoteMode, notes
 
     // The frame reports my pointer only while somebody else is on this file and I let them see it.
     useEffect(() => setPointerReports(isSharingPointer), [isSharingPointer, setPointerReports]);
+
+    // A followed teammate's scroll moves this frame; my own scrolling is left alone until their next scroll.
+    useEffect(() => {
+        if (followScrollY !== null && output.isReady && output.scroll.maxY !== null) {
+            scrollTo(0, followScrollY * output.scroll.maxY);
+        }
+    }, [followScrollY, output.isReady, output.scroll.maxY, scrollTo]);
+
+    // Where I am scrolled is told to teammates on this file, so they can follow; it is told again when somebody arrives.
+    const isFollowing = followScrollY !== null;
+    const hasCompany = live.others.length > 0;
+    const scrollFraction = output.scroll.maxY !== null && output.scroll.maxY > 0 ? Math.min(1, Math.max(0, output.scroll.y / output.scroll.maxY)) : null;
+
+    useEffect(() => {
+        if (spot !== null && hasCompany && !isFollowing && scrollFraction !== null) {
+            liveLayer.reportScroll(scrollFraction);
+        }
+    }, [spot === null, hasCompany, isFollowing, scrollFraction]);
 
     useEffect(() => onPointer((pointer) => (pointer.anchor === null ? liveLayer.hideCursor() : liveLayer.sendCursor(pointer.anchor, pointer.x, pointer.y, pointer.mode))), [onPointer]);
 

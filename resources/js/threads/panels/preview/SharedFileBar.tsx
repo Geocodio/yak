@@ -18,18 +18,21 @@ type Props = {
     picker: ReactNode;
     /** The pointer switch; null while nobody else is on the file. */
     pointerToggle?: ReactNode;
+    /** The chip that says a teammate is followed; null when nobody is. */
+    following?: ReactNode;
 };
 
 const SEGMENT = 'h-6 cursor-pointer rounded-control px-2 text-[12px] disabled:cursor-default disabled:opacity-50';
 
 /** The bar over a shared file in Preview: the target picker, the version, who asked, Before and After, Add note, link and new tab. */
-export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, picker, pointerToggle = null }: Props) {
+export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, picker, pointerToggle = null, following = null }: Props) {
     const version = currentVersion(file);
     const isCompareAvailable = version >= 2;
 
     return (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-3 py-2" data-testid="shared-file-bar">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-3 py-2" data-testid="shared-file-bar" data-follow-bar>
             {picker}
+            {following}
             <span className="inline-flex h-6 items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-muted" data-testid="shared-file-version-pill">
                 {version === 1 ? 'Shared file' : `Shared file · Version ${version}`}
             </span>

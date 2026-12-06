@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
 import type { CoOwnerData } from '@/types/coOwner';
+import type { PersonRef } from '@/types/people';
 import type { StackData } from '@/types/stack';
 import type { SharedFile, TeleportData, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
@@ -67,6 +68,10 @@ export type PanelProps = {
     onOpenSharedFile?: (fileId: string, noteNumber?: number) => void;
     /** The Changed / Everything switch, placed at the top of the file tree. */
     modeSwitch?: ReactNode;
+    /** The teammate this person follows; the view shows who and takes their scroll. Null when nobody is followed. */
+    follow?: { person: PersonRef; scrollY: number | null; onStop: () => void } | null;
+    /** The person moved to another output by hand, which ends following. */
+    onPersonNavigate?: () => void;
 };
 
 export type Panel = {

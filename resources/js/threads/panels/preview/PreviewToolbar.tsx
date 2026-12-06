@@ -25,16 +25,19 @@ type Props = {
     isEnabled: boolean;
     /** The target picker, first in the bar. */
     picker?: ReactNode;
+    /** The chip that says a teammate is followed; null when nobody is. */
+    following?: ReactNode;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, following = null }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
 
     return (
-        <div className="flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar">
+        <div className="flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
             {picker}
+            {following}
             <button
                 type="button"
                 onClick={onReload}

@@ -10,6 +10,8 @@ import { isSharedFileNote, type SharedFileNote } from '@/types/thread-notes';
 import type { SharedFile, ThreadData } from '@/types/threads';
 import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
 import { PointerToggle } from './PointerToggle';
+import type { PanelProps } from '@/threads/panels';
+import { FollowChip } from './FollowChip';
 import { SharedFileBar } from './SharedFileBar';
 
 type Props = {
@@ -20,6 +22,7 @@ type Props = {
     focusNoteNumber?: number | null;
     focusToken?: number;
     thread: ThreadData;
+    follow?: PanelProps['follow'];
 };
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -27,12 +30,14 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /** One shared HTML file in the dock: the bar, the framed file with its pins, and the note mode hints. */
-export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0, thread }: Props) {
+export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber = null, focusToken = 0, thread, follow = null }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isBefore, setIsBefore] = useState(false);
     const version = currentVersion(file);
     const spot = isBefore ? null : { target: `file:${file.id}`, path: null };
     const live = useLiveSpot(thread, spot);
+    // The followed teammate's scroll applies only while they are on this very file.
+    const followScrollY = follow !== null && live.others.some((person) => person.id === follow.person.id) ? follow.scrollY : null;
     const isBeforeRef = useRef(isBefore);
     isBeforeRef.current = isBefore;
 
@@ -74,7 +79,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
     return (
         <div className="relative flex min-h-0 flex-1 flex-col" data-testid="shared-file-view" data-file-id={file.id}>
             <ReportSpot spot={{ target: `file:${file.id}`, path: isBefore ? 'before' : null }} />
-            <SharedFileBar file={file} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} isBefore={isBefore} onBeforeChange={changeBefore} picker={picker} pointerToggle={live.others.length > 0 ? <PointerToggle isVisible={live.isPointerVisible} onChange={liveLayer.setPointerVisible} /> : null} />
+            <SharedFileBar file={file} isLayerOn={isLayerOn} isNoteMode={isNoteMode} onNoteModeChange={setIsNoteMode} isBefore={isBefore} onBeforeChange={changeBefore} picker={picker} following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />} pointerToggle={live.others.length > 0 ? <PointerToggle isVisible={live.isPointerVisible} onChange={liveLayer.setPointerVisible} /> : null} />
             <OutputStage
                 src={src}
                 title={`${file.name}, version ${isBefore ? version - 1 : version}`}
@@ -90,6 +95,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
                 onNoteSaved={() => setIsNoteMode(false)}
                 thread={thread}
                 spot={spot}
+                followScrollY={followScrollY}
             />
             {isTrayHidden && !isBefore && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} />}
         </div>

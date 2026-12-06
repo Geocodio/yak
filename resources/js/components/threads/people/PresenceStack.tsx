@@ -1,5 +1,6 @@
 import { Tooltip } from '@geocodio/console-ui';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
+import { followTooltip } from '@/threads/presence/liveWords';
 import { stackOf } from '@/threads/presence/people';
 import type { PersonRef } from '@/types/people';
 
@@ -9,10 +10,14 @@ type Props = {
     /** `header` shows 24 px faces with a "here" dot; `row` shows overlapping 18 px faces for the sidebar. */
     variant: 'header' | 'row';
     testId: string;
+    /** Header only: people with an output open, whose face is a button that follows them. */
+    followableIds?: number[];
+    followingId?: number | null;
+    onFollow?: (person: PersonRef) => void;
 };
 
 /** Me first, then the others in join order, at most four faces and a `+N` pill. Renders nothing while nobody else is here. */
-export function PresenceStack({ members, myId, variant, testId }: Props) {
+export function PresenceStack({ members, myId, variant, testId, followableIds = [], followingId = null, onFollow }: Props) {
     const { shown, hidden } = stackOf(members, myId);
 
     if (shown.length === 0) {
@@ -33,11 +38,35 @@ export function PresenceStack({ members, myId, variant, testId }: Props) {
                     <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} initials={person.initials} colour={person.colour} size={isHeader ? 24 : 18} />
                 );
 
+                const isFollowable = isHeader && onFollow !== undefined && person.id !== myId && followableIds.includes(person.id as number);
+                const isFollowed = followingId !== null && person.id === followingId;
+                const dot = <span className="absolute -right-0.5 -bottom-0.5 size-[9px] rounded-pill bg-ok ring-2 ring-app" aria-hidden />;
+
+                if (isFollowable) {
+                    return (
+                        <Tooltip key={person.id} label={followTooltip(person, isFollowed)}>
+                            <button
+                                type="button"
+                                className={`presence-enter relative flex shrink-0 cursor-pointer rounded-pill ${isFollowed ? 'ring-2 ring-[var(--person)] ring-offset-2 ring-offset-app' : ''}`}
+                                onClick={() => onFollow(person)}
+                                aria-pressed={isFollowed}
+                                aria-label={followTooltip(person, isFollowed)}
+                                data-person-id={person.id}
+                                data-followable="true"
+                                data-person-colour={person.colour ?? undefined}
+                            >
+                                {face}
+                                {dot}
+                            </button>
+                        </Tooltip>
+                    );
+                }
+
                 return isHeader ? (
                     <Tooltip key={person.id} label={person.id === myId ? `${person.name} (you)` : person.name}>
                         <span className="presence-enter relative flex shrink-0" data-person-id={person.id}>
                             {face}
-                            <span className="absolute -right-0.5 -bottom-0.5 size-[9px] rounded-pill bg-ok ring-2 ring-app" aria-hidden />
+                            {dot}
                         </span>
                     </Tooltip>
                 ) : (
