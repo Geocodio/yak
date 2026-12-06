@@ -96,6 +96,10 @@ class QueuedMessages
             $pending = $this->findLocked($rootTask, $message);
             $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
             $pending->withdraw();
+
+            if ($thread !== null) {
+                app(ThreadQueue::class)->clearWhenNothingWaits($thread);
+            }
         });
 
         if ($action !== null && $actingUser !== null) {

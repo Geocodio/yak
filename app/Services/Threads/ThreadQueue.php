@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\Enums\QueuePauseReason;
+use App\Exceptions\ThreadActionRefused;
+use App\Models\PendingSteeringMessage;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Devices\ShortLockWait;
+
+/**
+ * The queue's pause state and order. A pause is stored only while a request waits: a stop or a failure with
+ * nothing waiting leaves no trace. Anyone who can drive the thread may resume or reorder, and the change is
+ * recorded under their name.
+ */
+class ThreadQueue
+{
+    public const QUEUE_CHANGED_SENTENCE = 'The queue changed. Try again.';
+
+    public function isPaused(Thread $thread): bool
+    {
+        return $thread->queue_paused_reason !== null;
+    }
+
+    /**
+     * Pauses the queue when a request waits. The caller holds the thread row lock. A queue that is already paused
+     * keeps its first reason and person. Returns whether the queue is paused now.
+     */
+    public function pauseLocked(Thread $locked, QueuePauseReason $reason, ?User $by): bool
+    {
+        if ($locked->queue_paused_reason !== null) {
+            return true;
+        }
+
+        if (! PendingSteeringMessage::queuedRequestsFor($locked)->reorder()->exists()) {
+            return false;
+        }
+
+        $this->writePause($locked, ['queue_paused_reason' => $reason, 'queue_paused_by_user_id' => $by?->id, 'queue_paused_at' => now()]);
+
+        return true;
+    }
+
+    /**
+     * {@see pauseLocked()}, taking the thread row lock first.
+     */
+    public function pause(Thread $thread, QueuePauseReason $reason, ?User $by): bool
+    {
+        return ShortLockWait::threadTransaction(fn (): bool => $this->pauseLocked(Thread::query()->lockForUpdate()->findOrFail($thread->id), $reason, $by));
+    }
+
+    /**
+     * Clears the pause once no request waits, so a pause never outlives the requests it held back. The caller holds
+     * the thread row lock.
+     */
+    public function clearWhenNothingWaits(Thread $locked): void
+    {
+        if ($locked->queue_paused_reason !== null && ! PendingSteeringMessage::queuedRequestsFor($locked)->reorder()->exists()) {
+            $this->writePause($locked, ['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);
+        }
+    }
+
+    /**
+     * Lifts the pause, records who did it, and starts the next request when nothing runs.
+     */
+    public function resume(Thread $thread, User $user): void
+    {
+        $wasPaused = ShortLockWait::threadTransaction(function () use ($thread): bool {
+            $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
+            $wasPaused = $locked->queue_paused_reason !== null;
+
+            if ($wasPaused) {
+                $this->writePause($locked, ['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);
+            }
+
+            return $wasPaused;
+        });
+
+        if ($wasPaused) {
+            $this->announce($thread, 'queue.resumed', $user);
+        }
+
+        app(QueuedMessageRunner::class)->startNext($thread->refresh());
+    }
+
+    /**
+     * Writes the waiting requests' order. `$ids` must be exactly the waiting requests, each once.
+     *
+     * @param  list<int>  $ids
+     *
+     * @throws ThreadActionRefused when the queue changed since the person saw it
+     */
+    public function reorder(Thread $thread, User $user, array $ids): void
+    {
+        /** @var array{authorUserId: ?int, authorName: ?string, text: string}|null $moved */
+        $moved = null;
+
+        ShortLockWait::threadTransaction(function () use ($thread, $user, $ids, &$moved): void {
+            $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
+            $waiting = PendingSteeringMessage::queuedRequestsFor($locked)->lockForUpdate()->get()->keyBy('id');
+            $current = $waiting->keys()->map(fn (int|string $id): int => (int) $id)->values()->all();
+            $sorted = $ids;
+            sort($sorted);
+            $expected = $current;
+            sort($expected);
+
+            if ($sorted !== $expected) {
+                throw new ThreadActionRefused('queue_changed', self::QUEUE_CHANGED_SENTENCE, [], 409);
+            }
+
+            $furthest = 0;
+
+            foreach ($ids as $index => $id) {
+                $request = $waiting->get($id) ?? throw new ThreadActionRefused('queue_changed', self::QUEUE_CHANGED_SENTENCE, [], 409);
+                $request->forceFill(['position' => $index + 1])->saveQuietly();
+                $climbed = (int) array_search($id, $current, true) - $index;
+
+                if ($climbed > $furthest && $request->author_user_id !== $user->id) {
+                    $furthest = $climbed;
+                    $moved = ['authorUserId' => $request->author_user_id, 'authorName' => $request->author_name, 'text' => (string) $request->text];
+                }
+            }
+
+            ThreadShowChanged::publish($locked->id);
+        });
+
+        if ($moved !== null) {
+            $this->announce($thread, 'queue.reordered', $user, [
+                'forUser' => $moved['authorUserId'] === null ? null : User::query()->find($moved['authorUserId']),
+                'forName' => $moved['authorName'],
+                'text' => $moved['text'],
+            ]);
+        }
+    }
+
+    /**
+     * Puts one waiting request first and keeps the others in their order. Records nothing.
+     */
+    public function moveToFront(Thread $thread, PendingSteeringMessage $request): void
+    {
+        ShortLockWait::threadTransaction(function () use ($thread, $request): void {
+            $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
+            $waiting = PendingSteeringMessage::queuedRequestsFor($locked)->lockForUpdate()->get();
+            $ordered = $waiting->where('id', $request->id)->concat($waiting->where('id', '!=', $request->id))->values();
+
+            foreach ($ordered as $index => $row) {
+                $row->forceFill(['position' => $index + 1])->saveQuietly();
+            }
+
+            ThreadShowChanged::publish($locked->id);
+        });
+    }
+
+    /**
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
+     */
+    private function announce(Thread $thread, string $kind, User $actor, array $extra = []): void
+    {
+        try {
+            app(ThreadParticipants::class)->recordQuietly($thread, $actor);
+            app(ThreadActions::class)->record($thread, $kind, $actor, $extra);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * Writes the pause columns on the locked row and its model without saving anything else the caller changed.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function writePause(Thread $locked, array $values): void
+    {
+        Thread::query()->whereKey($locked->id)->update(array_map(fn (mixed $value): mixed => $value instanceof QueuePauseReason ? $value->value : $value, $values));
+        $locked->forceFill($values)->syncOriginalAttributes(array_keys($values));
+        ThreadShowChanged::publish($locked->id);
+    }
+}

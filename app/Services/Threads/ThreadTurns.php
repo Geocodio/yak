@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
@@ -498,6 +499,11 @@ class ThreadTurns
         if ($requestIds->isNotEmpty()) {
             PendingSteeringMessage::query()->whereIn('id', $requestIds)->update(['mode' => SteeringMode::Queue]);
             ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereIn('pending_steering_message_id', $requestIds)->delete();
+
+            // A turn that failed or hit the guard pauses the queue; a steer that came back counts as a waiting request.
+            if (in_array($run->refresh()->getAttribute('turn_state'), [TurnState::Failed, TurnState::StoppedByGuard], true) && $run->thread !== null) {
+                app(ThreadQueue::class)->pause($run->thread, QueuePauseReason::Failed, null);
+            }
         }
 
         ThreadTurnMessage::query()
@@ -562,7 +568,9 @@ class ThreadTurns
         $isPersonMessage = $source === 'thread' && $sender !== null;
 
         if ($isQueueOnly) {
+            // A person who queues a message has acted in the thread: the queue names them from here on.
             if ($isPersonMessage) {
+                app(ThreadParticipants::class)->recordQuietly($thread, $sender);
                 $this->startQueuedAfterCompletedTurn($thread);
             }
 
@@ -651,6 +659,7 @@ class ThreadTurns
             }
 
             $this->cancelMessages($run);
+            app(ThreadQueue::class)->pauseLocked($locked, QueuePauseReason::Stopped, $actor);
 
             $locked->save();
         });

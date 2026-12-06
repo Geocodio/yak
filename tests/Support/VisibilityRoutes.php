@@ -100,6 +100,8 @@ class VisibilityRoutes
         'threads.co-owner.candidates' => ['GET', '/threads/{thread}/co-owner/candidates'],
         'threads.queued-messages.update' => ['PATCH', '/threads/{thread}/queued-messages/5', ['mode' => 'queue']],
         'threads.queued-messages.destroy' => ['DELETE', '/threads/{thread}/queued-messages/5'],
+        'threads.queue.resume' => ['POST', '/threads/{thread}/queue/resume'],
+        'threads.queue.order' => ['PUT', '/threads/{thread}/queue/order', ['ids' => [1]]],
         'tasks.show' => ['GET', '/tasks/{task}'],
         'tasks.pr-images.show' => ['GET', '/tasks/{task}/pr-images/abc123', [], 404],
         'artifacts.show' => ['GET', '/artifacts/{task}/shot.png'],

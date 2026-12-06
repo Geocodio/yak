@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
@@ -53,6 +54,11 @@ class TurnFinisher
         }
 
         $run->refresh();
+
+        if (in_array($to, [TurnState::Failed, TurnState::StoppedByGuard], true)) {
+            app(ThreadQueue::class)->pauseLocked($thread, QueuePauseReason::Failed, null);
+        }
+
         app(ThreadLiveQuestions::class)->settleAtTurnEnd($run, $to);
         $account = $run->claudeAccount;
         $wasRunning = $was === TurnState::Running;

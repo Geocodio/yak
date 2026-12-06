@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 /**
  * Publishes the stored `action` thread event that says who stopped Claude or changed the
  * queue, and for whom. Call it after the changing transaction has committed and the actor
- * was recorded as a participant: a thread with one person stores no action.
+ * was recorded as a participant: a thread with one person stores no action. The kinds are `turn.stopped`,
+ * `queue.removed`, `queue.steered`, `queue.queued`, `queue.resumed` and `queue.reordered`.
  */
 class ThreadActions
 {

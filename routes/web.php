@@ -117,6 +117,7 @@ use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
+use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
@@ -380,6 +381,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('threads/{thread}/co-owner/candidates', [ThreadCoOwnerController::class, 'candidates'])->name('threads.co-owner.candidates');
         Route::patch('threads/{thread}/queued-messages/{message}', [ThreadQueuedMessageController::class, 'update'])->name('threads.queued-messages.update');
         Route::delete('threads/{thread}/queued-messages/{message}', [ThreadQueuedMessageController::class, 'destroy'])->name('threads.queued-messages.destroy');
+        Route::post('threads/{thread}/queue/resume', [ThreadQueueController::class, 'resume'])->name('threads.queue.resume');
+        Route::put('threads/{thread}/queue/order', [ThreadQueueController::class, 'order'])->name('threads.queue.order');
     });
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');
