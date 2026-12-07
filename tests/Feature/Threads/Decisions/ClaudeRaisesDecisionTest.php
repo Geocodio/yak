@@ -149,11 +149,11 @@ it('refuses input without a reason', function () {
 });
 
 /**
- * Priya asked to sort each stage and Elena asked for the contract end dates, both done; Jonas's request runs now.
+ * Priya asked to sort each stage (then Sam asked `$samSays`, when given) and Elena asked for the contract end dates, both done; Jonas's request runs now.
  *
  * @return array{0: Thread, 1: User, 2: User, 3: User, 4: User, 5: TaskRun}
  */
-function threePeopleWorld(): array
+function threePeopleWorld(?string $samSays = null): array
 {
     [$thread, $priya, $jonas] = recapWorld();
     $elena = User::factory()->create(['name' => 'Elena Costa']);
@@ -164,6 +164,10 @@ function threePeopleWorld(): array
     };
     $ask($priya, "Sort each stage by next step\nOldest first.");
     finishRecapTurn($thread, decisionRunningTurn($thread), 'Sorted it.');
+    if ($samSays !== null) {
+        $ask($sam, $samSays);
+        finishRecapTurn($thread, decisionRunningTurn($thread), 'Done.');
+    }
     $ask($elena, 'Show the contract end date on each card');
     finishRecapTurn($thread, decisionRunningTurn($thread), 'Added the dates.');
     $ask($jonas, 'Group the board by owner');
@@ -209,4 +213,32 @@ it('weighs the newest request of another person when Claude names none that was 
     raiseThroughClaude($thread, ['first_request' => 'Colour the cards by region', 'second_request' => 'Group the board by owner', 'reason' => 'Both change the board.']);
 
     expect(ThreadDecision::query()->sole()->first_user_id)->toBe($elena->id);
+});
+
+it("does not let a third person's one-letter request capture Claude's words", function () {
+    [$thread, $priya, , $elena, , $run] = threePeopleWorld('a');
+
+    raiseThroughClaude($thread->refresh(), ['first_request' => 'Sort each stage by next step', 'second_request' => 'Group the board by owner', 'reason' => 'Grouping by owner undoes the sort Priya asked for.']);
+    $decision = ThreadDecision::query()->sole();
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'decision')->latest('sequence')->firstOrFail();
+
+    expect($decision->first_user_id)->toBe($priya->id)
+        ->and($decision->first_text)->toStartWith('Sort each stage by next step')
+        ->and($event->payload['first']['person']['firstName'])->toBe('Priya');
+
+    finishRecapTurn($thread, $run, 'Raised a decision.');
+    chooseDecision($thread->refresh(), $elena, $decision, 'second')->assertOk();
+    $started = runsAfter($thread, $run);
+
+    expect($started)->toHaveCount(1)
+        ->and($started[0]->prompt)->toContain("even where it undoes Priya Nair's earlier request: “Sort each stage by next step")
+        ->and($started[0]->prompt)->not->toContain('Sam Example');
+});
+
+it('prefers the request equal to Claude\'s words over a newer shorter one they contain', function () {
+    [$thread, $priya] = threePeopleWorld('Sort each stage');
+
+    raiseThroughClaude($thread->refresh(), ['first_request' => 'Sort each stage by next step', 'second_request' => 'Group the board by owner', 'reason' => 'Both change the order.']);
+
+    expect(ThreadDecision::query()->sole()->first_user_id)->toBe($priya->id);
 });

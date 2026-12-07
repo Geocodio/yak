@@ -28,6 +28,7 @@ use App\Services\Threads\ThreadQueue;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use Illuminate\Support\Collection;
 
 /**
  * A request that cannot be done together with another person's work waits on a decision card until someone in the
@@ -53,6 +54,9 @@ class ThreadDecisions
     public const string VARIANT_MISSING_SENTENCE = 'That variant is not ready yet.';
 
     public const string DECISION_WAITS_SENTENCE = 'This request waits for a decision. Answer the decision first.';
+
+    /** The shortest text that counts when one request's first line contains the other. */
+    private const int MIN_CONTAINED_LENGTH = 12;
 
     public function __construct(
         private readonly ThreadEventPublisher $publisher,
@@ -423,15 +427,48 @@ class ThreadDecisions
         $completed = TaskRun::query()->where('thread_id', $locked->id)->where('turn_state', TurnState::Completed)->latest('id')->limit(20)->get();
 
         $others = $completed->filter(fn (TaskRun $run): bool => $this->isAnotherPerson(TurnRequester::of($run), $secondUserId, $secondName));
-        $wanted = self::comparable((string) $matching);
-        $matched = $wanted === '' ? null : $others->first(function (TaskRun $run) use ($wanted): bool {
-            $asked = self::comparable(strtok($this->requestTextOf($run), "\n") ?: '');
-
-            return $asked !== '' && (str_contains($asked, $wanted) || str_contains($wanted, $asked));
-        });
-        $run = $matched ?? $others->first();
+        $run = $this->bestMatch($others, self::comparable((string) $matching)) ?? $others->first();
 
         return $run === null ? null : ['run' => $run, 'isDone' => true];
+    }
+
+    /**
+     * The run, newest first in `$runs`, whose request's first line best matches `$wanted`: an equal line wins;
+     * otherwise the longest line where one contains the other, counted only when the contained text has at least
+     * MIN_CONTAINED_LENGTH characters, so a one-word answer such as "a" or "ok" never matches; ties go to the newest.
+     *
+     * @param  Collection<int, TaskRun>  $runs
+     */
+    private function bestMatch(Collection $runs, string $wanted): ?TaskRun
+    {
+        if ($wanted === '') {
+            return null;
+        }
+
+        $best = null;
+        $bestLength = 0;
+
+        foreach ($runs as $run) {
+            $asked = self::comparable(strtok($this->requestTextOf($run), "\n") ?: '');
+
+            if ($asked === $wanted) {
+                return $run;
+            }
+
+            $contained = match (true) {
+                str_contains($asked, $wanted) => $wanted,
+                str_contains($wanted, $asked) => $asked,
+                default => '',
+            };
+            $length = mb_strlen($contained);
+
+            if ($length >= self::MIN_CONTAINED_LENGTH && $length > $bestLength) {
+                $best = $run;
+                $bestLength = $length;
+            }
+        }
+
+        return $best;
     }
 
     /**
