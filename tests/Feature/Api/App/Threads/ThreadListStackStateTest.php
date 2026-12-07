@@ -176,7 +176,12 @@ it('tells on each sub-thread row whether the viewer may close it, as the close r
     $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertForbidden();
     $starred = $this->postJson(appThreadPath($privateChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', false);
     $this->postJson(appThreadPath($teamChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertJsonPath('canClose', true);
-    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($owner))->assertOk()->assertJsonPath('canClose', true);
+    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($owner))->assertOk()->assertJsonPath('canClose', false);
+    $closedRoot = Thread::factory()->closed()->create(['created_by_user_id' => $owner->id]);
+    $closedChild = Thread::factory()->child($closedRoot)->closed()->create();
+    $closedChildRows = collect($this->getJson('/api/app/v1/threads?filter=closed', phoneHeadersFor($owner))->json('threads'))->flatMap(fn (array $row) => $row['children'])->keyBy('id');
+    expect($closedChildRows[$closedChild->public_id]['canClose'])->toBeFalse();
+    $this->postJson(appThreadPath($teamChild, '/close'), [], phoneHeadersFor($owner))->assertOk()->assertJsonPath('canClose', false);
     $this->postJson(appThreadPath($privateRoot, '/star'), ['starred' => true], phoneHeadersFor($owner))->assertJsonMissingPath('canClose');
     expect($starred->json('canDelete'))->toBeFalse();
 });
@@ -197,5 +202,6 @@ it('adds no queries for the close flag however many sub-threads there are', func
     $withOne = $total();
     Thread::factory()->child($root)->count(5)->create(['created_by_user_id' => $user->id]);
 
-    expect($total())->toBe($withOne);
+    // The list costs 20 queries with sub-threads in this setup, and the close flag adds none of them.
+    expect($withOne)->toBeLessThanOrEqual(20)->and($total())->toBe($withOne);
 });

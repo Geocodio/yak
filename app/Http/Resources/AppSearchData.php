@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Services\Threads\ThreadList;
 
 /**
  * The app's search results: the command palette's matches as one flat list. `type` is `thread`, `repository` or
@@ -13,12 +14,13 @@ use App\Models\Thread;
 final class AppSearchData
 {
     /**
-     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, statuses: array<int, string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}  $results
+     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}  $results
      * @return array{results: list<array{type: string, id: string, title: string, subtitle: string, threadId: ?string, path: ?string, url: ?string, status?: string, isPrivate?: bool}>}
      */
     public static function from(array $results): array
     {
         $items = [];
+        $statuses = ThreadList::statusesFor(collect($results['threads']));
 
         foreach ($results['threads'] as $thread) {
             $items[] = [
@@ -29,7 +31,7 @@ final class AppSearchData
                 'threadId' => $thread->public_id,
                 'path' => route('threads.show', $thread, false),
                 'url' => $thread->repositories->first()?->pull_request_url,
-                'status' => $results['statuses'][$thread->id],
+                'status' => $statuses[$thread->id],
                 'isPrivate' => $thread->isPrivate(),
             ];
         }

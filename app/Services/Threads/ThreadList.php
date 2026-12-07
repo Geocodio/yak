@@ -38,7 +38,7 @@ use Illuminate\Support\Str;
  * that need the viewer, each with its sub-threads nested underneath.
  *
  * A sub-thread row also has `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'` and
- * `takenOver: bool` and `canClose: bool` (whether the viewer may close it, as the close route decides); a root row has none of them.
+ * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
  * A row is `array{id: string, title: string, repo: string, status: string,
  * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPrivate: bool, isShared: bool,
@@ -316,6 +316,10 @@ class ThreadList
      */
     public static function statusesFor(Collection $threads): array
     {
+        if ($threads->isEmpty()) {
+            return [];
+        }
+
         $runs = self::runsFor($threads);
         $statuses = [];
 
@@ -362,7 +366,7 @@ class ThreadList
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $personReasons),
                 'stackState' => $stackStates[$child->id],
                 'takenOver' => $child->taken_over_at !== null,
-                'canClose' => $canDriveStack,
+                'canClose' => $canDriveStack && $child->isOpen(),
             ])->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), $canDriveStack, $personReasons);
 
@@ -413,7 +417,7 @@ class ThreadList
             $row['canDelete'] = false;
             $row['stackState'] = StackListing::states(collect([$thread]))[$thread->id];
             $row['takenOver'] = $thread->taken_over_at !== null;
-            $row['canClose'] = app(ThreadAccess::class)->canDrive($user, $thread);
+            $row['canClose'] = $thread->isOpen() && app(ThreadAccess::class)->canDrive($user, $thread);
         }
 
         return $row;

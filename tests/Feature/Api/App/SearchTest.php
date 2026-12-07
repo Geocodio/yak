@@ -135,12 +135,13 @@ it('gives a thread result the list status and privacy of its row, and none to ot
 it('runs the same number of queries however many threads match', function () {
     $user = User::factory()->create();
     $headers = phoneHeadersFor($user);
-    $queries = function () use ($headers): int {
+    $log = fn (): array => array_map(fn (array $entry): string => str_replace('`', '"', $entry['query']), DB::getQueryLog());
+    $queries = function () use ($headers, $log): int {
         $this->getJson('/api/app/v1/search?q=uploads', $headers)->assertOk();
         DB::flushQueryLog();
         $this->getJson('/api/app/v1/search?q=uploads', $headers)->assertOk();
 
-        return count(DB::getQueryLog());
+        return count($log());
     };
     DB::enableQueryLog();
 
@@ -154,4 +155,22 @@ it('runs the same number of queries however many threads match', function () {
     });
 
     expect($queries())->toBe($withOne);
+
+    // The thread status costs one read of the latest runs, one of the running agents and one of the roots of
+    // sub-thread results; a second pass over the threads would show here.
+    $sql = collect($log());
+    expect($sql->filter(fn (string $query): bool => str_starts_with($query, 'select "id", "thread_id", "turn_state"'))->count())->toBeLessThanOrEqual(1)
+        ->and($sql->filter(fn (string $query): bool => str_contains($query, 'from "thread_agents"'))->count())->toBeLessThanOrEqual(1)
+        ->and($sql->filter(fn (string $query): bool => str_contains($query, 'from "threads" where "threads"."id" in'))->count())->toBeLessThanOrEqual(1);
+});
+
+it('runs no status queries when no thread matches', function () {
+    $headers = phoneHeadersFor(User::factory()->create());
+    Repository::factory()->create(['slug' => 'example/uploads', 'name' => 'Uploads', 'git_url' => 'https://github.com/example/uploads.git']);
+    DB::enableQueryLog();
+
+    $this->getJson('/api/app/v1/search?q=uploads', $headers)->assertOk();
+    $sql = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+
+    expect($sql)->not->toContain('"turn_state"')->and($sql)->not->toContain('thread_agents');
 });

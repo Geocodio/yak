@@ -29,14 +29,14 @@ class PaletteSearch
     ) {}
 
     /**
-     * @return array{threads: list<Thread>, previewUrls: array<int, ?string>, statuses: array<int, string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}
+     * @return array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}
      */
     public function search(User $user, string $query): array
     {
         $query = trim($query);
 
         if (mb_strlen($query) < self::MINIMUM_LENGTH) {
-            return ['threads' => [], 'previewUrls' => [], 'statuses' => [], 'repositories' => [], 'pullRequests' => []];
+            return ['threads' => [], 'previewUrls' => [], 'repositories' => [], 'pullRequests' => []];
         }
 
         $pattern = ThreadList::likePattern($query);
@@ -47,7 +47,6 @@ class PaletteSearch
         return [
             'threads' => $threads,
             'previewUrls' => $this->previewUrls($threads),
-            'statuses' => ThreadList::statusesFor(collect($threads)),
             'repositories' => $this->repositories($pattern),
             'pullRequests' => $this->pullRequests($user, $pattern, $number),
         ];

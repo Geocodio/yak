@@ -43,9 +43,11 @@ it('answers 404 for a hidden thread and for a file of another thread', function 
     $stranger = phoneHeadersFor(User::factory()->create());
     [, , $otherFile] = threadWithSharedFile();
 
-    $this->putJson(teamSharePath($thread, $file), ['shared' => true], $stranger)->assertNotFound();
-    $this->putJson(teamSharePath($thread, $otherFile), ['shared' => true], $headers)->assertNotFound();
-    $this->putJson(appThreadPath($thread, '/files/0000000000000000000000000z/team-share'), ['shared' => true], $headers)->assertNotFound();
+    $stranger = $this->putJson(teamSharePath($thread, $file), ['shared' => true], $stranger)->assertNotFound();
+    $other = $this->putJson(teamSharePath($thread, $otherFile), ['shared' => true], $headers)->assertNotFound();
+    $missing = $this->putJson(appThreadPath($thread, '/files/0000000000000000000000000z/team-share'), ['shared' => true], $headers)->assertNotFound();
+
+    expect($stranger->json('error'))->toBe('not_found')->and($other->json())->toBe($stranger->json())->and($missing->json())->toBe($stranger->json());
     expect($file->fresh()->shared_with_team)->toBeFalse();
 });
 
