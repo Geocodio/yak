@@ -59,10 +59,10 @@ final class AppThreadData
 
     /**
      * Every pull request of the thread's set in the web's merge order, read from the stored rows the web panel reads.
-     * `state` is open, merged or closed (draft is not stored, so it is never sent); `checks` is passing, failing,
+     * `state` is open, draft (an open pull request GitHub marks as a draft), merged or closed; `checks` is passing, failing,
      * pending or null when no checks were seen.
      *
-     * @return list<array{number: int, url: string, repository: string, state: 'open'|'merged'|'closed', checks: 'passing'|'failing'|'pending'|null}>
+     * @return list<array{number: int, url: string, repository: string, state: 'open'|'draft'|'merged'|'closed', checks: 'passing'|'failing'|'pending'|null}>
      */
     private static function pullRequests(Thread $thread): array
     {
@@ -80,7 +80,7 @@ final class AppThreadData
                 'state' => match ($row->pull_request_state) {
                     'merged' => 'merged',
                     'closed' => 'closed',
-                    default => 'open',
+                    default => $row->pull_request_is_draft ? 'draft' : 'open',
                 },
                 'checks' => AppPullRequestData::checks($row->ci_status),
             ];

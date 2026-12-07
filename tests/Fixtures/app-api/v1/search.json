@@ -2,7 +2,9 @@
     "results": [
         {
             "id": "<volatile:string>",
+            "isPrivate": false,
             "path": "<volatile:string>",
+            "status": "stopped",
             "subtitle": "example/web / yak/retry-uploads",
             "threadId": "<volatile:string>",
             "title": "Retry failed uploads",

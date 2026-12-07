@@ -38,7 +38,7 @@ use Illuminate\Support\Str;
  * that need the viewer, each with its sub-threads nested underneath.
  *
  * A sub-thread row also has `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'` and
- * `takenOver: bool`; a root row has neither.
+ * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
  * A row is `array{id: string, title: string, repo: string, status: string,
  * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPrivate: bool, isShared: bool,
@@ -289,6 +289,48 @@ class ThreadList
     }
 
     /**
+     * The latest runs of the threads, keyed by run id, and marks the threads that still have an agent working.
+     * Two queries however many threads. Each thread needs the `latest_run_id` column `latestRunId()` selects.
+     *
+     * @param  Collection<int, Thread>  $threads
+     * @return Collection<int, TaskRun>
+     */
+    private static function runsFor(Collection $threads): Collection
+    {
+        $runs = TaskRun::query()
+            ->whereIn('id', $threads->map(fn (Thread $thread): mixed => $thread->getAttribute('latest_run_id'))->filter()->all())
+            ->get(['id', 'thread_id', 'turn_state', 'finished_at', 'updated_at'])
+            ->keyBy('id');
+        // Agents run on after Claude's reply: a thread with one still working shows as running.
+        $withAgents = ! ThreadAgent::isEnabled() ? collect() : ThreadAgent::query()->running()->whereIn('thread_id', $threads->pluck('id')->all())->distinct()->pluck('thread_id')->flip();
+        $threads->each(fn (Thread $thread) => $thread->setAttribute('has_running_agents', $withAgents->has($thread->id)));
+
+        return $runs;
+    }
+
+    /**
+     * The list status value of each thread, keyed by thread id, as the thread's list row shows it.
+     *
+     * @param  Collection<int, Thread>  $threads  each with the `latest_run_id` column
+     * @return array<int, string>
+     */
+    public static function statusesFor(Collection $threads): array
+    {
+        if ($threads->isEmpty()) {
+            return [];
+        }
+
+        $runs = self::runsFor($threads);
+        $statuses = [];
+
+        foreach ($threads as $thread) {
+            $statuses[$thread->id] = self::status($thread, $runs->get($thread->getAttribute('latest_run_id')))->value;
+        }
+
+        return $statuses;
+    }
+
+    /**
      * The rows of the given roots, each with its visible sub-thread rows.
      *
      * @param  Collection<int, Thread>  $roots
@@ -297,13 +339,7 @@ class ThreadList
     private static function rows(Collection $roots, User $user): array
     {
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
-        $runs = TaskRun::query()
-            ->whereIn('id', $all->map(fn (Thread $thread): mixed => $thread->getAttribute('latest_run_id'))->filter()->all())
-            ->get(['id', 'thread_id', 'turn_state', 'finished_at', 'updated_at'])
-            ->keyBy('id');
-        // Agents run on after Claude's reply: a thread with one still working shows as running.
-        $withAgents = ! ThreadAgent::isEnabled() ? collect() : ThreadAgent::query()->running()->whereIn('thread_id', $all->pluck('id')->all())->distinct()->pluck('thread_id')->flip();
-        $all->each(fn (Thread $thread) => $thread->setAttribute('has_running_agents', $withAgents->has($thread->id)));
+        $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
             ->whereIn('thread_id', $all->pluck('id')->all())
@@ -324,12 +360,15 @@ class ThreadList
         foreach ($roots as $root) {
             $isPrivate = $root->visibility === ThreadVisibility::Private;
             $isShared = $isPrivate && (bool) $root->getAttribute('is_shared');
+            // A sub-thread is driven by whoever drives its root.
+            $canDriveStack = ! $isPrivate || $root->owner_user_id === $user->id;
             $children = array_values($root->children->map(fn (Thread $child): array => [
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $personReasons),
                 'stackState' => $stackStates[$child->id],
                 'takenOver' => $child->taken_over_at !== null,
+                'canClose' => $canDriveStack && $child->isOpen(),
             ])->all());
-            $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), ! $isPrivate || $root->owner_user_id === $user->id, $personReasons);
+            $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), $canDriveStack, $personReasons);
 
             $needyChildren = array_values(array_filter($children, fn (array $child): bool => $child['needsYouReason'] !== null));
 
@@ -378,6 +417,7 @@ class ThreadList
             $row['canDelete'] = false;
             $row['stackState'] = StackListing::states(collect([$thread]))[$thread->id];
             $row['takenOver'] = $thread->taken_over_at !== null;
+            $row['canClose'] = $thread->isOpen() && app(ThreadAccess::class)->canDrive($user, $thread);
         }
 
         return $row;
@@ -521,7 +561,7 @@ class ThreadList
     /**
      * @return Builder<TaskRun>
      */
-    private static function latestRunId(): Builder
+    public static function latestRunId(): Builder
     {
         return TaskRun::query()
             ->select('id')
