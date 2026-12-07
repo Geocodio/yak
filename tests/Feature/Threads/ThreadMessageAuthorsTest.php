@@ -409,3 +409,58 @@ it('leaves a continuation prompt and a prompt without text unauthored when backf
         ->and($nullText->refresh()->author_user_id)->toBeNull()
         ->and($emptyText->refresh()->author_user_id)->toBeNull();
 });
+
+it('gives a message row its author with an avatar and a colour', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'avatar_url' => 'https://example.com/jonas.png']);
+    app(ThreadParticipants::class)->record($thread, $jonas);
+    app(ThreadParticipants::class)->record($thread, User::factory()->create());
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+
+    $message = ThreadMessagesData::for($thread->refresh())[0];
+
+    expect($message['author']['name'])->toBe('Jonas Lund')
+        ->and($message['author']['avatarUrl'])->toBe('https://example.com/jonas.png')
+        ->and($message['author']['colour'])->toBeInt();
+});
+
+it('names the person who answered Claude on another person\'s task, with that person\'s picture', function () {
+    $thread = Thread::factory()->create(['shared_work_started_at' => now()->subHour()]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $priya = User::factory()->create(['name' => 'Priya Nair', 'avatar_url' => 'https://example.com/priya.png']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'driver_user_id' => $jonas->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Use blue', 'author_user_id' => $priya->id, 'author_name' => 'Priya Nair']);
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['author']['name'])->toBe('Priya Nair')->and($message['author']['avatarUrl'])->toBe('https://example.com/priya.png');
+});
+
+it('builds no picture or colour for the person in a thread with one person', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'avatar_url' => 'https://example.com/jonas.png']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['author']['id'])->toBe($jonas->id)->and($message['author']['name'])->toBe('Jonas Lund')->and($message['author']['avatarUrl'])->toBeNull()->and($message['author']['colour'])->toBeNull();
+});
+
+it('falls back to the stored name on the author when the user was deleted', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+    $jonas->delete();
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['author']['id'])->toBeNull()
+        ->and($message['author']['name'])->toBe('Jonas Lund');
+});

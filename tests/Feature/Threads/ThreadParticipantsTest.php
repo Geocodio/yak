@@ -5,6 +5,7 @@ use App\Models\Thread;
 use App\Models\ThreadParticipant;
 use App\Models\User;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\ThreadTurns;
 use App\Support\Backfills\BackfillThreadParticipants;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -117,4 +118,18 @@ it('backfills participants from earlier runs and marks old shared threads', func
         ->and($participants->positionOf($soloThread, $priya))->toBe(1)
         ->and($thread->refresh()->shared_work_started_at)->not->toBeNull()
         ->and($soloThread->refresh()->shared_work_started_at)->toBeNull();
+});
+
+it('marks the run in which the second person arrives with the start of that run', function () {
+    require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill')->byDefault();
+    [$thread, $task] = threadWithTask();
+    app(ThreadParticipants::class)->record($thread, User::factory()->create());
+    $this->travelTo(now()->startOfSecond());
+    TaskRun::created(fn () => $this->travel(1)->second());
+
+    $run = app(ThreadTurns::class)->start($task, 'Rename the helper', User::factory()->create(), null);
+
+    expect($thread->refresh()->shared_work_started_at->equalTo($run->started_at))->toBeTrue();
 });

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One saved state of a shared file after the first: its version number, when it changed and the thread event it
  * changed after, which is where the conversation shows the "Updated" row.
  *
+ * @property int|null $task_run_id
  * @property CarbonImmutable|null $created_at
  */
 class ArtifactVersion extends Model

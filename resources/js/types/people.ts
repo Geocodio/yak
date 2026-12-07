@@ -10,3 +10,13 @@ export type Person = {
     isLocked: boolean;
     lockReason: string | null;
 };
+
+/** Mirrors App\Http\Resources\PersonRefData. */
+export type PersonRef = {
+    id: number | null;
+    name: string;
+    firstName: string;
+    initials: string;
+    avatarUrl: string | null;
+    colour: 1 | 2 | 3 | 4 | 5 | null;
+};

@@ -2,6 +2,7 @@ import { Menu } from '@geocodio/console-ui';
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { copyFileLink, OpenFileButton, ShareDialog, TeamBadge } from '@/components/threads/files/SharedFileActions';
+import { PersonChip } from '@/components/threads/people/PersonChip';
 import { SharedFileThumb } from '@/components/threads/files/SharedFileThumb';
 import { formatAgo, formatBytes } from '@/lib/format';
 import type { PanelProps } from '@/threads/panels';
@@ -20,6 +21,11 @@ function Row({ file, threadId, canShare, isTeamThread }: { file: SharedFile; thr
                     <span>{formatBytes(file.sizeBytes)} · {formatAgo(file.createdAt)}</span>
                     {file.sharedWithTeam && <TeamBadge />}
                 </div>
+                {file.askedBy.length > 0 && (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
+                        {file.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
+                    </div>
+                )}
             </div>
             <OpenFileButton file={file} className="!min-h-[26px] !px-2" />
             <Menu

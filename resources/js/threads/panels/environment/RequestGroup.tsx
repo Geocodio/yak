@@ -13,7 +13,7 @@ const PILL_TONE: Record<ThreadRequest['status']['tone'], string> = {
 };
 
 /** Where the request came from, who started it, who is responsible, and how far it got. */
-export function RequestGroup({ request }: PanelProps) {
+export function RequestGroup({ request, runs = [] }: PanelProps) {
     if (request === undefined) {
         return (
             <OverviewGroup title="Request" testId="overview-request-loading">
@@ -27,6 +27,8 @@ export function RequestGroup({ request }: PanelProps) {
     }
 
     const { source, starter, responsibleName, status } = request;
+    const latestRun = runs.at(-1);
+    const person = !latestRun?.showsAttribution ? null : status.key === 'working' && latestRun.isActive && latestRun.requester ? `for ${latestRun.requester.firstName}` : status.key === 'stopped' && latestRun.isLatestRun && latestRun.stoppedBy ? `by ${latestRun.stoppedBy.firstName}` : null;
 
     return (
         <OverviewGroup title="Request" testId="overview-request">
@@ -41,7 +43,10 @@ export function RequestGroup({ request }: PanelProps) {
                     {responsibleName ?? <span className="text-muted">Nobody yet</span>}
                 </OverviewRow>
                 <OverviewRow label="Status" testId="request-status">
-                    <span className={cn('inline-flex items-center rounded-pill px-2 py-0.5 text-[12px] font-medium', PILL_TONE[status.tone])}>{status.label}</span>
+                    <span>
+                        <span className={cn('inline-flex items-center rounded-pill px-2 py-0.5 text-[12px] font-medium', PILL_TONE[status.tone])}>{status.label}</span>{' '}
+                        {person !== null && <span className="text-muted" data-testid="request-status-person">· {person}</span>}
+                    </span>
                 </OverviewRow>
             </OverviewList>
         </OverviewGroup>

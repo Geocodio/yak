@@ -25,7 +25,7 @@ function environmentThread(User $owner, array $attributes = []): Thread
 it('shows the environment of a running thread', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
     $owner = User::factory()->create(['name' => 'Test person']);
-    $account = ClaudeAccount::factory()->create(['name' => 'Team account', 'owner_user_id' => User::factory()->create()->id]);
+    $account = ClaudeAccount::factory()->create(['name' => 'Team account', 'owner_user_id' => User::factory()->create(['name' => 'Priya Nair'])->id]);
     $thread = environmentThread($owner, [
         'branch' => 'yak/move-search',
         'model' => 'opus',
