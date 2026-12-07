@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\QueuePauseReason;
 use App\Http\Resources\ThreadMessagesData;
+use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -176,4 +177,22 @@ it('answers a decision of another thread with 404', function () {
     chooseDecision($otherThread, $sam, $decision, 'second')->assertNotFound();
 
     expect($decision->refresh()->state->value)->toBe('open');
+});
+
+it('refuses a text edit of a request that carries an answered card while another turn runs', function () {
+    require_once __DIR__ . '/../../../Support/AppApiHelpers.php';
+    [$thread, , $jonas, $sam, $decision] = openDecision(isRunning: true);
+    chooseDecision($thread, $sam, $decision, 'second')->assertOk();
+    $held = heldDecisionRequest($thread);
+
+    expect($held->decision)->not->toBeNull();
+
+    $this->actingAs($jonas)->patch(route('threads.queued-messages.update', [$thread, $held->id]), ['text' => 'Something else entirely'])
+        ->assertRedirect()->assertSessionHas('error', 'This request waits for a decision. Answer the decision first.');
+    $this->patchJson(appThreadPath($thread, "/queued-messages/{$held->uuid}"), ['text' => 'Something else entirely'], phoneHeadersFor($jonas))
+        ->assertStatus(409)->assertJson(['error' => 'decision_waits']);
+
+    expect($held->refresh()->text)->toBe('Group the board by owner')
+        ->and($held->canEditTextBy($jonas))->toBeFalse()
+        ->and(ThreadQueuedMessagesData::for($thread->refresh(), $jonas)[0])->toMatchArray(['canEditText' => false, 'canSwitch' => false]);
 });

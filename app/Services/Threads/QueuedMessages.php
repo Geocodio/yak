@@ -50,6 +50,11 @@ class QueuedMessages
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
 
+            // The team decided on the text a decision card showed, so a held request or one that carries a card stays as it is.
+            if ($pending->decision !== null || ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread))) {
+                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
             if ($text !== null && $text !== $pending->text && ! $pending->canEditTextBy($actingUser)) {
                 throw new ThreadActionRefused(ThreadActionRefused::NOT_YOUR_MESSAGE, self::NOT_YOUR_MESSAGE_SENTENCE, [], 403);
             }
@@ -59,10 +64,6 @@ class QueuedMessages
             }
 
             $changesMode = $mode !== null && $mode !== $pending->mode;
-
-            if ($changesMode && $thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {
-                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
-            }
 
             $pending->update(array_filter(['mode' => $mode, 'text' => $text], fn (mixed $value): bool => $value !== null));
 

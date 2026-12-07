@@ -221,3 +221,27 @@ it('refuses the phone app to remove or switch a request an open decision holds',
     $this->deleteJson($path, [], phoneHeadersFor($jonas))->assertStatus(409)->assertJson(['error' => 'decision_waits', 'message' => 'This request waits for a decision. Answer the decision first.']);
     $this->patchJson($path, ['mode' => 'steer'], phoneHeadersFor($jonas))->assertStatus(409)->assertJson(['error' => 'decision_waits']);
 });
+
+it('refuses a text edit of the held request through the web route and leaves the row unchanged', function () {
+    [$thread, , $jonas, $sam] = decisionWorld(isRunning: false);
+    $held = heldDecisionRequest($thread);
+    raiseByHand($thread, $sam, $held)->assertOk();
+
+    $this->actingAs($jonas)->patch(route('threads.queued-messages.update', [$thread, $held->id]), ['text' => 'Delete the whole board'])
+        ->assertRedirect()->assertSessionHas('error', 'This request waits for a decision. Answer the decision first.');
+
+    expect($held->refresh()->text)->toBe('Group the board by owner')
+        ->and(ThreadQueuedMessagesData::for($thread->refresh(), $jonas)[0])->toMatchArray(['canEditText' => false, 'canSwitch' => false, 'canRemove' => false]);
+});
+
+it('refuses the phone app a text edit of the held request', function () {
+    require_once __DIR__ . '/../../../Support/AppApiHelpers.php';
+    [$thread, , $jonas, $sam] = decisionWorld(isRunning: false);
+    $held = heldDecisionRequest($thread);
+    raiseByHand($thread, $sam, $held)->assertOk();
+
+    $this->patchJson(appThreadPath($thread, "/queued-messages/{$held->uuid}"), ['text' => 'Delete the whole board'], phoneHeadersFor($jonas))
+        ->assertStatus(409)->assertJson(['error' => 'decision_waits']);
+
+    expect($held->refresh()->text)->toBe('Group the board by owner');
+});

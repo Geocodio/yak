@@ -7,6 +7,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\Decisions\ThreadDecisions;
 use App\Services\Threads\ThreadAccess;
 
 /**
@@ -53,21 +54,24 @@ final class ThreadQueuedMessagesData
         $users = $thread->hasSharedWork() ? User::query()->whereKey($messages->pluck('author_user_id')->filter()->unique())->get()->keyBy('id') : collect();
         $rows = [];
         $position = 0;
+        $heldId = ThreadDecisions::openFor($thread)?->pending_steering_message_id;
 
         foreach ($messages as $message) {
             $isRequest = $message->mode === SteeringMode::Queue && ! in_array($message->source, PendingSteeringMessage::YAK_SOURCES, true);
             $author = $thread->hasSharedWork() ? $person($users->get($message->author_user_id), $message->author_name, $message->author_user_id) : null;
-            $rows[] = self::row($message, $canDrive, $viewer, $author, $isRequest ? ++$position : null);
+            $rows[] = self::row($message, $canDrive && $message->id !== $heldId, $viewer, $author, $isRequest ? ++$position : null);
         }
 
         return $rows;
     }
 
     /**
+     * `$canChange` is false for a viewer who cannot drive the thread and for the request an open decision holds.
+     *
      * @param  PersonRef|null  $author
      * @return QueuedMessage
      */
-    private static function row(PendingSteeringMessage $message, bool $canDrive, User $viewer, ?array $author, ?int $position): array
+    private static function row(PendingSteeringMessage $message, bool $canChange, User $viewer, ?array $author, ?int $position): array
     {
         return [
             'id' => $message->id,
@@ -78,9 +82,9 @@ final class ThreadQueuedMessagesData
             'authorName' => $message->author_name,
             'sentAt' => $message->created_at?->toIso8601String() ?? '',
             'canSteer' => $message->canSteer(),
-            'canSwitch' => $canDrive,
-            'canRemove' => $canDrive,
-            'canEditText' => $canDrive && $message->canEditTextBy($viewer),
+            'canSwitch' => $canChange && $message->decision === null,
+            'canRemove' => $canChange,
+            'canEditText' => $canChange && $message->canEditTextBy($viewer),
             'attachments' => array_values($message->attachments->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all()),
             'author' => $author,
             'position' => $position,
