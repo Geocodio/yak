@@ -65,7 +65,7 @@ class DecisionsToolRouter implements YakToolRouter
         }
 
         try {
-            $this->decisions->raiseFromClaude($thread, $run, $reason);
+            $this->decisions->raiseFromClaude($thread, $run, $reason, $first);
         } catch (ThreadActionRefused $refused) {
             return new YakToolResult(true, match ($refused->errorCode) {
                 'decision_open' => self::ALREADY_OPEN_SENTENCE,

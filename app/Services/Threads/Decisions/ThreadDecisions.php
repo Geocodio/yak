@@ -133,13 +133,15 @@ class ThreadDecisions
     /**
      * Claude holds the request it is working on, because a person who finished earlier work would see it undone. The
      * drained request goes back into the queue as one waiting message, which the decision holds, and the queue pauses
-     * until a person answers. The raising turn ends and starts nothing.
+     * until a person answers. The raising turn ends and starts nothing. `$firstRequest` is Claude's words for the earlier
+     * request: the completed request of another person that matches it is the one weighed; Yak's record of who asked
+     * comes from that run.
      *
      * @throws ThreadActionRefused
      */
-    public function raiseFromClaude(Thread $thread, TaskRun $run, string $reason): ThreadDecision
+    public function raiseFromClaude(Thread $thread, TaskRun $run, string $reason, ?string $firstRequest = null): ThreadDecision
     {
-        $decision = ShortLockWait::threadTransaction(function () use ($thread, $run, $reason): ThreadDecision {
+        $decision = ShortLockWait::threadTransaction(function () use ($thread, $run, $reason, $firstRequest): ThreadDecision {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if ($locked->queue_paused_reason === QueuePauseReason::Decision) {
@@ -158,7 +160,7 @@ class ThreadDecisions
             }
 
             $secondName = (string) ($speaker->name ?? 'Someone');
-            $counterpart = $this->counterpartFor($locked, $speaker->user?->id, $secondName, null);
+            $counterpart = $this->counterpartFor($locked, $speaker->user?->id, $secondName, null, $firstRequest);
 
             if ($counterpart === null) {
                 throw new ThreadActionRefused('no_counterpart', self::NO_COUNTERPART_SENTENCE, [], 409);
@@ -364,8 +366,7 @@ class ThreadDecisions
     {
         $first = TurnRequester::of($firstRun);
         $file = $this->sharedFileOf($firstRun);
-        $firstText = TurnRequester::requestMessage($firstRun);
-        $firstText = filled($firstText?->text) ? (string) $firstText->text : (string) YakTask::query()->whereKey($firstRun->yak_task_id)->value('description');
+        $firstText = $this->requestTextOf($firstRun);
 
         $decision = ThreadDecision::query()->create([
             'thread_id' => $locked->id,
@@ -407,11 +408,13 @@ class ThreadDecisions
 
     /**
      * The work to weigh a request against: the running turn when it works for another person (not done yet), else the
-     * newest completed turn of another person (done). Null when nobody else has a request in this thread.
+     * newest completed turn of another person (done). With `$matching` (Claude's words for the earlier request), the
+     * completed turn of another person whose request matches it wins over the newest. Null when nobody else has a
+     * request in this thread.
      *
      * @return array{run: TaskRun, isDone: bool}|null
      */
-    public function counterpartFor(Thread $locked, ?int $secondUserId, ?string $secondName, ?TaskRun $running): ?array
+    public function counterpartFor(Thread $locked, ?int $secondUserId, ?string $secondName, ?TaskRun $running, ?string $matching = null): ?array
     {
         if ($running !== null && $this->isAnotherPerson(TurnRequester::of($running), $secondUserId, $secondName)) {
             return ['run' => $running, 'isDone' => false];
@@ -419,13 +422,43 @@ class ThreadDecisions
 
         $completed = TaskRun::query()->where('thread_id', $locked->id)->where('turn_state', TurnState::Completed)->latest('id')->limit(20)->get();
 
-        foreach ($completed as $run) {
-            if ($this->isAnotherPerson(TurnRequester::of($run), $secondUserId, $secondName)) {
-                return ['run' => $run, 'isDone' => true];
-            }
+        $others = $completed->filter(fn (TaskRun $run): bool => $this->isAnotherPerson(TurnRequester::of($run), $secondUserId, $secondName));
+        $wanted = self::comparable((string) $matching);
+        $matched = $wanted === '' ? null : $others->first(function (TaskRun $run) use ($wanted): bool {
+            $asked = self::comparable(strtok($this->requestTextOf($run), "\n") ?: '');
+
+            return $asked !== '' && (str_contains($asked, $wanted) || str_contains($wanted, $asked));
+        });
+        $run = $matched ?? $others->first();
+
+        return $run === null ? null : ['run' => $run, 'isDone' => true];
+    }
+
+    /**
+     * The text a run's requester asked: its request message, else, for the task's first run only, the task's
+     * description. A later run without a stored text gives an empty string, never another person's request.
+     */
+    private function requestTextOf(TaskRun $run): string
+    {
+        $message = TurnRequester::requestMessage($run);
+
+        if (filled($message?->text)) {
+            return (string) $message->text;
         }
 
-        return null;
+        if (TaskRun::query()->where('yak_task_id', $run->yak_task_id)->where('id', '<', $run->id)->exists()) {
+            return '';
+        }
+
+        return (string) YakTask::query()->whereKey($run->yak_task_id)->value('description');
+    }
+
+    /**
+     * Lower case with every run of whitespace as one space, for comparing Claude's words with a stored request.
+     */
+    private static function comparable(string $text): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $text)));
     }
 
     private function isAnotherPerson(TurnSpeaker $speaker, ?int $secondUserId, ?string $secondName): bool

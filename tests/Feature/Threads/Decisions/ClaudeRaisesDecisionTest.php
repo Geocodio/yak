@@ -3,17 +3,25 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\QueuePauseReason;
+use App\Enums\TaskStatus;
 use App\Enums\TurnState;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadDecision;
+use App\Models\ThreadEvent;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Push\ThreadPresence;
+use App\Services\Push\ThreadPushNotification;
 use App\Services\Threads\Decisions\DecisionsToolRouter;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Tests\Support\FakePushEndpoint;
 
 require_once __DIR__ . '/../../../Support/DecisionHelpers.php';
 
@@ -138,4 +146,67 @@ it('refuses input without a reason', function () {
 
     expect(raiseThroughClaude($thread, ['first_request' => 'a', 'second_request' => 'b']))->toBe(DecisionsToolRouter::BAD_INPUT_SENTENCE)
         ->and(ThreadDecision::query()->count())->toBe(0);
+});
+
+/**
+ * Priya asked to sort each stage and Elena asked for the contract end dates, both done; Jonas's request runs now.
+ *
+ * @return array{0: Thread, 1: User, 2: User, 3: User, 4: User, 5: TaskRun}
+ */
+function threePeopleWorld(): array
+{
+    [$thread, $priya, $jonas] = recapWorld();
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    $ask = function (User $person, string $text) use ($thread): void {
+        YakTask::query()->whereKey($thread->refresh()->headTask()?->id)->update(['status' => TaskStatus::Success->value]);
+        app(ThreadMessageSender::class)->send($thread->refresh(), $person, new ThreadMessageInput($text, null, null, (string) Str::uuid(), MessageDelivery::Steer, null));
+    };
+    $ask($priya, "Sort each stage by next step\nOldest first.");
+    finishRecapTurn($thread, decisionRunningTurn($thread), 'Sorted it.');
+    $ask($elena, 'Show the contract end date on each card');
+    finishRecapTurn($thread, decisionRunningTurn($thread), 'Added the dates.');
+    $ask($jonas, 'Group the board by owner');
+    $run = startRecapTurn($thread, decisionRunningTurn($thread));
+
+    return [$thread->refresh(), $priya, $jonas, $elena, $sam, $run];
+}
+
+it('names the person whose request Claude says is undone when three people asked', function () {
+    Notification::fake();
+    test()->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnFalse()->byDefault();
+    $push = FakePushEndpoint::install();
+    [$thread, $priya, $jonas, $elena, $sam, $run] = threePeopleWorld();
+    foreach ([$priya, $jonas, $elena, $sam] as $person) {
+        $push->subscription($person);
+    }
+    Notification::fake();
+
+    $answer = raiseThroughClaude($thread->refresh(), ['first_request' => 'Sort each stage by next step', 'second_request' => 'Group the board by owner', 'reason' => 'Grouping by owner undoes the sort Priya asked for.']);
+    $decision = ThreadDecision::query()->sole();
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'decision')->latest('sequence')->firstOrFail();
+
+    expect($answer)->toBe(DecisionsToolRouter::RAISED_SENTENCE)
+        ->and($decision->first_user_id)->toBe($priya->id)
+        ->and($decision->first_text)->toStartWith('Sort each stage by next step')
+        ->and($event->payload['first']['person']['firstName'])->toBe('Priya')
+        ->and(Notification::sent($priya, ThreadPushNotification::class))->toHaveCount(1)
+        ->and(Notification::sent($jonas, ThreadPushNotification::class))->toHaveCount(1)
+        ->and(Notification::sent($elena, ThreadPushNotification::class))->toHaveCount(0);
+
+    finishRecapTurn($thread, $run, 'Raised a decision.');
+    chooseDecision($thread->refresh(), $sam, $decision, 'second')->assertOk();
+    $started = runsAfter($thread, $run);
+
+    expect($started)->toHaveCount(1)
+        ->and($started[0]->prompt)->toContain("even where it undoes Priya Nair's earlier request: “Sort each stage by next step")
+        ->and($started[0]->prompt)->not->toContain('Elena');
+});
+
+it('weighs the newest request of another person when Claude names none that was asked', function () {
+    [$thread, , , $elena] = threePeopleWorld();
+
+    raiseThroughClaude($thread, ['first_request' => 'Colour the cards by region', 'second_request' => 'Group the board by owner', 'reason' => 'Both change the board.']);
+
+    expect(ThreadDecision::query()->sole()->first_user_id)->toBe($elena->id);
 });
