@@ -481,10 +481,16 @@ private func nextSnapshot(
                 }
                 await starting.value
                 await rig.session.stop()
-                for _ in 0..<200 { await Task.yield() }
-                for index in 0..<(await rig.server.acceptedCount) {
+                let accepted = await rig.server.acceptedCount
+                for index in 0..<accepted {
                     let connection = await rig.server.waitForConnection(index)
-                    #expect(await connection.isClosed, "revokes \(revokes), yields \(yields), socket \(index)")
+                    // A close is a message to the connection; the wait is for that message, not for a count of yields.
+                    await connection.waitUntilClosed()
+                    let acceptedNow = await rig.server.acceptedCount
+                    #expect(
+                        await connection.isClosed,
+                        "revokes \(revokes), yields \(yields), socket \(index) of \(accepted) accepted, now \(acceptedNow)"
+                    )
                 }
             }
         }
