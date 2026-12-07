@@ -70,7 +70,16 @@ test('every shortcut except openPalette is bound by an action', () => {
     }
 });
 
-const KEYDOWN_LISTENER_ALLOWLIST = ['commandPalette/ShortcutListener.tsx', 'components/settings/FontPicker.tsx', 'components/shared/TranscriptOverlay.tsx', 'components/tasks/MediaLightbox.tsx'];
+/** Listeners that read keys no shortcut can carry: Escape to dismiss, and the scroll keys a reader uses. */
+const KEYDOWN_LISTENER_ALLOWLIST = [
+    'commandPalette/ShortcutListener.tsx',
+    'components/settings/FontPicker.tsx',
+    'components/shared/TranscriptOverlay.tsx',
+    'components/tasks/MediaLightbox.tsx',
+    'components/threads/conversation/useStickToBottom.ts',
+    'threads/output/useNoteModeKeys.ts',
+    'threads/panels/changes/DiffViewer.tsx',
+];
 
 test('no component binds a keydown listener of its own outside the allowlist', () => {
     const root = fileURLToPath(new URL('..', import.meta.url));

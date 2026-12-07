@@ -172,6 +172,16 @@ it('turns note mode on with N and off with Escape, but not while typing in the c
     $page->assertAttribute('[data-testid="note-mode-toggle"]', 'aria-pressed', 'false');
 });
 
+it('leaves note mode alone when N is pressed while a menu is open', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file)->click('[data-testid="preview-target-picker"]');
+    $page->assertPresent('[data-testid="preview-target-menu"]');
+    $page->keys('[data-testid="preview-target-menu"]', 'n')->wait(0.3);
+
+    $page->assertAttribute('[data-testid="note-mode-toggle"]', 'aria-pressed', 'false');
+});
+
 it('turns note mode off with Escape typed inside the frame', function () {
     [$thread, $priya, , $file] = sharedPreviewWorld();
 

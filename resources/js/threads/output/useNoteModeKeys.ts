@@ -1,19 +1,20 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
+import type { PaletteAction } from '@/commandPalette/types';
+import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 
-function isTypingTarget(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
-}
-
-/** Calls `onKey` for N and Escape pressed in the dashboard, unless a person is typing; the frame reports its own keys itself. */
+/**
+ * Calls `onKey` for N and Escape pressed in the dashboard; the frame reports its own keys itself. N is the `addNote`
+ * shortcut, so it stays quiet while a person types or a menu, dialog or the palette is open. Escape only ever turns
+ * note mode off, so it is heard everywhere.
+ */
 export function useNoteModeKeys(onKey: (key: 'n' | 'Escape') => void): void {
+    const actions = useMemo<PaletteAction[]>(() => [{ id: 'preview-add-note', label: 'Add note', keywords: ['note', 'pin', 'comment', 'preview'], shortcut: 'addNote', run: () => onKey('n') }], [onKey]);
+    useCommandPaletteActions(THREAD_GROUP, actions);
+
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent): void => {
-            if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) {
-                return;
-            }
-            if (event.key === 'n' || event.key === 'N') {
-                onKey('n');
-            } else if (event.key === 'Escape') {
+            if (event.key === 'Escape') {
                 onKey('Escape');
             }
         };
