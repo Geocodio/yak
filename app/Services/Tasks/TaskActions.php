@@ -742,7 +742,8 @@ class TaskActions
     /**
      * Thread replies queued while the failed run was going would otherwise
      * wait for a success that never came. A fresh start folds them into the
-     * description so this run does them too. Setup and review runs do not
+     * description so this run does them too, and they stay in the thread as
+     * messages of the failed run. Setup and review runs do not
      * read the description, so their replies stay queued.
      */
     private function withQueuedReplies(YakTask $task, TaskMode $mode): string
@@ -751,7 +752,8 @@ class TaskActions
             return $task->description;
         }
 
-        $replies = PendingSteeringMessage::drainFor($task);
+        // The replies join the failed run's conversation, so the thread still shows who sent them.
+        $replies = PendingSteeringMessage::drainFor($task, $task->runs()->reorder()->latest('id')->first());
 
         if ($replies === null) {
             return $task->description;

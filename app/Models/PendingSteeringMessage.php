@@ -259,7 +259,7 @@ class PendingSteeringMessage extends Model
      * now carries the replies, so the agent still gets them. Returns null
      * when nothing is queued.
      */
-    public static function drainFor(YakTask $task): ?string
+    public static function drainFor(YakTask $task, ?TaskRun $run = null): ?string
     {
         $messages = self::takeableFor($task);
 
@@ -267,7 +267,7 @@ class PendingSteeringMessage extends Model
             return null;
         }
 
-        self::drain($task, $messages);
+        self::drain($task, $messages, $run);
 
         return self::render($messages);
     }
