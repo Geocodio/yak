@@ -2151,7 +2151,7 @@ GRAPHQL;
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->throw();
 
-        $granted = array_keys((array) $client->get("https://api.github.com/app/installations/{$installationId}")->json('permissions', []));
+        $granted = array_keys($this->installationPermissions($installationId));
         $permissions = array_fill_keys(array_values(array_intersect(self::READ_ONLY_PERMISSIONS, $granted)), 'read');
 
         foreach (array_intersect($writePermissions, array_keys($permissions)) as $permission) {
@@ -2174,6 +2174,20 @@ GRAPHQL;
         }
 
         return $token;
+    }
+
+    /**
+     * The permissions the installation has accepted, as permission name to `read`, `write` or `admin`.
+     *
+     * @return array<string, string>
+     */
+    public function installationPermissions(int $installationId): array
+    {
+        return (array) Http::withToken($this->generateJwt())
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->throw()
+            ->get("https://api.github.com/app/installations/{$installationId}")
+            ->json('permissions', []);
     }
 
     /**
