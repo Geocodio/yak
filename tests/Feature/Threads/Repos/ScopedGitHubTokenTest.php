@@ -121,6 +121,41 @@ it('puts both tokens on the sandbox through stdin, context repos included', func
     $execs->each(fn (array $call) => expect(implode(' ', $call['arguments']['command']))->not->toContain('ghs_'));
 });
 
+it('adds workflows write to the git token once the installation has accepted it', function () {
+    $sandbox = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $sandbox);
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    $sandbox->create($thread);
+    $sandbox->start($thread);
+
+    Http::fake([
+        'api.github.com/app/installations/42/access_tokens' => Http::sequence()
+            ->push(scopedBody(['token' => 'ghs_git', 'repositories' => [['name' => 'app']], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']]))
+            ->push(scopedBody(['token' => 'ghs_gh', 'repositories' => [['name' => 'app']], 'permissions' => ['contents' => 'read', 'metadata' => 'read']])),
+        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']]),
+    ]);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect(tokenRequests()[0]['permissions'])->toBe(['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write'])
+        ->and(tokenRequests()[1]['permissions'])->not->toHaveKey('workflows');
+});
+
+it('mints new tokens on the next push once expired', function () {
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
+    $sandboxes->shouldReceive('exec')->andReturn(Process::result());
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
+    $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
+    $github->shouldReceive('getReadOnlyInstallationToken')->twice()->andReturn('ghs_read');
+    $credentials = new ThreadGitHubCredentials($github, $sandboxes);
+
+    $credentials->ensureFresh($thread);
+    $credentials->expire($thread);
+    $credentials->ensureFresh($thread);
+});
+
 it('fails closed instead of minting a wide token when GitHub widens the scope', function () {
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
@@ -147,6 +182,7 @@ it('replaces sandbox tokens only once they may have expired', function () {
     $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
     $sandboxes->shouldReceive('exec')->andReturn(Process::result());
     $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
     $github->shouldReceive('getReadOnlyInstallationToken')->twice()->andReturn('ghs_read');
     $credentials = new ThreadGitHubCredentials($github, $sandboxes);
