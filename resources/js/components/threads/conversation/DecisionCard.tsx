@@ -3,7 +3,7 @@ import { CircleCheck, Columns2, GitMerge, Split, Users } from 'lucide-react';
 import { useState } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PersonChip } from '@/components/threads/people/PersonChip';
-import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, variantPerson, variantTitle } from '@/threads/decisions/decisionWords';
+import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantTitle } from '@/threads/decisions/decisionWords';
 import type { PersonRef } from '@/types/people';
 import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import type { SharedFile } from '@/types/threads';
@@ -65,6 +65,10 @@ export function DecisionCard({ decision, canAnswer, onChoose }: { decision: Thre
                 </div>
                 <p className="mt-2.5 text-[12.5px] text-muted" data-testid="decision-reason">
                     {decision.reason}
+                </p>
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-faint" data-testid="decision-raised-by">
+                    {decision.raisedBy !== null && <PersonAvatar name={decision.raisedBy.name} avatarUrl={decision.raisedBy.avatarUrl} size={16} colour={decision.raisedBy.colour} initials={decision.raisedBy.initials} />}
+                    {raisedByLabel(decision)}
                 </p>
                 {isAnswerable && (
                     <>

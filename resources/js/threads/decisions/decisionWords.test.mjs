@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answeredLabel, askStatus, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle } from './decisionWords.ts';
+import { answeredLabel, askStatus, raisedByLabel, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle } from './decisionWords.ts';
 
 const person = (firstName, id) => ({ id, name: `${firstName} Example`, firstName, initials: firstName[0], avatarUrl: null, colour: id });
 const priya = person('Priya', 1);
@@ -30,6 +30,11 @@ const decision = (changes = {}) => ({
 
 test('the head names the second person first and the first person second', () => {
     assert.equal(clashTitle(decision()), "Jonas's request would undo Priya's");
+});
+
+test('the card says who raised it: a person by first name, else Claude', () => {
+    assert.equal(raisedByLabel(decision({ raisedBy: sam })), 'Raised by Sam');
+    assert.equal(raisedByLabel(decision()), 'Claude raised this');
 });
 
 test('the buttons use the spec words', () => {

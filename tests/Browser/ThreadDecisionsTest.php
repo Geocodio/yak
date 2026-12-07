@@ -45,6 +45,7 @@ it('shows the card with both requests and answers it', function (string $theme) 
         ->assertSeeIn('[data-testid="decision-ask-second"]', 'Group the board by owner')
         ->assertSeeIn('[data-testid="decision-ask-second"]', 'Waiting.')
         ->assertSeeIn('[data-testid="decision-reason"]', 'Both change how the board is grouped.')
+        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Raised by Sam')
         ->assertSeeIn('[data-testid="decision-choice-second"]', "Jonas's first")
         ->assertSeeIn('[data-testid="decision-choice-first"]', "Priya's first")
         ->assertMissing('[data-testid="decision-choice-both"]')
@@ -69,6 +70,7 @@ it('offers Build both for a shared file', function () {
     decisionPage(route('threads.show', $thread), $sam)
         ->assertSeeIn('[data-testid="decision-choice-both"]', 'Build both')
         ->assertSeeIn('[data-testid="decision-ask-first"]', 'Done')
+        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Claude raised this')
         ->assertPresent('[data-testid="decision-choice-second"]')
         ->assertNoJavaScriptErrors();
 });
@@ -154,6 +156,7 @@ it('raises a decision by hand from the queue', function (string $theme) {
         ->assertMissing('[data-testid="raise-decision-form"]')
         ->assertPresent('[data-testid="decision-card"]')
         ->assertSeeIn('[data-testid="decision-reason"]', 'Owner columns replace the stage columns.')
+        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Raised by Sam')
         ->assertSeeIn('[data-testid="thread-queue-paused"]', 'Paused: waiting for a decision')
         ->assertMissing('[data-testid="thread-queue-resume"]')
         ->assertMissing('[data-testid^="queued-message-raise-"]')

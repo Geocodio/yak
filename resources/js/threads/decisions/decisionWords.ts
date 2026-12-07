@@ -7,6 +7,11 @@ export function clashTitle(decision: ThreadDecision): string {
     return `${decision.second.person.firstName}'s request would undo ${decision.first.person.firstName}'s`;
 }
 
+/** Who stopped the queue for this card: the person who raised it by hand, else Claude. */
+export function raisedByLabel(decision: ThreadDecision): string {
+    return decision.raisedBy === null ? 'Claude raised this' : `Raised by ${decision.raisedBy.firstName}`;
+}
+
 /** The button for a choice: `first` and `second` name whose request goes first. */
 export function choiceLabel(decision: ThreadDecision, choice: DecisionChoiceKey): string {
     if (choice === 'both') {
