@@ -96,7 +96,11 @@ class EnsurePushedBranch
         $isFastForward = $remoteHead === '' || $this->sandboxes->exec($thread, ['git', '-C', $path, 'merge-base', '--is-ancestor', $remoteHead, 'HEAD'])->successful();
 
         if (! $isFastForward) {
-            return false;
+            if ($this->sandboxes->exec($thread, ['git', '-C', $path, 'merge-base', '--is-ancestor', 'HEAD', $remoteHead])->successful()) {
+                return false;
+            }
+
+            $this->mergeRemoteBranch($thread, $path, $branch);
         }
 
         $this->push($thread, $path, $branch);
@@ -124,6 +128,33 @@ class EnsurePushedBranch
     /**
      * @throws SandboxCommandFailed With a message that carries no remote URL.
      */
+    /**
+     * Merges the remote branch into the checkout when both gained commits, such as a default branch update made
+     * on GitHub during a turn. A merge keeps every commit on both sides, so the push after it stays a fast-forward.
+     *
+     * @throws SandboxCommandFailed When the remote branch cannot be fetched or its commits conflict with the checkout's.
+     */
+    private function mergeRemoteBranch(Thread $thread, string $path, string $branch): void
+    {
+        $fetch = $this->sandboxes->exec($thread, ['git', '-C', $path, 'fetch', 'origin', $branch]);
+
+        if ($fetch->failed()) {
+            throw new SandboxCommandFailed("Could not fetch the remote branch to merge it (exit {$fetch->exitCode()})", (int) $fetch->exitCode());
+        }
+
+        $merge = $this->sandboxes->exec($thread, [
+            'git', '-C', $path,
+            '-c', 'user.name=' . config('yak.git_user_name'), '-c', 'user.email=' . config('yak.git_user_email'),
+            'merge', '--no-edit', 'FETCH_HEAD',
+        ]);
+
+        if ($merge->failed()) {
+            $this->sandboxes->exec($thread, ['git', '-C', $path, 'merge', '--abort']);
+
+            throw new SandboxCommandFailed('The remote branch has commits that conflict with the sandbox\'s, so its work was not pushed. Merge the remote branch in the sandbox and resolve the conflicts.', (int) $merge->exitCode());
+        }
+    }
+
     private function push(Thread $thread, string $path, string $branch): void
     {
         $push = $this->sandboxes->exec($thread, ['git', '-C', $path, 'push', 'origin', "HEAD:refs/heads/{$branch}"]);

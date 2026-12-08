@@ -67,15 +67,31 @@ it('pushes the commits of a composer turn that answered a question, whatever the
     expect($this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
 });
 
-it('does not overwrite work a person pushed to the branch', function () {
+it('merges work pushed to the branch elsewhere before pushing, so neither side is lost', function () {
     $this->git->pushFromElsewhere('theirs.txt', 'theirs');
-    $remoteHead = $this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]);
+    $theirs = $this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]);
     [, , $thread] = endedTurn();
     threadWithWorkspace($this, $thread);
     commitInWorkspace($this, 'mine.txt');
+    $mine = $this->git->git(['rev-parse', 'HEAD'], $this->git->workspace);
 
-    expect(app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toBeFalse()
-        ->and($this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]))->toBe($remoteHead);
+    expect(app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toBeTrue();
+
+    $remoteHead = $this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]);
+    expect($this->git->git(['log', '--format=%H', $remoteHead]))->toContain($theirs)->toContain($mine);
+});
+
+it('refuses to push when work pushed elsewhere conflicts, leaving the branch and the checkout as they were', function () {
+    $this->git->pushFromElsewhere('shared.txt', 'theirs');
+    $theirs = $this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]);
+    [, , $thread] = endedTurn();
+    threadWithWorkspace($this, $thread);
+    commitInWorkspace($this, 'shared.txt');
+    $mine = $this->git->git(['rev-parse', 'HEAD'], $this->git->workspace);
+
+    expect(fn () => app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toThrow(SandboxCommandFailed::class, 'conflict');
+    expect($this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]))->toBe($theirs)
+        ->and($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace))->toBe($mine);
 });
 
 it('pushes an unpushed thread branch before opening the pull request', function () {
