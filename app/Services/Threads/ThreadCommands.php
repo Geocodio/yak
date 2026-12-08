@@ -53,12 +53,18 @@ class ThreadCommands
         return ['user', 'project', 'local'];
     }
 
+    /**
+     * Starts the thread's runner. A sandbox whose runner bundle is broken gets no start: the thread is
+     * left without a runner and due for RunnerRecovery, whose next start delivers the bundle again.
+     */
     public function startRunner(Thread $thread, ClaudeAccount $account, ?string $resumeSessionId, string $appendSystemPrompt, ?string $workingDirectory = null): void
     {
         $workingDirectory ??= self::WORKING_DIRECTORY;
 
-        if ($thread->sandbox_container !== null) {
-            $this->runnerDelivery->ensure($thread->sandbox_container);
+        if ($thread->sandbox_container !== null && ! $this->runnerDelivery->ensure($thread->sandbox_container)) {
+            $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => now()])->save();
+
+            return;
         }
 
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
@@ -94,6 +100,7 @@ class ThreadCommands
 
         $thread->forceFill([
             'runner_state' => RunnerState::Starting,
+            'runner_started_at' => now(),
             'runner_model' => $thread->model,
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,

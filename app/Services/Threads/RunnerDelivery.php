@@ -11,9 +11,10 @@ use Throwable;
 /**
  * Puts the runner bundle the app image carries into a sandbox before a runner starts there. The bundle has
  * two parts with their own versions: `deps` (node_modules, rarely changes) and `src` (the runner's own files).
- * Only a part whose version differs from the sandbox's /opt/yak-runner/.{deps,src}-version is pushed, a live
- * runner is never swapped out, and a failed push is reported and swallowed: the runner already in the sandbox
- * (baked into yak-base) still starts.
+ * Only a part whose version differs from the sandbox's /opt/yak-runner/.{deps,src}-version is pushed (a missing
+ * version file counts as different), a live runner is never swapped out, and one container is delivered to by
+ * one caller at a time. A failed push is reported; the runner already in the sandbox (baked into yak-base)
+ * still starts when it is whole.
  */
 class RunnerDelivery
 {
@@ -23,40 +24,77 @@ class RunnerDelivery
 
     private const RUNNING_EXIT_CODE = 3;
 
+    /**
+     * Covers the pushes and the unpack, which has its own 300 second timeout.
+     */
+    private const LOCK_SECONDS = 600;
+
+    /**
+     * How long a second caller waits for a delivery in flight. The caller may hold the thread's row lock,
+     * so it gives up early and starts only a runner that is already whole; otherwise recovery tries again.
+     */
+    private const LOCK_WAIT_SECONDS = 30;
+
     public function __construct(private readonly IncusSandboxManager $sandbox) {}
 
-    public function ensure(string $container): void
+    /**
+     * @return bool false when the sandbox has no whole runner to start
+     */
+    public function ensure(string $container): bool
     {
         $directory = (string) config('yak.sandbox.runner_bundle_path');
         $deps = $this->bundleVersion($directory, 'deps');
         $src = $this->bundleVersion($directory, 'src');
 
         if ($deps === null || $src === null) {
-            return;
+            return true;
         }
 
         $cacheKey = "runner-delivery:{$container}";
 
         if (Cache::get($cacheKey) === "{$deps}:{$src}") {
-            return;
+            return true;
         }
 
         try {
-            [$installedDeps, $installedSrc] = $this->installedVersions($container);
-            $pushDeps = $installedDeps !== $deps;
-            $pushSrc = $installedSrc !== $src;
+            Cache::lock("{$cacheKey}:lock", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, function () use ($container, $directory, $deps, $src, $cacheKey): void {
+                if (Cache::get($cacheKey) === "{$deps}:{$src}") {
+                    return;
+                }
 
-            if (($pushDeps || $pushSrc) && ! $this->push($container, $directory, $pushDeps, $pushSrc, $deps, $src)) {
-                return;
-            }
+                [$installedDeps, $installedSrc] = $this->installedVersions($container);
+                $pushDeps = $installedDeps !== $deps;
+                $pushSrc = $installedSrc !== $src;
 
-            Cache::put($cacheKey, "{$deps}:{$src}", self::CACHE_SECONDS);
+                if (($pushDeps || $pushSrc) && ! $this->push($container, $directory, $pushDeps, $pushSrc, $deps, $src)) {
+                    return;
+                }
+
+                Cache::put($cacheKey, "{$deps}:{$src}", self::CACHE_SECONDS);
+            });
+
+            return true;
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Runner bundle delivery failed; the sandbox keeps its current runner', [
                 'container' => $container,
                 'error' => $exception->getMessage(),
             ]);
             report($exception);
+
+            return $this->installedRunnerIsWhole($container);
+        }
+    }
+
+    private function installedRunnerIsWhole(string $container): bool
+    {
+        $directory = self::RUNNER_DIRECTORY;
+
+        try {
+            return $this->sandbox->run($container, "test -f {$directory}/runner.mjs && test -d {$directory}/node_modules", timeout: 10, asRoot: true)->successful();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
         }
     }
 
