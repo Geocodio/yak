@@ -2,6 +2,7 @@
 
 namespace App\DataTransferObjects;
 
+use App\Models\PendingSteeringMessage;
 use App\Models\User;
 use App\Models\YakTask;
 
@@ -16,7 +17,7 @@ final readonly class TurnSpeaker
     private const array OUTSIDE_SOURCES = ['slack', 'linear', 'github', 'github_review', 'email'];
 
     /** Sources whose text Yak writes itself and that carry no person at all. */
-    private const array NOBODY_SOURCES = ['system', 'ci'];
+    private const array NOBODY_SOURCES = PendingSteeringMessage::YAK_SOURCES;
 
     /** Sources whose text Yak writes itself: they never carry a name from outside Yak. */
     private const array YAK_SOURCES = ['system', 'ci', 'sentry', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];

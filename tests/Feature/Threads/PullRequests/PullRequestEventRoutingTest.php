@@ -107,6 +107,15 @@ it('starts a turn naming the repo for a sibling comment', function () {
         && str_contains($job->prompt, 'acme/web#188') && str_contains($job->prompt, 'rename the field'));
 });
 
+it('passes the commenter\'s login to the sibling turn', function () {
+    permitSiblingFeedback();
+    config()->set('yak.followup.github_prefixes', '/yak');
+
+    sendGitHub('issue_comment', issueComment('acme/web', '/yak rename the field'))->assertOk()->assertJson(['dispatched' => true]);
+
+    Queue::assertPushed(StartRepositoryTurnJob::class, fn ($job) => $job->commenterLogin === 'sam');
+});
+
 it('starts a turn for a sibling review with feedback', function () {
     permitSiblingFeedback();
     sendGitHub('pull_request_review', [

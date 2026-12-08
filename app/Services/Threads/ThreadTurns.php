@@ -469,12 +469,14 @@ class ThreadTurns
      * one of the thread's slash commands. `$storeAttachments` runs before delivery
      * so the files exist when the text is built. With `$isQueueOnly` the message
      * is never handed to the running turn; it waits for the next prompt.
+     * `$author`, when given, is stored as the sender instead of `$sender`: a
+     * person outside Yak (name only) or a linked Yak user under a channel source.
      *
      * Delivery is at least once: when the command reached the runner but its
      * answer was lost, or the bookkeeping after it failed, the message is queued
      * and Claude reads it again in the next prompt.
      */
-    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null): PendingSteeringMessage
+    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null): PendingSteeringMessage
     {
         app(ThreadOwnership::class)->assertYakMayRunTurns($thread->fresh() ?? $thread);
 
@@ -485,8 +487,8 @@ class ThreadTurns
             'text' => $text,
             'source' => $source,
             'mode' => $isQueueOnly ? SteeringMode::Queue : SteeringMode::Steer,
-            'author_name' => $sender?->name,
-            'author_user_id' => $source === 'thread' ? $sender?->id : null,
+            'author_name' => $author !== null ? $author->name : $sender?->name,
+            'author_user_id' => $author !== null ? $author->user?->id : ($source === 'thread' ? $sender?->id : null),
             'uuid' => (string) Str::uuid(),
             'model' => $model,
             'effort' => $effort,

@@ -123,3 +123,21 @@ it('adds the missing foreign keys when the stopped-by and run-id columns exist w
         expect(collect(Schema::getForeignKeys($tableName))->contains(fn (array $key): bool => $key['columns'] === [$column] && $key['foreign_table'] === $foreignTable))->toBeTrue("{$tableName}.{$column}");
     }
 });
+
+it('runs the drained send keys foreign key migration again after it already ran and restores the cascade on the way down', function () {
+    $migration = require database_path('migrations/2026_12_21_000007_set_drained_send_keys_author_null_on_user_delete.php');
+    $deleteRule = fn (): ?string => collect(Schema::getForeignKeys('drained_send_keys'))->firstWhere('columns', ['author_user_id'])['on_delete'] ?? null;
+
+    $migration->up();
+    $migration->up();
+    expect($deleteRule())->toBe('set null');
+
+    $migration->down();
+    $migration->down();
+    expect($deleteRule())->toBe('cascade');
+
+    Schema::table('drained_send_keys', fn (Blueprint $table) => $table->dropForeign(['author_user_id']));
+    $migration->up();
+
+    expect($deleteRule())->toBe('set null');
+});

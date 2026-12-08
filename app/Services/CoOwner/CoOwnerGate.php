@@ -9,9 +9,12 @@ use App\Enums\TaskStatus;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
 use App\Services\TaskLogger;
+use App\Services\Threads\ThreadRequesters;
 use App\Support\ApprovalFloor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -64,8 +67,7 @@ class CoOwnerGate
                 return $this->createRequest($task, $repository, $outcome);
             }
 
-            $requester = $this->requesters->for($task);
-            if ($requester !== null && $this->writeAccess->hasWriteAccess($repository, $requester)) {
+            if ($this->requestersHaveWriteAccess($task, $repository)) {
                 return $this->passed($task);
             }
 
@@ -79,6 +81,40 @@ class CoOwnerGate
         }
 
         return $this->createRequest($task, $repository, $outcome);
+    }
+
+    /**
+     * A thread's change passes on write access only when the person who started the conversation and everyone who
+     * asked anywhere in the thread family, without a time cut-off, is a Yak user with write access; any other task
+     * is judged by its original requester. Each person is checked once. A thread is read past the visibility scope;
+     * a task whose thread row cannot be read does not pass.
+     */
+    private function requestersHaveWriteAccess(YakTask $task, Repository $repository): bool
+    {
+        $starter = $this->requesters->for($task);
+        $checked = [];
+        $hasAccess = function (?User $user) use ($repository, &$checked): bool {
+            return $user !== null && ($checked[$user->id] ??= $this->writeAccess->hasWriteAccess($repository, $user));
+        };
+
+        if (! $hasAccess($starter)) {
+            return false;
+        }
+
+        if ($task->thread_id === null) {
+            return true;
+        }
+
+        $thread = Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        if ($thread === null) {
+            return false;
+        }
+
+        $requesters = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread);
+
+        return $requesters->isNotEmpty()
+            && $requesters->every(fn (array $requester): bool => $hasAccess($requester['user']));
     }
 
     /**

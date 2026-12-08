@@ -2,6 +2,7 @@
 
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Push\PushRecipients;
 
@@ -27,6 +28,74 @@ it('addresses a turn to its driver', function () {
 
 it('addresses nobody for a turn without a driver', function () {
     expect(app(PushRecipients::class)->forTurn(runDrivenBy(Thread::factory()->create(), null)))->toBe([]);
+});
+
+function steerBy(TaskRun $run, ?User $author, string $source = 'web'): void
+{
+    ThreadTurnMessage::factory()->steer()->create([
+        'task_run_id' => $run->id,
+        'author_user_id' => $author?->id,
+        'author_name' => $author?->name ?? 'Yak',
+        'source' => $source,
+    ]);
+}
+
+it('addresses a turn to its driver and to the people who steered it', function () {
+    $driver = User::factory()->create();
+    $steerer = User::factory()->create();
+    $run = runDrivenBy(Thread::factory()->create(), $driver);
+    steerBy($run, $steerer);
+    steerBy($run, $steerer);
+    steerBy($run, $driver);
+
+    expect(collect(app(PushRecipients::class)->forTurn($run))->pluck('id')->all())->toBe([$driver->id, $steerer->id]);
+});
+
+it('orders steerers by their first steer message', function () {
+    $driver = User::factory()->create();
+    $first = User::factory()->create();
+    $second = User::factory()->create();
+    $run = runDrivenBy(Thread::factory()->create(), $driver);
+    steerBy($run, $second);
+    steerBy($run, $first);
+
+    expect(collect(app(PushRecipients::class)->forTurn($run))->pluck('id')->all())->toBe([$driver->id, $second->id, $first->id]);
+});
+
+it('does not address a turn to the author of a system steer', function () {
+    $driver = User::factory()->create();
+    $run = runDrivenBy(Thread::factory()->create(), $driver);
+    steerBy($run, null, 'system');
+
+    expect(ids(app(PushRecipients::class)->forTurn($run)))->toBe([$driver->id]);
+});
+
+it('addresses a turn with no driver to its steerers', function () {
+    $steerer = User::factory()->create();
+    $run = runDrivenBy(Thread::factory()->create(), null);
+    steerBy($run, $steerer);
+
+    expect(ids(app(PushRecipients::class)->forTurn($run)))->toBe([$steerer->id]);
+});
+
+it('addresses each person once when the driver also steered', function () {
+    $driver = User::factory()->create();
+    $run = runDrivenBy(Thread::factory()->create(), $driver);
+    steerBy($run, $driver);
+
+    expect(ids(app(PushRecipients::class)->forTurn($run)))->toBe([$driver->id]);
+});
+
+it('finds the steerers of a turn in one query', function () {
+    $run = runDrivenBy(Thread::factory()->create(), User::factory()->create());
+    steerBy($run, User::factory()->create());
+    steerBy($run, User::factory()->create());
+
+    DB::enableQueryLog();
+    app(PushRecipients::class)->forTurn($run);
+    $queries = collect(DB::getQueryLog())->filter(fn (array $entry): bool => str_contains($entry['query'], 'thread_turn_messages'));
+
+    expect($queries)->toHaveCount(1);
 });
 
 it('addresses a blocked thread to its latest driver and owner, deduplicated', function () {

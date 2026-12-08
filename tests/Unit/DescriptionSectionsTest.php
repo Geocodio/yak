@@ -6,7 +6,11 @@ use App\DataTransferObjects\PullRequestRiskReport;
 use App\Enums\ConcernCheckFailure;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadFileEdit;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\DescriptionSections;
@@ -365,4 +369,95 @@ it('keeps a file name and a caption from closing their block', function (): void
         ->and(substr_count($screenshots, '<!-- /yak:screenshots -->'))->toBe(1)
         ->and($screenshots)->toEndWith('<!-- /yak:screenshots -->')
         ->and($screenshots)->not->toContain('<!-- /yak:screenshots --> [x]');
+});
+
+function addRequesterMessage(YakTask $task, array $attributes): void
+{
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $task->thread_id, 'started_at' => now()]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, ...$attributes]);
+}
+
+it('names every requester in the pull request header', function (): void {
+    $author = User::factory()->create(['github_login' => 'priya', 'name' => 'Priya Nair']);
+    $task = descriptionTask([], $author);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'github_login' => null]);
+    addRequesterMessage($task, ['author_user_id' => $author->id, 'author_name' => 'Priya Nair']);
+    addRequesterMessage($task, ['author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund', 'kind' => 'steer']);
+    addRequesterMessage($task, ['author_name' => 'Sam Example', 'source' => 'linear', 'kind' => 'steer']);
+
+    $header = DescriptionSections::header($task);
+
+    expect($header)->toContain(' Requested by **@priya**, **Jonas Lund** and **Sam Example**.')
+        ->and($header)->not->toContain('—');
+});
+
+it('names every requester in the header of a thread repository row', function (): void {
+    $task = descriptionTask();
+    $row = ThreadRepository::factory()->create(['thread_id' => $task->thread_id]);
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Jonas Lund', 'source' => 'slack']);
+
+    expect(DescriptionSections::header($task, null, $row))->toContain('Requested by **Priya Nair** and **Jonas Lund**.');
+});
+
+it('leaves the header alone for one requester', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack', 'kind' => 'steer']);
+
+    expect(DescriptionSections::header($task))->not->toContain('Requested by');
+});
+
+it('does not name a system note\'s author in the pull request header', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Yak', 'source' => 'system', 'kind' => 'steer']);
+
+    expect(DescriptionSections::header($task))->not->toContain('Requested by')->not->toContain('Yak**');
+});
+
+it('names a person who steered after the previous pull request opened', function (): void {
+    $task = descriptionTask();
+    $thread = $task->thread;
+    YakTask::factory()->create(['thread_id' => $thread->id, 'pr_opened_at' => now()->subHour()]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'started_at' => now()->subHours(2)]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_name' => 'Priya Nair', 'source' => 'slack', 'created_at' => now()->subHours(2)]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'author_name' => 'Jonas Lund', 'source' => 'slack', 'created_at' => now()->subMinutes(5)]);
+    addRequesterMessage($task, ['author_name' => 'Sam Example', 'source' => 'slack']);
+
+    expect(DescriptionSections::header($task))->toContain('Requested by **Jonas Lund** and **Sam Example**.');
+});
+
+it('leaves a file editor and a nameless row out of the requested by line', function (): void {
+    $task = descriptionTask();
+    $editor = User::factory()->create(['name' => 'Rae Editor']);
+    ThreadFileEdit::factory()->create(['thread_id' => $task->thread_id, 'user_id' => $editor->id]);
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Jonas Lund', 'source' => 'slack', 'kind' => 'steer']);
+    addRequesterMessage($task, ['source' => 'linear', 'kind' => 'steer']);
+
+    expect(DescriptionSections::header($task))->toContain('Requested by **Priya Nair** and **Jonas Lund**.')
+        ->not->toContain('Rae Editor')->not->toContain('linear');
+});
+
+it('an empty name never prints a source in the pull request text', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'Jonas Lund', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => '', 'source' => 'linear', 'kind' => 'steer']);
+
+    $header = DescriptionSections::header($task);
+
+    expect($header)->toContain('Requested by **Priya Nair** and **Jonas Lund**.')
+        ->not->toContain('linear');
+});
+
+it('never turns a sender\'s name that is a bare URL into a link', function (): void {
+    $task = descriptionTask();
+    addRequesterMessage($task, ['author_name' => 'Priya Nair', 'source' => 'slack']);
+    addRequesterMessage($task, ['author_name' => 'https://example.test/x', 'source' => 'slack', 'kind' => 'steer']);
+
+    $header = DescriptionSections::header($task);
+
+    expect($header)->toContain('Requested by **Priya Nair** and **`https://example.test/x`**.');
 });
