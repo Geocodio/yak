@@ -242,3 +242,49 @@ it('cannot answer or withdraw a withdrawn decision again', function () {
 
     expect($decision->refresh()->state->value)->toBe('withdrawn');
 });
+
+it('refuses to withdraw a decision that already waits for a pick between variants', function () {
+    [$thread, , , $sam, $decision] = decisionWithVariants();
+
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))
+        ->assertStatus(409)
+        ->assertJsonFragment(['message' => 'Someone answered this decision already.']);
+
+    expect($decision->refresh()->state->value)->toBe('variants')
+        ->and($decision->withdrawn_at)->toBeNull();
+});
+
+it('withdraws the decision and starts nothing when the held request already left the thread', function () {
+    [$thread, , , $sam, $decision, $last] = openDecision();
+    PendingSteeringMessage::query()->delete();
+
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))
+        ->assertOk()
+        ->assertJsonPath('decision.state', 'withdrawn');
+
+    expect(runsAfter($thread, $last))->toHaveCount(0)
+        ->and($thread->refresh()->queue_paused_reason)->toBeNull();
+});
+
+it('withdraws while a turn runs: the held request goes to the front and waits for that turn', function () {
+    [$thread, , $jonas, $sam, $decision, $running] = openDecision(isRunning: true);
+
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))
+        ->assertOk()
+        ->assertJsonPath('decision.state', 'withdrawn');
+
+    $held = PendingSteeringMessage::queuedRequestsFor($thread)->get();
+
+    expect(runsAfter($thread, $running))->toHaveCount(0)
+        ->and($held)->toHaveCount(1)
+        ->and($held[0]->decision['role'] ?? null)->toBe('withdrawn')
+        ->and($thread->refresh()->queue_paused_reason)->toBeNull();
+
+    finishRecapTurn($thread, $running, 'Grouped by stage.');
+    app(QueuedMessageRunner::class)->afterTurn($running->refresh());
+    $started = runsAfter($thread, $running);
+
+    expect($started)->toHaveCount(1)
+        ->and(TurnRequester::userIdOf($started[0]))->toBe($jonas->id)
+        ->and($started[0]->prompt)->toContain('withdrew the decision');
+});
