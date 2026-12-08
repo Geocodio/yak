@@ -1,9 +1,12 @@
 <?php
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadRecapData;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
@@ -11,8 +14,10 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
+use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
 require_once __DIR__ . '/Notes/NoteTestHelpers.php';
@@ -283,6 +288,45 @@ it("keeps an outside sender's stored name and no id", function () {
         ->and($items[1]['person']['id'])->toBeNull()
         ->and($items[1]['person']['name'])->toBe('Sam Example')
         ->and($items[1]['text'])->toBe('asked for “Fix the footer”. Claude: “The footer is fixed.”');
+});
+
+it("never shows a second outside sender's retry reply as what a failed channel run was asked", function () {
+    Queue::fake();
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    recapFinishedAsk($thread, $jonas, 'Done for Jonas.');
+    $task = $thread->refresh()->headTask();
+    Repository::factory()->create(['slug' => $task->repo, 'is_active' => true]);
+    $run = app(ThreadTurns::class)->start($task, 'Rename the button', null, 'sonnet', TaskRunKind::FollowUp, speaker: TurnSpeaker::outside('Sam Example', 'slack'));
+    finishRecapTurn($thread, $run, 'Nothing came of it.', TurnState::Failed);
+    $task->refresh()->forceFill(['status' => TaskStatus::Failed])->save();
+
+    app(StoppedTaskReplies::class)->handle($task->refresh(), 'Try again and rename the link', 'slack', 'Elena Costa');
+
+    $failed = collect(recapFor($thread, $priya)['items'])->firstWhere('person.name', 'Sam Example');
+
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('author_name', 'Elena Costa')->exists())->toBeTrue()
+        ->and($failed['text'])->toBe('asked. The turn failed.');
+});
+
+it('never shows the requester\'s own retry reply as what the failed run was asked', function () {
+    Queue::fake();
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    recapFinishedAsk($thread, $jonas, 'Done for Jonas.');
+    $task = $thread->refresh()->headTask();
+    Repository::factory()->create(['slug' => $task->repo, 'is_active' => true]);
+    $run = app(ThreadTurns::class)->start($task, 'Rename the button', null, 'sonnet', TaskRunKind::FollowUp, speaker: TurnSpeaker::outside('Sam Example', 'slack'));
+    finishRecapTurn($thread, $run, 'Nothing came of it.', TurnState::Failed);
+    $task->refresh()->forceFill(['status' => TaskStatus::Failed])->save();
+    $this->travel(5)->seconds();
+
+    app(StoppedTaskReplies::class)->handle($task->refresh(), 'Try again', 'slack', 'Sam Example');
+
+    $failed = collect(recapFor($thread, $priya)['items'])->firstWhere('person.name', 'Sam Example');
+
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('text', 'Try again')->exists())->toBeTrue()
+        ->and($failed['text'])->toBe('asked. The turn failed.');
 });
 
 it("skips Claude's own follow-up without a closing line and names Claude with one", function () {

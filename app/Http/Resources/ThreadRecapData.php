@@ -7,6 +7,7 @@ use App\Enums\DecisionPick;
 use App\Enums\DecisionState;
 use App\Enums\NoteState;
 use App\Enums\NoteSurface;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -23,6 +24,7 @@ use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -164,7 +166,7 @@ class ThreadRecapData
         }
 
         $stored = TaskRun::query()->whereKey(array_column($candidates, 'runId'))->get(['id', 'turn_state', 'finished_at', 'started_at', 'last_result_event'])->keyBy('id');
-        $asked = self::askedTexts($candidates);
+        $asked = self::askedTexts($stored);
         $items = [];
 
         foreach ($candidates as $summary) {
@@ -189,28 +191,32 @@ class ThreadRecapData
     /**
      * What each run was asked, in one query: the first line of the message that says what the run was asked
      * ({@see TurnRequester::requestMessageOf()}, so the queue bar and the recap name the same text), cut to
-     * `REQUEST_LIMIT` characters. The words count only when the run's requester wrote them; a message Yak wrote (a CI
-     * failure drained into a person's turn) or a message that shows as a card (a note set, a decision, answers, a
-     * review) gives no text. The `[Yak: ...]` line that Claude reads is never part of the stored text.
+     * `REQUEST_LIMIT` characters. The words count only when the author of the run's Prompt row wrote them: the same
+     * user id, or with no user id the same stored name and source. A message Yak wrote (a CI failure drained into a
+     * person's turn), a message that shows as a card (a note set, a decision, answers, a review) and a reply written
+     * after the run finished (the reply that restarts a failed task joins the failed run) give no text. The
+     * `[Yak: ...]` line that Claude reads is never part of the stored text.
      *
-     * @param  list<RunSummary>  $runs
+     * @param  Collection<int, TaskRun>  $stored  the runs keyed by id, with `finished_at`
      * @return array<int, string>
      */
-    private static function askedTexts(array $runs): array
+    private static function askedTexts(Collection $stored): array
     {
         $asked = [];
-        $requesterIds = array_column(array_map(fn (array $run): array => ['runId' => (int) $run['runId'], 'userId' => $run['requester']['id'] ?? null], $runs), 'userId', 'runId');
 
         $groups = ThreadTurnMessage::query()
-            ->whereIn('task_run_id', array_keys($requesterIds))
+            ->whereIn('task_run_id', $stored->keys())
             ->orderBy('id')
-            ->get(['id', 'task_run_id', 'kind', 'source', 'author_user_id', 'text', 'note_set', 'decision', 'answered_questions', 'review_feedback'])
+            ->get(['id', 'task_run_id', 'kind', 'source', 'author_user_id', 'author_name', 'text', 'note_set', 'decision', 'answered_questions', 'review_feedback', 'created_at'])
             ->groupBy('task_run_id');
 
         foreach ($groups as $runId => $messages) {
-            $message = TurnRequester::requestMessageOf($messages->values());
+            $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
+            $finishedAt = $stored->get($runId)?->finished_at;
+            $message = TurnRequester::requestMessageOf($messages->reject(fn (ThreadTurnMessage $message): bool => $finishedAt !== null && $message->created_at?->greaterThan($finishedAt) === true)->values());
 
-            if ($message === null || $message->author_user_id !== $requesterIds[$runId]
+            if ($message === null || $prompt === null || $message->author_user_id !== $prompt->author_user_id
+                || ($message->author_user_id === null && ($message->author_name !== $prompt->author_name || $message->source !== $prompt->source))
                 || $message->note_set !== null || $message->decision !== null || $message->answered_questions !== null || $message->review_feedback !== null) {
                 continue;
             }
