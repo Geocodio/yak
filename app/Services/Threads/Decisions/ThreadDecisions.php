@@ -41,6 +41,8 @@ class ThreadDecisions
 
     public const string DECISION_ANSWERED_SENTENCE = 'Someone answered this decision already.';
 
+    public const string DECISION_WITHDRAWN_SENTENCE = 'This decision was withdrawn.';
+
     public const string NO_COUNTERPART_SENTENCE = 'There is no request from someone else to weigh this against.';
 
     public const string NOT_HOLDABLE_SENTENCE = 'This request cannot be held for a decision.';
@@ -200,7 +202,7 @@ class ThreadDecisions
             $current = ThreadDecision::query()->where('thread_id', $locked->id)->whereKey($decision->id)->lockForUpdate()->firstOrFail();
 
             if ($current->state !== DecisionState::Open) {
-                throw new ThreadActionRefused('decision_answered', self::DECISION_ANSWERED_SENTENCE, [], 409);
+                throw new ThreadActionRefused('decision_answered', $current->state === DecisionState::Withdrawn ? self::DECISION_WITHDRAWN_SENTENCE : self::DECISION_ANSWERED_SENTENCE, [], 409);
             }
 
             if ($choice === DecisionChoice::Both && $current->output_kind === 'code') {
@@ -238,6 +240,54 @@ class ThreadDecisions
         $this->notifySettled($thread, $settled, $decider);
 
         return $settled;
+    }
+
+    /**
+     * Anyone who can drive the thread takes back a decision nobody answered. The held request carries a card that says
+     * so, moves to the front, and starts like an answered one; the pause lifts. The person joins the thread's people
+     * first. A request that left the thread withdraws the decision and starts nothing here.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function withdraw(Thread $thread, ThreadDecision $decision, User $person): ThreadDecision
+    {
+        $startId = null;
+
+        $withdrawn = ShortLockWait::threadTransaction(function () use ($thread, $decision, $person, &$startId): ThreadDecision {
+            $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
+            $current = ThreadDecision::query()->where('thread_id', $locked->id)->whereKey($decision->id)->lockForUpdate()->firstOrFail();
+
+            if ($current->state !== DecisionState::Open) {
+                throw new ThreadActionRefused('decision_answered', $current->state === DecisionState::Withdrawn ? self::DECISION_WITHDRAWN_SENTENCE : self::DECISION_ANSWERED_SENTENCE, [], 409);
+            }
+
+            app(ThreadParticipants::class)->record($locked, $person, now());
+
+            $held = $current->pending_steering_message_id === null ? null : PendingSteeringMessage::queuedRequestsFor($locked)->whereKey($current->pending_steering_message_id)->lockForUpdate()->first();
+            $current->forceFill(['withdrawn_by_user_id' => $person->id, 'withdrawn_at' => now(), 'state' => DecisionState::Withdrawn])->save();
+
+            if ($held !== null) {
+                $held->forceFill(['decision' => DecisionText::card($current, 'withdrawn')])->save();
+                $this->queue->moveToFront($locked, $held);
+                $startId = $held->id;
+            }
+
+            $this->queue->liftDecisionPauseLocked($locked);
+            $this->record($locked, $current);
+
+            return $current;
+        });
+
+        $this->publisher->flush();
+        ThreadShowChanged::publish($thread->id);
+
+        if ($startId !== null) {
+            app(QueuedMessageRunner::class)->startNext($thread->refresh(), requestId: $startId);
+        }
+
+        $this->pushToRequesters($thread, $withdrawn, $person, DecisionText::firstName($person->name) . ' withdrew the decision');
+
+        return $withdrawn;
     }
 
     /**

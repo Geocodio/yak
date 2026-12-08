@@ -15,7 +15,7 @@ import { ChildCard } from './ChildCard';
 import { ActionRow } from './ActionRow';
 import { CommentMessage } from './CommentMessage';
 import { DecisionCard, DecisionOutcomeRow, VariantsCard } from './DecisionCard';
-import { chooseDecision, pickVariant, refusalOf } from '@/threads/decisions/decisionsApi';
+import { chooseDecision, pickVariant, refusalOf, withdrawDecision } from '@/threads/decisions/decisionsApi';
 import { variantFiles } from '@/threads/decisions/decisionWords';
 import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import { ChildResultRow } from './ChildResultRow';
@@ -69,6 +69,7 @@ type DecisionRows = {
     isWorking: boolean;
     sharedFiles: SharedFile[];
     choose: (decision: ThreadDecision, choice: DecisionChoiceKey) => Promise<string | null>;
+    withdraw: (decision: ThreadDecision) => Promise<string | null>;
     pick: (decision: ThreadDecision, kind: VariantKey | 'mix', text?: string) => Promise<string | null>;
     onShowVariant?: (fileId: string) => void;
     viewVariant: (decision: ThreadDecision, variant: VariantKey) => void;
@@ -87,7 +88,7 @@ function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges
         const decision = item.decision;
 
         if (item.kind === 'decision') {
-            return <DecisionCard decision={decision} canAnswer={decisions.canAnswer} onChoose={(choice) => decisions.choose(decision, choice)} />;
+            return <DecisionCard decision={decision} canAnswer={decisions.canAnswer} onChoose={(choice) => decisions.choose(decision, choice)} onWithdraw={() => decisions.withdraw(decision)} />;
         }
 
         if (item.kind === 'decisionVariants') {
@@ -331,6 +332,7 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
         isWorking: working,
         sharedFiles,
         choose: async (decision, choice) => refusalOf(await chooseDecision(threadId, decision.id, choice)),
+        withdraw: async (decision) => refusalOf(await withdrawDecision(threadId, decision.id)),
         pick: async (decision, kind, text) => refusalOf(await pickVariant(threadId, decision.id, kind, text)),
         onShowVariant: onOpenSharedFile,
         viewVariant: (decision, variant) => {

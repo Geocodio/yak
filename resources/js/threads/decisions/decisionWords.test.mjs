@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answeredLabel, askStatus, raisedByLabel, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle } from './decisionWords.ts';
+import { answeredLabel, askStatus, raisedByLabel, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, withdrawnLabel } from './decisionWords.ts';
 
 const person = (firstName, id) => ({ id, name: `${firstName} Example`, firstName, initials: firstName[0], avatarUrl: null, colour: id });
 const priya = person('Priya', 1);
@@ -85,4 +85,9 @@ test('only an unsettled decision is open', () => {
 
 test('a long request is cut to one short line', () => {
     assert.equal(variantTitle(decision({ second: { person: jonas, text: 'x'.repeat(100) } }), 'b').length, 80);
+});
+
+test('withdrawnLabel names the person who took the decision back', () => {
+    assert.equal(withdrawnLabel(decision({ state: 'withdrawn', withdrawnBy: priya })), 'Withdrawn by Priya');
+    assert.equal(withdrawnLabel(decision()), null);
 });

@@ -52,7 +52,14 @@ class FollowUpTaskFactory
 
         // `/clear` moves the conversation to a new thread; the next message is the first turn of that thread.
         if (ClearCommand::matches($instructions) && $head->thread_id !== null) {
-            ClearCommand::apply(Thread::query()->findOrFail($head->thread_id), $head);
+            $thread = Thread::query()->findOrFail($head->thread_id);
+
+            // A decision that waits for an answer keeps the conversation: nothing is cleared from a channel either.
+            if (ClearCommand::isBlockedByDecision($thread)) {
+                return null;
+            }
+
+            ClearCommand::apply($thread, $head);
 
             return $head;
         }
