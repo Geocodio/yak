@@ -40,11 +40,11 @@ function startedMail(YakTask ...$tasks): TaskStartedMail
     /** @var array<string, mixed> $email */
     $email = json_decode((string) $tasks[0]->context, true)['email'];
 
-    return new TaskStartedMail(collect($tasks), 'Investigate high Sentry error consumption', $email, 'ack-1@geocodio.yak.build');
+    return new TaskStartedMail(collect($tasks), 'Investigate high Sentry error consumption', $email, 'ack-1@yak.example.test');
 }
 
 beforeEach(function (): void {
-    config()->set('yak.channels.email.inbound_address', 'yak@geocodio.yak.build');
+    config()->set('yak.channels.email.inbound_address', 'yak@yak.example.test');
     config()->set('yak.channels.email.reply_to', null);
 });
 
@@ -94,10 +94,10 @@ it('threads the reply under the forward and marks it as an auto-reply', function
     $mail = startedMail(emailTask());
 
     $mail->assertHasSubject("Re: Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors");
-    $mail->assertHasReplyTo('no-reply@geocodio.yak.build');
+    $mail->assertHasReplyTo('no-reply@yak.example.test');
 
     $headers = $mail->headers();
-    expect($headers->messageId)->toBe('ack-1@geocodio.yak.build')
+    expect($headers->messageId)->toBe('ack-1@yak.example.test')
         ->and($headers->references)->toBe(['forward-1@hey.com'])
         ->and($headers->text)->toBe(['In-Reply-To' => '<forward-1@hey.com>', 'Auto-Submitted' => 'auto-replied']);
 });

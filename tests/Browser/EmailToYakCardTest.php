@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
     config()->set('yak.channels.email.webhook_password', 'secret');
-    config()->set('yak.channels.email.inbound_address', 'yak@geocodio.yak.build');
+    config()->set('yak.channels.email.inbound_address', 'yak@yak.example.test');
 });
 
 it('confirms an added address with a visible message', function () {
@@ -40,7 +40,7 @@ it('lists sender addresses and adds a new one', function () {
 
     visit(route('profile.edit'))
         ->assertSee('Email to Yak')
-        ->assertSee('yak@geocodio.yak.build')
+        ->assertSee('yak@yak.example.test')
         ->assertSee('Sign-in address')
         ->assertSee('Confirmed')
         ->fill('@add-email-address', 'mathias@geocdio.io')

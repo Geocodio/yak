@@ -6,7 +6,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 it('shows the inbound address and the user\'s sender addresses when the channel is on', function () {
     config()->set('yak.channels.email.webhook_password', 'secret');
-    config()->set('yak.channels.email.inbound_address', 'yak@geocodio.yak.build');
+    config()->set('yak.channels.email.inbound_address', 'yak@yak.example.test');
 
     $user = User::factory()->create();
     $confirmed = UserEmailAddress::factory()->confirmed()->for($user)->create(['email' => 'a@hey.com']);
@@ -16,7 +16,7 @@ it('shows the inbound address and the user\'s sender addresses when the channel 
     $this->actingAs($user)
         ->get(route('profile.edit'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('profile.emailToYak.inboundAddress', 'yak@geocodio.yak.build')
+            ->where('profile.emailToYak.inboundAddress', 'yak@yak.example.test')
             ->where('profile.emailToYak.addresses', [
                 ['id' => $confirmed->id, 'email' => 'a@hey.com', 'confirmed' => true],
                 ['id' => $pending->id, 'email' => 'b@hey.com', 'confirmed' => false],

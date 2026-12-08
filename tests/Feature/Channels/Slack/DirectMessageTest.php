@@ -70,7 +70,7 @@ test('a ready preview adds an Open preview button and a Linear question adds Ans
         'repository_id' => $repository->id,
         'branch_name' => 'yak/eng-231',
         'status' => 'running',
-        'hostname' => 'eng-231.geocodio.yak.build',
+        'hostname' => 'eng-231.yak.example.test',
     ]);
     $task = YakTask::factory()->create([
         'source' => 'linear',
@@ -86,7 +86,7 @@ test('a ready preview adds an Open preview button and a Linear question adds Ans
         $blocks = json_encode($request['blocks'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return str_contains($blocks, '"Open preview"')
-            && str_contains($blocks, 'https://eng-231.geocodio.yak.build')
+            && str_contains($blocks, 'https://eng-231.yak.example.test')
             && str_contains($blocks, '"Answer in Linear"')
             && str_contains($blocks, 'https://linear.app/acme/issue/ENG-231')
             && str_contains($blocks, 'from Linear ENG-231')

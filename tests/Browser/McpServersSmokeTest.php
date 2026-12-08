@@ -19,7 +19,7 @@ beforeEach(function () {
     ]));
 
     config()->set('yak.mcp_config_path', $this->deployConfig);
-    config()->set('yak.ssh_host', 'geocodio.yak.build');
+    config()->set('yak.ssh_host', 'yak.example.test');
 
     $mcpListOutput = implode("\n", [
         'linear: https://mcp.linear.app/sse (SSE) - ✔ Connected',

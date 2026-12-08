@@ -40,13 +40,13 @@ it('splits an HTML-only Outlook forward', function () use ($note) {
 
 it('lists every recipient address, lowercased', function () {
     $email = app(InputDriver::class)->parsePayload(postmarkPayload([
-        'OriginalRecipient' => 'Yak@Geocodio.yak.build',
+        'OriginalRecipient' => 'Yak@Yak.example.test',
         'ToFull' => [['Email' => 'a@b.c']],
         'CcFull' => [['Email' => 'C@D.e'], 'junk'],
         'BccFull' => 'nope',
     ]));
 
-    expect($email->recipients)->toBe(['yak@geocodio.yak.build', 'a@b.c', 'c@d.e']);
+    expect($email->recipients)->toBe(['yak@yak.example.test', 'a@b.c', 'c@d.e']);
 });
 
 it('uses the whole text as both instruction and content when there is no forward marker', function () {

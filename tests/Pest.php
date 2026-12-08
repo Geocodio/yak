@@ -473,8 +473,8 @@ function postmarkPayload(array $overrides = [], array $headers = []): array
     $payload = [
         'FromName' => 'Mathias Hansen',
         'FromFull' => ['Email' => 'mhansen@hey.com', 'Name' => 'Mathias Hansen', 'MailboxHash' => ''],
-        'To' => 'yak@geocodio.yak.build',
-        'ToFull' => [['Email' => 'yak@geocodio.yak.build', 'Name' => '', 'MailboxHash' => '']],
+        'To' => 'yak@yak.example.test',
+        'ToFull' => [['Email' => 'yak@yak.example.test', 'Name' => '', 'MailboxHash' => '']],
         'Subject' => "Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors",
         'MessageID' => '73e6d360-66eb-11e1-8e72-a8904824019b',
         'Date' => 'Sun, 9 Nov 2026 20:35:00 +0100',

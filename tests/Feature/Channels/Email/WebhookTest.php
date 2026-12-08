@@ -24,7 +24,7 @@ use Illuminate\Testing\TestResponse;
 beforeEach(function (): void {
     config()->set('yak.channels.email', [
         'webhook_password' => 'secret',
-        'inbound_address' => 'yak@geocodio.yak.build',
+        'inbound_address' => 'yak@yak.example.test',
         'require_dkim' => true,
     ]);
     config()->set('ai.providers.anthropic.key', '');
@@ -136,9 +136,9 @@ it('drops a reply in a thread that already created a task', function () {
 });
 
 it('drops a reply to a Yak auto-reply', function () {
-    EmailMessage::query()->create(['message_id' => 'ack-1@geocodio.yak.build', 'direction' => 'outbound']);
+    EmailMessage::query()->create(['message_id' => 'ack-1@yak.example.test', 'direction' => 'outbound']);
 
-    expectDropped(postEmail(headers: ['Message-ID' => '<reply-1@hey.com>', 'In-Reply-To' => '<ack-1@geocodio.yak.build>']), 'thread_follow_up');
+    expectDropped(postEmail(headers: ['Message-ID' => '<reply-1@hey.com>', 'In-Reply-To' => '<ack-1@yak.example.test>']), 'thread_follow_up');
 });
 
 it('drops the 31st task in an hour for one user', function () {
@@ -288,17 +288,17 @@ it('drops a From header that lists more than one address', function () {
 
 it('drops mail that was not addressed to the inbound address', function () {
     expectDropped(postEmail([
-        'OriginalRecipient' => 'no-reply@geocodio.yak.build',
-        'ToFull' => [['Email' => 'no-reply@geocodio.yak.build']],
+        'OriginalRecipient' => 'no-reply@yak.example.test',
+        'ToFull' => [['Email' => 'no-reply@yak.example.test']],
     ]), 'wrong_recipient');
 });
 
 it('accepts Yak in CC, ignoring case', function () {
-    postEmail(['ToFull' => [['Email' => 'someone@hey.com']], 'CcFull' => [['Email' => 'YAK@geocodio.yak.build']], 'OriginalRecipient' => ''])->assertCreated();
+    postEmail(['ToFull' => [['Email' => 'someone@hey.com']], 'CcFull' => [['Email' => 'YAK@yak.example.test']], 'OriginalRecipient' => ''])->assertCreated();
 });
 
 it('rejects a BCC, because no signed header names Yak', function () {
-    expectDropped(postEmail(['ToFull' => [['Email' => 'someone@hey.com']], 'OriginalRecipient' => 'yak@geocodio.yak.build']), 'dkim_failed');
+    expectDropped(postEmail(['ToFull' => [['Email' => 'someone@hey.com']], 'OriginalRecipient' => 'yak@yak.example.test']), 'dkim_failed');
 });
 
 it('reports the created task in the shape webhook telemetry reads', function () {
