@@ -239,7 +239,12 @@ function writeScenario($test, string $scenario, string $source, array $broadcast
         'broadcasts' => $broadcasts,
         'catchUp' => $catchUp,
         'pointers' => $pointers,
-    ], ['broadcasts.*.data.turnId', 'catchUp.events.*.data.turnId', 'broadcasts.*.data.showKey', 'catchUp.events.*.data.showKey', 'broadcasts.*.data.file.artifactId', 'catchUp.events.*.data.file.artifactId']);
+    ], ['broadcasts.*.data.turnId', 'catchUp.events.*.data.turnId', 'broadcasts.*.data.showKey', 'catchUp.events.*.data.showKey', 'broadcasts.*.data.file.artifactId', 'catchUp.events.*.data.file.artifactId',
+        ...collect(['broadcasts', 'catchUp.events'])->flatMap(fn (string $root): array => [
+            "{$root}.*.data.author.id", "{$root}.*.data.mentions.*.id",
+            "{$root}.*.data.first.person.id", "{$root}.*.data.second.person.id", "{$root}.*.data.preferences.*.person.id",
+        ])->all(),
+    ]);
 
     return ['broadcasts' => $broadcasts, 'catchUp' => $catchUp, 'pointers' => $pointers];
 }

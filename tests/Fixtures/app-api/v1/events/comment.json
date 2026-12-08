@@ -7,7 +7,7 @@
                     "avatarUrl": null,
                     "colour": 2,
                     "firstName": "Priya",
-                    "id": 2,
+                    "id": "<volatile:int>",
                     "initials": "PN",
                     "name": "Priya Nair"
                 },
@@ -19,7 +19,7 @@
                         "avatarUrl": null,
                         "colour": 1,
                         "firstName": "Jonas",
-                        "id": 1,
+                        "id": "<volatile:int>",
                         "initials": "JL",
                         "name": "Jonas Lund"
                     }
@@ -52,7 +52,7 @@
                         "avatarUrl": null,
                         "colour": 2,
                         "firstName": "Priya",
-                        "id": 2,
+                        "id": "<volatile:int>",
                         "initials": "PN",
                         "name": "Priya Nair"
                     },
@@ -64,7 +64,7 @@
                             "avatarUrl": null,
                             "colour": 1,
                             "firstName": "Jonas",
-                            "id": 1,
+                            "id": "<volatile:int>",
                             "initials": "JL",
                             "name": "Jonas Lund"
                         }
