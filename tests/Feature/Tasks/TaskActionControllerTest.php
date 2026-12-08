@@ -26,6 +26,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\TaskPageUrl;
@@ -73,13 +74,13 @@ test('a retry folds Yak\'s own notes into the fresh run', function () {
     Queue::assertPushed(RunYakJob::class);
 });
 
-test('retry keeps a queued thread reply in the conversation under its author', function () {
+test('retry keeps the reply that restarted it in the conversation under its author', function () {
     Queue::fake();
-    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Fix the watchdog']);
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'is_active' => true]);
+    $task = YakTask::factory()->create(['repo' => $repository->slug, 'status' => TaskStatus::Failed, 'pr_url' => null, 'description' => 'Fix the watchdog']);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $task->thread_id]);
-    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Try again', 'source' => 'dashboard', 'author_name' => 'Ada Lovelace']);
 
-    $this->post(route('threads.retry', $task->thread));
+    app(StoppedTaskReplies::class)->handle($task, 'Try again', 'dashboard', 'Ada Lovelace');
 
     $reply = ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole();
     expect($reply->text)->toBe('Try again')
