@@ -4,6 +4,7 @@ import { ArrowUp, Check, LoaderCircle, Minus, Square } from 'lucide-react';
 import { useState } from 'react';
 import { stop } from '@/routes/threads';
 import type { ThreadNote } from '@/types/thread-notes';
+import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
 import { notesCountLabel, trayState, trayWhere } from './trayState';
 
 /** How many minis the tray draws before it counts the rest. */
@@ -39,6 +40,8 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const tray = trayState(notes, waitingSendKeys, runningSendKey);
+    const live = useLiveSnapshot();
+    const writingCount = isLayerOn && live.threadId === threadId ? Object.keys(live.state.drafts).length : 0;
 
     if (tray.state === 'none') {
         return null;
@@ -68,10 +71,18 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
                 {tray.state === 'notes' && (
                     <>
                         <Minis notes={tray.notes} isLayerOn={isLayerOn} />
-                        <span>
-                            <b className="font-semibold">{tray.count}</b> {tray.count === 1 ? 'note' : 'notes'} for Claude
-                        </span>
-                        <span className="text-muted max-sm:hidden">· {trayWhere(tray.notes)}</span>
+                        {writingCount === 0 ? (
+                            <>
+                                <span>
+                                    <b className="font-semibold">{tray.count}</b> {tray.count === 1 ? 'note' : 'notes'} for Claude
+                                </span>
+                                <span className="text-muted max-sm:hidden">· {trayWhere(tray.notes)}</span>
+                            </>
+                        ) : (
+                            <span data-testid="notes-tray-writing">
+                                <b className="font-semibold">{tray.count} ready</b>, {writingCount} still being written
+                            </span>
+                        )}
                         <Button variant="primary" className="-mr-2 h-[30px]" icon={<ArrowUp size={13} />} disabled={isSending} onClick={() => void send()} data-testid="notes-tray-send">
                             Send to Claude
                         </Button>

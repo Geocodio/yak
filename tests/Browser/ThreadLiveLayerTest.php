@@ -794,3 +794,27 @@ it('follows a teammate to the page of the running app and shares nothing else', 
             ->assertNoJavaScriptErrors();
     });
 });
+
+it('counts a teammate\'s note that is still being written in the tray', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
+        [$thread, $priya, $jonas, $file, $url] = liveLayerWorld();
+        postNote($thread, $jonas, sharedFileNotePayload($file->refresh(), ['body' => 'Make this card wider.', 'anchor' => ['selector' => '.cards article:nth-of-type(2) h3', 'tag' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
+        $priyaPage = joinAs($priya, $url, $theme)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url, $theme)->resize(1280, 800);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+        test()->actingAs($jonas);
+        openLiveFile($jonasPage, $file);
+        $jonasPage->wait(1)->assertSeeIn('[data-testid="notes-tray"]', 'for Claude')->assertMissing('[data-testid="notes-tray-writing"]');
+        test()->actingAs($priya);
+
+        startLiveDraft($priyaPage, 'Make the amount bold');
+
+        waitForLive($jonasPage, '[data-testid="notes-tray-writing"]')
+            ->assertSeeIn('[data-testid="notes-tray"]', '1 ready, 1 still being written')
+            ->screenshot(filename: "step-11-tray-writing-{$theme}");
+
+        $priyaPage->click('[data-testid="note-editor-save"]')->wait(1.5);
+        $jonasPage->assertMissing('[data-testid="notes-tray-writing"]')->assertSeeIn('[data-testid="notes-tray"]', 'for Claude');
+    });
+})->with(['light', 'dark']);
