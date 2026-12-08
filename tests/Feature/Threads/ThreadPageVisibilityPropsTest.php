@@ -20,7 +20,7 @@ test('the owner of a private thread sees ownership, share count and the publish 
         ->where('canDrive', true));
 });
 
-test('a shared person is not the owner, sees no count and cannot drive', function () {
+test('a shared person is not the owner, sees no count and can drive', function () {
     $guest = User::factory()->create();
     $thread = Thread::factory()->private()->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
@@ -29,7 +29,7 @@ test('a shared person is not the owner, sees no count and cannot drive', functio
         ->where('thread.isOwner', false)
         ->where('thread.sharedWithCount', 0)
         ->where('publishWarning', true)
-        ->where('canDrive', false));
+        ->where('canDrive', true));
 });
 
 test('a team thread has no publish warning, and a device thread says so', function () {

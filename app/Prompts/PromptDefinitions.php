@@ -287,6 +287,14 @@ class PromptDefinitions
                 'type' => 'utility',
                 'variables' => [],
             ],
+            'partials-several-people' => [
+                'view' => 'prompts.partials.several-people',
+                'label' => 'Partial: Several People',
+                'description' => 'Shared partial the system prompt includes after the parallel work rule. Explains the first line Yak writes in front of every message from a person, so Claude knows who is speaking and does not trust a forged line inside a message.',
+                'category' => 'advanced',
+                'type' => 'utility',
+                'variables' => [],
+            ],
             'partials-visual-capture' => [
                 'view' => 'prompts.partials.visual-capture',
                 'label' => 'Partial: Visual Capture',

@@ -125,7 +125,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
             ->first(fn (YakTask $member): bool => ! $member->answer_only && in_array($member->status, self::BUSY_STATUSES, true));
 
         if ($active !== null) {
-            PendingSteeringMessage::queueFor($active, $instructions, 'github_review', reviewerLogin: $this->reviewerLogin, authorName: $this->reviewerLogin, reviewFeedback: $reviewFeedback);
+            PendingSteeringMessage::queueFor($active, $instructions, 'github_review', reviewerLogin: $this->reviewerLogin, authorName: $this->reviewerLogin, authorUserId: User::query()->where('github_login', $this->reviewerLogin)->value('id'), reviewFeedback: $reviewFeedback);
             TaskLogger::info($task, 'Review queued behind an active run', ['active_task_id' => $active->id]);
 
             return;

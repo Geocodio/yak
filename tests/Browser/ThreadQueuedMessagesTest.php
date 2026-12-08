@@ -127,18 +127,36 @@ it('up arrow in an empty composer edits the latest waiting message', function ()
         ->assertSeeIn('[data-testid="thread-queued-messages"]', 'older note');
 });
 
-it('shows the list read-only to someone who cannot drive the thread, and without edit for another author', function () {
+it('shows a person the private thread is shared with the queue list with its actions: remove and switch on any message, edit on their own', function () {
     [$thread, , $message] = threadWithWaitingMessage();
     $thread->forceFill(['visibility' => 'private'])->save();
-    $viewer = User::factory()->create();
-    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
-    $this->actingAs($viewer);
+    $sharedWith = User::factory()->create(['name' => 'Priya Nair']);
+    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $sharedWith->id]);
+    $own = app(ThreadTurns::class)->steer($thread, 'my own note', $sharedWith, null, source: 'thread', isQueueOnly: true);
+    $this->actingAs($sharedWith);
 
+    // Only the author can edit the text of a message: that domain rule holds for the other person's message.
     visit(route('threads.show', $thread))
         ->assertSeeIn('[data-testid="thread-queued-messages"]', 'add docs afterwards')
-        ->assertMissing("[data-testid=\"queued-message-remove-{$message->id}\"]")
         ->assertMissing("[data-testid=\"queued-message-edit-{$message->id}\"]")
-        ->assertAttribute("[data-testid=\"queued-message-mode-{$message->id}\"]", 'aria-disabled', 'true');
+        ->assertVisible("[data-testid=\"queued-message-edit-{$own->id}\"]")
+        ->assertVisible("[data-testid=\"queued-message-remove-{$own->id}\"]")
+        ->assertAttribute("[data-testid=\"queued-message-mode-{$message->id}\"]", 'aria-disabled', 'false')
+        ->click("[data-testid=\"queued-message-remove-{$message->id}\"]")
+        ->assertMissing("[data-testid=\"queued-message-{$message->id}\"]")
+        ->assertVisible("[data-testid=\"queued-message-{$own->id}\"]");
+
+    expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();
+});
+
+it('answers not found to a person the private thread with a queue is not shared with', function () {
+    [$thread] = threadWithWaitingMessage();
+    $thread->forceFill(['visibility' => 'private'])->save();
+    $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
+
+    visit(route('threads.show', $thread))
+        ->assertMissing('[data-testid="thread-queued-messages"]')
+        ->assertSee('404');
 });
 
 it('keeps the composer on a phone screen with the list above it', function () {

@@ -13,12 +13,14 @@ use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
@@ -66,18 +68,19 @@ dataset('thread actions', [
     'retry-render' => ['threads.retry-render'],
 ]);
 
-it('refuses a viewer who cannot drive and hides the thread from a stranger', function (string $name) {
+it('lets a person a private thread is shared with reach the action and hides the thread from a stranger', function (string $name) {
     $task = threadActionTask();
     $thread = threadActionThread($task)->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
     $thread->save();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->post(route($name, $thread), ['repo' => 'api'])->assertForbidden();
     $this->actingAs(User::factory()->create())->post(route($name, $thread), ['repo' => 'api'])->assertNotFound();
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
     Queue::assertNothingPushed();
+
+    assertReachesTheAction($this->actingAs($viewer)->post(route($name, $thread), ['repo' => 'api']));
 })->with('thread actions');
 
 it('answers a thread without a task with the nothing-to sentence', function (string $name, string $verb) {
@@ -169,6 +172,19 @@ it('stops the running turn and then cancels the head task', function () {
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
         ->and(ThreadTurns::activeTurn($thread))->toBeNull()
         ->and($task->fresh()->status)->toBe(TaskStatus::Cancelled);
+});
+
+it('attributes a cancel to the person who pressed it', function () {
+    [$thread, $run] = runningTurnFor();
+    $thread->update(['repo' => 'web']);
+    threadActionTask(['thread_id' => $thread->id, 'status' => TaskStatus::Running]);
+    app(ThreadParticipants::class)->record($thread, User::factory()->create());
+    fakeTurnCollaborators()['commands']->shouldReceive('interrupt')->once();
+
+    $this->actingAs($this->user)->post(route('threads.cancel', $thread))->assertRedirect();
+
+    expect($run->refresh()->stopped_by_user_id)->toBe($this->user->id)
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload['actor']['id'])->toBe($this->user->id);
 });
 
 it('refuses to cancel a finished task and keeps it', function () {
@@ -270,14 +286,14 @@ it('attaches the repository when the thread has none', function () {
         ->and($thread->fresh()->isOpen())->toBeTrue();
 });
 
-it('refuses to stop the thread for a viewer who cannot drive', function () {
+it('lets a person a private thread is shared with stop the thread and hides it from a stranger', function () {
     $thread = Thread::factory()->private(User::factory()->create())->create();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
-    $this->mock(ThreadTurns::class)->shouldReceive('stop')->never();
+    $this->mock(ThreadTurns::class)->shouldReceive('stop')->once();
 
-    $this->actingAs($viewer)->post(route('threads.stop', $thread))->assertForbidden();
     $this->actingAs(User::factory()->create())->post(route('threads.stop', $thread))->assertNotFound();
+    $this->actingAs($viewer)->post(route('threads.stop', $thread))->assertRedirect();
 });
 
 function threadActionQueuedMessage(YakTask $root, ?User $author = null): PendingSteeringMessage
@@ -309,7 +325,7 @@ it('answers a queued message of another thread like a missing one and keeps it',
     expect($foreign->fresh()->text)->toBe('and the footer');
 });
 
-it('keeps queued messages behind drive rights and visibility', function () {
+it('lets a person a private thread is shared with withdraw a queued message and hides it from a stranger', function () {
     $task = threadActionTask(['status' => TaskStatus::Running]);
     $thread = threadActionThread($task)->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
     $thread->save();
@@ -317,10 +333,13 @@ it('keeps queued messages behind drive rights and visibility', function () {
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertForbidden();
     $this->actingAs(User::factory()->create())->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertNotFound();
 
     expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeTrue();
+
+    $this->actingAs($viewer)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect();
+
+    expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();
 });
 
 it('answers a gone queued message with the delivered sentence', function () {
@@ -373,15 +392,15 @@ it('cancels the parked questions of the head task, so a short turn tells Claude 
     Queue::assertPushed(RunYakJob::class);
 });
 
-it('refuses clarification answers from a viewer who cannot drive', function () {
+it('lets a person a private thread is shared with answer clarifications and hides the thread from a stranger', function () {
     $task = threadActionTask(['status' => TaskStatus::AwaitingClarification]);
     $thread = threadActionThread($task)->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
     $thread->save();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->post(route('threads.clarification-answers.store', $thread), ['answers' => []])->assertForbidden();
     $this->actingAs(User::factory()->create())->post(route('threads.clarification-answers.store', $thread), ['answers' => []])->assertNotFound();
+    assertReachesTheAction($this->actingAs($viewer)->post(route('threads.clarification-answers.store', $thread), ['answers' => []]));
 });
 
 it('answers clarification answers on a thread without a task with a flashed refusal', function () {

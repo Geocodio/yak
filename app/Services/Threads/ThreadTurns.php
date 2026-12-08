@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
@@ -132,9 +133,11 @@ class ThreadTurns
      * @throws ThreadBusy when the thread already runs a turn
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
      */
-    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null): TaskRun
+    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null): TaskRun
     {
-        [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction(function () use ($task, $prompt, $driver, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions): array {
+        $speaker ??= $driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver);
+
+        [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction(function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions): array {
             $thread = Thread::query()->lockForUpdate()->findOrFail($task->thread_id);
             app(ThreadOwnership::class)->assertYakMayRunTurns($thread);
 
@@ -165,8 +168,11 @@ class ThreadTurns
             }
 
             $drained = PendingSteeringMessage::takeableFor($task);
-            $queued = $drained->isEmpty() ? null : PendingSteeringMessage::render($drained);
-            $text = $queued === null ? $prompt : ($prompt === '' ? $queued : $queued . "\n\n" . $prompt);
+            $queued = $drained->isEmpty() ? null : PendingSteeringMessage::renderForTurn($drained, $thread);
+            $spoken = $speaker->isNobody() || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
+                ? SpeakerLine::neutralise($prompt)
+                : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null);
+            $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
 
             if ($prompt === '' && $shownText === null && $drained->contains(fn (PendingSteeringMessage $message): bool => $message->source !== 'system')) {
                 $shownText = '';
@@ -174,7 +180,7 @@ class ThreadTurns
             $uuid = (string) Str::uuid();
 
             if ($this->needsStandingInstructions($thread)) {
-                $shownText ??= $text;
+                $shownText ??= $prompt;
                 $text = $this->standingInstructionsBlock($thread) . $text;
                 $thread->standing_instructions_delivered_at = now();
             }
@@ -195,8 +201,18 @@ class ThreadTurns
                 'turn_state' => TurnState::Pending,
                 'started_at' => now(),
             ]);
+
+            // The thread row is already locked here, so recording people cannot take locks in another order.
+            $participants = app(ThreadParticipants::class);
+            $participants->record($thread, $driver, $run->started_at);
+            $participants->record($thread, $speaker->user, $run->started_at);
+
+            foreach ($drained->where('source', '!=', 'system')->pluck('author_user_id')->filter()->unique() as $authorUserId) {
+                $participants->record($thread, User::query()->whereKey($authorUserId)->first(), $run->started_at);
+            }
+
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);
@@ -232,7 +248,7 @@ class ThreadTurns
             return;
         }
 
-        $locked->recordClarificationAnswers([], $reply, $driver->name);
+        $locked->recordClarificationAnswers([], $reply, $driver->name, $driver->id);
         $locked->markClarificationAnswersConsumed();
         $locked->update([
             'status' => TaskStatus::Running,
@@ -444,9 +460,13 @@ class ThreadTurns
 
     /**
      * Records a steering message and sends it when a turn is running.
-     * Otherwise it stays queued for the next prompt. `$source` is `thread` for
-     * a person's message, which reaches the runner wrapped; any other source
-     * carries text Yak already framed. `$storeAttachments` runs before delivery
+     * Otherwise it stays queued for the next prompt. Every source except
+     * `system` and `ci` reaches the runner under the line naming its sender:
+     * `$source` is `thread` for a person's message, whose Yak user is named as
+     * verified; any other source carries the sender's name marked as
+     * unverified. `system` and `ci` text is Yak's own and goes without that
+     * line, cleaned so it cannot forge one, as does a message that starts with
+     * one of the thread's slash commands. `$storeAttachments` runs before delivery
      * so the files exist when the text is built. With `$isQueueOnly` the message
      * is never handed to the running turn; it waits for the next prompt.
      *
@@ -535,14 +555,14 @@ class ThreadTurns
 
     /**
      * Interrupts a running turn or cancels a waiting one. Does nothing when
-     * the thread is idle.
+     * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      */
-    public function stop(Thread $thread): void
+    public function stop(Thread $thread, ?User $actor = null): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
 
-        ShortLockWait::threadTransaction(function () use ($thread, $finisher, &$events): void {
+        ShortLockWait::threadTransaction(function () use ($thread, $actor, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $run = self::activeTurn($locked);
 
@@ -558,6 +578,15 @@ class ThreadTurns
 
             if (! $finisher->finish($locked, $run, TurnState::Interrupted, $events, $wasRunning ? [TurnState::Running] : self::WAITING_STATES)) {
                 return;
+            }
+
+            if ($actor !== null) {
+                $run->forceFill(['stopped_by_user_id' => $actor->id])->save();
+                $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->orderBy('id')->first();
+                $events[] = function () use ($locked, $actor, $prompt): void {
+                    app(ThreadParticipants::class)->recordQuietly($locked, $actor);
+                    app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $prompt?->author, 'forName' => $prompt?->author_name]);
+                };
             }
 
             if (in_array($locked->blocked_reason, [ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)) {

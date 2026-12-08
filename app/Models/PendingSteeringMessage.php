@@ -8,6 +8,8 @@ use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\SlashCommands;
+use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadShowChanged;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -319,29 +321,81 @@ class PendingSteeringMessage extends Model
     /**
      * What the conversation keeps of the message once this row is deleted: where it came from and who wrote it.
      *
-     * @return array{source: string, author_name: ?string}
+     * @return array{source: ?string, author_name: ?string, author_user_id: ?int}
      */
     public function conversationAuthor(): array
     {
         return [
             'source' => $this->source,
             'author_name' => ($this->author_user_id === null ? null : User::query()->whereKey($this->author_user_id)->value('name')) ?? $this->author_name,
+            'author_user_id' => $this->author_user_id,
         ];
     }
 
     /**
-     * A GitHub review's formatted text (quoted summary, "Inline comments:",
-     * fenced hunks) breaks a bullet list item, so it gets its own paragraph
-     * instead. Everything else keeps the bullet.
+     * The plain list for a stored description that people read: a bullet per message. A GitHub review's formatted
+     * text (quoted summary, "Inline comments:", fenced hunks) breaks a bullet item, so it gets its own paragraph.
      *
      * @param  Collection<int, PendingSteeringMessage>  $messages
      */
     public static function render(Collection $messages): string
     {
         return $messages
-            ->map(fn (PendingSteeringMessage $m): string => $m->source === 'github_review'
-                ? "\n" . $m->text . "\n"
-                : '- ' . $m->text)
+            ->map(fn (PendingSteeringMessage $message): string => $message->source === 'github_review'
+                ? "\n" . $message->text . "\n"
+                : '- ' . $message->text)
             ->implode("\n");
+    }
+
+    /**
+     * The text for Claude's prompt in a thread turn. Each message from a person or a channel starts with the line naming its sender, followed by its text as
+     * written, so a GitHub review's formatted text (quoted summary, "Inline comments:", fenced hunks) stays intact.
+     * Yak's own notes (source `system`) stay bullets. A message that starts with one of the thread's slash commands
+     * is left bare, because the wrapper in front of it would stop Claude seeing the slash. Senders are looked up once.
+     *
+     * @param  Collection<int, PendingSteeringMessage>  $messages
+     */
+    public static function renderForTurn(Collection $messages, ?Thread $thread = null): string
+    {
+        $names = User::query()->whereKey($messages->pluck('author_user_id')->filter()->unique()->all())->pluck('name', 'id');
+
+        return $messages
+            ->map(function (PendingSteeringMessage $message) use ($names, $thread): string {
+                $text = $message->forTurn($thread, $names[$message->author_user_id] ?? null);
+
+                return $message->isFromYak() ? '- ' . $text : $text;
+            })
+            ->implode("\n\n");
+    }
+
+    /**
+     * Whether Yak itself wrote the text (its own notes and CI results): it carries no person.
+     */
+    public function isFromYak(): bool
+    {
+        return in_array($this->source, ['system', 'ci'], true);
+    }
+
+    /**
+     * The message as Claude reads it, whether it is drained into a turn or steered into a running one: the line
+     * naming its sender in front of its text. `$verifiedName` is the Yak user's name when the author has an
+     * account; otherwise the stored name is marked as unverified with the message's source. Yak's own text and a
+     * message that starts with one of the thread's slash commands stay bare, because the line in front of a slash
+     * command would stop Claude seeing the slash.
+     */
+    public function forTurn(?Thread $thread, ?string $verifiedName): string
+    {
+        $text = (string) $this->text;
+
+        if ($this->isFromYak() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
+            return SpeakerLine::neutralise($text);
+        }
+
+        return SpeakerLine::wrap(
+            $this->mode === SteeringMode::Steer ? 'steer' : 'request',
+            $verifiedName ?? $this->author_name,
+            $text,
+            $verifiedName === null ? (string) $this->source : null,
+        );
     }
 }

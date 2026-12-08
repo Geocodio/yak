@@ -4,24 +4,19 @@ namespace App\Services\Threads;
 
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\TaskAttachmentStager;
 
 /**
- * The text a steering message reaches the runner with. A message from a
- * person is wrapped so the agent knows it arrived mid-turn, and carries its
- * staged attachments. Messages Yak framed itself pass through unchanged.
+ * The text a steering message reaches the runner with: the same line a drained message gets, naming who sent it,
+ * followed by the message's staged attachments.
  */
 class SteeringText
 {
-    public const string PREAMBLE = "The person you are working for sent this message while you were working. Take it into account from here on:\n\n";
-
     public static function for(Thread $thread, PendingSteeringMessage $message): string
     {
-        if ($message->source !== 'thread') {
-            return (string) $message->text;
-        }
-
-        $text = self::PREAMBLE . $message->text;
+        $userName = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->value('name');
+        $text = $message->forTurn($thread, $userName);
         $attachments = $message->attachments()->get()->all();
 
         if ($attachments === []) {

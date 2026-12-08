@@ -1,9 +1,11 @@
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { CopyLinkButton, OpenFileButton, ShareButton, ShareDialog, TeamBadge } from '@/components/threads/files/SharedFileActions';
+import { PersonChip } from '@/components/threads/people/PersonChip';
 import { SharedFileThumb } from '@/components/threads/files/SharedFileThumb';
-import { kindLabel } from '@/components/threads/files/sharedFiles';
+import { cardPeople, kindLabel } from '@/components/threads/files/sharedFiles';
 import { formatBytes } from '@/lib/format';
+import type { PersonRef } from '@/types/people';
 import type { SharedFile } from '@/types/threads';
 
 const formatTime = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -36,16 +38,23 @@ function FileRow({ file, threadId, canShare, isTeamThread }: { file: SharedFile;
 }
 
 /** The files one Claude reply produced, in the same gutter and weight as the walkthrough card. */
-export function SharedFilesCard({ files, threadId, canShare, isTeamThread }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean }) {
+export function SharedFilesCard({ files, threadId, canShare, isTeamThread, askedBy }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean; askedBy?: PersonRef[] }) {
+    const people = cardPeople(files, askedBy);
+
     return (
         <div className="flex gap-3" data-testid="thread-shared-files">
             <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-accent-soft text-[11px] font-medium text-accent-text">C</div>
             <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-medium text-body">Claude</div>
                 <div className="mt-1 overflow-hidden rounded-[10px] border border-hair bg-panel">
-                    <div className="flex items-center justify-between bg-panel-2 px-3 py-2 text-[12px] text-muted">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-panel-2 px-3 py-2 text-[12px] text-muted">
                         <span>{files.length === 1 ? 'Shared file' : `${files.length} shared files`}</span>
                         {files.length > 1 && <span>Newest last</span>}
+                        {people.length > 0 && (
+                            <span className="flex flex-wrap items-center gap-1" data-testid="shared-file-asked-by">
+                                {people.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
+                            </span>
+                        )}
                     </div>
                     {files.map((file) => (
                         <FileRow key={file.id} file={file} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} />
@@ -65,7 +74,7 @@ export function SharedFileUpdate({ file, version, threadId, canShare, isTeamThre
                 <span>Updated <span className="font-medium text-body">{file.name}</span></span>
                 <span className="rounded-pill bg-panel-2 px-2 py-px text-[12px] text-body">Version {version.version}</span>
             </div>
-            <SharedFilesCard files={[file]} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} />
+            <SharedFilesCard files={[file]} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} askedBy={version.askedBy} />
         </div>
     );
 }

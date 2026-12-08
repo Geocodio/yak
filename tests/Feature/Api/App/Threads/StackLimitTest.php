@@ -68,12 +68,12 @@ it('answers busy when the lock wait runs out', function () {
     $this->patchJson(limitPath($world->root), ['limit' => 3], $headers)->assertOk();
 });
 
-it('lets a share recipient read but not change the limit', function () {
+it('lets a share recipient change the limit', function () {
     $world = StackWorld::build();
 
-    $this->patchJson(limitPath($world->root), ['limit' => 3], phoneHeadersFor($world->recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $this->patchJson(limitPath($world->root), ['limit' => 3], phoneHeadersFor($world->recipient))->assertOk();
 
-    expect($world->root->fresh()->child_awake_limit)->toBe(2);
+    expect($world->root->fresh()->child_awake_limit)->toBe(3);
 });
 
 it('answers a hidden thread like a missing one', function () {

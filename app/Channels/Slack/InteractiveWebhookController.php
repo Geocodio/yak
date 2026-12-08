@@ -9,6 +9,7 @@ use App\Jobs\ApplyCoOwnerDecisionJob;
 use App\Jobs\ApplyEarlyWarningChoiceJob;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
+use App\Services\CoOwner\SlackUserResolver;
 use App\Services\RepoClarificationResolver;
 use App\Services\TaskLogger;
 use Illuminate\Http\Client\ConnectionException;
@@ -135,6 +136,7 @@ class InteractiveWebhookController extends Controller
                 $optionText,
                 UserNameResolver::resolve((string) ($payload['user']['id'] ?? '')) ?? 'Slack user',
                 'slack',
+                ($payload['user']['id'] ?? '') === '' ? null : app(SlackUserResolver::class)->userFor((string) $payload['user']['id']),
             );
         }
 

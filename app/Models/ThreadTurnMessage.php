@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property TurnMessageState $state
  * @property int|null $pending_steering_message_id
  * @property string|null $send_key
+ * @property int|null $author_user_id
+ * @property string|null $author_name
  * @property string|null $intent
  * @property string|null $text What the person typed, when it differs from the prompt sent to the runner.
  * @property array<string, mixed>|null $review_feedback A GitHub review as structured data, shown in place of its text.
@@ -55,6 +57,14 @@ class ThreadTurnMessage extends Model
     public function taskRun(): BelongsTo
     {
         return $this->belongsTo(TaskRun::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'author_user_id');
     }
 
     /**

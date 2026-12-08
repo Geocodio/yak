@@ -10,7 +10,6 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Threads\SteeringText;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSharing;
@@ -135,14 +134,14 @@ it('stop interrupts via ThreadTurns::stop', function () {
     $this->actingAs($user)->post(route('threads.stop', $thread))->assertRedirect();
 });
 
-it('refuses stop to a share recipient', function () {
+it('lets a share recipient stop the turn', function () {
     $owner = User::factory()->create();
     [$thread] = messageThread(['visibility' => 'private', 'owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-    mockTurns()->shouldNotReceive('stop');
+    mockTurns()->shouldReceive('stop')->once()->withArgs(fn ($t) => $t->is($thread));
 
-    $this->actingAs($recipient)->post(route('threads.stop', $thread))->assertForbidden();
+    $this->actingAs($recipient)->post(route('threads.stop', $thread))->assertRedirect();
 });
 
 it('stores a steer attachment before the runner receives the steer', function () {
@@ -158,7 +157,7 @@ it('stores a steer attachment before the runner receives the steer', function ()
     app()->bind(ThreadShell::class, fn () => $shell);
 
     $commands = Mockery::mock(ThreadCommands::class);
-    $commands->shouldReceive('steer')->once()->withArgs(fn ($t, $uuid, $text) => str_starts_with($text, SteeringText::PREAMBLE . 'look') && str_contains($text, '## Attached files') && str_contains($text, 'shot.png'));
+    $commands->shouldReceive('steer')->once()->withArgs(fn ($t, $uuid, $text) => str_starts_with($text, "[Yak: steer from {$user->name}]\n\nlook") && str_contains($text, '## Attached files') && str_contains($text, 'shot.png'));
     app()->instance(ThreadCommands::class, $commands);
 
     $this->actingAs($user)->post(route('threads.messages.store', $thread), ['message' => 'look', 'attachments' => [UploadedFile::fake()->image('shot.png')]])

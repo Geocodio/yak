@@ -56,7 +56,7 @@ What a message does depends on the thread:
 - **A turn is running.** The composer reads **Add a message. Claude reads it as soon as it can.** Yak hands the message to the running turn, which steers Claude mid-work. If it cannot be delivered, Yak queues it and Claude reads it as a follow-up when the current work is done.
 - **The sandbox is rebuilding, the account is busy or the usage limit is hit.** The message is saved and Claude reads it when the turn can start. The composer says when.
 
-Messages saved while Yak works, but not yet handed to a turn, are listed inside the composer, above the text box. They show only there, not in the conversation, until Yak takes one in. Each row can switch between **Queue** and **Steer** (steering is offered only while a turn runs), be edited in place with **Save** and **Cancel** (only the person who wrote it can change its text; pressing the up arrow in an empty text box edits the newest one), or be removed with **Remove from queue**. Someone who can read the thread but not drive it sees the rows read-only. Messages that came from Slack, Linear or a GitHub review while a turn ran are listed too, marked "via Slack" and so on. Anyone who can drive the thread can switch or remove them, but their text cannot be edited here. An open thread page updates the list when a message is queued, changed, removed or taken in.
+Messages saved while Yak works, but not yet handed to a turn, are listed inside the composer, above the text box. They show only there, not in the conversation, until Yak takes one in. Each row can switch between **Queue** and **Steer** (steering is offered only while a turn runs), be edited in place with **Save** and **Cancel** (only the person who wrote it can change its text; pressing the up arrow in an empty text box edits the newest one), or be removed with **Remove from queue**. Messages that came from Slack, Linear or a GitHub review while a turn ran are listed too, marked "via Slack" and so on. Anyone who can drive the thread can switch or remove them, but their text cannot be edited here. An open thread page updates the list when a message is queued, changed, removed or taken in.
 
 | Control | What it does |
 | --- | --- |
@@ -65,7 +65,7 @@ Messages saved while Yak works, but not yet handed to a turn, are listed inside 
 | **Continue** | Appears on the "Stopped" card after the runaway guard. Starts a new turn with fresh limits |
 | `/clear` | Send `/clear` as the whole message to start a new thread continued from this one. It keeps the repository, branch, owner and visibility, and starts a fresh Claude session. This thread stays open and unchanged. You must **Stop** a running turn first |
 
-The composer is disabled, with a short reason, when you can read but not send (**You can read this thread but not send messages.**), when the thread is closed, when it is on your computer (see [Teleport](teleport.md)), or when sending is paused until a problem is fixed.
+The composer is disabled, with a short reason, when the thread is closed, when it is on your computer (see [Teleport](teleport.md)), or when sending is paused until a problem is fixed.
 
 ### When a turn ends
 
@@ -156,16 +156,16 @@ Yak opens pull requests for review. You decide when.
 2. Select **Open PR**. If the thread has several changing repositories, Yak opens one pull request per repository that changed, and links them.
 3. If the thread is private, a dialog asks first (see below).
 
-You need to be able to drive the thread. Yak never merges a pull request. Review and merge on GitHub.
+Anyone who can see the thread can open the pull request. Yak never merges a pull request. Review and merge on GitHub.
 
 ## Sharing and private threads
 
-A thread started on Yak is visible to the team by default. Select the share button in the header to change that. Only the thread's owner can open the dialog. Sub-threads follow their parent.
+A thread started on Yak is visible to the team by default. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent.
 
 | Share mode | Who can read | Who can send messages |
 | --- | --- | --- |
 | **Only me** | Only you | Only you |
-| **People I pick** | You, and the people you pick (the whole conversation, the changes and the details) | Only you |
+| **People I pick** | You, and the people you pick (the whole conversation, the changes and the details) | You and the people you pick |
 | **Everyone on the team** | Anyone with a Yak account on the team | Anyone on the team |
 
 A private thread (**Only me** or **People I pick**) is hidden from everyone else, administrators included. It does not appear in their list, and its address answers as if it did not exist. The thread shows a **Private** badge.
@@ -175,6 +175,30 @@ The dialog warns when Claude opened files whose names look like secrets. Yak doe
 When you open a pull request from a private thread, Yak asks **Open a pull request from a private thread?** The branch and a description written from the private conversation are published to GitHub. Select **Open PR anyway** to continue.
 
 ![The Share this thread dialog with the three modes](screenshot-thread-share.png)
+
+## Who asked for what
+
+Several people can work in one thread. Once a second person has asked, steered or stopped Claude in a thread, Yak marks the work that follows with the person it was for. Work from before that moment stays unmarked, and a thread with one person never shows these marks.
+
+| Mark | Where | Meaning |
+| --- | --- | --- |
+| **for Jonas** | On each of Claude's replies and in the footer of the run | The person whose request Claude was working on. |
+| **steered by Priya** | In the footer of the run | A person who sent a message into that run while it was running. |
+| **stopped by Priya** | In the footer of the run, and as **Stopped · by Priya** in the Status row of the rail | The person who stopped that run. |
+| **asked by Jonas** | On the card of a shared file and on each of its versions | The people whose request produced that version. |
+
+When a person stops Claude, or removes another person's waiting message or switches it between queue and steer, the conversation shows a short line that says so, for example **Priya stopped Claude**. Anyone who can see the thread can do these things. The line records who did.
+
+Each person has one colour per thread, shown as a ring around their avatar, so the same person looks the same in every mark.
+
+Claude is told who is speaking too. Every request reaches Claude with the name of the person who sent it. A name that comes from Slack, Linear or GitHub and is not linked to a Yak account is passed on as not verified.
+
+A thread runs on one Claude account for its whole life, whoever sends the request. Once a thread has several people, the **Account** row in the rail says whose account that is: "Runs on Priya's Claude account. Requests from everyone use it."
+
+Limits:
+
+- A file from before these marks existed, or one that a retry, research or agent run saved, shows no **asked by**.
+- Messages that arrive from Slack, Linear or GitHub while Claude is working are handed to Claude together when the run ends. That next run shows a **for** mark only when all of them come from one person with a Yak account. A reply that arrives while Claude is idle is marked with its sender, by name and in a neutral colour when the sender has no Yak account.
 
 ## Sandbox lifecycle and restore
 

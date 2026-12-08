@@ -13,6 +13,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\ClarificationMessage;
@@ -101,7 +102,7 @@ class ThreadLiveQuestions
         }
         $this->events->opened($task);
         $this->notify($thread, $task, count($questions));
-        $this->collectAttachments($thread, $task, $questions);
+        $this->collectAttachments($thread, $task, $questions, $run);
     }
 
     /**
@@ -123,7 +124,7 @@ class ThreadLiveQuestions
      *
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy): bool
+    public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy, ?User $answeredByUser = null): bool
     {
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
@@ -133,7 +134,7 @@ class ThreadLiveQuestions
         }
 
         $round ??= $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
-        $task->recordClarificationAnswers($answers, $note, $answeredBy);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -145,10 +146,10 @@ class ThreadLiveQuestions
         // After a timeout nobody waits on the answer: it stays unconsumed and the turn's end resumes with it.
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], self::answerTexts($round, $answers));
+            $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), self::answerTexts($round, $answers)));
         }
 
-        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, ThreadBuilder::answeredQuestions(self::latestRound($task)));
+        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, $answeredByUser, ThreadBuilder::answeredQuestions(self::latestRound($task)));
         $this->closeQuestion($task);
 
         return true;
@@ -157,16 +158,16 @@ class ThreadLiveQuestions
     /**
      * Tells the waiting runner the person wants Claude to choose. The caller holds the task row lock.
      */
-    public function decide(YakTask $task, string $answeredBy): bool
+    public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null): bool
     {
-        return $this->decline($task, [], 'Let Claude decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Claude to decide');
+        return $this->decline($task, [], 'Let Claude decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Claude to decide', $answeredByUser);
     }
 
     /**
      * Closes the question without an answer: a waiting Claude is told to stop, and Claude hears of it either way.
      * The caller holds the task row lock.
      */
-    public function cancel(YakTask $task, string $cancelledBy): bool
+    public function cancel(YakTask $task, string $cancelledBy, ?User $cancelledByUser = null): bool
     {
         if (! self::isOpen($task)) {
             return false;
@@ -174,14 +175,14 @@ class ThreadLiveQuestions
 
         $task->updateCurrentClarificationRound(['cancelled' => true]);
 
-        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions');
+        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions', $cancelledByUser);
     }
 
     /**
      * A message typed in the composer answers the open question: a reply that matches the only question's
      * option or text is its answer, any other reply goes to Claude in words. The caller holds the task row lock.
      */
-    public function reply(YakTask $task, string $text, string $answeredBy): bool
+    public function reply(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser = null): bool
     {
         if (trim($text) === '' || ! self::isOpen($task)) {
             return false;
@@ -190,10 +191,10 @@ class ThreadLiveQuestions
         $questions = $task->pendingClarificationQuestions();
 
         if (count($questions) === 1) {
-            return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy);
+            return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser);
         }
 
-        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . $text);
+        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser);
     }
 
     /**
@@ -319,7 +320,7 @@ class ThreadLiveQuestions
     {
         $answered = (array) $task->clarificationAnswersAwaitingResume();
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
-        PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
+        PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
     }
@@ -399,7 +400,7 @@ class ThreadLiveQuestions
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    private function decline(YakTask $task, array $answers, string $note, string $answeredBy, string $message, ?string $shown = null): bool
+    private function decline(YakTask $task, array $answers, string $note, string $answeredBy, string $message, ?string $shown = null, ?User $answeredByUser = null): bool
     {
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
@@ -408,7 +409,7 @@ class ThreadLiveQuestions
             return false;
         }
 
-        $task->recordClarificationAnswers($answers, $note, $answeredBy);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -423,7 +424,7 @@ class ThreadLiveQuestions
         }
 
         // Handing the choice to Claude or cancelling keeps the question card; a reply in words stays a plain message.
-        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE));
+        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $answeredByUser, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE));
         $this->closeQuestion($task);
 
         return true;
@@ -459,7 +460,7 @@ class ThreadLiveQuestions
      *
      * @param  array<string, mixed>|null  $answeredQuestions
      */
-    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?array $answeredQuestions = null): void
+    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser, ?array $answeredQuestions = null): void
     {
         $run = $task->thread === null ? null : ThreadTurns::runningTurn($task->thread);
 
@@ -474,6 +475,7 @@ class ThreadLiveQuestions
             'state' => TurnMessageState::Started,
             'text' => $text,
             'author_name' => $answeredBy,
+            'author_user_id' => $answeredByUser?->id,
             'answered_questions' => $answeredQuestions,
         ]);
         $threadId = (int) $run->thread_id;
@@ -568,7 +570,7 @@ class ThreadLiveQuestions
      *
      * @param  list<ClarificationQuestion>  $questions
      */
-    private function collectAttachments(Thread $thread, YakTask $task, array $questions): void
+    private function collectAttachments(Thread $thread, YakTask $task, array $questions, ?TaskRun $run): void
     {
         $names = QuestionAttachments::fileNames($questions);
 
@@ -576,9 +578,9 @@ class ThreadLiveQuestions
             return;
         }
 
-        DB::afterCommit(function () use ($thread, $task, $names): void {
+        DB::afterCommit(function () use ($thread, $task, $names, $run): void {
             try {
-                app(ThreadArtifacts::class)->collectShared($thread, $names);
+                app(ThreadArtifacts::class)->collectShared($thread, $names, $run);
                 $this->events->opened($task);
             } catch (Throwable $exception) {
                 report($exception);

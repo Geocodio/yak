@@ -6,6 +6,7 @@ use App\Jobs\RunFollowUpJob;
 use App\Jobs\TriageReviewJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
+use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -189,6 +190,19 @@ it('queues a steering message instead when the PR is busy', function () {
         ->and($message->author_name)->toBe('alice')
         ->and($message->review_feedback['summary'])->toBe('Also handle the empty state.');
     Queue::assertNotPushed(RunFollowUpJob::class);
+});
+
+it('stores the user id of a linked reviewer whose review is queued behind a run', function () {
+    Queue::fake();
+    ReviewFeedbackTriage::fake(['act']);
+    fakeReviewApi([]);
+    $alice = User::factory()->create(['github_login' => 'alice']);
+    $root = yakReviewTask();
+    YakTask::factory()->running()->create(['parent_task_id' => $root->id, 'pr_url' => $root->pr_url, 'pr_number' => 9, 'repo' => 'acme/web', 'branch_name' => 'yak/CSV-1']);
+
+    runTriage($root, 'commented', 'Also handle the empty state.');
+
+    expect(PendingSteeringMessage::query()->sole()->author_user_id)->toBe($alice->id);
 });
 
 it('treats an agent failure as act', function () {

@@ -78,12 +78,12 @@ it('names the per person share as the limit when the owner is at their share', f
     openTerminal($user, $thread->public_id)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => 'person_share', 'restoring' => false]);
 });
 
-it('refuses a viewer who cannot drive with 403', function () {
+it('lets a person a private thread is shared with open a terminal, like a driver', function () {
     $viewer = User::factory()->create();
     $thread = Thread::factory()->paused()->private()->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    openTerminal($viewer, $thread->public_id)->assertForbidden()->assertJson(['error' => 'forbidden']);
+    openTerminal($viewer, $thread->public_id)->assertOk();
 });
 
 it('answers a hidden private thread exactly like a missing one', function () {
@@ -240,13 +240,12 @@ it('tells the web a queued restore is running', function () {
     openTerminal(User::factory()->create(), $thread->public_id)->assertStatus(202)->assertExactJson(['limit' => null, 'restoring' => true, 'state' => 'waiting']);
 });
 
-it('sends no GitHub request when the person may not drive the thread', function () {
+it('sends no GitHub request when the person cannot see the thread', function () {
     Http::fake();
     $thread = Thread::factory()->paused()->private()->create();
     $viewer = User::factory()->create(['github_id' => 12345]);
-    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    openTerminal($viewer, $thread->public_id)->assertForbidden();
+    openTerminal($viewer, $thread->public_id)->assertNotFound();
 
     Http::assertNothingSent();
 });

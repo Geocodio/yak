@@ -152,15 +152,16 @@ it('answers 409 with the current file on a conflict and records nothing', functi
     expect(ThreadFileEdit::query()->count())->toBe(0)->and(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
-it('keeps a viewer without drive rights out and hides the thread from a stranger', function () {
+it('lets a person a private thread is shared with save and hides the thread from a stranger', function () {
     [$thread, $owner] = saveThread();
     $viewer = User::factory()->create();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->putJson(route('threads.files.update', $thread), savePayload())->assertForbidden();
     $this->actingAs(User::factory()->create())->putJson(route('threads.files.update', $thread), savePayload())->assertNotFound();
 
     expect($this->sandboxes->calls)->toBeEmpty();
+
+    assertReachesTheAction($this->actingAs($viewer)->putJson(route('threads.files.update', $thread), savePayload()));
 });
 
 it('answers 422 for a read-only system path and for oversized content', function () {

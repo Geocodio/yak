@@ -17,7 +17,6 @@ class TerminalSessionController extends Controller
     /** @var array<string, array{0: int, 1: string}> status and sentence per refusal code */
     private const REFUSALS = [
         ThreadActionRefused::ORIGIN_NOT_ALLOWED => [403, 'This Yak does not accept terminal connections from this app.'],
-        'forbidden' => [403, 'You do not have access to this.'],
         ThreadActionRefused::THREAD_CLOSED => [409, ThreadRecovery::CLOSED_SENTENCE],
         ThreadActionRefused::THREAD_OWNED_BY_DEVICE => [409, 'This thread runs on a computer.'],
         ThreadActionRefused::SANDBOX_DESTROYED => [409, 'The sandbox was removed. Restore it to open a shell.'],
@@ -45,7 +44,6 @@ class TerminalSessionController extends Controller
 
     private function refusal(string $code): ThreadActionRefused
     {
-        $code = array_key_exists($code, self::REFUSALS) ? $code : 'forbidden';
         [$status, $message] = self::REFUSALS[$code];
 
         return new ThreadActionRefused($code, $message, status: $status);

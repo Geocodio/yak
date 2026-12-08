@@ -9,6 +9,7 @@ use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 
 /**
@@ -55,6 +56,10 @@ class SteeringDelivery
                 $this->commands->setEffort($locked, $message->effort);
                 $locked->forceFill(['effort' => $message->effort])->save();
             }
+
+            // The thread row is locked above, so recording the author cannot take locks in another order. It is
+            // recorded before the command goes out, so a sent steer always has its author as a participant.
+            app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
 
             $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
 

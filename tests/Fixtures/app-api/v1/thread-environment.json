@@ -1,8 +1,10 @@
 {
     "account": {
+        "isShared": false,
         "isYours": false,
         "kind": "setup_token",
-        "name": "Team account"
+        "name": "Team account",
+        "ownerName": null
     },
     "branch": "yak/move-search",
     "deployment": null,

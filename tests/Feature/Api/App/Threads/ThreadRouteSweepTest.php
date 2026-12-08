@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityRoutes;
 
+/**
+ * Routes that change who can read a private thread stay with its owner.
+ */
+const OWNER_ONLY_SHARING_ROUTES = ['app.threads.share.update', 'app.threads.shared-files.team-share'];
+
 it('refuses a sweep placeholder that is already set', function () {
     expect(fn () => mergeSweepPlaceholders(['{thread}' => 'a'], ['{thread}' => 'b']))->toThrow(InvalidArgumentException::class)
         ->and(mergeSweepPlaceholders(['{thread}' => 'a'], ['{other}' => 'b']))->toBe(['{thread}' => 'a', '{other}' => 'b']);
@@ -37,7 +42,18 @@ it('answers a stranger on a private thread exactly like a missing thread', funct
     appRouteSweepRequest($this, $probe, (string) $thread->id, $headers, $placeholders)->assertNotFound()->assertExactJson($missing->json());
 })->with(array_keys(VisibilityRoutes::appThreadProbes()));
 
-it('refuses a share recipient on every action', function (string $name) {
+it('lets a share recipient through to every action a teammate may take', function (string $name) {
+    ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
+    $recipient = User::factory()->create();
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+
+    $response = appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($recipient), $placeholders);
+
+    // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
+    assertReachesTheAction($response, in_array($name, ['app.threads.co-owner.tag', 'app.threads.co-owner.decline'], true) ? 'not_requester' : null);
+})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && ! in_array($name, OWNER_ONLY_SHARING_ROUTES, true), ARRAY_FILTER_USE_BOTH)));
+
+it('still refuses a share recipient who tries to change who can read the thread', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
@@ -47,7 +63,7 @@ it('refuses a share recipient on every action', function (string $name) {
         ->assertForbidden()->assertJsonPath('error', 'forbidden');
 
     expect(sweepRowCounts())->toBe($before);
-})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe): bool => $probe['isDrive'])));
+})->with(OWNER_ONLY_SHARING_ROUTES);
 
 it('lets a share recipient read', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
@@ -89,11 +105,11 @@ it('hides every overview route from a stranger', function (string $name) {
     $request($numeric)->assertNotFound()->assertExactJson($missing->json());
 })->with(array_keys(overviewSweepProbes()));
 
-it('changes nothing for a share recipient on an overview action', function (string $name) {
-    Queue::fake();
+it('lets a share recipient through to an overview action and changes nothing on a read', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'repository' => $repository, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+    Queue::fake();
     $child = Thread::query()->where('parent_thread_id', $thread->id)->sole();
     $probe = overviewSweepProbes()[$name];
     $counts = sweepRowCounts();
@@ -107,11 +123,12 @@ it('changes nothing for a share recipient on an overview action', function (stri
     $response = appRouteSweepRequest($this, $probe, $thread->public_id, phoneHeadersFor($recipient), $placeholders);
 
     if ($probe['isDrive']) {
-        $response->assertForbidden()->assertJsonPath('error', 'forbidden')->assertJsonPath('message', 'You do not have access to this.');
-    } else {
-        $response->assertSuccessful();
+        assertReachesTheAction($response);
+
+        return;
     }
 
+    $response->assertSuccessful();
     expect(sweepRowCounts())->toBe($counts)->and($columns())->toEqual($stored);
     Queue::assertNothingPushed();
 })->with(array_keys(overviewSweepProbes()));

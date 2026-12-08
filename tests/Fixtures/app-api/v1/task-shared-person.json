@@ -8,7 +8,7 @@
         "canRetryRender": false,
         "rerouteTargets": []
     },
-    "canDrive": false,
+    "canDrive": true,
     "coOwner": null,
     "composer": {
         "buttonLabel": "Send",

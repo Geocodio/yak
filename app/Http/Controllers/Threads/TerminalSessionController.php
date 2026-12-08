@@ -15,7 +15,6 @@ use Illuminate\Http\Request;
 class TerminalSessionController extends Controller
 {
     private const REFUSALS = [
-        'forbidden' => 403,
         'thread_closed' => 409,
         'thread_owned_by_device' => 409,
         'sandbox_destroyed' => 409,

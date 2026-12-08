@@ -149,7 +149,7 @@ func TestSSHClosedCopy(t *testing.T) {
 func TestSSHForbiddenCopy(t *testing.T) {
 	h, srv := sshRig(t)
 	srv.SetSSHError("42", 403, "forbidden", nil)
-	if code := Run(h.ctx, []string{"ssh", "42"}); code != 1 || !strings.Contains(h.errb.String(), "You need driving rights on this thread to open a shell.") {
+	if code := Run(h.ctx, []string{"ssh", "42"}); code != 1 || !strings.Contains(h.errb.String(), "Only people who can see this thread can open a shell in it.") {
 		t.Fatalf("%d %s", code, h.errb)
 	}
 }

@@ -87,7 +87,7 @@ it('decides canOpenPullRequest across every state', function (string $state, boo
     }
 })->with([
     'driver with changes' => ['driver', true],
-    'share recipient' => ['share recipient', false],
+    'share recipient' => ['share recipient', true],
     'closed thread' => ['closed', false],
     'pull request open' => ['pull request open', false],
     'opening running' => ['opening', false],

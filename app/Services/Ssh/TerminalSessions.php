@@ -33,7 +33,7 @@ class TerminalSessions
 
         $denial = $this->access->denial($user, $thread);
 
-        if (in_array($denial, ['forbidden', 'thread_closed', 'thread_owned_by_device'], true)) {
+        if (in_array($denial, ['thread_closed', 'thread_owned_by_device'], true)) {
             return TerminalSessionResult::refused($denial);
         }
 

@@ -218,3 +218,12 @@ test('a poll that changes nothing keeps the same state and feed, so the conversa
     assert.equal(reduceFeed(feed, { kind: 'events', events: [user(1)], latestSequence: 1 }), feed);
     assert.notEqual(reduceFeed(feed, { kind: 'events', events: [user(2)] }), feed);
 });
+
+const person = { id: 2, name: 'Priya Nair', firstName: 'Priya', initials: 'PN', avatarUrl: null, colour: 1 };
+const actionEvent = (sequence, kind = 'turn.stopped') => ({ sequence, type: 'action', createdAt: at, data: { kind, actor: person, forPerson: null, text: null } });
+
+test('keeps action events in order', () => {
+    const state = apply(initialEventState(), actionEvent(5), actionEvent(7, 'queue.removed'));
+
+    assert.deepEqual(state.actions.map((action) => [action.sequence, action.data.kind, action.at]), [[5, 'turn.stopped', at], [7, 'queue.removed', at]]);
+});

@@ -84,22 +84,36 @@ it('keeps the error in the card when the repository became inactive', function (
         ->assertNoJavaScriptErrors();
 });
 
-it('shows a read-only viewer the card with disabled controls', function () {
+it('shows a person the private thread is shared with the card with working controls', function () {
+    Queue::fake();
     $thread = threadWithoutRepository();
     Repository::factory()->create(['slug' => 'acme/other', 'is_active' => true]);
-    $owner = User::factory()->create();
-    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => $owner->id])->save();
-    $viewer = User::factory()->create();
-    $thread->shares()->create(['user_id' => $viewer->id]);
-    $this->actingAs($viewer);
+    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
+    $sharedWith = User::factory()->create(['name' => 'Priya Nair']);
+    $thread->shares()->create(['user_id' => $sharedWith->id]);
+    $this->actingAs($sharedWith);
 
     visit("/threads/{$thread->public_id}")
         ->assertVisible('[data-testid="card-repository-question"]')
-        ->assertDisabled('[data-testid="repository-start"]')
-        ->assertDisabled('[data-testid="repository-option"]:first-child')
-        ->assertMissing('[data-testid="repository-cancel"]')
-        ->assertDisabled('[data-testid="repository-other"]')
+        ->assertVisible('[data-testid="repository-cancel"]')
+        ->assertVisible('[data-testid="repository-other"]')
+        ->click('[data-testid="repository-option"]:first-child')
+        ->assertSeeIn('[data-testid="repository-start"]', 'Start in acme/web')
+        ->click('[data-testid="repository-start"]')
+        ->assertMissing('[data-testid="card-repository-question"]')
         ->assertNoJavaScriptErrors();
+
+    expect($thread->fresh()->hasRepository())->toBeTrue();
+});
+
+it('answers not found to a person the private thread without a repository is not shared with', function () {
+    $thread = threadWithoutRepository();
+    $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
+    $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
+
+    visit("/threads/{$thread->public_id}")
+        ->assertMissing('[data-testid="card-repository-question"]')
+        ->assertSee('404');
 });
 
 it('cancels the request from the card', function () {

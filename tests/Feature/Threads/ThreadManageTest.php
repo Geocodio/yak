@@ -106,14 +106,13 @@ test('closing the thread being read leaves it, closing from the sidebar list sta
         ->assertRedirect(route('threads.show', $thread));
 });
 
-test('a viewer of a shared private thread cannot close or delete it', function () {
+test('a person a private thread is not shared with cannot close or delete it', function () {
     $owner = User::factory()->create();
     $guest = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
 
-    $this->actingAs($guest)->post(route('threads.close', $thread))->assertForbidden();
-    $this->actingAs($guest)->delete(route('threads.destroy', $thread))->assertForbidden();
+    $this->actingAs(User::factory()->create())->post(route('threads.close', $thread))->assertNotFound();
     $this->actingAs(User::factory()->create())->delete(route('threads.destroy', $thread))->assertNotFound();
 
     expect($thread->refresh()->status)->toBe(ThreadStatus::Open)
@@ -187,14 +186,17 @@ test('a blank or overlong title is rejected', function (string $title) {
     expect($thread->refresh()->title)->toBe('Old title');
 })->with(['empty' => '', 'whitespace' => '   ', 'too long' => str_repeat('a', 121)]);
 
-test('a viewer who cannot drive cannot rename, and a hidden thread answers 404', function () {
+test('a person a private thread is shared with can rename it, and a person it is not shared with gets 404', function () {
     $owner = User::factory()->create();
     $guest = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create(['title' => 'Old title']);
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
 
-    $this->actingAs($guest)->patch(route('threads.title.update', $thread), ['title' => 'New'])->assertForbidden();
-    $this->actingAs(User::factory()->create())->patch(route('threads.title.update', $thread), ['title' => 'New'])->assertNotFound();
+    $this->actingAs(User::factory()->create())->patch(route('threads.title.update', $thread), ['title' => 'Hijacked'])->assertNotFound();
 
     expect($thread->refresh()->title)->toBe('Old title');
+
+    $this->actingAs($guest)->patch(route('threads.title.update', $thread), ['title' => 'New'])->assertRedirect();
+
+    expect($thread->refresh()->title)->toBe('New');
 });

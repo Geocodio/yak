@@ -84,14 +84,15 @@ it('lists children with their own sandbox as targets and skips research children
         ->and($targets[1]['state'])->toBe('sandbox_asleep');
 });
 
-it('lets only a viewer who can drive restore a destroyed preview', function () {
+it('lets whoever can see the thread restore a destroyed preview', function () {
     $owner = User::factory()->create();
     $thread = Thread::factory()->private($owner)->destroyed()->create();
     $guest = User::factory()->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
 
     expect(panelState($thread, $owner)['canRestore'])->toBeTrue()
-        ->and(panelState($thread, $guest)['canRestore'])->toBeFalse()
+        ->and(panelState($thread, $guest)['canRestore'])->toBeTrue()
+        ->and(panelState($thread, User::factory()->create())['canRestore'])->toBeFalse()
         ->and(panelState(Thread::factory()->paused()->closed()->create())['canRestore'])->toBeFalse();
 });
 

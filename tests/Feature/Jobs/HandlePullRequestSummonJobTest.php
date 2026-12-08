@@ -9,6 +9,7 @@ use App\Jobs\RunFollowUpJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use Illuminate\Http\Client\Request;
@@ -88,6 +89,16 @@ it('starts a task on the PR branch for an inline summon and replies in the threa
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/pulls/comments/4135/reactions'));
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/pulls/9/comments/4107/replies'));
     expect(commentBodiesSent())->toHaveCount(1);
+});
+
+it('records the summoner\'s Yak user on the task when their GitHub login is linked', function () {
+    $sam = User::factory()->create(['name' => 'Sam Example', 'github_login' => 'sam-example']);
+    Repository::factory()->create(['slug' => 'web', 'github_full_name' => 'acme/web', 'is_active' => true]);
+    fakeSummonGitHub(reviewComments: [inlineSummon(['user' => ['login' => 'sam-example']])]);
+
+    runSummon(['reviewId' => 500, 'summonerLogin' => 'sam-example']);
+
+    expect(YakTask::sole()->only(['author_user_id', 'author_name']))->toBe(['author_user_id' => $sam->id, 'author_name' => 'sam-example']);
 });
 
 it('gives the agent the current PR description to keep up to date', function () {

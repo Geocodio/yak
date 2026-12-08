@@ -24,7 +24,7 @@ class YakPromptBuilder
         $channelRules = self::buildChannelRules();
         $repoInstructions = self::resolveRepoInstructions($task);
 
-        return Prompts::render('system', [
+        $prompt = Prompts::render('system', [
             'taskId' => $task->commitReference(),
             'devEnvironmentInstructions' => $devEnvironmentInstructions,
             'channelRules' => $channelRules,
@@ -32,6 +32,11 @@ class YakPromptBuilder
             'testCommand' => self::resolveTestCommand($task),
             'isThread' => $isThread,
         ]);
+
+        // Appended in code so a customised system prompt carries the section too.
+        $severalPeople = Prompts::render('partials-several-people');
+
+        return str_contains($prompt, $severalPeople) ? $prompt : $prompt . "\n\n" . $severalPeople;
     }
 
     /** A stored command renders only when it is a single line without backticks or control characters. */

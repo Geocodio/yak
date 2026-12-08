@@ -1,12 +1,17 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
 use App\Enums\NotificationType;
+use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadPageData;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\RunYakJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -14,15 +19,27 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use App\Services\ClarificationAnswerSubmitter;
 use App\Services\CoOwner\TaskRequester;
 use App\Services\DirectMessageRecipients;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Threads\SteeringDelivery;
+use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadSharing;
+use App\Services\Threads\ThreadTurns;
+use App\Support\Backfills\BackfillThreadTurnMessageAuthors;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Helpers/SlackHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
+require_once __DIR__ . '/../../Support/LiveQuestionHelpers.php';
 
 function messageFor(YakTask $task, array $runAttributes = []): ThreadTurnMessage
 {
@@ -230,4 +247,220 @@ it('pins the full via object of a Linear-sourced first message', function () {
 
     expect(ThreadMessagesData::for(Thread::query()->findOrFail($task->thread_id))[0]['via'])
         ->toBe(['key' => 'linear', 'label' => 'Linear', 'reference' => 'ENG-12', 'url' => 'https://linear.app/acme/issue/ENG-12']);
+});
+
+it('stores the driver on the prompt message of a turn', function () {
+    [$thread, $task] = threadWithTask();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill');
+    $run = app(ThreadTurns::class)->start($task, 'Rename the helper', $driver = User::factory()->create(), null);
+
+    $message = ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole();
+    expect($message->author_user_id)->toBe($driver->id)
+        ->and($message->author_name)->toBe($driver->name)
+        ->and($message->source)->toBe('thread')
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $driver))->toBe(1);
+});
+
+it('keeps the user id of a queued message when a turn drains it', function () {
+    [$thread, $task] = threadWithTask();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill');
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    PendingSteeringMessage::queueFor($task, 'Also cover the edge case', 'thread', authorName: $priya->name, authorUserId: $priya->id);
+
+    $run = app(ThreadTurns::class)->start($task, 'Rename the helper', User::factory()->create(), null);
+
+    $steer = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', 'steer')->sole();
+    expect($steer->author_user_id)->toBe($priya->id)
+        ->and($steer->author_name)->toBe('Priya Nair')
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $priya))->toBe(2);
+});
+
+it('keeps the user id of a steer delivered to a running turn', function () {
+    [$thread, $run] = runningTurnFor();
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+    fakeTurnCollaborators()['commands']->shouldReceive('steer')->once();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $message = PendingSteeringMessage::query()->create([
+        'root_task_id' => $thread->tasks()->oldest()->firstOrFail()->id,
+        'text' => 'Use the staging bucket', 'source' => 'thread', 'mode' => 'steer', 'author_name' => $jonas->name,
+        'author_user_id' => $jonas->id, 'uuid' => (string) Str::uuid(),
+    ]);
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $message))->toBeTrue();
+
+    $row = ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole();
+    expect($row->author_user_id)->toBe($jonas->id)
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $jonas))->toBe(1);
+});
+
+it('stores the person who answered a question from Claude', function () {
+    [$thread, , , $owner] = threadWithRunningTurn();
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    questionLineFor($thread, [widthQuestion()]);
+
+    $head = YakTask::query()->where('thread_id', $thread->id)->firstOrFail();
+    app(ClarificationAnswerSubmitter::class)->submit($head, ['q1' => ['choices' => ['Desktop'], 'other' => null]], null, $sam->name, 'dashboard', $sam);
+
+    $row = ThreadTurnMessage::query()->whereNotNull('answered_questions')->sole();
+    expect($row->author_user_id)->toBe($sam->id)
+        ->and($row->author_name)->toBe('Sam Example')
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $sam))->toBe(1);
+});
+
+it('keeps the stored name and no user id for a sender without a Yak account', function () {
+    [$thread, $task] = threadWithTask();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill');
+    PendingSteeringMessage::queueFor($task, 'Please also fix the footer', 'linear', authorName: 'Sam Example');
+
+    $run = app(ThreadTurns::class)->start($task, 'Rename the helper', null, null);
+
+    $steer = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', 'steer')->sole();
+    expect($steer->author_name)->toBe('Sam Example')
+        ->and($steer->author_user_id)->toBeNull()
+        ->and($thread->participants()->count())->toBe(0);
+});
+
+it('backfills authors from the run driver and the drained send key, and is safe to run again', function () {
+    $driver = User::factory()->create();
+    $sender = User::factory()->create();
+    $run = TaskRun::factory()->create(['driver_user_id' => $driver->id]);
+    $prompt = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'prompt', 'text' => 'Rename it', 'uuid' => (string) Str::uuid()]);
+    $steer = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'steer', 'uuid' => (string) Str::uuid()]);
+    $other = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'steer', 'uuid' => (string) Str::uuid()]);
+    DB::table('drained_send_keys')->insert(['root_task_id' => 1, 'send_key' => (string) Str::uuid(), 'author_user_id' => $sender->id, 'message_uuid' => $steer->uuid, 'created_at' => now()]);
+
+    (new BackfillThreadTurnMessageAuthors)->run();
+    (new BackfillThreadTurnMessageAuthors)->run();
+
+    expect($prompt->refresh()->author_user_id)->toBe($driver->id)
+        ->and($steer->refresh()->author_user_id)->toBe($sender->id)
+        ->and($other->refresh()->author_user_id)->toBeNull();
+});
+
+function failingParticipants(): void
+{
+    app()->instance(ThreadParticipants::class, new class extends ThreadParticipants
+    {
+        public function record(Thread $thread, ?User $user, ?CarbonInterface $at = null): void
+        {
+            throw new RuntimeException('Lock wait timeout');
+        }
+    });
+}
+
+it('answering a parked question still resumes the task when recording the participant fails', function () {
+    Queue::fake();
+    $task = YakTask::factory()->withClarificationQuestions()->create(['source' => 'linear', 'mode' => TaskMode::Fix]);
+    failingParticipants();
+
+    $submitted = app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Sam Example', 'dashboard', User::factory()->create());
+
+    expect($submitted)->toBeTrue();
+    Queue::assertPushed(RunYakJob::class);
+});
+
+it('an answer through the thread message path still succeeds when recording the participant fails', function () {
+    [$thread, , , $owner] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    failingParticipants();
+
+    $result = app(ThreadMessageSender::class)->send($thread, User::factory()->create(), new ThreadMessageInput('Desktop', null, null, null, MessageDelivery::Steer, null));
+
+    expect($result->status)->toBe('sent');
+});
+
+it('records the person who replies to a live question through the message path', function () {
+    [$thread] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+
+    app(ThreadMessageSender::class)->send($thread, $priya, new ThreadMessageInput('Desktop', null, null, null, MessageDelivery::Steer, null));
+
+    expect(ThreadTurnMessage::query()->whereNotNull('answered_questions')->sole()->author_user_id)->toBe($priya->id)
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $priya))->toBe(1);
+});
+
+it('records the person who cancels, decides or replies to a live question', function (string $path) {
+    [$thread] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion(), colourQuestion()]);
+    $head = YakTask::query()->where('thread_id', $thread->id)->firstOrFail();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $submitter = app(ClarificationAnswerSubmitter::class);
+
+    match ($path) {
+        'cancel' => $submitter->cancel($head, $jonas->name, 'dashboard', $jonas),
+        'decide' => $submitter->decide($head, $jonas->name, 'dashboard', $jonas),
+        'reply' => $submitter->submitReply($head, 'Both, please', $jonas->name, 'dashboard', $jonas),
+    };
+
+    expect(ThreadTurnMessage::query()->where('author_user_id', $jonas->id)->count())->toBe(1)
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $jonas))->toBe(1);
+})->with(['cancel', 'decide', 'reply']);
+
+it('leaves a continuation prompt and a prompt without text unauthored when backfilling', function () {
+    $driver = User::factory()->create();
+    $run = TaskRun::factory()->create(['driver_user_id' => $driver->id]);
+    $make = fn (?string $text) => ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => 'prompt', 'text' => $text, 'uuid' => (string) Str::uuid()]);
+    [$withText, $nullText, $emptyText] = [$make('Rename it'), $make(null), $make('')];
+
+    (new BackfillThreadTurnMessageAuthors)->run();
+
+    expect($withText->refresh()->author_user_id)->toBe($driver->id)
+        ->and($nullText->refresh()->author_user_id)->toBeNull()
+        ->and($emptyText->refresh()->author_user_id)->toBeNull();
+});
+
+it('gives a message row its author with an avatar and a colour', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'avatar_url' => 'https://example.com/jonas.png']);
+    app(ThreadParticipants::class)->record($thread, $jonas);
+    app(ThreadParticipants::class)->record($thread, User::factory()->create());
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+
+    $message = ThreadMessagesData::for($thread->refresh())[0];
+
+    expect($message['author']['name'])->toBe('Jonas Lund')
+        ->and($message['author']['avatarUrl'])->toBe('https://example.com/jonas.png')
+        ->and($message['author']['colour'])->toBeInt();
+});
+
+it('names the person who answered Claude on another person\'s task, with that person\'s picture', function () {
+    $thread = Thread::factory()->create(['shared_work_started_at' => now()->subHour()]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $priya = User::factory()->create(['name' => 'Priya Nair', 'avatar_url' => 'https://example.com/priya.png']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'driver_user_id' => $jonas->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Use blue', 'author_user_id' => $priya->id, 'author_name' => 'Priya Nair']);
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['author']['name'])->toBe('Priya Nair')->and($message['author']['avatarUrl'])->toBe('https://example.com/priya.png');
+});
+
+it('builds no picture or colour for the person in a thread with one person', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'avatar_url' => 'https://example.com/jonas.png']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['author']['id'])->toBe($jonas->id)->and($message['author']['name'])->toBe('Jonas Lund')->and($message['author']['avatarUrl'])->toBeNull()->and($message['author']['colour'])->toBeNull();
+});
+
+it('falls back to the stored name on the author when the user was deleted', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+    $jonas->delete();
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['author']['id'])->toBeNull()
+        ->and($message['author']['name'])->toBe('Jonas Lund');
 });

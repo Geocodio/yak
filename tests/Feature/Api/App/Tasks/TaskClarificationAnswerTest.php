@@ -53,11 +53,8 @@ describe('who may answer', function () {
         $this->task->update(['thread_id' => $this->thread->id]);
     });
 
-    it('refuses a share recipient', function () {
-        $this->postJson(appTaskPath($this->task, '/clarification-answers'), clarificationBody(), phoneHeadersFor(shareThreadWith($this->thread, $this->user)))
-            ->assertForbidden()->assertJsonPath('error', 'forbidden');
-
-        Queue::assertNotPushed(RunYakJob::class);
+    it('lets a share recipient answer', function () {
+        assertReachesTheAction($this->postJson(appTaskPath($this->task, '/clarification-answers'), clarificationBody(), phoneHeadersFor(shareThreadWith($this->thread, $this->user))));
     });
 
     it('answers a hidden task exactly like a missing one', function () {

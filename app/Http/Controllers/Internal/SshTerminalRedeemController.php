@@ -52,7 +52,7 @@ class SshTerminalRedeemController extends Controller
         }
 
         $ttl = (int) config('yak.ssh.terminal_key_ttl');
-        $authorizedKeys->addEphemeral($thread, $key, $ttl);
+        $authorizedKeys->addEphemeral($thread, $key, $ttl, $user->id);
 
         return response()->json([
             'thread_id' => $thread->id,

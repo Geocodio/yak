@@ -75,7 +75,7 @@ it('starts one turn for a queued message when the turn completes', function () {
     $started = app(QueuedMessageRunner::class)->afterTurn($run);
 
     expect($started)->not->toBeNull()
-        ->and($started->prompt)->toBe('- Then update the docs')
+        ->and($started->prompt)->toBe("[Yak: request from someone without a Yak account]\n\nThen update the docs")
         ->and($started->kind)->toBe(TaskRunKind::FollowUp)
         ->and(newRunsOf($thread, $run))->toBe(1)
         ->and(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();

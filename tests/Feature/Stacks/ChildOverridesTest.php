@@ -62,16 +62,18 @@ it('drop closes the child', function () {
         ->and(StackMessage::query()->where('thread_id', $this->parent->id)->sole()->text)->toContain('dropped sub-thread "scout"');
 });
 
-it('a viewer without drive rights gets a refusal', function () {
+it('a person a private thread is shared with can drop a child, and a stranger gets 404', function () {
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
     $root = Thread::factory()->private($owner)->create();
     $child = Thread::factory()->child($root)->create();
     ThreadShare::query()->create(['thread_id' => $root->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->post(route('threads.stack.drop', $child))->assertForbidden();
+    $this->actingAs(User::factory()->create())->post(route('threads.stack.drop', $child))->assertNotFound();
 
     expect($child->fresh()->status)->toBe(ThreadStatus::Open);
+
+    $this->actingAs($viewer)->post(route('threads.stack.drop', $child))->assertRedirect();
 });
 
 it('a second user gets 404 for a private stack', function () {

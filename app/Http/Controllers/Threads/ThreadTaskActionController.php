@@ -78,9 +78,9 @@ class ThreadTaskActionController extends Controller
         return $this->respond($thread, function () use ($request, $submitter): string {
             $answeredBy = (string) ($request->user()->name ?? 'Someone');
             $submitted = match (true) {
-                $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'dashboard'),
-                $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'dashboard'),
-                default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'dashboard'),
+                $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'dashboard', $request->user()),
+                $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'dashboard', $request->user()),
+                default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'dashboard', $request->user()),
             };
 
             if (! $submitted) {

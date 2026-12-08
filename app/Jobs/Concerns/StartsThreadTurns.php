@@ -3,6 +3,7 @@
 namespace App\Jobs\Concerns;
 
 use App\Contracts\SandboxShell;
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
@@ -91,7 +92,7 @@ trait StartsThreadTurns
             $driver = $driverId === null ? null : User::query()->find($driverId);
             $answeredRound = $this->task->clarificationAnswersAwaitingResume();
             $shownText = $answeredRound === null ? null : YakPromptBuilder::clarificationAnswersShownText($this->task);
-            $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound));
+            $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $answeredRound === null ? TurnSpeaker::forTask($this->task) : TurnSpeaker::forAnsweredRound($answeredRound));
 
             // The turn starter names a run by whether the thread has run before; the job knows which kind of turn it wrote.
             if ($run->kind !== $kind) {

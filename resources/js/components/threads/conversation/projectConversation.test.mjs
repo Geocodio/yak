@@ -337,3 +337,29 @@ test('a streaming text block shows only once its settled render has visible word
     assert.equal(item.streaming, true);
     assert.match(item.html, /^<h2>Plan<\/h2>/);
 });
+
+const priya = { id: 2, name: 'Priya Nair', firstName: 'Priya', initials: 'PN', avatarUrl: null, colour: 1 };
+const actionEvent = (sequence, kind = 'turn.stopped') => ({ sequence, type: 'action', createdAt: at, data: { kind, actor: priya, forPerson: null, text: null } });
+
+test('places an action between the entries around its sequence', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2), assistant(3, 'm2', [{ type: 'text', text: 'later' }])));
+
+    const ordered = mergeConversation([], [], items).map((entry) => entry.item);
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'action:2', 'm2:0']);
+    assert.equal(items.find((item) => item.kind === 'action').action.actor.firstName, 'Priya');
+});
+
+test('an action of a kind the client does not know projects to nothing', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2, 'thread.renamed')));
+
+    assert.deepEqual(items.map((item) => item.key), ['m1:0']);
+});
+
+test('keeps an action after a read message that came before it', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(3), assistant(4, 'm2', [{ type: 'text', text: 'later' }])));
+    const history = { id: 'h1', uuid: 'h1', state: 'read', readAfterSequence: null, sentAt: at, text: 'old' };
+    const asked = { id: 'a1', uuid: 'a1', state: 'read', readAfterSequence: 2, sentAt: at, text: 'asked' };
+    const merged = mergeConversation([asked, history], [], items);
+
+    assert.deepEqual(merged.map((entry) => (entry.type === 'person' ? entry.message.id : entry.item.key)), ['h1', 'm1:0', 'a1', 'action:3', 'm2:0']);
+});

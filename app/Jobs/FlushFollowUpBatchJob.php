@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
 use App\Models\FollowUpPendingComment;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
 use App\Services\FollowUpTaskFactory;
@@ -73,9 +74,11 @@ class FlushFollowUpBatchJob implements ShouldQueue
         $formatter = app(ReviewFeedbackFormatter::class);
         $instructions = $formatter->format('', '', $feedbackComments, '');
 
-        $authorName = $comments->pluck('author')->filter()->unique()->implode(', ') ?: null;
+        $authors = $comments->pluck('author')->filter()->unique()->values();
+        $authorName = $authors->implode(', ') ?: null;
+        $replier = $authors->count() === 1 ? User::query()->where('github_login', $authors->first())->first() : null;
 
-        $child = $factory->create($parent, $instructions, 'github', authorName: $authorName, reviewFeedback: $formatter->toReviewFeedback('', '', $feedbackComments, '', $parent->pr_url));
+        $child = $factory->create($parent, $instructions, 'github', authorName: $authorName, replier: $replier, reviewFeedback: $formatter->toReviewFeedback('', '', $feedbackComments, '', $parent->pr_url));
 
         if ($child === null) {
             // PR merged/closed — decline politely.

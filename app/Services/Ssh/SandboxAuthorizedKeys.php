@@ -4,7 +4,9 @@ namespace App\Services\Ssh;
 
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
@@ -49,10 +51,14 @@ class SandboxAuthorizedKeys
         }
     }
 
-    public function addEphemeral(Thread $thread, SshPublicKey $key, int $ttlSeconds): void
+    /**
+     * Stores a short-lived key with the id of the person it was issued to. A sync keeps the key only while that
+     * person can still drive the thread. A key stored without a user id is kept until it expires.
+     */
+    public function addEphemeral(Thread $thread, SshPublicKey $key, int $ttlSeconds, ?int $userId = null): void
     {
         $entries = $this->entries($thread);
-        $entries[$key->fingerprint] = ['line' => $key->line(), 'expires_at' => now()->getTimestamp() + $ttlSeconds];
+        $entries[$key->fingerprint] = ['line' => $key->line(), 'expires_at' => now()->getTimestamp() + $ttlSeconds, 'user_id' => $userId];
 
         $this->remember($thread, $entries);
         $this->sync($thread);
@@ -100,14 +106,32 @@ class SandboxAuthorizedKeys
      */
     private function liveEphemeral(Thread $thread): array
     {
+        $drivers = [];
+
         return array_values(array_map(
             fn (array $entry): string => $entry['line'],
-            array_filter($this->entries($thread), fn (array $entry): bool => $entry['expires_at'] > now()->getTimestamp()),
+            array_filter($this->entries($thread), function (array $entry) use ($thread, &$drivers): bool {
+                if ($entry['expires_at'] <= now()->getTimestamp()) {
+                    return false;
+                }
+
+                $userId = $entry['user_id'] ?? null;
+
+                return $userId === null
+                    || ($drivers[$userId] ??= $this->canStillDrive((int) $userId, $thread));
+            }),
         ));
     }
 
+    private function canStillDrive(int $userId, Thread $thread): bool
+    {
+        $user = User::query()->find($userId);
+
+        return $user !== null && app(ThreadAccess::class)->canDrive($user, $thread);
+    }
+
     /**
-     * @return array<string, array{line: string, expires_at: int}>
+     * @return array<string, array{line: string, expires_at: int, user_id?: ?int}>
      */
     private function entries(Thread $thread): array
     {
@@ -115,7 +139,7 @@ class SandboxAuthorizedKeys
     }
 
     /**
-     * @param  array<string, array{line: string, expires_at: int}>  $entries
+     * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>  $entries
      */
     private function remember(Thread $thread, array $entries): void
     {

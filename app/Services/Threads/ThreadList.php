@@ -360,15 +360,14 @@ class ThreadList
         foreach ($roots as $root) {
             $isPrivate = $root->visibility === ThreadVisibility::Private;
             $isShared = $isPrivate && (bool) $root->getAttribute('is_shared');
-            // A sub-thread is driven by whoever drives its root.
-            $canDriveStack = ! $isPrivate || $root->owner_user_id === $user->id;
+            // Everyone who can see a thread drives it and its sub-threads.
             $children = array_values($root->children->map(fn (Thread $child): array => [
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $personReasons),
                 'stackState' => $stackStates[$child->id],
                 'takenOver' => $child->taken_over_at !== null,
-                'canClose' => $canDriveStack && $child->isOpen(),
+                'canClose' => $child->isOpen(),
             ])->all());
-            $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), $canDriveStack, $personReasons);
+            $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $personReasons);
 
             $needyChildren = array_values(array_filter($children, fn (array $child): bool => $child['needsYouReason'] !== null));
 

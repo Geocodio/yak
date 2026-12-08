@@ -47,7 +47,7 @@ function sendWithImage($test, string $message = '[Image #1] what is this?', stri
 
 it('stages the images of a turn into the sandbox and names their paths in the prompt', function () {
     $this->fakes['commands']->shouldReceive('turn')->once()->withArgs(function ($thread, string $uuid, string $prompt) {
-        return str_starts_with($prompt, '[Image #1] what is this?')
+        return str_starts_with($prompt, "[Yak: request from {$this->user->name}]\n\n[Image #1] what is this?")
             && str_contains($prompt, '## Attached files')
             && preg_match('#\[Image \#1\] `/home/yak/attachments/\d+/shot\.png`#', $prompt) === 1;
     });

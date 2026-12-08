@@ -101,17 +101,16 @@ it('dispatches a retry job without spending the retry budget', function () {
     expect($web->refresh()->ci_retry_count)->toBe(3);
 });
 
-it('does not let a viewer of a private thread reorder or ask to fix', function () {
+it('lets a viewer of a private thread reorder and ask to fix', function () {
     Queue::fake();
     [$thread, , $api, $web] = panelThread();
     $viewer = User::factory()->create();
     $thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->getJson("/threads/{$thread->public_id}/pull-requests")->assertOk()->assertJsonPath('canDrive', false);
-    $this->actingAs($viewer)->putJson("/threads/{$thread->public_id}/pull-requests/order", ['order' => [$web->id, $api->id]])->assertForbidden();
-    $this->actingAs($viewer)->postJson("/threads/{$thread->public_id}/pull-requests/{$web->id}/fix")->assertForbidden();
-    Queue::assertNothingPushed();
+    $this->actingAs($viewer)->getJson("/threads/{$thread->public_id}/pull-requests")->assertOk()->assertJsonPath('canDrive', true);
+    assertReachesTheAction($this->actingAs($viewer)->putJson("/threads/{$thread->public_id}/pull-requests/order", ['order' => [$web->id, $api->id]]));
+    assertReachesTheAction($this->actingAs($viewer)->postJson("/threads/{$thread->public_id}/pull-requests/{$web->id}/fix"));
 });
 
 it('answers a private thread like a missing one for another user and an admin', function (string $stranger) {

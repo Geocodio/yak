@@ -15,9 +15,9 @@ class ClarificationAnswerController extends Controller
     {
         $answeredBy = (string) ($request->user()->name ?? 'Someone');
         $submitted = match (true) {
-            $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'app'),
-            $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'app'),
-            default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'app'),
+            $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'app', $request->user()),
+            $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'app', $request->user()),
+            default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'app', $request->user()),
         };
 
         if (! $submitted) {

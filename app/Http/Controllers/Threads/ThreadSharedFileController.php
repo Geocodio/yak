@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Threads;
 use App\Http\Controllers\Controller;
 use App\Models\Artifact;
 use App\Models\Thread;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -12,8 +13,8 @@ use Illuminate\Support\Facades\Gate;
 class ThreadSharedFileController extends Controller
 {
     /**
-     * Opens or closes one shared file to every signed-in user. Whoever may drive the thread decides:
-     * its owner on a private thread, any teammate on a team thread.
+     * Opens or closes one shared file to every signed-in user. The owner decides on a private thread,
+     * any teammate who can drive on a team thread.
      */
     public function __invoke(Request $request, Thread $thread, string $sharedFile): JsonResponse
     {
@@ -26,7 +27,7 @@ class ThreadSharedFileController extends Controller
             ->first();
 
         abort_if($file === null, 404);
-        Gate::authorize('drive', $thread);
+        abort_unless(app(ThreadAccess::class)->canPublishFiles($request->user(), $thread), 403);
 
         $shared = $request->validate(['shared' => ['required', 'boolean']])['shared'];
 

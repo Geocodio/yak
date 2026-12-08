@@ -33,7 +33,6 @@ class SshLookupController extends Controller
 
         $refusal = match ($access->denial($user, $thread)) {
             null => null,
-            'forbidden' => CliError::make('forbidden', 'You can see this thread but cannot drive it.', 403),
             'thread_closed' => CliError::make('thread_closed', 'This thread is closed.', 409),
             'sandbox_destroyed' => CliError::make('sandbox_destroyed', 'This sandbox was destroyed. Restore it from the thread page.', 409, ['thread_url' => route('threads.show', $thread)]),
             default => CliError::make('no_sandbox', 'This thread has no sandbox yet.', 409),

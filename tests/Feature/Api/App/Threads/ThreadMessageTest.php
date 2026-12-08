@@ -208,16 +208,15 @@ it('validates the message', function (array $body, string $field) {
     'long message' => [['message' => str_repeat('a', 20001), 'send_key' => APP_SEND_KEY], 'message'],
 ]);
 
-it('lets a share recipient read but not send', function () {
+it('lets a share recipient send', function () {
     [$thread, $owner] = runningThreadForApp();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
 
     $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Hello', 'send_key' => APP_SEND_KEY], phoneHeadersFor($recipient))
-        ->assertForbidden()->assertJsonPath('error', 'forbidden');
+        ->assertSuccessful();
 
     $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk();
-    expect(PendingSteeringMessage::count())->toBe(0);
 });
 
 it('answers a hidden thread like a missing one', function () {

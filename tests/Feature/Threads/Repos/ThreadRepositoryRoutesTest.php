@@ -50,7 +50,7 @@ it('rejects an unknown role', function () {
     $this->actingAs($this->owner)->patchJson(route('threads.repositories.update', [$this->thread, $row]), ['role' => 'primary'])->assertStatus(422);
 });
 
-it('forbids a viewer without drive and hides a private thread', function () {
+it('lets a person a private thread is shared with change and retry repositories, and hides a private thread', function () {
     $row = threadRepositoryRow($this->thread);
     $stranger = User::factory()->create();
     $this->thread->update(['visibility' => 'private']);
@@ -58,8 +58,8 @@ it('forbids a viewer without drive and hides a private thread', function () {
     $this->actingAs($stranger)->patchJson(route('threads.repositories.update', [$this->thread, $row]), ['role' => 'context'])->assertNotFound();
 
     ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $stranger->id]);
-    $this->actingAs($stranger)->patchJson(route('threads.repositories.update', [$this->thread, $row]), ['role' => 'context'])->assertForbidden();
-    $this->actingAs($stranger)->postJson(route('threads.repositories.retry', [$this->thread, $row]))->assertForbidden();
+    $this->actingAs($stranger)->patchJson(route('threads.repositories.update', [$this->thread, $row]), ['role' => 'context'])->assertRedirect();
+    assertReachesTheAction($this->actingAs($stranger)->postJson(route('threads.repositories.retry', [$this->thread, $row])));
 });
 
 it('does not reach a repository of another thread', function () {

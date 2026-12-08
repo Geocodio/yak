@@ -123,14 +123,14 @@ it('answers a hidden thread exactly like a missing one', function () {
     $this->postJson("/api/app/v1/threads/{$hidden->id}/seen", [], $headers)->assertNotFound()->assertExactJson($missingSeen->json());
 });
 
-it('lets a share recipient read but not drive', function () {
+it('lets a share recipient read and drive', function () {
     $owner = User::factory()->create();
     $recipient = User::factory()->create();
     $thread = privateThreadOf($owner);
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $recipient->id]);
 
     $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()
-        ->assertJsonPath('canDrive', false);
+        ->assertJsonPath('canDrive', true);
     $this->postJson(appThreadPath($thread, '/seen'), [], phoneHeadersFor($recipient))->assertNoContent();
 });
 

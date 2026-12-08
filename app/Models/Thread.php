@@ -75,6 +75,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $blocked_at
  * @property CarbonImmutable|null $last_activity_at
  * @property CarbonImmutable|null $closed_at
+ * @property CarbonImmutable|null $shared_work_started_at
  * @property CarbonImmutable|null $first_teleported_at
  * @property CarbonImmutable|null $waiting_for_computer_at
  * @property string|null $teleport_requested_running_turn
@@ -154,6 +155,7 @@ class Thread extends Model
             'blocked_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
+            'shared_work_started_at' => 'immutable_datetime',
             'first_teleported_at' => 'immutable_datetime',
             'waiting_for_computer_at' => 'immutable_datetime',
             'owner_changed_at' => 'immutable_datetime',
@@ -374,6 +376,24 @@ class Thread extends Model
     public function shares(): HasMany
     {
         return $this->hasMany(ThreadShare::class);
+    }
+
+    /**
+     * The people who have acted in this thread, in the order they first did.
+     *
+     * @return HasMany<ThreadParticipant, $this>
+     */
+    public function participants(): HasMany
+    {
+        return $this->hasMany(ThreadParticipant::class)->orderBy('position');
+    }
+
+    /**
+     * True once a second person has acted: attribution marks show for work after that moment.
+     */
+    public function hasSharedWork(): bool
+    {
+        return $this->shared_work_started_at !== null;
     }
 
     /**

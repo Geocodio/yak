@@ -10,6 +10,7 @@ use App\Jobs\SendNotificationJob;
 use App\Models\CoOwnerRequest;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Http;
@@ -140,6 +141,23 @@ it('queues a steering message when a thread reply arrives while the task is stil
 
     Queue::assertNotPushed(RunFollowUpJob::class);
     expect(PendingSteeringMessage::where('root_task_id', $task->id)->where('text', 'Please also add a test')->exists())->toBeTrue();
+});
+
+it('a linked Slack person\'s reply during a run stores their user id', function () {
+    Queue::fake();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U_REPLY_USER']);
+    $task = YakTask::factory()->running()->create(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222', 'branch_name' => 'yak/x']);
+
+    $body = slackThreadReplyPayload('Please also add a test', 'C123', '111.222');
+    $headers = signSlackPayload($body, 'test-slack-signing-secret');
+
+    $this->call('POST', '/webhooks/slack', content: $body, server: [
+        'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
+        'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
+        'CONTENT_TYPE' => 'application/json',
+    ])->assertSuccessful();
+
+    expect(PendingSteeringMessage::where('root_task_id', $task->id)->sole()->author_user_id)->toBe($jonas->id);
 });
 
 it('queues a thread reply as Markdown with its author and a card that links back to it', function () {
@@ -286,7 +304,7 @@ it('records the Slack author name on a thread-reply follow-up', function () {
     Http::fake([
         'slack.com/api/users.info*' => Http::response([
             'ok' => true,
-            'user' => ['real_name' => 'Michele', 'profile' => ['display_name' => 'Michele']],
+            'user' => ['real_name' => 'Jonas Lund', 'profile' => ['display_name' => 'Jonas Lund']],
         ]),
     ]);
 
@@ -307,7 +325,7 @@ it('records the Slack author name on a thread-reply follow-up', function () {
         'CONTENT_TYPE' => 'application/json',
     ])->assertSuccessful();
 
-    expect(YakTask::where('parent_task_id', $task->id)->first()->author_name)->toBe('Michele');
+    expect(YakTask::where('parent_task_id', $task->id)->first()->author_name)->toBe('Jonas Lund');
 });
 
 it('a Slack thread reply on a finished research task creates a research follow-up', function () {

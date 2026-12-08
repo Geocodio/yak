@@ -2,12 +2,14 @@ import { Tooltip, cn } from '@geocodio/console-ui';
 import { CircleStop, Info } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Prose } from '@/components/Prose';
+import { PersonChip } from '@/components/threads/people/PersonChip';
 import { Timestamp } from './Timestamp';
 import { RunSummaryCard } from '@/components/threads/conversation/RunSummaryCard';
+import type { PersonRef } from '@/types/people';
 import type { ConversationItem } from './conversationItem';
 import { pickHtml } from './streamedHtml';
 
-export function ClaudeMessage({ item, modelLabels = {} }: { item: ConversationItem; modelLabels?: Record<string, string> }) {
+export function ClaudeMessage({ item, modelLabels = {}, requester = null }: { item: ConversationItem; modelLabels?: Record<string, string>; requester?: PersonRef | null }) {
     // A row that mounts as streaming slides in once; the final item keeps its key, so the row stays mounted.
     const [entersStreaming] = useState(() => item.streaming === true);
     const lastStreamedHtml = useRef<string | null>(null);
@@ -23,11 +25,12 @@ export function ClaudeMessage({ item, modelLabels = {} }: { item: ConversationIt
         <div id={`message-${item.key}`} className={cn('flex gap-3 rounded-[10px]', entersStreaming && 'row-enter')} data-testid="thread-claude-message" aria-busy={item.streaming === true ? true : undefined}>
             <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />
             <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[12px] font-medium text-body">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-body">
                     <a href={`#message-${item.key}`} className="flex items-center gap-2 hover:underline" data-testid="thread-message-link">
                         Claude
                         {item.at && <Timestamp at={item.at} className="cursor-pointer font-normal text-faint" />}
                     </a>
+                    {requester && <PersonChip person={requester} label="for" />}
                     {item.model && (
                         <span className="rounded-pill bg-panel-2 px-1.5 py-px font-mono text-[10px] font-normal text-muted" data-testid="thread-model-chip">
                             {modelLabels[item.model] ?? item.model}

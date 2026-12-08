@@ -93,14 +93,13 @@ it('answers busy when the lock wait runs out', function () {
     $this->postJson(stopPath($world->root), [], $headers)->assertOk();
 });
 
-it('lets a share recipient read but not stop', function () {
+it('lets a share recipient stop the stack', function () {
     Queue::fake();
     $world = StackWorld::build();
 
-    $this->postJson(stopPath($world->root), [], phoneHeadersFor($world->recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $this->postJson(stopPath($world->root), [], phoneHeadersFor($world->recipient))->assertOk();
 
-    expect($world->root->fresh()->stack_stopped_at)->toBeNull();
-    Queue::assertNothingPushed();
+    expect($world->root->fresh()->stack_stopped_at)->not->toBeNull();
 });
 
 it('answers a hidden thread like a missing one', function () {

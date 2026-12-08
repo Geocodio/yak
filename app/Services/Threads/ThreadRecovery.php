@@ -48,7 +48,7 @@ class ThreadRecovery
         $lastRun = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
         $head = $thread->headTask();
 
-        if ($lastRun?->prompt === 'Continue.' && $lastRun->getKey() === ThreadTurns::activeTurn($thread)?->getKey()) {
+        if ($lastRun !== null && str_ends_with((string) $lastRun->prompt, "\n\nContinue.") && $lastRun->getKey() === ThreadTurns::activeTurn($thread)?->getKey()) {
             return $lastRun;
         }
 

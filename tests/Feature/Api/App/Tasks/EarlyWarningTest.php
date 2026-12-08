@@ -272,11 +272,11 @@ describe('who may answer', function () {
         ];
     });
 
-    it('refuses a share recipient on tag and decline but lets them read candidates', function () {
+    it('lets a share recipient reach tag and decline, which still need the requester, and read candidates', function () {
         $headers = phoneHeadersFor(shareThreadWith($this->thread, $this->user));
 
-        $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-        $this->postJson(earlyWarningPath($this->task, 'decline'), [], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
+        assertReachesTheAction($this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $this->second->id], $headers), 'not_requester');
+        assertReachesTheAction($this->postJson(earlyWarningPath($this->task, 'decline'), [], $headers), 'not_requester');
         $this->getJson(earlyWarningPath($this->task, 'candidates'), $headers)->assertOk()->assertExactJson(['candidates' => [], 'isComplete' => true]);
 
         expect($this->task->fresh()->early_warning['state'])->toBe('shown');

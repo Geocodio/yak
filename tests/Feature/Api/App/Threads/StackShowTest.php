@@ -59,15 +59,12 @@ it('shows a root with no sub-threads', function () {
     ContractFixture::assertMatches('app', 'stack-empty', $response->json(), ['rootId']);
 });
 
-it('lets a share recipient read but not drive', function () {
+it('lets a share recipient drive the stack', function () {
     $world = StackWorld::build();
 
     $this->getJson(appThreadPath($world->root, '/stack'), phoneHeadersFor($world->recipient))->assertOk()
-        ->assertJsonPath('canDrive', false)
-        ->assertJsonPath('canStop', false)
-        ->assertJsonPath('children.1.canOverride', false)
-        ->assertJsonPath('addChild.allowed', false)
-        ->assertJsonPath('addChild.error', 'forbidden');
+        ->assertJsonPath('canDrive', true)
+        ->assertJsonPath('addChild.allowed', true);
 });
 
 it('answers a hidden thread like a missing one', function () {

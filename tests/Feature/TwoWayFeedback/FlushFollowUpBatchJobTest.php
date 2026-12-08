@@ -4,6 +4,7 @@ use App\Channels\GitHub\AppService;
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\RunFollowUpJob;
 use App\Models\FollowUpPendingComment;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
 use App\Services\FollowUpTaskFactory;
@@ -144,4 +145,18 @@ test('a buffered comment while the head task waits on questions posts the form l
     expect(YakTask::count())->toBe(2)
         ->and(FollowUpPendingComment::where('pr_url', $root->pr_url)->count())->toBe(0);
     Queue::assertNothingPushed();
+});
+
+test('a batch from one linked GitHub person records their Yak user on the follow-up', function () {
+    Queue::fake();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'github_login' => 'jonas-lund']);
+    $root = YakTask::factory()->success()->create(['repo' => 'acme/web', 'pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9, 'branch_name' => 'yak/CSV-1', 'session_id' => 'sess']);
+
+    foreach (['handle empty state', 'add a test'] as $body) {
+        FollowUpPendingComment::create(['yak_task_id' => $root->id, 'pr_url' => $root->pr_url, 'body' => $body, 'author' => 'jonas-lund']);
+    }
+
+    (new FlushFollowUpBatchJob($root->pr_url))->handle(app(FollowUpTaskFactory::class), app(AppService::class));
+
+    expect(YakTask::where('parent_task_id', $root->id)->sole()->only(['author_user_id', 'author_name']))->toBe(['author_user_id' => $jonas->id, 'author_name' => 'jonas-lund']);
 });

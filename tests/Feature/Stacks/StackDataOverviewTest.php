@@ -50,7 +50,7 @@ it('says whether a child can be added', function () {
             'error' => 'sub_thread_cannot_spawn',
             'message' => 'A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead.',
         ])
-        ->and(StackData::for($private, $guest)['addChild'])->toBe(['allowed' => false, 'error' => 'forbidden', 'message' => 'You do not have access to this.']);
+        ->and(StackData::for($private, $guest)['addChild'])->toBe(['allowed' => true, 'error' => null, 'message' => null]);
 });
 
 it('shows when the stack was stopped and hides Stop afterwards', function () {
@@ -73,7 +73,7 @@ it('keeps Stop while a stopped stack still runs a turn', function () {
     runningTurn(Thread::factory()->child($private)->create());
 
     expect(StackData::for($this->root->fresh(), $this->owner)['canStop'])->toBeTrue()
-        ->and(StackData::for($private->fresh(), $guest)['canStop'])->toBeFalse()
+        ->and(StackData::for($private->fresh(), $guest)['canStop'])->toBeTrue()
         ->and(app(StopStack::class)->hasActiveTurn($this->root))->toBeTrue();
 
     $run->update(['turn_state' => TurnState::Interrupted]);
@@ -94,7 +94,7 @@ it('offers Stop only when something can be stopped', function () {
 
     $queued = Thread::factory()->child($this->root)->create(['queued_for_slot_at' => now()]);
     expect(StackData::for($this->root, $this->owner)['canStop'])->toBeTrue()
-        ->and(StackData::for($this->root, $guest)['canStop'])->toBeFalse();
+        ->and(StackData::for($this->root, $guest)['canStop'])->toBeTrue();
 
     $queued->update(['status' => ThreadStatus::Closed]);
     expect(StackData::for($this->root, $this->owner)['canStop'])->toBeFalse();

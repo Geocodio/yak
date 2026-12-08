@@ -85,14 +85,14 @@ import Testing
         #expect(APIError.parse(status: status, body: try Fixtures.data(name)) != nil, "\(name)")
     }
 
-    @Test(arguments: ["task", "task-question", "task-read-only"])
+    @Test(arguments: ["task", "task-question", "task-shared-person"])
     func decodesTheTaskFixtures(name: String) throws {
         guard Self.isPresent(name) else { return }
         let task = try JSONDecoder().decode(AppTask.self, from: Fixtures.data(name))
         switch name {
         case "task": #expect(task.threadId != nil)
         case "task-question": #expect(task.threadId == nil && task.questionRound != nil)
-        default: #expect(!task.canDrive)
+        default: #expect(task.canDrive)
         }
     }
 

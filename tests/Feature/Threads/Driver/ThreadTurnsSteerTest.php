@@ -10,7 +10,6 @@ use App\Http\Resources\ThreadMessagesData;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Threads\SteeringText;
 use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -28,7 +27,7 @@ function runningThreadWithTask(): array
 it('sends a steer to a running turn with a uuid', function () {
     [$thread, $run] = runningThreadWithTask();
     $fakes = fakeTurnCollaborators();
-    $fakes['commands']->shouldReceive('steer')->once()->with(Mockery::any(), Mockery::type('string'), SteeringText::PREAMBLE . 'also the footer');
+    $fakes['commands']->shouldReceive('steer')->once()->with(Mockery::any(), Mockery::type('string'), "[Yak: steer from Ada]\n\nalso the footer");
 
     $message = app(ThreadTurns::class)->steer($thread, 'also the footer', User::factory()->create(['name' => 'Ada']), null, null, 'thread');
 
@@ -182,7 +181,7 @@ it('sends a queued steer that was never delivered exactly once in the next promp
     $thread->forceFill(['runner_state' => RunnerState::Idle, 'lock_holder' => ThreadLockHolder::None])->save();
 
     $fakes['commands']->shouldReceive('startRunner');
-    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "- Order test D\n\nQA test 6");
+    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: request from someone without a Yak account]\n\nOrder test D\n\nQA test 6");
 
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
 });
@@ -197,7 +196,7 @@ it('carries a steer the turn ended without reading into the next prompt once', f
     $thread->forceFill(['runner_state' => RunnerState::Idle, 'lock_holder' => ThreadLockHolder::None])->save();
 
     $fakes['commands']->shouldReceive('startRunner');
-    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "- Order test E\n\nQA test 6");
+    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: steer from someone without a Yak account]\n\nOrder test E\n\nQA test 6");
 
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
 });

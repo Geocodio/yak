@@ -105,19 +105,17 @@ Messages that replace the shell:
 
 | Message | Meaning |
 | --- | --- |
-| "Only people who can drive this thread can open a shell." | You can view but not drive the thread. |
 | "This thread is closed, so its sandbox has no shell." | Closed thread. |
 | "The sandbox was destroyed." with "Restore it from the thread page to get a shell again." | Restore the sandbox. |
 | "This thread runs on your computer" | Teleport the thread to Yak and the terminal appears. |
 
-Reasons shown after "Refused" or "Unavailable": "This thread is closed.", "This thread is running on a computer.", "This thread has no sandbox yet.", "You need driving rights on this thread to open a shell.", "Too many shells are open on this thread.", "The shell ended.", "The connection dropped.", "Could not reach Yak.".
+Reasons shown after "Refused" or "Unavailable": "This thread is closed.", "This thread is running on a computer.", "This thread has no sandbox yet.", "Too many shells are open on this thread.", "The shell ended.", "The connection dropped.", "Could not reach Yak.".
 
 ## Errors
 
 | Message | Where | Fix |
 | --- | --- | --- |
 | `Yak has no SSH key for you yet. Add one at <url>` | `yak ssh` | Add a key in Settings, SSH keys. |
-| `You need driving rights on this thread to open a shell.` | Both | Ask the owner for driving rights. |
 | `This thread is closed, its branch and PR carry the result.` | `yak ssh` | Nothing to open. |
 | `Teleport it up first, preview, terminal and ssh are unavailable for a thread on your computer.` | `yak ssh` | Run `/yak:yak teleport` from the session. |
 | `The sandbox was destroyed. Restore it from the thread page: <url>` | `yak ssh` | Restore it, then retry. |

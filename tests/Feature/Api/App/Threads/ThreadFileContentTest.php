@@ -96,16 +96,15 @@ it('never returns a too-large file as text', function () {
         ->assertJsonPath('canEdit', false);
 });
 
-it('lets a share recipient read but not edit', function () {
+it('lets a share recipient read and edit, in the sandbox too', function () {
     [$thread, $user] = appFileThread();
     $headers = shareAppFileWith($thread, $user);
     queueAppFile($this, "hello\n");
 
-    readAppFile($thread, $user, headers: $headers)->assertOk()->assertJsonPath('canEdit', false);
+    readAppFile($thread, $user, headers: $headers)->assertOk()->assertJsonPath('canEdit', true);
 
-    $calls = count($this->sandboxes->calls);
-    readAppFile($thread, $user, 'scope=sandbox&path=/home/yak/notes.txt', $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-    expect($this->sandboxes->calls)->toHaveCount($calls);
+    queueAppFile($this, "hello\n");
+    readAppFile($thread, $user, 'scope=sandbox&path=/home/yak/notes.txt', $headers)->assertOk()->assertJsonPath('canEdit', true);
 });
 
 it('reads a sandbox file for the owner', function () {
@@ -138,15 +137,11 @@ it('refuses a parent path or a path longer than 1024 characters', function (stri
     'too long' => [fn () => 'scope=repo&path=' . str_repeat('a', 1025)],
 ]);
 
-it('answers the sandbox state for a share recipient on an asleep sandbox', function () {
+it('answers a person the private thread is not shared with like a missing thread on an asleep sandbox, without waking it', function () {
     [$thread, $user] = appFileThread(['sandbox_state' => ThreadSandboxState::Paused]);
-    $headers = shareAppFileWith($thread, $user);
+    shareAppFileWith($thread, $user);
 
-    readAppFile($thread, $user, headers: $headers)->assertStatus(409)->assertExactJson([
-        'error' => 'sandbox_unavailable',
-        'message' => 'The sandbox is asleep. It wakes when someone who can drive this thread opens it.',
-        'details' => ['state' => 'asleep', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => false],
-    ]);
+    readAppFile($thread, $user, headers: phoneHeadersFor(User::factory()->create()))->assertNotFound();
     expect($this->sandboxes->calls)->toBe([]);
 });
 

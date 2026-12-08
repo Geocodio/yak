@@ -3,7 +3,6 @@
 use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
-use App\Jobs\Threads\RestoreThreadPreviewJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
@@ -104,17 +103,11 @@ it('lets a share recipient use every preview read', function () {
     previewSweepRequest($this, $probes['app.threads.preview.ticket'], $thread->public_id, $headers)->assertOk();
 });
 
-it('refuses a share recipient on restore and changes nothing', function () {
+it('lets a share recipient restore a destroyed preview', function () {
     Queue::fake();
     [$thread, $owner] = previewSweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-    $before = previewSweepRowCounts();
 
-    previewSweepRequest($this, VisibilityRoutes::appThreadProbes()['app.threads.preview.restore'], $thread->public_id, phoneHeadersFor($recipient))
-        ->assertForbidden()->assertJsonPath('error', 'forbidden');
-
-    expect(previewSweepRowCounts())->toBe($before);
-    Queue::assertNotPushed(RestoreThreadPreviewJob::class);
-    Queue::assertNothingPushed();
+    assertReachesTheAction(previewSweepRequest($this, VisibilityRoutes::appThreadProbes()['app.threads.preview.restore'], $thread->public_id, phoneHeadersFor($recipient)));
 });

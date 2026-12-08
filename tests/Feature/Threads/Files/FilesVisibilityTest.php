@@ -47,7 +47,7 @@ it('lists a folder for a person who can drive and marks changed files', function
         ->assertJsonPath('addedPaths', ['src/new.ts']);
 });
 
-it('lets a viewer read the repository tree and a file but not edit or browse the sandbox', function () {
+it('lets a person a private thread is shared with read the repository tree and a file, edit them and browse the sandbox', function () {
     $thread = filesThread();
     $this->sandboxes->queueExecResult(Process::result("f\t5\ta.txt\0"));
     $this->sandboxes->queueExecResult(Process::result("2\n" . base64_encode('hi') . "\n-\n"));
@@ -56,8 +56,9 @@ it('lets a viewer read the repository tree and a file but not edit or browse the
     $this->actingAs($this->viewer)->getJson(route('threads.files.show', [$thread, 'scope' => 'repo', 'path' => 'a.txt']))
         ->assertOk()
         ->assertJsonPath('content', 'hi')
-        ->assertJsonPath('canEdit', false);
-    $this->actingAs($this->viewer)->getJson(route('threads.files.tree', [$thread, 'scope' => 'sandbox']))->assertForbidden();
+        ->assertJsonPath('canEdit', true);
+    $this->sandboxes->queueExecResult(Process::result("f\t5\tb.txt\0"));
+    $this->actingAs($this->viewer)->getJson(route('threads.files.tree', [$thread, 'scope' => 'sandbox']))->assertOk();
 });
 
 it('marks the session open when a file is read', function () {
@@ -124,13 +125,13 @@ it('answers on_device for a thread owned by a computer', function () {
         ->assertExactJson(['state' => 'on_device']);
 });
 
-it('offers a restore to the owner but not a viewer when the sandbox is destroyed', function () {
+it('offers a restore to the owner and to a person the private thread is shared with when the sandbox is destroyed', function () {
     $thread = filesThread(ThreadSandboxState::Destroyed);
 
     $this->actingAs($this->owner)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))
         ->assertStatus(409)->assertExactJson(['state' => 'destroyed', 'canRestore' => true]);
     $this->actingAs($this->viewer)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))
-        ->assertStatus(409)->assertExactJson(['state' => 'destroyed', 'canRestore' => false]);
+        ->assertStatus(409)->assertExactJson(['state' => 'destroyed', 'canRestore' => true]);
 });
 
 it('answers closed_destroyed for a closed thread', function () {
@@ -140,13 +141,15 @@ it('answers closed_destroyed for a closed thread', function () {
         ->assertStatus(409)->assertExactJson(['state' => 'closed_destroyed']);
 });
 
-it('does not wake a paused sandbox for a viewer', function () {
+it('wakes a paused sandbox for a person the private thread is shared with, like the owner', function () {
     $thread = filesThread(ThreadSandboxState::Paused);
 
-    $this->actingAs($this->viewer)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))
-        ->assertStatus(409)->assertJsonPath('state', 'waking');
+    $this->sandboxes->queueExecResult(Process::result("f\t5\ta.txt\0"));
 
-    expect(collect($this->sandboxes->calls)->pluck('operation')->all())->not->toContain('resume');
+    $this->actingAs($this->viewer)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo']))
+        ->assertOk()->assertJsonPath('entries.0.name', 'a.txt');
+
+    expect(collect($this->sandboxes->calls)->pluck('operation')->all())->toContain('resume');
 });
 
 it('wakes a paused sandbox for the owner and lists the folder', function () {

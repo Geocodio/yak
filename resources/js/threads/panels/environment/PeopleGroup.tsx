@@ -3,6 +3,7 @@ import { KeyRound } from 'lucide-react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { LocationChip } from '@/components/threads/share/LocationChip';
 import { VisibilityRow } from '@/components/threads/share/VisibilityRow';
+import { accountNote } from '@/threads/accountNote';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadEnvironment } from '@/types/thread-changes';
 import { OverviewGroup, OverviewList, OverviewRow, RowNote } from './OverviewRow';
@@ -39,7 +40,7 @@ export function PeopleGroup({ thread, environment }: PanelProps & { environment:
                             <KeyRound size={12} className="shrink-0 text-muted" aria-hidden />
                             {account.name}
                             {account.isYours && <Badge tone="accent">Yours</Badge>}
-                            <RowNote>Setup token. Fixed for this thread.</RowNote>
+                            <RowNote>{accountNote(account)}</RowNote>
                         </>
                     )}
                 </OverviewRow>

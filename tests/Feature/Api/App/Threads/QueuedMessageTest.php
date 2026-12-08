@@ -171,15 +171,14 @@ it('answers 404 for a uuid that is not a uuid', function () {
     $this->patchJson(appThreadPath($thread, '/queued-messages/123'), ['text' => 'x'], phoneHeadersFor($user))->assertNotFound();
 });
 
-it('lets a share recipient read but not change queued messages', function () {
+it('lets a share recipient change and withdraw queued messages', function () {
     [$thread, $owner, $message] = threadWithQueuedMessage();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
     $headers = phoneHeadersFor($recipient);
 
-    $this->patchJson(queuedMessagePath($thread, $message->uuid), ['text' => 'Nope'], $headers)->assertForbidden()->assertJsonPath('error', 'forbidden');
-    $this->deleteJson(queuedMessagePath($thread, $message->uuid), [], $headers)->assertForbidden();
-    expect($message->fresh()->text)->toBe('Then update the docs');
+    assertReachesTheAction($this->patchJson(queuedMessagePath($thread, $message->uuid), ['mode' => 'queue'], $headers));
+    assertReachesTheAction($this->deleteJson(queuedMessagePath($thread, $message->uuid), [], $headers));
 });
 
 it('answers a hidden thread like a missing one', function () {

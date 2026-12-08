@@ -157,13 +157,17 @@ it('serves the walkthrough videos, screenshots and thumbnails of a thread to an 
     $this->get((string) $thumbnail->publicUrl())->assertOk();
 });
 
-it('refuses a card action to a share recipient who may only read', function () {
+it('lets a share recipient reach a card action and hides the thread from a stranger', function () {
     ['thread' => $thread] = embedWorld();
     [$recipient, $device] = embedPhone();
+    [$stranger, $strangerDevice] = embedPhone();
     app(ThreadSharing::class)->apply($thread, $thread->creator ?? User::query()->find($thread->created_by_user_id), ThreadShareMode::People, [$recipient->id]);
 
     actingAsEmbed(embedSessionData($recipient, $device));
-    $this->post('/threads/' . $thread->public_id . '/retry')->assertForbidden();
+    expect($this->post('/threads/' . $thread->public_id . '/retry')->getStatusCode())->not->toBeIn([403, 404, 500]);
+
+    actingAsEmbed(embedSessionData($stranger, $strangerDevice));
+    $this->post('/threads/' . $thread->public_id . '/retry')->assertNotFound();
 });
 
 it('hides a private thread of someone else', function () {

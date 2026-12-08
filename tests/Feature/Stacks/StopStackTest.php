@@ -72,14 +72,17 @@ it('stops the whole stack from a child page', function () {
     expect($this->parent->fresh()->stack_stopped_at)->not->toBeNull();
 });
 
-it('requires drive access and answers 404 for a hidden stack', function () {
+it('lets a person a private thread is shared with stop the stack and answers 404 for a hidden stack', function () {
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
     $root = Thread::factory()->private($owner)->create();
     ThreadShare::query()->create(['thread_id' => $root->id, 'user_id' => $viewer->id]);
 
-    $this->actingAs($viewer)->post(route('threads.stack.stop', $root))->assertForbidden();
     $this->actingAs($this->user)->post(route('threads.stack.stop', $root))->assertNotFound();
 
     expect($root->fresh()->stack_stopped_at)->toBeNull();
+
+    $this->actingAs($viewer)->post(route('threads.stack.stop', $root))->assertRedirect();
+
+    expect($root->fresh()->stack_stopped_at)->not->toBeNull();
 });

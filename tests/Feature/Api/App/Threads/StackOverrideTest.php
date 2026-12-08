@@ -93,15 +93,11 @@ it('answers busy when the lock wait runs out', function (string $action) {
     $this->postJson(overridePath($world->failed, $action), [], $headers)->assertOk();
 })->with(['take-over', 'split', 'drop']);
 
-it('lets a share recipient read but not override', function (string $action) {
+it('lets a share recipient override', function (string $action) {
     Queue::fake();
     $world = StackWorld::build();
 
-    $this->postJson(overridePath($world->failed, $action), [], phoneHeadersFor($world->recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
-
-    expect($world->failed->fresh()->taken_over_at)->toBeNull()
-        ->and($world->failed->fresh()->isOpen())->toBeTrue();
-    Queue::assertNothingPushed();
+    assertReachesTheAction($this->postJson(overridePath($world->failed, $action), [], phoneHeadersFor($world->recipient)));
 })->with(['take-over', 'split', 'drop']);
 
 it('answers a hidden thread like a missing one', function (string $action) {

@@ -302,11 +302,18 @@ class ThreadMessageSender
             return false;
         }
 
-        return ShortLockWait::transaction(function () use ($task, $user, $text): bool {
+        $isAnswered = ShortLockWait::transaction(function () use ($task, $user, $text): bool {
             $locked = YakTask::query()->whereKey($task->id)->lockForUpdate()->first();
 
-            return $locked !== null && app(ThreadLiveQuestions::class)->reply($locked, $text, $user->name);
+            return $locked !== null && app(ThreadLiveQuestions::class)->reply($locked, $text, $user->name, $user);
         }, fn (): ThreadActionRefused => new ThreadActionRefused('unavailable', QueuedMessages::BUSY_SENTENCE, [], 503));
+
+        // Recorded once the task row lock is released: starting a turn locks the thread row before the task row.
+        if ($isAnswered && $task->thread instanceof Thread) {
+            app(ThreadParticipants::class)->recordQuietly($task->thread, $user);
+        }
+
+        return $isAnswered;
     }
 
     /**

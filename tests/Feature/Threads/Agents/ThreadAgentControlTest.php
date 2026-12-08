@@ -83,19 +83,23 @@ it('answers an agent of another thread as missing', function () {
     expect(stopCommands($this->thread))->toBe([]);
 });
 
-it('keeps the controls closed to a person who can only view', function () {
+it('opens the controls to a person the private thread is shared with and keeps them closed to anyone else', function () {
     $world = VisibilityWorld::build();
     $viewer = $world->sharedViewer;
     ThreadAgent::factory()->create(['thread_id' => $world->thread->id, 'task_id' => 'aparent']);
     $this->thread = $world->thread;
 
-    $this->actingAs($viewer)->post(route('threads.agents.stop', [$this->thread, 'aparent']))->assertForbidden();
-    $this->actingAs($viewer)->post(route('threads.agents.stop-all', $this->thread))->assertForbidden();
-    $this->actingAs($viewer)->post(route('threads.agents.messages.store', [$this->thread, 'aparent']), ['message' => 'hi'])->assertForbidden();
-    $this->actingAs($viewer)->getJson(route('threads.agents.log', [$this->thread, 'aparent']))->assertOk();
+    $this->actingAs($world->other)->post(route('threads.agents.stop', [$this->thread, 'aparent']))->assertNotFound();
+    $this->actingAs($world->other)->post(route('threads.agents.stop-all', $this->thread))->assertNotFound();
+    $this->actingAs($world->other)->post(route('threads.agents.messages.store', [$this->thread, 'aparent']), ['message' => 'hi'])->assertNotFound();
     $this->actingAs($world->other)->getJson(route('threads.agents.log', [$this->thread, 'aparent']))->assertNotFound();
 
     expect(stopCommands($this->thread))->toBe([]);
+
+    $this->actingAs($viewer)->getJson(route('threads.agents.log', [$this->thread, 'aparent']))->assertOk();
+    assertReachesTheAction($this->actingAs($viewer)->post(route('threads.agents.stop', [$this->thread, 'aparent'])));
+    assertReachesTheAction($this->actingAs($viewer)->post(route('threads.agents.stop-all', $this->thread)));
+    assertReachesTheAction($this->actingAs($viewer)->post(route('threads.agents.messages.store', [$this->thread, 'aparent']), ['message' => 'hi']));
 });
 
 it('records an agent message and hands Claude the steering text', function () {

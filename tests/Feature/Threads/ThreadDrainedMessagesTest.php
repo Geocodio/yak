@@ -43,7 +43,7 @@ it('shows a message typed while a turn ran as its own message once the queued tu
     $run = app(ThreadTurns::class)->start($task, '', null, null, TaskRunKind::FollowUp);
     $rows = conversationOf($thread);
 
-    expect($run->prompt)->toBe('- Then update the docs')
+    expect($run->prompt)->toBe("[Yak: request from Ada Author]\n\nThen update the docs")
         ->and($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['text' => 'Then update the docs', 'authorName' => 'Ada Author', 'via' => null, 'isReply' => false, 'state' => 'pending']);
 });

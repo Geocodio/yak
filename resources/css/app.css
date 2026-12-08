@@ -325,6 +325,30 @@ html #nprogress .bar {
     }
 }
 
+/*
+ * Person colours: each person in a thread gets one of five, by the order they
+ * first acted. Set `data-person-colour="N"` on an element to read `--person`
+ * (ink and ring) and `--person-soft` (tint) inside it.
+ */
+:root {
+    --person-1: var(--info);
+    --person-1-soft: var(--info-soft);
+    --person-2: var(--ok);
+    --person-2-soft: var(--ok-soft);
+    --person-3: var(--warn);
+    --person-3-soft: var(--warn-soft);
+    --person-4: var(--risk-unknown-ink);
+    --person-4-soft: var(--risk-unknown-soft);
+    --person-5: var(--risk-low-ink);
+    --person-5-soft: var(--risk-low-soft);
+}
+
+[data-person-colour='1'] { --person: var(--person-1); --person-soft: var(--person-1-soft); }
+[data-person-colour='2'] { --person: var(--person-2); --person-soft: var(--person-2-soft); }
+[data-person-colour='3'] { --person: var(--person-3); --person-soft: var(--person-3-soft); }
+[data-person-colour='4'] { --person: var(--person-4); --person-soft: var(--person-4-soft); }
+[data-person-colour='5'] { --person: var(--person-5); --person-soft: var(--person-5-soft); }
+
 /* Diff syntax colours, drawn from the semantic tokens. */
 .hljs-keyword,
 .hljs-built_in {

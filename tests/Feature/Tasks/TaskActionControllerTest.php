@@ -670,3 +670,14 @@ test('a waiting task that moved on gets no setup failure message', function () {
     Queue::assertNotPushed(SendNotificationJob::class);
     expect($task->fresh()->resume_after_setup_at)->toBeNull();
 });
+
+test('a retry writes the waiting messages into the description without wrapper lines', function () {
+    Queue::fake();
+    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update the title']);
+    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Also the footer', 'source' => 'slack', 'author_name' => 'Priya Nair']);
+
+    $this->post(route('threads.retry', $task->thread));
+
+    expect(preg_match('/^\[Yak:/m', $task->fresh()->description))->toBe(0)
+        ->and($task->fresh()->description)->toContain('- Also the footer');
+});

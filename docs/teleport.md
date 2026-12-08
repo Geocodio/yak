@@ -257,7 +257,6 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `This checkout is on <a>, but the thread is on <b>.` | Switch branches. |
 | `Another teleport is already running for this thread from <computer>.` | Wait for it, or cancel it on that computer. |
 | `Thread N is in <repo>, but this checkout is not.` | Run the command from a checkout of the named repo. |
-| `You can see this thread but not drive it.` | You need driving rights to teleport a thread. Ask the owner. |
 | `Yak does not know that thread.` | Check the thread number. |
 | `This computer cannot hold some of the thread's files.` | Ask Claude on Yak to rename or remove the listed paths, then retry. |
 | `Yak took too long to prepare the thread. Run yak teleport again.` | Retry. Yak keeps the thread. |

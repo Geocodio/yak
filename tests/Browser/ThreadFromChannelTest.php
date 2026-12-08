@@ -153,7 +153,7 @@ it('shows a thread Yak started from a Sentry alert that stopped after CI failed'
         ->assertNoJavaScriptErrors();
 });
 
-it('shows a viewer who cannot drive no footer for a run that is still active', function () {
+it('shows a person the private thread is shared with no footer while a run is active, and the footer once it completed', function () {
     $reader = User::factory()->create();
     $thread = channelThread();
     $thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id])->save();

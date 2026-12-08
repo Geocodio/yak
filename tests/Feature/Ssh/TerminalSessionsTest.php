@@ -6,7 +6,6 @@ use App\Enums\EvictionReason;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
-use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Ssh\TerminalTokens;
@@ -67,13 +66,7 @@ it('maps every denial to its code', function (string $code, Closure $make) {
 
     expect($result->outcome)->toBe(TerminalSessionResult::REFUSED)->and($result->refusal)->toBe($code);
 })->with([
-    'forbidden' => ['forbidden', function () {
-        $viewer = User::factory()->create();
-        $thread = Thread::factory()->paused()->private()->create();
-        ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
-
-        return [$viewer, $thread];
-    }],
+    'not_found for a person a private thread is not shared with' => ['not_found', fn () => [User::factory()->create(), Thread::factory()->paused()->private()->create()]],
     'thread_closed' => ['thread_closed', fn () => [User::factory()->create(), Thread::factory()->paused()->closed()->create()]],
     'thread_owned_by_device' => ['thread_owned_by_device', fn () => [User::factory()->create(), Thread::factory()->ownedByDevice()->create()]],
     'sandbox_destroyed' => ['sandbox_destroyed', fn () => [User::factory()->create(), Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Destroyed])]],

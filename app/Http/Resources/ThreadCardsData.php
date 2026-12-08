@@ -274,14 +274,13 @@ final class ThreadCardsData
                 continue;
             }
 
-            $canDrive = $root->visibility === ThreadVisibility::Team || $isOwner;
             $latestRequest = $requestsByThread->get($thread->id, collect())->sortByDesc('id')->first();
             $tasks = $tasksByThread->get($thread->id, collect());
 
             $reasons[$thread->id] = match (true) {
                 $latestRequest !== null && $latestRequest->status === CoOwnerRequestStatus::Pending && in_array($viewer->id, $latestRequest->asked_user_ids, true) => 'co_owner',
-                $latestRequest === null && $canDrive && self::mustAnswerEarlyWarning($tasks, $viewer) => 'early_warning',
-                self::mustAnswerRepositoryQuestion($thread, $tasks, $viewer, $canDrive, $activeSlugs) => 'repository_question',
+                $latestRequest === null && self::mustAnswerEarlyWarning($tasks, $viewer) => 'early_warning',
+                self::mustAnswerRepositoryQuestion($thread, $tasks, $viewer, $activeSlugs) => 'repository_question',
                 default => null,
             };
         }
@@ -334,7 +333,7 @@ final class ThreadCardsData
      * @param  Collection<int, YakTask>  $tasks
      * @param  list<string>|null  $activeSlugs  loaded on first use
      */
-    private static function mustAnswerRepositoryQuestion(Thread $thread, Collection $tasks, User $viewer, bool $canDrive, ?array &$activeSlugs): bool
+    private static function mustAnswerRepositoryQuestion(Thread $thread, Collection $tasks, User $viewer, ?array &$activeSlugs): bool
     {
         if ($thread->hasRepository()) {
             return false;
@@ -369,7 +368,7 @@ final class ThreadCardsData
             return $first->slack_user_id === $viewer->slack_user_id;
         }
 
-        return $canDrive;
+        return true;
     }
 
     private static function isRequester(YakTask $root, User $viewer): bool

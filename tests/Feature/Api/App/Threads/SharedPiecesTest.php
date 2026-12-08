@@ -29,14 +29,14 @@ it('renders a refusal as 409 with its code, message and details', function () {
     $this->postJson('/api/app/v1/test-closed', [], $headers)->assertStatus(409)->assertExactJson(['error' => 'thread_closed', 'message' => 'This thread is closed.']);
 });
 
-it('answers 404 for a hidden thread and 403 for a share recipient on a drive route', function () {
+it('answers 404 for a hidden thread and lets a share recipient through on a drive route', function () {
     $owner = User::factory()->create(['name' => 'Test person']);
     $thread = privateThreadOf($owner);
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
 
     $this->postJson("/api/app/v1/test-drive/{$thread->public_id}", [], phoneHeadersFor(User::factory()->create()))->assertNotFound()->assertExactJson(['error' => 'not_found', 'message' => 'Not found.']);
-    $this->postJson("/api/app/v1/test-drive/{$thread->public_id}", [], phoneHeadersFor($recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $this->postJson("/api/app/v1/test-drive/{$thread->public_id}", [], phoneHeadersFor($recipient))->assertOk();
     $this->postJson("/api/app/v1/test-drive/{$thread->public_id}", [], phoneHeadersFor($owner))->assertOk();
 });
 

@@ -6,12 +6,15 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
@@ -27,6 +30,7 @@ function queuedListThread(string $text = 'Then update the docs'): array
     YakTask::factory()->create(['thread_id' => $thread->id]);
     $author = User::factory()->create(['name' => 'Ada Author']);
     $thread->forceFill(['model' => 'sonnet', 'created_by_user_id' => $author->id, 'owner_user_id' => $author->id])->save();
+    app(ThreadParticipants::class)->record($thread, $author);
     $message = app(ThreadTurns::class)->steer($thread, $text, $author, null, source: 'thread', isQueueOnly: true);
 
     return [$thread, $author, $message];
@@ -78,20 +82,31 @@ it('withdraws a queued message', function () {
     $this->actingAs($author)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page->has('messages', 0));
 });
 
-it('refuses a viewer without drive rights and keeps the message', function () {
+it('answers a person the private thread is not shared with like a missing thread and keeps the message', function () {
     [$thread, , $message] = queuedListThread();
     $thread->forceFill(['visibility' => 'private'])->save();
-    $viewer = User::factory()->create();
-    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
+    $stranger = User::factory()->create();
 
-    $this->actingAs($viewer)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertForbidden();
-    $this->actingAs($viewer)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertForbidden();
-    $this->actingAs($viewer)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
-        ->where('composer.state', 'readonly')
-        ->where('canDrive', false)
-        ->where('messages.0.canEditText', false));
+    $this->actingAs($stranger)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertNotFound();
+    $this->actingAs($stranger)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertNotFound();
+    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertNotFound();
 
     expect($message->fresh())->not->toBeNull();
+});
+
+it('lets a person the private thread is shared with switch and withdraw a queued message, but not edit the text of another author', function () {
+    [$thread, , $message] = queuedListThread();
+    $thread->forceFill(['visibility' => 'private'])->save();
+    $guest = User::factory()->create();
+    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+
+    $this->actingAs($guest)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
+        ->where('canDrive', true)
+        ->where('messages.0.canEditText', false));
+    $this->actingAs($guest)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertRedirect(route('threads.show', $thread));
+    $this->actingAs($guest)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect(route('threads.show', $thread));
+
+    expect($message->fresh())->toBeNull();
 });
 
 it('answers a queued message of another thread like one that does not exist', function () {
@@ -175,7 +190,7 @@ it('lets a person who can drive switch and remove the queued message of another 
     expect(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
-it('gives a viewer without drive rights the list with every action off', function () {
+it('gives a person the private thread is shared with the list with every action on', function () {
     [$thread] = queuedListThread();
     PendingSteeringMessage::queueFor($thread->headTask(), 'from slack', 'slack');
     $thread->forceFill(['visibility' => 'private'])->save();
@@ -184,10 +199,10 @@ it('gives a viewer without drive rights the list with every action off', functio
 
     $this->actingAs($viewer)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
         ->has('queuedMessages', 2)
-        ->where('queuedMessages.0.canSwitch', false)
-        ->where('queuedMessages.0.canRemove', false)
-        ->where('queuedMessages.1.canSwitch', false)
-        ->where('queuedMessages.1.canRemove', false));
+        ->where('queuedMessages.0.canSwitch', true)
+        ->where('queuedMessages.0.canRemove', true)
+        ->where('queuedMessages.1.canSwitch', true)
+        ->where('queuedMessages.1.canRemove', true));
 });
 
 it('answers a channel message of another thread with 404', function () {
@@ -241,4 +256,68 @@ it('keeps the source of a channel reply once it is steered into the turn', funct
         ->where('messages', fn ($messages) => collect($messages)->contains(fn ($message) => $message['text'] === 'from slack'
             && $message['via']['key'] === 'slack' && $message['via']['label'] === 'Slack' && $message['isReply'] === true && $message['authorName'] === 'Sam'))
         ->where('queuedMessages', fn ($queued) => collect($queued)->every(fn ($row) => $row['id'] !== $slack->id)));
+});
+
+it('records who removed a queued message', function () {
+    [$thread, $author, $message] = queuedListThread(str_repeat('é', 100));
+    $other = User::factory()->create(['name' => 'Priya Nair']);
+
+    $this->actingAs($other)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect();
+
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole();
+    expect($event->payload['kind'])->toBe('queue.removed')
+        ->and($event->payload['actor']['id'])->toBe($other->id)
+        ->and($event->payload['forPerson']['id'])->toBe($author->id)
+        ->and($event->payload['text'])->toBe(str_repeat('é', 80))
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+
+});
+
+it('records who switched a queued message to steer and back to queue', function () {
+    [$thread, $author, $message] = queuedListThread();
+    $other = User::factory()->create(['name' => 'Priya Nair']);
+
+    $this->actingAs($other)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'steer'])->assertRedirect();
+    $waiting = PendingSteeringMessage::query()->create(['root_task_id' => $message->root_task_id, 'text' => 'Also tidy the changelog', 'source' => 'thread', 'mode' => SteeringMode::Steer, 'author_user_id' => $author->id, 'author_name' => $author->name]);
+    $this->actingAs($other)->patch(route('threads.queued-messages.update', [$thread, $waiting->id]), ['mode' => 'queue'])->assertRedirect();
+
+    $events = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->orderBy('sequence')->get();
+    expect($events->pluck('payload.kind')->all())->toBe(['queue.steered', 'queue.queued'])
+        ->and($events[0]->payload['actor']['id'])->toBe($other->id)
+        ->and($events[0]->payload['forPerson']['id'])->toBe($author->id)
+        ->and($events[0]->payload['text'])->toBe('Then update the docs');
+
+});
+
+it('records no action for a text-only edit or for changes to your own message', function () {
+    [$thread, $author, $message] = queuedListThread();
+
+    $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['text' => 'Then update the README'])->assertRedirect();
+    $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'steer'])->assertRedirect();
+    $this->actingAs($author)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect();
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->exists())->toBeFalse();
+});
+
+it('records who removed a queued message from the app', function () {
+    [$thread, $author, $message] = queuedListThread();
+    $message->forceFill(['uuid' => (string) Str::uuid()])->save();
+    $other = User::factory()->create();
+    $thread->forceFill(['owner_user_id' => $other->id])->save();
+
+    $this->deleteJson(appThreadPath($thread, "/queued-messages/{$message->uuid}"), [], phoneHeadersFor($other))->assertNoContent();
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload['kind'])->toBe('queue.removed');
+});
+
+it('stores no action when the only person in a thread removes a Slack reply from the queue', function () {
+    [$thread] = runningTurnFor();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $person = User::factory()->create();
+    $thread->forceFill(['created_by_user_id' => $person->id, 'owner_user_id' => $person->id])->save();
+    $slack = PendingSteeringMessage::queueFor($task, 'from slack', 'slack', authorName: 'Sam Example');
+
+    $this->actingAs($person)->delete(route('threads.queued-messages.destroy', [$thread, $slack->id]))->assertRedirect();
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->exists())->toBeFalse();
 });

@@ -130,20 +130,17 @@ it('agrees with the stack about adding', function (Closure $prepare, string $err
         ->and($stack['message'])->toBe($post->json('message'));
 })->with('refused stack states');
 
-it('agrees with the stack for a share recipient and an open root', function () {
+it('agrees with the stack for a share recipient and an open root, who may add like the owner', function () {
     Queue::fake();
     $world = StackWorld::build();
     $recipient = phoneHeadersFor($world->recipient);
 
     $stack = $this->getJson(appThreadPath($world->root, '/stack'), $recipient)->assertOk()->json('addChild');
-    $post = $this->postJson(addPath($world->root), addBody(), $recipient)->assertForbidden();
-    expect($stack['allowed'])->toBeFalse()
-        ->and($stack['error'])->toBe($post->json('error'))
-        ->and($stack['message'])->toBe($post->json('message'));
+    $this->postJson(addPath($world->root), addBody(), $recipient)->assertCreated();
+    expect($stack['allowed'])->toBeTrue();
 
     $owner = phoneHeadersFor($world->owner);
     $this->getJson(appThreadPath($world->root, '/stack'), $owner)->assertOk()->assertJsonPath('addChild.allowed', true);
-    $this->postJson(addPath($world->root), addBody(), $owner)->assertCreated();
 });
 
 it('validates the add', function (array $overrides, string $field) {
@@ -204,14 +201,13 @@ it('answers busy when the lock wait runs out', function () {
     $this->postJson(addPath($world->root), addBody(), $headers)->assertCreated();
 });
 
-it('lets a share recipient read but not add', function () {
+it('lets a share recipient add a child', function () {
     Queue::fake();
     $world = StackWorld::build();
 
-    $this->postJson(addPath($world->root), addBody(), phoneHeadersFor($world->recipient))->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $this->postJson(addPath($world->root), addBody(), phoneHeadersFor($world->recipient))->assertCreated();
 
-    expect(Thread::query()->where('spawn_key', ADD_KEY)->exists())->toBeFalse();
-    Queue::assertNothingPushed();
+    expect(Thread::query()->where('spawn_key', ADD_KEY)->exists())->toBeTrue();
 });
 
 it('answers a hidden thread like a missing one', function () {

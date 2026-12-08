@@ -1,15 +1,21 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\StopKind;
+use App\Enums\TaskStatus;
 use App\Enums\TurnMessageState;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadParticipant;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadEventProjector;
 use App\Services\Threads\ThreadEventPublisher;
+use App\Services\Threads\ThreadParticipants;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -283,4 +289,136 @@ it('lets a reader scroll up a little from the bottom without snapping back', fun
     $page->wait(0.5);
 
     expect($page->script($distance))->toBeGreaterThanOrEqual(28);
+});
+
+/**
+ * A script listing the chips under $selector as "for Jonas": the label and the first name, without the avatar.
+ */
+function chipTexts(string $selector): string
+{
+    return "JSON.stringify(Array.from(document.querySelectorAll('{$selector} [data-testid=person-chip]')).map(chip => Array.from(chip.children).slice(1).map(part => part.textContent).join(' ')))";
+}
+
+/**
+ * A run for $requester in a thread that $sharedWorkStartedAt makes shared (or leaves with one person), with
+ * $replies Claude text replies. Everyone given has a participant position, so the person colours show.
+ *
+ * @param  array<string, mixed>  $runAttributes
+ * @param  array<string, mixed>  $taskAttributes
+ */
+function threadWithFinishedRun(User $viewer, ?User $requester, ?CarbonInterface $sharedWorkStartedAt, array $runAttributes = [], int $replies = 1, ?User $steerer = null, array $taskAttributes = []): Thread
+{
+    $thread = Thread::factory()->create(['created_by_user_id' => $viewer->id, 'owner_user_id' => $viewer->id, 'shared_work_started_at' => $sharedWorkStartedAt]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix the login redirect', 'author_name' => $requester?->name, ...$taskAttributes]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed', 'started_at' => now(), ...$runAttributes]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'state' => TurnMessageState::Completed, 'text' => 'Fix the login redirect', 'author_user_id' => $requester?->id, 'author_name' => $requester?->name]);
+
+    if ($steerer !== null) {
+        ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'state' => TurnMessageState::Completed, 'text' => 'Also add a test', 'author_user_id' => $steerer->id, 'author_name' => $steerer->name]);
+    }
+
+    foreach (array_filter([$requester, $steerer]) as $person) {
+        app(ThreadParticipants::class)->record($thread, $person);
+    }
+
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
+
+    foreach (range(1, $replies) as $reply) {
+        ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1 + $reply, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'messageId' => "m{$reply}", 'blocks' => [['type' => 'text', 'text' => "Reply {$reply}.", 'html' => "<p>Reply {$reply}.</p>"]]]]);
+    }
+
+    $thread->forceFill(['event_sequence' => 1 + $replies])->save();
+
+    return $thread;
+}
+
+it('shows who Claude worked for in a shared thread', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, User::factory()->create(['name' => 'Jonas Lund']), now()->subHour(), [], 2, $viewer);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertScript(chipTexts('[data-testid="run-footer"]'), '["for Jonas","steered by Priya"]')
+        ->assertScript(chipTexts('[data-testid="thread-claude-message"]'), '["for Jonas","for Jonas"]')
+        ->screenshot(filename: 'task-7-shared-thread')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows no marks in a thread with one person', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, $viewer, null);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertVisible('[data-testid="run-footer"]')
+        ->assertMissing('[data-testid="person-chip"]')
+        ->screenshot(filename: 'task-7-solo-thread')
+        ->assertNoJavaScriptErrors();
+});
+
+it('marks every reply of a shared run', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, User::factory()->create(['name' => 'Jonas Lund']), now()->subHour(), [], 2);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertScript(chipTexts('[data-testid="thread-claude-message"]'), '["for Jonas","for Jonas"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows who steered a run', function () {
+    $viewer = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread = threadWithFinishedRun($viewer, $viewer, now()->subHour(), [], 1, User::factory()->create(['name' => 'Priya Nair']));
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertScript(chipTexts('[data-testid="run-footer"]'), '["for Jonas","steered by Priya"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows who Claude is working for in the rail', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, User::factory()->create(['name' => 'Jonas Lund']), now()->subHour(), ['turn_state' => 'running']);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertSeeIn('[data-testid="request-status-person"]', 'for Jonas')
+        ->assertScript('document.querySelector(\'[data-testid="request-status"]\').textContent.replace(/\\s+/g, " ").trim()', 'Working · for Jonas')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows who stopped Claude in the rail and on the run', function () {
+    $viewer = User::factory()->create(['name' => 'Jonas Lund']);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, $viewer, now()->subHour(), ['turn_state' => 'interrupted', 'stopped_by_user_id' => $priya->id], 1, null, ['status' => TaskStatus::Failed, 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'Stopped by Priya.']);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertScript('document.querySelector(\'[data-testid="request-status"]\').textContent.replace(/\\s+/g, " ").trim()', 'Stopped · by Priya')
+        ->assertScript(chipTexts('[data-testid="run-footer"]'), '["for Jonas","stopped by Priya"]')
+        ->screenshot(filename: 'task-7-stopped-rail')
+        ->assertNoJavaScriptErrors();
+});
+
+it('draws a visible disc for a person with no picture', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair', 'avatar_url' => null]);
+    $thread = threadWithFinishedRun($viewer, $viewer, null);
+    ThreadParticipant::query()->delete();
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertPresent('[data-testid="thread-message"] span.bg-panel-2.ring-hair')
+        ->assertScript('(() => { const disc = document.querySelector(\'[data-testid="thread-message"] span.bg-panel-2.ring-hair\'); const style = getComputedStyle(disc); return style.boxShadow !== \'none\' && !style.boxShadow.includes(style.color); })()', true)
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows the answerer name beside the answerer picture', function () {
+    $viewer = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = threadWithFinishedRun($viewer, $viewer, now()->subHour(), [], 1, null, ['author_name' => 'Jonas Lund']);
+    $this->actingAs($viewer);
+
+    visit("/threads/{$thread->public_id}")->wait(1)
+        ->assertScript('document.querySelector(\'[data-testid="thread-message"] .font-medium.text-body\').textContent', 'Priya Nair')
+        ->screenshot(filename: 'pr-b-answerer-header')
+        ->assertNoJavaScriptErrors();
 });

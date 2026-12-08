@@ -11,7 +11,7 @@ import type { ThreadData } from '@/types/threads';
 
 const MODES: { value: ThreadShareMode; label: string; description: string }[] = [
     { value: 'only_me', label: 'Only me', description: 'Nobody else can see this thread, its changes or its details.' },
-    { value: 'people', label: 'People I pick', description: 'They can read the whole conversation, the changes and the details.' },
+    { value: 'people', label: 'People I pick', description: 'They can work in the thread like you: ask Claude, use the terminal, open a pull request, close or delete it. Their requests use your Claude account.' },
     { value: 'everyone', label: 'Everyone on the team', description: 'Anyone with a Yak account on this team can read it.' },
 ];
 

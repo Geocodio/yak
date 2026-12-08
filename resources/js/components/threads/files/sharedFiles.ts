@@ -1,3 +1,4 @@
+import type { PersonRef } from '@/types/people';
 import type { SharedFile } from '@/types/threads';
 
 const KIND_LABELS: Record<SharedFile['kind'], string> = { report: 'Report', image: 'Image', csv: 'CSV', pdf: 'PDF', text: 'Text', file: 'File' };
@@ -106,4 +107,11 @@ function fileName(src: string): string {
     } catch {
         return name;
     }
+}
+
+/** The people a card names: the given list, or the people who asked for the first version of each of its files. */
+export function cardPeople(files: Pick<SharedFile, 'firstAskedBy'>[], askedBy?: PersonRef[]): PersonRef[] {
+    const people = askedBy ?? files.flatMap((file) => file.firstAskedBy);
+
+    return [...new Map(people.map((person) => [person.id ?? person.name, person])).values()];
 }

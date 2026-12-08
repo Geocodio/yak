@@ -7,6 +7,7 @@ import { effortLabel } from '@/components/accounts/accountAppearance';
 import { AnsweredQuestionsCard } from '@/components/threads/conversation/AnsweredQuestionsCard';
 import { ChannelCard } from '@/components/threads/conversation/ChannelCard';
 import { ReviewFeedback, ReviewStateBadge } from '@/components/threads/conversation/ReviewFeedback';
+import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import type { MediaItem } from '@/types/tasks';
 import { Timestamp } from './Timestamp';
@@ -50,14 +51,12 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
             title={pending ? 'Claude reads this as soon as it can.' : undefined}
         >
-            {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill bg-panel-2" />
-            ) : (
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-[11px] font-medium">{message.authorInitials}</div>
-            )}
+            <span className="mt-0.5 shrink-0">
+                <PersonAvatar name={message.author?.name ?? message.authorName} avatarUrl={avatarUrl ?? message.author?.avatarUrl ?? null} size={24} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
+            </span>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                    <a href={`#message-${message.uuid ?? message.id}`} className="font-medium text-body hover:underline" data-testid="thread-message-link">{message.authorName}</a>
+                    <a href={`#message-${message.uuid ?? message.id}`} className="font-medium text-body hover:underline" data-testid="thread-message-link">{message.author?.name ?? message.authorName}</a>
                     {message.answeredQuestions && <span className="text-faint">{message.answeredQuestions.cancelled ? (message.answeredQuestions.questions.length === 1 ? "cancelled Claude's question" : "cancelled Claude's questions") : message.answeredQuestions.leftToClaude ? 'left the choice to Claude' : message.answeredQuestions.questions.length === 1 ? "answered Claude's question" : "answered Claude's questions"}</span>}
                     {message.via && (
                         <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-via">

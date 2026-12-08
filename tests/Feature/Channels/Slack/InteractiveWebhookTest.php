@@ -5,6 +5,7 @@ use App\Channels\Slack\SenderPolicy;
 use App\Enums\TaskStatus;
 use App\Jobs\RunYakJob;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -63,6 +64,18 @@ it('submits the clicked option as the answer to a single pending question', func
     Queue::assertPushed(RunYakJob::class, fn (RunYakJob $job) => $job->task->id === $task->id);
     expect($task->fresh()->clarificationAnswersAwaitingResume()['answers'])->toHaveKey('scope')
         ->and($task->fresh()->clarificationAnswersAwaitingResume()['answers']['scope']['choices'])->toBe(['acme/web']);
+});
+
+it('credits the Yak user behind the Slack account that clicked an option', function () {
+    $secret = enableSlackForInteractive();
+    Queue::fake();
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U12345']);
+    $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['acme/web', 'acme/api'])->toArray()])->create(['source' => 'slack']);
+    $body = buildClarifyButtonBody($task->id, 'acme/web', questionId: 'scope');
+
+    $this->call('POST', '/webhooks/slack/interactive', content: $body, server: signSlackInteractivePayload($body, $secret))->assertOk();
+
+    expect($task->fresh()->clarificationAnswersAwaitingResume()['answered_by_user_id'])->toBe($jonas->id);
 });
 
 it('ignores clarification clicks from guests and Slack Connect users', function (array $user) {

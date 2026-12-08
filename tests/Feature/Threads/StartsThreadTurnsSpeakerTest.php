@@ -1,0 +1,190 @@
+<?php
+
+use App\Ai\Agents\ReviewFeedbackTriage;
+use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\ResolvedAccount;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Enums\TurnState;
+use App\Jobs\RetryYakJob;
+use App\Jobs\RunFollowUpJob;
+use App\Jobs\RunYakJob;
+use App\Jobs\TriageReviewJob;
+use App\Models\ClaudeAccount;
+use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadShell;
+use App\Services\Threads\ThreadStarter;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeSandboxManager;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
+
+/**
+ * The text of the newest turn the fake runner received, and the stored prompt row of the newest run.
+ *
+ * @param  array<string, mixed>  $context
+ * @return array{text: string, message: ThreadTurnMessage}
+ */
+function startedTurn(array $context): array
+{
+    $turns = array_values(array_filter($context['sent'], fn (array $sent): bool => $sent['command'] === 'turn'));
+    $run = TaskRun::query()->where('thread_id', $context['thread']->id)->latest('id')->firstOrFail();
+
+    return ['text' => (string) end($turns)['text'], 'message' => ThreadTurnMessage::query()->where('task_run_id', $run->id)->firstOrFail()];
+}
+
+/**
+ * A follow-up task of the context's head, run on the context's thread.
+ *
+ * @param  array<string, mixed>  $context
+ * @param  class-string  $job
+ */
+function runOnContextThread(array $context, YakTask $task, string $job = RunFollowUpJob::class): void
+{
+    YakTask::query()->whereKey($task->id)->update(['thread_id' => $context['thread']->id, 'repo' => 'test-repo']);
+    (new $job($task->refresh()))->handle();
+}
+
+beforeEach(function () {
+    Queue::fake();
+    $this->priya = User::factory()->create(['name' => 'Priya Nair']);
+});
+
+it('names an outside Slack replier as an unverified speaker, not the thread\'s starter', function () {
+    $context = pendingRunYak(['source' => 'slack', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => 'Jonas Lund']);
+
+    (new RunYakJob($context['task']))->handle();
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->toContain('[Yak: request from Jonas Lund, a name from Slack that Yak has not verified]')
+        ->not->toContain('Priya Nair')
+        ->and($turn['message']->author_user_id)->toBeNull()
+        ->and($turn['message']->author_name)->toBe('Jonas Lund')
+        ->and($turn['message']->source)->toBe('slack');
+});
+
+it('names an outside Linear commenter as an unverified speaker', function () {
+    $context = pendingRunYak(['source' => 'linear', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => 'Sam Example']);
+
+    (new RunYakJob($context['task']))->handle();
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->toContain('[Yak: request from Sam Example, a name from Linear that Yak has not verified]')
+        ->and($turn['message']->author_user_id)->toBeNull()
+        ->and($turn['message']->source)->toBe('linear');
+});
+
+it('names a GitHub reviewer with no Yak account as an unverified speaker', function () {
+    config()->set('yak.channels.github.installation_id', 4242);
+    GitHubInstallationToken::create(['installation_id' => 4242, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
+    ReviewFeedbackTriage::fake(['none']);
+    Http::fake(['api.github.com/*' => Http::response([], 200)]);
+    $context = pendingRunYak(['source' => 'github', 'started_by_user_id' => $this->priya->id, 'branch_name' => 'yak/CSV-1', 'session_id' => 'sess', 'pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9]);
+    YakTask::query()->whereKey($context['task']->id)->update(['repo' => 'acme/web', 'status' => TaskStatus::Success->value]);
+    Repository::factory()->create(['slug' => 'acme/web', 'path' => '/home/yak/repos/web', 'default_branch' => 'main']);
+
+    (new TriageReviewJob($context['task']->id, 500, 9, 'changes_requested', 'The retry loop is wrong.', 'reviewer-without-account'))->handle(app(AppService::class));
+
+    $child = YakTask::query()->where('parent_task_id', $context['task']->id)->firstOrFail();
+    runOnContextThread($context, $child);
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->toContain('[Yak: request from reviewer-without-account, a name from GitHub that Yak has not verified]')
+        ->and($turn['message']->author_user_id)->toBeNull()
+        ->and($turn['message']->author_name)->toBe('reviewer-without-account')
+        ->and($turn['message']->source)->toBe('github');
+});
+
+it('names the Yak user when the replier has one', function () {
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $context = pendingRunYak(['source' => 'slack', 'started_by_user_id' => $this->priya->id, 'author_user_id' => $jonas->id, 'author_name' => 'jonas']);
+
+    (new RunYakJob($context['task']))->handle();
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->toContain('[Yak: request from Jonas Lund]')
+        ->and($turn['message']->author_user_id)->toBe($jonas->id)
+        ->and($turn['message']->author_name)->toBe('Jonas Lund');
+});
+
+it('names the starter for a task started in Yak', function () {
+    $context = pendingRunYak(['source' => 'dashboard', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => 'Priya Nair']);
+
+    (new RunYakJob($context['task']))->handle();
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->toContain('[Yak: request from Priya Nair]')
+        ->and($turn['message']->author_user_id)->toBe($this->priya->id)
+        ->and($turn['message']->source)->toBe('thread');
+});
+
+it('a thread started in Yak names its starter as verified', function () {
+    $fakes = fakeTurnCollaborators();
+    $sent = [];
+    $fakes['commands']->shouldReceive('startRunner');
+    $fakes['commands']->shouldReceive('turn')->andReturnUsing(function ($thread, $uuid, $text) use (&$sent) {
+        $sent[] = ['command' => 'turn', 'text' => $text];
+    });
+    $fakes['resolver']->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->create(), 'sonnet'));
+    Repository::factory()->create(['slug' => 'acme/widgets', 'path' => '/home/yak/repos/widgets', 'default_branch' => 'main']);
+    app()->bind(ThreadShell::class, fn () => new FakeSandboxManager);
+
+    $thread = app(ThreadStarter::class)->start($this->priya, 'acme/widgets', TaskMode::Fix, 'Fix the CSV export', null, null);
+    Thread::query()->whereKey($thread->id)->update(['sandbox_state' => 'running']);
+    (new RunYakJob(YakTask::query()->where('thread_id', $thread->id)->sole()))->handle();
+
+    $turn = startedTurn(['sent' => $sent, 'thread' => $thread]);
+    expect(strtok($turn['text'], "\n"))->toBe('[Yak: request from Priya Nair]')
+        ->and($turn['message']->author_user_id)->toBe($this->priya->id)
+        ->and($turn['message']->author_name)->toBe('Priya Nair')
+        ->and($turn['message']->source)->toBe('thread');
+});
+
+it('names the person who answered a parked question', function () {
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $context = pendingRunYak(['source' => 'dashboard', 'started_by_user_id' => $this->priya->id, 'author_user_id' => $this->priya->id]);
+    $context['task']->recordClarificationRound([], 'Which database?');
+    $context['task']->recordClarificationAnswers([], 'Use the replica.', 'Jonas Lund', $jonas->id);
+
+    (new RunYakJob($context['task']->refresh()))->handle();
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->toContain('[Yak: request from Jonas Lund]')->not->toContain('Priya Nair')
+        ->and($turn['message']->author_user_id)->toBe($jonas->id);
+});
+
+it('keeps the speaker on a retry', function () {
+    $context = pendingRunYak(['source' => 'slack', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => 'Jonas Lund']);
+    (new RunYakJob($context['task']))->handle();
+    $firstRunId = TaskRun::query()->where('thread_id', $context['thread']->id)->latest('id')->value('id');
+
+    TaskRun::query()->where('thread_id', $context['thread']->id)->update(['turn_state' => TurnState::Failed->value]);
+    Thread::query()->whereKey($context['thread']->id)->update(['lock_holder' => 'none', 'lock_turn_id' => null]);
+    YakTask::query()->whereKey($context['task']->id)->update(['status' => TaskStatus::Retrying->value]);
+    (new RetryYakJob($context['task']->refresh()))->handle();
+
+    $retry = startedTurn($context);
+    expect(TaskRun::query()->where('thread_id', $context['thread']->id)->latest('id')->value('id'))->toBeGreaterThan($firstRunId);
+    expect($retry['text'])->toContain('[Yak: request from Jonas Lund, a name from Slack that Yak has not verified]')
+        ->and($retry['message']->author_name)->toBe('Jonas Lund')
+        ->and($retry['message']->author_user_id)->toBeNull();
+});
+
+it('puts no person on a task whose source is Yak itself', function () {
+    $context = pendingRunYak(['source' => 'ci', 'started_by_user_id' => $this->priya->id, 'author_user_id' => null, 'author_name' => null]);
+
+    (new RunYakJob($context['task']))->handle();
+
+    $turn = startedTurn($context);
+    expect($turn['text'])->not->toContain('[Yak: request from')
+        ->and($turn['message']->author_user_id)->toBeNull()
+        ->and($turn['message']->author_name)->toBeNull();
+});
