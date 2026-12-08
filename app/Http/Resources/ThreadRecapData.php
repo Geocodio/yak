@@ -55,24 +55,36 @@ class ThreadRecapData
             return null;
         }
 
-        $text = SecretRedactor::redact($resultText);
-        $text = preg_replace('/^```.*?^```[^\n]*$/ms', '', $text) ?? $text;
+        $isInFence = false;
+        $closing = null;
 
-        $lines = array_filter(
-            array_map('trim', explode("\n", $text)),
-            fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:') && ! str_starts_with($line, '```'),
-        );
+        foreach (explode("\n", SecretRedactor::redact($resultText)) as $raw) {
+            $line = trim($raw);
 
-        if ($lines === []) {
-            return null;
+            if (str_starts_with($line, '```')) {
+                $isInFence = ! $isInFence;
+
+                continue;
+            }
+
+            if ($isInFence || str_starts_with($line, '[Yak:')) {
+                continue;
+            }
+
+            $line = preg_replace('/^(?:(?:#+|>|[-*+]|\d+\.)\s*)+/', '', $line) ?? $line;
+            $line = preg_replace('/\[([^\]]*)\]\([^)]*\)/', '$1', $line) ?? $line;
+            $line = str_replace(['**', '__', '`'], '', $line);
+            $line = trim(preg_replace('/\s+/', ' ', $line) ?? $line);
+            $line = preg_replace('/^[\p{So}\p{Sk}\x{FE0F}\x{200D}\s]+/u', '', $line) ?? $line;
+
+            if (preg_match('/^[\p{P}\p{S}\s]*$/u', $line) || preg_match('/^(?:Generated with|Co-Authored-By:|Claude-Session:)/i', $line) || preg_match('#^https?://\S+$#i', $line)) {
+                continue;
+            }
+
+            $closing = $line;
         }
 
-        $line = (string) end($lines);
-        $line = preg_replace('/^(?:(?:#+|>|[-*+]|\d+\.)\s*)+/', '', $line) ?? $line;
-        $line = str_replace(['**', '__', '`'], '', $line);
-        $line = trim(preg_replace('/\s+/', ' ', $line) ?? $line);
-
-        return $line === '' ? null : Str::limit($line, self::CLOSING_LINE_LIMIT, '…');
+        return $closing === null ? null : Str::limit($closing, self::CLOSING_LINE_LIMIT, '…');
     }
 
     /**
