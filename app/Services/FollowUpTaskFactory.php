@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Facades\Telemetry;
 use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\SendNotificationJob;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
@@ -54,8 +56,10 @@ class FollowUpTaskFactory
         if (ClearCommand::matches($instructions) && $head->thread_id !== null) {
             $thread = Thread::query()->findOrFail($head->thread_id);
 
-            // A decision that waits for an answer keeps the conversation: nothing is cleared from a channel either.
+            // A decision that waits for an answer keeps the conversation: nothing is cleared from a channel either, and the channel hears why.
             if (ClearCommand::isBlockedByDecision($thread)) {
+                SendNotificationJob::dispatch($head, NotificationType::Error, ClearCommand::DECISION_OPEN_SENTENCE);
+
                 return null;
             }
 
