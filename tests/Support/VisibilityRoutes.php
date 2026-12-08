@@ -62,6 +62,7 @@ class VisibilityRoutes
         'threads.decisions.store' => ['POST', '/threads/{thread}/decisions', ['request_id' => 5, 'reason' => 'They change the same board.'], 302],
         'threads.decisions.choose' => ['POST', '/threads/{thread}/decisions/5/choice', ['choice' => 'first'], 404],
         'threads.decisions.prefer' => ['PUT', '/threads/{thread}/decisions/5/preference', ['variant' => 'a'], 404],
+        'threads.decisions.withdraw' => ['POST', '/threads/{thread}/decisions/5/withdrawal', [], 404],
         'threads.decisions.pick' => ['POST', '/threads/{thread}/decisions/5/pick', ['pick' => 'a'], 404],
         'threads.notes.update' => ['PATCH', '/threads/{thread}/notes/5', ['body' => 'Edited'], 404],
         'threads.notes.destroy' => ['DELETE', '/threads/{thread}/notes/5', [], 404],
