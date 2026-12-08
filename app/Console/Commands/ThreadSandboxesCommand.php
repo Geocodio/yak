@@ -12,6 +12,7 @@ use App\Models\SandboxEviction;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
@@ -167,6 +168,7 @@ class ThreadSandboxesCommand extends Command
 
             $thread->update(['blocked_reason' => null, 'blocked_at' => null]);
             ThreadSandboxSlotFreed::dispatch($thread);
+            app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after a sandbox slot freed');
             $freeSlots--;
         }
     }

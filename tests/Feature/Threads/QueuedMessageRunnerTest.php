@@ -11,6 +11,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
@@ -18,6 +19,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Jobs\AfterTurn\RetryQueuedMessageStartJob;
+use App\Jobs\RetryThreadRestoreJob;
 use App\Listeners\DispatchAfterTurnWork;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
@@ -33,6 +35,7 @@ use App\Services\Threads\NothingToStart;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnTracker;
 use Carbon\CarbonImmutable;
@@ -607,3 +610,71 @@ it('sends no push and records no handover in a thread with one person', function
         ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->count())->toBe(0);
     $push->assertNothingSent();
 });
+
+/**
+ * The thread a block lifted from, with two people's requests waiting behind a finished turn.
+ *
+ * @return array{0: Thread, 1: TaskRun}
+ */
+function blockedThreadWithWaitingRequests(ThreadBlockReason $reason, ?QueuePauseReason $pause = null): array
+{
+    [$thread, $run] = completedTurnWithTwoQueuedPeople();
+    $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => now(), 'queue_paused_reason' => $pause, 'queue_paused_at' => $pause === null ? null : now()])->save();
+
+    return [$thread->refresh(), $run];
+}
+
+function liftRepositoryBlock(Thread $thread): void
+{
+    $repository = Repository::factory()->create(['slug' => $thread->repo, 'setup_status' => 'running', 'sandbox_snapshot' => null]);
+    $repository->update(['setup_status' => 'ready', 'sandbox_snapshot' => 'yak-tpl/ready']);
+}
+
+function liftSandboxSlotBlock(Thread $thread): void
+{
+    config(['yak.threads.awake_cap' => 3, 'yak.threads.person_awake_cap' => 3]);
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Stopped, 'sandbox_container' => null, 'last_activity_at' => now()])->save();
+    test()->artisan('yak:thread-sandboxes')->assertSuccessful();
+}
+
+function liftRestoreBlock(Thread $thread): void
+{
+    $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('restoreIfNeeded')->andReturnUsing(function (Thread $restored): SandboxWake {
+        Thread::query()->whereKey($restored->id)->update(['blocked_reason' => null, 'blocked_at' => null]);
+
+        return SandboxWake::ready();
+    });
+    (new RetryThreadRestoreJob($thread))->handle($sandbox);
+}
+
+it('starts the next waiting request when a block is lifted, and says why', function (ThreadBlockReason $reason, Closure $lift, string $because) {
+    [$thread, $run] = blockedThreadWithWaitingRequests($reason);
+
+    $lift($thread);
+
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->where('payload->kind', 'queue.started')->sole();
+
+    expect(newRunsOf($thread, $run))->toBe(1)
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->prompt)->toContain('Rename the helper')
+        ->and($thread->refresh()->blocked_reason)->toBeNull()
+        ->and($event->payload['text'])->toBe($because);
+})->with([
+    'repository' => [ThreadBlockReason::WaitingForRepository, liftRepositoryBlock(...), 'resumed after the repository was ready'],
+    'sandbox slot' => [ThreadBlockReason::WaitingForSandbox, liftSandboxSlotBlock(...), 'resumed after a sandbox slot freed'],
+    'restore finished' => [ThreadBlockReason::WaitingForSandbox, liftRestoreBlock(...), 'resumed after the sandbox was ready'],
+    'restore failed, then fixed' => [ThreadBlockReason::RestoreFailed, liftRestoreBlock(...), 'resumed after the sandbox was ready'],
+]);
+
+it('keeps waiting for Resume when a person stopped the queue or a turn failed, even if the block lifts', function (ThreadBlockReason $reason, Closure $lift, QueuePauseReason $pause) {
+    [$thread, $run] = blockedThreadWithWaitingRequests($reason, $pause);
+
+    $lift($thread);
+
+    expect(newRunsOf($thread, $run))->toBe(0)
+        ->and($thread->refresh()->queue_paused_reason)->toBe($pause);
+})->with([
+    'repository, stopped' => [ThreadBlockReason::WaitingForRepository, liftRepositoryBlock(...), QueuePauseReason::Stopped],
+    'sandbox slot, stopped' => [ThreadBlockReason::WaitingForSandbox, liftSandboxSlotBlock(...), QueuePauseReason::Stopped],
+    'restore, failed' => [ThreadBlockReason::RestoreFailed, liftRestoreBlock(...), QueuePauseReason::Failed],
+]);
