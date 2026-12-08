@@ -300,7 +300,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
         }
 
-        $routed = $this->routeSiblingEvent(
+        $routed = $this->routeThreadRepository(
             $request,
             $this->checkSuitePullRequestNumbers($request),
             $branch,
@@ -308,8 +308,10 @@ class WebhookController extends Controller
             (string) $request->input('check_suite.head_repository.full_name', ''),
         );
 
-        if ($routed !== null) {
-            return $this->handleSiblingCheckSuite($request, $github, $routed);
+        // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
+        // to the branch without a run, so their CI goes through the repo row like any other repo of the thread.
+        if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->hasCodeRunAwaitingCi($branch)))) {
+            return $this->handleThreadRepositoryCheckSuite($request, $github, $routed);
         }
 
         // Follow-ups push to their parent's branch. A newer run can start while
@@ -371,6 +373,18 @@ class WebhookController extends Controller
      */
     private function routeSiblingEvent(Request $request, array $prNumbers, ?string $branch = null, ?string $headSha = null, ?string $headRepositoryFullName = null): ?RoutedPullRequest
     {
+        $routed = $this->routeThreadRepository($request, $prNumbers, $branch, $headSha, $headRepositoryFullName);
+
+        return $routed?->isPrimary ? null : $routed;
+    }
+
+    /**
+     * The thread repo row a PR event belongs to, primary or not.
+     *
+     * @param  list<int>  $prNumbers
+     */
+    private function routeThreadRepository(Request $request, array $prNumbers, ?string $branch = null, ?string $headSha = null, ?string $headRepositoryFullName = null): ?RoutedPullRequest
+    {
         $repoFullName = (string) $request->input('repository.full_name', '');
 
         if ($repoFullName === '') {
@@ -383,7 +397,7 @@ class WebhookController extends Controller
             $routed = $router->route($repoFullName, $number, $branch, $headSha, $headRepositoryFullName);
 
             if ($routed !== null) {
-                return $routed->isPrimary ? null : $routed;
+                return $routed;
             }
         }
 
@@ -400,7 +414,19 @@ class WebhookController extends Controller
         ));
     }
 
-    private function handleSiblingCheckSuite(Request $request, AppService $github, RoutedPullRequest $routed): JsonResponse
+    /**
+     * Whether a code run on the branch still waits on CI, so a result for it goes to that run.
+     */
+    private function hasCodeRunAwaitingCi(string $branch): bool
+    {
+        return YakTask::query()
+            ->where('branch_name', $branch)
+            ->where('answer_only', false)
+            ->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Running, TaskStatus::Retrying])
+            ->exists();
+    }
+
+    private function handleThreadRepositoryCheckSuite(Request $request, AppService $github, RoutedPullRequest $routed): JsonResponse
     {
         if (! $routed->row->isChangesRepo()) {
             return response()->json(['ok' => true, 'skipped' => 'context repo']);

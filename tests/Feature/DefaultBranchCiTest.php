@@ -8,11 +8,15 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\DefaultBranchCi;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -280,4 +284,49 @@ test('only one caller claims a default branch head when green jobs race', functi
 
     expect($defaultBranchCi->claimDefaultBranchHead($first, $this->repository))->not->toBeNull()
         ->and($defaultBranchCi->claimDefaultBranchHead($stale, $this->repository))->toBeNull();
+});
+
+describe('a thread branch', function () {
+    beforeEach(function () {
+        $this->row = ThreadRepository::factory()->for(Thread::factory())->withPullRequest(7)->create(['repo' => 'org/widgets', 'branch' => 'yak/fix']);
+    });
+
+    test('behind a default branch that passes its failing checks is updated once per default branch head, with no retry', function () {
+        Queue::fake();
+        fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'success'], behindBy: 18);
+        $retry = app(RepositoryCiRetry::class);
+
+        $retry->handleResult($this->row, false, '## Security Audit', 'abc');
+
+        expect(sentTo('pulls/7/update-branch'))->toBeTrue()
+            ->and($this->row->refresh()->ci_status)->toBe('running')
+            ->and($this->row->ci_retry_count)->toBe(0);
+        Queue::assertNotPushed(RetryRepositoryCiJob::class);
+
+        $retry->handleResult($this->row, false, '## Security Audit', 'abd');
+
+        Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => $job->conflictingDefaultBranch === null);
+    });
+
+    test('whose update conflicts gets a fix turn that merges the default branch first', function () {
+        Queue::fake();
+        fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'success'], behindBy: 3, extra: [
+            '*pulls/7/update-branch' => Http::response(['message' => 'merge conflict'], 422),
+        ]);
+
+        app(RepositoryCiRetry::class)->handleResult($this->row, false, '## Security Audit', 'abc');
+
+        expect($this->row->refresh()->ci_status)->toBe('failing');
+        Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => $job->conflictingDefaultBranch === 'main');
+    });
+
+    test('that is current with the default branch goes straight to a fix turn', function () {
+        Queue::fake();
+        fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'success']);
+
+        app(RepositoryCiRetry::class)->handleResult($this->row, false, '## Security Audit', 'abc');
+
+        expect(sentTo('update-branch'))->toBeFalse();
+        Queue::assertPushed(RetryRepositoryCiJob::class);
+    });
 });

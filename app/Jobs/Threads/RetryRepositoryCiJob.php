@@ -28,7 +28,10 @@ class RetryRepositoryCiJob implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 600;
 
-    public function __construct(public readonly int $threadRepositoryId, public readonly ?string $output = null)
+    /**
+     * @param  string|null  $conflictingDefaultBranch  The default branch Yak could not merge into the repo's branch, when it conflicted
+     */
+    public function __construct(public readonly int $threadRepositoryId, public readonly ?string $output = null, public readonly ?string $conflictingDefaultBranch = null)
     {
         $this->onQueue('yak-claude');
     }
@@ -78,7 +81,7 @@ class RetryRepositoryCiJob implements ShouldBeUnique, ShouldQueue
         $sandboxes->exec($thread, ['bash', '-lc', 'cd ' . escapeshellarg($row->sandbox_path) . " && git fetch origin {$branch} && git reset --hard origin/{$branch} && git clean -fd"]);
 
         try {
-            $turns->start($headTask, RepositoryTurnPrompts::ciFailure($row, $this->output), null, null, TaskRunKind::RepositoryEvent);
+            $turns->start($headTask, RepositoryTurnPrompts::ciFailure($row, $this->output, $this->conflictingDefaultBranch), null, null, TaskRunKind::RepositoryEvent);
         } catch (ThreadBusy) {
             $this->release(30);
         }

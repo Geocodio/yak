@@ -7,19 +7,23 @@ use App\Enums\NotificationType;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\DefaultBranchCi;
 use App\Services\Teleport\HeldEvents;
 use Illuminate\Support\Str;
 
 /**
  * Acts on a CI result for one repo of a thread. Each repo has its own retry
- * budget (`ci_retry_count`), so one repo failing never spends another's.
+ * budget (`ci_retry_count`), so one repo failing never spends another's; a
+ * green result refills it. A red result on a branch behind the default branch
+ * first updates the branch, since the failure may come from the stale base.
  */
 class RepositoryCiRetry
 {
-    public function __construct(private readonly HeldEvents $heldEvents) {}
+    public function __construct(private readonly HeldEvents $heldEvents, private readonly DefaultBranchCi $defaultBranchCi) {}
 
     /**
      * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string}>|null  $checks
@@ -48,7 +52,7 @@ class RepositoryCiRetry
         }
 
         if ($passed) {
-            $row->forceFill(['ci_status' => 'passing', 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
+            $row->forceFill(['ci_status' => 'passing', 'ci_retry_count' => 0, 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
 
             if ($row->pull_request_url === null) {
                 OpenRepositoryPullRequestJob::dispatch($row->id);
@@ -57,11 +61,20 @@ class RepositoryCiRetry
             return;
         }
 
+        $repository = Repository::query()->where('slug', $row->repo)->first();
+        $synced = $repository === null ? null : $this->defaultBranchCi->syncStaleThreadBranch($row, $repository);
+
+        if ($synced === true) {
+            $row->forceFill(['ci_status' => 'running', 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
+
+            return;
+        }
+
         $row->forceFill(['ci_status' => 'failing', 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
 
         if ($row->ci_retry_count < (int) config('yak.max_attempts')) {
             $row->increment('ci_retry_count');
-            RetryRepositoryCiJob::dispatch($row->id, $output);
+            RetryRepositoryCiJob::dispatch($row->id, $output, $synced === false ? $repository?->default_branch : null);
 
             return;
         }

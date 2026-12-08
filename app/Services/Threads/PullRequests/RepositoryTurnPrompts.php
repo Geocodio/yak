@@ -15,9 +15,15 @@ final class RepositoryTurnPrompts
 {
     private const OUTPUT_LIMIT = 6000;
 
-    public static function ciFailure(ThreadRepository $row, ?string $output): string
+    public static function ciFailure(ThreadRepository $row, ?string $output, ?string $conflictingDefaultBranch = null): string
     {
         $prompt = self::header($row) . "\n\nCI failed on this pull request. Fix the failure in {$row->sandbox_path} only and commit it. Yak pushes the branch.";
+
+        if ($conflictingDefaultBranch !== null) {
+            $prompt .= "\n\nThe branch is behind {$conflictingDefaultBranch}, and the failing checks pass there, so the failure may come from the stale base."
+                . " Yak could not merge {$conflictingDefaultBranch} in because it conflicts. First fetch and merge origin/{$conflictingDefaultBranch}, resolve the conflicts and commit the merge;"
+                . ' then fix only what still fails.';
+        }
 
         if ($output !== null && trim($output) !== '') {
             $prompt .= "\n\nFailure output:\n" . Str::limit($output, self::OUTPUT_LIMIT);
