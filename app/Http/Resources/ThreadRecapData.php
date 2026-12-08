@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
 use App\Models\ThreadNote;
+use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
 use App\Services\Threads\Decisions\DecisionText;
@@ -39,6 +40,8 @@ class ThreadRecapData
     public const CLOSING_LINE_LIMIT = 160;
 
     public const EXCERPT_LIMIT = 120;
+
+    public const REQUEST_LIMIT = 80;
 
     /**
      * The last plain line of Claude's final result text, without code, markdown or secrets.
@@ -160,6 +163,7 @@ class ThreadRecapData
         }
 
         $stored = TaskRun::query()->whereKey(array_column($candidates, 'runId'))->get(['id', 'turn_state', 'finished_at', 'started_at', 'last_result_event'])->keyBy('id');
+        $asked = self::askedTexts(array_column($candidates, 'runId'));
         $items = [];
 
         foreach ($candidates as $summary) {
@@ -170,7 +174,7 @@ class ThreadRecapData
             }
 
             $isNew = $startedAfter[$summary['runId']] || ($since !== null && $run->finished_at !== null && $run->finished_at->greaterThan($since));
-            $text = $isNew ? self::requestText($viewer, $summary, $run) : null;
+            $text = $isNew ? self::requestText($viewer, $summary, $run, $asked[$run->id] ?? null) : null;
             $at = $run->finished_at ?? $run->started_at;
 
             if ($text !== null) {
@@ -182,9 +186,44 @@ class ThreadRecapData
     }
 
     /**
+     * What each run was asked, in one query: the first line of the first message of the run that people read in the
+     * conversation, cut to `REQUEST_LIMIT` characters. A message that shows as a card (a note set, a decision, answers,
+     * a review) has no plain request, and the `[Yak: ...]` line that Claude reads is never part of the stored text.
+     *
+     * @param  list<int|string>  $runIds
+     * @return array<int, string>
+     */
+    private static function askedTexts(array $runIds): array
+    {
+        $asked = [];
+
+        $rows = ThreadTurnMessage::query()
+            ->whereIn('task_run_id', $runIds)
+            ->whereNull('note_set')->whereNull('decision')->whereNull('answered_questions')->whereNull('review_feedback')
+            ->whereNotNull('text')->where('text', '!=', '')
+            ->orderBy('id')
+            ->get(['task_run_id', 'text']);
+
+        foreach ($rows as $row) {
+            if (isset($asked[$row->task_run_id])) {
+                continue;
+            }
+
+            $lines = array_filter(array_map('trim', explode("\n", SecretRedactor::redact((string) $row->text))), fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:'));
+            $line = trim((string) preg_replace('/\s+/', ' ', (string) reset($lines)));
+
+            if ($line !== '') {
+                $asked[$row->task_run_id] = Str::limit($line, self::REQUEST_LIMIT, '…');
+            }
+        }
+
+        return $asked;
+    }
+
+    /**
      * @param  RunSummary  $summary
      */
-    private static function requestText(User $viewer, array $summary, TaskRun $run): ?string
+    private static function requestText(User $viewer, array $summary, TaskRun $run, ?string $asked): ?string
     {
         $closing = self::closingLine(is_array($run->last_result_event) ? (string) ($run->last_result_event['result'] ?? '') : null);
         $isActive = in_array($run->turn_state, ThreadTurns::ACTIVE_STATES, true);
@@ -197,7 +236,7 @@ class ThreadRecapData
             };
         }
 
-        return 'asked. ' . match (true) {
+        return ($asked === null ? 'asked' : "asked for “{$asked}”") . '. ' . match (true) {
             $isActive => 'Claude is working on it.',
             $run->turn_state === TurnState::Completed => $closing === null ? 'Done.' : "Claude: “{$closing}”",
             $run->turn_state === TurnState::Failed => 'The turn failed.',

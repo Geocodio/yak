@@ -41,7 +41,7 @@ function recapWorld(): array
  */
 function recapAsk(Thread $thread, User $person, string $text): TaskRun
 {
-    return app(ThreadTurns::class)->start($thread->headTask() ?? throw new LogicException('The thread has no task.'), $text, $person, 'sonnet', TaskRunKind::FollowUp);
+    return app(ThreadTurns::class)->start($thread->headTask() ?? throw new LogicException('The thread has no task.'), $text, $person, 'sonnet', TaskRunKind::FollowUp, shownText: $text);
 }
 
 /**

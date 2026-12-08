@@ -72,10 +72,23 @@ it("lists a request Jonas made after Priya left with Claude's closing line", fun
     expect($recap['items'])->toHaveCount(1)
         ->and($recap['items'][0]['kind'])->toBe('request')
         ->and($recap['items'][0]['person']['id'])->toBe($jonas->id)
-        ->and($recap['items'][0]['text'])->toBe('asked. Claude: “The Won column is now Closed.”')
+        ->and($recap['items'][0]['text'])->toBe('asked for “Change something”. Claude: “The Won column is now Closed.”')
         ->and($recap['since'])->toBe($view->last_seen_at->toIso8601String())
         ->and($recap['afterSequence'])->toBe($view->last_read_sequence)
         ->and($recap['hasEarlier'])->toBeFalse();
+});
+
+it('says what was asked: the first line, cut at 80 characters, never the Yak line', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    $long = 'Sort the cards by next step and show the owner on every card so that nobody has to open one to see who has it';
+    finishRecapTurn($thread, recapAsk($thread, $jonas, "[Yak: request from Jonas Lund]\n{$long}\nA second line."), 'Sorted.');
+
+    $text = recapFor($thread, $priya)['items'][0]['text'];
+
+    expect($text)->toBe('asked for “' . mb_substr($long, 0, 79) . '…”. Claude: “Sorted.”')
+        ->and($text)->not->toContain('[Yak:')
+        ->and($text)->not->toContain('second line');
 });
 
 it('names who stopped it', function () {
@@ -88,9 +101,9 @@ it('names who stopped it', function () {
     $forElena = collect(recapFor($thread, $elena)['items'])->firstWhere('person.id', $jonas->id);
     $forPriya = recapFor($thread, $priya)['items'][0];
 
-    expect($forElena['text'])->toBe('asked. Stopped by Priya.')
+    expect($forElena['text'])->toBe('asked for “Keep the Lost column”. Stopped by Priya.')
         ->and($forPriya['person']['id'])->toBe($jonas->id)
-        ->and($forPriya['text'])->toBe('asked. Stopped by you.');
+        ->and($forPriya['text'])->toBe('asked for “Keep the Lost column”. Stopped by you.');
 });
 
 it('says a failed turn failed and a running one is running', function (?TurnState $end, string $text) {
@@ -109,8 +122,8 @@ it('says a failed turn failed and a running one is running', function (?TurnStat
     expect($items)->toHaveCount(1)
         ->and($items[0]['text'])->toBe($text);
 })->with([
-    'failed' => [TurnState::Failed, 'asked. The turn failed.'],
-    'running' => [null, 'asked. Claude is working on it.'],
+    'failed' => [TurnState::Failed, 'asked for “Keep the Lost column”. The turn failed.'],
+    'running' => [null, 'asked for “Keep the Lost column”. Claude is working on it.'],
 ]);
 
 it("lists the viewer's own request that finished while they were away", function () {
@@ -123,7 +136,7 @@ it("lists the viewer's own request that finished while they were away", function
 
     expect($items)->toHaveCount(1)
         ->and($items[0]['person']['id'])->toBe($priya->id)
-        ->and($items[0]['text'])->toBe('asked. Claude: “The footer is fixed.”');
+        ->and($items[0]['text'])->toBe('asked for “Change something”. Claude: “The footer is fixed.”');
 });
 
 it("leaves out the viewer's own comments and shows nothing when only they commented", function () {
@@ -168,7 +181,7 @@ it('keeps the newest eight in order and says more happened', function () {
 
     expect($recap['items'])->toHaveCount(8)
         ->and($times)->toBe(collect($times)->sort()->values()->all())
-        ->and(end($recap['items'])['text'])->toBe('asked. Claude: “Result 6.”')
+        ->and(end($recap['items'])['text'])->toBe('asked for “Change something”. Claude: “Result 6.”')
         ->and($recap['hasEarlier'])->toBeTrue();
 });
 
@@ -213,7 +226,7 @@ it('places an old seen row by its time', function () {
     [$recap, $queries] = countingQueries(fn () => ThreadRecapData::for($thread, $priya, $runs));
 
     expect(array_column($recap['items'], 'text'))->toBe(['commented: “After she looked”'])
-        ->and($queries)->toBe(5);
+        ->and($queries)->toBe(6);
 });
 
 it("does not list the viewer's earlier request when only a comment followed it", function () {
@@ -237,7 +250,7 @@ it('lists a request that began before the viewer left and ended after', function
 
     expect($items)->toHaveCount(1)
         ->and($items[0]['person']['id'])->toBe($jonas->id)
-        ->and($items[0]['text'])->toBe('asked. Claude: “The Lost column stays.”');
+        ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Claude: “The Lost column stays.”');
 });
 
 it("keeps an outside sender's stored name and no id", function () {
@@ -254,7 +267,7 @@ it("keeps an outside sender's stored name and no id", function () {
     expect($items)->toHaveCount(2)
         ->and($items[1]['person']['id'])->toBeNull()
         ->and($items[1]['person']['name'])->toBe('Sam Example')
-        ->and($items[1]['text'])->toBe('asked. Claude: “The footer is fixed.”');
+        ->and($items[1]['text'])->toBe('asked for “Fix the footer”. Claude: “The footer is fixed.”');
 });
 
 it("skips Claude's own follow-up without a closing line and names Claude with one", function () {
@@ -371,5 +384,5 @@ it('builds the recap in a fixed number of queries', function () {
     $small = $count(1, 1, 2, 1, 1);
     $large = $count(6, 12, 4, 9, 4);
 
-    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(6);
+    expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(7);
 });

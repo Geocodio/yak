@@ -133,7 +133,7 @@ it('shows Priya the line and the card when she comes back', function (string $th
         ->assertPresent(RECAP_LINE)
         ->assertSeeIn(RECAP_LINE, 'New since you left at')
         ->assertSeeIn(RECAP_CARD, 'Since you left')
-        ->assertSeeIn(RECAP_CARD, 'Jonas asked. Claude: “The Won column is now Closed.”')
+        ->assertSeeIn(RECAP_CARD, 'Jonas asked for “Change something”. Claude: “The Won column is now Closed.”')
         ->assertSeeIn(RECAP_CARD, 'commented: “Comment 1 for the team')
         ->assertSeeIn('[data-testid="thread-recap-now"]', 'Nothing queued. Waiting for the next request.')
         ->screenshot(filename: "step-5-returning-{$theme}")
@@ -320,7 +320,7 @@ it('shows the line and the card when Priya comes back to a tab hidden while Jona
     setTabVisibility($page, 'visible')->wait(2)
         ->assertPresent(RECAP_LINE)
         ->assertSeeIn(RECAP_CARD, 'Since you left')
-        ->assertSeeIn(RECAP_CARD, 'Jonas asked. Claude: “The Won column is now Closed.”')
+        ->assertSeeIn(RECAP_CARD, 'Jonas asked for “Change something”. Claude: “The Won column is now Closed.”')
         ->assertNoJavaScriptErrors();
     expect($page->script('window.__recapReloads'))->toBe(1);
 
@@ -366,7 +366,7 @@ it('tries the recap again without a toast when the request on Priya\'s return fa
 
     $page->wait(5)
         ->assertPresent(RECAP_LINE)
-        ->assertSeeIn(RECAP_CARD, 'Jonas asked. Claude: “The Won column is now Closed.”')
+        ->assertSeeIn(RECAP_CARD, 'Jonas asked for “Change something”. Claude: “The Won column is now Closed.”')
         ->assertNoJavaScriptErrors();
     expect($page->script('window.__sawNetworkToast'))->toBeFalse();
     expect($page->script('window.__recapReloads'))->toBe(2);
