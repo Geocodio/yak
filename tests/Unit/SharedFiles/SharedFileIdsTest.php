@@ -150,17 +150,19 @@ it('adds ids to a file of more than 5 MB that is under the size cap', function (
     expect(SharedFileIds::add($html))->toContain('<p data-yak-id=');
 });
 
-it('puts the memory limit of this process back after a parse, and leaves an unlimited one alone', function () {
+it('raises the memory limit of this process for the work on a parsed file, and puts it back after', function () {
     $before = ini_get('memory_limit');
 
     try {
         ini_set('memory_limit', '128M');
-        SharedFileIds::parse('<html><body><p>Hello</p>' . str_repeat('x', 1024) . '</body></html>');
-        expect(ini_get('memory_limit'))->toBe('128M');
+        $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
+        expect($during)->toBe(SharedFileIds::PARSE_MEMORY_LIMIT)
+            ->and(ini_get('memory_limit'))->toBe('128M');
 
         ini_set('memory_limit', '-1');
-        SharedFileIds::parse('<html><body><p>Hello</p>' . str_repeat('x', 1024) . '</body></html>');
-        expect(ini_get('memory_limit'))->toBe('-1');
+        $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
+        expect($during)->toBe('-1')
+            ->and(ini_get('memory_limit'))->toBe('-1');
     } finally {
         ini_set('memory_limit', $before);
     }
@@ -248,7 +250,7 @@ it('returns a copy that a booted app at the default memory limit can parse again
         . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
         . '$html = ' . $build . ';'
         . '$copy = App\\Services\\SharedFiles\\SharedFileIds::add($html);'
-        . 'App\\Services\\SharedFiles\\SharedFileIds::parse($copy);'
+        . 'App\\Services\\SharedFiles\\SharedFileIds::withParseMemory(fn () => App\\Services\\SharedFiles\\SharedFileIds::parse($copy));'
         . 'echo "parsed";';
     $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
     $process->run();

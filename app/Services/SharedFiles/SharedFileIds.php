@@ -2,6 +2,7 @@
 
 namespace App\Services\SharedFiles;
 
+use Closure;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Dom\Node;
@@ -46,9 +47,9 @@ final class SharedFileIds
     public const string PASS_MEMORY_LIMIT = '512M';
 
     /**
-     * The memory limit `parse` raises this process to before it parses. A copy the child returns parses within about
-     * half of the child's limit, and a 31 MB report parses within about 115 MB: both more than a booted app has left
-     * under the default 128 MB.
+     * The memory limit `withParseMemory` gives this process while it parses and uses a file. A copy the child returns
+     * parses within about half of the child's limit, and a 31 MB report parses within about 115 MB: both more than a
+     * booted app has left under the default 128 MB.
      */
     public const string PARSE_MEMORY_LIMIT = '512M';
 
@@ -151,19 +152,6 @@ final class SharedFileIds
             return null;
         }
 
-        $previousLimit = (string) ini_get('memory_limit');
-        self::raiseMemoryLimitTo(self::PARSE_MEMORY_LIMIT);
-
-        try {
-            return self::parseWithinRaisedLimit($html);
-        } finally {
-            // PHP refuses a limit below the memory in use, so after a large parse the raised limit stays until the next parse.
-            ini_set('memory_limit', $previousLimit);
-        }
-    }
-
-    private static function parseWithinRaisedLimit(string $html): ?ParsedSharedFile
-    {
         try {
             $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
         } catch (Throwable) {
@@ -383,6 +371,28 @@ final class SharedFileIds
     private static function finish(string $prefix, bool $isComplete): string
     {
         return mb_substr($isComplete ? trim($prefix) : ltrim($prefix), 0, 80);
+    }
+
+    /**
+     * Runs the work with this process's memory limit raised to `PARSE_MEMORY_LIMIT`, and puts the earlier limit back
+     * when the work returns. Every `parse` in this process, and every use of the tree it returns, belongs inside the
+     * work: the tree is freed by then, so the earlier limit can be set again. An unlimited or higher limit stays.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public static function withParseMemory(Closure $work): mixed
+    {
+        $previousLimit = (string) ini_get('memory_limit');
+        self::raiseMemoryLimitTo(self::PARSE_MEMORY_LIMIT);
+
+        try {
+            return $work();
+        } finally {
+            ini_set('memory_limit', $previousLimit);
+        }
     }
 
     /**

@@ -82,11 +82,15 @@ class NoteAnchors
      */
     public static function relocateSharedFile(array $anchor, string|ParsedSharedFile $html, ?string $claudesFile = null): ?array
     {
-        $file = is_string($html) ? SharedFileIds::parse($html) : $html;
+        if (is_string($html)) {
+            return SharedFileIds::withParseMemory(function () use ($anchor, $html, $claudesFile): ?array {
+                $file = SharedFileIds::parse($html);
 
-        if ($file === null) {
-            return null;
+                return $file === null ? null : self::relocateSharedFile($anchor, $file, $claudesFile);
+            });
         }
+
+        $file = $html;
 
         $document = $file->document;
         $textStillMatches = fn (Element $element): bool => $anchor['text'] === '' || str_starts_with($file->textOf($element), $anchor['text']);
@@ -188,28 +192,31 @@ class NoteAnchors
             }
 
             $html = $disk->get($keptPath);
-            $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
 
-            if ($parsed === null) {
-                continue;
-            }
+            SharedFileIds::withParseMemory(function () use ($html, $disk, $file, $notesOfFile, $current, &$hasChanged): void {
+                $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
 
-            $claudesFile = $disk->get((string) $file->disk_path);
-
-            foreach ($notesOfFile as $note) {
-                $anchor = $note->sharedFileAnchor();
-
-                if ($anchor['version'] >= $current) {
-                    continue;
+                if ($parsed === null) {
+                    return;
                 }
 
-                $moved = self::relocateSharedFile($anchor, $parsed, is_string($claudesFile) ? $claudesFile : null);
-                $changes = $moved === null
-                    ? ['state' => NoteState::Outdated]
-                    : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];
+                $claudesFile = $disk->get((string) $file->disk_path);
 
-                $hasChanged = ThreadNote::query()->whereKey($note->id)->where('state', NoteState::Ready)->update($changes) > 0 || $hasChanged;
-            }
+                foreach ($notesOfFile as $note) {
+                    $anchor = $note->sharedFileAnchor();
+
+                    if ($anchor['version'] >= $current) {
+                        continue;
+                    }
+
+                    $moved = self::relocateSharedFile($anchor, $parsed, is_string($claudesFile) ? $claudesFile : null);
+                    $changes = $moved === null
+                        ? ['state' => NoteState::Outdated]
+                        : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];
+
+                    $hasChanged = ThreadNote::query()->whereKey($note->id)->where('state', NoteState::Ready)->update($changes) > 0 || $hasChanged;
+                }
+            });
         }
 
         if ($hasChanged) {
