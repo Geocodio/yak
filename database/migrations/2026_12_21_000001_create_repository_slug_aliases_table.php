@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('repository_slug_aliases')) {
+            return;
+        }
+
         Schema::create('repository_slug_aliases', function (Blueprint $table) {
             $table->id();
             $table->foreignId('repository_id')->constrained()->cascadeOnDelete();
