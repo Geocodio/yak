@@ -483,7 +483,7 @@ final class ThreadMessagesData
         }
 
         usort($mentions, fn (string $left, string $right): int => strlen($right) <=> strlen($left));
-        $pattern = '/(?<![^\s(\[{"\'“‘;])(?:' . implode('|', $mentions) . ')(?![\p{L}\p{N}\/])/u';
+        $pattern = '/(?<![^\s(\[{"\'“‘;*_])(?:' . implode('|', $mentions) . ')(?![\p{L}\p{N}\/])/u';
         $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
 
         if ($parts === false) {

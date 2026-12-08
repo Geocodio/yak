@@ -168,9 +168,8 @@ class ThreadComments
     /**
      * The people `@Full Name` names in the comment who can see the thread, never the author. The longest name wins and
      * a matched span is not matched again, so `@Sam Example` is not also `@Sam`. After the full names, `@First` names
-     * the one person who can see the thread with that first name (case ignored); with two such people, which the
-     * author counts in, it names nobody. It also names nobody where the text goes on into another Yak user's full name
-     * (`@Jonas Berg`). An `@` counts only at the start, after a space or after an opening bracket or quote, so one
+     * the one person who can see the thread with that first name (case ignored), not counting the author; with two such people it names nobody. It also names nobody where the text goes on into another Yak user's full name
+     * (`@Jonas Berg`). An `@` counts only at the start, after a space, an opening bracket or quote or a bold or italic mark (`*`, `_`), so one
      * inside an email or web address names nobody; a name ends where no letter, digit or `/` follows, so `@Jonasson`
      * and a scoped package name (`@jonas/widgets`) name nobody. A comment with no `@` reads no user.
      *
@@ -190,7 +189,7 @@ class ThreadComments
         $mentioned = [];
 
         $match = function (string $name, User $candidate, string $notFollowedBy = '') use (&$remaining, &$mentioned, &$typedNames): void {
-            $pattern = '/(?<![^\s(\[{"\'“‘])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}\/])' . $notFollowedBy . '/iu';
+            $pattern = '/(?<![^\s(\[{"\'“‘*_])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}\/])' . $notFollowedBy . '/iu';
             $masked = preg_replace_callback($pattern, function (array $found) use ($candidate, &$mentioned, &$typedNames): string {
                 if (! in_array($candidate, $mentioned, true)) {
                     $mentioned[] = $candidate;
@@ -211,7 +210,7 @@ class ThreadComments
         }
 
         $firstNameOf = fn (User $user): string => mb_strtolower(explode(' ', trim($user->name))[0]);
-        $sharedFirstNames = $everyone->countBy($firstNameOf);
+        $sharedFirstNames = $candidates->countBy($firstNameOf);
 
         foreach ($candidates as $candidate) {
             $firstName = $firstNameOf($candidate);
