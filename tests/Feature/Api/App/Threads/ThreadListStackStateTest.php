@@ -178,6 +178,7 @@ it('tells on each sub-thread row whether the viewer may close it, as the close r
     $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', false);
     $outsider = User::factory()->create();
     expect($childRows($outsider)->has($privateChild->public_id))->toBeFalse();
+    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($outsider))->assertNotFound();
     $closedRoot = Thread::factory()->closed()->create(['created_by_user_id' => $owner->id]);
     $closedChild = Thread::factory()->child($closedRoot)->closed()->create();
     $closedChildRows = collect($this->getJson('/api/app/v1/threads?filter=closed', phoneHeadersFor($owner))->json('threads'))->flatMap(fn (array $row) => $row['children'])->keyBy('id');
