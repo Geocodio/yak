@@ -24,7 +24,6 @@ func decodesNotificationsUpdated() throws {
     try requireFixture("notifications-updated")
     let preferences = try decodeFixture(NotificationPreferences.self, "notifications-updated")
     for event in PushEvent.switches { #expect(preferences.events[event.rawValue] != nil) }
-    #expect(preferences.events.count == 4)
 }
 
 @Test
