@@ -99,6 +99,9 @@ it('matches the longest name', function (string $body, array $expected) {
     'both people' => ['@Sam Example and @Sam', ['Sam Example', 'Sam']],
     'case does not matter' => ['@sam example hi', ['Sam Example']],
     'not inside an email address' => ['mail jo@Sam.example', []],
+    'not inside a web address' => ['see https://example.test/@Sam for details', []],
+    'not a scoped package name' => ['install @sam/widgets first', []],
+    'after an opening bracket or quote' => ['(@Sam) and "@Sam Example"', ['Sam Example', 'Sam']],
 ]);
 
 it('notifies the one person with that first name and marks what was typed', function () {
@@ -118,7 +121,19 @@ it('marks each mention once, also when it is typed twice or as a full name and a
 })->with([
     'the full name twice' => ['@Jonas Lund first, then @Jonas Lund again', '<mark data-mention>@Jonas Lund</mark> first, then <mark data-mention>@Jonas Lund</mark> again'],
     'the full name, then the first name' => ['@Jonas Lund and also @Jonas', '<mark data-mention>@Jonas Lund</mark> and also <mark data-mention>@Jonas</mark>'],
+    'not a longer word' => ['@Jonasson hi and @Jonas', '@Jonasson hi and <mark data-mention>@Jonas</mark>'],
 ]);
+
+it('leaves a web address with an at sign in it alone and marks only text', function () {
+    commentAs($this->priya, $this->thread, 'see https://example.test/@Jonas for details, @Jonas');
+
+    $html = ThreadEvent::query()->where('type', 'comment')->sole()->payload['html'];
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(1)
+        ->and($html)->toContain('href="https://example.test/@Jonas"')
+        ->and(substr_count($html, '<mark data-mention>'))->toBe(1)
+        ->and($html)->toContain(', <mark data-mention>@Jonas</mark>');
+});
 
 it('notifies nobody by a first name two people who can see the thread share, but the full name still works', function () {
     $jonasKim = User::factory()->create(['name' => 'Jonas Kim']);

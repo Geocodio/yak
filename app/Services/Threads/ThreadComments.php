@@ -170,8 +170,9 @@ class ThreadComments
      * a matched span is not matched again, so `@Sam Example` is not also `@Sam`. After the full names, `@First` names
      * the one person who can see the thread with that first name (case ignored); with two such people, which the
      * author counts in, it names nobody. It also names nobody where the text goes on into another Yak user's full name
-     * (`@Jonas Berg`). A name ends at a letter or digit boundary and an `@` inside a word (an email address) names
-     * nobody. A comment with no `@` reads no user.
+     * (`@Jonas Berg`). An `@` counts only at the start, after a space or after an opening bracket or quote, so one
+     * inside an email or web address names nobody; a name ends where no letter, digit or `/` follows, so `@Jonasson`
+     * and a scoped package name (`@jonas/widgets`) name nobody. A comment with no `@` reads no user.
      *
      * @param  list<string>  $typedNames  filled with the names as typed, without the `@`, for marking in the comment's HTML
      * @return list<User>
@@ -189,7 +190,7 @@ class ThreadComments
         $mentioned = [];
 
         $match = function (string $name, User $candidate, string $notFollowedBy = '') use (&$remaining, &$mentioned, &$typedNames): void {
-            $pattern = '/(?<![\p{L}\p{N}])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}])' . $notFollowedBy . '/iu';
+            $pattern = '/(?<![^\s(\[{"\'“‘])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}\/])' . $notFollowedBy . '/iu';
             $masked = preg_replace_callback($pattern, function (array $found) use ($candidate, &$mentioned, &$typedNames): string {
                 if (! in_array($candidate, $mentioned, true)) {
                     $mentioned[] = $candidate;

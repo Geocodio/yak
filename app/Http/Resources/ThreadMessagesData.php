@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
+use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadOrigin;
 use App\Support\AttachmentReferences;
 use App\Support\ChannelCard;
@@ -466,7 +467,10 @@ final class ThreadMessagesData
 
     /**
      * Wraps each `@name` of the rendered HTML in a `<mark data-mention>`, in one pass with the longest name first, so a
-     * name typed twice, or a full name and its first name, is never marked twice.
+     * name typed twice, or a full name and its first name, is never marked twice. Only text between tags is marked,
+     * never an attribute, and with the boundaries {@see ThreadComments} matches by: the `@` starts a text run or
+     * follows a space, an opening bracket or a quote (`;` ends an escaped quote), and no letter, digit or `/` follows
+     * the name.
      *
      * @param  list<string>  $names
      */
@@ -479,8 +483,14 @@ final class ThreadMessagesData
         }
 
         usort($mentions, fn (string $left, string $right): int => strlen($right) <=> strlen($left));
+        $pattern = '/(?<![^\s(\[{"\'“‘;])(?:' . implode('|', $mentions) . ')(?![\p{L}\p{N}\/])/u';
+        $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
 
-        return preg_replace_callback('/' . implode('|', $mentions) . '/u', fn (array $found): string => "<mark data-mention>{$found[0]}</mark>", $html) ?? $html;
+        if ($parts === false) {
+            return $html;
+        }
+
+        return implode('', array_map(fn (string $part): string => str_starts_with($part, '<') ? $part : (preg_replace_callback($pattern, fn (array $found): string => "<mark data-mention>{$found[0]}</mark>", $part) ?? $part), $parts));
     }
 
     /**
