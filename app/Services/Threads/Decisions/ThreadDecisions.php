@@ -33,7 +33,7 @@ use Illuminate\Support\Collection;
 /**
  * A request that cannot be done together with another person's work waits on a decision card until someone in the
  * thread decides. The held request is one waiting message; while the decision is open the queue is paused for it and
- * nothing but an answer lifts that pause. A thread with one person has no decisions and runs no query on them.
+ * nothing but an answer or a withdrawal lifts that pause. A thread with one person has no decisions and runs no query on them.
  */
 class ThreadDecisions
 {

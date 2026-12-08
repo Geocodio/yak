@@ -252,7 +252,7 @@ class ThreadRecapData
 
                 $isLate = $finishedAt !== null && $reply->created_at?->greaterThan($finishedAt) === true;
 
-                if (! ($isLate || $reply->kind === TurnMessageKind::Steer) || $line === null || self::showsAsCard($reply)
+                if ($reply->created_at === null || ! ($isLate || $reply->kind === TurnMessageKind::Steer) || $line === null || self::showsAsCard($reply)
                     || in_array($reply->source, PendingSteeringMessage::YAK_SOURCES, true)
                     || ($reply->author_user_id !== null && $reply->author_user_id === $viewer->id)
                     || ($since !== null && ! $reply->created_at->greaterThan($since))) {

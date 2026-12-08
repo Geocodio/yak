@@ -54,7 +54,7 @@ class ThreadQueue
     }
 
     /**
-     * Holds the queue for an open decision, whatever paused it before. Only an answer lifts it. The caller holds the
+     * Holds the queue for an open decision, whatever paused it before. Only an answer or a withdrawal lifts it. The caller holds the
      * thread row lock and has checked that the thread has shared work and a held request.
      */
     public function pauseForDecisionLocked(Thread $locked, ?User $by): void
