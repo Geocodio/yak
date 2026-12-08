@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Services\Teleport\EnsurePushedBranch;
@@ -27,7 +28,7 @@ class UnpushedCommits
     public function push(Thread $thread): void
     {
         try {
-            $this->pushedBranch->pushPrimaryIfBehind($thread);
+            $isPushed = $this->pushedBranch->pushPrimaryIfBehind($thread);
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not push the thread branch', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
 
@@ -38,6 +39,11 @@ class UnpushedCommits
             ])->save();
 
             return;
+        }
+
+        // The pushed commit starts a new CI run, so an earlier result no longer describes the branch.
+        if ($isPushed) {
+            $thread->repositories()->where('role', RepositoryRole::Primary)->whereNotNull('ci_status')->update(['ci_status' => 'running']);
         }
 
         if ($thread->unpushed_commits_error !== null) {

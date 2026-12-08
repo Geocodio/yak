@@ -14,6 +14,7 @@ use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
+use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -117,4 +118,20 @@ it('waits while another turn runs so two repos retry one after the other', funct
     $job->handle($turns, $sandbox, $sandboxes);
 
     $job->assertReleased(30);
+});
+
+it('refills the retry budget when CI passes', function () {
+    Queue::fake();
+    [, , $extra] = ciRetryThread();
+    $extra->forceFill(['ci_retry_count' => 2])->save();
+
+    app(RepositoryCiRetry::class)->handleResult($extra, true, null, 'abc');
+
+    expect($extra->refresh()->ci_retry_count)->toBe(0);
+});
+
+it('tells the fix turn to merge the default branch first when updating the branch conflicted', function () {
+    $prompt = RepositoryTurnPrompts::ciFailure(ThreadRepository::factory()->make(['repo' => 'acme/web', 'sandbox_path' => '/workspace', 'pull_request_number' => 4]), 'boom', 'master');
+
+    expect($prompt)->toContain('merge origin/master')->toContain('resolve the conflicts');
 });

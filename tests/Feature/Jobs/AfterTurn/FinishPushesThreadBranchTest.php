@@ -134,3 +134,15 @@ it('does not push a branch that has no commits beyond the default branch', funct
     expect(app(EnsurePushedBranch::class)->pushPrimaryIfBehind($thread))->toBeFalse()
         ->and($this->git->git(['branch', '--list', $this->git->branch]))->toBe('');
 });
+
+it('marks the primary repo CI as running once a turn pushes a commit', function () {
+    [, , $thread] = endedTurn();
+    $primary = ThreadRepository::factory()->for($thread)->create(['role' => RepositoryRole::Primary, 'ci_status' => 'passing']);
+    $pushing = Mockery::mock(EnsurePushedBranch::class);
+    $pushing->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(true);
+    app()->instance(EnsurePushedBranch::class, $pushing);
+
+    app(UnpushedCommits::class)->push($thread->fresh());
+
+    expect($primary->fresh()->ci_status)->toBe('running');
+});

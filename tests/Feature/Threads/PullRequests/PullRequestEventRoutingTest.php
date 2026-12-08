@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
@@ -95,6 +96,25 @@ it('keeps primary pull request CI on the task path', function () {
 
     Queue::assertPushed(ProcessCIResultJob::class, fn ($job) => $job->task->is($this->task));
     Queue::assertNotPushed(RetryRepositoryCiJob::class);
+});
+
+it('sends primary pull request CI to the repo row once no run waits on it', function () {
+    $this->task->update(['status' => TaskStatus::Success]);
+
+    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertJson(['dispatched' => true]);
+
+    Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job) => $job->threadRepositoryId === $this->api->id);
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+    expect($this->api->refresh()->ci_status)->toBe('failing');
+});
+
+it('records a green primary result on the repo row once no run waits on it', function () {
+    $this->task->update(['status' => TaskStatus::Success]);
+    $this->api->forceFill(['ci_status' => 'failing'])->save();
+
+    sendGitHub('check_suite', checkSuite('acme/api', 'success'))->assertOk();
+
+    expect($this->api->refresh()->ci_status)->toBe('passing');
 });
 
 it('starts a turn naming the repo for a sibling comment', function () {

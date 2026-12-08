@@ -6,8 +6,10 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Models\Repository;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -163,9 +165,7 @@ class DefaultBranchCi
         $prNumber = $task->pullRequestNumber();
 
         try {
-            $response = $prNumber !== null
-                ? $this->gitHub->updatePullRequestBranchResponse($installationId, $repository->github_full_name, $prNumber)
-                : $this->gitHub->mergeBranchResponse($installationId, $repository->github_full_name, (string) $task->branch_name, $repository->default_branch);
+            $response = $this->mergeDefaultBranch($installationId, $repository, (string) $task->branch_name, $prNumber);
         } catch (Throwable $e) {
             TaskLogger::warning($task, 'Could not update the branch from the default branch', ['error' => $e->getMessage()]);
 
@@ -179,6 +179,54 @@ class DefaultBranchCi
         }
 
         return $this->isMergeConflict($response, $prNumber !== null) ? false : null;
+    }
+
+    /**
+     * Merges the default branch into a thread repo's branch when the branch is behind it and none of the
+     * checks failing on the branch fail on the default branch: the failure most likely comes from the stale
+     * base, so updating the branch costs no agent turn. Each default branch head is tried once per repo row.
+     *
+     * @return bool|null true when the branch was updated, false on a merge conflict, null when it was not tried or GitHub failed
+     */
+    public function syncStaleThreadBranch(ThreadRepository $row, Repository $repository): ?bool
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $branch = (string) $row->branch;
+
+        if ($installationId === 0 || $branch === '') {
+            return null;
+        }
+
+        try {
+            $comparison = $this->compare($repository, $branch);
+
+            if ($comparison['branchFailing'] === []
+                || ! $comparison['defaultHasChecks']
+                || array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) !== []
+                || $this->gitHub->commitsBehind($installationId, $repository->github_full_name, $repository->default_branch, $branch) === 0) {
+                return null;
+            }
+
+            $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $repository->default_branch);
+
+            if ($head === null || ! Cache::add("default-branch-sync:{$row->id}:{$head}", true, now()->addWeek())) {
+                return null;
+            }
+
+            $response = $this->mergeDefaultBranch($installationId, $repository, $branch, $row->pull_request_number);
+        } catch (Throwable $e) {
+            Log::channel('yak')->warning('Could not update a thread branch from the default branch', ['thread_repository_id' => $row->id, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        if ($response->successful()) {
+            Log::channel('yak')->info('Updated a thread branch from the default branch', ['thread_repository_id' => $row->id, 'branch' => $branch, 'default_branch' => $repository->default_branch]);
+
+            return true;
+        }
+
+        return $this->isMergeConflict($response, $row->pull_request_number !== null) ? false : null;
     }
 
     /**
@@ -230,6 +278,16 @@ class DefaultBranchCi
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * Merges the default branch into a branch: through the pull request when one exists, directly otherwise.
+     */
+    private function mergeDefaultBranch(int $installationId, Repository $repository, string $branch, ?int $prNumber): Response
+    {
+        return $prNumber !== null
+            ? $this->gitHub->updatePullRequestBranchResponse($installationId, $repository->github_full_name, $prNumber)
+            : $this->gitHub->mergeBranchResponse($installationId, $repository->github_full_name, $branch, $repository->default_branch);
     }
 
     private function isMergeConflict(Response $response, bool $isPullRequest): bool
