@@ -7,7 +7,7 @@ export const MENTION_MENU_ID = 'thread-mention-menu';
 
 export const mentionOptionId = (person: PersonRef) => `thread-mention-option-${person.id}`;
 
-/** Teammates the comment box offers once the caret sits in an `@query`; the textarea keeps focus and drives it as a combobox. */
+/** Teammates the comment box offers once the caret sits in an `@query`, listed inside the composer above the text; the textarea keeps focus and drives it as a combobox. */
 export function MentionMenu({ people, activeId, onPick, failed = false }: { people: PersonRef[]; activeId: number | null; onPick: (person: PersonRef) => void; failed?: boolean }) {
     const activeRef = useRef<HTMLDivElement>(null);
 
@@ -15,7 +15,8 @@ export function MentionMenu({ people, activeId, onPick, failed = false }: { peop
         activeRef.current?.scrollIntoView({ block: 'nearest' });
     }, [activeId]);
 
-    const base = 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-card border border-hair bg-panel p-1.5 shadow-card';
+    // In the flow, at the top of the composer box: it grows the composer upwards instead of floating over the recap card or the conversation.
+    const base = 'max-h-44 overflow-y-auto border-b border-hair p-1.5 max-sm:basis-full';
 
     if (failed || people.length === 0) {
         return (

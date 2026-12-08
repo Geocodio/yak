@@ -101,10 +101,10 @@ it('keeps a draft open while a new version arrives, then shows the new version a
         ->and(ThreadNote::query()->where('thread_id', $thread->id)->sole()->anchor['version'])->toBe(1);
 });
 
-it('marks a done note with a check, a brief tint and a quiet dot that says from note 1', function () {
+it('marks a done note with a check, a brief tint and a quiet dot that says from note 1', function (string $theme) {
     [$thread, $priya, , $file] = sharedPreviewWorld();
 
-    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
+    $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya, $theme), $file);
     pinSharedPreviewNote($page);
     $page->script('window.__tints = 0; new MutationObserver((records) => { records.forEach((record) => record.addedNodes.forEach((node) => { if (node.nodeType === 1 && node.matches(\'[data-testid="note-just-done"]\')) { window.__tints++; } })); }).observe(document.body, { childList: true, subtree: true }); true');
 
@@ -122,9 +122,12 @@ it('marks a done note with a check, a brief tint and a quiet dot that says from 
     $page->wait(8)
         ->assertAttribute('[data-testid="note-pin"]', 'data-note-state', 'done')
         ->assertAttribute('[data-testid="note-mark"]', 'title', 'from note 1')
+        ->assertScript("getComputedStyle(document.querySelector('[data-testid=\"note-pin\"]')).backgroundColor", 'rgb(255, 255, 255)')
+        ->assertScript("getComputedStyle(document.querySelector('[data-testid=\"note-pin\"]')).color", 'rgb(31, 111, 58)')
+        ->screenshot(filename: "step-11-done-pin-{$theme}")
         ->assertNoJavaScriptErrors();
     expect((int) $page->script('window.__tints'))->toBeGreaterThan(0);
-});
+})->with(['light', 'dark']);
 
 it('lists the running app and each shared HTML file in the picker, with the version', function () {
     [$thread, $priya, , $file] = sharedPreviewWorld();
@@ -141,17 +144,18 @@ it('lists the running app and each shared HTML file in the picker, with the vers
         ->assertNoJavaScriptErrors();
 });
 
-it('lists no running app in the picker when the repository has no preview manifest', function () {
+it('lists no running app in the picker when the repository has no preview manifest', function (string $theme) {
     [$thread, $priya, , $file] = sharedPreviewWorld();
     collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'), 'second.html');
     Cache::put("thread-preview:state:{$thread->id}", 'no_manifest');
 
-    sharedPreviewPage($thread, $priya)->click('[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]')
+    sharedPreviewPage($thread, $priya, $theme)->click('[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]')
         ->assertPresent('[data-testid="preview-target-menu"]')
+        ->screenshot(filename: "step-11-picker-no-manifest-{$theme}")
         ->assertMissing('[data-testid="preview-target-app"]')
         ->assertPresent("[data-testid=\"preview-target-file:{$file->public_id}\"]")
         ->assertNoJavaScriptErrors();
-});
+})->with(['light', 'dark']);
 
 it('opens the shared file in the dock with the version pill and the idle hint', function () {
     [$thread, $priya, , $file] = sharedPreviewWorld();

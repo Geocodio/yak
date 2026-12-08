@@ -132,7 +132,7 @@ it('shows the pointer toggle before the first pointer leaves', function () {
         test()->actingAs($jonas);
         $jonasPage->assertMissing(LIVE_TOGGLE);
         openLiveFile($jonasPage, $file);
-        $jonasPage->assertPresent(LIVE_TOGGLE)->assertSeeIn(LIVE_TOGGLE, 'Pointer visible');
+        $jonasPage->assertPresent(LIVE_TOGGLE)->assertAttribute(LIVE_TOGGLE, 'aria-label', 'Pointer visible');
         hoverLiveCard($jonasPage);
 
         $cursors = whispersOf($jonasPage, 'client-cursor');
@@ -150,7 +150,7 @@ it('stops sending the pointer when Pointer visible is turned off', function () {
         hoverLiveCard($jonasPage);
         waitForLive($priyaPage, LIVE_CURSOR);
 
-        $jonasPage->click(LIVE_TOGGLE)->assertSeeIn(LIVE_TOGGLE, 'Pointer hidden')->assertAttribute(LIVE_TOGGLE, 'aria-pressed', 'false');
+        $jonasPage->click(LIVE_TOGGLE)->assertAttribute(LIVE_TOGGLE, 'aria-label', 'Pointer hidden')->assertAttribute(LIVE_TOGGLE, 'aria-pressed', 'false');
         $jonasPage->script('window.__whispers.length = 0');
         hoverLiveCard($jonasPage);
         $jonasPage->wait(1);
@@ -755,7 +755,7 @@ it('shows a teammate\'s pointer on the running app', function () {
 
         waitForLive($jonasPage, LIVE_CURSOR)->assertAttribute(LIVE_CURSOR, 'data-person-id', (string) $priya->id)
             ->assertSeeIn(LIVE_CURSOR, 'Priya')
-            ->assertSeeIn(LIVE_TOGGLE, 'Pointer visible')
+            ->assertAttribute(LIVE_TOGGLE, 'aria-label', 'Pointer visible')
             ->assertNoJavaScriptErrors();
     });
 });
@@ -816,5 +816,22 @@ it('counts a teammate\'s note that is still being written in the tray', function
 
         $priyaPage->click('[data-testid="note-editor-save"]')->wait(1.5);
         $jonasPage->assertMissing('[data-testid="notes-tray-writing"]')->assertSeeIn('[data-testid="notes-tray"]', 'for Claude');
+    });
+})->with(['light', 'dark']);
+
+it('keeps the Preview bar on one line at 1280 px with two people on the running app', function (string $theme) {
+    withReverbBundle(function () use ($theme) {
+        [$thread, $priya, $jonas, , $url] = liveLayerWorld();
+        enableAppPreview($thread);
+        $priyaPage = joinAs($priya, $url, $theme)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url, $theme)->resize(1280, 800);
+        test()->actingAs($priya);
+        $priyaPage->click('[data-testid="thread-dock-toggle-preview"]')->wait(2);
+        test()->actingAs($jonas);
+        $jonasPage->click('[data-testid="thread-dock-toggle-preview"]')->wait(2);
+
+        $jonasPage->assertPresent(LIVE_TOGGLE)->screenshot(filename: "step-11-preview-bar-{$theme}")
+            ->assertScript("document.querySelector('[data-testid=\"preview-toolbar\"]').offsetHeight < 52", true)
+            ->assertScript("(() => { const toolbar = document.querySelector('[data-testid=\"preview-toolbar\"]'); return toolbar.scrollWidth <= toolbar.clientWidth && document.querySelector('[data-testid=\"preview-path\"]').getBoundingClientRect().width >= 24; })()", true);
     });
 })->with(['light', 'dark']);

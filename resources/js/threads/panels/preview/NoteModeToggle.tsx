@@ -18,7 +18,7 @@ export function NoteModeToggle({ isNoteMode, onChange, isDisabled = false }: Pro
             data-testid="note-mode-toggle"
         >
             Add note
-            <kbd className={cn('rounded-[4px] border px-1 font-sans text-[10.5px] leading-[16px]', isNoteMode ? 'border-current opacity-70' : 'border-hair text-muted')}>N</kbd>
+            <kbd className={cn('@max-[36rem]:hidden rounded-[4px] border px-1 font-sans text-[10.5px] leading-[16px]', isNoteMode ? 'border-current opacity-70' : 'border-hair text-muted')}>N</kbd>
         </button>
     );
 }

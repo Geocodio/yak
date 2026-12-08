@@ -168,33 +168,47 @@ function Cell({ line, side, language, ui }: { line: Line | null; side: DiffSide;
     const noteProps = rowNoteProps(ui, line, [side]);
 
     return (
-        <div className={cn('grid min-w-full w-max grid-cols-[40px_18px_1fr_auto]', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
+        <div className={cn('grid min-w-full w-max grid-cols-[40px_18px_1fr]', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
             {line === null ? <span className={NUMBER_CLASS} /> : <NumberCell line={line} side={side} ui={ui} />}
             <span className={cn('select-none text-center', line !== null && SIGN_TINT[line.kind])}>{line === null ? '' : MARKER[line.kind]}</span>
             <span className="whitespace-pre px-1.5">{line !== null && <Code line={line} language={language} />}</span>
-            <NoteSlot ui={ui} line={line} sides={[side]} />
+        </div>
+    );
+}
+
+/** The pins of each row, in a column of their own beside the scrolling code so a pin never covers a character. */
+function PinColumn({ lines, sides, ui }: { lines: (Line | null)[]; sides: DiffSide[]; ui: DiffNoteUi }) {
+    return (
+        <div className="shrink-0" data-testid="diff-pin-column">
+            {lines.map((line, index) => (
+                <div key={index} className={cn('flex h-5 items-center', line === null ? 'bg-panel-2/60' : ROW_TINT[line.kind], rowNoteProps(ui, line, sides).className)}>
+                    <NoteSlot ui={ui} line={line} sides={sides} />
+                </div>
+            ))}
         </div>
     );
 }
 
 function Unified({ lines, language, ui }: { lines: Line[]; language: string | null; ui?: DiffNoteUi }) {
     return (
-        <div className="overflow-x-auto">
-            {lines.map((line, index) => {
-                const noteProps = rowNoteProps(ui, line, ['old', 'new']);
+        <div className="flex">
+            <div className="min-w-0 flex-1 overflow-x-auto">
+                {lines.map((line, index) => {
+                    const noteProps = rowNoteProps(ui, line, ['old', 'new']);
 
-                return (
-                    <div key={index} className={cn('grid min-w-full w-max grid-cols-[40px_40px_18px_1fr_auto]', ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
-                        <NumberCell line={line} side="old" ui={ui} />
-                        <NumberCell line={line} side="new" ui={ui} />
-                        <span className={cn('select-none text-center', SIGN_TINT[line.kind])}>{MARKER[line.kind]}</span>
-                        <span className="whitespace-pre px-1.5">
-                            <Code line={line} language={language} />
-                        </span>
-                        <NoteSlot ui={ui} line={line} sides={['old', 'new']} />
-                    </div>
-                );
-            })}
+                    return (
+                        <div key={index} className={cn('grid min-w-full w-max grid-cols-[40px_40px_18px_1fr]', ROW_TINT[line.kind], noteProps.className)} data-testid={noteProps['data-testid']}>
+                            <NumberCell line={line} side="old" ui={ui} />
+                            <NumberCell line={line} side="new" ui={ui} />
+                            <span className={cn('select-none text-center', SIGN_TINT[line.kind])}>{MARKER[line.kind]}</span>
+                            <span className="whitespace-pre px-1.5">
+                                <Code line={line} language={language} />
+                            </span>
+                        </div>
+                    );
+                })}
+            </div>
+            {ui !== undefined && <PinColumn lines={lines} sides={['old', 'new']} ui={ui} />}
         </div>
     );
 }
@@ -229,16 +243,16 @@ function Split({ lines, language, ui }: { lines: Line[]; language: string | null
 
     return (
         <div className="grid grid-cols-2 divide-x divide-hair" data-testid="changes-diff-split">
-            <div className="overflow-x-auto">
-                {rows.map(([left], index) => (
-                    <Cell key={index} line={left} side="old" language={language} ui={ui} />
-                ))}
-            </div>
-            <div className="overflow-x-auto">
-                {rows.map(([, right], index) => (
-                    <Cell key={index} line={right} side="new" language={language} ui={ui} />
-                ))}
-            </div>
+            {(['old', 'new'] as const).map((side, column) => (
+                <div key={side} className="flex">
+                    <div className="min-w-0 flex-1 overflow-x-auto">
+                        {rows.map((row, index) => (
+                            <Cell key={index} line={row[column]} side={side} language={language} ui={ui} />
+                        ))}
+                    </div>
+                    {ui !== undefined && <PinColumn lines={rows.map((row) => row[column])} sides={[side]} ui={ui} />}
+                </div>
+            ))}
         </div>
     );
 }
@@ -515,7 +529,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
             {body}
             {[...teammateDrafts].flatMap(([slotKey, entries]) => entries.map((entry) => <RowDraft key={`${slotKey}:${entry.person.id}`} root={root} slotKey={slotKey} person={entry.person} text={entry.text} watch={`${mode}:${expandedGaps.size}:${blocks?.length ?? 0}:${content?.length ?? 0}`} />))}
             {range !== null && selection !== null && !isWriting && (
-                <FloatingBox anchor={selectionSlot} placement="above" className="rounded-control border border-hair bg-panel shadow-overlay">
+                <FloatingBox anchor={selectionSlot} placement="above" inset={12} className="rounded-control border border-hair bg-panel shadow-overlay">
                     <button type="button" className="inline-flex h-[26px] cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 font-sans text-[12px] text-body" onClick={() => setIsWriting(true)} data-testid="note-add-button">
                         <MapPin size={12} aria-hidden />
                         Add note
@@ -523,7 +537,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
                 </FloatingBox>
             )}
             {range !== null && selection !== null && isWriting && (
-                <FloatingBox anchor={selectionSlot} placement="below">
+                <FloatingBox anchor={selectionSlot} placement="below" inset={12}>
                     <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} onSave={saveNote} onCancel={clearSelection} onBodyChange={draftAnchor === null ? undefined : (body) => liveLayer.sendDraft(draftAnchor, body)} />
                 </FloatingBox>
             )}

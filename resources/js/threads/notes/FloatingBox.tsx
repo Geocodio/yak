@@ -7,6 +7,8 @@ type Props = {
     placement?: 'above' | 'below';
     /** `end` lines the box's right edge up with the anchor's; `start` its left edge. */
     align?: 'start' | 'end';
+    /** Keeps the box this many pixels inside the anchor's edge it lines up with. */
+    inset?: number;
     onDismiss?: () => void;
     /** Changes when the anchor moves without the page scrolling or resizing, so the box is placed again. */
     watch?: string;
@@ -15,7 +17,7 @@ type Props = {
 };
 
 /** A box fixed to the page and placed against an anchor, so a scrolling diff or a clipped card never cuts it off. */
-export function FloatingBox({ anchor, placement = 'below', align = 'end', onDismiss, watch, className, children }: Props) {
+export function FloatingBox({ anchor, placement = 'below', align = 'end', inset = 0, onDismiss, watch, className, children }: Props) {
     const box = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<{ top: number; right?: number; left?: number } | null>(null);
 
@@ -28,7 +30,7 @@ export function FloatingBox({ anchor, placement = 'below', align = 'end', onDism
             const rect = anchor.getBoundingClientRect();
             const height = box.current?.offsetHeight ?? 0;
 
-            setPosition({ top: placement === 'above' ? Math.max(4, rect.top - height - 4) : rect.bottom + 4, ...(align === 'start' ? { left: Math.max(8, rect.left) } : { right: Math.max(8, window.innerWidth - rect.right) }) });
+            setPosition({ top: placement === 'above' ? Math.max(4, rect.top - height - 4) : rect.bottom + 4, ...(align === 'start' ? { left: Math.max(8, rect.left + inset) } : { right: Math.max(8, window.innerWidth - rect.right + inset) }) });
         };
 
         place();
@@ -39,7 +41,7 @@ export function FloatingBox({ anchor, placement = 'below', align = 'end', onDism
             window.removeEventListener('scroll', place, true);
             window.removeEventListener('resize', place);
         };
-    }, [anchor, placement, align, watch]);
+    }, [anchor, placement, align, inset, watch]);
 
     useEffect(() => {
         if (onDismiss === undefined) {

@@ -80,7 +80,7 @@ it('records pointers, idle, note mode and the pointer toggle', function (string 
         evidenceShot($jonasPage, 'cursor-note-mode', $theme);
 
         test()->actingAs($jonas);
-        $jonasPage->click(LIVE_TOGGLE)->wait(0.5)->assertSeeIn(LIVE_TOGGLE, 'Pointer hidden');
+        $jonasPage->click(LIVE_TOGGLE)->wait(0.5)->assertAttribute(LIVE_TOGGLE, 'aria-label', 'Pointer hidden');
         evidenceShot($jonasPage, 'pointer-toggle-hidden', $theme);
     });
 })->with(['light', 'dark']);

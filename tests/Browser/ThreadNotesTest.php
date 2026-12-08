@@ -158,6 +158,29 @@ it('adds a note to a range of a diff', function () {
         ->and($note->author_user_id)->toBe($priya->id);
 });
 
+it('keeps every pin beside the code, in split and unified view', function (string $theme) {
+    [$thread, $priya] = notesBrowserWorld();
+    postNote($thread, $priya, notePayload('Use the shared formatDate helper here.'))->assertCreated();
+    $beside = "[...document.querySelectorAll('[data-testid=\"note-pin\"]')].every((pin) => { const column = pin.closest('[data-testid=\"diff-pin-column\"]'); return column !== null && pin.getBoundingClientRect().left >= column.previousElementSibling.getBoundingClientRect().right - 0.5; })";
+
+    $page = notesPage($thread, $priya, $theme)->click('[data-testid="thread-dock-toggle-files"]')->wait(1.5);
+    $page->assertPresent('[data-testid="note-pin"]')->assertScript($beside, true);
+    $page->click('[data-testid="changes-mode-unified"]')->wait(0.5)
+        ->assertPresent('[data-testid="note-pin"]')
+        ->assertScript($beside, true)
+        ->screenshot(filename: "step-11-unified-pins-{$theme}")
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('keeps the Add note button inside the diff', function () {
+    [$thread, $priya] = notesBrowserWorld();
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1.5);
+    selectDiffLines($page, 'new', 22, 24)
+        ->assertPresent('[data-testid="note-add-button"]')
+        ->assertScript("document.querySelector('[data-testid=\"note-add-button\"]').getBoundingClientRect().right <= document.querySelector('[data-testid=\"changes-diff-viewer\"]').getBoundingClientRect().right - 8", true);
+});
+
 it('adds a note to a removed line on the old side', function () {
     [$thread, $priya] = notesBrowserWorld();
     notesDiffFile($thread, 'app/Format.php', implode("\n", ['@@ -10,3 +10,3 @@', ' keep();', '-oldCall();', '+newCall();', ' keep();', '']));

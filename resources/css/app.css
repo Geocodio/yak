@@ -674,6 +674,37 @@ details[open] > summary > .activity-chevron {
     box-shadow: 0 0 0 1.5px var(--border), 0 0 0 3.5px var(--panel);
 }
 
+/*
+ * Pins on a rendered page sit on the page's own white, so they take fixed values instead of the dashboard theme:
+ * a white ring on every pin and, once Claude is done, a white fill with a dark green check and ring.
+ */
+.output-pin-layer {
+    --pin-page: #ffffff;
+    --pin-page-ink: #1f6f3a;
+    --pin-page-text: #4b5563;
+}
+
+.output-pin-layer .note-pin {
+    box-shadow: 0 0 0 2px var(--pin-page), 0 0 0 3px rgb(0 0 0 / 0.22);
+}
+
+.output-pin-layer .note-pin[data-note-state='done'],
+.output-pin-layer .note-pin[data-note-state='done'][data-person-colour] {
+    background: var(--pin-page);
+    color: var(--pin-page-ink);
+    box-shadow: 0 0 0 1.5px var(--pin-page-ink), 0 0 0 3.5px var(--pin-page);
+}
+
+.output-pin-layer .note-pin[data-note-state='outdated'] {
+    background: #eceef1;
+    color: var(--pin-page-text);
+    box-shadow: 0 0 0 1.5px #9aa1ab, 0 0 0 3.5px var(--pin-page);
+}
+
+.output-pin-layer .note-mark {
+    color: var(--pin-page-text);
+}
+
 .note-mini {
     display: inline-grid;
     place-items: center;

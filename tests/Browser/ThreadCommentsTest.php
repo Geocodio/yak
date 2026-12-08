@@ -137,6 +137,7 @@ it('mentions a teammate from the menu', function (string $theme) {
     $page->type(COMMENT_INPUT, 'Please check this @jo')->wait(1)
         ->assertPresent('[data-testid="mention-menu"]')
         ->assertPresent("[data-testid=\"mention-option-{$jonas->id}\"]")
+        ->assertScript("(() => { const button = document.querySelector('[data-testid=\"thread-recap-dismiss\"]'); const rect = button.getBoundingClientRect(); const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2); return button.contains(top); })()", true)
         ->screenshot(filename: "step-4-mention-menu-{$theme}");
 
     $page->keys(COMMENT_INPUT, 'Enter');

@@ -290,7 +290,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
                     const { left, top } = pagePosition(rect, output.scroll);
 
                     return (
-                        <div key={note.id} style={{ position: 'absolute', left: Math.min(left + rect.width - PIN_SIZE / 2, width - PIN_SIZE - 6), top: Math.max(2, top - PIN_SIZE / 2) }} className="pointer-events-auto flex items-center gap-1.5">
+                        <div key={note.id} style={{ position: 'absolute', left: Math.min(left + rect.width - PIN_SIZE / 2, width - PIN_SIZE - 6), top: Math.max(2, top - PIN_SIZE / 2) }} className="output-pin-layer pointer-events-auto flex items-center gap-1.5">
                             <NotePin
                                 note={note}
                                 isOpen={openNumber === note.number}

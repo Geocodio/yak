@@ -95,7 +95,7 @@ export function rowNoteProps(ui: DiffNoteUi | undefined, line: NoteLine | null, 
     };
 }
 
-/** The pins at the right end of a row, with the attribute a floating box finds the row by. */
+/** The pins of a row, with the attribute a floating box finds the row by. */
 export function NoteSlot({ ui, line, sides }: { ui: DiffNoteUi | undefined; line: NoteLine | null; sides: DiffSide[] }) {
     if (ui === undefined || line === null) {
         return null;
@@ -105,10 +105,10 @@ export function NoteSlot({ ui, line, sides }: { ui: DiffNoteUi | undefined; line
     const pins = keys.flatMap((key) => ui.pins.get(key) ?? []);
 
     return (
-        <span className="sticky right-1 flex items-center gap-1 self-center px-1" data-note-slot={keys.join(' ')}>
+        <span className="flex items-center gap-1 px-1" data-note-slot={keys.join(' ')}>
             {pins.map((note) => (
                 <span key={note.id} className="inline-flex items-center gap-1.5">
-                    {note.state === 'done' && <NoteMark note={note} isLayerOn={ui.isLayerOn} />}
+                    {note.state === 'done' && <NoteMark note={note} isLayerOn={ui.isLayerOn} hasLabel={false} />}
                     <NotePin note={note} isOpen={ui.openId === note.id} onToggle={() => ui.onToggle(note.id)} isLayerOn={ui.isLayerOn} onEdit={(body) => ui.onEdit(note.id, body)} onRemove={() => ui.onRemove(note.id)} />
                 </span>
             ))}
