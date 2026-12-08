@@ -101,6 +101,9 @@ it('matches the longest name', function (string $body, array $expected) {
     'not inside an email address' => ['mail jo@Sam.example', []],
     'not inside a web address' => ['see https://example.test/@Sam for details', []],
     'not a scoped package name' => ['install @sam/widgets first', []],
+    'in bold' => ['**@Sam Example** hi', ['Sam Example']],
+    'in italics' => ['_@Sam_ hi', ['Sam']],
+    'in bold italics' => ['***@Sam Example*** hi', ['Sam Example']],
     'after an opening bracket or quote' => ['(@Sam) and "@Sam Example"', ['Sam Example', 'Sam']],
 ]);
 
@@ -148,7 +151,7 @@ it('notifies nobody by a first name two people who can see the thread share, but
     expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([$jonasKim->id]);
 });
 
-it('counts the author and people who cannot see a private thread when it checks a first name is unique', function () {
+it('counts people who cannot see a private thread, but not the author, when it checks a first name is unique', function () {
     $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id])->save();
     ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
     User::factory()->create(['name' => 'Jonas Outsider']);
@@ -161,8 +164,29 @@ it('counts the author and people who cannot see a private thread when it checks 
     ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $authorJonas->id]);
     commentAs($authorJonas, $this->thread, '@Jonas look');
 
-    expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([]);
+    expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([$this->jonas->id]);
 });
+
+it('lets a person write the first name they share with another and reach that other person', function () {
+    $samOne = User::factory()->create(['name' => 'Sam One']);
+    $samTwo = User::factory()->create(['name' => 'Sam Two']);
+    $this->push->subscription($samTwo);
+
+    commentAs($samOne, $this->thread, '@Sam look');
+
+    expect(ThreadComment::query()->sole()->mentions)->toBe([$samTwo->id])
+        ->and(mentionNotifications($samTwo))->toHaveCount(1)
+        ->and(ThreadEvent::query()->where('type', 'comment')->sole()->payload['html'])->toContain('<mark data-mention>@Sam</mark>');
+});
+
+it('marks a mention in bold or italics', function (string $body, string $html) {
+    commentAs($this->priya, $this->thread, $body);
+
+    expect(ThreadEvent::query()->where('type', 'comment')->sole()->payload['html'])->toContain($html);
+})->with([
+    'bold' => ['**@Jonas** hi', '<strong><mark data-mention>@Jonas</mark></strong>'],
+    'italics' => ['_@Jonas Lund_ hi', '<em><mark data-mention>@Jonas Lund</mark></em>'],
+]);
 
 it('does not take the first name of another Yak user\'s full name as a mention', function () {
     $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id])->save();

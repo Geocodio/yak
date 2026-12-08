@@ -16,5 +16,11 @@ it("picks Claude's closing line", function (?string $result, ?string $expected) 
     'long line' => [str_repeat('a', 400), str_repeat('a', 160) . '…'],
     'null' => [null, null],
     'empty' => ['', null],
+    'pasted body ending in a signature' => ["All done, the PR is open.\n\n## Summary\n\n- fix\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)", 'fix'],
+    'trailers and a bare url' => ["The column is Closed.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_1\nhttps://claude.ai/code/session_1", 'The column is Closed.'],
+    'emoji only line' => ["Shipped it.\n🎉", 'Shipped it.'],
+    'code inside a fence is skipped' => ["Ran it.\n\n```\nCreated file\nok\n```\n", 'Ran it.'],
+    'unterminated fence' => ["Ran it.\n```\nfoo", 'Ran it.'],
+    'markdown link and leading emoji' => ['✅ See [the PR](https://example.com/pr/1) now', 'See the PR now'],
     'only a code block' => ["```\ncode\n```", null],
 ]);

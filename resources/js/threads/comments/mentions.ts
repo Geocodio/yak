@@ -2,7 +2,7 @@ import type { PersonRef } from '../../types/people.ts';
 
 const MAX_QUERY = 40;
 
-/** The `@query` the caret sits in: its `@` starts the text or follows whitespace, with no newline or second `@` between. */
+/** The `@query` the caret sits in: its `@` starts the text or follows whitespace or a bold or italic mark (`*`, `_`), with no newline or second `@` between. */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
     for (let index = caret - 1; index >= 0 && caret - index <= MAX_QUERY + 1; index--) {
         const character = text[index];
@@ -12,7 +12,7 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
         }
 
         if (character === '@') {
-            return index === 0 || /\s/.test(text[index - 1]) ? { start: index, query: text.slice(index + 1, caret) } : null;
+            return index === 0 || /[\s*_]/.test(text[index - 1]) ? { start: index, query: text.slice(index + 1, caret) } : null;
         }
     }
 
