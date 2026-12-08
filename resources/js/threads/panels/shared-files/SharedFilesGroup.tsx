@@ -14,50 +14,51 @@ function Row({ file, threadId, canShare, isTeamThread, sharedWorkStartedAt, onOp
     const [isSharing, setIsSharing] = useState(false);
 
     return (
-        <li className="flex items-center gap-2.5 rounded-[8px] px-1.5 py-2 hover:bg-panel-2" data-testid="rail-shared-file" data-file-name={file.name}>
-            <SharedFileThumb file={file} size="rail" />
-            <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] text-body" data-testid="rail-shared-file-name">{file.name}</div>
-                <div className="flex items-center gap-1.5 text-[12px] text-muted">
-                    <span>{formatBytes(file.sizeBytes)} · {formatAgo(file.createdAt)}</span>
-                    {file.sharedWithTeam && <TeamBadge />}
-                </div>
-                {sharedWorkStartedAt !== null ? (
-                    <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0" data-testid="rail-shared-file-versions">
-                        {railVersions(file, sharedWorkStartedAt).map((entry, index) => (
-                            <li key={entry.version} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px] text-muted" data-testid="rail-shared-file-version" data-version={entry.version}>
-                                <span className={`font-mono text-[11.5px] ${index === 0 ? 'font-semibold text-body' : ''}`}>v{entry.version}</span>
-                                {entry.beforeOthersJoined ? (
-                                    <span className="truncate" data-testid="rail-shared-file-before-joined">Before others joined</span>
-                                ) : (
-                                    <span className="flex min-w-0 flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
-                                        {entry.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
-                                    </span>
-                                )}
-                                <span className="text-[11.5px] tabular-nums">{formatWhen(entry.createdAt)}</span>
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    file.askedBy.length > 0 && (
+        <li className="rounded-[8px] px-1.5 py-2 hover:bg-panel-2" data-testid="rail-shared-file" data-file-name={file.name}>
+            <div className="flex items-center gap-2.5">
+                <SharedFileThumb file={file} size="rail" />
+                <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] text-body" data-testid="rail-shared-file-name">{file.name}</div>
+                    <div className="flex items-center gap-1.5 text-[12px] text-muted">
+                        <span>{formatBytes(file.sizeBytes)} · {formatAgo(file.createdAt)}</span>
+                        {file.sharedWithTeam && <TeamBadge />}
+                    </div>
+                    {sharedWorkStartedAt === null && file.askedBy.length > 0 && (
                         <div className="mt-0.5 flex flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
                             {file.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
                         </div>
-                    )
-                )}
+                    )}
+                </div>
+                <OpenFileButton file={file} className="!min-h-[26px] !px-2" onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
+                <Menu
+                    trigger={<MoreHorizontal size={14} aria-hidden />}
+                    aria-label={`More for ${file.name}`}
+                    align="end"
+                    data-testid="rail-shared-file-menu"
+                    items={[
+                        { key: 'copy', label: 'Copy link', testId: 'rail-shared-file-copy', onSelect: () => copyFileLink(file) },
+                        ...(canShare ? [{ key: 'share', label: 'Share with team', testId: 'rail-shared-file-share', onSelect: () => setIsSharing(true) }] : []),
+                    ]}
+                />
+                {isSharing && <ShareDialog threadId={threadId} file={file} isTeamThread={isTeamThread} onClose={() => setIsSharing(false)} />}
             </div>
-            <OpenFileButton file={file} className="!min-h-[26px] !px-2" onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
-            <Menu
-                trigger={<MoreHorizontal size={14} aria-hidden />}
-                aria-label={`More for ${file.name}`}
-                align="end"
-                data-testid="rail-shared-file-menu"
-                items={[
-                    { key: 'copy', label: 'Copy link', testId: 'rail-shared-file-copy', onSelect: () => copyFileLink(file) },
-                    ...(canShare ? [{ key: 'share', label: 'Share with team', testId: 'rail-shared-file-share', onSelect: () => setIsSharing(true) }] : []),
-                ]}
-            />
-            {isSharing && <ShareDialog threadId={threadId} file={file} isTeamThread={isTeamThread} onClose={() => setIsSharing(false)} />}
+            {sharedWorkStartedAt !== null && (
+                <ul className="m-0 mt-1.5 flex list-none flex-col gap-0.5 p-0 pl-[42px]" data-testid="rail-shared-file-versions">
+                    {railVersions(file, sharedWorkStartedAt).map((entry, index) => (
+                        <li key={entry.version} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px] text-muted" data-testid="rail-shared-file-version" data-version={entry.version}>
+                            <span className={`font-mono text-[11.5px] ${index === 0 ? 'font-semibold text-body' : ''}`}>v{entry.version}</span>
+                            {entry.beforeOthersJoined ? (
+                                <span className="truncate" data-testid="rail-shared-file-before-joined">Before others joined</span>
+                            ) : (
+                                <span className="flex min-w-0 flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
+                                    {entry.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
+                                </span>
+                            )}
+                            <span className="whitespace-nowrap text-[11.5px] tabular-nums">{formatWhen(entry.createdAt)}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </li>
     );
 }
