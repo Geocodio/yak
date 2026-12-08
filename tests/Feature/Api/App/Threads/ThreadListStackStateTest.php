@@ -156,7 +156,7 @@ it('gives a sub-thread the same keys in the star and close answers as in the lis
     $this->postJson(appThreadPath($root, '/star'), ['starred' => true], $headers)->assertOk()->assertJsonMissingPath('stackState');
 });
 
-it('tells on each sub-thread row whether the viewer may close it, as the close route decides', function () {
+it('tells on each sub-thread row whether the viewer may close it, as the close route decides: everyone who can see the thread', function () {
     $owner = User::factory()->create();
     $reader = User::factory()->create();
     $privateRoot = privateThreadOf($owner);
@@ -170,13 +170,14 @@ it('tells on each sub-thread row whether the viewer may close it, as the close r
 
     expect($childRows($owner)[$privateChild->public_id]['canClose'])->toBeTrue()
         ->and($childRows($owner)[$teamChild->public_id]['canClose'])->toBeTrue()
-        ->and($childRows($reader)[$privateChild->public_id]['canClose'])->toBeFalse()
+        ->and($childRows($reader)[$privateChild->public_id]['canClose'])->toBeTrue()
         ->and($childRows($reader)[$teamChild->public_id]['canClose'])->toBeTrue();
 
-    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertForbidden();
-    $starred = $this->postJson(appThreadPath($privateChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', false);
+    $starred = $this->postJson(appThreadPath($privateChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', true);
     $this->postJson(appThreadPath($teamChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertJsonPath('canClose', true);
-    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($owner))->assertOk()->assertJsonPath('canClose', false);
+    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', false);
+    $outsider = User::factory()->create();
+    expect($childRows($outsider)->has($privateChild->public_id))->toBeFalse();
     $closedRoot = Thread::factory()->closed()->create(['created_by_user_id' => $owner->id]);
     $closedChild = Thread::factory()->child($closedRoot)->closed()->create();
     $closedChildRows = collect($this->getJson('/api/app/v1/threads?filter=closed', phoneHeadersFor($owner))->json('threads'))->flatMap(fn (array $row) => $row['children'])->keyBy('id');
