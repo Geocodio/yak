@@ -40,8 +40,9 @@ class ThreadComments
         $startedSharedWork = false;
         $isNew = false;
         $mentioned = [];
+        $typedNames = [];
 
-        $comment = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $sendKey, &$startedSharedWork, &$isNew, &$mentioned): ThreadComment {
+        $comment = ShortLockWait::threadTransaction(function () use ($thread, $author, $body, $sendKey, &$startedSharedWork, &$isNew, &$mentioned, &$typedNames): ThreadComment {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if ($sendKey !== null) {
@@ -65,7 +66,7 @@ class ThreadComments
                 $locked->syncOriginalAttribute('first_comment_at');
             }
 
-            $mentioned = $this->mentionedIn($locked, $author, $body);
+            $mentioned = $this->mentionedIn($locked, $author, $body, $typedNames);
             $resolver = PersonRefData::resolver($locked);
 
             $comment = ThreadComment::query()->create([
@@ -80,7 +81,7 @@ class ThreadComments
             $event = $this->publisher->record($locked->id, 'comment', [
                 'id' => $comment->id,
                 'author' => $resolver($author),
-                'html' => ThreadMessagesData::markNames(Markdown::toHtml($body), array_map(fn (User $user): string => $user->name, $mentioned)),
+                'html' => ThreadMessagesData::markNames(Markdown::toHtml($body), $typedNames),
                 'mentions' => array_map(fn (User $user): ?array => $resolver($user), $mentioned),
                 'isFirst' => $isFirst,
             ]);
@@ -166,29 +167,55 @@ class ThreadComments
 
     /**
      * The people `@Full Name` names in the comment who can see the thread, never the author. The longest name wins and
-     * a matched span is not matched again, so `@Sam Example` is not also `@Sam`. A name ends at a letter or digit
-     * boundary and an `@` inside a word (an email address) names nobody. A comment with no `@` reads no user.
+     * a matched span is not matched again, so `@Sam Example` is not also `@Sam`. After the full names, `@First` names
+     * the one person who can see the thread with that first name (case ignored); with two such people, which the
+     * author counts in, it names nobody. A name ends at a letter or digit boundary and an `@` inside a word (an email
+     * address) names nobody. A comment with no `@` reads no user.
      *
+     * @param  list<string>  $typedNames  filled with the names as typed, without the `@`, for marking in the comment's HTML
      * @return list<User>
      */
-    private function mentionedIn(Thread $locked, User $author, string $body): array
+    private function mentionedIn(Thread $locked, User $author, string $body, array &$typedNames = []): array
     {
         if (! str_contains($body, '@')) {
             return [];
         }
 
-        $candidates = app(ThreadAccess::class)->peopleWhoCanSee($locked)->whereKeyNot($author->id)->get()
+        $everyone = app(ThreadAccess::class)->peopleWhoCanSee($locked)->get();
+        $candidates = $everyone->reject(fn (User $user): bool => $user->is($author))
             ->sortByDesc(fn (User $user): int => mb_strlen($user->name));
         $remaining = $body;
         $mentioned = [];
 
-        foreach ($candidates as $candidate) {
-            $pattern = '/(?<![\p{L}\p{N}])@' . preg_quote($candidate->name, '/') . '(?![\p{L}\p{N}])/iu';
-            $masked = preg_replace($pattern, '', $remaining, -1, $matches);
+        $match = function (string $name, User $candidate) use (&$remaining, &$mentioned, &$typedNames): void {
+            $pattern = '/(?<![\p{L}\p{N}])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}])/iu';
+            $masked = preg_replace_callback($pattern, function (array $found) use ($candidate, &$mentioned, &$typedNames): string {
+                if (! in_array($candidate, $mentioned, true)) {
+                    $mentioned[] = $candidate;
+                }
 
-            if ($masked !== null && $matches > 0) {
-                $mentioned[] = $candidate;
+                $typedNames[] = $found[1];
+
+                return '';
+            }, $remaining);
+
+            if ($masked !== null) {
                 $remaining = $masked;
+            }
+        };
+
+        foreach ($candidates as $candidate) {
+            $match($candidate->name, $candidate);
+        }
+
+        $firstNameOf = fn (User $user): string => mb_strtolower(explode(' ', trim($user->name))[0]);
+        $sharedFirstNames = $everyone->countBy($firstNameOf);
+
+        foreach ($candidates as $candidate) {
+            $firstName = $firstNameOf($candidate);
+
+            if ($firstName !== '' && $sharedFirstNames[$firstName] === 1) {
+                $match(explode(' ', trim($candidate->name))[0], $candidate);
             }
         }
 

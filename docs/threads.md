@@ -233,7 +233,7 @@ The composer has a second mode next to **Ask Claude**: **Comment**. A comment is
 - **A comment never asks.** It does not start a turn, does not steer a running turn and does not answer one of Claude's questions. It counts as taking part in the thread, not as a request: it adds no "Requested by" name and no queue row.
 - **What Claude gets.** At the start of its next turn, Claude receives the comments made since its last turn, each with its author's name, and is told to use them as context only. Comments are never delivered into a turn that is running.
 - **Comments stay in the thread.** They are not used in pull request text and are not copied to Slack or Linear. To get a point into a pull request or a reply, ask Claude to include it.
-- **Mentions.** `@Full Name` in a comment notifies that person if they can see the thread. Typing `@` opens a menu of the people who can see it. The **Mentions** switch in the notification settings turns the push off.
+- **Mentions.** `@Full Name` in a comment notifies that person if they can see the thread. A typed first name (`@Jonas`) notifies when exactly one person who can see the thread has that first name; with two, only the full name works. Typing `@` opens a menu of the people who can see it. The **Mentions** switch in the notification settings turns the push off.
 - **Limits.** A comment has no files, model or slash commands, and cannot be edited or removed. The first comment in a thread says "Claude reads this as context and does not act on it".
 
 ## Arriving late, coming back

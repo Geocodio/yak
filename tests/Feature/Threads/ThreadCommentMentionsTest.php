@@ -101,6 +101,45 @@ it('matches the longest name', function (string $body, array $expected) {
     'not inside an email address' => ['mail jo@Sam.example', []],
 ]);
 
+it('notifies the one person with that first name and marks what was typed', function () {
+    commentAs($this->priya, $this->thread, '@jonas can you check');
+
+    $event = ThreadEvent::query()->where('type', 'comment')->sole();
+
+    expect(mentionNotifications($this->jonas))->toHaveCount(1)
+        ->and(ThreadComment::query()->sole()->mentions)->toBe([$this->jonas->id])
+        ->and($event->payload['html'])->toContain('<mark data-mention>@jonas</mark>');
+});
+
+it('notifies nobody by a first name two people who can see the thread share, but the full name still works', function () {
+    $jonasKim = User::factory()->create(['name' => 'Jonas Kim']);
+    $this->push->subscription($jonasKim);
+
+    commentAs($this->priya, $this->thread, '@Jonas look');
+
+    expect(ThreadComment::query()->sole()->mentions)->toBe([]);
+
+    commentAs($this->priya, $this->thread, '@Jonas Kim look');
+
+    expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([$jonasKim->id]);
+});
+
+it('counts the author and people who cannot see a private thread when it checks a first name is unique', function () {
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id])->save();
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
+    User::factory()->create(['name' => 'Jonas Outsider']);
+
+    commentAs($this->priya, $this->thread, '@Jonas look');
+
+    expect(ThreadComment::query()->sole()->mentions)->toBe([$this->jonas->id]);
+
+    $authorJonas = User::factory()->create(['name' => 'Jonas Author']);
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $authorJonas->id]);
+    commentAs($authorJonas, $this->thread, '@Jonas look');
+
+    expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([]);
+});
+
 it('skips a person who has the thread open or turned mentions off', function () {
     $this->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnTrue();
     commentAs($this->priya, $this->thread, '@Jonas Lund look');
