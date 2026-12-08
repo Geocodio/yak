@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RunnerState;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -9,6 +10,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\ThreadCommands;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
@@ -29,13 +31,30 @@ class DeliverySandbox extends FakeSandboxManager
 
     public bool $pushFails = false;
 
+    public bool $runnerIntact = true;
+
+    /** @var list<bool> whether the container's delivery lock was held at each check and push */
+    public array $lockHeld = [];
+
     /** @var list<string> */
     public array $pushed = [];
+
+    private function recordLock(string $containerName): void
+    {
+        $lock = Cache::lock("runner-delivery:{$containerName}:lock", 1);
+        $acquired = $lock->get();
+        $this->lockHeld[] = ! $acquired;
+
+        if ($acquired) {
+            $lock->release();
+        }
+    }
 
     public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
     {
         if (str_contains($command, '.deps-version 2>/dev/null')) {
             $this->commands[] = $command;
+            $this->recordLock($containerName);
 
             return Process::result("{$this->installedDeps}\n{$this->installedSrc}\n");
         }
@@ -46,6 +65,12 @@ class DeliverySandbox extends FakeSandboxManager
             return Process::result('', '', $this->runnerLive ? 3 : 0);
         }
 
+        if (str_contains($command, 'test -d /opt/yak-runner/node_modules')) {
+            $this->commands[] = $command;
+
+            return Process::result('', '', $this->runnerIntact ? 0 : 1);
+        }
+
         return parent::run($containerName, $command, $timeout, $asRoot, $input, $output, $env);
     }
 
@@ -54,6 +79,8 @@ class DeliverySandbox extends FakeSandboxManager
         if ($this->pushFails) {
             throw new RuntimeException('incus file push failed');
         }
+
+        $this->recordLock($containerName);
 
         $this->pushed[] = "{$containerName}:{$remotePath}";
     }
@@ -180,24 +207,52 @@ it('does nothing when the image carries no bundle', function () {
     expect($this->sandbox->commands)->toBe([]);
 });
 
-it('delivers before ThreadCommands starts a thread runner and still starts it when delivery fails', function () {
-    $thread = Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => 'running']);
-    $account = ClaudeAccount::factory()->create();
+/**
+ * Starts a thread runner through ThreadCommands with the delivery under test.
+ */
+function startThreadRunner(Thread $thread, RunnerDelivery $delivery): void
+{
     app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
-    $this->sandbox->pushFails = true;
     $placeholders = Mockery::mock(AuthProxyPlaceholders::class);
     $placeholders->shouldReceive('issue')->andReturn('yakph-test');
 
-    (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, app(ClaudeModelCatalog::class), $this->delivery))
-        ->startRunner($thread, $account, null, 'Be brief.');
+    (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, app(ClaudeModelCatalog::class), $delivery))
+        ->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+}
 
-    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['type'])->toBe('start_runner');
+it('still starts the runner already in the sandbox when a push fails and that runner is intact', function () {
+    $thread = Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => 'running']);
+    $this->sandbox->pushFails = true;
+
+    startThreadRunner($thread, $this->delivery);
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['type'])->toBe('start_runner')
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
+        ->and($thread->runner_started_at)->not->toBeNull();
 
     $this->sandbox->pushFails = false;
-    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
-
-    (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, app(ClaudeModelCatalog::class), $this->delivery))
-        ->startRunner($thread, $account, null, 'Be brief.');
+    startThreadRunner($thread, $this->delivery);
 
     expect($this->sandbox->pushed)->toBe(['thread-1:/tmp/yak-runner-deps.tgz', 'thread-1:/tmp/yak-runner-src.tgz']);
+});
+
+it('does not start a runner whose bundle is broken and hands the start to recovery', function () {
+    $thread = Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => 'running']);
+    $thread->forceFill(['runner_state' => RunnerState::None])->save();
+    $this->sandbox->pushFails = true;
+    $this->sandbox->runnerIntact = false;
+
+    startThreadRunner($thread, $this->delivery);
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->toBe([])
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::None)
+        ->and($thread->runner_restart_at)->not->toBeNull()
+        ->and(CarbonImmutable::parse($thread->runner_restart_at)->isFuture())->toBeFalse();
+});
+
+it('holds the container lock while it checks and pushes the bundle', function () {
+    $this->delivery->ensure('yak-thread-1');
+
+    expect($this->sandbox->lockHeld)->toBe([true, true, true])
+        ->and(Cache::lock('runner-delivery:yak-thread-1:lock', 1)->get())->toBeTrue();
 });

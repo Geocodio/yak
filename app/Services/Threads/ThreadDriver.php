@@ -393,17 +393,17 @@ class ThreadDriver
             }
         }
 
-        if ($event === 'runner_exited') {
+        if ($event === 'runner_exited' || $event === 'start_refused') {
             $generation = (int) ($line['generation'] ?? $entry->generation);
 
-            if ($generation !== $thread->runner_generation) {
+            if (! $this->isCurrentRunner($thread, $generation)) {
                 return;
             }
 
             $endedForGood = ThreadTurns::activeTurn($thread) === null
                 && ($thread->runner_state === RunnerState::Stopping || $thread->status === ThreadStatus::Closed);
 
-            $thread->forceFill(['runner_state' => RunnerState::None]);
+            $thread->forceFill(['runner_state' => RunnerState::None, 'runner_generation' => $generation]);
             $this->commands->revokePlaceholder($thread);
             app(ThreadAgents::class)->failRunning($thread, $events);
             app(ThreadLiveQuestions::class)->abandonForThread($thread);
@@ -422,6 +422,18 @@ class ThreadDriver
         }
 
         $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
+    }
+
+    /**
+     * Whether a broker line about a runner's end belongs to the runner the thread counts on. A starting
+     * thread's runner_generation is still the last confirmed runner, which was already given up on, and
+     * the runner being started carries a newer generation even when it dies before it says started.
+     */
+    private function isCurrentRunner(Thread $thread, int $generation): bool
+    {
+        return $thread->runner_state === RunnerState::Starting
+            ? $generation > $thread->runner_generation
+            : $generation === $thread->runner_generation;
     }
 
     /**
