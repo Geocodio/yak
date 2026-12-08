@@ -162,7 +162,8 @@ class ThreadRecapData
      * without a query. A run that started earlier counts when it finished after the viewer's last look.
      *
      * A message someone wrote after the run it belongs to finished (the reply that restarts a failed task joins the
-     * failed run) is its own item, so no message since the viewer left goes unlisted.
+     * failed run), and a steer that reached the run while it worked, is its own item, so no message since the viewer
+     * left goes unlisted.
      *
      * @param  list<RunSummary>  $runs
      * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
@@ -213,8 +214,9 @@ class ThreadRecapData
      * after the run finished (the reply that restarts a failed task joins the failed run) give no text. The
      * `[Yak: ...]` line that Claude reads is never part of the stored text.
      *
-     * The same pass lists each such late reply by someone other than the viewer, written after the viewer left, as a
-     * `message` item (its `sequence` is the stored message id).
+     * The same pass lists each such late reply, and each steer that reached a run while it was working, by someone
+     * other than the viewer, written after the viewer left, as a `message` item (its `sequence` is the stored message
+     * id). Yak's own text and card messages never count.
      *
      * @param  Collection<int, TaskRun>  $stored  the runs keyed by id, with `finished_at`
      * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
@@ -238,7 +240,9 @@ class ThreadRecapData
             foreach ($messages as $reply) {
                 $line = self::firstLine($reply);
 
-                if ($finishedAt === null || $reply->created_at?->greaterThan($finishedAt) !== true || $line === null || self::showsAsCard($reply)
+                $isLate = $finishedAt !== null && $reply->created_at?->greaterThan($finishedAt) === true;
+
+                if (! ($isLate || $reply->kind === TurnMessageKind::Steer) || $line === null || self::showsAsCard($reply)
                     || in_array($reply->source, PendingSteeringMessage::YAK_SOURCES, true)
                     || ($reply->author_user_id !== null && $reply->author_user_id === $viewer->id)
                     || ($since !== null && ! $reply->created_at->greaterThan($since))) {

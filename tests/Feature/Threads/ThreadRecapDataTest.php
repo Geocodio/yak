@@ -3,6 +3,8 @@
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadRecapData;
 use App\Models\PendingSteeringMessage;
@@ -18,6 +20,7 @@ use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
 require_once __DIR__ . '/Notes/NoteTestHelpers.php';
@@ -331,6 +334,26 @@ it('lists a reply written after the run finished as its own item, not as what th
         ->and($late['person']['id'])->toBeNull()
         ->and($late['text'])->toBe('wrote: “Try again and rename the link”')
         ->and($items->where('kind', 'message'))->toHaveCount(1);
+});
+
+it('lists a steer from someone else while the run was working as its own message item', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    $run = startRecapTurn($thread, recapAsk($thread, $jonas, 'Keep the Lost column'));
+    $this->travel(2)->seconds();
+    $steer = fn (User $author, string $text, array $extra = []) => ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $text, 'author_user_id' => $author->id, 'author_name' => $author->name, ...$extra]);
+    $steer($elena, "Also fix the footer\nThanks");
+    $steer($priya, 'My own steer');
+    $steer($elena, 'Card steer', ['note_set' => ['notes' => []]]);
+    $steer($elena, 'CI failed', ['source' => 'ci']);
+    finishRecapTurn($thread, $run, 'The Lost column stays.');
+
+    $messages = collect(recapFor($thread, $priya)['items'])->where('kind', 'message');
+
+    expect($messages)->toHaveCount(1)
+        ->and($messages->first()['person']['id'])->toBe($elena->id)
+        ->and($messages->first()['text'])->toBe('wrote: “Also fix the footer”');
 });
 
 it('never shows the requester\'s own retry reply as what the failed run was asked', function () {
