@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -105,14 +106,19 @@ class RunnerRecovery
     }
 
     /**
-     * Restarts runners whose recovery waited for its backoff.
+     * Restarts runners whose recovery waited for its backoff, and runners that never confirmed their
+     * start within the start timeout, whose exit the driver may never see.
      */
     public function recoverDue(): void
     {
         Thread::query()
-            ->where('runner_state', RunnerState::None->value)
-            ->whereNotNull('runner_restart_at')
-            ->where('runner_restart_at', '<=', now())
+            ->where(fn (Builder $query) => $query
+                ->where('runner_state', RunnerState::None->value)
+                ->whereNotNull('runner_restart_at')
+                ->where('runner_restart_at', '<=', now()))
+            ->orWhere(fn (Builder $query) => $query
+                ->where('runner_state', RunnerState::Starting->value)
+                ->where(fn (Builder $started) => $started->whereNull('runner_started_at')->orWhere('runner_started_at', '<=', $this->startDeadline())))
             ->pluck('id')
             ->each(function (int $threadId): void {
                 try {
@@ -120,6 +126,11 @@ class RunnerRecovery
 
                     DB::transaction(function () use ($threadId, &$events): void {
                         $thread = Thread::query()->lockForUpdate()->find($threadId);
+
+                        if ($thread !== null && $this->startTimedOut($thread)) {
+                            $thread->forceFill(['runner_state' => RunnerState::None]);
+                            $this->commands->revokePlaceholder($thread);
+                        }
 
                         if ($thread === null || $thread->runner_state !== RunnerState::None) {
                             return;
@@ -134,5 +145,16 @@ class RunnerRecovery
                     report($exception);
                 }
             });
+    }
+
+    private function startDeadline(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->subSeconds((int) config('yak.threads.runner_start_timeout_seconds'));
+    }
+
+    private function startTimedOut(Thread $thread): bool
+    {
+        return $thread->runner_state === RunnerState::Starting
+            && ($thread->runner_started_at === null || $thread->runner_started_at->lessThanOrEqualTo($this->startDeadline()));
     }
 }
