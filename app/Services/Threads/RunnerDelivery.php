@@ -29,6 +29,12 @@ class RunnerDelivery
      */
     private const LOCK_SECONDS = 600;
 
+    /**
+     * How long a second caller waits for a delivery in flight. The caller may hold the thread's row lock,
+     * so it gives up early and starts only a runner that is already whole; otherwise recovery tries again.
+     */
+    private const LOCK_WAIT_SECONDS = 30;
+
     public function __construct(private readonly IncusSandboxManager $sandbox) {}
 
     /**
@@ -51,7 +57,7 @@ class RunnerDelivery
         }
 
         try {
-            Cache::lock("{$cacheKey}:lock", self::LOCK_SECONDS)->block(self::LOCK_SECONDS, function () use ($container, $directory, $deps, $src, $cacheKey): void {
+            Cache::lock("{$cacheKey}:lock", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, function () use ($container, $directory, $deps, $src, $cacheKey): void {
                 if (Cache::get($cacheKey) === "{$deps}:{$src}") {
                     return;
                 }
