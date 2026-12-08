@@ -14,6 +14,7 @@ use App\Services\CoOwner\CoOwnerTaggingException;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The requester's answer to the early warning from the phone: tag a co-owner or decline to, and the people who can be tagged.
@@ -30,9 +31,17 @@ class EarlyWarningController extends Controller
 
     public function tag(TagAppCoOwnerRequest $request, YakTask $task): JsonResponse
     {
-        $coOwner = User::findOrFail($request->integer('user_id'));
+        $coOwnerId = $request->integer('user_id');
 
-        return $this->answer($request, $task, 'tagged', $coOwner->id, fn (User $actor) => $this->tagging->tag($task->rootTask(), $coOwner, $actor, isTimeBounded: true, guard: $this->requireUndecided(...)));
+        return $this->answer($request, $task, 'tagged', $coOwnerId, function (User $actor) use ($task, $coOwnerId): void {
+            if (! EarlyWarningData::isRequester($task->rootTask(), $actor)) {
+                throw CoOwnerTaggingException::notRequester();
+            }
+
+            $coOwner = User::query()->find($coOwnerId) ?? throw ValidationException::withMessages(['user_id' => 'The selected user id is invalid.']);
+
+            $this->tagging->tag($task->rootTask(), $coOwner, $actor, isTimeBounded: true, guard: $this->requireUndecided(...));
+        });
     }
 
     public function decline(Request $request, YakTask $task): JsonResponse

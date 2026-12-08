@@ -255,6 +255,13 @@ it('refuses a decline from someone who is not the requester', function () {
     expect($this->task->fresh()->early_warning['state'])->toBe('shown');
 });
 
+it('answers not_requester before it looks at the person to tag', function () {
+    $this->task->update(['started_by_user_id' => $this->second->id]);
+
+    $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => User::query()->max('id') + 1000], $this->headers)
+        ->assertStatus(403)->assertJsonPath('error', 'not_requester');
+});
+
 it('validates the user id', function (mixed $userId) {
     $response = $this->postJson(earlyWarningPath($this->task, 'tag'), ['user_id' => $userId], $this->headers)->assertStatus(422)->assertJsonPath('error', 'validation_failed');
 
