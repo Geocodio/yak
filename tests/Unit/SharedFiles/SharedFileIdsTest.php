@@ -262,3 +262,61 @@ it('returns a copy that a booted app at the default memory limit can parse again
     'elements with many attributes' => ['"<html><body>" . str_repeat("<div " . implode(" ", array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . ">x</div>", 2000) . "</body></html>"'],
     'a small tree whose written copy parses into a large one' => ['"<form><math><mtext></form><form><mglyph><style></math><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000) . "</style></mglyph></form></mtext></math></form>"'],
 ]);
+
+it('puts the memory limit back without throwing when usage is still above the earlier limit', function () {
+    $before = ini_get('memory_limit');
+    $ballast = null;
+    $reporting = error_reporting(E_ALL);
+    set_error_handler(function (int $level, string $message): bool {
+        if (! (error_reporting() & $level)) {
+            return false;
+        }
+
+        throw new ErrorException($message, 0, $level);
+    });
+
+    try {
+        ini_set('memory_limit', '256M');
+        $result = SharedFileIds::withParseMemory(function () use (&$ballast): string {
+            ini_set('memory_limit', '1024M');
+            $ballast = str_repeat('x', 300 * 1024 * 1024);
+
+            return 'done';
+        });
+
+        expect($result)->toBe('done');
+    } finally {
+        restore_error_handler();
+        error_reporting($reporting);
+        $ballast = null;
+        ini_set('memory_limit', $before);
+    }
+});
+
+it('writes a copy with ids to the target without the app holding the file, at the default memory limit', function (string $build, bool $addsIds) {
+    $directory = sys_get_temp_dir() . '/yak-ids-' . bin2hex(random_bytes(4));
+    mkdir($directory);
+    $script = 'require "vendor/autoload.php";'
+        . '$app = require "bootstrap/app.php";'
+        . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
+        . '$html = ' . $build . ';'
+        . 'file_put_contents(' . var_export($directory . '/in.html', true) . ', $html); unset($html);'
+        . '$added = App\\Services\\SharedFiles\\SharedFileIds::addToFile(' . var_export($directory . '/in.html', true) . ', ' . var_export($directory . '/out.html', true) . ');'
+        . 'echo $added ? "added" : "kept";';
+    $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
+    $process->setTimeout(120);
+    $process->run();
+
+    try {
+        expect($process->getErrorOutput() . $process->getOutput())->toBe($addsIds ? 'added' : 'kept')
+            ->and(filesize($directory . '/out.html'))->toBeGreaterThanOrEqual(filesize($directory . '/in.html'))
+            ->and(str_contains((string) file_get_contents($directory . '/out.html'), 'data-yak-id'))->toBe($addsIds);
+    } finally {
+        @unlink($directory . '/in.html');
+        @unlink($directory . '/out.html');
+        @rmdir($directory);
+    }
+})->with([
+    'a 30 MB file of paragraphs' => ['"<html><body>" . str_repeat("<p>" . str_repeat("word ", 1000) . "</p>", 6000) . "</body></html>"', true],
+    'a file over the tag cap' => ['"<html><body>" . str_repeat("<i>x</i>", 20001) . "</body></html>"', false],
+]);

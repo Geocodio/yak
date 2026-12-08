@@ -41,8 +41,9 @@ final class SharedFileIds
     private const int TEXT_PREFIX = 100;
 
     /**
-     * The child's memory limit: a 31 MB report with 12,000 elements peaks near 160 MB in the child, which holds the
-     * file's tree and the tree of its own output at once.
+     * The child's memory limit. The child holds the file's tree and the tree of its own output at once. A 31 MB file
+     * whose bulk is paragraphs peaks near 160 MB. A file whose bulk is one inline `<script>` needs far more, and from
+     * about 24 MB the child runs out of this limit: that file is kept without ids.
      */
     public const string PASS_MEMORY_LIMIT = '512M';
 
@@ -53,7 +54,7 @@ final class SharedFileIds
      */
     public const string PARSE_MEMORY_LIMIT = '512M';
 
-    public const int PASS_TIMEOUT_SECONDS = 60;
+    public const int PASS_TIMEOUT_SECONDS = 30;
 
     private const array SKIPPED_TAGS = ['script', 'style', 'noscript', 'template'];
 
@@ -88,6 +89,55 @@ final class SharedFileIds
         $output = $process->getOutput();
 
         return $process->isSuccessful() && $output !== '' ? $output : $html;
+    }
+
+    /**
+     * Writes the file at `$sourcePath` to `$targetPath` with an id on every element in its body that has none, and
+     * returns whether ids were added. The child process reads the source and writes the target, so this process never
+     * holds the bytes. A file over a cap, one that does not parse, and one the child cannot finish within its memory
+     * limit and timeout is copied to the target as it is.
+     */
+    public static function addToFile(string $sourcePath, string $targetPath): bool
+    {
+        $php = (new PhpExecutableFinder)->find(false);
+        $size = @filesize($sourcePath);
+
+        if ($php !== false && $size !== false && $size <= self::MAX_BYTES) {
+            $script = 'require ' . var_export(__DIR__ . '/ParsedSharedFile.php', true) . ';'
+                . 'require ' . var_export(__FILE__, true) . ';'
+                . 'exit(' . self::class . '::addFileInThisProcess($argv[1], $argv[2]) ? 0 : 3);';
+            $process = new Process([$php, '-d', 'memory_limit=' . self::PASS_MEMORY_LIMIT, '-d', 'display_errors=stderr', '-r', $script, '--', $sourcePath, $targetPath], null, null, null, self::PASS_TIMEOUT_SECONDS);
+
+            try {
+                $process->run();
+
+                if ($process->isSuccessful()) {
+                    return true;
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        copy($sourcePath, $targetPath);
+
+        return false;
+    }
+
+    /**
+     * The pass of `addToFile` in this process, without its memory bound. Only the child process of `addToFile` calls
+     * it. It writes the target and returns true only when it added ids.
+     */
+    public static function addFileInThisProcess(string $sourcePath, string $targetPath): bool
+    {
+        $html = file_get_contents($sourcePath);
+
+        if ($html === false) {
+            return false;
+        }
+
+        $result = self::addInThisProcess($html);
+
+        return $result !== $html && file_put_contents($targetPath, $result) !== false;
     }
 
     /**
@@ -391,7 +441,8 @@ final class SharedFileIds
         try {
             return $work();
         } finally {
-            ini_set('memory_limit', $previousLimit);
+            // PHP refuses a limit below the current usage with a warning, which must not replace the result.
+            @ini_set('memory_limit', $previousLimit);
         }
     }
 
