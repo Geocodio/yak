@@ -12,7 +12,7 @@
                     "name": "Priya Nair"
                 },
                 "html": "<p><mark data-mention>@Jonas Lund</mark>, the Won column is the one to rename</p>\n",
-                "id": 1,
+                "id": "<volatile:int>",
                 "isFirst": true,
                 "mentions": [
                     {
@@ -57,7 +57,7 @@
                         "name": "Priya Nair"
                     },
                     "html": "<p><mark data-mention>@Jonas Lund</mark>, the Won column is the one to rename</p>\n",
-                    "id": 1,
+                    "id": "<volatile:int>",
                     "isFirst": true,
                     "mentions": [
                         {

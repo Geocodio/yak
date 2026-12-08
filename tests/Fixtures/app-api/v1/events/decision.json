@@ -23,7 +23,7 @@
                     "text": "Group the board by stage.",
                     "version": null
                 },
-                "id": 1,
+                "id": "<volatile:int>",
                 "mixText": null,
                 "outputKind": "shared_file",
                 "pick": null,
@@ -90,7 +90,7 @@
                         "text": "Group the board by stage.",
                         "version": null
                     },
-                    "id": 1,
+                    "id": "<volatile:int>",
                     "mixText": null,
                     "outputKind": "shared_file",
                     "pick": null,

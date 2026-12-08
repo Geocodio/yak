@@ -243,6 +243,8 @@ function writeScenario($test, string $scenario, string $source, array $broadcast
         ...collect(['broadcasts', 'catchUp.events'])->flatMap(fn (string $root): array => [
             "{$root}.*.data.author.id", "{$root}.*.data.mentions.*.id",
             "{$root}.*.data.first.person.id", "{$root}.*.data.second.person.id", "{$root}.*.data.preferences.*.person.id",
+            // A comment's and a decision's id is a row id, which MariaDB does not reset when a test rolls back.
+            ...in_array($scenario, ['comment', 'decision'], true) ? ["{$root}.*.data.id"] : [],
         ])->all(),
     ]);
 
