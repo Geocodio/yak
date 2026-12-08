@@ -119,6 +119,7 @@ test('Everyone on the team flips the badge to Shared', function () {
         ->assertMissing('[data-testid="share-dialog"]')
         ->assertSeeIn('[data-testid="visibility-badge"]', 'Shared')
         ->assertMissing('[data-testid="private-banner"]')
+        ->assertSeeIn('[data-testid="environment-visibility"]', 'Everyone on the team can work in this thread.')
         ->assertNoJavaScriptErrors();
 
     expect($thread->fresh()->visibility->value)->toBe('team');
@@ -202,5 +203,17 @@ test('a private thread shared with nobody shows Private and a Share link with no
         ->assertSeeIn('[data-testid="visibility-row-state"]', 'Private')
         ->assertSeeIn('[data-testid="visibility-row-share"]', 'Share')
         ->assertMissing('[data-testid="shared-people"]')
+        ->assertNoJavaScriptErrors();
+});
+
+test('the share dialog and the Overview row say picked people and the team take part', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    $this->actingAs($owner);
+
+    visit('/threads/' . $thread->public_id)
+        ->click('[data-testid="share-button"]')
+        ->assertSeeIn('[data-testid="share-dialog"]', 'Anyone with a Yak account on this team can work in it like you.')
+        ->assertDontSeeIn('[data-testid="share-dialog"]', 'can read it.')
         ->assertNoJavaScriptErrors();
 });
