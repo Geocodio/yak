@@ -18,6 +18,7 @@ use App\Models\ThreadView;
 use App\Models\User;
 use App\Services\Threads\Decisions\DecisionText;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -163,7 +164,7 @@ class ThreadRecapData
         }
 
         $stored = TaskRun::query()->whereKey(array_column($candidates, 'runId'))->get(['id', 'turn_state', 'finished_at', 'started_at', 'last_result_event'])->keyBy('id');
-        $asked = self::askedTexts(array_column($candidates, 'runId'));
+        $asked = self::askedTexts($candidates);
         $items = [];
 
         foreach ($candidates as $summary) {
@@ -186,34 +187,39 @@ class ThreadRecapData
     }
 
     /**
-     * What each run was asked, in one query: the first line of the first message of the run that people read in the
-     * conversation, cut to `REQUEST_LIMIT` characters. A message that shows as a card (a note set, a decision, answers,
-     * a review) has no plain request, and the `[Yak: ...]` line that Claude reads is never part of the stored text.
+     * What each run was asked, in one query: the first line of the message that says what the run was asked
+     * ({@see TurnRequester::requestMessageOf()}, so the queue bar and the recap name the same text), cut to
+     * `REQUEST_LIMIT` characters. The words count only when the run's requester wrote them; a message Yak wrote (a CI
+     * failure drained into a person's turn) or a message that shows as a card (a note set, a decision, answers, a
+     * review) gives no text. The `[Yak: ...]` line that Claude reads is never part of the stored text.
      *
-     * @param  list<int|string>  $runIds
+     * @param  list<RunSummary>  $runs
      * @return array<int, string>
      */
-    private static function askedTexts(array $runIds): array
+    private static function askedTexts(array $runs): array
     {
         $asked = [];
+        $requesterIds = array_column(array_map(fn (array $run): array => ['runId' => (int) $run['runId'], 'userId' => $run['requester']['id'] ?? null], $runs), 'userId', 'runId');
 
-        $rows = ThreadTurnMessage::query()
-            ->whereIn('task_run_id', $runIds)
-            ->whereNull('note_set')->whereNull('decision')->whereNull('answered_questions')->whereNull('review_feedback')
-            ->whereNotNull('text')->where('text', '!=', '')
+        $groups = ThreadTurnMessage::query()
+            ->whereIn('task_run_id', array_keys($requesterIds))
             ->orderBy('id')
-            ->get(['task_run_id', 'text']);
+            ->get(['id', 'task_run_id', 'kind', 'source', 'author_user_id', 'text', 'note_set', 'decision', 'answered_questions', 'review_feedback'])
+            ->groupBy('task_run_id');
 
-        foreach ($rows as $row) {
-            if (isset($asked[$row->task_run_id])) {
+        foreach ($groups as $runId => $messages) {
+            $message = TurnRequester::requestMessageOf($messages->values());
+
+            if ($message === null || $message->author_user_id !== $requesterIds[$runId]
+                || $message->note_set !== null || $message->decision !== null || $message->answered_questions !== null || $message->review_feedback !== null) {
                 continue;
             }
 
-            $lines = array_filter(array_map('trim', explode("\n", SecretRedactor::redact((string) $row->text))), fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:'));
+            $lines = array_filter(array_map('trim', explode("\n", SecretRedactor::redact((string) $message->text))), fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:'));
             $line = trim((string) preg_replace('/\s+/', ' ', (string) reset($lines)));
 
             if ($line !== '') {
-                $asked[$row->task_run_id] = Str::limit($line, self::REQUEST_LIMIT, '…');
+                $asked[$runId] = Str::limit($line, self::REQUEST_LIMIT, '…');
             }
         }
 

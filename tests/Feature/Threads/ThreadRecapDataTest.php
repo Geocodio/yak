@@ -8,6 +8,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
 use App\Services\Threads\ThreadDriver;
@@ -249,6 +250,20 @@ it('lists a request that began before the viewer left and ended after', function
     $items = recapFor($thread, $priya)['items'];
 
     expect($items)->toHaveCount(1)
+        ->and($items[0]['person']['id'])->toBe($jonas->id)
+        ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Claude: “The Lost column stays.”');
+});
+
+it('gives the person their own words when a CI failure was drained into their turn', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    PendingSteeringMessage::queueFor($thread->headTask(), "CI failed on the lint job\nSee the log.", 'ci');
+    $run = finishRecapTurn($thread, recapAsk($thread->refresh(), $jonas, 'Keep the Lost column'), 'The Lost column stays.');
+
+    $items = recapFor($thread, $priya)['items'];
+
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', 'ci')->exists())->toBeTrue()
+        ->and($items)->toHaveCount(1)
         ->and($items[0]['person']['id'])->toBe($jonas->id)
         ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Claude: “The Lost column stays.”');
 });
