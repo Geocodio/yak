@@ -1,0 +1,57 @@
+{
+    "results": [
+        {
+            "id": "<volatile:string>",
+            "isPrivate": true,
+            "path": "<volatile:string>",
+            "status": "stopped",
+            "subtitle": "acme/widgets",
+            "threadId": "<volatile:string>",
+            "title": "Uploads child",
+            "type": "thread",
+            "url": null
+        },
+        {
+            "id": "<volatile:string>",
+            "isPrivate": true,
+            "path": "<volatile:string>",
+            "status": "stopped",
+            "subtitle": "acme/widgets",
+            "threadId": "<volatile:string>",
+            "title": "Uploads private",
+            "type": "thread",
+            "url": null
+        },
+        {
+            "id": "<volatile:string>",
+            "isPrivate": false,
+            "path": "<volatile:string>",
+            "status": "running",
+            "subtitle": "acme/widgets",
+            "threadId": "<volatile:string>",
+            "title": "Uploads running",
+            "type": "thread",
+            "url": null
+        },
+        {
+            "id": "<volatile:string>",
+            "isPrivate": false,
+            "path": "<volatile:string>",
+            "status": "closed",
+            "subtitle": "acme/widgets",
+            "threadId": "<volatile:string>",
+            "title": "Uploads closed",
+            "type": "thread",
+            "url": null
+        },
+        {
+            "id": "<volatile:string>",
+            "path": "<volatile:string>",
+            "subtitle": "example/uploads",
+            "threadId": "<volatile:null>",
+            "title": "Uploads",
+            "type": "repository",
+            "url": "https://github.com/example/uploads"
+        }
+    ]
+}

@@ -789,6 +789,8 @@ return [
         // How long a live question holds the turn open before Claude is told to stop and wait for a reply.
         'question_wait_minutes' => (int) env('YAK_THREADS_QUESTION_WAIT_MINUTES', 30),
         'runner_restart_cap' => (int) env('YAK_THREADS_RUNNER_RESTART_CAP', 3),
+        // A runner that has not said started this long after its start is treated as lost and restarted.
+        'runner_start_timeout_seconds' => (int) env('YAK_THREADS_RUNNER_START_TIMEOUT_SECONDS', 300),
         'diff_max_bytes' => (int) env('YAK_THREADS_DIFF_MAX_BYTES', 1048576),
 
         'session_store_path' => env('YAK_THREADS_SESSION_STORE_PATH', storage_path('app/session-store')),

@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\SendKeys;
 use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
@@ -325,4 +326,33 @@ it('still answers a repeated send key with the first message after a retry folde
 
     expect($replayed->uuid)->toBe($message->uuid)
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('answers a repeat with the recorded message while the first send still holds the lock', function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$thread] = threadWithTask();
+    $input = new ThreadMessageInput('Do it', null, null, SEND_KEY, MessageDelivery::Steer, null);
+    $user = User::factory()->create();
+    app()->instance(SendKeys::class, new SendKeys(lockWaitSeconds: 0));
+    $first = app(ThreadMessageSender::class)->send($thread, $user, $input);
+    Cache::flush();
+    Cache::lock("thread-send-result:{$thread->id}:{$user->id}:" . SEND_KEY . ':lock', 60)->get();
+
+    $repeat = app(ThreadMessageSender::class)->send($thread, $user, $input);
+
+    expect($repeat->status)->toBe('sent')
+        ->and($repeat->uuid)->toBe($first->uuid)
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1);
+});
+
+it('still answers 503 to a repeat while the lock is held and nothing is recorded yet', function () {
+    fakeTurnCollaborators();
+    [$thread] = threadWithTask();
+    $user = User::factory()->create();
+    app()->instance(SendKeys::class, new SendKeys(lockWaitSeconds: 0));
+    Cache::lock("thread-send-result:{$thread->id}:{$user->id}:" . SEND_KEY . ':lock', 60)->get();
+
+    expect(fn () => app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Do it', null, null, SEND_KEY, MessageDelivery::Steer, null)))
+        ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(503));
 });

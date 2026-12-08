@@ -21,10 +21,13 @@ class SendKeys
     public function __construct(private readonly int $lockWaitSeconds = 5) {}
 
     /**
+     * $whileBusy answers a repeat that arrives while the first request still holds the lock, when it can tell the outcome already.
+     *
      * @param  Closure(): array<string, mixed>  $action
+     * @param  (Closure(): (array<string, mixed>|null))|null  $whileBusy
      * @return array<string, mixed>
      */
-    public function once(string $key, Closure $action): array
+    public function once(string $key, Closure $action, ?Closure $whileBusy = null): array
     {
         try {
             return Cache::lock("{$key}:lock", self::LOCK_SECONDS)->block($this->lockWaitSeconds, function () use ($key, $action): array {
@@ -40,6 +43,12 @@ class SendKeys
                 return $result;
             });
         } catch (LockTimeoutException) {
+            $answer = $whileBusy === null ? null : $whileBusy();
+
+            if ($answer !== null) {
+                return $answer;
+            }
+
             throw new HttpException(503, 'Yak is still handling this request. Try again in a moment.');
         }
     }

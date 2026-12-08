@@ -46,7 +46,15 @@ class ThreadGitHubCredentials
 
         $names = $this->repositoryNames($thread);
 
-        $gitToken = $this->github->getScopedInstallationToken($installationId, $names, ['contents' => 'write', 'metadata' => 'read']);
+        $gitPermissions = ['contents' => 'write', 'metadata' => 'read'];
+
+        // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
+        // and refuses to mint a token asking for a permission the installation has not accepted.
+        if (($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            $gitPermissions['workflows'] = 'write';
+        }
+
+        $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
         $ghToken = $this->github->getReadOnlyInstallationToken($installationId, [...$names, ...$this->researchRepositoryNames($thread, $names)], ['pull_requests']);
 
         $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
@@ -77,6 +85,12 @@ class ThreadGitHubCredentials
             // The current token may still work; the push reports its own failure if it does not.
             Log::warning('Refreshing the sandbox GitHub token failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
+    }
+
+    /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
+    public function expire(Thread $thread): void
+    {
+        Cache::forget($this->freshKey($thread));
     }
 
     private function freshKey(Thread $thread): string
