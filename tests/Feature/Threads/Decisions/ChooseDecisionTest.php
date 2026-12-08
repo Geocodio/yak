@@ -1,7 +1,10 @@
 <?php
 
 use App\DataTransferObjects\ResolvedAccount;
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
 use App\Enums\QueuePauseReason;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Models\PendingSteeringMessage;
@@ -15,6 +18,7 @@ use App\Services\Push\ThreadPresence;
 use App\Services\Push\ThreadPushNotification;
 use App\Services\Threads\ClearCommand;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\Notification;
 use Tests\Support\FakePushEndpoint;
@@ -105,7 +109,7 @@ it('refuses Build both for a code change and keeps the decision open', function 
 it('settles a decision whose held request left the thread and starts nothing in it', function () {
     [$thread, , , $sam, $decision, $last] = openDecision();
     app(ClaudeAccountResolver::class)->shouldReceive('forNewThread')->andReturn(new ResolvedAccount($thread->claudeAccount, 'sonnet'));
-    ClearCommand::apply($thread, $thread->headTask());
+    heldDecisionRequest($thread)->delete();
     $runs = TaskRun::query()->where('thread_id', $thread->id)->count();
 
     chooseDecision($thread, $sam, $decision, 'second')->assertOk()->assertJsonPath('decision.state', 'settled');
@@ -195,4 +199,19 @@ it('refuses a text edit of a request that carries an answered card while another
     expect($held->refresh()->text)->toBe('Group the board by owner')
         ->and($held->canEditTextBy($jonas))->toBeFalse()
         ->and(ThreadQueuedMessagesData::for($thread->refresh(), $jonas)[0])->toMatchArray(['canEditText' => false, 'canSwitch' => false]);
+});
+
+it('refuses /clear while a decision waits for an answer and clears once it is answered', function () {
+    [$thread, $priya, , $sam, $decision] = openDecision();
+    app(ClaudeAccountResolver::class)->shouldReceive('forNewThread')->andReturn(new ResolvedAccount($thread->claudeAccount, 'sonnet'));
+    $clear = fn () => app(ThreadMessageSender::class)->send($thread->refresh(), $priya, new ThreadMessageInput('/clear', null, null, null, MessageDelivery::Steer, null));
+
+    expect($clear)->toThrow(ThreadActionRefused::class, ClearCommand::DECISION_OPEN_SENTENCE)
+        ->and(Thread::query()->where('continued_from_thread_id', $thread->id)->exists())->toBeFalse()
+        ->and($decision->refresh()->state->value)->toBe('open');
+
+    chooseDecision($thread, $sam, $decision, 'second')->assertOk();
+    $thread->refresh();
+
+    expect(ClearCommand::isBlockedByDecision($thread))->toBeFalse();
 });

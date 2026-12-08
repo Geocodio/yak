@@ -2,8 +2,11 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\DecisionState;
+use App\Exceptions\ThreadActionRefused;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Threads\Decisions\ThreadDecisions;
 
 /**
  * `/clear` as a whole message ends the conversation's context without ending
@@ -17,8 +20,25 @@ class ClearCommand
         return trim($text) === '/clear';
     }
 
+    public const string DECISION_OPEN_SENTENCE = 'A decision is waiting for an answer. Answer or withdraw it before you clear.';
+
+    /**
+     * Whether a decision still waits for an answer; clearing would leave it with no conversation to apply to.
+     */
+    public static function isBlockedByDecision(Thread $thread): bool
+    {
+        return ThreadDecisions::openFor($thread)?->state === DecisionState::Open;
+    }
+
+    /**
+     * @throws ThreadActionRefused while a decision waits for an answer
+     */
     public static function apply(Thread $previous, YakTask $task): Thread
     {
+        if (self::isBlockedByDecision($previous)) {
+            throw ThreadActionRefused::because(ThreadActionRefused::DECISION_OPEN, self::DECISION_OPEN_SENTENCE);
+        }
+
         $thread = app(ThreadFactory::class)->continuing($previous, $task);
 
         // The waiting requests moved with the conversation; the new thread runs the first one.
