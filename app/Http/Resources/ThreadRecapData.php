@@ -237,7 +237,17 @@ class ThreadRecapData
             $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
             $finishedAt = $stored->get($runId)?->finished_at;
 
+            $message = TurnRequester::requestMessageOf($messages->reject(fn (ThreadTurnMessage $message): bool => $finishedAt !== null && $message->created_at?->greaterThan($finishedAt) === true)->values());
+
+            $isAskedMessage = $message !== null && $prompt !== null && $message->author_user_id === $prompt->author_user_id
+                && ($message->author_user_id !== null || ($message->author_name === $prompt->author_name && $message->source === $prompt->source))
+                && ! self::showsAsCard($message);
+
             foreach ($messages as $reply) {
+                if ($isAskedMessage && $reply->id === $message->id) {
+                    continue;
+                }
+
                 $line = self::firstLine($reply);
 
                 $isLate = $finishedAt !== null && $reply->created_at?->greaterThan($finishedAt) === true;
@@ -252,15 +262,7 @@ class ThreadRecapData
                 $late[] = ['kind' => 'message', 'at' => $reply->created_at->toIso8601String(), 'person' => $resolver()(null, $reply->author_name, $reply->author_user_id), 'text' => 'wrote: “' . Str::limit($line, self::REQUEST_LIMIT, '…') . '”', 'sequence' => $reply->id];
             }
 
-            $message = TurnRequester::requestMessageOf($messages->reject(fn (ThreadTurnMessage $message): bool => $finishedAt !== null && $message->created_at?->greaterThan($finishedAt) === true)->values());
-
-            if ($message === null || $prompt === null || $message->author_user_id !== $prompt->author_user_id
-                || ($message->author_user_id === null && ($message->author_name !== $prompt->author_name || $message->source !== $prompt->source))
-                || self::showsAsCard($message)) {
-                continue;
-            }
-
-            $line = self::firstLine($message);
+            $line = $isAskedMessage ? self::firstLine($message) : null;
 
             if ($line !== null) {
                 $asked[$runId] = Str::limit($line, self::REQUEST_LIMIT, '…');

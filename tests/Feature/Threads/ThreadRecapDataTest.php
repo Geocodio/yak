@@ -1,6 +1,8 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\MessageDelivery;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\TurnMessageKind;
@@ -16,8 +18,11 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Tasks\StoppedTaskReplies;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -491,4 +496,24 @@ it('builds the recap in a fixed number of queries', function () {
     $large = $count(6, 12, 4, 9, 4);
 
     expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(7);
+});
+
+it('lists a request that waited in the queue once, as what the run was asked, not also as a message from Jonas', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    $this->travel(2)->seconds();
+    $first = startRecapTurn($thread, recapAsk($thread, $elena, 'Keep the Lost column'));
+    YakTask::query()->whereKey($thread->headTask()->id)->update(['status' => TaskStatus::Success->value]);
+    app(ThreadMessageSender::class)->send($thread->refresh(), $jonas, new ThreadMessageInput('Group the board by owner', null, null, (string) Str::uuid(), MessageDelivery::AfterTurn, null));
+    finishRecapTurn($thread, $first, 'The Lost column stays.');
+    app(QueuedMessageRunner::class)->afterTurn($first->refresh());
+    $second = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    expect($second->id)->not->toBe($first->id);
+    finishRecapTurn($thread, $second, 'Grouped by owner.');
+
+    $items = collect(recapFor($thread, $priya)['items']);
+
+    expect($items->where('kind', 'message'))->toHaveCount(0)
+        ->and($items->pluck('text')->filter(fn (string $text): bool => str_contains($text, 'Group the board by owner')))->toHaveCount(1);
 });
