@@ -10,6 +10,7 @@ use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 
 require_once __DIR__ . '/../Support/DecisionHelpers.php';
+require_once __DIR__ . '/../Support/RecapHelpers.php';
 require_once __DIR__ . '/../Support/App/AppEmbedHelpers.php';
 require_once __DIR__ . '/../Support/SharedPreviewHelpers.php';
 
@@ -300,5 +301,20 @@ it('shows the file again in Preview after the pick', function () {
     openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1400))
         ->assertPresent('[data-testid="shared-file-view"]')
         ->assertMissing('[data-testid="variants-view"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('offers Show the variants on the recap of an open decision in the variants state and opens the first variant', function () {
+    decisionBrowserBindings();
+    [$thread, , , $sam, $decision] = decisionWithVariants();
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    recapSeen($thread, $elena);
+    test()->travel(2)->minutes();
+    recapComment($thread, $sam, 'Looking at both now.');
+
+    $page = decisionPage(route('threads.show', $thread), $elena)->wait(1.5);
+    $page->assertPresent('[data-testid="thread-recap-show-variants"]')
+        ->click('[data-testid="thread-recap-show-variants"]')->wait(1.5)
+        ->assertPresent('[data-testid="thread-preview"], [data-testid="output-stage"]')
         ->assertNoJavaScriptErrors();
 });

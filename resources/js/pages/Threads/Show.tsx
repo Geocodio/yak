@@ -63,6 +63,7 @@ import type { PersonRef } from '@/types/people';
 import { useFragmentScroll } from '@/components/threads/useFragmentScroll';
 import type { PageProps, SharedProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
+import { openDecisionOf, variantFiles } from '@/threads/decisions/decisionWords';
 import type { ThreadDecision } from '@/types/thread-decisions';
 
 type Props = PageProps<ThreadPageData>;
@@ -161,8 +162,12 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const [, setDismissals] = useState(0);
     const isRecapDismissed = latchedRecap !== null && dismissedRecaps.has(recapKey(thread.id, latchedRecap));
     const [isUnreadLineShown, setIsUnreadLineShown] = useState(false);
+    const [decisions, setDecisions] = useState<ThreadDecision[]>([]);
     const waitingCount = queuedMessages.filter((row) => row.position !== null).length;
     const nowLine = recapNowLine({ queue, waitingCount, isWorking: composer.state === 'working', workingFor: queue?.workingFor?.person ?? runs.filter((run) => run.isActive).at(-1)?.requester ?? null, myId });
+    const openDecision = openDecisionOf(decisions);
+    const variantFilesOfOpenDecision = isEmbed || openDecision?.state !== 'variants' ? null : variantFiles(openDecision, sharedFiles ?? []);
+    const variantsToShow = variantFilesOfOpenDecision === null ? null : (variantFilesOfOpenDecision.a ?? variantFilesOfOpenDecision.b);
     const recapCard =
         latchedRecap === null || isRecapDismissed ? null : (
             <RecapCard
@@ -171,6 +176,7 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                 myFirstName={myName.split(' ')[0] ?? ''}
                 nowLine={nowLine}
                 canJump={isUnreadLineShown}
+                onShowVariants={variantsToShow === null ? undefined : () => openSharedFile(variantsToShow.id)}
                 onJump={() => document.getElementById('thread-unread-line')?.scrollIntoView({ block: 'center' })}
                 onDismiss={() => {
                     dismissedRecaps.add(recapKey(thread.id, latchedRecap));
@@ -350,7 +356,6 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     const noteSwitch = [...teleport.environmentSwitches].reverse().find((entry) => entry.to === 'Yak');
 
     const [notesVersion, setNotesVersion] = useState(0);
-    const [decisions, setDecisions] = useState<ThreadDecision[]>([]);
     const notesWanted = !isEmbed && (activeDock !== null || messages.some((message) => message.noteSet));
     const notes = useThreadNotes(thread.id, notesWanted, notesVersion);
     const { isLayerOn } = useMultiplayer(thread);

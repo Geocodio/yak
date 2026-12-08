@@ -9,7 +9,7 @@ import type { ThreadRecap } from '@/types/threads';
  * What happened since a person last looked, built by Yak from stored records: a row for each request and comment,
  * then a live row for what Claude does now and what waits.
  */
-export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, onDismiss }: { recap: ThreadRecap; myId: number | null; myFirstName: string; nowLine: string; canJump: boolean; onJump: () => void; onDismiss: () => void }) {
+export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, onShowVariants, onDismiss }: { recap: ThreadRecap; myId: number | null; myFirstName: string; nowLine: string; canJump: boolean; onJump: () => void; onShowVariants?: () => void; onDismiss: () => void }) {
     const { title, subtitle } = recapTitle(recap, myFirstName);
     const rowClass = 'flex items-start gap-2.5 px-3.5 py-[5px] text-[13px]';
 
@@ -48,6 +48,11 @@ export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, 
                 {canJump && (
                     <Button variant="primary" onClick={onJump} data-testid="thread-recap-jump">
                         Jump to first unread
+                    </Button>
+                )}
+                {onShowVariants !== undefined && (
+                    <Button variant="primary" onClick={onShowVariants} data-testid="thread-recap-show-variants">
+                        Show the variants
                     </Button>
                 )}
                 <Button onClick={onDismiss} data-testid="thread-recap-dismiss">
