@@ -62,7 +62,7 @@ class ThreadRecapData
         foreach (explode("\n", SecretRedactor::redact($resultText)) as $raw) {
             $line = trim($raw);
 
-            if (str_starts_with($line, '```')) {
+            if (str_starts_with($line, '```') || str_starts_with($line, '~~~')) {
                 $isInFence = ! $isInFence;
 
                 continue;
@@ -78,7 +78,7 @@ class ThreadRecapData
             $line = trim(preg_replace('/\s+/', ' ', $line) ?? $line);
             $line = preg_replace('/^[\p{So}\p{Sk}\x{FE0F}\x{200D}\s]+/u', '', $line) ?? $line;
 
-            if (preg_match('/^[\p{P}\p{S}\s]*$/u', $line) || preg_match('/^(?:Generated with|Co-Authored-By:|Claude-Session:)/i', $line) || preg_match('#^https?://\S+$#i', $line)) {
+            if (preg_match('/^[\p{P}\p{S}\s]*$/u', $line) || preg_match('/^(?:Generated with \[?Claude Code|Co-Authored-By:|Claude-Session:)/i', $line) || preg_match('#^https?://\S+$#i', $line)) {
                 continue;
             }
 

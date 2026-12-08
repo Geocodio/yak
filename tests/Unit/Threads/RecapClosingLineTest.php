@@ -22,5 +22,8 @@ it("picks Claude's closing line", function (?string $result, ?string $expected) 
     'code inside a fence is skipped' => ["Ran it.\n\n```\nCreated file\nok\n```\n", 'Ran it.'],
     'unterminated fence' => ["Ran it.\n```\nfoo", 'Ran it.'],
     'markdown link and leading emoji' => ['✅ See [the PR](https://example.com/pr/1) now', 'See the PR now'],
+    'a real sentence that starts with Generated with' => ['Generated with the new seeder, the table now has 40 rows.', 'Generated with the new seeder, the table now has 40 rows.'],
+    'a plain signature without a link' => ["All done.\n\nGenerated with Claude Code", 'All done.'],
+    'tilde fence is skipped' => ["Ran it.\n\n~~~\nCreated file\nok\n~~~\n", 'Ran it.'],
     'only a code block' => ["```\ncode\n```", null],
 ]);
