@@ -5,6 +5,7 @@ namespace App\Services\Ssh;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Models\Thread;
 use App\Services\Threads\ThreadSandbox;
 
@@ -43,6 +44,7 @@ class SshWake
 
         $this->authorizedKeys->sync($thread);
         $this->sandbox->touch($thread);
+        StartQueuedRequestsAfterWakeJob::dispatch($thread->id);
 
         return new SshWakeResult('ready', $thread->sandbox_container);
     }

@@ -2,12 +2,14 @@
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
@@ -35,6 +37,24 @@ it('wakes a paused sandbox, installs keys and answers ready', function () {
 
     expect(sandboxOperations())->toBe(['resume', 'exec'])
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});
+
+it('queues one restart of the thread queue once the sandbox is ready, and none while it waits', function () {
+    Queue::fake();
+    $thread = Thread::factory()->paused()->create();
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($thread))->assertJson(['state' => 'ready']);
+
+    Queue::assertPushed(StartQueuedRequestsAfterWakeJob::class, fn (StartQueuedRequestsAfterWakeJob $job): bool => $job->threadId === $thread->id);
+
+    Queue::fake();
+    config(['yak.threads.awake_cap' => 1]);
+    Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    $waiting = Thread::factory()->stopped()->create();
+
+    $this->postJson('/internal/ssh/wake', wakeAddress($waiting))->assertJson(['state' => 'waiting']);
+
+    Queue::assertNothingPushed();
 });
 
 it('starts a stopped sandbox', function () {
