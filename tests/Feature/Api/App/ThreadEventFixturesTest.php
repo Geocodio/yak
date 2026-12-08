@@ -410,7 +410,7 @@ it('records a decision with its shared file and a named preference', function ()
     $recorded = writeScenario($this, 'decision', 'synthetic', dispatchedBroadcasts());
     $event = collect($recorded['broadcasts'])->firstWhere('type', 'decision');
 
-    expect(array_keys($event['data']))->toBe(['id', 'state', 'raisedBy', 'first', 'second', 'reason', 'outputKind', 'file', 'variants', 'choice', 'decidedBy', 'decidedAt', 'preferences', 'pick', 'mixText', 'pickedBy', 'pickedAt'])
+    expect(array_keys($event['data']))->toBe(['id', 'state', 'raisedBy', 'first', 'second', 'reason', 'outputKind', 'file', 'variants', 'choice', 'decidedBy', 'decidedAt', 'preferences', 'pick', 'mixText', 'pickedBy', 'pickedAt', 'withdrawnBy', 'withdrawnAt'])
         ->and($event['data']['state'])->toBe('variants')
         ->and($event['data']['preferences'][0]['person']['name'])->toBe('Priya Nair')
         ->and($event['data']['preferences'][0]['variant'])->toBe('b')
