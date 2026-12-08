@@ -169,8 +169,9 @@ class ThreadComments
      * The people `@Full Name` names in the comment who can see the thread, never the author. The longest name wins and
      * a matched span is not matched again, so `@Sam Example` is not also `@Sam`. After the full names, `@First` names
      * the one person who can see the thread with that first name (case ignored); with two such people, which the
-     * author counts in, it names nobody. A name ends at a letter or digit boundary and an `@` inside a word (an email
-     * address) names nobody. A comment with no `@` reads no user.
+     * author counts in, it names nobody. It also names nobody where the text goes on into another Yak user's full name
+     * (`@Jonas Berg`). A name ends at a letter or digit boundary and an `@` inside a word (an email address) names
+     * nobody. A comment with no `@` reads no user.
      *
      * @param  list<string>  $typedNames  filled with the names as typed, without the `@`, for marking in the comment's HTML
      * @return list<User>
@@ -187,8 +188,8 @@ class ThreadComments
         $remaining = $body;
         $mentioned = [];
 
-        $match = function (string $name, User $candidate) use (&$remaining, &$mentioned, &$typedNames): void {
-            $pattern = '/(?<![\p{L}\p{N}])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}])/iu';
+        $match = function (string $name, User $candidate, string $notFollowedBy = '') use (&$remaining, &$mentioned, &$typedNames): void {
+            $pattern = '/(?<![\p{L}\p{N}])@(' . preg_quote($name, '/') . ')(?![\p{L}\p{N}])' . $notFollowedBy . '/iu';
             $masked = preg_replace_callback($pattern, function (array $found) use ($candidate, &$mentioned, &$typedNames): string {
                 if (! in_array($candidate, $mentioned, true)) {
                     $mentioned[] = $candidate;
@@ -214,12 +215,27 @@ class ThreadComments
         foreach ($candidates as $candidate) {
             $firstName = $firstNameOf($candidate);
 
-            if ($firstName !== '' && $sharedFirstNames[$firstName] === 1) {
-                $match(explode(' ', trim($candidate->name))[0], $candidate);
+            if ($firstName !== '' && $sharedFirstNames[$firstName] === 1 && mb_stripos($remaining, '@' . $firstName) !== false) {
+                $typedFirstName = explode(' ', trim($candidate->name))[0];
+                $match($typedFirstName, $candidate, $this->otherFullNamesAfter($typedFirstName, $candidate));
             }
         }
 
         return $mentioned;
+    }
+
+    /**
+     * A lookahead that stops `@First` from matching where the text goes on into the full name of another Yak user
+     * with that first name, whether or not they can see the thread: `@Jonas Berg` does not name Jonas Lund.
+     */
+    private function otherFullNamesAfter(string $firstName, User $candidate): string
+    {
+        $rests = User::query()->whereKeyNot($candidate->id)->where('name', 'like', $firstName . ' %')->pluck('name')
+            ->map(fn (string $name): string => trim(mb_substr(trim($name), mb_strlen($firstName))))
+            ->filter(fn (string $rest): bool => $rest !== '')
+            ->map(fn (string $rest): string => preg_quote($rest, '/'));
+
+        return $rests->isEmpty() ? '' : '(?!\s+(?:' . $rests->implode('|') . ')(?![\p{L}\p{N}]))';
     }
 
     /**

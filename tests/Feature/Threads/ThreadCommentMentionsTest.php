@@ -149,6 +149,22 @@ it('counts the author and people who cannot see a private thread when it checks 
     expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([]);
 });
 
+it('does not take the first name of another Yak user\'s full name as a mention', function () {
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id])->save();
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
+    User::factory()->create(['name' => 'Jonas Berg']);
+
+    commentAs($this->priya, $this->thread, 'ask @Jonas Berg from the other team');
+
+    expect(ThreadComment::query()->sole()->mentions)->toBe([])
+        ->and(mentionNotifications($this->jonas))->toHaveCount(0)
+        ->and(ThreadEvent::query()->where('type', 'comment')->sole()->payload['html'])->not->toContain('<mark');
+
+    commentAs($this->priya, $this->thread, '@Jonas Bergen is not a person here');
+
+    expect(ThreadComment::query()->latest('id')->first()->mentions)->toBe([$this->jonas->id]);
+});
+
 it('skips a person who has the thread open or turned mentions off', function () {
     $this->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnTrue();
     commentAs($this->priya, $this->thread, '@Jonas Lund look');
