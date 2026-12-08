@@ -206,14 +206,17 @@ test('a private thread shared with nobody shows Private and a Share link with no
         ->assertNoJavaScriptErrors();
 });
 
-test('the share dialog and the Overview row say picked people and the team take part', function () {
+test('the share dialog and the Overview row say picked people and the team take part', function (string $theme) {
     $owner = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create();
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
+    $pending = visit('/threads/' . $thread->public_id);
+
+    ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())
         ->click('[data-testid="share-button"]')
         ->assertSeeIn('[data-testid="share-dialog"]', 'Anyone with a Yak account on this team can work in it like you.')
+        ->screenshot(filename: "step-11-share-dialog-{$theme}")
         ->assertDontSeeIn('[data-testid="share-dialog"]', 'can read it.')
         ->assertNoJavaScriptErrors();
-});
+})->with(['light', 'dark']);

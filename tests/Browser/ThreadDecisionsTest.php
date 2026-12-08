@@ -304,7 +304,7 @@ it('shows the file again in Preview after the pick', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('offers Show the variants on the recap of an open decision in the variants state and opens the first variant', function () {
+it('offers Show the variants on the recap of an open decision in the variants state and opens the first variant', function (string $theme) {
     decisionBrowserBindings();
     [$thread, , , $sam, $decision] = decisionWithVariants();
     $elena = User::factory()->create(['name' => 'Elena Costa']);
@@ -312,9 +312,10 @@ it('offers Show the variants on the recap of an open decision in the variants st
     test()->travel(2)->minutes();
     recapComment($thread, $sam, 'Looking at both now.');
 
-    $page = decisionPage(route('threads.show', $thread), $elena)->wait(1.5);
+    $page = decisionPage(route('threads.show', $thread), $elena, $theme)->wait(1.5);
     $page->assertPresent('[data-testid="thread-recap-show-variants"]')
+        ->screenshot(filename: "step-11-recap-show-variants-{$theme}")
         ->click('[data-testid="thread-recap-show-variants"]')->wait(1.5)
         ->assertPresent('[data-testid="thread-preview"], [data-testid="output-stage"]')
         ->assertNoJavaScriptErrors();
-});
+})->with(['light', 'dark']);
