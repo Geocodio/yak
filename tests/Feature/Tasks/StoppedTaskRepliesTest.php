@@ -22,7 +22,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 function stoppedTask(array $attributes = []): YakTask
 {
-    $repository = Repository::factory()->create(['slug' => 'Geocodio/geocodio', 'is_active' => true]);
+    $repository = Repository::factory()->create(['slug' => 'Acme/acme', 'is_active' => true]);
 
     return YakTask::factory()->create(['repo' => $repository->slug, 'status' => TaskStatus::Failed, 'pr_url' => null, ...$attributes]);
 }
@@ -69,19 +69,19 @@ it('does not retry a cancelled task', function (): void {
 
 it('reroutes an unknown-repository task when the reply names an active repository', function (): void {
     Queue::fake();
-    Repository::factory()->create(['slug' => 'Geocodio/atlas', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'Acme/widgets', 'is_active' => true]);
     $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => TaskStatus::Failed, 'pr_url' => null]);
 
-    expect(app(StoppedTaskReplies::class)->handle($task, 'atlas', 'linear'))->toBe('Working in Geocodio/atlas now.');
-    expect($task->fresh()->repo)->toBe('Geocodio/atlas');
+    expect(app(StoppedTaskReplies::class)->handle($task, 'widgets', 'linear'))->toBe('Working in Acme/widgets now.');
+    expect($task->fresh()->repo)->toBe('Acme/widgets');
 });
 
 it('asks which repository when the reply matches none', function (): void {
     Queue::fake();
-    Repository::factory()->create(['slug' => 'Geocodio/atlas', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'Acme/widgets', 'is_active' => true]);
     $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => TaskStatus::Failed, 'pr_url' => null]);
 
-    expect(app(StoppedTaskReplies::class)->handle($task, 'hmm', 'linear'))->toBe('Which repository? One of: Geocodio/atlas.');
+    expect(app(StoppedTaskReplies::class)->handle($task, 'hmm', 'linear'))->toBe('Which repository? One of: Acme/widgets.');
     Queue::assertNothingPushed();
     expect($task->fresh()->repo)->toBe('unknown');
 });
@@ -154,14 +154,14 @@ it('stores the replying user on the note and leaves the requester alone', functi
 
 it('gives the thread of an unknown-repository task its repository when the reply names one', function (): void {
     Queue::fake();
-    Repository::factory()->create(['slug' => 'Geocodio/atlas', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'Acme/widgets', 'is_active' => true]);
     $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => TaskStatus::Failed, 'pr_url' => null]);
     $thread = Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY]);
     YakTask::query()->whereKey($task->id)->update(['thread_id' => $thread->id]);
 
-    expect(app(StoppedTaskReplies::class)->handle($task->fresh(), 'atlas', 'slack'))->toBe('Working in Geocodio/atlas now.')
+    expect(app(StoppedTaskReplies::class)->handle($task->fresh(), 'widgets', 'slack'))->toBe('Working in Acme/widgets now.')
         ->and($thread->fresh()->hasRepository())->toBeTrue()
-        ->and($thread->fresh()->repo)->toBe('Geocodio/atlas');
+        ->and($thread->fresh()->repo)->toBe('Acme/widgets');
 });
 
 it('continues a stopped task of a closed thread in a new thread', function (): void {
@@ -181,17 +181,17 @@ it('continues a stopped task of a closed thread in a new thread', function (): v
 
 it('clears the stop when a task is rerouted, with or without a thread repository to attach', function (bool $hasNoRepository): void {
     Queue::fake();
-    Repository::factory()->create(['slug' => 'Geocodio/atlas', 'is_active' => true]);
-    $task = YakTask::factory()->create(['repo' => $hasNoRepository ? 'unknown' : 'Geocodio/old', 'status' => TaskStatus::Failed, 'pr_url' => null, 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'It stopped.']);
+    Repository::factory()->create(['slug' => 'Acme/widgets', 'is_active' => true]);
+    $task = YakTask::factory()->create(['repo' => $hasNoRepository ? 'unknown' : 'Acme/old', 'status' => TaskStatus::Failed, 'pr_url' => null, 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'It stopped.']);
 
     if ($hasNoRepository) {
         $thread = Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY]);
         YakTask::query()->whereKey($task->id)->update(['thread_id' => $thread->id]);
     } else {
-        Repository::factory()->create(['slug' => 'Geocodio/old', 'is_active' => true]);
+        Repository::factory()->create(['slug' => 'Acme/old', 'is_active' => true]);
     }
 
-    app(TaskActions::class)->reroute($task->fresh(), 'Geocodio/atlas');
+    app(TaskActions::class)->reroute($task->fresh(), 'Acme/widgets');
 
     expect($task->fresh()->stop_kind)->toBeNull()->and($task->fresh()->stop_summary)->toBeNull();
 })->with([true, false]);

@@ -48,7 +48,7 @@ function overlayThread(array $commands, array $outputs = [], string $status = 's
  */
 function overlayTwoStepThread(): array
 {
-    return overlayThread(['grep -n calculateDistance lib/Geocodio/AddressParser/Locale/US/Parser.php', 'vendor/bin/phpstan analyse --memory-limit=2G --no-progress'], ['line 758', "Note: Using configuration file phpstan.neon.\n\n [OK] No errors"]);
+    return overlayThread(['grep -n calculateDistance lib/Acme/AddressParser/Locale/US/Parser.php', 'vendor/bin/phpstan analyse --memory-limit=2G --no-progress'], ['line 758', "Note: Using configuration file phpstan.neon.\n\n [OK] No errors"]);
 }
 
 const OVERLAY = '[data-testid="transcript-overlay"]:visible';

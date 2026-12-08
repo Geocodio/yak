@@ -85,8 +85,8 @@ test('a wrong repository verdict asks for a repo instead of failing on a dirty t
 
     [$task, $run, $thread] = endedTurn(
         wrongRepositoryEvent('acme/billing'),
-        ['repo' => 'acme/atlas', 'source' => 'linear', 'session_id' => 'old-session', 'branch_name' => 'yak/old-branch'],
-        ['slug' => 'acme/atlas'],
+        ['repo' => 'acme/widgets', 'source' => 'linear', 'session_id' => 'old-session', 'branch_name' => 'yak/old-branch'],
+        ['slug' => 'acme/widgets'],
     );
 
     runFinisher($run);
@@ -111,7 +111,7 @@ test('a wrong repository verdict asks for a repo instead of failing on a dirty t
         ->and(RepoClarificationResolver::awaitingRepoChoice($task))->toBeTrue();
 
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Clarification
-        && str_contains($job->message, 'I looked in acme/atlas')
+        && str_contains($job->message, 'I looked in acme/widgets')
         && str_contains($job->message, 'The billing code lives elsewhere.')
         && str_contains($job->message, "1. acme/billing\n2. acme/api"));
     Queue::assertNotPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error);
@@ -125,7 +125,7 @@ test('an unknown suggested repository is ignored and the others stay alphabetica
     Repository::factory()->create(['slug' => 'acme/zeta']);
     Repository::factory()->create(['slug' => 'acme/api']);
 
-    [$task, $run] = endedTurn(wrongRepositoryEvent('acme/does-not-exist'), ['repo' => 'acme/atlas', 'source' => 'linear'], ['slug' => 'acme/atlas']);
+    [$task, $run] = endedTurn(wrongRepositoryEvent('acme/does-not-exist'), ['repo' => 'acme/widgets', 'source' => 'linear'], ['slug' => 'acme/widgets']);
 
     runFinisher($run);
 
@@ -135,10 +135,10 @@ test('an unknown suggested repository is ignored and the others stay alphabetica
 test('a retry that reports the wrong repository asks for a repo and starts over', function () {
     Queue::fake();
 
-    Repository::factory()->create(['slug' => 'acme/atlas', 'path' => '/home/yak/repos/atlas']);
+    Repository::factory()->create(['slug' => 'acme/widgets', 'path' => '/home/yak/repos/widgets']);
     Repository::factory()->create(['slug' => 'acme/billing']);
     $task = YakTask::factory()->retrying()->create([
-        'repo' => 'acme/atlas',
+        'repo' => 'acme/widgets',
         'source' => 'linear',
         'session_id' => 'old-session',
         'branch_name' => 'yak/old-branch',
@@ -169,8 +169,8 @@ test('a clarification turn that reports the wrong repository asks for a repo and
 
     [$task, $run] = endedTurn(
         wrongRepositoryEvent(null),
-        ['repo' => 'acme/atlas', 'source' => 'linear', 'session_id' => 'old-session', 'branch_name' => 'yak/old-branch'],
-        ['slug' => 'acme/atlas'],
+        ['repo' => 'acme/widgets', 'source' => 'linear', 'session_id' => 'old-session', 'branch_name' => 'yak/old-branch'],
+        ['slug' => 'acme/widgets'],
         TaskRunKind::Clarification,
     );
 
@@ -190,18 +190,18 @@ test('a clarification turn that reports the wrong repository asks for a repo and
 test('a task that already has a pull request ignores the wrong repository verdict', function () {
     Queue::fake();
 
-    Repository::factory()->create(['slug' => 'acme/atlas', 'path' => '/home/yak/repos/atlas']);
+    Repository::factory()->create(['slug' => 'acme/widgets', 'path' => '/home/yak/repos/widgets']);
     Repository::factory()->create(['slug' => 'acme/api']);
     $task = YakTask::factory()->retrying()->create([
-        'repo' => 'acme/atlas',
+        'repo' => 'acme/widgets',
         'source' => 'linear',
         'branch_name' => 'yak/old-branch',
-        'pr_url' => 'https://github.com/acme/atlas/pull/3',
+        'pr_url' => 'https://github.com/acme/widgets/pull/3',
     ]);
 
     finishTaskTurn(FinishRetryTurnJob::class, $task, new FakeSandboxManager, wrongRepositoryEvent('acme/api'), TaskRunKind::Retry);
 
-    expect($task->refresh()->repo)->toBe('acme/atlas')
+    expect($task->refresh()->repo)->toBe('acme/widgets')
         ->and(RepoClarificationResolver::awaitingRepoChoice($task))->toBeFalse();
 });
 
@@ -215,7 +215,7 @@ test('a failing move still settles the live activity and runs the queued message
     $this->mock(LiveActivities::class)->shouldReceive('turnSettled')->once();
     $this->mock(QueuedMessageRunner::class)->shouldReceive('afterTurn')->once();
 
-    [, $run] = endedTurn(wrongRepositoryEvent('acme/billing'), ['repo' => 'acme/atlas', 'source' => 'linear'], ['slug' => 'acme/atlas']);
+    [, $run] = endedTurn(wrongRepositoryEvent('acme/billing'), ['repo' => 'acme/widgets', 'source' => 'linear'], ['slug' => 'acme/widgets']);
 
     runFinisher($run);
 
@@ -227,14 +227,14 @@ test('a turn whose task moved to another thread leaves the task alone', function
     fakeAfterTurnCollaborators();
     Repository::factory()->create(['slug' => 'acme/billing']);
 
-    [$task, $run] = endedTurn(wrongRepositoryEvent('acme/billing'), ['repo' => 'acme/atlas', 'source' => 'linear'], ['slug' => 'acme/atlas']);
-    $other = Thread::factory()->create(['repo' => 'acme/atlas']);
+    [$task, $run] = endedTurn(wrongRepositoryEvent('acme/billing'), ['repo' => 'acme/widgets', 'source' => 'linear'], ['slug' => 'acme/widgets']);
+    $other = Thread::factory()->create(['repo' => 'acme/widgets']);
     YakTask::query()->whereKey($task->id)->update(['thread_id' => $other->id]);
 
     runFinisher($run);
 
     expect($task->refresh()->status)->toBe(TaskStatus::Running)
-        ->and($task->repo)->toBe('acme/atlas');
+        ->and($task->repo)->toBe('acme/widgets');
 });
 
 test('an unresolved repository stops the task and asks which repository to use', function () {

@@ -12,11 +12,11 @@ beforeEach(function () {
 
 it('returns hydrated prior findings filtered by unresolved threads', function () {
     $task = YakTask::factory()->create([
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
     ]);
 
     $review = PrReview::factory()->create([
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
         'commit_sha_reviewed' => 'old',
     ]);
     $resolvedComment = PrReviewComment::factory()->create([
@@ -39,7 +39,7 @@ it('returns hydrated prior findings filtered by unresolved threads', function ()
     ]);
 
     $github = mock(GitHubAppService::class);
-    $github->shouldReceive('listReviewThreads')->with(12345, 'geocodio/api', 77)->andReturn([
+    $github->shouldReceive('listReviewThreads')->with(12345, 'acme/api', 77)->andReturn([
         ['thread_id' => 't1', 'is_resolved' => true, 'comment_database_ids' => [1001]],
         ['thread_id' => 't2', 'is_resolved' => false, 'comment_database_ids' => [2002]],
     ]);
@@ -48,7 +48,7 @@ it('returns hydrated prior findings filtered by unresolved threads', function ()
     $changedFiles = ['app/B.php'];
 
     $hydrated = app(PriorFindingsHydrator::class)
-        ->hydrate('geocodio/api', 77, 'https://github.com/geocodio/api/pull/77', $changedFiles);
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', $changedFiles);
 
     expect($hydrated)->toHaveCount(1)
         ->and($hydrated[0])->toBe([
@@ -64,7 +64,7 @@ it('returns hydrated prior findings filtered by unresolved threads', function ()
 
 it('skips findings that already have a resolution_reply_github_id (idempotent on retry)', function () {
     $review = PrReview::factory()->create([
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
     ]);
     PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
@@ -79,14 +79,14 @@ it('skips findings that already have a resolution_reply_github_id (idempotent on
     app()->instance(GitHubAppService::class, $github);
 
     $hydrated = app(PriorFindingsHydrator::class)
-        ->hydrate('geocodio/api', 77, 'https://github.com/geocodio/api/pull/77', []);
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', []);
 
     expect($hydrated)->toBe([]);
 });
 
 it('skips sticky decisions whose reply failed (does not retry on next push)', function () {
     $review = PrReview::factory()->create([
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
     ]);
 
     // FIXED with no reply id (reply API failed): sticky, do not re-present.
@@ -125,7 +125,7 @@ it('skips sticky decisions whose reply failed (does not retry on next push)', fu
     app()->instance(GitHubAppService::class, $github);
 
     $hydrated = app(PriorFindingsHydrator::class)
-        ->hydrate('geocodio/api', 77, 'https://github.com/geocodio/api/pull/77', ['app/Foo.php']);
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', ['app/Foo.php']);
 
     $ids = array_column($hydrated, 'comment_id');
     expect($ids)->toBe([4003]);
@@ -139,7 +139,7 @@ it('returns empty array and logs warning when GraphQL fails', function () {
     app()->instance(GitHubAppService::class, $github);
 
     $hydrated = app(PriorFindingsHydrator::class)
-        ->hydrate('geocodio/api', 77, 'https://github.com/geocodio/api/pull/77', []);
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', []);
 
     expect($hydrated)->toBe([]);
 });
@@ -148,7 +148,7 @@ it('caps at max_findings_per_review and drops oldest first', function () {
     config()->set('yak.pr_review.max_findings_per_review', 2);
 
     $review = PrReview::factory()->create([
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
     ]);
 
     foreach ([1001, 1002, 1003] as $i => $id) {
@@ -168,14 +168,14 @@ it('caps at max_findings_per_review and drops oldest first', function () {
     app()->instance(GitHubAppService::class, $github);
 
     $hydrated = app(PriorFindingsHydrator::class)
-        ->hydrate('geocodio/api', 77, 'https://github.com/geocodio/api/pull/77', []);
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', []);
 
     $ids = array_column($hydrated, 'comment_id');
     expect($ids)->toBe([1002, 1003]);
 });
 
 it('keeps findings with resolved threads when approval rounds need every stored finding', function () {
-    $review = PrReview::factory()->create(['pr_url' => 'https://github.com/geocodio/api/pull/77']);
+    $review = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/api/pull/77']);
     PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => 5001, 'resolution_status' => null]);
 
     $github = mock(GitHubAppService::class);
@@ -185,8 +185,8 @@ it('keeps findings with resolved threads when approval rounds need every stored 
     app()->instance(GitHubAppService::class, $github);
 
     $hydrator = app(PriorFindingsHydrator::class);
-    $url = 'https://github.com/geocodio/api/pull/77';
+    $url = 'https://github.com/acme/api/pull/77';
 
-    expect($hydrator->hydrate('geocodio/api', 77, $url, []))->toBe([])
-        ->and(array_column($hydrator->hydrate('geocodio/api', 77, $url, [], includeResolved: true), 'comment_id'))->toBe([5001]);
+    expect($hydrator->hydrate('acme/api', 77, $url, []))->toBe([])
+        ->and(array_column($hydrator->hydrate('acme/api', 77, $url, [], includeResolved: true), 'comment_id'))->toBe([5001]);
 });

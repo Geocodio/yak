@@ -798,13 +798,13 @@ test('skips a test when an open pull request already changes its file', function
     Repository::factory()->create([
         'slug' => 'pr-repo',
         'ci_system' => 'github_actions',
-        'github_full_name' => 'Geocodio/geocodio',
+        'github_full_name' => 'Acme/acme',
     ]);
 
     $github = $this->mock(GitHubAppService::class);
     $github->shouldReceive('listOpenPullRequests')->andReturn([
         ['number' => 2794, 'title' => 'Point the renamed helper at its call sites',
-            'body' => '', 'html_url' => 'https://github.com/Geocodio/geocodio/pull/2794',
+            'body' => '', 'html_url' => 'https://github.com/Acme/acme/pull/2794',
             'updated_at' => now()->toIso8601String(), 'merged_at' => null],
     ]);
     $github->shouldReceive('listRecentlyMergedPullRequests')->andReturn([]);
@@ -831,7 +831,7 @@ test('skips a test when an open pull request already changes its file', function
     $observation = Observation::where('kind', 'flaky_test.existing_pr')->first();
     expect($observation)->not->toBeNull();
     expect($observation->outcome)->toBe('declined');
-    expect($observation->reference_url)->toBe('https://github.com/Geocodio/geocodio/pull/2794');
+    expect($observation->reference_url)->toBe('https://github.com/Acme/acme/pull/2794');
     expect($observation->metadata['match_reason'])
         ->toBe('changes tests/Api/Integration/Common/AccuracyScoreAPITest.php');
 

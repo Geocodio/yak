@@ -227,7 +227,7 @@ it('keeps what an agent works on from its own tool calls', function () {
 it('derives a short target from a tool input', function (array $input, ?string $expected) {
     expect(ThreadAgents::targetOf($input))->toBe($expected);
 })->with([
-    'file' => [['file_path' => '/w/crm.html', 'content' => 'x'], '/w/crm.html'],
+    'file' => [['file_path' => '/w/sales.html', 'content' => 'x'], '/w/sales.html'],
     'command' => [['command' => str_repeat('a', 100)], str_repeat('a', 80)],
     'pattern' => [['pattern' => '*.php'], '*.php'],
     'url' => [['url' => 'https://x.test'], 'https://x.test'],

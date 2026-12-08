@@ -75,7 +75,7 @@ test('reads logs from failed test jobs and parses the flaky test out of them', f
         ->and($failure->commitSha)->toBe('abc123');
 });
 
-// "Notify Slack (tests)" is a real job name in Geocodio/geocodio. It reports
+// "Notify Slack (tests)" is a real job name in Acme/acme. It reports
 // on a test run without running one, and the word "tests" in its name is
 // enough to match the include list — so the exclude list has to win.
 test('skips non-test jobs so build, lint, deploy and notify failures are never read', function () {

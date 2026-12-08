@@ -58,10 +58,10 @@ it('shows the open config PR waiting for review', function () {
 
 it('names the shared account when the user has none', function () {
     $repository = Repository::factory()->create();
-    ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Geocodio', 'validated_at' => now()]);
+    ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
     $this->actingAs(User::factory()->create());
 
     visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'accounts']))
         ->assertSee('You have no Claude account yet')
-        ->assertSee('shared Yak account (Yak Geocodio)');
+        ->assertSee('shared Yak account (Yak Acme)');
 });

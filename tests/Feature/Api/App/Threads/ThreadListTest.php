@@ -141,8 +141,8 @@ it('accepts sources and starters and returns facets and origin fields', function
 
 it('tells app builds about an unseen finished thread through the unseen reason', function () {
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'repo' => 'Geocodio/geocodio']);
-    $child = Thread::factory()->child($thread)->create(['created_by_user_id' => $user->id, 'repo' => 'Geocodio/geocodio']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'repo' => 'Acme/acme']);
+    $child = Thread::factory()->child($thread)->create(['created_by_user_id' => $user->id, 'repo' => 'Acme/acme']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'finished_at' => now()->subHour()]);
     $childTask = YakTask::factory()->create(['thread_id' => $child->id]);
@@ -162,7 +162,7 @@ it('tells app builds about an unseen finished thread through the unseen reason',
 
 it('leaves needs-you tasks out of a filtered list', function () {
     $user = User::factory()->create();
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'source' => 'slack', 'repo' => 'Geocodio/geocodio']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'source' => 'slack', 'repo' => 'Acme/acme']);
     YakTask::factory()->awaitingClarification()->create(['thread_id' => null, 'started_by_user_id' => $user->id]);
 
     $this->getJson('/api/app/v1/threads', phoneHeadersFor($user))->assertOk()->assertJsonPath('needsYou.0.type', 'task');
@@ -172,7 +172,7 @@ it('leaves needs-you tasks out of a filtered list', function () {
 
 it('a pending co-owner request that asks the viewer is a task item and a thread row, and counts once', function () {
     $user = User::factory()->create();
-    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Geocodio/geocodio']);
+    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
     $thread = Thread::query()->findOrFail($task->fresh()->thread_id);
 

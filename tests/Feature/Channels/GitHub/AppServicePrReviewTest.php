@@ -15,7 +15,7 @@ beforeEach(function () {
 it('posts a COMMENT review with line-level comments', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok-abc', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls/42/reviews' => Http::response([
+        'api.github.com/repos/acme/api/pulls/42/reviews' => Http::response([
             'id' => 77777,
             'state' => 'COMMENTED',
         ]),
@@ -23,7 +23,7 @@ it('posts a COMMENT review with line-level comments', function () {
 
     $result = app(GitHubAppService::class)->createPullRequestReview(
         12345,
-        'geocodio/api',
+        'acme/api',
         42,
         'Review body text.',
         'COMMENT',
@@ -51,7 +51,7 @@ it('posts a COMMENT review with line-level comments', function () {
 it('lists open PRs with pagination', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'x', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls?state=open*' => Http::sequence()
+        'api.github.com/repos/acme/api/pulls?state=open*' => Http::sequence()
             ->push([
                 ['number' => 1, 'html_url' => 'u1', 'title' => 't', 'body' => 'b', 'draft' => false, 'user' => ['login' => 'a'], 'head' => ['ref' => 'h', 'sha' => 's1'], 'base' => ['ref' => 'main', 'sha' => 'b1']],
                 ['number' => 2, 'html_url' => 'u2', 'title' => 't', 'body' => 'b', 'draft' => true, 'user' => ['login' => 'a'], 'head' => ['ref' => 'h', 'sha' => 's2'], 'base' => ['ref' => 'main', 'sha' => 'b2']],
@@ -59,7 +59,7 @@ it('lists open PRs with pagination', function () {
             ->push([]),
     ]);
 
-    $prs = app(GitHubAppService::class)->listOpenPullRequests(12345, 'geocodio/api');
+    $prs = app(GitHubAppService::class)->listOpenPullRequests(12345, 'acme/api');
 
     expect($prs)->toHaveCount(2);
 });
@@ -67,10 +67,10 @@ it('lists open PRs with pagination', function () {
 it('pins approval and change requests to the reviewed commit', function (string $event) {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls/42/reviews' => Http::response(['id' => 1]),
+        'api.github.com/repos/acme/api/pulls/42/reviews' => Http::response(['id' => 1]),
     ]);
 
-    app(GitHubAppService::class)->createPullRequestReview(12345, 'geocodio/api', 42, 'Review', $event, [], 'reviewed-sha');
+    app(GitHubAppService::class)->createPullRequestReview(12345, 'acme/api', 42, 'Review', $event, [], 'reviewed-sha');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/pulls/42/reviews')
         && $request['event'] === $event && $request['commit_id'] === 'reviewed-sha');
@@ -86,21 +86,21 @@ it('collects approval evidence without accepting missing or truncated review thr
     }
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/commits/sha/check-runs*' => Http::response(['total_count' => 0, 'check_runs' => []]),
-        'api.github.com/repos/geocodio/api/commits/sha/status*' => Http::response(['total_count' => 0, 'statuses' => []]),
+        'api.github.com/repos/acme/api/commits/sha/check-runs*' => Http::response(['total_count' => 0, 'check_runs' => []]),
+        'api.github.com/repos/acme/api/commits/sha/status*' => Http::response(['total_count' => 0, 'statuses' => []]),
         'api.github.com/graphql' => Http::response($case === 'missing' ? [] : [
             'data' => ['repository' => ['pullRequest' => ['reviewThreads' => $threads]]],
         ]),
     ]);
 
-    $evidence = app(GitHubAppService::class)->approvalEvidence(12345, 'geocodio/api', 42, 'sha', 'main');
+    $evidence = app(GitHubAppService::class)->approvalEvidence(12345, 'acme/api', 42, 'sha', 'main');
     expect($evidence['threads_clear'])->toBe($case === 'complete')->and($evidence)->not->toHaveKey('dismiss_stale_reviews');
 })->with(['complete', 'truncated', 'unresolved', 'missing']);
 
 it('lists the inline comments of a submitted review', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'x', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls/42/reviews/77777/comments*' => Http::sequence()
+        'api.github.com/repos/acme/api/pulls/42/reviews/77777/comments*' => Http::sequence()
             ->push([
                 ['id' => 111, 'path' => 'app/Foo.php', 'line' => 12, 'body' => 'Fix me.'],
                 ['id' => 112, 'path' => 'app/Bar.php', 'line' => 3, 'body' => 'Also me.'],
@@ -108,7 +108,7 @@ it('lists the inline comments of a submitted review', function () {
             ->push([]),
     ]);
 
-    $comments = app(GitHubAppService::class)->listReviewComments(12345, 'geocodio/api', 42, 77777);
+    $comments = app(GitHubAppService::class)->listReviewComments(12345, 'acme/api', 42, 77777);
 
     expect($comments)->toHaveCount(2)
         ->and($comments[0]['id'])->toBe(111)
@@ -118,13 +118,13 @@ it('lists the inline comments of a submitted review', function () {
 it('lists reactions on a review comment', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'x', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls/comments/999/reactions' => Http::response([
+        'api.github.com/repos/acme/api/pulls/comments/999/reactions' => Http::response([
             ['id' => 1, 'user' => ['login' => 'maria', 'id' => 10], 'content' => '+1', 'created_at' => '2026-04-17T00:00:00Z'],
             ['id' => 2, 'user' => ['login' => 'bob', 'id' => 11], 'content' => '-1', 'created_at' => '2026-04-17T00:00:00Z'],
         ]),
     ]);
 
-    $reactions = app(GitHubAppService::class)->listCommentReactions(12345, 'geocodio/api', 999);
+    $reactions = app(GitHubAppService::class)->listCommentReactions(12345, 'acme/api', 999);
 
     expect($reactions)->toHaveCount(2)
         ->and($reactions[0]['content'])->toBe('+1');
@@ -133,11 +133,11 @@ it('lists reactions on a review comment', function () {
 it('dismisses a review with a message', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'x', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls/42/reviews/77/dismissals' => Http::response(['id' => 77, 'state' => 'DISMISSED']),
+        'api.github.com/repos/acme/api/pulls/42/reviews/77/dismissals' => Http::response(['id' => 77, 'state' => 'DISMISSED']),
     ]);
 
     app(GitHubAppService::class)
-        ->dismissPullRequestReview(12345, 'geocodio/api', 42, 77, 'Superseded.');
+        ->dismissPullRequestReview(12345, 'acme/api', 42, 77, 'Superseded.');
 
     Http::assertSent(function ($request): bool {
         if (! str_contains($request->url(), '/reviews/77/dismissals')) {
@@ -181,7 +181,7 @@ it('lists review threads with isResolved and comment database ids', function () 
         ]),
     ]);
 
-    $threads = app(GitHubAppService::class)->listReviewThreads(12345, 'geocodio/api', 42);
+    $threads = app(GitHubAppService::class)->listReviewThreads(12345, 'acme/api', 42);
 
     expect($threads)->toHaveCount(2)
         ->and($threads[0])->toBe([
@@ -200,7 +200,7 @@ it('lists review threads with isResolved and comment database ids', function () 
 
         return is_string($body['query'] ?? null)
             && str_contains($body['query'], 'reviewThreads')
-            && $body['variables'] === ['owner' => 'geocodio', 'name' => 'api', 'number' => 42];
+            && $body['variables'] === ['owner' => 'acme', 'name' => 'api', 'number' => 42];
     });
 });
 
@@ -214,7 +214,7 @@ it('throws when GraphQL responds with errors', function () {
         ]),
     ]);
 
-    app(GitHubAppService::class)->listReviewThreads(12345, 'geocodio/api', 42);
+    app(GitHubAppService::class)->listReviewThreads(12345, 'acme/api', 42);
 })->throws(RuntimeException::class, 'GraphQL');
 
 it('posts a reply to an existing review comment', function () {
@@ -222,13 +222,13 @@ it('posts a reply to an existing review comment', function () {
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String(),
         ]),
-        'api.github.com/repos/geocodio/api/pulls/42/comments/9999/replies' => Http::response([
+        'api.github.com/repos/acme/api/pulls/42/comments/9999/replies' => Http::response([
             'id' => 88888,
             'body' => 'Fixed in c0ffee1.',
         ]),
     ]);
 
-    $reply = app(GitHubAppService::class)->replyToReviewComment(12345, 'geocodio/api', 42, 9999, 'Fixed in c0ffee1.');
+    $reply = app(GitHubAppService::class)->replyToReviewComment(12345, 'acme/api', 42, 9999, 'Fixed in c0ffee1.');
 
     expect($reply['id'])->toBe(88888);
 
@@ -247,11 +247,11 @@ it('throws on reply API failure', function () {
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String(),
         ]),
-        'api.github.com/repos/geocodio/api/pulls/42/comments/9999/replies' => Http::response(
+        'api.github.com/repos/acme/api/pulls/42/comments/9999/replies' => Http::response(
             ['message' => 'Not Found'],
             404,
         ),
     ]);
 
-    app(GitHubAppService::class)->replyToReviewComment(12345, 'geocodio/api', 42, 9999, 'body');
+    app(GitHubAppService::class)->replyToReviewComment(12345, 'acme/api', 42, 9999, 'body');
 })->throws(RuntimeException::class, 'GitHub rejected review-comment reply');

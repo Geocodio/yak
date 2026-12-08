@@ -31,7 +31,7 @@ beforeEach(function () {
         ]),
         'api.github.com/repos/*/pulls' => Http::response([
             'number' => 42,
-            'html_url' => 'https://github.com/geocodio/infrastructure/pull/42',
+            'html_url' => 'https://github.com/acme/infrastructure/pull/42',
         ]),
         'api.github.com/*' => Http::response([]),
     ]);
@@ -43,10 +43,10 @@ beforeEach(function () {
 function renamedRepository(array $attributes = []): Repository
 {
     return Repository::factory()->create(array_merge([
-        'slug' => 'geocodio/provisioner',
+        'slug' => 'acme/installer',
         'github_repo_id' => 555,
-        'github_full_name' => 'geocodio/infrastructure',
-        'path' => '/home/yak/repos/provisioner',
+        'github_full_name' => 'acme/infrastructure',
+        'path' => '/home/yak/repos/installer',
         'default_branch' => 'main',
         'is_active' => true,
     ], $attributes));
@@ -58,7 +58,7 @@ it('opens pull requests against the current GitHub name, not the slug', function
     renamedRepository();
 
     $task = YakTask::factory()->awaitingCi()->create([
-        'repo' => 'geocodio/provisioner',
+        'repo' => 'acme/installer',
         'branch_name' => 'yak/FIX-1',
         'source' => 'slack',
         'description' => 'Fix a thing',
@@ -68,23 +68,23 @@ it('opens pull requests against the current GitHub name, not the slug', function
 
     app()->call([new CreatePullRequestJob($task), 'handle']);
 
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.github.com/repos/geocodio/infrastructure/pulls'));
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'repos/geocodio/provisioner'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.github.com/repos/acme/infrastructure/pulls'));
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'repos/acme/installer'));
 });
 
 it('comments on pull requests using the current GitHub name', function () {
     renamedRepository();
 
     $task = YakTask::factory()->create([
-        'repo' => 'geocodio/provisioner',
-        'pr_url' => 'https://github.com/geocodio/infrastructure/pull/42',
+        'repo' => 'acme/installer',
+        'pr_url' => 'https://github.com/acme/infrastructure/pull/42',
     ]);
 
     app(NotificationDriver::class)->send($task, NotificationType::Progress, 'still working');
 
     Http::assertSent(fn ($request) => str_contains(
         $request->url(),
-        'api.github.com/repos/geocodio/infrastructure/issues/42/comments',
+        'api.github.com/repos/acme/infrastructure/issues/42/comments',
     ));
 });
 
@@ -95,7 +95,7 @@ it('scans Actions runs under the current GitHub name', function () {
 
     Http::assertSent(fn ($request) => str_contains(
         $request->url(),
-        'api.github.com/repos/geocodio/infrastructure/actions/runs',
+        'api.github.com/repos/acme/infrastructure/actions/runs',
     ));
 });
 
@@ -104,13 +104,13 @@ it('health-checks repository reachability under the current GitHub name', functi
 
     app(RepositoriesCheck::class)->run();
 
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.github.com/repos/geocodio/infrastructure'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.github.com/repos/acme/infrastructure'));
 });
 
 it('polls review comment reactions under the current GitHub name', function () {
     renamedRepository();
 
-    $review = PrReview::factory()->create(['repo' => 'geocodio/provisioner']);
+    $review = PrReview::factory()->create(['repo' => 'acme/installer']);
     PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
         'github_comment_id' => 987,
@@ -120,14 +120,14 @@ it('polls review comment reactions under the current GitHub name', function () {
 
     Http::assertSent(fn ($request) => str_contains(
         $request->url(),
-        'api.github.com/repos/geocodio/infrastructure/pulls/comments/987/reactions',
+        'api.github.com/repos/acme/infrastructure/pulls/comments/987/reactions',
     ));
 });
 
 it('maps an internal slug to the current GitHub name', function () {
     renamedRepository();
 
-    expect(Repository::githubNameFor('geocodio/provisioner'))->toBe('geocodio/infrastructure')
+    expect(Repository::githubNameFor('acme/installer'))->toBe('acme/infrastructure')
         ->and(Repository::githubNameFor('unknown/repo'))->toBe('unknown/repo');
 });
 
@@ -145,6 +145,6 @@ it('creates GitHub deployments under the current GitHub name', function () {
 
     Http::assertSent(fn ($request) => str_contains(
         $request->url(),
-        'api.github.com/repos/geocodio/infrastructure/deployments',
+        'api.github.com/repos/acme/infrastructure/deployments',
     ));
 });

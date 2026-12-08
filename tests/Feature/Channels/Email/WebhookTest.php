@@ -38,7 +38,7 @@ beforeEach(function (): void {
 
     $this->user = User::factory()->create(['email' => 'mathias@geocod.io', 'name' => 'Mathias Hansen']);
     UserEmailAddress::factory()->confirmed()->for($this->user)->create(['email' => 'mhansen@hey.com']);
-    Repository::factory()->create(['slug' => 'geocodio', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'acme', 'is_active' => true]);
 });
 
 function enableEmailChannelRoutes(): void
@@ -151,10 +151,10 @@ it('drops the 31st task in an hour for one user', function () {
 });
 
 it('counts every task a multi-repo forward creates against the hourly limit', function () {
-    Repository::factory()->create(['slug' => 'geocodio-website', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
     foreach (range(1, 15) as $number) {
-        postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check geocodio and geocodio-website')], ['Message-ID' => "<multi-{$number}@hey.com>"])->assertCreated();
+        postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check acme and acme-website')], ['Message-ID' => "<multi-{$number}@hey.com>"])->assertCreated();
     }
 
     postEmail(headers: ['Message-ID' => '<one-more@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
@@ -189,11 +189,11 @@ it('creates a task attributed to the sender with email context', function () {
 
     expect($response->json('task_ids'))->toBe([$task->id])
         ->and($task->source)->toBe('email')
-        ->and($task->repo)->toBe('geocodio')
+        ->and($task->repo)->toBe('acme')
         ->and($task->external_id)->toBe('EMAIL-' . now()->format('Ymd') . '-1')
         ->and($task->started_by_user_id)->toBe($this->user->id)
         ->and($task->author_name)->toBe('Mathias Hansen')
-        ->and($task->description)->toStartWith("Figure out why the error consumption is so high, and whether it's in the geocodio repo")
+        ->and($task->description)->toStartWith("Figure out why the error consumption is so high, and whether it's in the acme repo")
         ->and($task->description)->toContain('consumed 82%')
         ->and($context['email'])->toMatchArray([
             'from' => 'mhansen@hey.com',
@@ -217,7 +217,7 @@ it('dispatches the research job when the note asks for research', function () {
 });
 
 it('dispatches the fix job otherwise', function () {
-    postEmail(['TextBody' => forwardedEmailBody('gmail', 'in geocodio: fix the error flood')])->assertCreated();
+    postEmail(['TextBody' => forwardedEmailBody('gmail', 'in acme: fix the error flood')])->assertCreated();
 
     Queue::assertPushed(RunYakJob::class);
 });
@@ -258,25 +258,25 @@ it('skips attachments over the size limit and keeps at most 20', function () {
 });
 
 it('creates an awaiting_clarification task when the router is unsure', function () {
-    Repository::factory()->create(['slug' => 'geocodio-website', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
     postEmail(['TextBody' => forwardedEmailBody('gmail', 'Why is this so high?')])->assertCreated();
 
     $task = YakTask::query()->sole();
     expect($task->repo)->toBe('unknown')
         ->and($task->status->value)->toBe('awaiting_clarification')
-        ->and($task->clarification_options)->toEqualCanonicalizing(['geocodio', 'geocodio-website'])
+        ->and($task->clarification_options)->toEqualCanonicalizing(['acme', 'acme-website'])
         ->and($task->thread->repo)->toBe(Thread::UNKNOWN_REPOSITORY);
     Queue::assertNotPushed(RunYakJob::class);
     Queue::assertNotPushed(ResearchYakJob::class);
 });
 
 it('creates one task per repo for multi-repo notes', function () {
-    Repository::factory()->create(['slug' => 'geocodio-website', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
-    $response = postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check this in geocodio and geocodio-website')])->assertCreated();
+    $response = postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check this in acme and acme-website')])->assertCreated();
 
-    expect(YakTask::query()->pluck('repo')->sort()->values()->all())->toBe(['geocodio', 'geocodio-website'])
+    expect(YakTask::query()->pluck('repo')->sort()->values()->all())->toBe(['acme', 'acme-website'])
         ->and($response->json('task_ids'))->toHaveCount(2)
         ->and(Thread::query()->pluck('source')->unique()->all())->toBe([ThreadSource::Email])
         ->and(Thread::query()->count())->toBe(2);

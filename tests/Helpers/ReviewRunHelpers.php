@@ -8,7 +8,7 @@ use App\Models\YakTask;
  *
  * @param  array<string, mixed>  $attributes
  */
-function seedReviewRun(array $attributes = [], int $prNumber = 50, string $repo = 'geocodio/api'): YakTask
+function seedReviewRun(array $attributes = [], int $prNumber = 50, string $repo = 'acme/api'): YakTask
 {
     return YakTask::factory()->create([
         'mode' => TaskMode::Review,

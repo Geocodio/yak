@@ -18,23 +18,23 @@ it('records the immutable repo id for repositories that still match their GitHub
             'token' => 'ghs_token',
             'expires_at' => now()->addHour()->toIso8601String(),
         ]),
-        'api.github.com/repos/geocodio/api' => Http::response([
+        'api.github.com/repos/acme/api' => Http::response([
             'id' => 111,
-            'full_name' => 'geocodio/api',
-            'clone_url' => 'https://github.com/geocodio/api.git',
+            'full_name' => 'acme/api',
+            'clone_url' => 'https://github.com/acme/api.git',
         ]),
     ]);
 
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
-        'github_full_name' => 'geocodio/api',
+        'slug' => 'acme/api',
+        'github_full_name' => 'acme/api',
         'github_repo_id' => null,
     ]);
 
     $this->artisan('yak:sync-github-repo-identity')->assertSuccessful();
 
     expect($repo->refresh()->github_repo_id)->toBe(111)
-        ->and($repo->github_full_name)->toBe('geocodio/api');
+        ->and($repo->github_full_name)->toBe('acme/api');
 });
 
 it('heals a repository renamed on GitHub by following the redirect from the stale name', function () {
@@ -44,17 +44,17 @@ it('heals a repository renamed on GitHub by following the redirect from the stal
             'expires_at' => now()->addHour()->toIso8601String(),
         ]),
         // GitHub answers a request for the old path with the current repo.
-        'api.github.com/repos/geocodio/provisioner' => Http::response([
+        'api.github.com/repos/acme/installer' => Http::response([
             'id' => 555,
-            'full_name' => 'geocodio/infrastructure',
-            'clone_url' => 'https://github.com/geocodio/infrastructure.git',
+            'full_name' => 'acme/infrastructure',
+            'clone_url' => 'https://github.com/acme/infrastructure.git',
         ]),
     ]);
 
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
-        'github_full_name' => 'geocodio/provisioner',
-        'git_url' => 'https://github.com/geocodio/provisioner.git',
+        'slug' => 'acme/installer',
+        'github_full_name' => 'acme/installer',
+        'git_url' => 'https://github.com/acme/installer.git',
         'github_repo_id' => null,
     ]);
 
@@ -63,9 +63,9 @@ it('heals a repository renamed on GitHub by following the redirect from the stal
     $repo->refresh();
 
     expect($repo->github_repo_id)->toBe(555)
-        ->and($repo->github_full_name)->toBe('geocodio/infrastructure')
-        ->and($repo->git_url)->toBe('https://github.com/geocodio/infrastructure.git')
-        ->and($repo->slug)->toBe('geocodio/provisioner');
+        ->and($repo->github_full_name)->toBe('acme/infrastructure')
+        ->and($repo->git_url)->toBe('https://github.com/acme/infrastructure.git')
+        ->and($repo->slug)->toBe('acme/installer');
 });
 
 it('leaves a repository alone when GitHub cannot resolve it', function () {
@@ -78,15 +78,15 @@ it('leaves a repository alone when GitHub cannot resolve it', function () {
     ]);
 
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/gone',
-        'github_full_name' => 'geocodio/gone',
+        'slug' => 'acme/gone',
+        'github_full_name' => 'acme/gone',
         'github_repo_id' => null,
     ]);
 
     $this->artisan('yak:sync-github-repo-identity')->assertSuccessful();
 
     expect($repo->refresh()->github_repo_id)->toBeNull()
-        ->and($repo->github_full_name)->toBe('geocodio/gone');
+        ->and($repo->github_full_name)->toBe('acme/gone');
 });
 
 it('reports what it would change without writing when run with --dry-run', function () {
@@ -95,23 +95,23 @@ it('reports what it would change without writing when run with --dry-run', funct
             'token' => 'ghs_token',
             'expires_at' => now()->addHour()->toIso8601String(),
         ]),
-        'api.github.com/repos/geocodio/provisioner' => Http::response([
+        'api.github.com/repos/acme/installer' => Http::response([
             'id' => 555,
-            'full_name' => 'geocodio/infrastructure',
-            'clone_url' => 'https://github.com/geocodio/infrastructure.git',
+            'full_name' => 'acme/infrastructure',
+            'clone_url' => 'https://github.com/acme/infrastructure.git',
         ]),
     ]);
 
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
-        'github_full_name' => 'geocodio/provisioner',
+        'slug' => 'acme/installer',
+        'github_full_name' => 'acme/installer',
         'github_repo_id' => null,
     ]);
 
     $this->artisan('yak:sync-github-repo-identity --dry-run')
-        ->expectsOutputToContain('geocodio/infrastructure')
+        ->expectsOutputToContain('acme/infrastructure')
         ->assertSuccessful();
 
     expect($repo->refresh()->github_repo_id)->toBeNull()
-        ->and($repo->github_full_name)->toBe('geocodio/provisioner');
+        ->and($repo->github_full_name)->toBe('acme/installer');
 });

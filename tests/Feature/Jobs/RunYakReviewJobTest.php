@@ -32,7 +32,7 @@ beforeEach(function () {
 
 it('runs a full-scope review end to end', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'ci_system' => 'none',
@@ -42,8 +42,8 @@ it('runs a full-scope review end to end', function () {
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/42',
-        'external_id' => 'https://github.com/geocodio/api/pull/42',
+        'pr_url' => 'https://github.com/acme/api/pull/42',
+        'external_id' => 'https://github.com/acme/api/pull/42',
         'branch_name' => 'feat/retry',
         'context' => json_encode([
             'pr_number' => 42,
@@ -116,7 +116,7 @@ it('runs a full-scope review end to end', function () {
 
 it('posts consider-severity findings as inline NITPICK comments when they sit inside the diff', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'ci_system' => 'none',
@@ -126,8 +126,8 @@ it('posts consider-severity findings as inline NITPICK comments when they sit in
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/43',
-        'external_id' => 'https://github.com/geocodio/api/pull/43',
+        'pr_url' => 'https://github.com/acme/api/pull/43',
+        'external_id' => 'https://github.com/acme/api/pull/43',
         'branch_name' => 'feat/nits',
         'context' => json_encode([
             'pr_number' => 43,
@@ -216,7 +216,7 @@ it('posts consider-severity findings as inline NITPICK comments when they sit in
 function postSuggestionReview(array $finding, string $fileAtHead, string $patch): array
 {
     Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'ci_system' => 'none',
@@ -225,9 +225,9 @@ function postSuggestionReview(array $finding, string $fileAtHead, string $patch)
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
-        'repo' => 'geocodio/api',
-        'pr_url' => 'https://github.com/geocodio/api/pull/45',
-        'external_id' => 'https://github.com/geocodio/api/pull/45',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/45',
+        'external_id' => 'https://github.com/acme/api/pull/45',
         'branch_name' => 'feat/suggestion',
         'context' => json_encode([
             'pr_number' => 45, 'head_sha' => 'h', 'base_sha' => 'b',
@@ -381,7 +381,7 @@ it('strips a suggestion fence that has no original fence', function () {
 
 it('keeps out-of-diff consider findings in the collapsed nitpicks block', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'ci_system' => 'none',
@@ -391,8 +391,8 @@ it('keeps out-of-diff consider findings in the collapsed nitpicks block', functi
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/44',
-        'external_id' => 'https://github.com/geocodio/api/pull/44',
+        'pr_url' => 'https://github.com/acme/api/pull/44',
+        'external_id' => 'https://github.com/acme/api/pull/44',
         'branch_name' => 'feat/oob',
         'context' => json_encode([
             'pr_number' => 44, 'head_sha' => 'h', 'base_sha' => 'b',
@@ -451,7 +451,7 @@ it('keeps out-of-diff consider findings in the collapsed nitpicks block', functi
 it('falls back to a body-only review when GitHub rejects the line comments', function () {
     $fallbackBody = null;
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'is_active' => true,
@@ -460,8 +460,8 @@ it('falls back to a body-only review when GitHub rejects the line comments', fun
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/99',
-        'external_id' => 'https://github.com/geocodio/api/pull/99',
+        'pr_url' => 'https://github.com/acme/api/pull/99',
+        'external_id' => 'https://github.com/acme/api/pull/99',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 99, 'head_sha' => 'h', 'base_sha' => 'b',
@@ -527,7 +527,7 @@ it('falls back to a body-only review when GitHub rejects the line comments', fun
 
 it('does not fetch Linear ticket when no identifier is present', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'is_active' => true,
@@ -536,8 +536,8 @@ it('does not fetch Linear ticket when no identifier is present', function () {
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/60',
-        'external_id' => 'https://github.com/geocodio/api/pull/60',
+        'pr_url' => 'https://github.com/acme/api/pull/60',
+        'external_id' => 'https://github.com/acme/api/pull/60',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 60,
@@ -579,7 +579,7 @@ it('does not fetch Linear ticket when no identifier is present', function () {
 
 it('skips Linear fetch when no LinearOauthConnection exists', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'is_active' => true,
@@ -588,8 +588,8 @@ it('skips Linear fetch when no LinearOauthConnection exists', function () {
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/61',
-        'external_id' => 'https://github.com/geocodio/api/pull/61',
+        'pr_url' => 'https://github.com/acme/api/pull/61',
+        'external_id' => 'https://github.com/acme/api/pull/61',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 61,
@@ -681,13 +681,13 @@ it('records the level-based decision and approves a clean docs change at level 2
 
 it('reports a review on a repository with review turned off as a failure', function () {
     Queue::fake([SendNotificationJob::class]);
-    Repository::factory()->create(['slug' => 'geocodio/api', 'pr_review_enabled' => false]);
+    Repository::factory()->create(['slug' => 'acme/api', 'pr_review_enabled' => false]);
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'source' => 'github',
-        'repo' => 'geocodio/api',
-        'pr_url' => 'https://github.com/geocodio/api/pull/42',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/42',
         'context' => json_encode(['pr_number' => 42]),
     ]);
 

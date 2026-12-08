@@ -16,12 +16,12 @@ beforeEach(function () {
 });
 
 test('repositories stack into labelled rows on a phone and stay a table on a desktop', function () {
-    $repository = Repository::factory()->create(['slug' => 'geocodio-dashboard']);
+    $repository = Repository::factory()->create(['slug' => 'acme-dashboard']);
 
     // `->on()->mobile()` returns an unresolved wrapper; every later separate
     // statement would re-visit the page, so the first statement resolves it
     // with a chained call and every further interaction reuses that value.
-    $phone = visit('/repos')->on()->mobile()->assertSee('geocodio-dashboard')->assertNoJavaScriptErrors();
+    $phone = visit('/repos')->on()->mobile()->assertSee('acme-dashboard')->assertNoJavaScriptErrors();
     expect($phone->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
     expect($phone->script('getComputedStyle(document.querySelector("tbody tr")).display'))->toBe('block');
     // The label is drawn by a `content: attr(data-label)` rule, which
@@ -34,7 +34,7 @@ test('repositories stack into labelled rows on a phone and stay a table on a des
     // A bare tag selector like "tbody tr" isn't a CSS selector to this
     // plugin's click() (it falls back to a text search), so the row needs
     // its data-testid to be clicked reliably.
-    $phone->click('[data-testid="repo-row-geocodio-dashboard"]')->assertPathIs(route('repos.edit', $repository, false));
+    $phone->click('[data-testid="repo-row-acme-dashboard"]')->assertPathIs(route('repos.edit', $repository, false));
 
     $desktop = visit('/repos');
     expect($desktop->script('getComputedStyle(document.querySelector("tbody tr")).display'))->toBe('table-row');

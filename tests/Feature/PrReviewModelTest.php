@@ -8,9 +8,9 @@ it('creates a pr_review row with required fields', function () {
 
     $review = PrReview::create([
         'yak_task_id' => $task->id,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_number' => 42,
-        'pr_url' => 'https://github.com/geocodio/api/pull/42',
+        'pr_url' => 'https://github.com/acme/api/pull/42',
         'github_review_id' => 12345,
         'commit_sha_reviewed' => 'abc123',
         'review_scope' => 'full',

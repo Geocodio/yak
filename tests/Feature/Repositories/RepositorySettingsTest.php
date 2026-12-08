@@ -113,7 +113,7 @@ test('turning pr review on without apply_to_open_prs enqueues nothing', function
 test('turning pr review on with apply_to_open_prs reviews the open pull requests', function () {
     config(['yak.channels.github.installation_id' => 12345, 'yak.channels.github.app_bot_login' => 'yak-bot[bot]']);
     Bus::fake();
-    $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'geocodio/api']);
+    $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'acme/api']);
     $github = mock(AppService::class);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
     $github->shouldReceive('listOpenPullRequests')->andReturn([

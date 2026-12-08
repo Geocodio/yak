@@ -52,7 +52,7 @@ test('rerun setup redirects to the new task', function () {
 
 test('review open prs enqueues retroactive review tasks', function () {
     Bus::fake();
-    $repo = Repository::factory()->create(['slug' => 'geocodio/api']);
+    $repo = Repository::factory()->create(['slug' => 'acme/api']);
 
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
@@ -107,14 +107,14 @@ function alreadyReviewing(int $number): void
 
 test('review open prs says what happened for each case', function (array $pulls, array $alreadyReviewing, string $message, bool $hasLink) {
     Bus::fake();
-    $repo = Repository::factory()->create(['slug' => 'geocodio/bullpen', 'github_full_name' => 'Geocodio/bullpen']);
+    $repo = Repository::factory()->create(['slug' => 'acme/planner', 'github_full_name' => 'Acme/planner']);
     fakeOpenPulls($pulls);
     array_map(alreadyReviewing(...), $alreadyReviewing);
 
     $response = $this->post(route('repos.review-open-prs', $repo))->assertSessionHas('success', $message);
 
     if ($hasLink) {
-        $response->assertSessionHas('flashLink', ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => 'geocodio/bullpen'])]);
+        $response->assertSessionHas('flashLink', ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => 'acme/planner'])]);
     } else {
         $response->assertSessionMissing('flashLink');
     }
@@ -125,5 +125,5 @@ test('review open prs says what happened for each case', function (array $pulls,
     'queued only' => [[['number' => 1], ['number' => 2], ['number' => 3]], [], 'Queued reviews for 3 open PRs.', true],
     'one queued' => [[['number' => 1]], [], 'Queued a review for 1 open PR.', true],
     'nothing reviewable' => [[['number' => 1, 'draft' => true], ['number' => 2, 'author' => 'yak-bot[bot]']], [], 'No PRs to review. 2 open PRs are drafts or opened by Yak.', false],
-    'no open prs' => [[], [], 'Geocodio/bullpen has no open pull requests.', false],
+    'no open prs' => [[], [], 'Acme/planner has no open pull requests.', false],
 ]);

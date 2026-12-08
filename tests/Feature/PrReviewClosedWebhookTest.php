@@ -20,7 +20,7 @@ function signClosedPayload(string $payload): string
 }
 
 it('updates pr_reviews.pr_closed_at and pr_merged_at on pull_request.closed merged', function () {
-    $prUrl = 'https://github.com/geocodio/api/pull/100';
+    $prUrl = 'https://github.com/acme/api/pull/100';
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
@@ -31,7 +31,7 @@ it('updates pr_reviews.pr_closed_at and pr_merged_at on pull_request.closed merg
         'yak_task_id' => $task->id,
         'pr_url' => $prUrl,
         'pr_number' => 100,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
     ]);
 
     $payload = [
@@ -56,7 +56,7 @@ it('updates pr_reviews.pr_closed_at and pr_merged_at on pull_request.closed merg
 });
 
 it('sets only pr_closed_at when merged=false', function () {
-    $prUrl = 'https://github.com/geocodio/api/pull/101';
+    $prUrl = 'https://github.com/acme/api/pull/101';
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
@@ -67,7 +67,7 @@ it('sets only pr_closed_at when merged=false', function () {
         'yak_task_id' => $task->id,
         'pr_url' => $prUrl,
         'pr_number' => 101,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
     ]);
 
     $payload = [

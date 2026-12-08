@@ -6,7 +6,7 @@ use App\Models\User;
 
 it('opens the add sub-thread dialog with quiet password-manager attributes, kind descriptions and no limit copy', function () {
     $user = User::factory()->create();
-    $account = ClaudeAccount::factory()->create(['name' => 'Geocodio Max']);
+    $account = ClaudeAccount::factory()->create(['name' => 'Acme Max']);
     $parent = Thread::factory()->create(['title' => 'Broadcast thread state', 'claude_account_id' => $account->id]);
     Thread::factory()->child($parent)->create();
     $this->actingAs($user);
@@ -16,7 +16,7 @@ it('opens the add sub-thread dialog with quiet password-manager attributes, kind
     $page->click('[data-testid="stack-add"]')
         ->assertPresent('[data-testid="stack-add-dialog"]')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Sub-thread of Broadcast thread state')
-        ->assertSeeIn('[data-testid="stack-add-account"]', 'Geocodio Max')
+        ->assertSeeIn('[data-testid="stack-add-account"]', 'Acme Max')
         ->assertPresent('[data-testid="stack-add-model"]')
         ->assertSeeIn('[data-testid="stack-add-kind-description"]', 'Makes the change on its own branch and hands back a summary.')
         ->click('[data-testid="stack-add-kind-research"]')

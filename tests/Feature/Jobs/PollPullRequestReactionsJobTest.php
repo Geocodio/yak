@@ -12,7 +12,7 @@ beforeEach(function () {
 });
 
 it('creates new reactions and updates denormalized counts', function () {
-    $review = PrReview::factory()->create(['repo' => 'geocodio/api']);
+    $review = PrReview::factory()->create(['repo' => 'acme/api']);
     $comment = PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
         'github_comment_id' => 555,
@@ -22,7 +22,7 @@ it('creates new reactions and updates denormalized counts', function () {
 
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('listCommentReactions')
-        ->with(12345, 'geocodio/api', 555)
+        ->with(12345, 'acme/api', 555)
         ->andReturn([
             ['id' => 1, 'user' => ['login' => 'maria', 'id' => 1], 'content' => '+1', 'created_at' => '2026-04-17T00:00:00Z'],
             ['id' => 2, 'user' => ['login' => 'bob', 'id' => 2], 'content' => '+1', 'created_at' => '2026-04-17T00:00:00Z'],
@@ -40,7 +40,7 @@ it('creates new reactions and updates denormalized counts', function () {
 });
 
 it('deletes reactions that no longer exist on GitHub', function () {
-    $review = PrReview::factory()->create(['repo' => 'geocodio/api']);
+    $review = PrReview::factory()->create(['repo' => 'acme/api']);
     $comment = PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
         'github_comment_id' => 777,
@@ -67,7 +67,7 @@ it('deletes reactions that no longer exist on GitHub', function () {
 });
 
 it('skips non-thumb reactions', function () {
-    $review = PrReview::factory()->create(['repo' => 'geocodio/api']);
+    $review = PrReview::factory()->create(['repo' => 'acme/api']);
     $comment = PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
         'github_comment_id' => 888,
@@ -87,7 +87,7 @@ it('skips non-thumb reactions', function () {
 
 it('excludes comments from PRs closed outside the window', function () {
     $oldReview = PrReview::factory()->create([
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_closed_at' => now()->subDays(45),
     ]);
     PrReviewComment::factory()->create(['pr_review_id' => $oldReview->id, 'github_comment_id' => 1000]);

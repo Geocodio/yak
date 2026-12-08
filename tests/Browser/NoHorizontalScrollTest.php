@@ -32,7 +32,7 @@ test('no page is wider than a phone, and nothing but code scrolls sideways', fun
         // Sentry tasks link their issue as "Triggered by", labelled with the
         // unbroken external id.
         'source' => 'sentry',
-        'external_url' => 'https://sentry.io/organizations/geocodio/issues/7012345678/',
+        'external_url' => 'https://sentry.io/organizations/acme/issues/7012345678/',
         'external_id' => 'flaky-test:commit:b8dde56ba1ea5eaca13fa8299e701c14',
         'branch_name' => 'yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14',
         'description' => 'Fix flaky test: Tests\\Dash\\Integration\\Listeners\\NotifyPlanChangedToSlackTest > it posts the alert',
@@ -45,7 +45,7 @@ test('no page is wider than a phone, and nothing but code scrolls sideways', fun
         'repo' => $repository->slug,
         'subject' => 'Tests\\Dash\\Integration\\Listeners\\NotifyPlanChangedToSlackTest::test_it_posts_the_alert_with_the_customer_timezone',
         'summary' => 'Flaky test Tests\\Dash\\Integration\\Listeners\\NotifyPlanChangedToSlackTest failed on commit b8dde56ba1ea5eaca13fa8299e701c14',
-        'reference_url' => 'https://github.com/Geocodio/geocodio/actions/runs/17283746512/job/49055519384',
+        'reference_url' => 'https://github.com/Acme/acme/actions/runs/17283746512/job/49055519384',
     ]);
     $review = PrReview::factory()->create(['yak_task_id' => $task->id]);
     $comment = PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'file_path' => 'resources/js/a/very/long/path/that/keeps/going/File.tsx']);
@@ -76,14 +76,14 @@ test('the thread page, the thread log, the review page and the Runs tab fit a ph
     seedThreadLogRows();
 
     $reviewed = seedReviewRun(['status' => 'success']);
-    $review = PrReview::factory()->create(['yak_task_id' => $reviewed->id, 'repo' => 'geocodio/api', 'pr_number' => 50, 'summary' => 'The move is consistent.']);
+    $review = PrReview::factory()->create(['yak_task_id' => $reviewed->id, 'repo' => 'acme/api', 'pr_number' => 50, 'summary' => 'The move is consistent.']);
     PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'severity' => 'should_fix', 'category' => 'Tests', 'file_path' => 'resources/js/a/very/long/path/that/keeps/going/File.tsx', 'line_number' => 189, 'body' => 'No test covers a negotiated price.']);
 
     $repository = Repository::factory()->create(['slug' => 'acme/site', 'sandbox_snapshot' => 'acme-site-v1']);
     YakTask::factory()->create(['repo' => $repository->slug, 'mode' => TaskMode::Setup, 'status' => 'failed', 'error_log' => 'port 8000 never answered within 90 seconds']);
     YakTask::factory()->success()->create(['repo' => $repository->slug, 'mode' => TaskMode::Setup]);
 
-    foreach ([route('threads.show', $thread, false), route('threads.show', $busy, false), route('threads.log', [], false), '/pr-reviews/for/geocodio/api/50', route('repos.runs.index', $repository, false)] as $path) {
+    foreach ([route('threads.show', $thread, false), route('threads.show', $busy, false), route('threads.log', [], false), '/pr-reviews/for/acme/api/50', route('repos.runs.index', $repository, false)] as $path) {
         assertFitsAPhone($path);
     }
 });

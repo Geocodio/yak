@@ -49,7 +49,7 @@ function inlineSummon(array $overrides = []): array
 {
     return array_merge([
         'id' => 4135, 'in_reply_to_id' => 4107, 'body' => '/yak fix this please!',
-        'path' => 'resources/geocodio-api.yml', 'line' => 8702, 'diff_hunk' => '@@ -1 +1 @@',
+        'path' => 'resources/acme-api.yml', 'line' => 8702, 'diff_hunk' => '@@ -1 +1 @@',
         'user' => ['login' => 'michael'],
     ], $overrides);
 }

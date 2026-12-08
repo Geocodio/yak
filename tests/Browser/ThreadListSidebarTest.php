@@ -39,7 +39,7 @@ test('a finished unseen thread stays in its date group with an unread mark', fun
 
 test('a row shows its source tag and who started it', function () {
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => null, 'source' => 'slack', 'starter_name' => 'Jane Doe', 'repo' => 'Geocodio/geocodio']);
+    $thread = Thread::factory()->create(['created_by_user_id' => null, 'source' => 'slack', 'starter_name' => 'Jane Doe', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
     visit('/threads/new')
@@ -138,8 +138,8 @@ test('a profile picture that fails to load falls back to initials', function () 
 
 test('picking a source narrows the list, shows a chip, and clear restores it', function () {
     $user = User::factory()->create();
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Geocodio/geocodio']);
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Geocodio/geocodio']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Acme/acme']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
     visit('/threads/new')
@@ -162,8 +162,8 @@ test('picking a source narrows the list, shows a chip, and clear restores it', f
 
 test('a picked filter survives opening a thread and the timed refresh', function () {
     $user = User::factory()->create();
-    $slack = Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Geocodio/geocodio']);
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Geocodio/geocodio']);
+    $slack = Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Acme/acme']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
     visit('/threads/new')
@@ -179,7 +179,7 @@ test('a picked filter survives opening a thread and the timed refresh', function
 
 test('a picked value with no rows still shows in the menu with count 0', function () {
     $user = User::factory()->create();
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Geocodio/geocodio']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
     visit('/threads/new')
@@ -197,7 +197,7 @@ test('a picked value with no rows still shows in the menu with count 0', functio
 
 test('the open thread never shows the unread mark, even when a turn finishes while it is open', function () {
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Fix the cache', 'repo' => 'Geocodio/geocodio']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Fix the cache', 'repo' => 'Acme/acme']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'finished_at' => now()->subHour()]);
     $this->actingAs($user);
@@ -218,8 +218,8 @@ test('the open thread never shows the unread mark, even when a turn finishes whi
 
 test('picked filters survive a page reload', function () {
     $user = User::factory()->create();
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Geocodio/geocodio']);
-    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Geocodio/geocodio']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Acme/acme']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
     visit('/threads/new')

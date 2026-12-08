@@ -7,7 +7,7 @@ it('extracts a ticket id from body text', function () {
 });
 
 it('extracts a ticket id from a linear.app URL', function () {
-    expect(LinearIdentifierExtractor::firstFrom('See https://linear.app/geocodio/issue/GEO-42/foo'))->toBe('GEO-42');
+    expect(LinearIdentifierExtractor::firstFrom('See https://linear.app/acme/issue/GEO-42/foo'))->toBe('GEO-42');
 });
 
 it('returns null when no identifier is present', function () {

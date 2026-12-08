@@ -440,9 +440,9 @@ function enableSlackForInteractive(): string
  * The plain-text body a mail client produces when forwarding the Sentry
  * budget email with a note on top, in that client's forward format.
  */
-function forwardedEmailBody(string $client, string $note = "Figure out why the error consumption is so high, and whether it's in the geocodio repo"): string
+function forwardedEmailBody(string $client, string $note = "Figure out why the error consumption is so high, and whether it's in the acme repo"): string
 {
-    $original = "Your organization, Geocodio, has consumed 82% of its monthly errors pay-as-you-go budget.\n\nErrors 1,718,278 / 100,000";
+    $original = "Your organization, Acme, has consumed 82% of its monthly errors pay-as-you-go budget.\n\nErrors 1,718,278 / 100,000";
     $subject = "You've consumed 82% of your monthly pay-as-you-go budget for errors";
 
     return match ($client) {

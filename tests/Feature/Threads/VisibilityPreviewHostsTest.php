@@ -186,7 +186,7 @@ it('sweeps every preview host route for a deployment linked to a private thread'
     }
 })->with(['other', 'admin']);
 
-it('keeps a provisioner-created preview host private to the thread owner', function (string $stranger) {
+it('keeps a installer-created preview host private to the thread owner', function (string $stranger) {
     BranchDeployment::withoutGlobalScopes()->delete();
     $deployment = app(BranchDeploymentProvisioner::class)->provision(
         Repository::where('slug', VisibilityWorld::REPO)->firstOrFail(),

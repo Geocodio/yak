@@ -130,11 +130,11 @@ it('makes the first @ pick the primary repository and adds later picks next to i
 it('falls back to the shared account when the user has none of their own', function () {
     $user = User::factory()->create();
     Repository::factory()->create(['slug' => 'acme/widgets', 'is_default' => true]);
-    ClaudeAccount::factory()->system()->create(['name' => 'Yak Geocodio', 'validated_at' => now()]);
+    ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
     $this->actingAs($user);
 
     visit(route('threads.new'))
-        ->assertSee('You have no Claude account yet, so this task runs on the shared account Yak Geocodio.')
+        ->assertSee('You have no Claude account yet, so this task runs on the shared account Yak Acme.')
         ->assertSee('Add your own')
         ->assertMissing('[data-testid="new-thread-no-account"]')
         ->type('[data-testid="start-thread-description"]', 'Fix the flaky checkout test')

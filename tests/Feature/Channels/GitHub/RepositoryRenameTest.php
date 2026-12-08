@@ -139,27 +139,27 @@ it('prefers the github_repo_id match over a slug match on a different repository
 
 it('records the new GitHub name and clone URL on a repository.renamed event', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
+        'slug' => 'acme/installer',
         'github_repo_id' => 555,
-        'github_full_name' => 'geocodio/provisioner',
-        'git_url' => 'https://github.com/geocodio/provisioner.git',
+        'github_full_name' => 'acme/installer',
+        'git_url' => 'https://github.com/acme/installer.git',
     ]);
 
     postGitHubEvent([
         'action' => 'renamed',
-        'changes' => ['repository' => ['name' => ['from' => 'provisioner']]],
+        'changes' => ['repository' => ['name' => ['from' => 'installer']]],
         'repository' => [
             'id' => 555,
             'name' => 'infrastructure',
-            'full_name' => 'geocodio/infrastructure',
-            'clone_url' => 'https://github.com/geocodio/infrastructure.git',
+            'full_name' => 'acme/infrastructure',
+            'clone_url' => 'https://github.com/acme/infrastructure.git',
         ],
     ], 'repository')->assertOk();
 
     $repo->refresh();
 
-    expect($repo->github_full_name)->toBe('geocodio/infrastructure')
-        ->and($repo->git_url)->toBe('https://github.com/geocodio/infrastructure.git');
+    expect($repo->github_full_name)->toBe('acme/infrastructure')
+        ->and($repo->git_url)->toBe('https://github.com/acme/infrastructure.git');
 });
 
 function renamePayload(string $fullName): array
@@ -288,9 +288,9 @@ it('ignores a repository event for a repository Yak does not track', function ()
 
 it('ignores repository events other than renamed and transferred', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'github_repo_id' => 555,
-        'github_full_name' => 'geocodio/api',
+        'github_full_name' => 'acme/api',
     ]);
 
     postGitHubEvent([
@@ -298,19 +298,19 @@ it('ignores repository events other than renamed and transferred', function () {
         'repository' => [
             'id' => 555,
             'name' => 'api',
-            'full_name' => 'geocodio/renamed-behind-our-back',
-            'clone_url' => 'https://github.com/geocodio/renamed-behind-our-back.git',
+            'full_name' => 'acme/renamed-behind-our-back',
+            'clone_url' => 'https://github.com/acme/renamed-behind-our-back.git',
         ],
     ], 'repository')->assertOk();
 
-    expect($repo->refresh()->github_full_name)->toBe('geocodio/api');
+    expect($repo->refresh()->github_full_name)->toBe('acme/api');
 });
 
 it('falls back to the slug when no GitHub name has been recorded', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'github_full_name' => null,
     ]);
 
-    expect($repo->github_full_name)->toBe('geocodio/api');
+    expect($repo->github_full_name)->toBe('acme/api');
 });

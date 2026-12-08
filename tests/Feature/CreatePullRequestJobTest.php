@@ -333,7 +333,7 @@ test('PR title uses the AI-written title when the writer is enabled', function (
         'repo' => 'org/my-repo',
         'branch_name' => 'yak/FIX-AI-TITLE',
         'source' => 'slack',
-        'description' => 'Looks like this is the error: <https://geocodio.sentry.io/issues/123>',
+        'description' => 'Looks like this is the error: <https://acme.sentry.io/issues/123>',
         'result_summary' => 'Guarded the spam blocklist unique index with a validation rule.',
         'mode' => 'fix',
         'attempts' => 1,

@@ -19,7 +19,7 @@ function channelThread(): Thread
         'source' => ThreadSource::Linear,
         'source_reference' => 'ENG-1576',
         'starter_name' => 'Mathias Hansen',
-        'source_url' => 'https://linear.app/geocodio/issue/ENG-1576',
+        'source_url' => 'https://linear.app/acme/issue/ENG-1576',
         'branch' => 'yak/LINEAR-ENG-1576',
     ]);
     $task = YakTask::factory()->success()->create([
@@ -53,7 +53,7 @@ it('shows where a channel thread came from, what its run reached and its full lo
 
     visit("/threads/{$thread->public_id}")
         ->assertSeeIn('[data-testid="thread-source-link"]', 'Linear ENG-1576')
-        ->assertAttribute('[data-testid="thread-source-link"]', 'href', 'https://linear.app/geocodio/issue/ENG-1576')
+        ->assertAttribute('[data-testid="thread-source-link"]', 'href', 'https://linear.app/acme/issue/ENG-1576')
         ->assertSeeIn('[data-testid="thread-message-via"]', 'via')
         ->assertSeeIn('[data-testid="thread-message-via"]', 'Linear ENG-1576')
         ->assertVisible('[data-testid="milestone-row"]')
@@ -62,7 +62,7 @@ it('shows where a channel thread came from, what its run reached and its full lo
         ->assertSeeIn('[data-testid="milestone-row"]', 'Pull request #3105')
         ->assertSeeIn('[data-testid="milestone-review-pull-request"]', 'Review PR #3105')
         ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Replies here and in the Linear issue land in this thread.')
-        ->assertAttribute('[data-testid="request-source"] a', 'href', 'https://linear.app/geocodio/issue/ENG-1576')
+        ->assertAttribute('[data-testid="request-source"] a', 'href', 'https://linear.app/acme/issue/ENG-1576')
         ->assertSeeIn('[data-testid="overview-request"]', 'Mathias Hansen')
         ->assertSeeIn('[data-testid="overview-run-details"]', '1 run')
         ->click('[data-testid="run-log-button"]')
@@ -122,14 +122,14 @@ it('shows a thread Yak started from a Sentry alert that stopped after CI failed'
     $thread = Thread::factory()->create([
         'title' => 'TypeError in BatchGeocodeJob::handle',
         'source' => ThreadSource::Sentry,
-        'branch' => 'yak/SENTRY-GEOCODIO-4KX',
+        'branch' => 'yak/SENTRY-ACME-4KX',
     ]);
     $task = YakTask::factory()->failed()->create([
         'thread_id' => $thread->id,
         'repo' => $thread->repo,
         'source' => 'sentry',
         'description' => 'TypeError: null given for $spreadsheet.',
-        'branch_name' => 'yak/SENTRY-GEOCODIO-4KX',
+        'branch_name' => 'yak/SENTRY-ACME-4KX',
         'attempts' => 2,
         'author_name' => null,
         'started_by_user_id' => null,
