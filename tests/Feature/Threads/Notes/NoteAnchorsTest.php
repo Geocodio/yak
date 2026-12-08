@@ -277,7 +277,7 @@ it('leaves ready notes on their version, without parsing the new copy, when the 
     [$thread, $priya, $file] = sharedFileNotesWorld();
     postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
     $reads = recordArtifactReads();
-    $heavy = str_replace('</body>', str_repeat('<div ' . implode(' ', array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . '>x</div>', 2000) . '</body>', dealBoardHtml());
+    $heavy = str_replace('</body>', str_repeat('<div ' . implode(' ', array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . '>x</div>', 12000) . '</body>', dealBoardHtml());
 
     $second = collectSharedHtml($thread->refresh(), $heavy);
 

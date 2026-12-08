@@ -150,13 +150,13 @@ it('adds ids to a file of more than 5 MB that is under the size cap', function (
     expect(SharedFileIds::add($html))->toContain('<p data-yak-id=');
 });
 
-it('raises the memory limit of this process to parse, and never lowers it', function () {
+it('puts the memory limit of this process back after a parse, and leaves an unlimited one alone', function () {
     $before = ini_get('memory_limit');
 
     try {
         ini_set('memory_limit', '128M');
         SharedFileIds::parse('<html><body><p>Hello</p>' . str_repeat('x', 1024) . '</body></html>');
-        expect(ini_get('memory_limit'))->toBe(SharedFileIds::PARSE_MEMORY_LIMIT);
+        expect(ini_get('memory_limit'))->toBe('128M');
 
         ini_set('memory_limit', '-1');
         SharedFileIds::parse('<html><body><p>Hello</p>' . str_repeat('x', 1024) . '</body></html>');

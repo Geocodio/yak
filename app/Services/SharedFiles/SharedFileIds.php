@@ -151,8 +151,19 @@ final class SharedFileIds
             return null;
         }
 
+        $previousLimit = (string) ini_get('memory_limit');
         self::raiseMemoryLimitTo(self::PARSE_MEMORY_LIMIT);
 
+        try {
+            return self::parseWithinRaisedLimit($html);
+        } finally {
+            // PHP refuses a limit below the memory in use, so after a large parse the raised limit stays until the next parse.
+            ini_set('memory_limit', $previousLimit);
+        }
+    }
+
+    private static function parseWithinRaisedLimit(string $html): ?ParsedSharedFile
+    {
         try {
             $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
         } catch (Throwable) {
