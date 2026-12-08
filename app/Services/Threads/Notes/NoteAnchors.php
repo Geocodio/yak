@@ -149,7 +149,7 @@ class NoteAnchors
     /**
      * Moves the ready notes on shared files to the newest version of their file, or outdates the ones whose element is
      * gone. A sent or done note keeps the version Claude read. A thread that never had a note costs no query. A kept
-     * copy that is the file's own bytes is one the bounded id pass of `SharedFileIds::add` refused or skipped, so it
+     * copy that is the file's own bytes is one the bounded id pass of `SharedFileIds::addToFile` refused or skipped, so it
      * is never parsed in this process, and its file's ready notes stay on the version they were pinned on.
      */
     public function refreshSharedFiles(Thread $thread): void
@@ -191,10 +191,10 @@ class NoteAnchors
                 continue;
             }
 
-            $html = $disk->get($keptPath);
-
-            SharedFileIds::withParseMemory(function () use ($html, $disk, $file, $notesOfFile, $current, &$hasChanged): void {
+            SharedFileIds::withParseMemory(function () use ($keptPath, $disk, $file, $notesOfFile, $current, &$hasChanged): void {
+                $html = $disk->get($keptPath);
                 $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
+                unset($html);
 
                 if ($parsed === null) {
                     return;
