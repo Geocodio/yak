@@ -144,6 +144,28 @@ it('returns a file over the size cap unchanged', function () {
     expect(SharedFileIds::add($html))->toBe($html);
 });
 
+it('adds ids to a file of more than 5 MB that is under the size cap', function () {
+    $html = '<html><body><p>Hello</p><script>var data = "' . str_repeat('x', 6 * 1024 * 1024) . '";</script></body></html>';
+
+    expect(SharedFileIds::add($html))->toContain('<p data-yak-id=');
+});
+
+it('raises the memory limit of this process to parse, and never lowers it', function () {
+    $before = ini_get('memory_limit');
+
+    try {
+        ini_set('memory_limit', '128M');
+        SharedFileIds::parse('<html><body><p>Hello</p>' . str_repeat('x', 1024) . '</body></html>');
+        expect(ini_get('memory_limit'))->toBe(SharedFileIds::PARSE_MEMORY_LIMIT);
+
+        ini_set('memory_limit', '-1');
+        SharedFileIds::parse('<html><body><p>Hello</p>' . str_repeat('x', 1024) . '</body></html>');
+        expect(ini_get('memory_limit'))->toBe('-1');
+    } finally {
+        ini_set('memory_limit', $before);
+    }
+});
+
 it('is stable on its own output', function () {
     $once = SharedFileIds::add(dealBoard());
 
@@ -220,16 +242,18 @@ it('stays within the default memory limit on a large table under the byte cap', 
         ->and($process->getOutput())->toBe('unchanged');
 });
 
-it('leaves a file unchanged when its parse would outgrow the memory limit, in a booted app at the default limit', function (string $build) {
+it('returns a copy that a booted app at the default memory limit can parse again', function (string $build) {
     $script = 'require "vendor/autoload.php";'
         . '$app = require "bootstrap/app.php";'
         . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
         . '$html = ' . $build . ';'
-        . 'echo App\\Services\\SharedFiles\\SharedFileIds::add($html) === $html ? "unchanged" : "changed";';
+        . '$copy = App\\Services\\SharedFiles\\SharedFileIds::add($html);'
+        . 'App\\Services\\SharedFiles\\SharedFileIds::parse($copy);'
+        . 'echo "parsed";';
     $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
     $process->run();
 
-    expect($process->getErrorOutput() . $process->getOutput())->toBe('unchanged')
+    expect($process->getErrorOutput() . $process->getOutput())->toBe('parsed')
         ->and($process->getExitCode())->toBe(0);
 })->with([
     'formatting tags left open in front of many blocks' => ['"<html><body><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000)'],

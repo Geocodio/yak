@@ -25,7 +25,7 @@ use Throwable;
  */
 final class SharedFileIds
 {
-    public const int MAX_BYTES = 5_242_880;
+    public const int MAX_BYTES = 33_554_432;
 
     /** The most `<` characters a file may hold. It does not bound the elements the parser builds; the child's memory limit does. */
     public const int MAX_TAGS = 40_000;
@@ -40,13 +40,19 @@ final class SharedFileIds
     private const int TEXT_PREFIX = 100;
 
     /**
-     * The child's memory limit: well above an ordinary report at the caps (a 20,000-element page peaks near 20 MB).
-     * The child holds the file's tree and the tree of its own output at once, so the copy it returns parses within
-     * about half of this, which leaves a booted app at the default 128 MB room to parse it.
+     * The child's memory limit: a 31 MB report with 12,000 elements peaks near 160 MB in the child, which holds the
+     * file's tree and the tree of its own output at once.
      */
-    public const string PASS_MEMORY_LIMIT = '64M';
+    public const string PASS_MEMORY_LIMIT = '512M';
 
-    public const int PASS_TIMEOUT_SECONDS = 10;
+    /**
+     * The memory limit `parse` raises this process to before it parses. A copy the child returns parses within about
+     * half of the child's limit, and a 31 MB report parses within about 115 MB: both more than a booted app has left
+     * under the default 128 MB.
+     */
+    public const string PARSE_MEMORY_LIMIT = '512M';
+
+    public const int PASS_TIMEOUT_SECONDS = 60;
 
     private const array SKIPPED_TAGS = ['script', 'style', 'noscript', 'template'];
 
@@ -144,6 +150,8 @@ final class SharedFileIds
         if (strlen($html) > self::MAX_BYTES || substr_count($html, '<') > self::MAX_TAGS) {
             return null;
         }
+
+        self::raiseMemoryLimitTo(self::PARSE_MEMORY_LIMIT);
 
         try {
             $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
@@ -364,5 +372,17 @@ final class SharedFileIds
     private static function finish(string $prefix, bool $isComplete): string
     {
         return mb_substr($isComplete ? trim($prefix) : ltrim($prefix), 0, 80);
+    }
+
+    /**
+     * Raises this process's memory limit to the given one, and never lowers it: an unlimited or higher limit stays.
+     */
+    private static function raiseMemoryLimitTo(string $limit): void
+    {
+        $current = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        if ($current !== -1 && $current < ini_parse_quantity($limit)) {
+            ini_set('memory_limit', $limit);
+        }
     }
 }
