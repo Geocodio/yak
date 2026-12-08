@@ -128,8 +128,30 @@ it('shows who asked for a shared file in a shared thread', function () {
     visit(route('threads.show', $thread))->wait(1)
         ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] [data-testid=\"shared-file-asked-by\"]')].map(el => el.textContent.trim()).join('|')", 'JLasked by Jonas|PNasked by Priya')
         ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-asked-by\"]').textContent.trim()", 'PNasked by Priya')
+        ->assertScript("[...document.querySelectorAll('[data-testid=\"rail-shared-file-version\"]')].map(el => el.dataset.version).join(',')", '2,1')
+        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-version\"][data-version=\"1\"]').textContent.includes('asked by Jonas')", true)
         ->screenshot(filename: 'task-8-shared-files')
         ->resize(375, 667)->wait(0.5)
         ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] .bg-panel-2')].every(el => el.scrollWidth <= el.clientWidth)", true)
         ->assertNoJavaScriptErrors();
+});
+
+it('labels a rail version from before others joined and lists no versions for one person', function () {
+    Storage::fake('artifacts');
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $jonas->id, 'shared_work_started_at' => now()->subMinutes(10)]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    Artifact::factory()->shared('before.html')->create(['yak_task_id' => $task->id, 'created_at' => now()->subHour()]);
+    $this->actingAs($jonas);
+
+    visit(route('threads.show', $thread))->wait(1)
+        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-before-joined\"]').textContent", 'Before others joined')
+        ->assertNoJavaScriptErrors();
+
+    $alone = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $jonas->id, 'shared_work_started_at' => null]);
+    Artifact::factory()->shared('solo.html')->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $alone->id])->id]);
+
+    visit(route('threads.show', $alone))->wait(1)
+        ->assertPresent('[data-testid="rail-shared-file"]')
+        ->assertMissing('[data-testid="rail-shared-file-versions"]');
 });

@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { copyFileLink, OpenFileButton, ShareDialog, TeamBadge } from '@/components/threads/files/SharedFileActions';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { SharedFileThumb } from '@/components/threads/files/SharedFileThumb';
-import { formatAgo, formatBytes } from '@/lib/format';
+import { railVersions } from '@/components/threads/files/sharedFiles';
+import { formatAgo, formatBytes, formatWhen } from '@/lib/format';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedFile } from '@/types/threads';
 import { OverviewGroup } from '../environment/OverviewRow';
 
-function Row({ file, threadId, canShare, isTeamThread, onOpenSharedFile }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean; onOpenSharedFile?: (fileId: string) => void }) {
+function Row({ file, threadId, canShare, isTeamThread, sharedWorkStartedAt, onOpenSharedFile }: { file: SharedFile; threadId: string; canShare: boolean; isTeamThread: boolean; sharedWorkStartedAt: string | null; onOpenSharedFile?: (fileId: string) => void }) {
     const [isSharing, setIsSharing] = useState(false);
 
     return (
@@ -21,10 +22,28 @@ function Row({ file, threadId, canShare, isTeamThread, onOpenSharedFile }: { fil
                     <span>{formatBytes(file.sizeBytes)} · {formatAgo(file.createdAt)}</span>
                     {file.sharedWithTeam && <TeamBadge />}
                 </div>
-                {file.askedBy.length > 0 && (
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
-                        {file.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
-                    </div>
+                {sharedWorkStartedAt !== null ? (
+                    <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0" data-testid="rail-shared-file-versions">
+                        {railVersions(file, sharedWorkStartedAt).map((entry, index) => (
+                            <li key={entry.version} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px] text-muted" data-testid="rail-shared-file-version" data-version={entry.version}>
+                                <span className={`font-mono text-[11.5px] ${index === 0 ? 'font-semibold text-body' : ''}`}>v{entry.version}</span>
+                                {entry.beforeOthersJoined ? (
+                                    <span className="truncate" data-testid="rail-shared-file-before-joined">Before others joined</span>
+                                ) : (
+                                    <span className="flex min-w-0 flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
+                                        {entry.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
+                                    </span>
+                                )}
+                                <span className="text-[11.5px] tabular-nums">{formatWhen(entry.createdAt)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    file.askedBy.length > 0 && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1" data-testid="rail-shared-file-asked-by">
+                            {file.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
+                        </div>
+                    )
                 )}
             </div>
             <OpenFileButton file={file} className="!min-h-[26px] !px-2" onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
@@ -53,7 +72,7 @@ export function SharedFilesGroup({ thread, canDrive, sharedFiles = [], onOpenSha
         <OverviewGroup title="Files" aside={<span className="ml-auto font-normal" data-testid="rail-shared-files-count">{sharedFiles.length}</span>} testId="overview-shared-files">
             <ul className="m-0 flex list-none flex-col p-0">
                 {[...sharedFiles].reverse().map((file) => (
-                    <Row key={file.id} file={file} threadId={thread.id} canShare={canDrive} isTeamThread={thread.visibility === 'team'} onOpenSharedFile={onOpenSharedFile} />
+                    <Row key={file.id} file={file} threadId={thread.id} canShare={canDrive} isTeamThread={thread.visibility === 'team'} sharedWorkStartedAt={thread.sharedWorkStartedAt} onOpenSharedFile={onOpenSharedFile} />
                 ))}
             </ul>
         </OverviewGroup>

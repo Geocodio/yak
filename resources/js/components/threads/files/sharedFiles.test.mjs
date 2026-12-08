@@ -60,3 +60,28 @@ test('a card uses the given list, even an empty one, instead of the first-versio
     assert.deepEqual(cardPeople([{ firstAskedBy: [jonas] }], [priya]), [priya]);
     assert.deepEqual(cardPeople([{ firstAskedBy: [jonas] }], []), []);
 });
+
+import { railVersions } from './sharedFiles.ts';
+
+test('the rail lists every version newest first and marks those from before others joined', () => {
+    const jonas = { id: 1, name: 'Jonas' };
+    const file = {
+        createdAt: '2026-12-01T10:00:00Z',
+        firstAskedBy: [],
+        versions: [
+            { version: 2, createdAt: '2026-12-01T11:00:00Z', askedBy: [jonas] },
+            { version: 3, createdAt: '2026-12-01T12:00:00Z', askedBy: [jonas] },
+        ],
+    };
+
+    const rows = railVersions(file, '2026-12-01T10:30:00Z');
+
+    assert.deepEqual(rows.map((row) => [row.version, row.beforeOthersJoined]), [[3, false], [2, false], [1, true]]);
+    assert.equal(rows[0].askedBy[0], jonas);
+});
+
+test('a version from before the second person is not marked without a shared work start', () => {
+    const rows = railVersions({ createdAt: '2026-12-01T10:00:00Z', firstAskedBy: [], versions: [] }, null);
+
+    assert.deepEqual(rows.map((row) => row.beforeOthersJoined), [false]);
+});
