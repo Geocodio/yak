@@ -28,6 +28,7 @@
             "canDelete": true,
             "children": [
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",
@@ -62,6 +63,7 @@
                     "title": "starting"
                 },
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",
@@ -96,6 +98,7 @@
                     "title": "queued"
                 },
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",
@@ -130,6 +133,7 @@
                     "title": "done"
                 },
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",
@@ -164,6 +168,7 @@
                     "title": "failed"
                 },
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",
@@ -198,6 +203,7 @@
                     "title": "takenOver"
                 },
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",
@@ -232,6 +238,7 @@
                     "title": "working"
                 },
                 {
+                    "canClose": true,
                     "canDelete": false,
                     "children": [],
                     "group": "today",

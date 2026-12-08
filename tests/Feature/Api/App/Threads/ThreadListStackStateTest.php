@@ -2,6 +2,7 @@
 
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadShareMode;
 use App\Enums\TurnState;
 use App\Http\Resources\StackData;
 use App\Models\StackThreadMessage;
@@ -9,6 +10,8 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadSharing;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ContractFixture;
 
@@ -151,4 +154,56 @@ it('gives a sub-thread the same keys in the star and close answers as in the lis
         ->assertJsonPath('takenOver', true);
 
     $this->postJson(appThreadPath($root, '/star'), ['starred' => true], $headers)->assertOk()->assertJsonMissingPath('stackState');
+});
+
+it('tells on each sub-thread row whether the viewer may close it, as the close route decides', function () {
+    $owner = User::factory()->create();
+    $reader = User::factory()->create();
+    $stranger = User::factory()->create();
+    $privateRoot = privateThreadOf($owner);
+    $privateChild = Thread::factory()->child($privateRoot)->create();
+    app(ThreadSharing::class)->apply($privateRoot, $owner, ThreadShareMode::People, [$reader->id]);
+    $teamRoot = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    $teamChild = Thread::factory()->child($teamRoot)->create();
+
+    $childRows = fn (User $viewer): Collection => collect($this->getJson('/api/app/v1/threads?filter=everyone', phoneHeadersFor($viewer))->assertOk()->json('threads'))
+        ->flatMap(fn (array $row) => $row['children'])->keyBy('id');
+
+    expect($childRows($owner)[$privateChild->public_id]['canClose'])->toBeTrue()
+        ->and($childRows($owner)[$teamChild->public_id]['canClose'])->toBeTrue()
+        ->and($childRows($reader)[$privateChild->public_id]['canClose'])->toBeTrue()
+        ->and($childRows($reader)[$teamChild->public_id]['canClose'])->toBeTrue()
+        ->and($childRows($stranger)->has($privateChild->public_id))->toBeFalse();
+
+    $starred = $this->postJson(appThreadPath($privateChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', true);
+    $this->postJson(appThreadPath($teamChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertJsonPath('canClose', true);
+    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($stranger))->assertNotFound();
+    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', false);
+    $closedRoot = Thread::factory()->closed()->create(['created_by_user_id' => $owner->id]);
+    $closedChild = Thread::factory()->child($closedRoot)->closed()->create();
+    $closedChildRows = collect($this->getJson('/api/app/v1/threads?filter=closed', phoneHeadersFor($owner))->json('threads'))->flatMap(fn (array $row) => $row['children'])->keyBy('id');
+    expect($closedChildRows[$closedChild->public_id]['canClose'])->toBeFalse();
+    $this->postJson(appThreadPath($teamChild, '/close'), [], phoneHeadersFor($owner))->assertOk()->assertJsonPath('canClose', false);
+    $this->postJson(appThreadPath($privateRoot, '/star'), ['starred' => true], phoneHeadersFor($owner))->assertJsonMissingPath('canClose');
+    expect($starred->json('canDelete'))->toBeFalse();
+});
+
+it('adds no queries for the close flag however many sub-threads there are', function () {
+    $user = User::factory()->create();
+    $headers = phoneHeadersFor($user);
+    $total = function () use ($headers): int {
+        $this->getJson('/api/app/v1/threads', $headers)->assertOk();
+        DB::flushQueryLog();
+        $this->getJson('/api/app/v1/threads', $headers)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    DB::enableQueryLog();
+    $root = Thread::factory()->create(['created_by_user_id' => $user->id]);
+    Thread::factory()->child($root)->create(['created_by_user_id' => $user->id]);
+    $withOne = $total();
+    Thread::factory()->child($root)->count(5)->create(['created_by_user_id' => $user->id]);
+
+    // The list costs 20 queries with sub-threads in this setup, and the close flag adds none of them.
+    expect($withOne)->toBeLessThanOrEqual(20)->and($total())->toBe($withOne);
 });
