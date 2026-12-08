@@ -84,6 +84,11 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
 
         try {
             $png = $this->capture($sandboxes, $thread, $note, $port);
+
+            if ($png === null) {
+                return;
+            }
+
             $attachment = TaskAttachment::storeContent("note-{$note->number}.png", $png, 'image/png', [
                 'yak_task_id' => $head->id,
                 'context' => TaskAttachment::CONTEXT_NOTE_SCREENSHOT,
@@ -100,11 +105,12 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
      * scroll is instant, so a page with `scroll-behavior: smooth` is already in place when its position is read and the
      * picture is taken. The session and the remote file carry a random suffix so nothing else in the sandbox can guess
      * or plant the file. The remote file is removed and the browser session closed whenever a command ran, and the
-     * local temp file is removed in every case.
+     * local temp file is removed in every case. When the browser did not end on the note's page (a sign-in page, a
+     * redirect) or the element is not on it, there is no picture: a marker on the wrong page is worse than none.
      *
      * @throws Throwable
      */
-    private function capture(SandboxManager $sandboxes, Thread $thread, ThreadNote $note, int $port): string
+    private function capture(SandboxManager $sandboxes, Thread $thread, ThreadNote $note, int $port): ?string
     {
         $anchor = $note->appAnchor();
         $session = "yak-note-{$note->id}-" . Str::lower(Str::random(16));
@@ -121,7 +127,14 @@ class CaptureAppNoteScreenshotJob implements ShouldQueue
                 $this->run($sandboxes, $thread, ['yak-browser', '--session', $session, ...$arguments]);
             }
 
-            $scrolledTo = trim($this->run($sandboxes, $thread, ['yak-browser', '--session', $session, 'eval', "window.scrollTo({top: {$scrollTarget}, left: 0, behavior: \"instant\"}); Math.round(window.scrollY)"])->output());
+            $path = json_encode(explode('#', $anchor['path'])[0], JSON_UNESCAPED_SLASHES);
+            $selector = json_encode($anchor['selector'], JSON_UNESCAPED_SLASHES);
+            $script = "window.scrollTo({top: {$scrollTarget}, left: 0, behavior: \"instant\"}); (() => { try { return location.pathname + location.search === {$path} && document.querySelector({$selector}) ? Math.round(window.scrollY) : -1; } catch (error) { return -1; } })()";
+            $scrolledTo = trim($this->run($sandboxes, $thread, ['yak-browser', '--session', $session, 'eval', $script])->output());
+
+            if ($scrolledTo === '-1') {
+                return null;
+            }
 
             if (preg_match('/^\d{1,7}$/', $scrolledTo) !== 1) {
                 throw new RuntimeException('The browser did not say where it scrolled to.');

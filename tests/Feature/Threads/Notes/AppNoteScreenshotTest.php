@@ -22,6 +22,7 @@ use App\Services\Threads\ThreadShell;
 use App\Support\AttachmentNumbering;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -79,7 +80,7 @@ it('stores a marked picture of the page and links it to the note', function () {
         'yak-browser --session {session} set viewport 1280 900',
         'yak-browser --session {session} open http://localhost:5173/contacts/northwind',
         'yak-browser --session {session} wait 1500',
-        'yak-browser --session {session} eval window.scrollTo({top: 0, left: 0, behavior: "instant"}); Math.round(window.scrollY)',
+        'yak-browser --session {session} eval window.scrollTo({top: 0, left: 0, behavior: "instant"}); (() => { try { return location.pathname + location.search === "/contacts/northwind" && document.querySelector("body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)") ? Math.round(window.scrollY) : -1; } catch (error) { return -1; } })()',
         'yak-browser --session {session} screenshot /tmp/{session}.png',
         'rm -f /tmp/{session}.png',
         'yak-browser --session {session} close',
@@ -106,7 +107,7 @@ it('pictures the window scrolled to 400 pixels above the element of a long page'
     $attachment = TaskAttachment::query()->sole();
     $image = imagecreatefromstring((string) Storage::disk('artifacts')->get($attachment->disk_path));
 
-    expect(sandboxCommandsOf($sandboxes)[3])->toBe('yak-browser --session {session} eval window.scrollTo({top: 1100, left: 0, behavior: "instant"}); Math.round(window.scrollY)')
+    expect(sandboxCommandsOf($sandboxes)[3])->toBe('yak-browser --session {session} eval window.scrollTo({top: 1100, left: 0, behavior: "instant"}); (() => { try { return location.pathname + location.search === "/contacts/northwind" && document.querySelector("body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2)") ? Math.round(window.scrollY) : -1; } catch (error) { return -1; } })()')
         ->and(imagesy($image))->toBe(900)
         ->and(imagecolorat($image, 98, 400 + 10))->toBe(0x2563EB);
 });
@@ -120,6 +121,30 @@ it('marks the element where the page stopped scrolling', function () {
 
     expect(imagecolorat($image, 98, 500 + 10))->toBe(0x2563EB)
         ->and(imagecolorat($image, 98, 400 + 10))->toBe(0xFFFFFF);
+});
+
+it('stores no picture when the browser did not end on the note\'s page or the element is not there', function () {
+    [, , $note, $sandboxes, $shell] = noteCaptureWorld(scrolledTo: -1);
+    Exceptions::fake();
+
+    runNoteCapture($note);
+
+    Exceptions::assertNothingReported();
+    expect($shell->pulled)->toBe([])
+        ->and(TaskAttachment::query()->count())->toBe(0)
+        ->and(Storage::disk('artifacts')->allFiles())->toBe([])
+        ->and($note->refresh()->appAnchor()['screenshotAttachmentId'])->toBeNull()
+        ->and($note->body)->toBe('Show who logged each call.')
+        ->and(array_slice(sandboxCommandsOf($sandboxes), -2))->toBe(['rm -f /tmp/{session}.png', 'yak-browser --session {session} close']);
+});
+
+it('asks the browser for the stored path with its query and for the stored selector', function () {
+    [, , $note, $sandboxes] = noteCaptureWorld(notePayload: ['anchor' => ['path' => '/a/b?x=1&y=2', 'selector' => 'main > p:nth-of-type(1)']]);
+
+    runNoteCapture($note);
+
+    expect(sandboxCommandsOf($sandboxes)[3])->toContain('location.pathname + location.search === "/a/b?x=1&y=2"')
+        ->and(sandboxCommandsOf($sandboxes)[3])->toContain('document.querySelector("main > p:nth-of-type(1)")');
 });
 
 it('builds the address from localhost and the stored path', function () {
