@@ -29,6 +29,9 @@ class CollectSharedFileJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $tries = 3;
 
+    /** Covers the id pass of up to 30 seconds and the sandbox transfer around it; the default worker timeout is 30. */
+    public int $timeout = 90;
+
     public function __construct(
         public readonly int $threadId,
         public readonly int $taskRunId,
