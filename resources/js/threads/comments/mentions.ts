@@ -2,7 +2,25 @@ import type { PersonRef } from '../../types/people.ts';
 
 const MAX_QUERY = 40;
 
-/** The `@query` the caret sits in: its `@` starts the text or follows whitespace or a bold or italic mark (`*`, `_`), with no newline or second `@` between. */
+/** Whether the `@` at `index` starts the text, follows whitespace, an opening bracket or quote, or follows a run of `*`/`_` that itself starts at one of those. */
+function startsAtBoundary(text: string, index: number): boolean {
+    let start = index;
+
+    while (start > 0 && /[*_]/.test(text[start - 1])) {
+        start--;
+    }
+
+    return start === 0 || /[\s(\[{"'“‘]/.test(text[start - 1]);
+}
+
+/** Whether an unclosed backtick opens before `index` on its line. */
+function isInCodeSpan(text: string, index: number): boolean {
+    const lineStart = text.lastIndexOf('\n', index) + 1;
+
+    return (text.slice(lineStart, index).match(/`/g) ?? []).length % 2 === 1;
+}
+
+/** The `@query` the caret sits in: its `@` starts the text or follows whitespace, an opening bracket or quote, or a run of bold or italic marks (`*`, `_`) that starts at one of those, with no newline or second `@` between, outside a code span. */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
     for (let index = caret - 1; index >= 0 && caret - index <= MAX_QUERY + 1; index--) {
         const character = text[index];
@@ -12,7 +30,7 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
         }
 
         if (character === '@') {
-            return index === 0 || /[\s*_]/.test(text[index - 1]) ? { start: index, query: text.slice(index + 1, caret) } : null;
+            return startsAtBoundary(text, index) && !isInCodeSpan(text, index) ? { start: index, query: text.slice(index + 1, caret) } : null;
         }
     }
 
