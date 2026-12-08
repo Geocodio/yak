@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
@@ -11,6 +12,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\Notes\ThreadNotes;
 use Closure;
 use Throwable;
 
@@ -53,6 +55,18 @@ class TurnFinisher
         }
 
         $run->refresh();
+
+        if ($to !== TurnState::Completed) {
+            app(ThreadComments::class)->returnUndelivered($run);
+        }
+
+        app(ThreadNotes::class)->settleAtTurnEnd($run, $to);
+
+        // A failure that blocked the thread leaves the queue unpaused: the block holds it and lifts it when it clears.
+        if (in_array($to, [TurnState::Failed, TurnState::StoppedByGuard], true) && $thread->blocked_reason === null) {
+            app(ThreadQueue::class)->pauseLocked($thread, QueuePauseReason::Failed, null);
+        }
+
         app(ThreadLiveQuestions::class)->settleAtTurnEnd($run, $to);
         $account = $run->claudeAccount;
         $wasRunning = $was === TurnState::Running;

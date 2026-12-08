@@ -1,11 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ReportSpot } from '@/threads/presence/ReportSpot';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
+import { outputTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
+import { FollowChip } from './FollowChip';
+import { AppNotesUnavailable } from './AppNotesUnavailable';
+import { AppPreviewView } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
 import { PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
+import { SharedFileView } from './SharedFileView';
+import { VariantsView } from './VariantsView';
+import { variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
 import { usePreviewStatus } from './usePreviewStatus';
@@ -13,11 +23,43 @@ import type { ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
 
-export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
     const preview = thread.preview;
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
-    const [selectedId, setSelectedId] = useState(thread.id);
-    const target = preview.targets.find((candidate) => candidate.threadId === selectedId) ?? preview.targets[0];
+    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? []), [thread.id, preview.targets, sharedFiles]);
+    const [selectedId, setSelectedId] = useState('app');
+    const { isLayerOn } = useMultiplayer(thread);
+    const selected = targetFor(targets, selectedId);
+    const target = preview.targets.find((candidate) => candidate.threadId === (selected.threadId ?? thread.id)) ?? preview.targets[0];
+    const openNoteCounts = useMemo(() => {
+        const counts: Record<string, number> = {};
+
+        for (const note of notes?.notes ?? []) {
+            if (isSharedFileNote(note) && ['ready', 'sent', 'outdated'].includes(note.state)) {
+                counts[`file:${note.anchor.artifactId}`] = (counts[`file:${note.anchor.artifactId}`] ?? 0) + 1;
+            } else if (isAppNote(note) && ['ready', 'sent', 'outdated'].includes(note.state)) {
+                counts.app = (counts.app ?? 0) + 1;
+            }
+        }
+
+        return counts;
+    }, [notes?.notes]);
+
+    useEffect(() => {
+        if (previewRequest !== null && previewRequest !== undefined) {
+            setSelectedId(previewRequest.target);
+            if (previewRequest.path !== undefined && previewRequest.path !== null) {
+                setPath(previewRequest.path);
+            }
+        }
+    }, [previewRequest?.id]);
+
+    const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={(id) => {
+        onPersonNavigate?.();
+        setSelectedId(id);
+    }} openNoteCounts={openNoteCounts} /> : null;
+    // While a decision waits for a pick, the file it is about shows both variants instead of itself.
+    const variantsDecision = selected.kind === 'file' && selected.file !== null ? decisions?.find((decision) => decision.state === 'variants' && decision.file?.artifactId === selected.file?.id) : undefined;
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial);
     const [path, setPath] = useState('/');
@@ -41,40 +83,91 @@ export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProp
     const isReady = status.state === 'ready' && status.url !== null;
     const useFallback = isReady && preview.safariFallback && isDesktopSafari(navigator.userAgent);
     const address = baseUrl === null ? null : addressFor(baseUrl, path);
+    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app';
+    const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
+        <PreviewToolbar
+            picker={picker}
+            following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
+            host={host}
+            path={path}
+            onPathChange={setPath}
+            onReload={() => setReloadKey((key) => key + 1)}
+            device={device}
+            onDeviceChange={setDevice}
+            openUrl={isReady ? address : null}
+            isEnabled={isReady}
+            {...switches}
+        />
+    );
+    const livePill = isLiveShown ? (
+        <span
+            className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1 text-[12px] text-body shadow-sm"
+            role="status"
+            data-testid="preview-live-pill"
+        >
+            <span className="size-1.5 rounded-pill bg-ok" aria-hidden="true" />
+            Live, just reloaded
+        </span>
+    ) : null;
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-panel" data-state={status.state}>
-            <TargetSwitcher targets={preview.targets} selectedId={target.threadId} onSelect={setSelectedId} />
-            <PreviewToolbar
-                host={host}
-                path={path}
-                onPathChange={setPath}
-                onReload={() => setReloadKey((key) => key + 1)}
-                device={device}
-                onDeviceChange={setDevice}
-                openUrl={isReady ? address : null}
-                isEnabled={isReady}
-            />
-
-            {isReady && address !== null ? (
-                useFallback ? (
-                    <SafariFallback url={address} host={host} />
-                ) : (
-                    <div className="relative flex min-h-0 flex-1 flex-col">
-                        <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
-                        {isLiveShown && (
-                            <span
-                                className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1 text-[12px] text-body shadow-sm"
-                                role="status"
-                                data-testid="preview-live-pill"
-                            >
-                                <span className="size-1.5 rounded-pill bg-ok" aria-hidden="true" />
-                                Live, just reloaded
-                            </span>
-                        )}
-                    </div>
-                )
+            {selected.kind === 'file' && selected.file !== null && notes !== undefined && variantsDecision !== undefined ? (
+                <VariantsView
+                    key={variantsDecision.id}
+                    thread={thread}
+                    decision={variantsDecision}
+                    files={variantFiles(variantsDecision, sharedFiles ?? [])}
+                    notes={notes}
+                    isLayerOn={isLayerOn}
+                    isWorking={composerState === 'working'}
+                    picker={picker}
+                />
+            ) : selected.kind === 'file' && selected.file !== null && notes !== undefined ? (
+                <SharedFileView
+                    key={selected.file.id}
+                    file={selected.file}
+                    notes={notes}
+                    isLayerOn={isLayerOn}
+                    picker={picker}
+                    thread={thread}
+                    focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
+                    focusToken={previewRequest?.id ?? 0}
+                    follow={follow}
+                />
             ) : (
+                <>
+            <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />
+            {isReady && address !== null && !useFallback && isNotesOnApp ? (
+                <AppPreviewView
+                    thread={thread}
+                    notes={notes}
+                    isLayerOn={isLayerOn}
+                    address={address}
+                    path={path}
+                    device={device}
+                    reloadKey={reloadKey}
+                    title={`Preview of ${target.title}`}
+                    appNotes={appNotes}
+                    focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
+                    focusToken={previewRequest?.id ?? 0}
+                    renderToolbar={toolbarFor}
+                    overlay={livePill}
+                />
+            ) : (
+                <>
+                    {toolbarFor({})}
+
+                    {isReady && address !== null ? (
+                        useFallback ? (
+                            <SafariFallback url={address} host={host} notesLine={isNotesOnApp ? <AppNotesUnavailable reason="safari" appNotes={appNotes} variant="inline" /> : null} />
+                        ) : (
+                            <div className="relative flex min-h-0 flex-1 flex-col">
+                                <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
+                                {livePill}
+                            </div>
+                        )
+                    ) : (
                 <PreviewStateCard
                     state={status.state}
                     threadId={target.threadId}
@@ -89,6 +182,8 @@ export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProp
                     setup={target.threadId === thread.id ? preview.setup : null}
                     onShowConversation={onShowConversation}
                 />
+                    )}
+                </>
             )}
 
             <p className="flex shrink-0 items-center justify-between gap-3 border-t border-hair px-3 py-2 text-[11.5px] text-muted">
@@ -97,6 +192,9 @@ export function PreviewPanel({ thread, canDrive, onShowConversation }: PanelProp
                     Preview docs
                 </a>
             </p>
+                </>
+            )}
+
         </div>
     );
 }

@@ -21,6 +21,7 @@ use App\Events\ThreadActivity;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
+use App\Jobs\CollectSharedFileJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -224,6 +225,7 @@ class ThreadDriver
             }
 
             $tracker = $this->trackerFor($run);
+            $tracker->requestWaiting($run->task !== null && PendingSteeringMessage::hasQueuedRequestFor($thread, $run->task));
             $this->isolated(function () use ($thread, $run, $tracker, &$events): void {
                 $this->applyChange($thread, $run, $tracker, $tracker->tick(CarbonImmutable::now()), $events);
             });
@@ -344,6 +346,18 @@ class ThreadDriver
 
         if ($run !== null && $run->task !== null) {
             ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
+        }
+
+        if ($run !== null && ($sharedName = SharedFileWrites::nameFrom($line)) !== null) {
+            $events[] = fn () => CollectSharedFileJob::dispatch($thread->id, $run->id, $sharedName)->delay(now()->addSeconds(2));
+        }
+
+        if ($run !== null && SharedFileWrites::isShellResult($line)) {
+            $events[] = function () use ($thread, $run): void {
+                foreach (SharedFileWrites::htmlNamesFor($thread) as $name) {
+                    CollectSharedFileJob::dispatch($thread->id, $run->id, $name, onlyIfChanged: true)->delay(now()->addSeconds(2));
+                }
+            };
         }
 
         if ($run !== null) {

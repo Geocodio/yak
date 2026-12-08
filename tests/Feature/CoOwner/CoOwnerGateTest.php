@@ -4,6 +4,7 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
+use App\Enums\TurnState;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\SendCoOwnerMessagesJob;
@@ -32,6 +33,7 @@ use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -691,7 +693,7 @@ it('passes the shortcut when a CI failure was handed to Claude', function () {
 
 /**
  * A failed task whose only requester is the writer, with a reply queued by `$queue`, then a fresh retry through
- * the real TaskActions path, which folds the queued reply into the description.
+ * the real TaskActions path, which folds that reply into the description the way a reply to a stopped task does.
  */
 function retryWithQueuedReply(object $test, User $writer, Closure $queue): void
 {
@@ -699,9 +701,9 @@ function retryWithQueuedReply(object $test, User $writer, Closure $queue): void
     $thread = Thread::factory()->create();
     $test->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard', 'status' => TaskStatus::Failed, 'branch_name' => null]);
     ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($test->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
-    $queue($test->task->fresh());
+    $note = $queue($test->task->fresh());
 
-    app(TaskActions::class)->retry($test->task->fresh());
+    app(TaskActions::class)->retry($test->task->fresh(), note: $note);
 
     expect($test->task->fresh()->description)->toContain('Replies added in the thread since this request')
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
@@ -764,14 +766,17 @@ it('holds the shortcut when a later thread that continued from this one has a re
 
 /**
  * A finished run of a thread the writer started, with an open pull request, whose queued replies `$queue` adds the
- * way the channels do; then the real flush folds them into a `steering` follow-up, which is about to open its PR.
+ * way the channels do; then the real flush starts the first waiting request as its own follow-up, which is about to
+ * open its PR.
  */
 function flushQueuedReplies(object $test, User $writer, Closure $queue): YakTask
 {
     Queue::fake();
     $thread = Thread::factory()->create();
     $test->task->update(['thread_id' => $thread->id, 'started_by_user_id' => $writer->id, 'source' => 'dashboard']);
-    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($test->task, $thread)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
+    $run = gateRun($test->task, $thread);
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Nair']);
     $queue($test->task->fresh());
     YakTask::query()->whereKey($test->task->id)->update(['status' => TaskStatus::Success->value, 'pr_url' => 'https://github.com/o/r/pull/9', 'pr_number' => 9]);
 
@@ -847,7 +852,7 @@ it('passes the shortcut when two linked teammates with write access replied duri
     expectFlushedPassed($child, $this->repository);
 });
 
-it('holds the shortcut when two linked people replied during a run and one lacks write access', function () {
+it('judges each of two requests on its own: the first sender has write access and the second, still waiting, lacks it', function () {
     $writer = gateWriter('priya', 1001);
     $first = gateWriter('jonas', 1002);
     $second = gateWriter('sam', 1003);
@@ -858,8 +863,9 @@ it('holds the shortcut when two linked people replied during a run and one lacks
     fakeThreadWriteAccess(['priya', 'jonas']);
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
 
-    expect($child->author_user_id)->toBeNull();
-    expectFlushedJudged($child, $this->repository);
+    expect($child->author_user_id)->toBe($first->id)
+        ->and(PendingSteeringMessage::query()->sole()->author_user_id)->toBe($second->id);
+    expectFlushedPassed($child, $this->repository);
 });
 
 it('holds the shortcut after a folded sender without write access deleted their account', function () {
@@ -897,7 +903,11 @@ it('keeps the queued rows when recording the senders fails', function () {
         }
     });
 
-    expect(fn () => (new FlushSteeringMessagesJob($this->task->id))->handle(app(FollowUpTaskFactory::class)))->toThrow(RuntimeException::class, 'recording failed');
+    Exceptions::fake();
+
+    (new FlushSteeringMessagesJob($this->task->id))->handle(app(FollowUpTaskFactory::class));
+
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'recording failed');
 
     expect(PendingSteeringMessage::query()->where('root_task_id', $this->task->id)->count())->toBe(1)
         ->and(YakTask::query()->where('parent_task_id', $this->task->id)->exists())->toBeFalse()

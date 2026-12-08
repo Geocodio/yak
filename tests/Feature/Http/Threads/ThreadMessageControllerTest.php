@@ -10,6 +10,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSharing;
@@ -108,11 +109,14 @@ it('refuses on a closed thread', function () {
     $this->actingAs($user)->post(route('threads.messages.store', $thread), ['message' => 'hi'])->assertSessionHas('error');
 });
 
-it('turns ThreadBusy into a friendly error', function () {
+it('queues the message as its own request when another message won the start', function () {
     [$thread, , $user] = messageThread();
-    mockTurns()->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+    $turns = mockTurns();
+    $turns->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+    $turns->shouldReceive('steer')->once()->withArgs(fn ($t, $text, $sender, $model, $store, $source, $key, $isQueueOnly) => $text === 'hi' && $sender->is($user) && $source === 'thread' && $isQueueOnly === true)
+        ->andReturn(new PendingSteeringMessage(['mode' => 'queue', 'uuid' => (string) Str::uuid()]));
 
-    $this->actingAs($user)->post(route('threads.messages.store', $thread), ['message' => 'hi'])->assertSessionHas('error');
+    $this->actingAs($user)->post(route('threads.messages.store', $thread), ['message' => 'hi'])->assertSessionHas('success');
 });
 
 it('rejects empty, 20001-char and unknown-model input', function (array $input, string $field) {
@@ -179,7 +183,7 @@ it('takes a repeated send with the same key once', function () {
 it('lets a refused send be repeated with the same key', function () {
     [$thread, , $user] = messageThread();
     $turns = mockTurns();
-    $turns->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+    $turns->shouldReceive('start')->once()->andThrow(new ThreadNotOwnedByYak);
     $turns->shouldReceive('start')->once()->andReturn(new TaskRun);
     $payload = ['message' => 'hello', 'send_key' => (string) Str::uuid()];
 
@@ -200,9 +204,10 @@ it('answers the send queue in JSON', function () {
     $turns = mockTurns();
     $turns->shouldReceive('start')->once()->andReturn(new TaskRun);
     $turns->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+    $turns->shouldReceive('steer')->once()->andReturn(new PendingSteeringMessage(['mode' => 'queue', 'uuid' => (string) Str::uuid()]));
 
     $this->actingAs($user)->postJson(route('threads.messages.store', $thread), ['message' => 'hello'])
         ->assertSuccessful()->assertExactJson(['status' => 'sent']);
     $this->actingAs($user)->postJson(route('threads.messages.store', $thread), ['message' => 'again'])
-        ->assertUnprocessable()->assertJsonPath('message', 'This thread is already starting a turn. Give it a moment.');
+        ->assertSuccessful()->assertExactJson(['status' => 'queued']);
 });

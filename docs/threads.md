@@ -71,6 +71,8 @@ The composer is disabled, with a short reason, when the thread is closed, when i
 
 A turn does not end the moment Claude writes its answer. Yak waits 30 seconds with no activity, and it never ends a turn while Claude has a tool call or a background task still running. During this window the header still shows **Working** and **Stop** stays visible. A message you send in that window is handed to the running turn instead of starting a new one. After the window the turn ends and the sandbox can pause. You can change the 30 seconds with `YAK_THREADS_TURN_GRACE_SECONDS`.
 
+When the turn ends and a request is waiting, Yak waits a further 2 seconds so messages that arrive together are not split across turns, then starts the next request. You can change the 2 seconds with `YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS`.
+
 ## Statuses
 
 The pill beside the thread title shows what the thread is doing. It shows nothing when the thread is idle.
@@ -199,6 +201,113 @@ Limits:
 
 - A file from before these marks existed, or one that a retry, research or agent run saved, shows no **asked by**.
 - Messages that arrive from Slack, Linear or GitHub while Claude is working are handed to Claude together when the run ends. That next run shows a **for** mark only when all of them come from one person with a Yak account. A reply that arrives while Claude is idle is marked with its sender, by name and in a neutral colour when the sender has no Yak account.
+
+## Who is here
+
+While someone else has a thread open, the header shows the faces of everyone present (you first, at most four, then a count), and the open thread's row in the sidebar shows them too. With nobody else there, nothing shows. Opening a thread does not make a person a participant; only asking, steering or stopping does.
+
+While a teammate types a request, "Jonas is writing to Claude" appears at the top edge of the composer. Yak never shows what a person is typing to Claude before they send it. The signal carries no text, is not stored, and goes away a few seconds after the last keystroke, when the message is sent, or when the teammate leaves.
+
+Hovering Stop says whose work it would end and who is here, for example "Stops Claude's work for Jonas" and "Jonas and Priya are here". A thread with one person shows no hint.
+
+All of this needs realtime (Reverb) to be configured. Without it the thread works as before and shows none of it.
+
+## Asking Claude: steer and queue
+
+When several people work in one thread, Claude works for one person at a time. The person Claude works for steers: their messages go into the running turn. A message from anyone else, and every message from Slack, Linear or a GitHub review, waits as its own request with its sender's name on it. A message that answers one of Claude's questions counts only from the person Claude works for. When Claude works for a Slack, Linear or GitHub sender without a Yak account, the one Yak person in the thread steers and answers, until a second Yak person works in it.
+
+- **One turn per request.** Yak starts each waiting request as its own turn, in order, after the 2 second settle time (`YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS`). Requests are never merged.
+- **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.
+- **The queue above the composer.** The row **Working for** names the person and their request. Each waiting request shows **Next**, the sender's name and a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
+- **Handover.** When Claude starts the next request, the conversation says **Now working for** the person and how long the request waited. The person also gets a push notification.
+- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. Two ways a block clears leave the queue waiting, with **Resume** on the row: a wake from the terminal, the preview or `yak ssh`, and a restore that gives up waiting for a sandbox. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
+- **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. The conversation records who moved a request up, and who removed someone else's request. **Add to the current work** on a **Next** row turns it into a steer while a turn runs.
+- **Models.** Only the person Claude works for can switch the model of the running turn. A waiting request keeps the model it was sent with.
+
+A person working alone sees none of the names: the rows read **Next**, the conversation gets no extra lines, and no push is sent. A stop or a failed turn does not pause their queue: the waiting request runs after their next turn, or at once with **Resume**.
+
+## Comments
+
+The composer has a second mode next to **Ask Claude**: **Comment**. A comment is a message for the team. Claude reads it as context and does not act on it. The switch shows once a second person takes part in the thread or has it open; a person working alone sees no switch and no extra request.
+
+- **A comment never asks.** It does not start a turn, does not steer a running turn and does not answer one of Claude's questions. It counts as taking part in the thread, not as a request: it adds no "Requested by" name and no queue row.
+- **What Claude gets.** At the start of its next turn, Claude receives the comments made since its last turn, each with its author's name, and is told to use them as context only. Comments are never delivered into a turn that is running.
+- **Comments stay in the thread.** They are not used in pull request text and are not copied to Slack or Linear. To get a point into a pull request or a reply, ask Claude to include it.
+- **Mentions.** `@Full Name` in a comment notifies that person if they can see the thread. A typed first name (`@Jonas`) notifies when exactly one person who can see the thread has that first name; with two, only the full name works. `@Jonas Berg` does not notify Jonas Lund when Jonas Berg is another Yak user, even one who cannot see the thread. Typing `@` opens a menu of the people who can see it. The **Mentions** switch in the notification settings turns the push off.
+- **Limits.** A comment has no files, model or slash commands, and cannot be edited or removed. The first comment in a thread says "Claude reads this as context and does not act on it".
+
+## Arriving late, coming back
+
+This shows only in a thread where a second person has taken part. A person alone sees no line and no card. In every thread, alone too, the page tells Yak once more that you looked when you leave, so the position it keeps is where you left.
+
+- **Unread line.** The conversation marks where you left ("New since you left at 2:55 PM"). "Left" means you opened another page, hid the tab or closed it. While the tab is hidden nothing more counts as read; when you come back to it, the line and the card show what happened while it was hidden.
+- **Recap.** A card above the composer lists what happened since you last saw the thread. Each request shows who asked, what was asked (the first line, cut at about 80 characters) and how it ended: Claude's own closing line, or who stopped it. It also lists comments from others and notes they left that nobody sent yet, what waits in the queue and what Claude is doing now. Yak builds it from stored records. Claude does not write it, so it costs nothing and cannot be wrong about who did what.
+- **Jump to first unread** scrolls to the line. **Dismiss** hides the card for this visit.
+- **First visit.** A person who opens a shared thread for the first time gets "Catch up" with the latest items, and no line, because everything is new.
+- The same card serves a person who joins a live session and a person who returns the next day.
+
+## Notes on code
+
+A note is a comment pinned to a line or a range of lines. Notes are for Claude: you collect them, send them as one request, and see what became of each one.
+
+- **Make a note.** In the Changes view, select a line or a range in a diff (click a line number, shift-click to extend it). In the Files view, select text in a source file. Press **Add note**, write what you want, and save. A note exists once you save it; an unsaved draft is never stored. Notes can be made on the thread's own repository, in the diff and in the Files view's repository scope, while the thread is open. Context repositories and the whole sandbox do not take notes.
+- **States.** A note is *ready* until it is sent, *sent* while Claude works on it, and *done* when the turn ends. A ready note whose lines have moved or gone is *outdated*: it is not sent, and its author can remove it.
+- **The tray.** The notes you can send collect in a tray at the foot of the Files and Preview views ("3 notes for Claude"). **Send to Claude** sends every ready note as one request. The tray then says "Claude is working on 3 notes", or "3 notes wait in the queue" when Claude is busy with something else. A set is always its own request: it waits in the queue behind the running turn, even for you, and it cannot be edited or switched to "Add to the current work" while it waits.
+- **Outcomes.** Claude reports each note as done or not done, with one line. The pin turns into a check or a dash, the note set in the conversation shows the line ("Not done: The name is public API."), and code Claude wrote for a note carries a small dot ("from note 2"). If Claude finishes without reporting on a note, the note shows done with "Claude did not report on this note". If the turn is stopped or fails, notes Claude had not reported on go back to ready, so they reappear in the tray.
+- **Moving with the code.** After each capture of the diff, Yak finds a ready note's lines again nearby. If it cannot, the note turns outdated. Sent and done notes keep their last place.
+- **Alone and with others.** Alone, notes are numbered and neutral: no names, no colours, no "asked by". Once a second person takes part, each pin, row and dot shows who wrote the note ("asked by Priya"), in their colour, and the recap lists a teammate's ready notes made since you left. A person who sends the set is the one who asked; the authors of its notes count as requesters too, so notes count for "Requested by", for the co-owner check on a pull request, and for the push when the turn finishes.
+- **Phone.** The conversation on the phone shows the note set as a card with numbers only; notes are made on the web.
+
+## Shared files in Preview
+
+Preview holds everything rendered. A shared HTML file opens inside the dock as another target in the target switcher, next to the running app and any sub-threads. Yak serves it as a preview of that file. **Open** on a shared file card, the Overview rail, or a note's **Show pin** opens it in the dock; **Open in a new tab** stays for a full-page view. On a phone the card keeps opening a new tab.
+
+Files holds source and diffs. A shared HTML file shown there links to its rendered view with **Open in Preview**.
+
+- **Add note.** Press **Add note** (key **N**) to enter note mode. The element under the pointer gets an outline, and a click pins a note to it. In note mode the page gets no pointer or mouse events of its own, so nothing in the file reacts to your click. **Esc** leaves note mode.
+- **Anchors.** A note on a rendered file keeps the file, its version, a selector, and the element's text. When Yak collects a shared HTML file it adds `data-yak-id` to elements, derived from their content, in its own kept copy. Claude is told to keep ids it finds. Since Yak's ids are only in its own copy, Claude reads each note's place as the element's tag and its path in the file (for example `body > main:nth-of-type(1) > section:nth-of-type(2) > div:nth-of-type(2)`), or as the `data-yak-id` when Claude's own file has that id. When a new version arrives, Yak finds the element again by id, then by selector, then by text. A note on an element that no longer exists is marked outdated and is not sent. Yak adds the ids in a separate PHP process with its own memory and time limits; a file over 5 MB, or one that process cannot finish, is kept without ids, notes on it anchor by path, and its ready notes stay on the version they were pinned on.
+- **Versions while Claude works.** A file Claude writes or edits under `.yak-artifacts/shared/` becomes a version within seconds, not only when the turn ends. A shared HTML file that already exists and is changed by a shell command also arrives within seconds. A file first created by a shell command, and a file that is not HTML, arrives when the turn ends.
+- **Before and After.** The viewer can show the version before the current one. Versions saved before this release have no kept copy, so Before is unavailable for them and says so.
+- **The frame.** The file runs in a sandboxed frame with an opaque origin. It cannot reach Yak, its cookies or its API; it only talks to the page through messages that the page checks.
+- **Alone and with others.** Alone, pins are numbered and neutral. Once a second person takes part, pins and the bar show who wrote each note and who asked for the version.
+
+## Notes on the running app
+
+When the install allows it, the running app in Preview takes notes like a shared file. Yak's preview proxy adds one script tag to the app's HTML pages; the script lets you pin notes to elements of the app. With the install setting off (the default), nothing about this shows anywhere.
+
+- **Add note.** Press **Add note** (key **N**) on the running app. The element under the pointer gets an outline, and a click pins a note to it. In note mode the page gets no pointer or mouse events of its own. **Esc** leaves note mode.
+- **Anchors.** A note on the running app keeps the page path, a selector, the element's text and the frame width. Pins show on the page they were pinned on.
+- **A picture of the page.** After a note is saved, a browser in the thread's sandbox opens that page at that width and Yak draws a marker on the element. The picture is kept with the thread's attachments, is visible to everyone who can see the thread and is deleted with the thread. It is likely signed out, because that browser has no session in the app, so an app behind a login shows its sign-in page. A note is kept when the picture fails.
+- **Not everywhere.** Desktop Safari gets no notes on the running app; the Preview tab says so and offers the preview in a new tab. An app whose content security policy allows scripts only by nonce gets no notes either, unless its repository turns on **Allow notes on apps with a nonce-only policy** (off by default). That setting adds Yak's own script allowance to the app's policy inside the preview, which weakens the policy there. When notes are not available the Preview tab says why and names the setting.
+- **What passes unchanged.** HTML downloads and non-HTML responses pass through untouched. An upstream that compresses its response anyway gets no script.
+- **Alone and with others.** Alone, notes are numbered and neutral and store nothing extra. With a second person on the same app, their pointer and the names on notes appear as on a shared file; following a teammate follows the page address only.
+
+## Clashes and decisions
+
+The normal answer to two requests is the queue: the second waits and runs after the first. Only when a waiting request would undo or contradict a request another person already had done does the thread stop and ask.
+
+- **Detection at the handover.** When Claude starts a waiting request, it checks it against the requests already finished in this thread. If doing it would undo or contradict a completed request from another person, Claude changes nothing, raises a decision and says that it did. It does not do this for a person's own earlier requests, for requests that fit together, or for stopped and failed requests.
+- **The decision card.** The conversation shows a card with both requests and their authors ("Jonas's request would undo Priya's"), one sentence on why they clash, and the choices. It stays open until someone decides ("Open until someone decides"). Typing a message does not answer it. Anyone in the thread can answer, and the card then shows who did.
+- **Choices.** "Jonas's first" and "Priya's first" always. "Build both" only when the earlier request wrote a shared file. For code changes the card says: "For code changes, pick whose request goes first." Either of the first two runs the waiting request next. "Jonas's first" tells Claude it may undo Priya's earlier request. "Priya's first" tells Claude to do Jonas's request only as far as it keeps what Priya's request did, and to say what it left out. Claude is told not to raise the same clash again.
+- **Build both.** Claude writes two new shared files in one turn, named `.variant-a` and `.variant-b` (`board.html` gives `board.variant-a.html` and `board.variant-b.html`). A is the file as it is now, for the first request; B does the second. Preview shows the two side by side on the original file's target, each with its author. People can pin notes on either one and mark a preference. A preference shows as a named chip ("Priya prefers B") and never as a count. **Pick A**, **Pick B** or **Mix the two** (with a typed instruction) settles it. The conversation records the outcome in one line, both variant files stay as files of the thread, and the new version reads "asked by" both people.
+- **Raise one by hand.** Claude can miss a clash, so any person can raise a decision on a waiting request from the queue (**Raise a decision**, with a reason of 3 to 300 characters). The card is the same. A set of notes and a request from a channel that starts its own task cannot be held.
+- **The queue while a decision is open.** The queue is paused ("Paused: waiting for a decision"). Resume is not offered, and the held request cannot be removed or switched to "Add to the current work" until the decision is answered. The queue stays paused until the pick when Build both was chosen, so no other request changes the file under the comparison. A message sent to an idle thread still runs.
+- **Notifications.** Both requesters are told when a decision opens and when it settles, except the person who acted. The **Decisions** switch in the notification settings controls these pushes and is on by default. The recap for someone who was away lists open and settled decisions.
+- **Phone.** The conversation on the phone shows the card without buttons; decisions are answered on the web.
+- **Alone.** A thread with one person shows no card, no raise action and no variants, and stores nothing extra.
+
+## Working on output together
+
+Only when two or more people have the same output open does anything below show. A thread with one person, a person in two tabs, a deployment without realtime (Reverb) and the phone app show and send none of it. Everything here appears on the output (a shared file, the running app's preview, code) and never in the composer or the conversation.
+
+- **Pointers.** A teammate's pointer shows on a shared file with a name tag in their colour. It is placed on the element they are over, so it lands in the right place at another window width or scroll position, and it never leaves the output. It fades when the teammate stops moving and goes away when they leave the file. **Pointer visible** in the bar of the file hides your own pointer from others; it is on by default and shows only once someone else is on the same file. There are no pointers on the Before view. In note mode the pointer carries a small note marker. On the running app, a teammate's pointer shows the same way once notes on the running app are available (see below).
+- **Note drafts.** While a teammate types a note on a shared file, on diff lines or in the source editor, the text appears next to the lines or element they are writing about ("Priya is writing: Make the amount bold"), with a caret that blinks briefly after each keystroke. It disappears when they save, cancel, select something else or leave. A draft is shown as plain text and is not saved anywhere until the note is saved.
+- **Follow.** Click a teammate's face in the header when they have an output open. Yak opens what they have open and shows "Following Priya · same page" on that output, with a ring in their colour. On a shared file the scroll position follows too; on the running app only the page address follows. One click on **Stop** or on the same face ends it. Choosing another output, a file in a tree, closing the dock, the teammate leaving or going offline also ends it.
+- **Join them.** When teammates have an output open that you do not, a chip above the composer says who is where ("Priya and Jonas are in board.html"). **Join them** opens that output.
+
+How it travels: these are client events on the thread's presence channel (`client-where`, `client-cursor`, `client-note-draft`). They are not stored, they carry no email and the sender is always the channel member that sent them. Pointer updates are throttled to about 15 a second and drafts to 4 a second, and a slow connection sees fewer updates, never a backlog. A person's own pointer is sent only while someone else is at the same spot, and a note draft only while someone else is at the same output.
+
+If an install turns on Reverb's rate limiting (`REVERB_APP_RATE_LIMITING_ENABLED`, off by default, 60 messages a minute), pointer events reach that limit quickly; leave it off, or raise the limit, for threads people work in together.
 
 ## Sandbox lifecycle and restore
 

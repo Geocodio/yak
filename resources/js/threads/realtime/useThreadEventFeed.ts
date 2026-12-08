@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import type { ThreadEventEnvelope, ThreadEventPointer, ThreadEventState, Viewer } from '../../types/thread-events';
+import type { ThreadEventEnvelope, ThreadEventPointer, ThreadEventState } from '../../types/thread-events';
 import { fetchEvent, fetchEventsAfter } from './catchUp';
 import { type ThreadEventFeed } from './feedReducer.ts';
 import { createCatchUpRunner, linkKind, needsHttpCatchUp, type LinkState } from './catchUpRunner';
@@ -12,14 +12,12 @@ import { findGap, initialEventState } from './reducer';
 export { initialFeed, reduceFeed, type ThreadEventFeed } from './feedReducer.ts';
 
 /** Live thread state plus the sequence of each transcript entry. */
-export function useThreadEventFeed(threadId: string, isPresenceJoined = true): ThreadEventFeed & { link: LinkState } {
+export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: LinkState } {
     const [feed, dispatchFeed] = useReducer(reduceFeed, undefined, initialFeed);
     const [link, setLink] = useState<LinkState>({ kind: 'ok', since: null });
     const state = feed.state;
     const dispatch = dispatchFeed;
     const lastSequence = useRef(0);
-    const viewersRef = useRef<Viewer[]>([]);
-    viewersRef.current = state.viewers;
     lastSequence.current = state.lastSequence;
 
     useEffect(() => {
@@ -140,12 +138,6 @@ export function useThreadEventFeed(threadId: string, isPresenceJoined = true): T
         connection.bind('state_change', onStateChange);
 
         echo.private(`thread.${threadId}`).listen('.thread.event', onEvent);
-        // The phone's app keeps presence natively, so its web view stays out of the channel.
-        const presence = isPresenceJoined ? echo.join(`thread-presence.${threadId}`) : null;
-        presence
-            ?.here((viewers: Viewer[]) => dispatch({ kind: 'viewers', viewers }))
-            .joining((viewer: Viewer) => dispatch({ kind: 'viewers', viewers: [...viewersRef.current.filter((known) => known.id !== viewer.id), viewer] }))
-            .leaving((viewer: Viewer) => dispatch({ kind: 'viewers', viewers: viewersRef.current.filter((known) => known.id !== viewer.id) }));
 
         void runner.request();
         const stopPolling = pollWhileVisible(() => {
@@ -164,11 +156,8 @@ export function useThreadEventFeed(threadId: string, isPresenceJoined = true): T
             document.removeEventListener('visibilitychange', catchUpWhenVisible);
             connection.unbind('state_change', onStateChange);
             echo.leave(`thread.${threadId}`);
-            if (presence !== null) {
-                echo.leave(`thread-presence.${threadId}`);
-            }
         };
-    }, [threadId, isPresenceJoined]);
+    }, [threadId]);
 
     return { ...feed, link };
 }

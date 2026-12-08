@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
 use App\Enums\TaskRunKind;
@@ -18,6 +19,7 @@ use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -28,10 +30,12 @@ use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -92,7 +96,7 @@ class ThreadTurns
 
         return is_array($state) && $state !== []
             ? TurnTracker::fromState($state)
-            : app()->make(TurnTracker::class, ['graceSeconds' => (int) config('yak.threads.turn_grace_seconds'), 'ignoresAgentTasks' => (bool) config('yak.threads.subagents')]);
+            : app()->make(TurnTracker::class, ['graceSeconds' => (int) config('yak.threads.turn_grace_seconds'), 'ignoresAgentTasks' => (bool) config('yak.threads.subagents'), 'waitingRequestGraceSeconds' => (int) config('yak.threads.waiting_request_grace_seconds')]);
     }
 
     /**
@@ -127,17 +131,41 @@ class ThreadTurns
      * $answersQuestion is set only for a message a person typed, which then answers a question the head task waits on.
      * $storeAttachments saves the message's files before the turn goes out, so dispatchTurn can stage them.
      * $answeredQuestions is the round of questions the shown text answers, which the timeline shows as a card.
+     * $noteSet is the frozen card of a note set: Claude reads the list of notes under a note set line instead of $prompt, and the timeline shows the card.
+     * The turn takes Yak's own notes (system, CI) along and never a waiting request: each of those starts its own turn.
      *
      * @param  array<string, mixed>|null  $answeredQuestions
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
      *
      * @throws ThreadBusy when the thread already runs a turn
      * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
      */
-    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null): TaskRun
+    public function start(YakTask $task, string $prompt, ?User $driver, ?string $model, ?TaskRunKind $kind = null, ?string $shownText = null, ?string $intent = null, ?Closure $storeAttachments = null, ?string $sendKey = null, bool $answersQuestion = false, ?string $effort = null, ?array $answeredQuestions = null, ?TurnSpeaker $speaker = null, ?array $noteSet = null): TaskRun
     {
-        $speaker ??= $driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver);
+        return $this->begin($task, $prompt, $driver, $speaker ?? ($driver === null ? TurnSpeaker::nobody() : TurnSpeaker::person($driver)), $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, null, $noteSet);
+    }
 
-        [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction(function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions): array {
+    /**
+     * Starts the turn of exactly one waiting request, under the thread lock: the request is read again there, so one
+     * that was withdrawn since is never started. Its author drives the turn and speaks for it, its model and effort
+     * are the turn's, and the turn takes Yak's own notes along but no other request.
+     *
+     * @throws ThreadBusy when the thread already runs a turn
+     * @throws NothingToStart when the request is no longer waiting
+     * @throws ThreadNotOwnedByYak when a device owns the thread or a teleport is open
+     */
+    public function startRequest(YakTask $task, int $requestId, TaskRunKind $kind = TaskRunKind::FollowUp): TaskRun
+    {
+        return $this->begin($task, '', null, TurnSpeaker::nobody(), null, $kind, null, null, null, null, false, null, null, $requestId);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $answeredQuestions
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
+     */
+    private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null): TaskRun
+    {
+        [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction(function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet): array {
             $thread = Thread::query()->lockForUpdate()->findOrFail($task->thread_id);
             app(ThreadOwnership::class)->assertYakMayRunTurns($thread);
 
@@ -147,6 +175,18 @@ class ThreadTurns
 
             if ($thread->lock_holder !== ThreadLockHolder::None || self::activeTurn($thread) !== null) {
                 throw new ThreadBusy("Thread {$thread->id} already runs a turn.");
+            }
+
+            $request = null;
+
+            if ($requestId !== null) {
+                $request = PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->lockForUpdate()->with('attachments')->first()
+                    ?? throw new NothingToStart("Request {$requestId} of thread {$thread->id} is no longer waiting.");
+                $driver = $request->author_user_id === null ? null : User::query()->find($request->author_user_id);
+                $speaker = TurnSpeaker::forRequest($request);
+                $model = $request->model;
+                $effort = $request->effort;
+                $shownText = '';
             }
 
             if ($thread->claude_account_id !== null) {
@@ -167,12 +207,25 @@ class ThreadTurns
                 $this->answerOpenQuestion($task, $shownText ?? $prompt, $driver);
             }
 
-            $drained = PendingSteeringMessage::takeableFor($task);
+            $drained = PendingSteeringMessage::yakNotesFor($task);
+
+            if ($request !== null) {
+                $drained->push($request);
+            }
+
             $queued = $drained->isEmpty() ? null : PendingSteeringMessage::renderForTurn($drained, $thread);
-            $spoken = $speaker->isNobody() || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
+            $spoken = $noteSet !== null
+                ? SpeakerLine::wrap('note set', $speaker->name, NoteSetText::forClaude($noteSet))
+                : ($speaker->isNobody() || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
                 ? SpeakerLine::neutralise($prompt)
-                : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null);
+                : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null));
             $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
+
+            $comments = $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
+
+            if ($comments->isNotEmpty()) {
+                $text = app(ThreadComments::class)->block($comments) . "\n\n" . $text;
+            }
 
             if ($prompt === '' && $shownText === null && $drained->contains(fn (PendingSteeringMessage $message): bool => $message->source !== 'system')) {
                 $shownText = '';
@@ -211,8 +264,9 @@ class ThreadTurns
                 $participants->record($thread, User::query()->whereKey($authorUserId)->first(), $run->started_at);
             }
 
+            app(ThreadComments::class)->markDelivered($comments, $run);
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);
@@ -234,6 +288,28 @@ class ThreadTurns
         }
 
         return $run->refresh();
+    }
+
+    /**
+     * The comments the turn carries in front of its text. A thread nobody commented in answers from its own row, and a
+     * turn that starts with a slash command takes none: they would break the command, so they wait for the next
+     * ordinary turn. Call it under the thread lock.
+     *
+     * @return Collection<int, ThreadComment>
+     */
+    private function commentsFor(Thread $thread, string $text, string $commandText): Collection
+    {
+        if ($thread->first_comment_at === null || $text === '') {
+            return new Collection;
+        }
+
+        $commands = app(SlashCommands::class);
+
+        if ($commands->startsWithKnownCommand($thread, $commandText) || $commands->startsWithKnownCommand($thread, $text)) {
+            return new Collection;
+        }
+
+        return app(ThreadComments::class)->undeliveredFor($thread);
     }
 
     /**
@@ -443,10 +519,32 @@ class ThreadTurns
 
     /**
      * Ends the messages of a stopped turn: the ones Claude never read are cancelled, the ones it already
-     * started on stay in the conversation as done.
+     * started on stay in the conversation as done. A steer from a person or a channel that Claude never read is
+     * not cancelled: it goes back to the queue as its sender's own request, and its sent record is removed.
      */
     public function cancelMessages(TaskRun $run): void
     {
+        app(ThreadComments::class)->returnUndelivered($run);
+
+        $unreadSteers = ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Steer)
+            ->where('state', TurnMessageState::Sent)
+            ->whereNotNull('pending_steering_message_id')
+            ->pluck('pending_steering_message_id');
+
+        $requestIds = PendingSteeringMessage::query()->whereIn('id', $unreadSteers)->whereNotIn('source', PendingSteeringMessage::YAK_SOURCES)->pluck('id');
+
+        if ($requestIds->isNotEmpty()) {
+            PendingSteeringMessage::query()->whereIn('id', $requestIds)->update(['mode' => SteeringMode::Queue]);
+            ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereIn('pending_steering_message_id', $requestIds)->delete();
+
+            // A turn that failed or hit the guard pauses the queue; a steer that came back counts as a waiting request.
+            if (in_array($run->refresh()->getAttribute('turn_state'), [TurnState::Failed, TurnState::StoppedByGuard], true) && $run->thread !== null) {
+                app(ThreadQueue::class)->pause($run->thread, QueuePauseReason::Failed, null);
+            }
+        }
+
         ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
             ->where('state', TurnMessageState::Started)
@@ -471,12 +569,16 @@ class ThreadTurns
      * is never handed to the running turn; it waits for the next prompt.
      * `$author`, when given, is stored as the sender instead of `$sender`: a
      * person outside Yak (name only) or a linked Yak user under a channel source.
+     * `$startsAs` names how a waiting request starts when it is not a thread turn.
+     * `$noteSet` is the frozen card of a note set; such a message never steers and its text is not edited.
      *
      * Delivery is at least once: when the command reached the runner but its
      * answer was lost, or the bookkeeping after it failed, the message is queued
      * and Claude reads it again in the next prompt.
+     *
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
      */
-    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null): PendingSteeringMessage
+    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null): PendingSteeringMessage
     {
         app(ThreadOwnership::class)->assertYakMayRunTurns($thread->fresh() ?? $thread);
 
@@ -493,6 +595,8 @@ class ThreadTurns
             'model' => $model,
             'effort' => $effort,
             'send_key' => $sendKey,
+            'starts_as' => $startsAs,
+            'note_set' => $noteSet,
         ]);
 
         if ($storeAttachments !== null) {
@@ -507,7 +611,9 @@ class ThreadTurns
         $isPersonMessage = $source === 'thread' && $sender !== null;
 
         if ($isQueueOnly) {
+            // A person who queues a message has acted in the thread: the queue names them from here on.
             if ($isPersonMessage) {
+                app(ThreadParticipants::class)->recordQuietly($thread, $sender);
                 $this->startQueuedAfterCompletedTurn($thread);
             }
 
@@ -596,6 +702,7 @@ class ThreadTurns
             }
 
             $this->cancelMessages($run);
+            app(ThreadQueue::class)->pauseLocked($locked, QueuePauseReason::Stopped, $actor);
 
             $locked->save();
         });

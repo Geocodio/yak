@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { addressFor, previewReferrerPolicy, previewSandbox, isDesktopSafari, isTransitional, progressPercent, stepDetails, stepStatuses, widthFor } from './previewState.ts';
+import { addressFor, previewReferrerPolicy, previewSandbox, isDesktopSafari, isTransitional, progressPercent, stepDetails, stepStatuses, widthFor, APP_NOTES_READY_MS, appNotesUnavailableReason } from './previewState.ts';
 
 const macSafari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
 const macChrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -41,6 +41,15 @@ test('the address keeps the host and takes the typed path', () => {
     assert.equal(addressFor('https://t-abc.yak.example.com/', '//evil.test/x'), 'https://t-abc.yak.example.com/evil.test/x');
 });
 
+test('an address path never leaves the preview host, whatever characters it carries', () => {
+    const base = 'https://t-abc.yak.example.com/';
+
+    for (const path of ['/\t/other.test/login', '/\n/other.test/login', '\\\t/other.test', '/\u0000/other.test', 'https://other.test/x', '/ok\r\n/x']) {
+        assert.equal(new URL(addressFor(base, path)).origin, 'https://t-abc.yak.example.com', path);
+    }
+    assert.equal(addressFor(base, '/\t/other.test/login'), 'https://t-abc.yak.example.com/other.test/login');
+});
+
 test('the sandbox keeps the app working but blocks top navigation', () => {
     assert.equal(previewSandbox, 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads');
     assert.equal(previewSandbox.includes('allow-top-navigation'), false);
@@ -65,4 +74,14 @@ test('progress counts done steps and half of the active one', () => {
     assert.equal(progressPercent(['active', 'pending', 'pending']), 17);
     assert.equal(progressPercent(['done', 'active', 'pending']), 50);
     assert.equal(progressPercent(['done', 'done', 'done']), 100);
+});
+
+test('appNotesUnavailableReason names Safari first, then a script that did not start in time', () => {
+    assert.equal(APP_NOTES_READY_MS, 5000);
+    assert.equal(appNotesUnavailableReason({ isSafari: true, isReady: false, hasTimedOut: false }), 'safari');
+    assert.equal(appNotesUnavailableReason({ isSafari: true, isReady: true, hasTimedOut: true }), 'safari');
+    assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: true, hasTimedOut: false }), null);
+    assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: true, hasTimedOut: true }), null);
+    assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: false, hasTimedOut: true }), 'not_ready');
+    assert.equal(appNotesUnavailableReason({ isSafari: false, isReady: false, hasTimedOut: false }), null);
 });

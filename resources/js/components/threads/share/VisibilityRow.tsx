@@ -16,7 +16,7 @@ export function VisibilityRow({ thread }: { thread: ThreadData }) {
     const isPrivate = thread.visibility === 'private' && thread.sharedWithCount === 0;
     const isTeam = thread.visibility === 'team';
     const label = isPrivate ? 'Private' : isTeam ? 'Shared with the team' : `Shared with ${thread.sharedWithCount} ${thread.sharedWithCount === 1 ? 'person' : 'people'}`;
-    const sentence = isPrivate ? 'Only you can read this thread.' : isTeam ? 'Everyone on the team can read this thread.' : 'The people below can read the conversation, the changes and the details.';
+    const sentence = isPrivate ? 'Only you can read this thread.' : isTeam ? 'Everyone on the team can work in this thread.' : 'The people below can work in this thread like you.';
 
     return (
         <>

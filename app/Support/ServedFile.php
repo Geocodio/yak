@@ -4,6 +4,8 @@ namespace App\Support;
 
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The one place that decides how a stored file the agent produced is handed to a browser. The bytes are not
@@ -40,6 +42,33 @@ final class ServedFile
      */
     public static function response(string $path, string $filename, bool $inline, array $headers = []): BinaryFileResponse
     {
+        $response = response()->file($path, [...self::headers($filename), ...$headers]);
+        $response->setContentDisposition(...self::disposition($filename, $inline));
+
+        return $response;
+    }
+
+    /**
+     * The same response for bytes Yak built in memory (a file with the notes script):
+     * the headers are the ones `response()` gives, so the sandbox policy cannot differ between the two.
+     *
+     * @param  array<string, string>  $headers  Extra headers; they win over the defaults.
+     */
+    public static function streamed(string $contents, string $filename, bool $inline, array $headers = []): StreamedResponse
+    {
+        $response = response()->stream(function () use ($contents): void {
+            echo $contents;
+        }, 200, [...self::headers($filename), ...$headers, 'Content-Length' => (string) strlen($contents)]);
+        $response->headers->set('Content-Disposition', HeaderUtils::makeDisposition(...self::disposition($filename, $inline)));
+
+        return $response;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function headers(string $filename): array
+    {
         $extension = self::extension($filename);
         $isMedia = isset(self::MEDIA_TYPES[$extension]);
 
@@ -57,14 +86,19 @@ final class ServedFile
             $defaults['Content-Security-Policy'] = $extension === 'html' ? 'sandbox allow-scripts' : 'sandbox';
         }
 
-        $response = response()->file($path, [...$defaults, ...$headers]);
-        $response->setContentDisposition(
+        return $defaults;
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private static function disposition(string $filename, bool $inline): array
+    {
+        return [
             $inline ? 'inline' : 'attachment',
             $filename,
             str_replace('%', '', Str::ascii($filename)),
-        );
-
-        return $response;
+        ];
     }
 
     private static function extension(string $filename): string

@@ -73,12 +73,11 @@ test('catch-up latestSequence advances lastSequence past dropped deltas', () => 
     assert.equal(state.lastSequence, 6);
 });
 
-test('viewers, connection and reset actions', () => {
-    let state = reduceEvents(initialEventState(), { kind: 'viewers', viewers: [{ id: 1, name: 'A' }] });
-    state = reduceEvents(state, { kind: 'connection', connection: 'live' });
-    assert.equal(state.viewers.length, 1);
+test('connection and reset actions, and no viewers in the state', () => {
+    let state = reduceEvents(initialEventState(), { kind: 'connection', connection: 'live' });
     assert.equal(state.connection, 'live');
-    assert.equal(reduceEvents(state, { kind: 'reset' }).viewers.length, 0);
+    assert.equal('viewers' in state, false);
+    assert.equal(reduceEvents(state, { kind: 'reset' }).connection, 'connecting');
 });
 
 test('reconnect journey: pointer gap, catch-up applies once in order, replayed live events are dropped', () => {
@@ -226,4 +225,54 @@ test('keeps action events in order', () => {
     const state = apply(initialEventState(), actionEvent(5), actionEvent(7, 'queue.removed'));
 
     assert.deepEqual(state.actions.map((action) => [action.sequence, action.data.kind, action.at]), [[5, 'turn.stopped', at], [7, 'queue.removed', at]]);
+});
+
+const commentEvent = (sequence, id, html = '<p>Hello</p>') => ({ sequence, type: 'comment', createdAt: at, data: { id, author: person, html, mentions: [], isFirst: id === 1 } });
+
+test('keeps comments in sequence and replaces one with the same id', () => {
+    const state = apply(initialEventState(), commentEvent(4, 1), commentEvent(6, 2), commentEvent(9, 1, '<p>Edited</p>'));
+
+    assert.deepEqual(state.comments.map((comment) => [comment.sequence, comment.data.id, comment.data.html]), [[4, 1, '<p>Edited</p>'], [6, 2, '<p>Hello</p>']]);
+    assert.deepEqual(initialEventState().comments, []);
+});
+
+test('counts notes.changed without storing an item', () => {
+    const state = apply(initialEventState(), { sequence: 1, type: 'notes.changed', createdAt: at, data: {} }, { sequence: 2, type: 'notes.changed', createdAt: at, data: {} });
+
+    assert.equal(state.notesVersion, 2);
+    assert.equal(state.lastSequence, 2);
+    assert.deepEqual(state.entries, []);
+    assert.equal(initialEventState().notesVersion, 0);
+});
+
+test('a turn that ended also counts as a notes change, since the live event is not stored', () => {
+    const turn = (sequence, state) => ({ sequence, type: 'turn', createdAt: at, data: { turnId: 1, state } });
+    const state = apply(initialEventState(), turn(1, 'running'), turn(2, 'completed'), turn(3, 'failed'));
+
+    assert.equal(state.notesVersion, 2);
+});
+
+const decisionPayload = (state, changes = {}) => ({ id: 7, state, pick: null, ...changes });
+const decisionEvent = (sequence, data) => ({ sequence, type: 'decision', createdAt: at, data });
+
+test('a decision update replaces by id and remembers when variants and the pick arrived', () => {
+    const state = apply(
+        initialEventState(),
+        decisionEvent(4, decisionPayload('open')),
+        decisionEvent(6, decisionPayload('variants', { choice: 'both' })),
+        decisionEvent(8, decisionPayload('variants', { choice: 'both', preferences: [1] })),
+        decisionEvent(9, decisionPayload('settled', { choice: 'both', pick: 'b' })),
+        decisionEvent(10, decisionPayload('settled', { choice: 'both', pick: 'b', extra: true })),
+    );
+
+    assert.equal(state.decisions.length, 1);
+    assert.deepEqual([state.decisions[0].sequence, state.decisions[0].variantsSequence, state.decisions[0].pickSequence], [4, 6, 9]);
+    assert.equal(state.decisions[0].data.extra, true);
+    assert.deepEqual(initialEventState().decisions, []);
+});
+
+test('a decision settled without variants has neither later sequence', () => {
+    const state = apply(initialEventState(), decisionEvent(4, decisionPayload('open')), decisionEvent(5, decisionPayload('settled', { choice: 'first' })));
+
+    assert.deepEqual([state.decisions[0].variantsSequence, state.decisions[0].pickSequence], [null, null]);
 });

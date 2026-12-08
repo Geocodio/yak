@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Resources\PersonRefData;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
@@ -22,5 +23,5 @@ Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, str
         return false;
     }
 
-    return ['id' => $user->id, 'name' => $user->name];
+    return PersonRefData::for($thread, $user) ?? ['id' => $user->id, 'name' => $user->name];
 });

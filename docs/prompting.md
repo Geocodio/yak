@@ -70,8 +70,9 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `add_repository` | Adds a repository to this thread. `role` is `changes` (Claude will edit it, it gets a PR) or `context` (read only). See [Multi-repo threads](multi-repo.md) |
 | `set_merge_order` | Sets the order to merge the thread's pull requests, first to merge first |
 | `request_refresh` | Asks Yak to refresh the sandbox environment |
+| `report_note_outcome` | Reports, per pinned note of a note set, whether it was done and what was done |
 
-Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, and `request_refresh` for threads that can be refreshed. A tool Yak cannot serve returns "not available yet".
+Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, and `report_note_outcome` for a running turn that reads a note set. A tool Yak cannot serve returns "not available yet".
 
 ## The Yak System Prompt
 

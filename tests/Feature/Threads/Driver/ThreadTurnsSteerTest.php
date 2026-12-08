@@ -7,9 +7,11 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadMessagesData;
+use App\Models\PendingSteeringMessage;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -170,33 +172,90 @@ it('does not send a steer the running turn already received in the next prompt',
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
 });
 
-it('sends a queued steer that was never delivered exactly once in the next prompt', function () {
+it('keeps a steer that was never delivered queued as its own request behind a direct message', function () {
     [$thread, $run, $task] = runningThreadWithTask();
     $fakes = fakeTurnCollaborators();
     $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
     $fakes['commands']->shouldNotReceive('steer');
 
-    app(ThreadTurns::class)->steer($thread, 'Order test D', null, null, null, 'thread');
+    $queued = app(ThreadTurns::class)->steer($thread, 'Order test D', null, null, null, 'thread');
     $run->forceFill(['turn_state' => TurnState::Completed])->save();
     $thread->forceFill(['runner_state' => RunnerState::Idle, 'lock_holder' => ThreadLockHolder::None])->save();
 
     $fakes['commands']->shouldReceive('startRunner');
-    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: request from someone without a Yak account]\n\nOrder test D\n\nQA test 6");
+    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), 'QA test 6');
 
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
+
+    expect(PendingSteeringMessage::query()->whereKey($queued->id)->where('mode', SteeringMode::Queue)->exists())->toBeTrue();
 });
 
-it('carries a steer the turn ended without reading into the next prompt once', function () {
+it('keeps a steer that was never delivered queued as its own request behind earlier requests', function () {
+    [$thread, $run, $task] = runningThreadWithTask();
+    $fakes = fakeTurnCollaborators();
+    $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
+    $fakes['commands']->shouldNotReceive('steer');
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+
+    $earlier = app(ThreadTurns::class)->steer($thread, 'Update the readme', User::factory()->create(['name' => 'Sam Example']), null, null, 'thread', null, true);
+    $steer = app(ThreadTurns::class)->steer($thread, 'Rename the helper', $jonas, null, null, 'thread');
+
+    expect($steer->fresh()->mode)->toBe(SteeringMode::Queue)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('id')->all())->toBe([$earlier->id, $steer->id])
+        ->and(PendingSteeringMessage::nextRequestFor($thread)->id)->toBe($earlier->id);
+});
+
+it('does not carry a steer the turn ended without reading into the next prompt', function () {
     [$thread, $run, $task] = runningThreadWithTask();
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('steer')->once();
 
-    app(ThreadTurns::class)->steer($thread, 'Order test E', null, null, null, 'thread');
+    $steer = app(ThreadTurns::class)->steer($thread, 'Order test E', null, null, null, 'thread');
     $run->forceFill(['turn_state' => TurnState::Completed])->save();
     $thread->forceFill(['runner_state' => RunnerState::Idle, 'lock_holder' => ThreadLockHolder::None])->save();
 
     $fakes['commands']->shouldReceive('startRunner');
-    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), "[Yak: steer from someone without a Yak account]\n\nOrder test E\n\nQA test 6");
+    $fakes['commands']->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::any(), 'QA test 6');
 
     app(ThreadTurns::class)->start($task, 'QA test 6', null, null);
+
+    expect(PendingSteeringMessage::query()->whereKey($steer->id)->exists())->toBeTrue();
+});
+
+it("switches the model only for the requester's steer", function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    app(ThreadTurns::class)->start($task, 'Build the export', $priya, null);
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_model' => 'sonnet'])->save();
+
+    $fakes['commands']->shouldReceive('steer')->twice();
+    $fakes['commands']->shouldReceive('setModel')->once()->with(Mockery::any(), 'opus');
+
+    app(ThreadTurns::class)->steer($thread, 'Think harder', $priya, 'opus', null, 'thread');
+
+    $thread->forceFill(['runner_model' => 'sonnet'])->save();
+    app(ThreadTurns::class)->steer($thread, 'Me too', $jonas, 'haiku', null, 'thread');
+
+    expect($thread->refresh()->model)->toBe('opus');
+});
+
+it("keeps the model when a teammate's request is added to the current work", function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    app(ThreadTurns::class)->start($task, 'Build the export', $priya, null);
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_model' => 'sonnet'])->save();
+    $request = app(ThreadTurns::class)->steer($thread, 'Rename it', $jonas, 'opus', null, 'thread', null, true);
+    $fakes['commands']->shouldNotReceive('setModel');
+    $fakes['commands']->shouldReceive('steer')->once();
+
+    $updated = app(QueuedMessages::class)->update($task, $jonas, $request->id, SteeringMode::Steer, null);
+
+    expect($updated->mode)->toBe(SteeringMode::Steer)
+        ->and($thread->refresh()->model)->not->toBe('opus');
 });

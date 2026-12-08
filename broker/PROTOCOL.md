@@ -87,7 +87,7 @@ Lifetime: one runner per thread, alive between turns and across pauses. It is re
 
 ## 4. Yak tool protocol
 
-The runner exposes in-process MCP tools to Claude: `spawn_thread`, `send_message`, `list_threads`, `add_repository` and `request_refresh`. They need Yak's data, so the runner forwards each call to PHP:
+The runner exposes in-process MCP tools to Claude: `spawn_thread`, `send_message`, `list_threads`, `add_repository`, `request_refresh` and `report_note_outcome`. They need Yak's data, so the runner forwards each call to PHP:
 
 1. The runner writes `{"type":"yak.tool_call","call_id":"<uuid>","tool":"<name>","input":{...}}` on stdout. It reaches PHP as an ordinary `:out` entry.
 2. PHP answers with an inbound command `{"type":"tool_result","call_id":"<uuid>","is_error":false,"content":"<text>"}`. The broker writes it to the runner's stdin as is.

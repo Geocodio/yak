@@ -265,14 +265,14 @@ it('keeps the user id of a queued message when a turn drains it', function () {
     [$thread, $task] = threadWithTask();
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill');
     $priya = User::factory()->create(['name' => 'Priya Nair']);
-    PendingSteeringMessage::queueFor($task, 'Also cover the edge case', 'thread', authorName: $priya->name, authorUserId: $priya->id);
+    $queued = PendingSteeringMessage::queueFor($task, 'Also cover the edge case', 'thread', authorName: $priya->name, authorUserId: $priya->id);
 
-    $run = app(ThreadTurns::class)->start($task, 'Rename the helper', User::factory()->create(), null);
+    $run = app(ThreadTurns::class)->startRequest($task, $queued->id);
 
     $steer = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', 'steer')->sole();
     expect($steer->author_user_id)->toBe($priya->id)
         ->and($steer->author_name)->toBe('Priya Nair')
-        ->and(app(ThreadParticipants::class)->positionOf($thread, $priya))->toBe(2);
+        ->and(app(ThreadParticipants::class)->positionOf($thread, $priya))->toBe(1);
 });
 
 it('keeps the user id of a steer delivered to a running turn', function () {
@@ -310,9 +310,9 @@ it('stores the person who answered a question from Claude', function () {
 it('keeps the stored name and no user id for a sender without a Yak account', function () {
     [$thread, $task] = threadWithTask();
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill');
-    PendingSteeringMessage::queueFor($task, 'Please also fix the footer', 'linear', authorName: 'Sam Example');
+    $queued = PendingSteeringMessage::queueFor($task, 'Please also fix the footer', 'linear', authorName: 'Sam Example');
 
-    $run = app(ThreadTurns::class)->start($task, 'Rename the helper', null, null);
+    $run = app(ThreadTurns::class)->startRequest($task, $queued->id);
 
     $steer = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', 'steer')->sole();
     expect($steer->author_name)->toBe('Sam Example')

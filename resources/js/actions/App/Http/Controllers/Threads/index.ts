@@ -1,12 +1,17 @@
 import ThreadController from './ThreadController'
 import ThreadMessageController from './ThreadMessageController'
 import ThreadAgentController from './ThreadAgentController'
+import ThreadPeopleController from './ThreadPeopleController'
+import ThreadCommentController from './ThreadCommentController'
+import ThreadNoteController from './ThreadNoteController'
+import ThreadDecisionController from './ThreadDecisionController'
 import ThreadStepLimitController from './ThreadStepLimitController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
 import ThreadTaskActionController from './ThreadTaskActionController'
 import ThreadCiRerunController from './ThreadCiRerunController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
 import ThreadQueuedMessageController from './ThreadQueuedMessageController'
+import ThreadQueueController from './ThreadQueueController'
 import ContinueTurnController from './ContinueTurnController'
 import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
@@ -43,12 +48,17 @@ const Threads = {
     ThreadController: Object.assign(ThreadController, ThreadController),
     ThreadMessageController: Object.assign(ThreadMessageController, ThreadMessageController),
     ThreadAgentController: Object.assign(ThreadAgentController, ThreadAgentController),
+    ThreadPeopleController: Object.assign(ThreadPeopleController, ThreadPeopleController),
+    ThreadCommentController: Object.assign(ThreadCommentController, ThreadCommentController),
+    ThreadNoteController: Object.assign(ThreadNoteController, ThreadNoteController),
+    ThreadDecisionController: Object.assign(ThreadDecisionController, ThreadDecisionController),
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),
     ThreadTaskActionController: Object.assign(ThreadTaskActionController, ThreadTaskActionController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),
     ThreadQueuedMessageController: Object.assign(ThreadQueuedMessageController, ThreadQueuedMessageController),
+    ThreadQueueController: Object.assign(ThreadQueueController, ThreadQueueController),
     ContinueTurnController: Object.assign(ContinueTurnController, ContinueTurnController),
     WipRescueDismissController: Object.assign(WipRescueDismissController, WipRescueDismissController),
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),

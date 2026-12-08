@@ -8,6 +8,8 @@ use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\Decisions\DecisionText;
+use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadShowChanged;
@@ -26,6 +28,8 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card
+ * @property array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null $note_set The notes of a note set, frozen when it was sent.
+ * @property array{id: int, role: 'request'|'both'|'pick'|'mix', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}|null $decision The decision card the request waited on, frozen when the team answered.
  */
 class PendingSteeringMessage extends Model
 {
@@ -35,7 +39,16 @@ class PendingSteeringMessage extends Model
     /** Sources Yak writes itself (its own notes and CI hand-offs): never a person's request. */
     public const array YAK_SOURCES = ['system', 'ci'];
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions'];
+    /** Sources whose queued messages run as their own follow-up task. */
+    public const array FOLLOW_UP_TASK_SOURCES = ['slack', 'linear', 'github_review'];
+
+    /** Queued on a task chain from a channel: runs as its own follow-up task. */
+    public const string STARTS_AS_FOLLOW_UP_TASK = 'follow_up_task';
+
+    /** A pull request comment on a thread: runs as a repository event turn. */
+    public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
+
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -66,6 +79,8 @@ class PendingSteeringMessage extends Model
             'review_feedback' => 'array',
             'channel_card' => 'array',
             'answered_questions' => 'array',
+            'note_set' => 'array',
+            'decision' => 'array',
         ];
     }
 
@@ -116,6 +131,7 @@ class PendingSteeringMessage extends Model
             'review_feedback' => $reviewFeedback,
             'channel_card' => $channelCard,
             'answered_questions' => $answeredQuestions,
+            'starts_as' => in_array($source, self::FOLLOW_UP_TASK_SOURCES, true) ? self::STARTS_AS_FOLLOW_UP_TASK : null,
         ]);
     }
 
@@ -205,16 +221,17 @@ class PendingSteeringMessage extends Model
      */
     public function canSteer(): bool
     {
-        return $this->reviewer_login === null;
+        return $this->reviewer_login === null && $this->note_set === null;
     }
 
     /**
      * Only the signed-in person who wrote a message can change its text, and not for a message from a channel: the
-     * text of a Slack, Linear or GitHub reply belongs to its channel, whoever it maps to.
+     * text of a Slack, Linear or GitHub reply belongs to its channel, whoever it maps to. A request that carries a
+     * decision card is fixed: the team decided on the text the card showed.
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->author_user_id === $user->id;
+        return $user !== null && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->author_user_id === $user->id;
     }
 
     /**
@@ -227,6 +244,99 @@ class PendingSteeringMessage extends Model
         $query->whereNotExists(fn ($read) => $read->from('thread_turn_messages')
             ->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id')
             ->whereIn('thread_turn_messages.state', [TurnMessageState::Started->value, TurnMessageState::Completed->value]));
+    }
+
+    /**
+     * A waiting request: a message queued behind the running turn that the agent has not read and that Yak did not
+     * write itself. Each runs as its own turn, under its own sender.
+     *
+     * @param  Builder<PendingSteeringMessage>  $query
+     */
+    public function scopeQueuedRequests(Builder $query): void
+    {
+        $query->where('mode', SteeringMode::Queue)->whereNotIn('source', self::YAK_SOURCES)->unread();
+    }
+
+    /**
+     * Queue order: by position where one was written, else by arrival.
+     *
+     * @param  Builder<PendingSteeringMessage>  $query
+     */
+    public function scopeInQueueOrder(Builder $query): void
+    {
+        $query->orderByRaw('coalesce(position, id)')->orderBy('id');
+    }
+
+    /**
+     * The thread's waiting requests in queue order. Matches nothing for a thread without a task.
+     *
+     * @return Builder<PendingSteeringMessage>
+     */
+    public static function queuedRequestsFor(Thread $thread): Builder
+    {
+        return self::query()->where('root_task_id', $thread->messagesRootTaskOrNull()?->id)->queuedRequests()->notContinuedFrom($thread)->inQueueOrder();
+    }
+
+    /**
+     * Leaves out a thread that a later thread continues: `/clear` carries the waiting messages to the new thread,
+     * which is the only one that lists and runs them.
+     *
+     * @param  Builder<PendingSteeringMessage>  $query
+     */
+    public function scopeNotContinuedFrom(Builder $query, Thread $thread): void
+    {
+        $query->whereNotExists(fn ($continued) => $continued->from('threads')->where('continued_from_thread_id', $thread->id));
+    }
+
+    /**
+     * The request that runs next.
+     */
+    public static function nextRequestFor(Thread $thread): ?self
+    {
+        return self::queuedRequestsFor($thread)->first();
+    }
+
+    /**
+     * The waiting request that builds the two variants of a shared file: its decision card has the role `both`. It
+     * starts although the queue is paused for that decision. One query, asked only while a decision holds the queue.
+     */
+    public static function decisionBuildFor(Thread $thread): ?self
+    {
+        return self::queuedRequestsFor($thread)->whereNotNull('decision')->get()->first(fn (self $row): bool => ($row->decision['role'] ?? null) === 'both');
+    }
+
+    /**
+     * Whether a request waits behind the thread's running turn: a request exists, the task takes code requests and
+     * the queue is not paused, so the turn hands over after its short settle time. Two queries, run on every tick of
+     * a running turn.
+     */
+    public static function hasQueuedRequestFor(Thread $thread, YakTask $task): bool
+    {
+        if ($task->answer_only || $thread->queue_paused_reason !== null) {
+            return false;
+        }
+
+        return self::queuedRequestsFor($thread)->reorder()->exists();
+    }
+
+    /**
+     * Yak's own unread notes (`system`, `ci`) on the task's conversation, with their files, oldest first. They ride
+     * along with whatever turn starts next. An answer-only task takes none.
+     *
+     * @return Collection<int, self>
+     */
+    public static function yakNotesFor(YakTask $task): Collection
+    {
+        if ($task->answer_only) {
+            return new Collection;
+        }
+
+        return self::where('root_task_id', $task->rootTask()->id)
+            ->whereIn('source', self::YAK_SOURCES)
+            ->unread()
+            ->with('attachments')
+            ->orderBy('id')
+            ->get();
     }
 
     /**
@@ -259,14 +369,22 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Take every undelivered reply queued on the task's conversation and render it as
-     * markdown, deleting the rows. Their files move onto `$task`, whose run
-     * now carries the replies, so the agent still gets them. Returns null
-     * when nothing is queued.
+     * Take Yak's own unread notes on the task's conversation, plus `$withNote` when it still waits, and render them
+     * as markdown, deleting the rows. Their files move onto `$task`, whose run now carries them, so the agent still
+     * gets them. With `$run`, the taken messages that a person wrote or a channel sent also become messages of that
+     * run ({@see drain()}). Every other waiting request stays queued. Returns null when nothing was taken.
      */
-    public static function drainFor(YakTask $task, ?TaskRun $run = null): ?string
+    public static function drainFor(YakTask $task, ?self $withNote = null, ?TaskRun $run = null): ?string
     {
-        $messages = self::takeableFor($task);
+        $messages = self::yakNotesFor($task);
+
+        if ($withNote !== null && ! $task->answer_only) {
+            $note = self::query()->whereKey($withNote->id)->unread()->with('attachments')->first();
+
+            if ($note !== null) {
+                $messages = $messages->push($note)->sortBy('id')->values();
+            }
+        }
 
         if ($messages->isEmpty()) {
             return null;
@@ -287,7 +405,13 @@ class PendingSteeringMessage extends Model
     public static function drain(YakTask $task, Collection $messages, ?TaskRun $run = null): void
     {
         DB::transaction(fn () => self::drainLocked($task, $messages, $run));
-        self::publishChange($task->rootTask()->id);
+
+        // The task's own thread: after `/clear` it is not the thread of the conversation's root.
+        if ($task->thread_id === null) {
+            self::publishChange($task->rootTask()->id);
+        } else {
+            ThreadShowChanged::publish($task->thread_id);
+        }
     }
 
     /**
@@ -305,7 +429,7 @@ class PendingSteeringMessage extends Model
             foreach ($messages->where('source', '!=', 'system') as $message) {
                 $row = ThreadTurnMessage::query()->updateOrCreate(
                     ['pending_steering_message_id' => $message->id],
-                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, ...$message->conversationAuthor()],
+                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, 'decision' => $message->decision, ...$message->conversationAuthor()],
                 );
                 $row->forceFill(['created_at' => $message->created_at])->save();
 
@@ -404,14 +528,78 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * Puts the request a turn was already running back in the queue as one waiting message, so a decision can hold it.
+     * It runs as a thread turn when it starts again, also for a request that came from a channel.
+     */
+    public static function requeueForDecision(Thread $locked, ThreadTurnMessage $asked, TaskRun $run): self
+    {
+        $root = $locked->messagesRootTaskOrNull() ?? throw new \LogicException('The thread has no task.');
+
+        return self::create([
+            'root_task_id' => $root->id,
+            'text' => (string) $asked->text,
+            'source' => $asked->source ?? 'thread',
+            'mode' => SteeringMode::Queue,
+            'author_user_id' => $asked->author_user_id,
+            'author_name' => $asked->author_name,
+            'uuid' => (string) Str::uuid(),
+            'model' => $run->model,
+            'effort' => $run->effort,
+            'send_key' => null,
+            'starts_as' => null,
+        ]);
+    }
+
+    /**
+     * The waiting request Yak writes for a person who settles two variants: it carries the decision's card, so the turn
+     * that starts it is told what the team picked. It runs as a thread turn, under the picker's name.
+     *
+     * @param  array{id: int, role: 'request'|'both'|'pick'|'mix', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}  $card
+     */
+    public static function queueForDecisionPick(Thread $locked, string $text, User $picker, array $card): self
+    {
+        $root = $locked->messagesRootTaskOrNull() ?? throw new \LogicException('The thread has no task.');
+        $latest = TaskRun::query()->where('thread_id', $locked->id)->latest('id')->first();
+
+        return self::create([
+            'root_task_id' => $root->id,
+            'text' => $text,
+            'source' => 'thread',
+            'mode' => SteeringMode::Queue,
+            'author_user_id' => $picker->id,
+            'author_name' => $picker->name,
+            'uuid' => (string) Str::uuid(),
+            'model' => $latest?->model,
+            'effort' => $latest?->effort,
+            'decision' => $card,
+        ]);
+    }
+
+    /**
      * The message as Claude reads it, whether it is drained into a turn or steered into a running one: the line
-     * naming its sender in front of its text. `$verifiedName` is the Yak user's name when the author has an
+     * naming its sender in front of its text. A request that waited on a decision starts with the block that says what
+     * the team decided. `$verifiedName` is the Yak user's name when the author has an
      * account; otherwise the stored name is marked as unverified with the message's source. Yak's own text and a
      * message that starts with one of the thread's slash commands stay bare, because the line in front of a slash
      * command would stop Claude seeing the slash.
      */
     public function forTurn(?Thread $thread, ?string $verifiedName): string
     {
+        $request = $this->requestBlock($thread, $verifiedName);
+
+        if ($this->decision === null) {
+            return $request;
+        }
+
+        return SpeakerLine::wrap('decision', $this->decision['decidedBy'], DecisionText::forClaude($this->decision)) . "\n\n" . $request;
+    }
+
+    private function requestBlock(?Thread $thread, ?string $verifiedName): string
+    {
+        if ($this->note_set !== null) {
+            return SpeakerLine::wrap('note set', $verifiedName ?? $this->author_name, NoteSetText::forClaude($this->note_set));
+        }
+
         $text = (string) $this->text;
 
         if ($this->isFromYak() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {

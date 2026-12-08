@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { Spinner, cn } from '@geocodio/console-ui';
+import { MessageSquare } from 'lucide-react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import type { UnsentMessage as UnsentMessageData } from '@/threads/outbox/outbox';
 import type { SharedProps } from '@/types/shared';
@@ -24,7 +25,15 @@ export function UnsentMessage({ message, onRetry, onEdit, onDiscard }: { message
         <div className="flex gap-3" data-testid="thread-message-unsent" data-status={status}>
             <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-[11px] font-medium text-muted">{user?.initials}</div>
             <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-medium text-muted">{user?.name ?? 'You'}</div>
+                <div className="flex items-center gap-2 text-[12px] font-medium text-muted">
+                    {user?.name ?? 'You'}
+                    {message.kind === 'comment' && (
+                        <span className="inline-flex h-[18px] items-center gap-1 rounded-pill border border-hair bg-panel px-[7px] text-[11px] font-medium text-muted" data-testid="thread-message-unsent-comment">
+                            <MessageSquare size={11} aria-hidden />
+                            Comment
+                        </span>
+                    )}
+                </div>
                 <p className="mt-1 whitespace-pre-wrap break-words text-muted">{message.text}</p>
                 {thumbnails.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2" data-testid="thread-message-unsent-attachments">

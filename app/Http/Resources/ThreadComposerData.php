@@ -49,8 +49,10 @@ final class ThreadComposerData
 
         $taskIds = $thread->tasks()->pluck('id');
         $attachments = TaskAttachment::query()
-            ->whereIn('yak_task_id', $taskIds)
-            ->orWhereIn('pending_steering_message_id', fn ($pending) => $pending->select('id')->from('pending_steering_messages')->whereIn('root_task_id', $taskIds))
+            ->ofMessages()
+            ->where(fn ($owned) => $owned
+                ->whereIn('yak_task_id', $taskIds)
+                ->orWhereIn('pending_steering_message_id', fn ($pending) => $pending->select('id')->from('pending_steering_messages')->whereIn('root_task_id', $taskIds)))
             ->count();
 
         return [

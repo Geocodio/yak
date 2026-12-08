@@ -33,7 +33,7 @@ class LegacyConversation
             return ['messages' => [], 'answers' => []];
         }
 
-        $attachments = TaskAttachment::query()->whereIn('yak_task_id', $root->conversation()->pluck('id'))->orderBy('id')->get();
+        $attachments = TaskAttachment::query()->ofMessages()->whereIn('yak_task_id', $root->conversation()->pluck('id'))->orderBy('id')->get();
         $messages = [];
         $answers = [];
 

@@ -9,6 +9,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -147,8 +148,11 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             $threadSandbox->releaseHold($thread);
 
+            // A request that waits starts its own turn right after this one, so the sandbox stays awake for it.
             try {
-                $threadSandbox->pauseIfIdle($thread->refresh());
+                if (! PendingSteeringMessage::hasQueuedRequestFor($thread->refresh(), $this->task)) {
+                    $threadSandbox->pauseIfIdle($thread);
+                }
             } catch (\Throwable $e) {
                 Log::channel('yak')->warning('Could not pause the thread sandbox after the turn', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
             }

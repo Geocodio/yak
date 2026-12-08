@@ -18,9 +18,14 @@ import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { cancel, requestReview, show } from '@/routes/threads';
 import { update as updateTitle } from '@/routes/threads/title';
+import { PresenceStack } from '@/components/threads/people/PresenceStack';
+import { othersOf } from '@/threads/presence/people';
+import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
+import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
@@ -40,6 +45,9 @@ type Props = {
     failedStepLabel?: string | null;
     /** A thread made from an old task shows as closed on a phone. */
     isLegacy?: boolean;
+    /** The teammate this person follows, and what a click on a teammate's face does. */
+    following?: number | null;
+    onFollow?: (person: PersonRef) => void;
 };
 
 const PILL_TONES: Record<PhonePillTone, string> = {
@@ -69,8 +77,11 @@ const PULL_REQUEST_STATE_LABEL = { open: 'Open', merged: 'Merged', closed: 'Clos
 const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-accent-text', closed: 'text-muted' } as const;
 
 /** The thread page header: title and status, the repo line, the three views, the one Open PR action, and the overflow menu. */
-export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onOpenOverview, onMove, failedStepLabel = null, isLegacy = false }: Props) {
+export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onOpenOverview, onMove, failedStepLabel = null, isLegacy = false, following = null, onFollow }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped } = page;
+    const { members, myId } = useMultiplayer(thread);
+    const live = useLiveSnapshot();
+    const followableIds = live.threadId === thread.id ? othersOf(members, myId).filter((person) => (live.state.where[person.id as number]?.spot ?? null) !== null).map((person) => person.id as number) : [];
     const [isSharing, setIsSharing] = useState(false);
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
     const [isBusy, setIsBusy] = useState(false);
@@ -271,6 +282,10 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} subThreadCount={subThreadCount} source={request.source} onOpenChanges={onOpenChanges} onOpenOverview={onOpenOverview} />
                     </div>
                 </div>
+
+                <span className="shrink-0 empty:hidden max-sm:hidden">
+                    <PresenceStack members={members} myId={myId} variant="header" testId="thread-presence" followableIds={followableIds} followingId={following} onFollow={onFollow} />
+                </span>
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 

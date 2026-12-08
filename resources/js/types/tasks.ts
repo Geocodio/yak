@@ -1,3 +1,4 @@
+import type { PersonRef } from '@/types/people';
 import type { TaskStatus } from '@/lib/status';
 
 export type TaskPr = {
@@ -331,6 +332,10 @@ export type QueuedMessage = {
     /** False for a GitHub review, which waits for the follow-up so the reviewer is asked to look again. */
     canSteer: boolean;
     attachments: AttachmentData[];
+    /** Who wrote it; only once the thread has shared work. */
+    author?: PersonRef | null;
+    /** 1-based place among the waiting requests; null for a steer. */
+    position?: number | null;
 };
 
 export type DebugData = Record<string, string>;

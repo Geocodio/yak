@@ -115,3 +115,14 @@ export function cardPeople(files: Pick<SharedFile, 'firstAskedBy'>[], askedBy?: 
 
     return [...new Map(people.map((person) => [person.id ?? person.name, person])).values()];
 }
+
+export type RailVersion = { version: number; createdAt: string; askedBy: PersonRef[]; beforeOthersJoined: boolean };
+
+/** Each version of a file, newest first, for the rail: version 1 is the file itself; one made before `sharedWorkStartedAt` is marked as from before others joined. */
+export function railVersions(file: Pick<SharedFile, 'createdAt' | 'firstAskedBy' | 'versions'>, sharedWorkStartedAt: string | null): RailVersion[] {
+    const all = [{ version: 1, createdAt: file.createdAt, askedBy: file.firstAskedBy }, ...file.versions];
+
+    return all
+        .map((entry) => ({ version: entry.version, createdAt: entry.createdAt, askedBy: entry.askedBy, beforeOthersJoined: sharedWorkStartedAt !== null && new Date(entry.createdAt) < new Date(sharedWorkStartedAt) }))
+        .reverse();
+}

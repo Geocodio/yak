@@ -35,6 +35,7 @@ class SaveRepositoryRequest extends FormRequest
             'apply_to_open_prs' => ['boolean'],
             'deployments_enabled' => ['boolean'],
             'preview_repair_enabled' => ['sometimes', 'boolean'],
+            ...(config('yak.threads.app_notes') ? ['preview_notes_policy_rewrite_enabled' => ['sometimes', 'boolean']] : []),
             'path_excludes' => ['nullable', 'array'],
             'path_excludes.*' => ['string', 'regex:#^[A-Za-z0-9_./*?\-]+$#'],
             'selected_github_repo' => ['nullable', 'string', 'max:255'],

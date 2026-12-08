@@ -55,3 +55,64 @@ it('is included before the generic preview handler', function () {
         ->and($include)->toBeLessThan(strpos($this->caddyfile, '@preview host'))
         ->and(substr_count($this->caddyfile, 'thread-preview'))->toBe(1);
 });
+
+it('adds the notes script only to HTML pages that are not downloads', function () {
+    $replace = strpos($this->snippet, 'replace stream');
+
+    expect($this->snippet)
+        ->toContain('header Content-Type text/html*')
+        ->toContain('header !Content-Disposition')
+        ->toContain('"</head>" "<script src=\\"/_yak/notes.js\\" nonce=\\"yaknotes\\" data-yak-parent=\\"https://{{ yak_domain }}\\" defer></script></head>"')
+        ->and($replace)->toBeGreaterThan(strpos($this->snippet, 'forward_auth'))
+        ->and($replace)->toBeLessThan(strpos($this->snippet, 'reverse_proxy {http.request'));
+});
+
+it('asks the upstream for identity and compresses itself', function () {
+    $proxy = strpos($this->snippet, 'reverse_proxy {http.request');
+
+    expect(strpos($this->snippet, 'header_up Accept-Encoding identity'))->toBeGreaterThan($proxy)
+        ->and(strpos($this->snippet, 'encode zstd gzip'))->toBeLessThan(strpos($this->snippet, 'replace stream'));
+});
+
+it('serves the notes script from Yak', function () {
+    $handle = strpos($this->snippet, 'handle /_yak/notes.js');
+
+    expect($handle)->not->toBeFalse()
+        ->and(substr($this->snippet, $handle, 200))->toContain('rewrite * /yak-notes.js', 'reverse_proxy localhost:8080')
+        ->and($handle)->toBeLessThan(strpos($this->snippet, "        handle {\n"));
+});
+
+it('clears a client policy header before forward_auth', function () {
+    $clear = strpos($this->snippet, 'request_header -X-Yak-App-Notes-Policy');
+
+    expect($clear)->not->toBeFalse()
+        ->and($clear)->toBeLessThan(strpos($this->snippet, 'forward_auth'))
+        ->and(strpos($this->snippet, 'header_up -X-Yak-App-Notes-Policy'))->toBeGreaterThan(strpos($this->snippet, 'reverse_proxy {http.request'));
+});
+
+it('rewrites script-src only for the policy matcher', function () {
+    preg_match('/^\s*header @appNotesPolicy Content-Security-Policy .*\{$/m', $this->snippet, $header, PREG_OFFSET_CAPTURE);
+    $meta = strpos($this->snippet, 'replace @appNotesPolicy');
+
+    expect($this->snippet)->toContain('@appNotesPolicy header X-Yak-App-Notes-Policy rewrite')
+        ->and($header)->not->toBeEmpty()
+        ->and(substr($this->snippet, $header[0][1], 400))->toContain('defer')
+        ->and($meta)->not->toBeFalse()
+        ->and(substr($this->snippet, $meta, 500))->toContain('http-equiv');
+});
+
+it('keeps frame-ancestors after the notes lines', function () {
+    $add = strpos($this->snippet, 'header +Content-Security-Policy "frame-ancestors https://{{ yak_domain }}"');
+
+    expect(substr_count($this->snippet, 'header +Content-Security-Policy "frame-ancestors'))->toBe(1)
+        ->and($add)->toBeGreaterThan(strpos($this->snippet, 'replace stream'))
+        ->and($add)->toBeLessThan(strpos($this->snippet, 'reverse_proxy {http.request'));
+});
+
+it('orders replace after encode', function () {
+    $order = strpos($this->caddyfile, 'order replace after encode');
+
+    expect($order)->not->toBeFalse()
+        ->and($order)->toBeLessThan(strpos($this->caddyfile, '{{ yak_domain }} {'))
+        ->and(substr($this->caddyfile, 0, $order))->toContain('{% if yak_thread_app_notes | default(false) %}');
+});

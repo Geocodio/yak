@@ -50,6 +50,7 @@ final class AppMediaLinks
     {
         $taskIds = $thread->tasks()->select('id');
         $attachments = $attachmentIds === [] ? collect() : TaskAttachment::query()
+            ->ofMessages()
             ->whereIn('id', $attachmentIds)
             ->where(fn ($owned) => $owned
                 ->whereIn('yak_task_id', $taskIds)
@@ -173,6 +174,7 @@ final class AppMediaLinks
     private function attachments(): array
     {
         return $this->attachmentsById ??= TaskAttachment::query()
+            ->ofMessages()
             ->whereIn('yak_task_id', array_map(fn (YakTask $task): int => $task->id, $this->conversation()))
             ->get()->keyBy('id')->all();
     }

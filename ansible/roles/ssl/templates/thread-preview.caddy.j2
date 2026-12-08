@@ -15,19 +15,61 @@
             reverse_proxy localhost:8080
         }
 
+{% if yak_thread_app_notes | default(false) %}
+        handle /_yak/notes.js {
+            rewrite * /yak-notes.js
+            reverse_proxy localhost:8080
+        }
+
+{% endif %}
         handle {
             route {
                 # A client must not pick its own upstream.
                 request_header -X-Upstream-Host
                 request_header -X-Upstream-Port
                 request_header -X-Yak-Thread-Id
+{% if yak_thread_app_notes | default(false) %}
+                request_header -X-Yak-App-Notes-Policy
+{% endif %}
 
                 forward_auth localhost:8080 {
                     uri /internal/threads/preview/wake
                     copy_headers X-Upstream-Host X-Upstream-Port X-Yak-Thread-Id
+{% if yak_thread_app_notes | default(false) %}
+                    copy_headers X-Yak-App-Notes-Policy
+{% endif %}
                     header_up X-Forwarded-Uri {uri}
                 }
 
+{% if yak_thread_app_notes | default(false) %}
+                # Notes on the running app. The proxy compresses itself, so the upstream
+                # answers in identity encoding and the page can be rewritten.
+                encode zstd gzip
+
+                # Adds the notes script to HTML pages that are not downloads.
+                replace stream {
+                    match {
+                        header Content-Type text/html*
+                        header !Content-Disposition
+                    }
+                    "</head>" "<script src=\"/_yak/notes.js\" nonce=\"yaknotes\" data-yak-parent=\"https://{{ yak_domain }}\" defer></script></head>"
+                }
+
+                # Only for a repository that turned the policy rewrite on: the wake
+                # answer carries the header, and the app's own script-src (header and
+                # meta tag) gains the nonce of the notes script inside the preview.
+                @appNotesPolicy header X-Yak-App-Notes-Policy rewrite
+                replace @appNotesPolicy stream {
+                    match {
+                        header Content-Type text/html*
+                    }
+                    re "(<meta[^>]+http-equiv=[\"']?Content-Security-Policy[\"']?[^>]*content=[\"'][^\"']*script-src)" "${1} 'nonce-yaknotes'"
+                }
+                header @appNotesPolicy Content-Security-Policy "script-src ([^;]*)" "script-src $1 'nonce-yaknotes'" {
+                    defer
+                }
+
+{% endif %}
                 # The dashboard is the only allowed embedder. Caddy applies header
                 # additions before replacements inside reverse_proxy, so the add
                 # lives here, deferred until the upstream has answered, and the
@@ -38,6 +80,10 @@
 
                 reverse_proxy {http.request.header.X-Upstream-Host}:{http.request.header.X-Upstream-Port} {
                     header_up Host {host}
+{% if yak_thread_app_notes | default(false) %}
+                    header_up Accept-Encoding identity
+                    header_up -X-Yak-App-Notes-Policy
+{% endif %}
                     # No Yak cookie reaches the untrusted sandbox.
                     header_up Cookie "(__Host-yak_preview|yak_share_session|__Host-yak-session|yak-session|XSRF-TOKEN)=[^;]*(?:;\s*|$)" ""
                     # Drop any upstream frame-ancestors; ours is added above.

@@ -13,6 +13,11 @@ import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { AgentContinuedRow, AgentItemCard } from './AgentCard';
 import { ChildCard } from './ChildCard';
 import { ActionRow } from './ActionRow';
+import { CommentMessage } from './CommentMessage';
+import { DecisionCard, DecisionOutcomeRow, VariantsCard } from './DecisionCard';
+import { chooseDecision, pickVariant, refusalOf } from '@/threads/decisions/decisionsApi';
+import { variantFiles } from '@/threads/decisions/decisionWords';
+import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import { ChildResultRow } from './ChildResultRow';
 import { nextStreamingLatch } from './nextStreamingLatch';
 import { shouldShowWaitingRow, WAITING_ROW_DELAY_MS } from './shouldShowWaitingRow';
@@ -26,6 +31,8 @@ import { ReviewCommentsContext } from './RunSummaryCard';
 import { SharedImagesContext } from '@/components/Prose';
 import { PendingStep } from '@/components/activity/CurrentStep';
 import { DayDivider } from './DayDivider';
+import { UnreadDivider } from './UnreadDivider';
+import { unreadPosition } from '@/threads/recap/unreadPosition';
 import { EditsBlock } from './EditsBlock';
 import { createReadTracker, type ConversationEntry } from './mergeConversation';
 import { mergeConversation, useConversation } from './useConversation';
@@ -51,17 +58,47 @@ import { useAgents } from '@/threads/panels/agents/AgentsContext';
 import { continuedByRun } from '@/threads/panels/agents/agentsState';
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { ThreadEventState } from '@/types/thread-events';
+import type { ThreadNote } from '@/types/thread-notes';
 
 // Browser tests drive the pure merge through this hook.
 Object.assign(window, { __mergeConversation: mergeConversation, __createReadTracker: createReadTracker });
 
-function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null }: { requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
+/** What the decision rows of the conversation need from the page: the files, who may answer, and the answers themselves. */
+type DecisionRows = {
+    canAnswer: boolean;
+    isWorking: boolean;
+    sharedFiles: SharedFile[];
+    choose: (decision: ThreadDecision, choice: DecisionChoiceKey) => Promise<string | null>;
+    pick: (decision: ThreadDecision, kind: VariantKey | 'mix', text?: string) => Promise<string | null>;
+    onShowVariant?: (fileId: string) => void;
+    viewVariant: (decision: ThreadDecision, variant: VariantKey) => void;
+};
+
+function EventRow({ item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null }: { decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
     }
 
     if (item.kind === 'action') {
         return item.action && item.at ? <ActionRow action={item.action} at={item.at} /> : null;
+    }
+
+    if (item.decision !== undefined && decisions !== null && (item.kind === 'decision' || item.kind === 'decisionVariants' || item.kind === 'decisionOutcome')) {
+        const decision = item.decision;
+
+        if (item.kind === 'decision') {
+            return <DecisionCard decision={decision} canAnswer={decisions.canAnswer} onChoose={(choice) => decisions.choose(decision, choice)} />;
+        }
+
+        if (item.kind === 'decisionVariants') {
+            return <VariantsCard decision={decision} files={variantFiles(decision, decisions.sharedFiles)} canAnswer={decisions.canAnswer} isWorking={decisions.isWorking} onPick={(kind, text) => decisions.pick(decision, kind, text)} onShowVariant={decisions.onShowVariant} />;
+        }
+
+        return <DecisionOutcomeRow decision={decision} onView={(variant) => decisions.viewVariant(decision, variant)} />;
+    }
+
+    if (item.kind === 'comment') {
+        return item.comment && item.at ? <CommentMessage comment={item.comment} at={item.at} /> : null;
     }
 
     if (item.kind === 'childResult') {
@@ -158,9 +195,9 @@ function CollapsingWaitingRow({ waiting }: { waiting: { queued: boolean; since: 
     );
 }
 
-export function Conversation({ working = false, modelLabels = {}, threadId, repo, branch, messages, question = null, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, serverMessages = messages }: { serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; question?: ThreadPageData['question']; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
+export function Conversation({ working = false, modelLabels = {}, threadId, repo, branch, messages, question = null, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false }: { onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; question?: ThreadPageData['question']; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
-    const { entries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
+    const { entries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, decisions } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
     const agents = useAgents();
     const embed = useEmbed();
     const webUnsent = visibleOutbox(useUnsentMessages(threadId), serverMessages);
@@ -181,6 +218,8 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     useEffect(() => onLinkChange?.(link.kind), [link.kind, onLinkChange]);
     useEffect(() => onAgentsChange?.(liveAgents, liveChildren), [liveAgents, liveChildren, onAgentsChange]);
     useEffect(() => onLiveStepsChange?.(liveSteps), [liveSteps, onLiveStepsChange]);
+    useEffect(() => onNotesChange?.(notesVersion), [notesVersion, onNotesChange]);
+    useEffect(() => onDecisionsChange?.(decisions), [decisions, onDecisionsChange]);
     // The person's own message always comes into view, also after they scrolled up.
     useEffect(() => {
         if (unsent.length > 0) {
@@ -220,7 +259,7 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     const { after: filesAfter, trailing: trailingFiles } = placeSharedFiles(entries, sharedFiles);
     const { after: updatesAfter, trailing: trailingUpdates } = placeFileUpdates(entries, sharedFiles);
     const renderUpdate = ({ file, version }: { file: SharedFile; version: SharedFile['versions'][number] }) => (
-        <SharedFileUpdate key={`${file.id}-v${version.version}`} file={file} version={version} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} />
+        <SharedFileUpdate key={`${file.id}-v${version.version}`} file={file} version={version} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
     );
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
     const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [{ anchorSequence: researchReport.afterSequence }]);
@@ -239,6 +278,9 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     const [lightboxMedia, setLightboxMedia] = useState<MediaItem[] | null>(null);
     const [lightboxIndex, setLightboxIndex] = useState(0);
     const firstPerson = entries.find((entry) => entry.type === 'person');
+    const unreadIndex = unread === null ? null : unreadPosition(entries, unread.afterSequence, unread.since);
+    const isUnreadLineShown = unreadIndex !== null;
+    useEffect(() => onUnreadLineChange?.(isUnreadLineShown), [isUnreadLineShown, onUnreadLineChange]);
     let previousDay = '';
     const runningRun = working ? runs.find((run) => run.isActive) : undefined;
     const wantedWaiting = waitingRow(entries, working, unsent.length > 0 || notice !== null || isWaitingForRepository);
@@ -284,6 +326,22 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
     const openingStints = localTurns.filter((stint) => stint.movedAt === null || !movedAts.has(stint.movedAt));
     const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
 
+    const decisionRows: DecisionRows = {
+        canAnswer: canAnswerDecisions && !readonly,
+        isWorking: working,
+        sharedFiles,
+        choose: async (decision, choice) => refusalOf(await chooseDecision(threadId, decision.id, choice)),
+        pick: async (decision, kind, text) => refusalOf(await pickVariant(threadId, decision.id, kind, text)),
+        onShowVariant: onOpenSharedFile,
+        viewVariant: (decision, variant) => {
+            const file = variantFiles(decision, sharedFiles)[variant];
+
+            if (file !== null) {
+                onOpenSharedFile?.(file.id);
+            }
+        },
+    };
+
     const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file.url])), [sharedFiles]);
 
     return (
@@ -295,6 +353,11 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
                 ))}
                 {entries.map((entry, index) => {
+                    // The pick or the mix a decision sent to Claude stands behind its outcome line.
+                    if (entry.type === 'person' && (entry.message.decision?.role === 'pick' || entry.message.decision?.role === 'mix')) {
+                        return null;
+                    }
+
                     const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt;
                     const day = at === undefined ? previousDay : new Date(at).toDateString();
                     const dayDivider = day !== previousDay && at !== undefined ? <DayDivider iso={at} /> : null;
@@ -302,6 +365,7 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                     const before = (
                         <>
                             {switchBlocks.get(index)}
+                            {unread !== null && unreadIndex === index && <UnreadDivider since={unread.since} />}
                             {dayDivider}
                         </>
                     );
@@ -313,13 +377,13 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                <EventRow requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} />
+                                <EventRow decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} />
                                 {researchReport !== null && reportAfter.has(index) && <ResearchReportCard report={researchReport} />}
                                 {(footersAfter.get(index) ?? []).map((run) => (
                                     <RunFooter key={`run-footer-${run.runId}`} modelLabels={modelLabels} summary={run} retryNumber={retryNumbers.get(run.runId) ?? null} milestones={milestones.filter((milestone) => milestone.runId === run.runId)} onOpenLog={() => onOpenRunLog?.(run.runId)} />
                                 ))}
                                 {(filesAfter.get(index) ?? []).map((group) => (
-                                    <SharedFilesCard key={group[0].id} files={group} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} />
+                                    <SharedFilesCard key={group[0].id} files={group} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
                                 ))}
                                 {(updatesAfter.get(index) ?? []).map(renderUpdate)}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
@@ -335,6 +399,9 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                                 pending={entry.pending && !isWaitingForRepository}
                                 isRequest={entry === firstPerson}
                                 modelLabels={modelLabels}
+                                notes={notes}
+                                isLayerOn={isLayerOn}
+                                onShowNotePin={onShowNotePin}
                                 onOpenMedia={(media, index) => {
                                     setLightboxMedia(media);
                                     setLightboxIndex(index);
@@ -358,7 +425,7 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                 {researchReport !== null && trailingReport.length > 0 && <ResearchReportCard report={researchReport} />}
                 {trailingWalkthroughs.map(renderWalkthrough)}
                 {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} />}
-                {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} />}
+                {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}
                 {trailingUpdates.map(renderUpdate)}
                 <CollapsingWaitingRow waiting={waiting} />
                 {runningRun !== undefined && onOpenRunLog !== undefined && (

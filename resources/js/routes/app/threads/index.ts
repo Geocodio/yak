@@ -15,6 +15,7 @@ import stack from './stack'
 import environment from './environment'
 import repositories from './repositories'
 import preview from './preview'
+import sharedFiles from './shared-files'
 import terminalSessions from './terminal-sessions'
 import files from './files'
 import coOwner from './co-owner'
@@ -1090,6 +1091,7 @@ const threads = {
     repositories: Object.assign(repositories, repositories),
     preview: Object.assign(preview, preview),
     liveActivityChannel: Object.assign(liveActivityChannel, liveActivityChannel),
+    sharedFiles: Object.assign(sharedFiles, sharedFiles),
     terminalSessions: Object.assign(terminalSessions, terminalSessions),
     files: Object.assign(files, files),
     coOwner: Object.assign(coOwner, coOwner),

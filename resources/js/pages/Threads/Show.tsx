@@ -1,5 +1,6 @@
 import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
-import { Head } from '@inertiajs/react';
+import { isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
+import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failedStepReason, isProgressShownOnPhone } from '@/threads/phoneHeader';
@@ -48,10 +49,23 @@ import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import { EmbedAgentsReporter } from '@/embed/EmbedAgentsReporter';
 import { useEmbed } from '@/embed/useEmbed';
+import { useThreadNotes } from '@/threads/notes/useThreadNotes';
+import { JoinThemChip } from '@/components/threads/composer/JoinThemChip';
+import { followedSpot, isSameSpot, joinChipOf, type Spot } from '@/threads/presence/liveLayer';
+import { placeOf } from '@/threads/presence/liveWords';
+import { useJoinThreadPresence, useMultiplayer } from '@/threads/presence/threadPresence';
+import { useLiveLayerSync, useLiveSnapshot } from '@/threads/presence/useLiveLayer';
+import { RecapCard } from '@/components/threads/recap/RecapCard';
+import { holdSeenUntil } from '@/components/shell/useMarkThreadSeen';
+import { dismissedRecaps, nextRecapLatch, recapKey } from '@/threads/recap/recapLatch';
+import { recapNowLine } from '@/threads/recap/recapWords';
+import type { PersonRef } from '@/types/people';
 import { useFragmentScroll } from '@/components/threads/useFragmentScroll';
 import { openingFragment } from '@/lib/initialFragment';
-import type { PageProps } from '@/types/shared';
+import type { PageProps, SharedProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
+import { openDecisionOf, variantFiles } from '@/threads/decisions/decisionWords';
+import type { ThreadDecision } from '@/types/thread-decisions';
 
 type Props = PageProps<ThreadPageData>;
 
@@ -61,14 +75,122 @@ const WIDE_RAIL_QUERY = '(min-width: 1200px)';
 /** From this width the page shows the views side by side; below it the phone tabs take over. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
-export default function Show({ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, isExpiredCoOwnerStop, messages, queuedMessages, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks }: Props) {
+/** How long a return to the tab waits before it asks for the recap again after a failed request. */
+const RECAP_RETRY_MS = 3000;
+
+export default function Show({ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, recap }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
     const isEmbed = embed !== null;
+    const knownPeople = useMemo(() => runs.flatMap((run) => [run.requester, ...run.steeredBy, run.stoppedBy]).filter((person): person is PersonRef => person !== null), [runs]);
+    // The phone's app keeps presence natively and a legacy thread has no live layer, so neither joins the channel.
+    useJoinThreadPresence(isEmbed || isLegacy ? null : thread.id, knownPeople);
+    const { myId, members } = useMultiplayer(thread);
+    useLiveLayerSync(myId);
+    const myName = usePage<SharedProps>().props.auth.user?.name ?? '';
+    // The first recap of a visit is kept: the page's own seen post and every props reload would otherwise erase it.
+    // Coming back to a tab that was hidden is a new visit: the page asks for the recap again before any seen post.
+    const [visit, setVisit] = useState(0);
+    const hasSharedWork = thread.sharedWorkStartedAt !== null;
+    useEffect(() => {
+        if (isEmbed || !hasSharedWork) {
+            return;
+        }
+        let wasHidden = document.visibilityState === 'hidden';
+        let retryTimer = 0;
+        // Set while the seen hold of a return is on; the hold ends when this is called.
+        let releaseHold: (() => void) | null = null;
+        const stopAsking = (): (() => void) | null => {
+            window.clearTimeout(retryTimer);
+            const release = releaseHold;
+            releaseHold = null;
+            return release;
+        };
+        // A request the page sends by itself shows no error. A dead network or a failing server keeps the hold and
+        // asks again, so the work done while the person was away stays unread until a recap of it arrives.
+        const askForRecap = () => {
+            let shouldRetry = false;
+            const retry = (): false => {
+                shouldRetry = true;
+                return false;
+            };
+            router.reload({
+                only: ['recap'],
+                onSuccess: () => setVisit((count) => count + 1),
+                onNetworkError: retry,
+                onHttpException: (response) => (response.status >= 500 ? retry() : false),
+                onFinish: () => {
+                    if (shouldRetry && releaseHold !== null) {
+                        retryTimer = window.setTimeout(askForRecap, RECAP_RETRY_MS);
+                        return;
+                    }
+                    stopAsking()?.();
+                },
+            });
+        };
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                wasHidden = true;
+                // The hold lasts past this event, so the post on hiding stays skipped and the position stays where the person left.
+                const release = stopAsking();
+                if (release !== null) {
+                    window.setTimeout(release, 0);
+                }
+                return;
+            }
+            if (!wasHidden) {
+                return;
+            }
+            wasHidden = false;
+            holdSeenUntil(new Promise<void>((answered) => {
+                releaseHold = answered;
+            }));
+            askForRecap();
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            stopAsking()?.();
+        };
+    }, [isEmbed, hasSharedWork]);
+    const [latch, setLatch] = useState(() => nextRecapLatch(null, thread.id, visit, recap));
+    const currentLatch = nextRecapLatch(latch, thread.id, visit, recap);
+    if (currentLatch !== latch) {
+        setLatch(currentLatch);
+    }
+    const latchedRecap = currentLatch.recap;
+    const [, setDismissals] = useState(0);
+    const isRecapDismissed = latchedRecap !== null && dismissedRecaps.has(recapKey(thread.id, latchedRecap));
+    const [isUnreadLineShown, setIsUnreadLineShown] = useState(false);
+    const [decisions, setDecisions] = useState<ThreadDecision[]>([]);
+    const waitingCount = queuedMessages.filter((row) => row.position !== null).length;
+    const nowLine = recapNowLine({ queue, waitingCount, isWorking: composer.state === 'working', workingFor: queue?.workingFor?.person ?? runs.filter((run) => run.isActive).at(-1)?.requester ?? null, myId });
+    const openDecision = openDecisionOf(decisions);
+    const variantFilesOfOpenDecision = isEmbed || openDecision?.state !== 'variants' ? null : variantFiles(openDecision, sharedFiles ?? []);
+    const variantsToShow = variantFilesOfOpenDecision === null ? null : (variantFilesOfOpenDecision.a ?? variantFilesOfOpenDecision.b);
+    const recapCard =
+        latchedRecap === null || isRecapDismissed ? null : (
+            <RecapCard
+                recap={latchedRecap}
+                myId={myId}
+                myFirstName={myName.split(' ')[0] ?? ''}
+                nowLine={nowLine}
+                canJump={isUnreadLineShown}
+                onShowVariants={variantsToShow === null ? undefined : () => openSharedFile(variantsToShow.id)}
+                onJump={() => document.getElementById('thread-unread-line')?.scrollIntoView({ block: 'center' })}
+                onDismiss={() => {
+                    dismissedRecaps.add(recapKey(thread.id, latchedRecap));
+                    setDismissals((count) => count + 1);
+                }}
+            />
+        );
     const conversation = useMemo(() => withoutQueuedMessages(messages), [messages]);
     const dockPanels = dockPanelsFor(thread);
     const dock = useDockState();
+    const [following, setFollowing] = useState<number | null>(null);
+    const isFollowOpening = useRef(false);
+    useEffect(() => setFollowing(null), [thread.id]);
     const dockPanelIds = dockPanels.map((panel) => panel.id);
     const activeDock = dockPanels.find((panel) => panel.id === dock.activeId) ?? null;
     const isWide = useMediaQuery(WIDE_RAIL_QUERY);
@@ -128,6 +250,10 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
 
     /** Opens a view and decides the rail: Files in Changed mode takes the full width, a narrow screen floats the rail, otherwise it stays beside the view. */
     const selectDock = (id: string | null, requestedMode: FilesMode | null = filesMode) => {
+        // Following a teammate opens views itself; any other choice of view is the person's own and ends it.
+        if (!isFollowOpening.current) {
+            setFollowing(null);
+        }
         if (embed !== null) {
             // The panes are native: the app opens the one the page asks for.
             if (id === 'preview' || id === 'terminal') {
@@ -146,9 +272,9 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
             setIsRailOpen(true);
         }
     };
-    const requestFile = (path: string | undefined) => {
+    const requestFile = (path: string | undefined, line?: number) => {
         focusCounter.current += 1;
-        setFocusRequest(path === undefined ? null : { path, id: focusCounter.current });
+        setFocusRequest(path === undefined ? null : { path, id: focusCounter.current, ...(line === undefined ? {} : { line }) });
     };
     const openChanges = (path?: string) => {
         if (embed !== null) {
@@ -161,16 +287,51 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         selectDock('files', 'changed');
         setPhoneTab('files');
     };
-    const openFile = (path: string) => {
+    const openFile = (path: string, line?: number) => {
         if (embed !== null) {
             embed.post({ type: 'openPane', pane: 'files', mode: 'everything', path });
 
             return;
         }
         setFilesMode('everything');
-        requestFile(path);
+        requestFile(path, line);
         selectDock('files', 'everything');
         setPhoneTab('files');
+    };
+    const previewRequestCounter = useRef(0);
+    const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);
+    // A request is for the Preview that is open now; closing Preview forgets it so a later opening shows the app again.
+    useEffect(() => {
+        if (activeDock?.id !== 'preview') {
+            setPreviewRequest(null);
+        }
+    }, [activeDock?.id]);
+    /** Opens Preview on a shared HTML file, on a note's pin when a number is given. */
+    const openSharedFile = (fileId: string, noteNumber?: number) => {
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: `file:${fileId}`, noteNumber: noteNumber ?? null, id: previewRequestCounter.current });
+        selectDock('preview');
+        setPhoneTab('preview');
+    };
+    /** Opens Preview on the running app at a page, on a note's pin. */
+    const openRunningApp = (path: string, noteNumber: number) => {
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: 'app', noteNumber, id: previewRequestCounter.current, path });
+        selectDock('preview');
+        setPhoneTab('preview');
+    };
+    /** Opens the output a teammate has open: a shared file, the running app or a preview, or a code file. */
+    const openSpot = (spot: Spot) => {
+        if (spot.target.startsWith('file:')) {
+            openSharedFile(spot.target.slice('file:'.length));
+        } else if (spot.target.startsWith('code:')) {
+            openFile(spot.target.slice('code:'.length));
+        } else {
+            previewRequestCounter.current += 1;
+            setPreviewRequest({ target: spot.target, noteNumber: null, id: previewRequestCounter.current, path: spot.path });
+            selectDock('preview');
+            setPhoneTab('preview');
+        }
     };
     const changeFilesMode = (mode: FilesMode) => {
         setFilesMode(mode);
@@ -199,11 +360,87 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
     // The note says what changed at the latest move to Yak.
     const noteSwitch = [...teleport.environmentSwitches].reverse().find((entry) => entry.to === 'Yak');
 
+    const [notesVersion, setNotesVersion] = useState(0);
+    const notesWanted = !isEmbed && (activeDock !== null || messages.some((message) => message.noteSet));
+    const notes = useThreadNotes(thread.id, notesWanted, notesVersion);
+    const { isLayerOn } = useMultiplayer(thread);
+    /** Opens the pinned lines: a note on a removed line opens the diff, any other the file at its line. */
+    const showNotePin = (number: number) => {
+        const note = notes.notes.find((known) => known.number === number);
+
+        if (note !== undefined && isSharedFileNote(note)) {
+            openSharedFile(note.anchor.artifactId, number);
+
+            return;
+        }
+        if (note !== undefined && isAppNote(note)) {
+            openRunningApp(note.anchor.path, number);
+
+            return;
+        }
+        if (note === undefined || !isCodeNote(note)) {
+            return;
+        }
+        if (note.anchor.side === 'old') {
+            openChanges(note.anchor.path);
+
+            return;
+        }
+        openFile(note.anchor.path, note.anchor.startLine);
+    };
+
+    const live = useLiveSnapshot();
+    const joinChip = isEmbed || following !== null || live.threadId !== thread.id ? null : joinChipOf(live.state, members, myId, live.mine);
+    // Following opens what the teammate has open whenever it changes, and ends when they leave the thread or every output.
+    const followed = following === null || live.threadId !== thread.id ? null : followedSpot(live.state, members, following);
+    const followedKey = followed === null || followed === 'gone' ? null : `${followed.spot.target}|${followed.spot.path ?? ''}`;
+    const isFollowedGone = followed === 'gone';
+    const openedByFollow = useRef<string | null>(null);
+    const followedPerson = following === null ? null : (members.find((member) => member.id === following) ?? null);
+    useEffect(() => {
+        if (following === null) {
+            openedByFollow.current = null;
+
+            return;
+        }
+        if (isFollowedGone) {
+            setFollowing(null);
+
+            return;
+        }
+        if (followed === null || followedKey === openedByFollow.current) {
+            return;
+        }
+        openedByFollow.current = followedKey;
+        if (isSameSpot(live.mine, followed.spot)) {
+            return;
+        }
+        isFollowOpening.current = true;
+        try {
+            openSpot(followed.spot);
+        } finally {
+            isFollowOpening.current = false;
+        }
+        // The effect runs when the followed output changes; the closures it reads are the latest render's.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [following, followedKey, isFollowedGone]);
+    const followPerson = (person: PersonRef): void => {
+        openedByFollow.current = null;
+        setFollowing((current) => (current === person.id ? null : (person.id as number)));
+    };
+    const joinPlaces = {
+        threadId: thread.id,
+        files: (sharedFiles ?? []).map((file) => ({ id: file.id, name: file.name })),
+        subThreads: thread.preview.targets.map((target) => ({ threadId: target.threadId, title: target.title })),
+    };
+
     const panelProps: PanelProps = {
         thread,
+        notes,
         canDrive,
         notice,
         sharedFiles,
+        decisions,
         walkthrough,
         researchReport,
         earlierWalkthroughCount: earlierWalkthroughs.length,
@@ -227,6 +464,9 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         focusRequest,
         onOpenChanges: openChanges,
         onOpenFile: openFile,
+        previewRequest,
+        appNotes: isEmbed ? null : (appNotes ?? null),
+        onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),
         onShowConversation: () => {
             selectDock(null);
@@ -235,6 +475,8 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
         onCloseRail: isOverlayRail ? () => setIsRailOpen(false) : undefined,
         onAddSubThread: canAddSubThread ? () => setIsAddingSubThread(true) : undefined,
         onTeleport: () => setIsTeleportOpen(true),
+        follow: followedPerson === null || followed === null || followed === 'gone' ? null : { person: followedPerson, scrollY: followed.scrollY, onStop: () => setFollowing(null) },
+        onPersonNavigate: () => setFollowing(null),
     };
 
     const handlers: ShowActionOptions['handlers'] = {
@@ -300,6 +542,8 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                 onMove={() => setIsMoving(true)}
                 failedStepLabel={failedStepReason(progress?.steps.find((step) => step.state === 'failed')?.label ?? null)}
                 isLegacy={isLegacy}
+                following={following}
+                onFollow={followPerson}
             />}
             {progress !== null && <ProgressRow progress={progress} isShownOnPhone={isProgressShownOnPhone(request.status.key)} />}
             <FailedStepStrip notice={notice} threadId={thread.id} readonly={composer.state === 'readonly'} />
@@ -315,9 +559,14 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard brief={brief} parentTitle={stackParent.title} />}
                     <TeleportConversationNotices thread={thread} teleport={teleport} />
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} question={question} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} footer={isPhone ? <ThreadCards isInline={isPhone} page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} /> : null} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} question={question} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onDecisionsChange={setDecisions} canAnswerDecisions={!isEmbed} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto mb-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} /></> : null} />}
                     {!isPhone && <ThreadCards page={{ thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />}
-                    {!isEmbed && <ThreadComposer liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {!isPhone && recapCard !== null && (
+                        <div className="px-4 pb-2 sm:px-8">
+                            <div className="mx-auto max-w-[760px]">{recapCard}</div>
+                        </div>
+                    )}
+                    {!isEmbed && <ThreadComposer joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
                 {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} />}

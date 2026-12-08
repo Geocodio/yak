@@ -424,6 +424,25 @@ it('retries a failed task and answers in the thread when someone replies', funct
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->message === 'Trying again with your note.' && $job->personalize === false);
 });
 
+it('a reply to a stopped task goes into its retry and other waiting requests stay queued', function () {
+    Queue::fake();
+    $repository = Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
+    $task = YakTask::factory()->failed()->create([
+        'source' => 'slack', 'repo' => $repository->slug, 'pr_url' => null, 'description' => 'Rename the button',
+        'slack_channel' => 'C123', 'slack_thread_ts' => '111.222',
+    ]);
+    $waiting = PendingSteeringMessage::queueFor($task, 'Also update the footer', 'slack', authorName: 'Sam Example');
+    $yakNote = PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
+
+    postStoppedThreadReply('try the other approach')->assertSuccessful()->assertJson(['handled' => 'stopped_task_reply']);
+
+    expect($task->fresh()->description)->toContain('try the other approach')->toContain('CI failed on an earlier push')->not->toContain('Also update the footer')
+        ->and(PendingSteeringMessage::query()->whereKey($waiting->id)->exists())->toBeTrue()
+        ->and(PendingSteeringMessage::query()->whereKey($yakNote->id)->exists())->toBeFalse()
+        ->and(PendingSteeringMessage::query()->count())->toBe(1);
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
 it('tells the starter a cancelled task stays stopped', function () {
     Queue::fake();
     YakTask::factory()->create([

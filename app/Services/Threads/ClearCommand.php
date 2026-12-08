@@ -8,7 +8,7 @@ use App\Models\YakTask;
 /**
  * `/clear` as a whole message ends the conversation's context without ending
  * the conversation: the task moves to a new thread that links back to the old
- * one, which stays open and unchanged.
+ * one, which stays open and unchanged. Requests that wait carry over to the new thread.
  */
 class ClearCommand
 {
@@ -19,6 +19,11 @@ class ClearCommand
 
     public static function apply(Thread $previous, YakTask $task): Thread
     {
-        return app(ThreadFactory::class)->continuing($previous, $task);
+        $thread = app(ThreadFactory::class)->continuing($previous, $task);
+
+        // The waiting requests moved with the conversation; the new thread runs the first one.
+        app(QueuedMessageRunner::class)->startNext($thread);
+
+        return $thread;
     }
 }

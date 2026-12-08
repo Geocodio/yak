@@ -12,8 +12,8 @@ import { fileLink, openAction } from './sharedFiles';
 const BUTTON = 'inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-hair bg-panel px-2.5 py-1 text-[12.5px] text-body no-underline hover:bg-panel-2';
 const PRIMARY = 'inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-accent bg-accent px-2.5 py-1 text-[12.5px] text-accent-ink no-underline hover:opacity-90';
 
-/** Open for a report (the viewer in a new tab), View for an image (the lightbox), Download for the rest. */
-export function OpenFileButton({ file, className }: { file: Pick<SharedFile, 'name' | 'kind' | 'url'>; className?: string }) {
+/** Open for a report (the viewer in a new tab, or the Preview tab when `onOpenInDock` is given, with an icon link to the new tab beside it), View for an image (the lightbox), Download for the rest. */
+export function OpenFileButton({ file, className, onOpenInDock }: { file: Pick<SharedFile, 'name' | 'kind' | 'url'>; className?: string; onOpenInDock?: () => void }) {
     const [isViewing, setIsViewing] = useState(false);
     const embed = useEmbed();
     const action = openAction(file);
@@ -31,6 +31,20 @@ export function OpenFileButton({ file, className }: { file: Pick<SharedFile, 'na
                     onOpenChange={(open) => !open && setIsViewing(false)}
                     onIndexChange={() => undefined}
                 />
+            </>
+        );
+    }
+
+    if (action === 'open' && onOpenInDock !== undefined) {
+        return (
+            <>
+                <button type="button" onClick={onOpenInDock} className={cn(PRIMARY, className)} data-testid="shared-file-open">
+                    <ExternalLink size={14} aria-hidden />
+                    Open
+                </button>
+                <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className="inline-flex size-[30px] items-center justify-center rounded-[8px] text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-open-tab">
+                    <ExternalLink size={14} aria-hidden />
+                </a>
             </>
         );
     }

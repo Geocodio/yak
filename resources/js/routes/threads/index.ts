@@ -1,12 +1,17 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 import messages from './messages'
 import agents from './agents'
+import people from './people'
+import comments from './comments'
+import notes from './notes'
+import decisions from './decisions'
 import stepLimit from './step-limit'
 import repositoryAnswer from './repository-answer'
 import ci from './ci'
 import clarificationAnswers from './clarification-answers'
 import coOwner from './co-owner'
 import queuedMessages from './queued-messages'
+import queue from './queue'
 import wipRescue from './wip-rescue'
 import restore from './restore'
 import draft from './draft'
@@ -614,7 +619,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:25
+* @see app/Http/Controllers/Threads/ThreadController.php:28
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -629,7 +634,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:25
+* @see app/Http/Controllers/Threads/ThreadController.php:28
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -662,7 +667,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:25
+* @see app/Http/Controllers/Threads/ThreadController.php:28
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -672,7 +677,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:25
+* @see app/Http/Controllers/Threads/ThreadController.php:28
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1116,6 +1121,10 @@ const threads = {
     messages: Object.assign(messages, messages),
     agents: Object.assign(agents, agents),
     stop: Object.assign(stop, stop),
+    people: Object.assign(people, people),
+    comments: Object.assign(comments, comments),
+    notes: Object.assign(notes, notes),
+    decisions: Object.assign(decisions, decisions),
     stepLimit: Object.assign(stepLimit, stepLimit),
     repositoryAnswer: Object.assign(repositoryAnswer, repositoryAnswer),
     retry: Object.assign(retry, retry),
@@ -1128,6 +1137,7 @@ const threads = {
     clarificationAnswers: Object.assign(clarificationAnswers, clarificationAnswers),
     coOwner: Object.assign(coOwner, coOwner),
     queuedMessages: Object.assign(queuedMessages, queuedMessages),
+    queue: Object.assign(queue, queue),
     continue: Object.assign(continueMethod, continueMethod),
     wipRescue: Object.assign(wipRescue, wipRescue),
     restore: Object.assign(restore, restore),

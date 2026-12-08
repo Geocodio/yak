@@ -1,0 +1,3 @@
+#### One turn per request (2026-12-06)
+
+A thread with several people now runs each waiting request as its own turn. The `action` event gains the kinds `queue.resumed` (someone resumed the paused queue), `queue.reordered` (someone moved another person's request up) and `queue.started` (Claude started the next request, with `actor` the person it now works for). `queue.started` also carries `waitedSeconds`, how long the request waited; its `text` is null, or says why the queue resumed by itself. Clients ignore kinds they do not know. A message from someone who is not the person the running turn works for now answers `status: queued` from the send endpoint, with the same keys as before. The push event `request_started` is sent to the person whose waiting request started.

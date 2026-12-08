@@ -3,14 +3,17 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\MessageDelivery;
+use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -20,6 +23,7 @@ use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
+use Mockery\MockInterface;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
@@ -181,4 +185,76 @@ it('reads the publish acknowledgement from the input, not the request', function
     $input = new ThreadMessageInput('x', null, 'record_walkthrough_and_open_pr', null, MessageDelivery::Steer, null, true);
 
     expect(app(ThreadMessageSender::class)->send($thread, $user, $input)->status)->toBe('sent');
+});
+
+/**
+ * A thread where Priya's message started a turn through the sender, with the runner busy on it.
+ *
+ * @return array{0: Thread, 1: User, 2: array{commands: MockInterface}}
+ */
+function turnStartedByPriya(): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort');
+    $fakes['commands']->shouldReceive('turn')->andReturnNull();
+    [$thread] = threadWithTask();
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+
+    app(ThreadMessageSender::class)->send($thread, $priya, senderInput('Build the export', key: null));
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_model' => 'sonnet'])->save();
+
+    return [$thread, $priya, $fakes];
+}
+
+it('steers the running turn when its requester writes', function () {
+    [$thread, $priya, $fakes] = turnStartedByPriya();
+    $fakes['commands']->shouldReceive('steer')->once()->with(Mockery::any(), Mockery::type('string'), "[Yak: steer from Priya Nair]\n\nAlso the footer");
+
+    $result = app(ThreadMessageSender::class)->send($thread, $priya, senderInput('Also the footer', key: null));
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+    expect($result->status)->toBe('sent')
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Steer)->count())->toBe(1);
+});
+
+it("queues a teammate's message as its own request while Claude works for someone else", function () {
+    [$thread, , $fakes] = turnStartedByPriya();
+    $fakes['commands']->shouldNotReceive('steer');
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+
+    $result = app(ThreadMessageSender::class)->send($thread, $jonas, senderInput('Please rename the column', key: null));
+
+    $waiting = PendingSteeringMessage::queuedRequestsFor($thread)->get();
+    expect($result->status)->toBe('queued')
+        ->and($waiting)->toHaveCount(1)
+        ->and($waiting->first()->author_user_id)->toBe($jonas->id);
+});
+
+it("steers Yak's own running work for anyone", function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    app(ThreadTurns::class)->start($task, 'CI is red, fix it', null, null);
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_model' => 'sonnet'])->save();
+    $fakes['commands']->shouldReceive('steer')->once();
+
+    $result = app(ThreadMessageSender::class)->send($thread, User::factory()->create(), senderInput('Use the staging bucket', key: null));
+
+    expect($result->status)->toBe('sent')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeFalse();
+});
+
+it('queues the second of two messages sent at once to an idle thread', function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');
+    [$thread] = threadWithTask();
+    $real = app(ThreadTurns::class);
+    $turns = Mockery::mock($real)->makePartial();
+    $turns->shouldReceive('start')->once()->andThrow(new ThreadBusy('Another message is starting the turn.'));
+    app()->instance(ThreadTurns::class, $turns);
+
+    $result = app(ThreadMessageSender::class)->send($thread, User::factory()->create(['name' => 'Sam Example']), senderInput('Second message', key: null));
+
+    expect($result->status)->toBe('queued')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('text')->all())->toBe(['Second message']);
 });

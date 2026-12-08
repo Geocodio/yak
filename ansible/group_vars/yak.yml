@@ -78,3 +78,7 @@ yak_sandbox_base_version: 11
 # to this long rather than destroy live work. --wait keeps its shorter
 # meaning: the minimum patience for a task that's gone silent.
 yak_drain_max_wait_seconds: 2700
+
+# Notes on the running app in thread previews. On: the proxy is built with the replace-response
+# plugin, adds the notes script to the preview's HTML pages, and the container gets YAK_THREADS_APP_NOTES.
+yak_thread_app_notes: false

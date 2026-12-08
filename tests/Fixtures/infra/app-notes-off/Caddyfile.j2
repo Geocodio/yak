@@ -1,0 +1,81 @@
+{{ yak_domain }} {
+    encode zstd gzip
+    # Reverb websocket (/app) and signed Pusher HTTP API (/apps); the API
+    # is protected by Reverb's HMAC signature check.
+    @reverb path /app/* /apps/*
+    handle @reverb {
+        reverse_proxy localhost:8080
+    }
+
+    # Browser terminal websocket. The bridge redeems the ticket in the query
+    # string against Yak itself and checks the Origin header.
+    handle /terminal/ws {
+        reverse_proxy {{ yak_ssh_bridge_listen | default('127.0.0.1:8090') }}
+    }
+
+    handle {
+        reverse_proxy localhost:8080
+    }
+    tls {
+        protocols tls1.2 tls1.3
+    }
+    log {
+        output file /var/log/caddy/access.log
+    }
+}
+
+{% if caddy_dns_provider is defined and caddy_dns_provider_api_token is defined and caddy_dns_provider_api_token | length > 0 %}
+# Branch preview deployments — wildcard TLS via DNS-01
+*.{{ yak_domain }} {
+    tls {
+        dns {{ caddy_dns_provider }} {{ caddy_dns_provider_api_token }}
+    }
+
+{% include 'thread-preview.caddy.j2' %}
+    @preview host *.{{ yak_domain }}
+    handle @preview {
+        # Preview cookie handshake. The dashboard bounce sends the browser
+        # here with a short-lived single-use ticket; the app validates it
+        # and answers with a host-only Set-Cookie for this preview host.
+        # Handled before forward_auth because the visitor has no cookie yet.
+        handle /_yak/auth {
+            rewrite * /internal/deployments/preview-auth
+            reverse_proxy localhost:8080
+        }
+
+        handle {
+            # `route` preserves Caddyfile line order of its children. Required so
+            # that forward_auth sees the ORIGINAL {uri} (Phase 7 adds a
+            # `uri path_regexp` rewrite inside this same route block; without
+            # `route`, `uri` would run before `forward_auth` in Caddy's default
+            # ordering and forward_auth would get the post-rewrite URI).
+            route {
+                forward_auth localhost:8080 {
+                    uri /internal/deployments/wake
+                    copy_headers X-Upstream-Host X-Upstream-Port X-Yak-Deployment-Id
+                    # X-Forwarded-Host is auto-set by forward_auth.
+                    # X-Forwarded-Uri is explicit; the app reads it for share tokens.
+                    header_up X-Forwarded-Uri {uri}
+                }
+
+                # Strip the share-token prefix from the outbound request to the sandbox.
+                uri path_regexp ^/_share/[^/]+(/.*)?$ $1
+
+                reverse_proxy {http.request.header.X-Upstream-Host}:{http.request.header.X-Upstream-Port} {
+                    header_up Host {host}
+                    # Strip every Yak cookie before forwarding the request into
+                    # the untrusted preview sandbox: the preview auth cookie, the
+                    # share-link cookie, and the dashboard session/CSRF cookies
+                    # (host-only, so normally absent here; stripped as defence in
+                    # depth and for old domain-wide cookies still in browsers).
+                    header_up Cookie "(__Host-yak_preview|yak_share_session|__Host-yak-session|yak-session|XSRF-TOKEN)=[^;]*(?:;\s*|$)" ""
+                }
+            }
+        }
+    }
+
+    log {
+        output file /var/log/caddy/preview-access.log
+    }
+}
+{% endif %}

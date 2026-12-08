@@ -1,0 +1,141 @@
+{
+    "broadcasts": [
+        {
+            "createdAt": "2026-11-15T12:00:00+00:00",
+            "data": {
+                "choice": "both",
+                "decidedAt": "2026-11-15T12:00:00+00:00",
+                "decidedBy": null,
+                "file": {
+                    "artifactId": "<volatile:string>",
+                    "fileName": "board.html"
+                },
+                "first": {
+                    "isDone": true,
+                    "person": {
+                        "avatarUrl": null,
+                        "colour": 2,
+                        "firstName": "Priya",
+                        "id": "<volatile:int>",
+                        "initials": "PN",
+                        "name": "Priya Nair"
+                    },
+                    "text": "Group the board by stage.",
+                    "version": null
+                },
+                "id": "<volatile:int>",
+                "mixText": null,
+                "outputKind": "shared_file",
+                "pick": null,
+                "pickedAt": null,
+                "pickedBy": null,
+                "preferences": [
+                    {
+                        "person": {
+                            "avatarUrl": null,
+                            "colour": 2,
+                            "firstName": "Priya",
+                            "id": "<volatile:int>",
+                            "initials": "PN",
+                            "name": "Priya Nair"
+                        },
+                        "variant": "b"
+                    }
+                ],
+                "raisedBy": null,
+                "reason": "Both change how the board is grouped.",
+                "second": {
+                    "person": {
+                        "avatarUrl": null,
+                        "colour": 1,
+                        "firstName": "Jonas",
+                        "id": "<volatile:int>",
+                        "initials": "JL",
+                        "name": "Jonas Lund"
+                    },
+                    "text": "Group the board by owner."
+                },
+                "state": "variants",
+                "variants": {
+                    "a": "board.variant-a.html",
+                    "b": "board.variant-b.html"
+                }
+            },
+            "sequence": 1,
+            "type": "decision"
+        }
+    ],
+    "catchUp": {
+        "events": [
+            {
+                "createdAt": "2026-11-15T12:00:00+00:00",
+                "data": {
+                    "choice": "both",
+                    "decidedAt": "2026-11-15T12:00:00+00:00",
+                    "decidedBy": null,
+                    "file": {
+                        "artifactId": "<volatile:string>",
+                        "fileName": "board.html"
+                    },
+                    "first": {
+                        "isDone": true,
+                        "person": {
+                            "avatarUrl": null,
+                            "colour": 2,
+                            "firstName": "Priya",
+                            "id": "<volatile:int>",
+                            "initials": "PN",
+                            "name": "Priya Nair"
+                        },
+                        "text": "Group the board by stage.",
+                        "version": null
+                    },
+                    "id": "<volatile:int>",
+                    "mixText": null,
+                    "outputKind": "shared_file",
+                    "pick": null,
+                    "pickedAt": null,
+                    "pickedBy": null,
+                    "preferences": [
+                        {
+                            "person": {
+                                "avatarUrl": null,
+                                "colour": 2,
+                                "firstName": "Priya",
+                                "id": "<volatile:int>",
+                                "initials": "PN",
+                                "name": "Priya Nair"
+                            },
+                            "variant": "b"
+                        }
+                    ],
+                    "raisedBy": null,
+                    "reason": "Both change how the board is grouped.",
+                    "second": {
+                        "person": {
+                            "avatarUrl": null,
+                            "colour": 1,
+                            "firstName": "Jonas",
+                            "id": "<volatile:int>",
+                            "initials": "JL",
+                            "name": "Jonas Lund"
+                        },
+                        "text": "Group the board by owner."
+                    },
+                    "state": "variants",
+                    "variants": {
+                        "a": "board.variant-a.html",
+                        "b": "board.variant-b.html"
+                    }
+                },
+                "sequence": 1,
+                "type": "decision"
+            }
+        ],
+        "latestSequence": 1,
+        "source": "window"
+    },
+    "pointers": [],
+    "scenario": "decision",
+    "source": "synthetic"
+}

@@ -1,8 +1,11 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
-import { ChevronRight, FileCode2, FileDiff, X } from 'lucide-react';
+import { ChevronRight, FileCode2, FileDiff, Globe, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
+import { sharedFileForPath } from '@/threads/output/outputTargets';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { useReportSpot } from '@/threads/presence/useLiveLayer';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import type { FileContentData, FileEntryData, FileScope } from '@/types/thread-files';
@@ -22,11 +25,13 @@ const SCOPES: { id: FileScope; label: string }[] = [
 ];
 
 /** The Everything side of the Files view: the repository and sandbox tree beside the editor. */
-export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges }: PanelProps) {
+export default function FilesPanel({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate }: PanelProps) {
+    const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const tree = useFileTree(thread.id, scope);
     const files = useOpenFile(thread.id);
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
+    useReportSpot(scope === 'repo' && files.activePath !== null ? { target: `code:${files.activePath}`, path: null } : null);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [conflicts, setConflicts] = useState<Record<string, FileContentData>>({});
     const [comparing, setComparing] = useState<Record<string, boolean>>({});
@@ -123,7 +128,10 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                         </button>
                     ))}
                 </div>
-                {unavailable === null && <FileBrowser repoName={thread.repo.split('/').pop() ?? thread.repo} tree={tree} changed={changed} activePath={files.activePath} onOpen={(entry: FileEntryData) => files.open(scope, entry.path)} />}
+                {unavailable === null && <FileBrowser repoName={thread.repo.split('/').pop() ?? thread.repo} tree={tree} changed={changed} activePath={files.activePath} onOpen={(entry: FileEntryData) => {
+                    onPersonNavigate?.();
+                    files.open(scope, entry.path);
+                }} />}
                 {scope === 'sandbox' && unavailable === null && (
                     <p className="border-t border-hair px-3 py-2 text-[12px] text-muted">System folders are read only. You can change anything under your home folder and the workspace.</p>
                 )}
@@ -165,6 +173,11 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                                     {onOpenChanges !== undefined && (changed.changedPaths.includes(active.path) || changed.addedPaths.includes(active.path)) && (
                                         <Button variant="secondary" className="h-7" icon={<FileDiff size={12} />} onClick={() => onOpenChanges(active.path)} data-testid="files-view-diff">
                                             View diff
+                                        </Button>
+                                    )}
+                                    {onOpenSharedFile !== undefined && sharedFileForPath(active.path, sharedFiles ?? []) !== null && (
+                                        <Button variant="secondary" className="h-7" icon={<Globe size={12} />} onClick={() => onOpenSharedFile(sharedFileForPath(active.path, sharedFiles ?? [])!.id)} data-testid="files-view-open-preview">
+                                            Open in Preview
                                         </Button>
                                     )}
                                     {active.canEdit && (
@@ -231,6 +244,12 @@ export default function FilesPanel({ thread, canDrive, diff = null, focusRequest
                                             canEdit={active.canEdit}
                                             onDraftChange={(content) => setDrafts((current) => ({ ...current, [active.path]: content }))}
                                             onSave={() => save(active.path)}
+                                            notes={scope === 'repo' ? notes : undefined}
+                                            repo={thread.repo}
+                                            thread={thread}
+                                            isLayerOn={isLayerOn}
+                                            canAddNotes={canDrive && scope === 'repo' && thread.status === 'open'}
+                                            focusLine={focusRequest?.path === active.path ? (focusRequest.line ?? null) : null}
                                         />
                                     </Suspense>
                                 )}

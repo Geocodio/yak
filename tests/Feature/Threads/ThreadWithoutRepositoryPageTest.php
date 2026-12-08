@@ -111,7 +111,7 @@ it('keeps a composer message on a thread without a repository and sends it with 
         ->and($this->thread->runs()->count())->toBe(0);
 });
 
-it('puts a queued composer message into the first prompt once the repository is picked', function () {
+it('keeps a queued composer message as its own request once the repository is picked and the first turn starts', function () {
     require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
     [$thread, $task] = threadWithTask();
     $thread->forceFill(['repo' => 'unknown'])->save();
@@ -125,8 +125,8 @@ it('puts a queued composer message into the first prompt once the repository is 
     $task->forceFill(['repo' => 'acme/web'])->save();
     $run = app(ThreadTurns::class)->start($task->fresh(), 'Fix the login bug', $this->user, null);
 
-    expect($run->prompt)->toContain('Also fix the timezone.')->toContain('Fix the login bug')
-        ->and(PendingSteeringMessage::query()->where('text', 'Also fix the timezone.')->doesntExist() || PendingSteeringMessage::takeableFor($task)->isEmpty())->toBeTrue();
+    expect($run->prompt)->toContain('Fix the login bug')->not->toContain('Also fix the timezone.')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('text')->all())->toBe(['Also fix the timezone.']);
 });
 
 it('refuses a repository answer after the request was cancelled, dispatching nothing', function () {

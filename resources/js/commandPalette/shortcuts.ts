@@ -12,6 +12,7 @@ export const SHORTCUTS = {
     showConversation: { keys: ['G', 'C'], label: 'Show conversation', group: 'Thread' },
     openPullRequest: { keys: ['G', 'R'], label: 'Open pull request on GitHub', group: 'Thread' },
     filterChangedFiles: { keys: ['/'], label: 'Filter changed files', group: 'Changes' },
+    addNote: { keys: ['N'], label: 'Add note', group: 'Preview' },
 } as const;
 
 export type ShortcutId = keyof typeof SHORTCUTS;

@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\QueuePauseReason;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
@@ -11,17 +12,24 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\FollowUpTaskFactory;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 /**
- * Starts one turn for the messages a person queued while a turn ran. A
- * completed turn is the trigger: after a failed, stopped or interrupted
- * turn the messages stay queued for the next message the person sends,
- * unless the person's own action asks for a start after any turn.
+ * The one owner of "start the next waiting request": one turn per request, the oldest first, driven by the person
+ * who wrote it. A completed turn, a resume, a cleared block and `/clear` all come here. After a failed, stopped or
+ * interrupted turn the requests stay queued, unless the person's own action asks for a start after any turn. While a
+ * decision holds the queue, only the request that builds its variants starts.
  */
 class QueuedMessageRunner
 {
@@ -36,26 +44,54 @@ class QueuedMessageRunner
     public function __construct(private readonly ThreadTurns $turns) {}
 
     /**
-     * The new turn, or null when nothing was started. Safe to call more than
-     * once for the same turn: the first call drains the messages, so a repeat
-     * finds nothing to send. A start that meets a lock that stays held is
-     * retried by a delayed job, so the messages are not left waiting for the
-     * person to send again.
+     * The new turn, or null when nothing was started. Only the thread's latest run starts a turn, so a repeated call
+     * for an older run starts nothing, and a repeated call for the latest run finds its request already taken. A
+     * start that meets a lock that stays held is retried by a delayed job, so the requests are not left waiting for
+     * the person to send again.
      */
     public function afterTurn(TaskRun $run, int $attempt = 1, bool $startAfterAnyTurn = false): ?TaskRun
     {
-        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $run->thread_id === null) {
+        $threadId = $run->thread_id;
+
+        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $threadId === null || ! $this->isLatestRun($run)) {
             return null;
         }
 
+        return $this->underLock(
+            $threadId,
+            fn (): ?TaskRun => $this->isLatestRun($run) ? $this->startLocked($threadId, $startAfterAnyTurn, null, null) : null,
+            fn () => $this->retryLater($run, $attempt, $startAfterAnyTurn),
+        );
+    }
+
+    /**
+     * Starts the thread's next waiting request, or `$requestId` when it still waits. Nothing starts while the thread
+     * is closed, has no repository, is blocked, is paused (unless `$ignoresPause`), runs a turn, waits on an answer,
+     * or its head is a follow-up task that has not started yet. `$resumedBecause` names why a block cleared, for the
+     * handover line.
+     */
+    public function startNext(Thread $thread, bool $ignoresPause = false, ?int $requestId = null, int $attempt = 1, ?string $resumedBecause = null): ?TaskRun
+    {
+        return $this->underLock(
+            $thread->id,
+            fn (): ?TaskRun => $this->startLocked($thread->id, $ignoresPause, $requestId, $resumedBecause),
+            fn () => $this->retryThreadLater($thread, $ignoresPause, $requestId, $attempt),
+        );
+    }
+
+    /**
+     * @param  Closure(): ?TaskRun  $start
+     * @param  Closure(): null  $retry
+     */
+    private function underLock(int $threadId, Closure $start, Closure $retry): ?TaskRun
+    {
         try {
-            return Cache::lock("thread-queued-start:{$run->thread_id}", self::LOCK_SECONDS)
-                ->block(self::LOCK_WAIT_SECONDS, fn (): ?TaskRun => $this->startQueuedTurn($run->thread_id));
+            return Cache::lock("thread-queued-start:{$threadId}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $start);
         } catch (LockTimeoutException) {
-            return $this->retryLater($run, $attempt, $startAfterAnyTurn);
+            return $retry();
         } catch (HttpException $exception) {
             if ($exception->getStatusCode() === 503) {
-                return $this->retryLater($run, $attempt, $startAfterAnyTurn);
+                return $retry();
             }
 
             report($exception);
@@ -79,7 +115,29 @@ class QueuedMessageRunner
         return null;
     }
 
-    private function startQueuedTurn(int $threadId): ?TaskRun
+    private function retryThreadLater(Thread $thread, bool $ignoresPause, ?int $requestId, int $attempt): null
+    {
+        if ($attempt < self::MAX_ATTEMPTS) {
+            $latestRunId = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
+            RetryQueuedMessageStartJob::dispatch($latestRunId, $attempt + 1, $ignoresPause, $thread->id, $requestId)->delay(now()->addSeconds(self::RETRY_SECONDS * $attempt));
+        } else {
+            report(new \RuntimeException("Queued messages of thread {$thread->id} still could not start after {$attempt} attempts."));
+        }
+
+        return null;
+    }
+
+    /**
+     * Reads the database, so it is asked again inside the lock.
+     *
+     * @phpstan-impure
+     */
+    private function isLatestRun(TaskRun $run): bool
+    {
+        return TaskRun::query()->where('thread_id', $run->thread_id)->max('id') === $run->id;
+    }
+
+    private function startLocked(int $threadId, bool $ignoresPause, ?int $requestId, ?string $resumedBecause): ?TaskRun
     {
         $thread = Thread::query()->find($threadId);
 
@@ -87,31 +145,155 @@ class QueuedMessageRunner
             || ! $thread->hasRepository()
             || $thread->status !== ThreadStatus::Open
             || $thread->blocked_reason !== null
+            || ($thread->queue_paused_reason !== null && $thread->queue_paused_reason !== QueuePauseReason::Decision && ! $ignoresPause)
             || ThreadTurns::activeTurn($thread) !== null) {
             return null;
         }
 
         $head = $thread->headTask();
 
-        if ($head === null || $head->status === TaskStatus::AwaitingClarification) {
+        // A follow-up task that has no run yet is about to start its own turn, unless it ended before it started.
+        $isWaitingToStart = in_array($head?->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true);
+
+        if ($head === null
+            || $head->status === TaskStatus::AwaitingClarification
+            || ($head->parent_task_id !== null && $isWaitingToStart && ! TaskRun::query()->where('yak_task_id', $head->id)->exists())) {
             return null;
         }
 
-        $oldest = PendingSteeringMessage::query()
-            ->where('root_task_id', $thread->messagesRootTask()->id)
-            ->where('source', 'thread')
-            ->unread()
-            ->orderBy('id')
-            ->first();
+        $request = match (true) {
+            $thread->queue_paused_reason === QueuePauseReason::Decision && ! $ignoresPause => $this->heldBuildFor($thread, $requestId),
+            $requestId !== null => PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->first(),
+            default => PendingSteeringMessage::nextRequestFor($thread),
+        };
 
-        if ($oldest === null) {
+        if ($request === null) {
             return null;
         }
+
+        if (ClearCommand::matches((string) $request->text)) {
+            $this->clear($thread, $head, $request);
+
+            return null;
+        }
+
+        if ($request->starts_as === PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK && $this->startAsFollowUpTask($head, $request)) {
+            $this->handOver($thread, $request, $resumedBecause);
+
+            return null;
+        }
+
+        $kind = $request->starts_as === PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT ? TaskRunKind::RepositoryEvent : TaskRunKind::FollowUp;
 
         try {
-            return $this->turns->start($head, '', $oldest->author_user_id === null ? null : User::query()->find($oldest->author_user_id), $oldest->model, TaskRunKind::FollowUp, effort: $oldest->effort);
-        } catch (ThreadBusy|ThreadNotOwnedByYak) {
+            $run = $this->turns->startRequest($head, $request->id, $kind);
+        } catch (ThreadBusy|ThreadNotOwnedByYak|NothingToStart) {
             return null;
         }
+
+        $this->handOver($thread, $request, $resumedBecause);
+
+        return $run;
+    }
+
+    /**
+     * The request that builds a decision's variants, the only one that starts while the decision holds the queue, and
+     * only when `$requestId` is absent or names it.
+     */
+    private function heldBuildFor(Thread $thread, ?int $requestId): ?PendingSteeringMessage
+    {
+        $build = PendingSteeringMessage::decisionBuildFor($thread);
+
+        return $build !== null && ($requestId === null || $requestId === $build->id) ? $build : null;
+    }
+
+    /**
+     * Says who Claude works for now and tells that person: the handover line and a push, both only once the thread
+     * has shared work. A failure here never fails the start.
+     */
+    private function handOver(Thread $thread, PendingSteeringMessage $request, ?string $resumedBecause): void
+    {
+        rescue(function () use ($thread, $request, $resumedBecause): void {
+            $actions = app(ThreadActions::class);
+
+            if (! $actions->hasSharedWork($thread)) {
+                return;
+            }
+
+            $requester = $request->author_user_id === null ? null : User::query()->find($request->author_user_id);
+            $waitedSeconds = (int) ($request->created_at?->diffInSeconds(now(), true) ?? 0);
+            $actions->recordHandover($thread, $requester, $request->author_name, $waitedSeconds, $resumedBecause);
+
+            if ($requester !== null) {
+                app(ThreadPush::class)->send(PushEvent::RequestStarted, $thread, [$requester], 'Claude started your request: ' . Str::limit((string) $request->text, 80, ''), 'request-' . ($request->uuid ?? "row-{$request->id}"));
+            }
+        });
+    }
+
+    /**
+     * A waiting `/clear` moves the conversation to a new thread once: its row goes first, so the new thread, which
+     * starts the next waiting request, never meets the same `/clear` again.
+     */
+    private function clear(Thread $thread, YakTask $head, PendingSteeringMessage $request): void
+    {
+        $isTaken = DB::transaction(function () use ($request): bool {
+            $locked = PendingSteeringMessage::query()->whereKey($request->id)->queuedRequests()->lockForUpdate()->with('attachments')->first();
+
+            if ($locked === null) {
+                return false;
+            }
+
+            PendingSteeringMessage::recordDrained(collect([$locked]), isFoldedWithoutRun: false);
+            $locked->withdraw();
+
+            return true;
+        });
+
+        if ($isTaken) {
+            ClearCommand::apply($thread, $head);
+        }
+    }
+
+    /**
+     * Turns a channel request into its own follow-up task on the conversation, so the finisher that follows the task
+     * still re-requests the reviewer, posts the review's replies and keeps the request's text for CI prompts. The
+     * follow-up's job starts the turn, under the request's sender. Returns false when the head takes no follow-up or
+     * the request is gone: the request then starts as a thread turn.
+     */
+    private function startAsFollowUpTask(YakTask $head, PendingSteeringMessage $request): bool
+    {
+        $child = DB::transaction(function () use ($head, $request): ?YakTask {
+            $locked = PendingSteeringMessage::query()->whereKey($request->id)->queuedRequests()->lockForUpdate()->with('attachments')->first();
+
+            if ($locked === null) {
+                return null;
+            }
+
+            $child = app(FollowUpTaskFactory::class)->create(
+                $head,
+                (string) $locked->text,
+                $locked->source === 'github_review' ? 'github' : (string) $locked->source,
+                authorName: $locked->author_name,
+                reRequestReviewFrom: array_filter([(string) $locked->reviewer_login]),
+                attachments: $locked->attachments,
+                replier: $locked->author_user_id === null ? null : User::query()->find($locked->author_user_id),
+                reviewFeedback: $locked->review_feedback,
+                channelCard: $locked->channel_card,
+            );
+
+            if ($child !== null) {
+                PendingSteeringMessage::recordDrained(collect([$locked]), isFoldedWithoutRun: true);
+
+                if ($child->id !== $head->id) {
+                    $child->forceFill(['senders_recorded_at' => now()])->save();
+                }
+
+                $locked->delete();
+            }
+
+            return $child;
+        });
+
+        return $child !== null;
     }
 }

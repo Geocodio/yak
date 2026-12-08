@@ -1,0 +1,238 @@
+<?php
+
+use App\Services\SharedFiles\SharedFileIds;
+use Dom\Element;
+use Dom\HTMLDocument;
+use Symfony\Component\Process\Process;
+
+function dealBoard(): string
+{
+    return (string) file_get_contents(__DIR__ . '/../../Fixtures/shared-files/deal-board.html');
+}
+
+function parseBoard(string $html): HTMLDocument
+{
+    return HTMLDocument::createFromString($html, LIBXML_NOERROR);
+}
+
+function cardNamed(HTMLDocument $document, string $heading): Element
+{
+    foreach ($document->querySelectorAll('article.card') as $card) {
+        if ($card->querySelector('h3')?->textContent === $heading) {
+            return $card;
+        }
+    }
+
+    throw new RuntimeException("No card {$heading}");
+}
+
+it('gives every element in body an id and leaves html, head, body, script and style without one', function () {
+    $document = parseBoard(SharedFileIds::add(dealBoard()));
+
+    foreach (['html', 'head', 'body', 'script', 'style', 'title', 'meta'] as $selector) {
+        foreach ($document->querySelectorAll($selector) as $element) {
+            expect($element->hasAttribute('data-yak-id'))->toBeFalse("{$selector} got an id");
+        }
+    }
+
+    $count = 0;
+    foreach ($document->querySelectorAll('body *') as $element) {
+        if (in_array($element->localName, ['script', 'style', 'noscript', 'template'], true)) {
+            continue;
+        }
+        $count++;
+        expect($element->getAttribute('data-yak-id'))->toMatch('/^[A-Za-z0-9_-]{1,64}$/');
+    }
+
+    expect($count)->toBeGreaterThan(30);
+});
+
+it('keeps an id Claude wrote and never gives two elements the same id', function () {
+    $html = str_replace('<h1>Deal board</h1>', '<h1 data-yak-id="page-title">Deal board</h1>', dealBoard());
+    $document = parseBoard(SharedFileIds::add($html));
+
+    expect($document->querySelector('h1')->getAttribute('data-yak-id'))->toBe('page-title');
+
+    $ids = [];
+    foreach ($document->querySelectorAll('[data-yak-id]') as $element) {
+        $ids[] = $element->getAttribute('data-yak-id');
+    }
+
+    expect($ids)->toHaveCount(count(array_unique($ids)));
+});
+
+it('avoids an id that Claude already wrote on another element', function () {
+    $taken = SharedFileIds::idFor(parseBoard(dealBoard())->querySelector('.tag'));
+    $html = str_replace('<h1>Deal board</h1>', "<h1 data-yak-id=\"{$taken}\">Deal board</h1>", dealBoard());
+    $document = parseBoard(SharedFileIds::add($html));
+
+    $ids = [];
+    foreach ($document->querySelectorAll('[data-yak-id]') as $element) {
+        $ids[] = $element->getAttribute('data-yak-id');
+    }
+
+    expect($ids)->toHaveCount(count(array_unique($ids)))
+        ->and($document->querySelector('h1')->getAttribute('data-yak-id'))->toBe($taken);
+});
+
+it('numbers repeated keys in document order', function () {
+    $document = parseBoard(SharedFileIds::add(dealBoard()));
+    $tags = $document->querySelectorAll('.tag');
+
+    $first = $tags->item(0)->getAttribute('data-yak-id');
+    $second = $tags->item(1)->getAttribute('data-yak-id');
+
+    expect($second)->toBe($first . '-2');
+});
+
+it('gives an unchanged element the same id after a rewrite that inserts a sibling and drops every id', function () {
+    $first = parseBoard(SharedFileIds::add(dealBoard()));
+    $before = cardNamed($first, 'Meridian Clinics');
+    $beforeIds = [$before->getAttribute('data-yak-id')];
+    foreach ($before->querySelectorAll('*') as $child) {
+        $beforeIds[] = $child->getAttribute('data-yak-id');
+    }
+
+    $rewritten = preg_replace('/ data-yak-id="[^"]*"/', '', SharedFileIds::add(dealBoard()));
+    $rewritten = str_replace(
+        '<article class="card"><h3>Meridian Clinics</h3>',
+        '<article class="card"><h3>Brightside Dental</h3><p>New lead</p></article><article class="card"><h3>Meridian Clinics</h3>',
+        $rewritten,
+    );
+    expect($rewritten)->not->toContain('data-yak-id');
+
+    $second = parseBoard(SharedFileIds::add($rewritten));
+    $after = cardNamed($second, 'Meridian Clinics');
+    $afterIds = [$after->getAttribute('data-yak-id')];
+    foreach ($after->querySelectorAll('*') as $child) {
+        $afterIds[] = $child->getAttribute('data-yak-id');
+    }
+
+    expect($afterIds)->toBe($beforeIds)
+        ->and($beforeIds[0])->toMatch('/^y[a-z0-9]+$/');
+});
+
+it('changes the id of an element whose own text changed', function () {
+    $first = parseBoard(SharedFileIds::add(dealBoard()));
+    $second = parseBoard(SharedFileIds::add(str_replace('Pilot with two sites', 'Pilot with five sites', dealBoard())));
+
+    $id = fn (HTMLDocument $document): string => cardNamed($document, 'Meridian Clinics')->querySelector('p')->getAttribute('data-yak-id');
+
+    expect($id($second))->not->toBe($id($first));
+});
+
+it('leaves the text of script and style out of an element\'s text', function () {
+    $document = parseBoard(dealBoard());
+    $cards = $document->querySelector('.cards');
+
+    $text = SharedFileIds::textOf($cards);
+
+    expect($text)->toStartWith('Northwind FreightRenewal in March')
+        ->and($text)->not->toContain('cardsReady')
+        ->and($text)->not->toContain('color: #123');
+});
+
+it('cuts an element\'s text at 80 characters', function () {
+    $document = parseBoard('<html><body><p>' . str_repeat('word ', 40) . '</p></body></html>');
+
+    expect(mb_strlen(SharedFileIds::textOf($document->querySelector('p'))))->toBeLessThanOrEqual(80);
+});
+
+it('returns a file over the size cap unchanged', function () {
+    $html = '<html><body><p>Hello</p>' . str_repeat('x', SharedFileIds::MAX_BYTES) . '</body></html>';
+
+    expect(SharedFileIds::add($html))->toBe($html);
+});
+
+it('is stable on its own output', function () {
+    $once = SharedFileIds::add(dealBoard());
+
+    expect(SharedFileIds::add($once))->toBe($once);
+});
+
+it('leaves the text of scripts and styles and the void elements as the file wrote them', function () {
+    $html = SharedFileIds::add(dealBoard());
+
+    expect($html)->toContain('for (var i = 1; i < 4 && i >= 0; i++) {')
+        ->toContain("html += '<li class=\"followup\">Follow-up ' + i + '</li>';")
+        ->toContain('.columns > .column { padding: 4px; }')
+        ->not->toContain('</br>')
+        ->not->toContain('</img>')
+        ->not->toContain('</input>')
+        ->not->toContain('&amp;&amp;')
+        ->toMatch('/Call back<br data-yak-id="[^"]+">this week/')
+        ->toMatch('/<img class="logo" alt="" src="[^"]+" data-yak-id="[^"]+">/');
+});
+
+it('gives ids to a deeply nested file under the caps within a fixed time', function () {
+    $depth = SharedFileIds::MAX_DEPTH - 10;
+    $html = '<html><body>' . str_repeat('<div>', $depth) . 'Deep' . str_repeat('</div>', $depth) . '</body></html>';
+
+    $started = microtime(true);
+    $result = SharedFileIds::add($html);
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0)
+        ->and(substr_count($result, 'data-yak-id='))->toBe($depth);
+});
+
+it('gives ids to a wide file under the caps within a fixed time', function () {
+    $rows = min(intdiv(SharedFileIds::MAX_ELEMENTS, 3), intdiv(SharedFileIds::MAX_TAGS, 6)) - 10;
+    $html = '<html><body><table>' . str_repeat('<tr><td>Northwind</td><td>Freight</td></tr>', $rows) . '</table></body></html>';
+
+    $started = microtime(true);
+    $result = SharedFileIds::add($html);
+
+    expect(microtime(true) - $started)->toBeLessThan(2.0)
+        ->and(substr_count($result, 'data-yak-id='))->toBe($rows * 3 + 2);
+});
+
+it('returns a file over a cap unchanged and quickly', function (string $html) {
+    $started = microtime(true);
+
+    expect(SharedFileIds::add($html))->toBe($html)
+        ->and(microtime(true) - $started)->toBeLessThan(2.0);
+})->with([
+    'deeper than the nesting cap' => [fn (): string => '<html><body>' . str_repeat('<div>', SharedFileIds::MAX_DEPTH + 1) . 'x</body></html>'],
+    'more elements than the element cap' => [fn (): string => '<html><body>' . str_repeat('<i>x</i>', SharedFileIds::MAX_ELEMENTS + 1) . '</body></html>'],
+    'twenty thousand nested elements' => [fn (): string => '<html><body>' . str_repeat('<div>', 20_000) . 'x' . str_repeat('</div>', 20_000) . '</body></html>'],
+    'a table of sixty thousand rows' => [fn (): string => '<html><body><table>' . str_repeat('<tr><td>a</td><td>b</td><td>c</td><td>d</td></tr>', 60_000) . '</table></body></html>'],
+]);
+
+it('computes the same text for every element in one pass as for each element alone', function () {
+    $html = '<html><body><div>  Lead <b> Meridian </b><script>no</script>' . str_repeat('<span> word </span>', 30) . '</div><p>' . str_repeat(' ', 300) . 'late text</p><ul><li></li><li> a <style>x</style> b </li></ul></body></html>';
+    $parsed = SharedFileIds::parse($html);
+
+    expect($parsed)->not->toBeNull();
+
+    foreach ($parsed->document->querySelectorAll('body, body *') as $element) {
+        expect($parsed->textOf($element))->toBe(SharedFileIds::textOf($element));
+    }
+});
+
+it('stays within the default memory limit on a large table under the byte cap', function () {
+    $script = 'require "vendor/autoload.php";'
+        . '$html = "<html><body><table>" . str_repeat("<tr><td>Row</td><td>Lead</td><td>Northwind</td><td>Open</td></tr>", 60000) . "</table></body></html>";'
+        . 'echo App\\Services\\SharedFiles\\SharedFileIds::add($html) === $html ? "unchanged" : "changed";';
+    $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
+    $process->run();
+
+    expect($process->getExitCode())->toBe(0)
+        ->and($process->getOutput())->toBe('unchanged');
+});
+
+it('leaves a file unchanged when its parse would outgrow the memory limit, in a booted app at the default limit', function (string $build) {
+    $script = 'require "vendor/autoload.php";'
+        . '$app = require "bootstrap/app.php";'
+        . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
+        . '$html = ' . $build . ';'
+        . 'echo App\\Services\\SharedFiles\\SharedFileIds::add($html) === $html ? "unchanged" : "changed";';
+    $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
+    $process->run();
+
+    expect($process->getErrorOutput() . $process->getOutput())->toBe('unchanged')
+        ->and($process->getExitCode())->toBe(0);
+})->with([
+    'formatting tags left open in front of many blocks' => ['"<html><body><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000)'],
+    'elements with many attributes' => ['"<html><body>" . str_repeat("<div " . implode(" ", array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . ">x</div>", 2000) . "</body></html>"'],
+    'a small tree whose written copy parses into a large one' => ['"<form><math><mtext></form><form><mglyph><style></math><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000) . "</style></mglyph></form></mtext></math></form>"'],
+]);

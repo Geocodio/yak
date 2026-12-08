@@ -1,3 +1,9 @@
+{% if yak_thread_app_notes | default(false) %}
+{
+    order replace after encode
+}
+
+{% endif %}
 {{ yak_domain }} {
     encode zstd gzip
     # Reverb websocket (/app) and signed Pusher HTTP API (/apps); the API

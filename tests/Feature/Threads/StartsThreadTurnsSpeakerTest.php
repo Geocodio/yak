@@ -3,6 +3,9 @@
 use App\Ai\Agents\ReviewFeedbackTriage;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\ResolvedAccount;
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
+use App\Enums\RunnerState;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\TurnState;
@@ -12,20 +15,26 @@ use App\Jobs\RunYakJob;
 use App\Jobs\TriageReviewJob;
 use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\FakeSandboxManager;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
+require_once __DIR__ . '/../../Support/LiveQuestionHelpers.php';
 
 /**
  * The text of the newest turn the fake runner received, and the stored prompt row of the newest run.
@@ -187,4 +196,47 @@ it('puts no person on a task whose source is Yak itself', function () {
     expect($turn['text'])->not->toContain('[Yak: request from')
         ->and($turn['message']->author_user_id)->toBeNull()
         ->and($turn['message']->author_name)->toBeNull();
+});
+
+it('lets the one Yak person steer a turn asked for by a Slack sender without an account, until a second person works in the thread', function () {
+    $context = pendingRunYak(['source' => 'slack', 'started_by_user_id' => null, 'author_user_id' => null, 'author_name' => 'Jonas Lund']);
+    app(ThreadCommands::class)->shouldReceive('steer', 'setModel', 'setEffort');
+    (new RunYakJob($context['task']))->handle();
+    // The runner reports itself busy once the turn goes out; the fake runner never does.
+    $thread = $context['thread']->refresh();
+    $thread->forceFill(['runner_state' => RunnerState::Busy])->save();
+    $send = fn (User $person, string $text, ?string $model = null): string => app(ThreadMessageSender::class)->send($thread->refresh(), $person, new ThreadMessageInput($text, $model, null, (string) Str::uuid(), MessageDelivery::Steer, null))->status;
+
+    expect($send($this->priya, 'Keep the old column', 'opus'))->toBe('sent')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0)
+        ->and($thread->refresh()->model)->toBe('opus')
+        ->and($thread->refresh()->hasSharedWork())->toBeFalse();
+
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+
+    expect($send($sam, 'Switch to the new table', 'sonnet'))->toBe('queued')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('author_user_id')->all())->toBe([$sam->id])
+        ->and($thread->refresh()->model)->toBe('opus')
+        ->and($send($this->priya, 'Also rename the button'))->toBe('queued');
+});
+
+it('queues a second Yak person\'s first message behind a turn asked for by a Slack sender, and it does not answer the open question', function () {
+    $context = pendingRunYak(['source' => 'slack', 'started_by_user_id' => null, 'author_user_id' => null, 'author_name' => 'Jonas Lund']);
+    app(ThreadCommands::class)->shouldReceive('steer', 'setModel', 'setEffort', 'answerQuestion');
+    (new RunYakJob($context['task']))->handle();
+    $thread = $context['thread']->refresh();
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_generation' => 1])->save();
+    $send = fn (User $person, string $text, ?string $model = null): string => app(ThreadMessageSender::class)->send($thread->refresh(), $person, new ThreadMessageInput($text, $model, null, (string) Str::uuid(), MessageDelivery::Steer, null))->status;
+
+    expect($send($this->priya, 'Keep the old column'))->toBe('sent');
+
+    questionLineFor($thread, [widthQuestion()]);
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    $modelBefore = $thread->refresh()->model;
+
+    expect(ThreadLiveQuestions::isOpen($context['task']->refresh()))->toBeTrue()
+        ->and($send($sam, 'Desktop', 'opus'))->toBe('queued')
+        ->and(ThreadLiveQuestions::isOpen($context['task']->refresh()))->toBeTrue()
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('author_user_id')->all())->toBe([$sam->id])
+        ->and($thread->refresh()->model)->toBe($modelBefore);
 });

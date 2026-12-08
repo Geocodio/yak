@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
-use App\Enums\RunnerState;
+use App\Enums\QueuePauseReason;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -11,6 +11,7 @@ use App\Jobs\FlushSteeringMessagesJob;
 use App\Models\CoOwnerRequest;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -18,8 +19,10 @@ use App\Services\CoOwner\EarlyWarningState;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -153,7 +156,7 @@ it('turns a refused thread action into a redirect back with the error, only on t
         ->assertSessionMissing('error');
 });
 
-it('publishes the thread state when a queued message is queued, edited, switched and withdrawn', function () {
+it('publishes the thread state when a queued message is queued, edited and withdrawn', function () {
     [$thread, $run] = runningTurnFor();
     YakTask::factory()->create(['thread_id' => $thread->id]);
     $author = User::factory()->create();
@@ -164,8 +167,6 @@ it('publishes the thread state when a queued message is queued, edited, switched
         $message = app(ThreadTurns::class)->steer($thread, 'Then update the docs', $author, null, source: 'thread', isQueueOnly: true);
     });
     expectShowChanged($thread, fn () => $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['text' => 'Then the README'])->assertRedirect());
-    $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
-    expectShowChanged($thread, fn () => $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'steer'])->assertRedirect());
     expectShowChanged($thread, fn () => $this->actingAs($author)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertRedirect());
 });
 
@@ -174,6 +175,7 @@ it('publishes the thread state when a message is queued from a channel and when 
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
 
     expectShowChanged($thread, fn () => PendingSteeringMessage::queueFor($task, 'from slack', 'slack'));
+    PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
     expectShowChanged($thread, fn () => PendingSteeringMessage::drainFor($task));
 });
 
@@ -184,4 +186,44 @@ it('publishes the thread state when the flush job hands channel replies to a fol
 
     expectShowChanged($thread, fn () => (new FlushSteeringMessagesJob($task->id))->handle(app(FollowUpTaskFactory::class)));
     expect(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('changes the show key of a shared thread when the queue pauses, is reordered, or a new run starts', function () {
+    $task = showChangedTask(['status' => TaskStatus::Running]);
+    $thread = Thread::findOrFail($task->thread_id);
+    $jonas = User::factory()->create();
+    app(ThreadParticipants::class)->record($thread, $this->user);
+    app(ThreadParticipants::class)->record($thread, $jonas);
+    $first = PendingSteeringMessage::queueFor($task, 'Rename the helper', 'thread', authorUserId: $jonas->id);
+    $second = PendingSteeringMessage::queueFor($task, 'Update the readme', 'thread', authorUserId: $jonas->id);
+    $keys = [ThreadShowChanged::key($thread->id)];
+
+    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped, 'queue_paused_by_user_id' => $jonas->id, 'queue_paused_at' => now()])->save();
+    $keys[] = ThreadShowChanged::key($thread->id);
+
+    $first->forceFill(['position' => 2])->saveQuietly();
+    $second->forceFill(['position' => 1])->saveQuietly();
+    $keys[] = ThreadShowChanged::key($thread->id);
+
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    $keys[] = ThreadShowChanged::key($thread->id);
+
+    expect(array_unique($keys))->toHaveCount(4);
+});
+
+it('publishes one thread state per turn start and reads no run for the key of a thread with one person', function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort');
+    [$thread, $task] = threadWithTask();
+
+    $events = threadEventsDuring($thread, fn () => app(ThreadTurns::class)->start($task, 'Add the export', $this->user, null));
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    ThreadShowChanged::key($thread->id);
+    $runQueries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'task_runs') && str_contains($query, 'max('))->values()->all();
+    DB::disableQueryLog();
+
+    expect(array_values(array_filter($events, fn (array $data): bool => isset($data['showKey']))))->toHaveCount(1)
+        ->and($runQueries)->toBe([]);
 });

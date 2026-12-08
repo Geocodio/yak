@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $user_id
  * @property int $thread_id
  * @property CarbonImmutable $last_seen_at
+ * @property int|null $last_read_sequence The thread's event sequence when the person last looked; null on rows written before it was stored.
  */
 class ThreadView extends Model
 {
@@ -26,7 +27,7 @@ class ThreadView extends Model
     {
         self::query()->updateOrCreate(
             ['user_id' => $user->id, 'thread_id' => $thread->id],
-            ['last_seen_at' => now()],
+            ['last_seen_at' => now(), 'last_read_sequence' => (int) $thread->event_sequence],
         );
     }
 
@@ -35,7 +36,7 @@ class ThreadView extends Model
      */
     protected function casts(): array
     {
-        return ['last_seen_at' => 'immutable_datetime'];
+        return ['last_seen_at' => 'immutable_datetime', 'last_read_sequence' => 'integer'];
     }
 
     /**

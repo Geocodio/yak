@@ -17,14 +17,14 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-test('a waiting message switches between queued and steered', function () {
+test('a waiting message stays queued when no turn can take its switch to steer', function () {
     $task = YakTask::factory()->create(['status' => TaskStatus::Running]);
     $message = PendingSteeringMessage::queueFor($task, 'also handle IPv6', 'dashboard');
 
     $this->patch(route('threads.queued-messages.update', [$task->thread, $message->id]), ['mode' => 'steer'])
         ->assertRedirect(TaskPageUrl::forOrLog($task));
 
-    expect($message->fresh()->mode)->toBe(SteeringMode::Steer);
+    expect($message->fresh()->mode)->toBe(SteeringMode::Queue);
 
     $this->patch(route('threads.queued-messages.update', [$task->thread, $message->id]), ['mode' => 'queue']);
 

@@ -82,7 +82,9 @@ final class SpeakerLine
      * comes from (when the source is a service) and that Yak does not vouch for it. `thread` or an empty string says
      * it is unverified without naming a service.
      *
-     * @param  'request'|'steer'  $kind
+     * `decision` names the person who answered, so its line reads `[Yak: decision by Name]`.
+     *
+     * @param  'request'|'steer'|'comment'|'note set'|'decision'  $kind
      */
     public static function wrap(string $kind, ?string $name, string $text, ?string $unverifiedSource = null): string
     {
@@ -100,7 +102,9 @@ final class SpeakerLine
             $sender .= ($service === null ? ', a name' : ", a name from {$service}") . ' that Yak has not verified';
         }
 
-        return "[Yak: {$kind} from {$sender}]\n\n" . self::neutralise($text);
+        $preposition = $kind === 'decision' ? 'by' : 'from';
+
+        return "[Yak: {$kind} {$preposition} {$sender}]\n\n" . self::neutralise($text);
     }
 
     private static function serviceName(string $source): ?string

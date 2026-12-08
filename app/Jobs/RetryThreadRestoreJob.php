@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\ThreadBlockReason;
 use App\Models\Thread;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadSandbox;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,6 +20,9 @@ class RetryThreadRestoreJob implements ShouldQueue
     use Queueable;
 
     public const RELEASE_LIMIT = 20;
+
+    /** The blocks a finished restore lifts, after which the waiting requests start. */
+    private const LIFTED_BY_RESTORE = [ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RestoreFailed];
 
     public int $timeout = 900;
 
@@ -36,6 +40,7 @@ class RetryThreadRestoreJob implements ShouldQueue
     public function handle(ThreadSandbox $sandbox): void
     {
         try {
+            $wasBlocked = in_array(Thread::query()->withoutGlobalScopes()->whereKey($this->thread->id)->value('blocked_reason'), self::LIFTED_BY_RESTORE, true);
             $wake = $sandbox->restoreIfNeeded($this->thread);
             $canWait = $this->attempts() <= self::RELEASE_LIMIT;
 
@@ -58,6 +63,10 @@ class RetryThreadRestoreJob implements ShouldQueue
             }
 
             $this->clearGuard();
+
+            if ($wasBlocked && $wake?->ready === true && Thread::query()->withoutGlobalScopes()->whereKey($this->thread->id)->value('blocked_reason') === null) {
+                app(QueuedMessageRunner::class)->startNext($this->thread, resumedBecause: 'resumed after the sandbox was ready');
+            }
         } catch (Throwable $exception) {
             $this->clearGuard();
 

@@ -4,6 +4,7 @@ import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAgentsData } from '@/types/thread-agents';
+import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
     repo: string;
@@ -164,9 +165,11 @@ export type SharedFile = {
     createdAt: string;
     /** When the latest later version was saved; null while the file is unchanged. */
     updatedAt: string | null;
+    /** The first version whose bytes Yak keeps; null for a file not saved since Yak started keeping them. */
+    keptFromVersion: number | null;
     /** Each later version of the file (the first is the card itself), oldest first. */
     versions: { version: number; anchorSequence: number | null; createdAt: string; sizeBytes: number; askedBy: PersonRef[] }[];
-    /** Who asked for the latest version: its requester, then its steerers. Empty when nobody is marked. */
+    /** Who asked for the latest version: its requester, then its steerers, then the authors of the notes it answered. Empty when nobody is marked. */
     askedBy: PersonRef[];
     /** Who asked for the first version, the one the card in the conversation shows. */
     firstAskedBy: PersonRef[];
@@ -200,6 +203,21 @@ export type ThreadRunDetails = {
     completedAt: string | null;
     errorLog: string | null;
     errorLogTruncated: boolean;
+};
+
+export type ThreadRecapItem = {
+    kind: 'request' | 'comment' | (string & {});
+    at: string;
+    person: PersonRef | null;
+    text: string;
+    sequence: number;
+};
+
+export type ThreadRecap = {
+    since: string | null;
+    afterSequence: number | null;
+    items: ThreadRecapItem[];
+    hasEarlier: boolean;
 };
 
 export type ThreadRunSummary = { runId: string; afterSequence: number; durationSeconds: number; stepCount: number; isRetry: boolean; model: string | null; /** The run's turn has not ended. */ isActive: boolean; startedAt: string | null;
@@ -309,12 +327,18 @@ export type ThreadPageData = {
     ciChecks: ThreadCiChecks | null;
     /** Web only: the element id of each follow-up task's first message, by the task's public id, for old `#turn-<id>` links. */
     turnAnchors: Record<string, string>;
+    /** Present only while the install setting for notes on the running app is on. */
+    appNotes?: ThreadAppNotes;
     /** The stop card is the head task's own expired co-owner request; web only. */
     isExpiredCoOwnerStop: boolean;
     /** Web only: every message waiting for the next turn, from any channel, with what this viewer may do to each. */
     queuedMessages: ThreadQueuedMessage[];
+    /** Web only: the queue above the composer, or null while no request waits. */
+    queue: ThreadQueue | null;
     /** Web only: the runs of the thread, so each answer can offer its full log. */
     runs: ThreadRunSummary[];
+    /** Web only: what happened since the viewer last left, or null. */
+    recap: ThreadRecap | null;
     /** Web only: Claude's agents and workflows and the sub-threads, for the Agents panel. */
     agents: ThreadAgentsData;
     /** Web only: the slash commands the composer offers, Yak's own first. */
@@ -363,6 +387,21 @@ export type ThreadQueuedMessage = {
     canRemove: boolean;
     canEditText: boolean;
     attachments: AttachmentData[];
+    /** Who wrote it; only once the thread has shared work. */
+    author: PersonRef | null;
+    /** 1-based place among the waiting requests; null for a steer. */
+    position: number | null;
+};
+
+/** Mirrors ThreadQueueData. */
+export type ThreadQueue = {
+    state: 'working' | 'paused' | 'waiting';
+    workingFor: { person: PersonRef | null; text: string } | null;
+    hasAgentsRunning: boolean;
+    pause: { reason: 'stopped' | 'failed' | 'blocked' | 'decision'; label: string; by: PersonRef | null; at: string | null; canResume: boolean } | null;
+    /** A request waits, no turn runs and nothing pauses the queue: Resume starts it. */
+    canResume: boolean;
+    accountNote: string | null;
 };
 
 /** Claude's questions with every option and the ones the person picked; mirrors ThreadBuilder::answeredQuestions(). */
@@ -407,6 +446,10 @@ export type ThreadMessage = {
     review?: ThreadReview | null;
     /** Set when the message answers Claude's questions; shown as a card in place of its text. */
     answeredQuestions?: ThreadAnsweredQuestions | null;
+    /** Set when the message is a set of notes pinned to the work; shown as a card of numbered notes. */
+    noteSet?: ThreadNoteSet | null;
+    /** Set when the message is a request that waited on a decision, or the pick or mix that settles one. */
+    decision?: { id: number; role: 'request' | 'both' | 'pick' | 'mix' } | null;
     uuid: string | null;
     text: string;
     authorName: string;
@@ -544,3 +587,6 @@ export type RepositoryProgressData = {
     repositories: { repo: string; role: 'primary' | StartRepositoryRole; status: 'queued' | 'cloning' | 'setup' | 'ready' | 'failed' }[];
     isReady: boolean;
 };
+
+/** What the Preview tab needs to offer notes on the running app; absent while the install setting is off. */
+export type ThreadAppNotes = { policyRewrite: boolean; repositorySlug: string | null };

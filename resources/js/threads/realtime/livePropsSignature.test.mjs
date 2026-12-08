@@ -18,3 +18,12 @@ test('stays the same when nothing behind the props changed', () => {
 test('changes when the cards above the composer change, so the page reloads its props', () => {
     assert.notEqual(livePropsSignature('t1', { turn: null, thread: thread({ showKey: 'a1' }) }), livePropsSignature('t1', { turn: null, thread: thread({ showKey: 'b2' }) }));
 });
+
+test('changes when a decision is raised or answered, so the queue reloads, and not for a preference', () => {
+    const decision = (state, choice = null) => ({ data: { id: 3, state, choice } });
+    const sign = (decisions) => livePropsSignature('t1', { turn: null, thread: thread(), decisions });
+
+    assert.notEqual(sign([]), sign([decision('open')]));
+    assert.notEqual(sign([decision('open')]), sign([decision('settled', 'first')]));
+    assert.equal(sign([decision('variants', 'both')]), sign([decision('variants', 'both')]));
+});

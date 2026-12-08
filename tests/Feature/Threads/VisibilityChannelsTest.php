@@ -75,7 +75,7 @@ it('gives a shared person the member payload on the presence channel', function 
 
     $response = authorizeVisibilityChannel($this, $world->other, $presence)->assertOk();
 
-    expect(json_decode($response->json('channel_data'), true)['user_info'])->toBe(['id' => $world->other->id, 'name' => $world->other->name]);
+    expect(json_decode($response->json('channel_data'), true)['user_info'])->toBe(['id' => $world->other->id, 'name' => $world->other->name, 'firstName' => explode(' ', trim($world->other->name))[0], 'initials' => $world->other->initials(), 'avatarUrl' => $world->other->avatar_url, 'colour' => null]);
 });
 
 it('opens the channels to a teammate when the thread is team visible', function () {

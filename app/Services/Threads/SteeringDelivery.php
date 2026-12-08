@@ -45,14 +45,16 @@ class SteeringDelivery
                 return true;
             }
 
-            if ($message->model !== null && $message->model !== $locked->runner_model) {
+            // Only the person Claude works for may switch the model or effort of its turn.
+            $isExplicitChoice = $message->model !== null || $message->effort !== null;
+            $mayChangeModel = $isExplicitChoice && TurnRequester::mayRedirectAs($run, $message->author_user_id);
+
+            if ($mayChangeModel && $message->model !== null && $message->model !== $locked->runner_model) {
                 $this->commands->setModel($locked, $message->model);
                 $locked->forceFill(['model' => $message->model])->save();
             }
 
-            $isExplicitChoice = $message->model !== null || $message->effort !== null;
-
-            if ($isExplicitChoice && $message->effort !== $locked->runner_effort) {
+            if ($mayChangeModel && $message->effort !== $locked->runner_effort) {
                 $this->commands->setEffort($locked, $message->effort);
                 $locked->forceFill(['effort' => $message->effort])->save();
             }

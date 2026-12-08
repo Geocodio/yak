@@ -1,5 +1,6 @@
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { PersonRef } from '@/types/people';
+import type { ThreadDecision } from '@/types/thread-decisions';
 
 export type CutReason = 'stopped' | 'restarted';
 
@@ -106,7 +107,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision';
 
 export type ThreadEventDataMap = {
     entry: TranscriptEntry;
@@ -117,6 +118,8 @@ export type ThreadEventDataMap = {
     thread: { status: ThreadStatus; sandboxState: string; runnerState: string; blockedReason: string | null; pullRequestOpening?: 'opening' | 'failed' | null; ownerSide?: 'yak' | 'device'; showKey?: string };
     'message.state': { uuid: string; state: 'sent' | 'queued' | 'started' | 'completed' | 'cancelled' };
     'diff.updated': Record<string, never>;
+    /** A note was added, changed, sent, answered or moved; live only, with no data. */
+    'notes.changed': Record<string, never>;
     child: ChildCardData;
     'child.result': Omit<ChildResultData, 'at'>;
     repository: RepositoryCardData;
@@ -125,7 +128,11 @@ export type ThreadEventDataMap = {
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued'; actor: PersonRef; forPerson: PersonRef | null; text: string | null };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
+    /** A teammate's comment: context for the team that Claude reads and never acts on. */
+    comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
+    /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
+    decision: ThreadDecision;
 };
 
 export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
@@ -137,8 +144,6 @@ export type ThreadEventEnvelope<T extends ThreadEventType = ThreadEventType> = {
 
 /** Sent instead of the envelope when it would exceed the broadcast size cap; fetch it over HTTP. */
 export type ThreadEventPointer = { sequence: number; pointer: true };
-
-export type Viewer = { id: number; name: string };
 
 export type ThreadEventState = {
     entries: TranscriptEntry[];
@@ -155,11 +160,16 @@ export type ThreadEventState = {
     childResults: { sequence: number; data: ChildResultData }[];
     /** Every attributed action, in order, each with the sequence and time it was recorded. */
     actions: { sequence: number; at: string; data: ThreadEventDataMap['action'] }[];
+    /** Every comment in the order it arrived; a repeated id replaces its entry in place. */
+    comments: { sequence: number; at: string; data: ThreadEventDataMap['comment'] }[];
+    /** Every decision, in the order its first event arrived, with the latest record and the sequences at which its variants and its pick first showed. */
+    decisions: { sequence: number; at: string; data: ThreadDecision; variantsSequence: number | null; pickSequence: number | null }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */
     agents: Record<string, ThreadAgent>;
-    viewers: Viewer[];
+    /** How many `notes.changed` events arrived; the notes store reads again when it changes. */
+    notesVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
     lastSequence: number;
 };

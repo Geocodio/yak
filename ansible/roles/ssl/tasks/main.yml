@@ -26,7 +26,7 @@
 
 - name: Download Caddy binary with DNS-01 provider plugin
   ansible.builtin.get_url:
-    url: "https://caddyserver.com/api/download?os=linux&arch=amd64&p=github.com%2Fcaddy-dns%2F{{ caddy_dns_provider }}"
+    url: "https://caddyserver.com/api/download?os=linux&arch=amd64&p=github.com%2Fcaddy-dns%2F{{ caddy_dns_provider }}{{ '&p=github.com%2Fcaddyserver%2Freplace-response' if yak_thread_app_notes | default(false) else '' }}"
     dest: /usr/bin/caddy
     mode: "0755"
     owner: root

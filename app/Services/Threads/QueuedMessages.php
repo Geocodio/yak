@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Decisions\ThreadDecisions;
+use App\Services\Threads\Notes\ThreadNotes;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -26,6 +28,8 @@ class QueuedMessages
     public const NOT_YOUR_MESSAGE_SENTENCE = 'Only the person who wrote this message can change its text.';
 
     public const REVIEW_SENTENCE = 'A GitHub review waits for the follow-up, so the reviewer is asked to look again.';
+
+    public const NOTE_SET_SENTENCE = 'A note set waits for its turn and cannot be added to the current work.';
 
     public const BUSY_SENTENCE = 'Yak is busy with this conversation. Try again in a few seconds.';
 
@@ -46,15 +50,21 @@ class QueuedMessages
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
 
+            // The team decided on the text a decision card showed, so a held request or one that carries a card stays as it is.
+            if ($pending->decision !== null || ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread))) {
+                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
             if ($text !== null && $text !== $pending->text && ! $pending->canEditTextBy($actingUser)) {
                 throw new ThreadActionRefused(ThreadActionRefused::NOT_YOUR_MESSAGE, self::NOT_YOUR_MESSAGE_SENTENCE, [], 403);
             }
 
             if ($mode === SteeringMode::Steer && ! $pending->canSteer()) {
-                throw ValidationException::withMessages(['mode' => self::REVIEW_SENTENCE]);
+                throw ValidationException::withMessages(['mode' => $pending->note_set === null ? self::REVIEW_SENTENCE : self::NOTE_SET_SENTENCE]);
             }
 
             $changesMode = $mode !== null && $mode !== $pending->mode;
+
             $pending->update(array_filter(['mode' => $mode, 'text' => $text], fn (mixed $value): bool => $value !== null));
 
             if ($changesMode && $thread !== null) {
@@ -66,7 +76,11 @@ class QueuedMessages
                     $pending->forceFill(['uuid' => (string) Str::uuid()])->save();
                 }
 
-                $this->delivery->deliver($thread, $pending);
+                // A steer no turn can take waits as the sender's own request, and nothing is announced.
+                if (! $this->delivery->deliver($thread, $pending)) {
+                    $pending->forceFill(['mode' => SteeringMode::Queue])->save();
+                    $action = null;
+                }
             }
 
             return $pending;
@@ -90,8 +104,21 @@ class QueuedMessages
         $this->shortTransaction(function () use ($rootTask, $message, &$action): void {
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
+
+            if ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {
+                throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
             $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
             $pending->withdraw();
+
+            if ($pending->note_set !== null) {
+                app(ThreadNotes::class)->returnToReady($pending);
+            }
+
+            if ($thread !== null) {
+                app(ThreadQueue::class)->clearWhenNothingWaits($thread);
+            }
         });
 
         if ($action !== null && $actingUser !== null) {

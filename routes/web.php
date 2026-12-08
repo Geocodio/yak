@@ -105,8 +105,10 @@ use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
+use App\Http\Controllers\Threads\ThreadCommentController;
 use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
+use App\Http\Controllers\Threads\ThreadDecisionController;
 use App\Http\Controllers\Threads\ThreadDestroyController;
 use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
@@ -116,7 +118,10 @@ use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
+use App\Http\Controllers\Threads\ThreadNoteController;
+use App\Http\Controllers\Threads\ThreadPeopleController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
+use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
@@ -355,9 +360,20 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('thread.drive')
         ->name('threads.stop');
     Route::middleware('thread.drive')->group(function (): void {
+        Route::get('threads/{thread}/people', ThreadPeopleController::class)->name('threads.people.index');
+        Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
+        Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
+        Route::post('threads/{thread}/notes', [ThreadNoteController::class, 'store'])->name('threads.notes.store');
+        Route::post('threads/{thread}/decisions', [ThreadDecisionController::class, 'store'])->name('threads.decisions.store');
+        Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
+            Route::post('threads/{thread}/decisions/{decision}/choice', [ThreadDecisionController::class, 'choose'])->name('threads.decisions.choose');
+            Route::put('threads/{thread}/decisions/{decision}/preference', [ThreadDecisionController::class, 'prefer'])->name('threads.decisions.prefer');
+            Route::post('threads/{thread}/decisions/{decision}/pick', [ThreadDecisionController::class, 'pick'])->name('threads.decisions.pick');
+            Route::patch('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'update'])->name('threads.notes.update');
+            Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');
             Route::post('threads/{thread}/agents/{agent:task_id}/stop', [ThreadAgentController::class, 'stop'])->name('threads.agents.stop');
             Route::post('threads/{thread}/agents/{agent:task_id}/messages', [ThreadAgentController::class, 'message'])->name('threads.agents.messages.store');
         });
@@ -380,6 +396,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('threads/{thread}/co-owner/candidates', [ThreadCoOwnerController::class, 'candidates'])->name('threads.co-owner.candidates');
         Route::patch('threads/{thread}/queued-messages/{message}', [ThreadQueuedMessageController::class, 'update'])->name('threads.queued-messages.update');
         Route::delete('threads/{thread}/queued-messages/{message}', [ThreadQueuedMessageController::class, 'destroy'])->name('threads.queued-messages.destroy');
+        Route::post('threads/{thread}/queue/resume', [ThreadQueueController::class, 'resume'])->name('threads.queue.resume');
+        Route::put('threads/{thread}/queue/order', [ThreadQueueController::class, 'order'])->name('threads.queue.order');
     });
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');

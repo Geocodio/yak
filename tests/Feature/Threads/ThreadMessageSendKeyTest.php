@@ -275,11 +275,16 @@ it('does not send a drained message again when its key is repeated after the cac
     $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
 
     $started = app(QueuedMessageRunner::class)->afterTurn($run->refresh());
+    expect($started?->prompt)->toContain('Then update the docs')->not->toContain('And run the linter');
+    $started->forceFill(['turn_state' => TurnState::Completed])->save();
+    $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+
+    $last = app(QueuedMessageRunner::class)->afterTurn($started->refresh());
     $turnCount = TaskRun::query()->where('thread_id', $thread->id)->count();
     $rowCount = ThreadTurnMessage::query()->count();
-    expect($started?->prompt)->toContain('Then update the docs')->toContain('And run the linter')
+    expect($last?->prompt)->toContain('And run the linter')->not->toContain('Then update the docs')
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
-    $started->forceFill(['turn_state' => TurnState::Completed])->save();
+    $last->forceFill(['turn_state' => TurnState::Completed])->save();
     $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
     Cache::flush();
 
@@ -320,7 +325,7 @@ it('still answers a repeated send key with the first message after a retry folde
     $user = User::factory()->create();
     $message = PendingSteeringMessage::query()->create(['root_task_id' => $task->rootTask()->id, 'text' => 'Then update the docs', 'source' => 'thread', 'mode' => SteeringMode::Queue, 'author_name' => $user->name, 'author_user_id' => $user->id, 'uuid' => (string) Str::uuid(), 'send_key' => SEND_KEY]);
 
-    PendingSteeringMessage::drainFor($task);
+    PendingSteeringMessage::drainFor($task, $message);
     Cache::flush();
     $replayed = app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Then update the docs', null, null, SEND_KEY, MessageDelivery::AfterTurn, null));
 

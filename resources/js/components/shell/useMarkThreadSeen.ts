@@ -7,10 +7,30 @@ import { seen } from '@/routes/threads';
 
 let pendingPosts = 0;
 
-function postSeen(threadId: string): Promise<void> {
+/** True while the thread page asks for the recap of a return to the tab: no seen post may reach the server first. */
+let isSeenHeld = false;
+
+/**
+ * Holds every seen post until `answered` settles. The thread page calls it when the person comes back to a hidden tab,
+ * so the recap it reloads is built from where they left, not from a position a seen post just moved.
+ */
+export function holdSeenUntil(answered: Promise<unknown>): void {
+    isSeenHeld = true;
+    void answered.finally(() => {
+        isSeenHeld = false;
+    });
+}
+
+/** Seen is posted only for a page the person can see; a hidden tab is a person who left. */
+function isLooking(): boolean {
+    return document.visibilityState === 'visible' && !isSeenHeld;
+}
+
+function postSeen(threadId: string, { keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     pendingPosts += 1;
     // A plain request: the endpoint answers 204, which an Inertia visit reports as an invalid response.
-    return fetch(seen.url(threadId), { method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken() } })
+    // `keepalive` lets the request outlive a page that is closing.
+    return fetch(seen.url(threadId), { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'X-XSRF-TOKEN': csrfToken() } })
         .then(() => undefined)
         .catch(() => undefined)
         .finally(() => {
@@ -23,13 +43,14 @@ function postSeen(threadId: string): Promise<void> {
  * happens when a turn finishes while the person watches. It never posts while
  * another seen post is in flight. A row with an unread sub-thread stays unread
  * whatever is posted for it, so that row costs one request per thread, not one
- * per refresh.
+ * per refresh. A hidden tab posts nothing: the list refreshes there too, and
+ * the person is not looking.
  */
 export function useKeepThreadSeen(threadId: string | null, data: ThreadListData | null): void {
     const postedForSubThreads = useRef<string | null>(null);
 
     useEffect(() => {
-        if (threadId === null || data === null || pendingPosts > 0) {
+        if (threadId === null || data === null || pendingPosts > 0 || !isLooking()) {
             return;
         }
         const rows = [...data.starred, ...data.needsYou, ...data.threads].flatMap((row) => [row, ...row.children]);
@@ -47,7 +68,11 @@ export function useKeepThreadSeen(threadId: string | null, data: ThreadListData 
     }, [threadId, data]);
 }
 
-/** Posts `threads.seen` once per thread id while its page stays open. */
+/**
+ * Posts `threads.seen` once when a thread page opens and again when the person leaves it: another page, a hidden tab
+ * or a closed page. The stored position is where the person left, so it is never posted while they scroll or read,
+ * and a tab that is already hidden posts nothing more when it closes or moves on.
+ */
 export function useMarkThreadSeen(url: string): void {
     const postedId = useRef<string | null>(null);
     const threadId = threadIdOfUrl(url);
@@ -57,10 +82,30 @@ export function useMarkThreadSeen(url: string): void {
             postedId.current = null;
             return;
         }
-        if (postedId.current === threadId) {
-            return;
+        if (postedId.current !== threadId) {
+            postedId.current = threadId;
+            if (isLooking()) {
+                void postSeen(threadId);
+            }
         }
-        postedId.current = threadId;
-        void postSeen(threadId);
+
+        const leave = () => {
+            if (isLooking()) {
+                void postSeen(threadId, { keepalive: true });
+            }
+        };
+        const leaveWhenHidden = () => {
+            if (document.visibilityState === 'hidden' && !isSeenHeld) {
+                void postSeen(threadId, { keepalive: true });
+            }
+        };
+        document.addEventListener('visibilitychange', leaveWhenHidden);
+        window.addEventListener('pagehide', leave);
+
+        return () => {
+            document.removeEventListener('visibilitychange', leaveWhenHidden);
+            window.removeEventListener('pagehide', leave);
+            leave();
+        };
     }, [threadId]);
 }

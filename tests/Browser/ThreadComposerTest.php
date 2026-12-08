@@ -5,10 +5,13 @@ use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
+use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Threads\ThreadBusy;
+use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
 
@@ -90,6 +93,39 @@ it('shows Stop only while Claude works and posts the stop', function () {
     $page->wait(3)->assertNoJavaScriptErrors();
 });
 
+it('says whose work a stop would end', function (string $theme) {
+    $sam = User::factory()->create(['name' => 'Sam Example']);
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $sam->id, 'owner_user_id' => $sam->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $sam->id]);
+    app(ThreadParticipants::class)->record($thread, $sam);
+    app(ThreadParticipants::class)->record($thread, $jonas);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
+    $this->actingAs($sam);
+    $this->mock(ThreadTurns::class, function ($mock) {
+        $mock->shouldReceive('stop')->once();
+    });
+
+    $page = ($theme === 'dark' ? visit("/threads/{$thread->public_id}")->inDarkMode() : visit("/threads/{$thread->public_id}"))->resize(1280, 800);
+    $page->hover('[data-testid="thread-stop"]')->wait(1);
+    $page
+        ->assertSeeIn('[data-testid="thread-stop-hint"]', "Stops Claude's work for Jonas")
+        ->screenshot(filename: "step-2-stop-hint-{$theme}");
+    $page->click('[data-testid="thread-stop"]')->wait(2)->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('gives Stop no hint in a thread with one person', function () {
+    [$user, $thread] = composerThread();
+    TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    $this->actingAs($user);
+
+    visit("/threads/{$thread->public_id}")->hover('[data-testid="thread-stop"]')->wait(1)
+        ->assertMissing('[data-testid="thread-stop-hint"]')
+        ->assertNoJavaScriptErrors();
+});
+
 it('explains why the composer is disabled', function (array $attributes, string $copy) {
     [$user, $thread] = composerThread();
     $thread->update($attributes);
@@ -133,7 +169,7 @@ it('shows a refused message with its reason and puts the text back on Edit', fun
     [$user, $thread] = composerThread();
     $this->actingAs($user);
     $this->mock(ThreadTurns::class, function ($mock) {
-        $mock->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+        $mock->shouldReceive('start')->once()->andThrow(new ThreadNotOwnedByYak('A device owns this thread.'));
     });
 
     $page = visit("/threads/{$thread->public_id}");
@@ -141,7 +177,7 @@ it('shows a refused message with its reason and puts the text back on Edit', fun
         ->click('[data-testid="thread-send"]');
     $page->wait(2)
         ->assertSeeIn('[data-testid="thread-message-unsent"]', 'Hello')
-        ->assertSeeIn('[data-testid="thread-message-unsent-status"]', 'Not sent. This thread is already starting a turn.')
+        ->assertSeeIn('[data-testid="thread-message-unsent-status"]', 'Not sent. Your computer is working on this thread. Hand it back to Yak before sending a message.')
         ->assertScript("document.querySelector('[data-testid=\"thread-composer-input\"]').value", '')
         ->click('[data-testid="thread-message-unsent-edit"]');
     $page->wait(1)

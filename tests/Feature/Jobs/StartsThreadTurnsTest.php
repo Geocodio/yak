@@ -122,13 +122,13 @@ it('leaves a turn that waits for an account to the driver', function () {
     $this->job->assertNotReleased();
 });
 
-it('cancels the turn and holds the job while a usage limit blocks the thread', function () {
+it('writes no turn and holds the job while a usage limit blocks the thread', function () {
     $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
 
     $started = $this->job->start($this->repository);
 
     expect($started)->toBeFalse()
-        ->and(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Interrupted)
+        ->and(TaskRun::query()->count())->toBe(0)
         ->and($this->task->refresh()->status)->toBe(TaskStatus::Pending);
     $this->job->assertReleased(300);
 });
@@ -139,7 +139,8 @@ it('fails the task when the account is not usable', function () {
     $started = $this->job->start($this->repository);
 
     expect($started)->toBeFalse()
-        ->and($this->job->failure)->toContain('account_expired');
+        ->and($this->job->failure)->toContain('account_expired')
+        ->and(TaskRun::query()->count())->toBe(0);
     $this->job->assertNotReleased();
 });
 

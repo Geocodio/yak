@@ -2,9 +2,11 @@
 
 use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
@@ -14,11 +16,14 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\SendKeys;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSharing;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Tests\Support\ContractFixture;
 
 require_once __DIR__ . '/../../../../Support/ThreadTurnHelpers.php';
@@ -241,4 +246,30 @@ it('refuses without a token, with a revoked phone and with a computer token', fu
 
     [, $computerHeaders] = phoneWithHeaders(['user_id' => $user->id], isPhone: false);
     $this->postJson(appThreadPath($thread, '/messages'), $body, $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+});
+
+it('keeps a phone user\'s waiting message without a stored pause after a stop, and runs it after their next turn', function () {
+    [$thread, $user] = idleThreadForApp();
+    app(ThreadCommands::class)->shouldReceive('interrupt', 'steer', 'setEffort');
+    $headers = phoneHeadersFor($user);
+    $send = fn (string $text, string $delivery = 'steer') => $this->postJson(appThreadPath($thread, '/messages'), ['message' => $text, 'send_key' => (string) Str::uuid(), 'delivery' => $delivery], $headers)->assertOk()->json('status');
+
+    expect($send('Add the export'))->toBe('sent')
+        ->and($send('Then update the docs', 'after_turn'))->toBe('queued');
+
+    $this->postJson(appThreadPath($thread, '/stop'), [], $headers)->assertOk();
+
+    expect($thread->refresh()->only(['queue_paused_reason', 'queue_paused_by_user_id', 'queue_paused_at']))->toBe(['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);
+
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    expect($send('Fix the header'))->toBe('sent');
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    $next = app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($next)->not->toBeNull()
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0)
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $next->id)->where('text', 'Then update the docs')->exists())->toBeTrue();
 });

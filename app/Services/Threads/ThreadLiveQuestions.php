@@ -316,13 +316,15 @@ class ThreadLiveQuestions
      * Stores the unconsumed answers as a queued thread message, which the next turn hands to Claude. A reply in
      * words, a hand-off to Claude or a cancel picks no options, so its note is the message.
      */
-    private function queueAnswers(YakTask $task): void
+    private function queueAnswers(YakTask $task): PendingSteeringMessage
     {
         $answered = (array) $task->clarificationAnswersAwaitingResume();
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
-        PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
+        $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
+
+        return $row;
     }
 
     /**
@@ -331,17 +333,13 @@ class ThreadLiveQuestions
      */
     private function sendAsThreadMessage(YakTask $task, Thread $thread): void
     {
-        $this->queueAnswers($task);
+        $row = $this->queueAnswers($task);
 
         if (ThreadTurns::activeTurn($thread) !== null) {
             return;
         }
 
-        $lastRun = $thread->runs()->latest('id')->first();
-
-        if ($lastRun !== null) {
-            DB::afterCommit(fn () => app(QueuedMessageRunner::class)->afterTurn($lastRun, startAfterAnyTurn: true));
-        }
+        DB::afterCommit(fn () => app(QueuedMessageRunner::class)->startNext($thread, ignoresPause: true, requestId: $row->id));
     }
 
     /**

@@ -1,7 +1,10 @@
 {
     "events": {
+        "decision": true,
+        "mention": true,
         "needs_you": true,
         "pull_request": true,
+        "request_started": true,
         "stack_usage": true,
         "turn_finished": false
     }

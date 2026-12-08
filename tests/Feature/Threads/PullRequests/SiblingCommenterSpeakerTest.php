@@ -1,14 +1,20 @@
 <?php
 
+use App\Enums\SteeringMode;
+use App\Enums\TaskRunKind;
+use App\Enums\ThreadLockHolder;
+use App\Enums\TurnState;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
 
@@ -72,3 +78,27 @@ it('stores a sibling commenter\'s steer into a running turn under their name', f
         ?? PendingSteeringMessage::query()->where('text', 'Repository: acme/web. Rename the field.')->sole();
     expect($stored->only(['author_user_id', 'author_name', 'source']))->toBe(['author_user_id' => $sam?->id, 'author_name' => $isLinked ? 'Sam Example' : 'sam', 'source' => 'github_review']);
 })->with(['linked' => true, 'unlinked' => false]);
+
+it('a pull request comment during a turn waits as its own request and runs as a repository event turn', function () {
+    $context = pendingRunYak(['source' => 'dashboard']);
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $run = app(ThreadTurns::class)->start($context['task'], 'Add the export', $priya, null);
+    $row = ThreadRepository::factory()->for($context['thread'])->changes()->withPullRequest(12)->create(['repo' => 'acme-web', 'branch' => 'yak/x']);
+
+    (new StartRepositoryTurnJob($row->id, 'Repository: acme/web. Rename the field.', 5, 'outside-dev'))->handle(app(ThreadTurns::class), app(HeldEvents::class));
+
+    $waiting = PendingSteeringMessage::query()->sole();
+
+    expect($waiting->mode)->toBe(SteeringMode::Queue)
+        ->and($waiting->starts_as)->toBe(PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT)
+        ->and(array_column($context['sent'], 'command'))->not->toContain('steer');
+
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    Thread::query()->whereKey($context['thread']->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    $started = app(QueuedMessageRunner::class)->afterTurn($run);
+
+    expect($started->kind)->toBe(TaskRunKind::RepositoryEvent)
+        ->and($started->prompt)->toContain('[Yak: request from outside-dev, a name from GitHub that Yak has not verified]')
+        ->toContain('Rename the field.')
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});

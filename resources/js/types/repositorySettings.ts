@@ -25,4 +25,6 @@ export type GeneralRepository = Pick<
 
 export type ReviewRepository = Pick<RepositoryDetail, 'slug' | 'defaultBranch' | 'prReviewEnabled' | 'pathExcludes'>;
 
-export type PreviewsRepository = Pick<RepositoryDetail, 'slug' | 'deploymentsEnabled' | 'previewRepairEnabled'>;
+export type PreviewsRepository = Pick<RepositoryDetail, 'slug' | 'deploymentsEnabled' | 'previewRepairEnabled'> & {
+    previewNotesPolicyRewriteEnabled?: boolean;
+};

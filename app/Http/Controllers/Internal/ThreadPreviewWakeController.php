@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Internal;
 
+use App\Models\Repository;
+use App\Models\Thread;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
@@ -44,14 +46,31 @@ class ThreadPreviewWakeController
         $outcome = $this->waker->wake($thread, (int) config('yak.threads.preview_hold_seconds'));
 
         return match ($outcome->state) {
-            'ready' => response('', 200)
-                ->header('X-Upstream-Host', (string) $outcome->host)
-                ->header('X-Upstream-Port', (string) $outcome->port)
-                ->header('X-Yak-Thread-Id', (string) $thread->id),
+            'ready' => $this->withAppNotesPolicy(
+                response('', 200)
+                    ->header('X-Upstream-Host', (string) $outcome->host)
+                    ->header('X-Upstream-Port', (string) $outcome->port)
+                    ->header('X-Yak-Thread-Id', (string) $thread->id),
+                $thread,
+            ),
             'waking', 'waiting_for_slot' => response()->view('threads.preview.waking', ['outcome' => $outcome], 425),
             'failing', 'no_manifest', 'destroyed' => response()->view('threads.preview.waking', ['outcome' => $outcome], 502),
             default => $this->notFound(),
         };
+    }
+
+    /**
+     * Tells the proxy to add the notes script's nonce to the app's script policy.
+     * Only a repository that turned the setting on gets it, and only while the
+     * install setting is on; otherwise no query runs and no header is added.
+     */
+    private function withAppNotesPolicy(Response $response, Thread $thread): Response
+    {
+        if (config('yak.threads.app_notes') && Repository::query()->where('slug', $thread->repo)->value('preview_notes_policy_rewrite_enabled')) {
+            $response->headers->set('X-Yak-App-Notes-Policy', 'rewrite');
+        }
+
+        return $response;
     }
 
     private function notFound(): Response

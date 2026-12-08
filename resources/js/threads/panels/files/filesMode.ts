@@ -4,7 +4,7 @@ import type { ThreadDiffSummary } from '@/types/thread-changes';
 export type FilesMode = 'changed' | 'everything';
 
 /** A request to open one file, raised by a link elsewhere on the page; each request has its own id so the same file can be asked for twice. */
-export type FocusRequest = { path: string; id: number };
+export type FocusRequest = { path: string; id: number; line?: number };
 
 /**
  * The mode the Files view shows: the one asked for, else Changed when the thread

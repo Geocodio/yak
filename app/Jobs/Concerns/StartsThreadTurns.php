@@ -61,6 +61,10 @@ trait StartsThreadTurns
         try {
             $thread = app(ThreadFactory::class)->forTask($this->task);
 
+            if ($this->holdWhileBlocked($thread, $statusWhileWaiting)) {
+                return false;
+            }
+
             if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
                 $this->task->update(['status' => $statusWhileWaiting]);
                 $this->release(60);
@@ -99,7 +103,7 @@ trait StartsThreadTurns
                 $run->forceFill(['kind' => $kind])->save();
             }
 
-            return $this->holdWhileBlocked($thread->refresh(), $statusWhileWaiting);
+            return true;
         } catch (ThreadBusy) {
             // Another turn is starting or running on this thread: wait for it instead of working on the same tree.
             $this->task->update(['status' => $statusWhileWaiting]);
@@ -121,30 +125,28 @@ trait StartsThreadTurns
     }
 
     /**
-     * A turn waiting for an account slot or a sandbox starts on its own, so
-     * the job is done. A usage limit or an unusable account leaves the turn
-     * unable to start: it is cancelled, and the job tries again later or
-     * fails the task.
+     * A usage limit or an unusable account blocks the thread before anything is taken for the turn: no turn is
+     * written, so no waiting message or note is drained into one that would be stopped. A usage limit makes the job
+     * try again later; an invalid or expired account fails the task. A turn waiting for an account slot or a sandbox
+     * starts on its own, so it is not held here. Returns whether the job is done for now.
      */
     private function holdWhileBlocked(Thread $thread, TaskStatus $statusWhileWaiting): bool
     {
-        $reason = $thread->blocked_reason;
+        $reason = $thread->refresh()->blocked_reason;
 
         if (! in_array($reason, [ThreadBlockReason::UsageLimit, ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired], true)) {
-            return true;
+            return false;
         }
-
-        app(ThreadTurns::class)->stop($thread);
 
         if ($reason === ThreadBlockReason::UsageLimit) {
             $this->task->update(['status' => $statusWhileWaiting]);
             $this->release(self::USAGE_LIMIT_RECHECK_SECONDS);
 
-            return false;
+            return true;
         }
 
         $this->handleError("The thread's Claude account is not usable ({$reason->value}). Ask an admin to reconnect it.");
 
-        return false;
+        return true;
     }
 }

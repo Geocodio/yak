@@ -5,6 +5,7 @@ namespace App\Jobs\Threads;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\HeldEventKind;
 use App\Enums\TaskRunKind;
+use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -63,7 +64,7 @@ class StartRepositoryTurnJob implements ShouldQueue
 
         try {
             if (ThreadTurns::activeTurn($thread) !== null) {
-                $turns->steer($thread, $this->prompt, null, null, source: $speaker === null ? 'system' : 'github_review', author: $speaker);
+                $turns->steer($thread, $this->prompt, null, null, source: $speaker === null ? 'system' : 'github_review', isQueueOnly: $speaker !== null, author: $speaker, startsAs: PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT);
 
                 return;
             }

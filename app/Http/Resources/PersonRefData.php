@@ -19,9 +19,9 @@ final class PersonRefData
     /**
      * @return array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null
      */
-    public static function for(Thread $thread, ?User $user, ?string $fallbackName = null): ?array
+    public static function for(Thread $thread, ?User $user, ?string $fallbackName = null, ?int $userId = null): ?array
     {
-        return self::resolver($thread)($user, $fallbackName);
+        return self::resolver($thread)($user, $fallbackName, $userId);
     }
 
     /**

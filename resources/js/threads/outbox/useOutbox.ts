@@ -2,6 +2,7 @@ import { toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
+import { store as storeComment } from '@/routes/threads/comments';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { createOutbox, type PostOutcome, type UnsentMessage } from './outbox';
 
@@ -11,9 +12,15 @@ const SEND_TIMEOUT_MS = 30000;
 async function post(threadId: string, message: UnsentMessage, signal: AbortSignal): Promise<PostOutcome> {
     const headers: Record<string, string> = { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' };
     let payload: BodyInit;
+    let url = storeMessage.url(threadId);
 
-    // Files go as multipart, which the browser frames itself; plain text stays JSON.
-    if (message.files.length > 0) {
+    // A comment has its own route and carries no model, effort or files.
+    if (message.kind === 'comment') {
+        url = storeComment.url(threadId);
+        headers['Content-Type'] = 'application/json';
+        payload = JSON.stringify({ body: message.text, send_key: message.key });
+    } else if (message.files.length > 0) {
+        // Files go as multipart, which the browser frames itself; plain text stays JSON.
         const form = new FormData();
         form.append('message', message.text);
         form.append('send_key', message.key);
@@ -33,7 +40,7 @@ async function post(threadId: string, message: UnsentMessage, signal: AbortSigna
         payload = JSON.stringify({ message: message.text, model: message.model, effort: message.effort, send_key: message.key });
     }
 
-    const response = await fetch(storeMessage.url(threadId), {
+    const response = await fetch(url, {
         method: 'POST',
         headers,
         credentials: 'same-origin',

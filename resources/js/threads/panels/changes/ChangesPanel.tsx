@@ -9,6 +9,7 @@ import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadDiffFile } from '@/types/thread-changes';
 import type { ThreadPageData } from '@/types/threads';
@@ -22,6 +23,7 @@ import { OpenPullRequestButton } from './OpenPullRequestButton';
 import { RepositoryChangeCard } from './RepositoryChangeCard';
 import { RepositoryTabs } from './RepositoryTabs';
 import { ViewedProgress } from './ViewedProgress';
+import { useReportSpot } from '@/threads/presence/useLiveLayer';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
 
@@ -50,7 +52,8 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView }: PanelProps) {
+export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps) {
+    const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
     const isNarrow = !useMediaQuery('(min-width: 1024px)');
     const [childId, setChildId] = useState<string | null>(null);
@@ -113,6 +116,8 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
     const visibleFiles = useMemo(() => files.filter((file) => file.path.toLowerCase().includes(filter.trim().toLowerCase())), [files, filter]);
     const tree = useMemo(() => buildFileTree(visibleFiles, primaryRepo, hasSeveralRepositories && selectedRepository === null), [visibleFiles, primaryRepo, hasSeveralRepositories, selectedRepository]);
     const keyOf = useCallback((file: ThreadDiffFile) => fileKey(file, primaryRepo), [primaryRepo]);
+    const activePath = childId === null && activeKey !== null ? (files.find((file) => keyOf(file) === activeKey)?.path ?? null) : null;
+    useReportSpot(activePath === null ? null : { target: `code:${activePath}`, path: null });
     const isAllReposView = hasSeveralRepositories && selectedRepo === null && childId === null;
     const pullRequestRepositories = repositories.filter((repository) => !repository.isThrowaway && repository.filesCount > 0);
     const scratchRepositories = repositories.filter((repository) => repository.isThrowaway && repository.filesCount > 0);
@@ -332,13 +337,16 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                                         files={visibleFiles.filter((file) => file.repo === repository.repo)}
                                         primaryRepo={primaryRepo}
                                         viewed={viewed}
-                                        onOpen={reveal}
+                                        onOpen={(key) => {
+                                            onPersonNavigate?.();
+                                            reveal(key);
+                                        }}
                                         onReview={setSelectedRepo}
                                     />
                                 ))}
                             </div>
                         ) : (
-                            <FileTree nodes={tree} viewed={viewed} onOpen={reveal} marks={marks} />
+                            <FileTree nodes={tree} viewed={viewed} onOpen={(key) => { onPersonNavigate?.(); reveal(key); }} marks={marks} />
                         )}
                     </nav>
                 )}
@@ -362,6 +370,10 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                                     isViewed={viewed.has(key)}
                                     mark={marks.get(key)}
                                     canExpand={childId === null && file.repo === thread.repo}
+                                    notes={childId === null ? notes : undefined}
+                                    isLayerOn={isLayerOn}
+                                    live={{ thread, isActive: activeKey === key }}
+                                    canAddNotes={canDrive && childId === null && file.repo === thread.repo && thread.status === 'open'}
                                     isNarrow={isNarrow}
                                     onToggleCollapsed={() => setExpanded((current) => ({ ...current, [key]: isCollapsed(file, index) }))}
                                     onToggleViewed={() => toggleViewed(key)}

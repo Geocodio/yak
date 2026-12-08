@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Badge, ConfirmDialog, Tooltip, cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, Lock, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -6,8 +6,12 @@ import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
+import { PresenceStack } from '@/components/threads/people/PresenceStack';
+import { namesSentence, othersOf } from '@/threads/presence/people';
+import { useThreadPresence } from '@/threads/presence/threadPresence';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { destroy, show } from '@/routes/threads';
+import type { SharedProps } from '@/types/shared';
 import type { ThreadListRow, ThreadReviewSummary } from '@/types/shell';
 
 const STATUS_TEXT: Record<ThreadListRow['status'], string> = {
@@ -47,6 +51,10 @@ function ReviewLine({ review }: { review: ThreadReviewSummary }) {
 export function ThreadRow({ row, nested = false, active = false }: { row: ThreadListRow; nested?: boolean; active?: boolean }) {
     const [isExpanded, setIsExpanded] = useState(true);
     const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+    const presence = useThreadPresence();
+    const myId = usePage<SharedProps>().props.auth.user?.id ?? null;
+    // Only the open top-level row shows who is here, and only while someone else is.
+    const others = active && !nested && presence.threadId === row.id ? othersOf(presence.members, myId) : [];
     const hasChildren = row.children.length > 0;
     const isClosed = row.status === 'closed';
     const isUnread = row.isUnread && !active;
@@ -100,7 +108,13 @@ export function ThreadRow({ row, nested = false, active = false }: { row: Thread
                                 ))}
                             </span>
                         ) : null}
-                        {nested ? null : (
+                        {nested ? null : others.length > 0 ? (
+                            <Tooltip label={`${namesSentence(others)} ${others.length === 1 ? 'is' : 'are'} here`}>
+                                <span className="ml-auto flex shrink-0">
+                                    <PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} />
+                                </span>
+                            </Tooltip>
+                        ) : (
                             <Tooltip label={`Started by ${row.starter.name}`}>
                                 <span className="ml-auto flex shrink-0" data-testid={`thread-starter-${row.id}`}>
                                     {row.starter.key === 'yak' ? <YakAvatar className="size-5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} />}

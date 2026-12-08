@@ -26,6 +26,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\TaskPageUrl;
@@ -49,25 +50,37 @@ test('retry re-queues a failed task and dispatches RunYakJob', function () {
     expect($task->fresh()->error_log)->toBeNull();
 });
 
-test('retry folds thread replies queued during the failed run into the fresh run', function () {
+test('a retry leaves queued requests queued', function () {
     Queue::fake();
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Emily\'s title']);
-    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Update Cory\'s title too', 'source' => 'slack']);
+    $request = PendingSteeringMessage::queueFor($task, 'Update Cory\'s title too', 'slack', authorName: 'Sam Example');
 
     $this->post(route('threads.retry', $task->thread));
 
-    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n- Update Cory's title too");
-    expect(PendingSteeringMessage::count())->toBe(0);
+    expect($task->fresh()->description)->toBe('Update Emily\'s title')
+        ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeTrue();
     Queue::assertPushed(RunYakJob::class);
 });
 
-test('retry keeps a queued thread reply in the conversation under its author', function () {
+test('a retry folds Yak\'s own notes into the fresh run', function () {
     Queue::fake();
-    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Fix the watchdog']);
-    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $task->thread_id]);
-    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Try again', 'source' => 'dashboard', 'author_name' => 'Ada Lovelace']);
+    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Emily\'s title']);
+    PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
 
     $this->post(route('threads.retry', $task->thread));
+
+    expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n- CI failed on an earlier push")
+        ->and(PendingSteeringMessage::count())->toBe(0);
+    Queue::assertPushed(RunYakJob::class);
+});
+
+test('retry keeps the reply that restarted it in the conversation under its author', function () {
+    Queue::fake();
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'is_active' => true]);
+    $task = YakTask::factory()->create(['repo' => $repository->slug, 'status' => TaskStatus::Failed, 'pr_url' => null, 'description' => 'Fix the watchdog']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $task->thread_id]);
+
+    app(StoppedTaskReplies::class)->handle($task, 'Try again', 'dashboard', 'Ada Lovelace');
 
     $reply = ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole();
     expect($reply->text)->toBe('Try again')
@@ -671,10 +684,10 @@ test('a waiting task that moved on gets no setup failure message', function () {
     expect($task->fresh()->resume_after_setup_at)->toBeNull();
 });
 
-test('a retry writes the waiting messages into the description without wrapper lines', function () {
+test('a retry writes the folded notes into the description without wrapper lines', function () {
     Queue::fake();
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update the title']);
-    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Also the footer', 'source' => 'slack', 'author_name' => 'Priya Nair']);
+    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Also the footer', 'source' => 'system']);
 
     $this->post(route('threads.retry', $task->thread));
 

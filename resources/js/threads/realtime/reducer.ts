@@ -3,12 +3,10 @@ import type {
     ThreadEventPointer,
     ThreadEventState,
     TranscriptEntry,
-    Viewer,
 } from '../../types/thread-events';
 
 export type EventAction =
     | { kind: 'events'; events: ThreadEventEnvelope[]; latestSequence?: number }
-    | { kind: 'viewers'; viewers: Viewer[] }
     | { kind: 'connection'; connection: ThreadEventState['connection'] }
     | { kind: 'reset'; state?: Partial<ThreadEventState> };
 
@@ -23,9 +21,11 @@ export function initialEventState(): ThreadEventState {
         children: {},
         childResults: [],
         actions: [],
+        comments: [],
+        decisions: [],
         repositories: {},
         agents: {},
-        viewers: [],
+        notesVersion: 0,
         connection: 'connecting',
         lastSequence: 0,
     };
@@ -105,7 +105,10 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             // A turn that stopped running streams nothing more; its unfinished text arrives as stored entries.
             const streamingBlocks = turn.state === 'running' ? state.streamingBlocks : {};
 
-            return { ...next, turn, turnStartSequence: isStart ? event.sequence : state.turnStartSequence, streamingBlocks };
+            // Settling notes at a turn's end is stored with the turn; a page that missed the live event still reads them again.
+            const hasEnded = turn.state !== 'running' && turn.state !== 'pending' && turn.state !== 'waiting_for_account' && turn.state !== 'waiting_for_sandbox';
+
+            return { ...next, turn, turnStartSequence: isStart ? event.sequence : state.turnStartSequence, streamingBlocks, notesVersion: hasEnded ? state.notesVersion + 1 : state.notesVersion };
         }
         case 'thread': {
             const data = event.data as ThreadEventEnvelope<'thread'>['data'];
@@ -137,8 +140,29 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
 
             return { ...next, agents: { ...state.agents, [data.id]: data } };
         }
+        case 'notes.changed':
+            return { ...next, notesVersion: state.notesVersion + 1 };
         case 'action':
             return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
+        case 'comment': {
+            const data = event.data as ThreadEventEnvelope<'comment'>['data'];
+            const known = state.comments.some((comment) => comment.data.id === data.id);
+
+            return { ...next, comments: known ? state.comments.map((comment) => (comment.data.id === data.id ? { ...comment, data } : comment)) : [...state.comments, { sequence: event.sequence, at: event.createdAt, data }] };
+        }
+        case 'decision': {
+            const data = event.data as ThreadEventEnvelope<'decision'>['data'];
+            const known = state.decisions.find((decision) => decision.data.id === data.id);
+            const record = {
+                sequence: known?.sequence ?? event.sequence,
+                at: known?.at ?? event.createdAt,
+                data,
+                variantsSequence: known?.variantsSequence ?? (data.state === 'variants' ? event.sequence : null),
+                pickSequence: known?.pickSequence ?? (data.pick !== null ? event.sequence : null),
+            };
+
+            return { ...next, decisions: known === undefined ? [...state.decisions, record] : state.decisions.map((decision) => (decision.data.id === data.id ? record : decision)) };
+        }
         default:
             return next;
     }
@@ -161,8 +185,6 @@ export function reduceEvents(state: ThreadEventState, action: EventAction): Thre
 
             return next;
         }
-        case 'viewers':
-            return { ...state, viewers: action.viewers };
         case 'connection':
             // The same state when nothing changed, so a poll's status updates never re-render the conversation.
             return state.connection === action.connection ? state : { ...state, connection: action.connection };

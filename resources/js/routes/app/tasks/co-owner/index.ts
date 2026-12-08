@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:26
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 export const candidates = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ candidates.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:26
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 candidates.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ candidates.url = (args: { task: string | { public_id: string } } | [task: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:26
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 candidates.get = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ candidates.get = (args: { task: string | { public_id: string } } | [task: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:26
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 candidates.head = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -301,7 +301,7 @@ withdraw.post = (args: { task: string | { public_id: string } } | [task: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::tag
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:31
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:32
 * @route '/api/app/v1/tasks/{task}/co-owner/tag'
 */
 export const tag = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -316,7 +316,7 @@ tag.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::tag
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:31
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:32
 * @route '/api/app/v1/tasks/{task}/co-owner/tag'
 */
 tag.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -349,7 +349,7 @@ tag.url = (args: { task: string | { public_id: string } } | [task: string | { pu
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::tag
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:31
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:32
 * @route '/api/app/v1/tasks/{task}/co-owner/tag'
 */
 tag.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -359,7 +359,7 @@ tag.post = (args: { task: string | { public_id: string } } | [task: string | { p
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::decline
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:38
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:47
 * @route '/api/app/v1/tasks/{task}/co-owner/decline'
 */
 export const decline = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -374,7 +374,7 @@ decline.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::decline
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:38
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:47
 * @route '/api/app/v1/tasks/{task}/co-owner/decline'
 */
 decline.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -407,7 +407,7 @@ decline.url = (args: { task: string | { public_id: string } } | [task: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::decline
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:38
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:47
 * @route '/api/app/v1/tasks/{task}/co-owner/decline'
 */
 decline.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

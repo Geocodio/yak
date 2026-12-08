@@ -8,10 +8,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityRoutes;
 
-/**
- * Routes that change who can read a private thread stay with its owner.
- */
-const OWNER_ONLY_SHARING_ROUTES = ['app.threads.share.update', 'app.threads.shared-files.team-share'];
+/** The routes that change who can read a private thread or its files: its owner's alone, also for a share recipient. */
+const OWNER_ONLY_APP_ROUTES = ['app.threads.share.update', 'app.threads.shared-files.team-share'];
 
 it('refuses a sweep placeholder that is already set', function () {
     expect(fn () => mergeSweepPlaceholders(['{thread}' => 'a'], ['{thread}' => 'b']))->toThrow(InvalidArgumentException::class)
@@ -51,9 +49,9 @@ it('lets a share recipient through to every action a teammate may take', functio
 
     // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
     assertReachesTheAction($response, in_array($name, ['app.threads.co-owner.tag', 'app.threads.co-owner.decline'], true) ? 'not_requester' : null);
-})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && ! in_array($name, OWNER_ONLY_SHARING_ROUTES, true), ARRAY_FILTER_USE_BOTH)));
+})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && ! in_array($name, OWNER_ONLY_APP_ROUTES, true), ARRAY_FILTER_USE_BOTH)));
 
-it('still refuses a share recipient who tries to change who can read the thread', function (string $name) {
+it('still refuses a share recipient who tries to change who can read the thread or its files', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
@@ -63,7 +61,7 @@ it('still refuses a share recipient who tries to change who can read the thread'
         ->assertForbidden()->assertJsonPath('error', 'forbidden');
 
     expect(sweepRowCounts())->toBe($before);
-})->with(OWNER_ONLY_SHARING_ROUTES);
+})->with(OWNER_ONLY_APP_ROUTES);
 
 it('lets a share recipient read', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();

@@ -88,6 +88,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `add_repository` | `MultiRepoToolRouter` (`AddRepository`) | Clones another repository into the sandbox |
 | `set_merge_order` | `MultiRepoToolRouter` (`MergeOrder`) | Records the order to merge the PRs |
 | `request_refresh` | `RefreshToolRouter` | Runs the refresh commands from `.yak/` |
+| `report_note_outcome` | `NotesToolRouter` | Records the outcome of one note of the running note set |
 
 ## Credentials
 

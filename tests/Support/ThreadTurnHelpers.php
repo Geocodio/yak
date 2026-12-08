@@ -77,6 +77,7 @@ function bindTrackerChanges(array $changes, ?Closure $onTick = null): MockInterf
         return count($changes) > 1 ? array_shift($changes) : $changes[0];
     });
     $tracker->shouldReceive('tick')->andReturnUsing($onTick ?? fn (): TurnTrackerChange => new TurnTrackerChange);
+    $tracker->shouldReceive('requestWaiting');
     $tracker->shouldReceive('state')->andReturn([]);
     app()->bind(TurnTracker::class, fn () => $tracker);
 

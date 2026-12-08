@@ -2,6 +2,9 @@ import { cn } from '@geocodio/console-ui';
 import { Bot, Folder, Globe, Terminal, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import type { Panel, PanelProps } from '@/threads/panels';
+import { NotesTray } from '@/threads/notes/NotesTray';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { FollowChip } from '@/threads/panels/preview/FollowChip';
 import type { ThreadData } from '@/types/threads';
 
 const ICONS: Record<string, LucideIcon> = { preview: Globe, files: Folder, terminal: Terminal, agents: Bot };
@@ -69,17 +72,33 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active
         };
     }, [active]);
 
+    const { isLayerOn } = useMultiplayer(panelProps.thread);
+    const notes = panelProps.notes;
+    const follow = panelProps.follow ?? null;
+
     if (active === null) {
         return null;
     }
 
+    const hasTray = notes !== undefined && (active.id === 'files' || active.id === 'preview');
+    // A turn works through a set that is not waiting in the queue; a set that waits is not being worked on yet.
+    const runningSendKey = notes !== undefined && panelProps.thread.runnerState === 'busy' ? (notes.notes.find((note) => note.state === 'sent' && note.sendKey !== null && !notes.waitingSendKeys.includes(note.sendKey))?.sendKey ?? null) : null;
+
     return (
         <section
-            className={cn('min-h-0 min-w-0 flex-1 flex-col border-l border-hair bg-panel lg:flex', isPhoneVisible ? 'flex' : 'hidden')}
+            className={cn('dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-l border-hair bg-panel lg:flex', isPhoneVisible ? 'flex' : 'hidden')}
             aria-label={active.label}
             data-testid="thread-dock"
+            data-following-person-id={follow?.person.id ?? undefined}
+            data-person-colour={follow?.person.colour ?? undefined}
         >
+            {follow !== null && active.id === 'files' && (
+                <div className="flex shrink-0 items-center border-b border-hair px-3 py-1.5" data-follow-bar data-testid="live-follow-row">
+                    <FollowChip person={follow.person} onStop={follow.onStop} />
+                </div>
+            )}
             <active.component {...panelProps} />
+            {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} isRaised={active.id === 'preview'} />}
         </section>
     );
 }

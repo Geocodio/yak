@@ -481,6 +481,23 @@ Wildcard certificates need the DNS-01 challenge, and Caddy needs a provider plug
 
 Without both values the Caddyfile serves the dashboard only, and previews do not work.
 
+### Notes on the running app (optional)
+
+Set `yak_thread_app_notes: true` in `ansible/group_vars/yak.yml` to let people pin notes to the running app in a thread's Preview tab. It is off by default and, when off, every template renders as before. When on, it changes:
+
+- the Caddy download, which gets the `replace-response` plugin next to the DNS provider plugin;
+- the Caddyfile, which gets `order replace after encode`;
+- the thread preview snippet, which adds Yak's notes script tag to HTML responses and asks the upstream for identity encoding;
+- the container environment, which gets `YAK_THREADS_APP_NOTES=true`.
+
+It needs a full Ansible run. Before turning it on, check on the real preview host:
+
+1. The dashboard and the previews stay on the same site (`yak_domain` and `t-*.yak_domain`), so the app's own session cookie reaches the framed app.
+2. The combined Caddy build (DNS plugin plus `replace-response`) downloads, starts and serves the wildcard certificate.
+3. A signed-in thread preview's HTML ends its `<head>` with the script tag, a download and a JSON response are byte-identical, and `frame-ancestors https://<yak_domain>` is still sent.
+
+Repositories whose app allows scripts only by nonce also need **Allow notes on apps with a nonce-only policy** in their Previews settings. See [Notes on the running app](threads.md#notes-on-the-running-app).
+
 ## Where To Go Next
 
 - [Operations](operations.md): components, workers, scheduled commands, backups

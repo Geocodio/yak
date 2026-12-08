@@ -106,7 +106,7 @@ it('shares at once on a team thread with no confirm', function () {
     expect($report->fresh()->shared_with_team)->toBeTrue();
 });
 
-it('shows who asked for a shared file in a shared thread', function () {
+it('shows who asked for a shared file in a shared thread', function (string $theme) {
     Storage::fake('artifacts');
     [$jonas, $priya] = [User::factory()->create(['name' => 'Jonas Lund']), User::factory()->create(['name' => 'Priya Nair'])];
     $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $jonas->id, 'shared_work_started_at' => now()->subHour()]);
@@ -121,15 +121,41 @@ it('shows who asked for a shared file in a shared thread', function () {
     }
 
     $thread->forceFill(['event_sequence' => 5])->save();
-    $report = Artifact::factory()->shared('research-report.html')->create(['yak_task_id' => $task->id, 'anchor_sequence' => 2, 'task_run_id' => $runs[0]->id]);
+    $report = Artifact::factory()->shared('research-report.html')->create(['yak_task_id' => $task->id, 'anchor_sequence' => 2, 'task_run_id' => $runs[0]->id, 'created_at' => now()->subHours(2)]);
     $report->versions()->create(['version' => 2, 'content_hash' => 'two', 'anchor_sequence' => 5, 'task_run_id' => $runs[1]->id]);
     $this->actingAs($jonas);
 
-    visit(route('threads.show', $thread))->wait(1)
+    $pending = visit(route('threads.show', $thread));
+
+    ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1280, 900)->wait(1)
         ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] [data-testid=\"shared-file-asked-by\"]')].map(el => el.textContent.trim()).join('|')", 'JLasked by Jonas|PNasked by Priya')
         ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-asked-by\"]').textContent.trim()", 'PNasked by Priya')
+        ->assertScript("[...document.querySelectorAll('[data-testid=\"rail-shared-file-version\"]')].map(el => el.dataset.version).join(',')", '2,1')
+        ->assertScript("document.querySelector('[data-testid=\"overview-shared-files\"]').scrollIntoView({ block: 'center' }) ?? true", true)
+        ->screenshot(filename: "step-11-rail-versions-{$theme}")
+        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-version\"][data-version=\"1\"]').textContent.includes('Before others joined')", true)
         ->screenshot(filename: 'task-8-shared-files')
         ->resize(375, 667)->wait(0.5)
         ->assertScript("[...document.querySelectorAll('[data-testid=\"thread-shared-files\"] .bg-panel-2')].every(el => el.scrollWidth <= el.clientWidth)", true)
         ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('labels a rail version from before others joined and lists no versions for one person', function () {
+    Storage::fake('artifacts');
+    $jonas = User::factory()->create(['name' => 'Jonas Lund']);
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $jonas->id, 'shared_work_started_at' => now()->subMinutes(10)]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    Artifact::factory()->shared('before.html')->create(['yak_task_id' => $task->id, 'created_at' => now()->subHour()]);
+    $this->actingAs($jonas);
+
+    visit(route('threads.show', $thread))->wait(1)
+        ->assertScript("document.querySelector('[data-testid=\"rail-shared-file-before-joined\"]').textContent", 'Before others joined')
+        ->assertNoJavaScriptErrors();
+
+    $alone = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $jonas->id, 'shared_work_started_at' => null]);
+    Artifact::factory()->shared('solo.html')->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $alone->id])->id]);
+
+    visit(route('threads.show', $alone))->wait(1)
+        ->assertPresent('[data-testid="rail-shared-file"]')
+        ->assertMissing('[data-testid="rail-shared-file-versions"]');
 });

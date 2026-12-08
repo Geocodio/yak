@@ -1,8 +1,8 @@
 import { router, useForm } from '@inertiajs/react';
-import { Button, Menu, cn } from '@geocodio/console-ui';
+import { Button, Menu, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { Layers, Plus } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { focusAfterPaletteCloses } from '@/commandPalette/focusAfterPaletteCloses';
 import { THREAD_GROUP, composerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -12,13 +12,25 @@ import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/compone
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
 import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
+import { TypingLine } from './TypingLine';
+import { useTypingSignal } from '@/threads/presence/useTypingSignal';
+import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
+import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
+import { useMentionPeople } from '@/threads/comments/useMentionPeople';
+import { composerModeState } from '@/threads/comments/composerMode';
+import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
+import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/queue';
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
-import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadRequest } from '@/types/threads';
+import type { PersonRef } from '@/types/people';
+import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadQueue, ThreadRequest } from '@/types/threads';
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
+import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
+import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
 import { SLASH_MENU_ID, SlashMenu, slashOptionId } from './SlashMenu';
 import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand, type SlashCommand, type SlashCommandsData } from './slashCommands';
@@ -31,9 +43,11 @@ const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
 };
 
 const MAX_MESSAGE_LENGTH = 20000;
+const COMMENT_PLACEHOLDER = 'Comment for the team. Claude reads it but does not act on it.';
+const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Claude.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0 }: { liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null }: { joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -41,6 +55,10 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
         attachments: [],
         attachment_refs: [],
     });
+    const typing = useTypingSignal(thread);
+    const multiplayer = useMultiplayer(thread);
+    const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
+    const [mode, setMode] = useState<ComposerMode>('ask');
     const isPhone = useMediaQuery('(max-width: 639px)');
     // The phone composer is one line with Send; the attach button, model picker and hint appear once the field has
     // been focused, and stay so, so a picker's popup taking focus does not fold the row away.
@@ -48,17 +66,27 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
     const [editingQueuedId, setEditingQueuedId] = useState<number | null>(null);
     const [highlightedCommand, setHighlightedCommand] = useState<string | null>(null);
     const [isMenuDismissed, setIsMenuDismissed] = useState(false);
+    const [caret, setCaret] = useState(0);
+    const [highlightedPersonId, setHighlightedPersonId] = useState<number | null>(null);
+    const [isMentionDismissed, setIsMentionDismissed] = useState(false);
+    const pendingCaret = useRef<number | null>(null);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
+    const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, mode, disabled });
+
+    // A thread starts on Ask Claude; a sent comment switches back too.
+    useEffect(() => {
+        setMode('ask');
+    }, [thread.id]);
     const isOwnerless = request !== null && request.starter.key === 'yak' && request.responsibleName === null && !thread.isOwner;
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
     const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
-    const placeholder = waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Claude' ? 'Message Claude to take over this thread' : copy.placeholder;
+    const placeholder = isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Claude' ? 'Message Claude to take over this thread' : copy.placeholder;
     const draftStatus = useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
     const draft = useAttachmentDraft({
         enabled: !disabled,
@@ -82,12 +110,12 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
     const errors = form.errors as Record<string, string | undefined>;
     const empty = form.data.message.trim() === '';
 
-    const commandQuery = slashQuery(form.data.message);
+    const commandQuery = isComment ? null : slashQuery(form.data.message);
     const slashSections = useMemo(() => (commandQuery === null ? [] : groupCommands(filterCommands(slashCommands.commands, commandQuery))), [commandQuery, slashCommands.commands]);
     const slashOrder = useMemo(() => menuOrder(slashSections), [slashSections]);
     const isMenuOpen = !disabled && commandQuery !== null && !isMenuDismissed && (slashOrder.length > 0 || commandQuery !== '');
     const activeCommand = isMenuOpen ? (slashOrder.find((command) => command.name === highlightedCommand) ?? slashOrder[0] ?? null) : null;
-    const messageCommand = startsWithCommand(form.data.message, slashCommands.commands);
+    const messageCommand = isComment ? null : startsWithCommand(form.data.message, slashCommands.commands);
     // A Claude command runs as its own turn, so while Claude works it waits for the next one instead of steering.
     const isQueuedCommand = working && messageCommand !== null && messageCommand.kind !== 'yak';
 
@@ -96,6 +124,37 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
         setHighlightedCommand(null);
         inputRef.current?.focus();
     };
+
+    const mention = isComment ? mentionQuery(form.data.message, caret) : null;
+    const mentionPeople = useMentionPeople(thread.id, isComment);
+    const mentionMatches = useMemo(() => (mention === null || mentionPeople.people === null ? [] : matchPeople(mentionPeople.people, mention.query)), [mention?.query, mentionPeople.people]);
+    const isMentionMenuOpen = mention !== null && !isMentionDismissed && (mentionPeople.failed || mentionPeople.people !== null);
+    const activePerson = isMentionMenuOpen ? (mentionMatches.find((person) => person.id === highlightedPersonId) ?? mentionMatches[0] ?? null) : null;
+
+    const pickMention = (person: PersonRef) => {
+        if (mention === null) {
+            return;
+        }
+
+        const inserted = insertMention(form.data.message, mention.start, caret, person);
+        form.setData('message', inserted.text);
+        pendingCaret.current = inserted.caret;
+        setCaret(inserted.caret);
+        inputRef.current?.focus();
+    };
+
+    // The caret moves to the end of an inserted name once the field shows it.
+    useEffect(() => {
+        if (pendingCaret.current !== null) {
+            inputRef.current?.setSelectionRange(pendingCaret.current, pendingCaret.current);
+            pendingCaret.current = null;
+        }
+    }, [form.data.message]);
+
+    useEffect(() => {
+        setHighlightedPersonId(null);
+        setIsMentionDismissed(false);
+    }, [mention?.query, mention?.start]);
 
     // A new query starts the highlight over at the first row, and a closed menu opens again when the text changes.
     useEffect(() => {
@@ -117,6 +176,17 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
             setEditingQueuedId(null);
         }
     }, [queued, editingQueuedId]);
+    const moveUp = (message: QueuedRow) => {
+        const ids = queued.filter((row) => row.mode === 'queue' && row.position != null).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.id);
+        const index = ids.indexOf(message.id);
+
+        if (index < 1) {
+            return;
+        }
+
+        [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]];
+        router.put(orderQueue.url(thread.id), { ids }, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'The queue changed. Try again.') });
+    };
     const canManageQueued = composer.state !== 'readonly' && composer.state !== 'disabled_closed' && composer.state !== 'legacy';
 
     const showTools = hasToolsOpened || disabled || !empty || draft.files.length > 0 || queued.length > 0;
@@ -126,6 +196,14 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
             return;
         }
 
+        if (isComment && draft.files.length > 0) {
+            form.setError('message', COMMENT_WITH_FILES);
+
+            return;
+        }
+
+        typing.stop();
+
         // Every message goes through the send queue: it shows at once, with its images, and survives a bad link.
         if (form.data.message.length > MAX_MESSAGE_LENGTH) {
             form.setError('message', 'The message must not be longer than 20,000 characters.');
@@ -133,13 +211,46 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
             return;
         }
 
-        outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs);
+        if (isComment) {
+            outbox.enqueue(thread.id, form.data.message, null, null, [], [], 'comment');
+            setMode('ask');
+        } else {
+            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs);
+        }
+
         form.clearErrors();
         form.setData('message', '');
         draft.clear();
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (isMentionMenuOpen && !event.nativeEvent.isComposing) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setIsMentionDismissed(true);
+
+                return;
+            }
+
+            if (activePerson !== null) {
+                const index = mentionMatches.indexOf(activePerson);
+
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setHighlightedPersonId(mentionMatches[(index + (event.key === 'ArrowDown' ? 1 : mentionMatches.length - 1)) % mentionMatches.length].id);
+
+                    return;
+                }
+
+                if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && !event.shiftKey)) {
+                    event.preventDefault();
+                    pickMention(activePerson);
+
+                    return;
+                }
+            }
+        }
+
         if (isMenuOpen && !event.nativeEvent.isComposing) {
             if (event.key === 'Escape') {
                 event.preventDefault();
@@ -195,11 +306,15 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
 
     const sendControls = (
             <div className="flex shrink-0 gap-2 max-sm:pr-2">
-                {working && (
-                    <Button variant="secondary" className="h-7 max-sm:h-11" onClick={() => router.post(stop.url(thread.id), {}, { preserveScroll: true })} data-testid="thread-stop">
-                        Stop
-                    </Button>
-                )}
+                {working && (() => {
+                    const stopButton = (
+                        <Button variant="secondary" className="h-7 max-sm:h-11" onClick={() => router.post(stop.url(thread.id), {}, { preserveScroll: true })} data-testid="thread-stop">
+                            Stop
+                        </Button>
+                    );
+
+                    return stopLines === null ? stopButton : <Tooltip label={stopLines.join('\n')} className="whitespace-pre-line" data-testid="thread-stop-hint">{stopButton}</Tooltip>;
+                })()}
                 <Button
                     variant="primary"
                     className="h-7 max-sm:h-11"
@@ -208,16 +323,25 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                     disabled={disabled || empty}
                     data-testid="thread-send"
                 >
-                    {waitsForRepository ? 'Queue' : 'Send'}
+                    {isComment ? 'Comment' : waitsForRepository ? 'Queue' : 'Send'}
                 </Button>
             </div>
     );
 
+    const isTypingShown = typing.typists.length > 0 || typing.commentTypists.length > 0;
+    // The chip floats above the composer; the margin makes room for it, so it never covers the end of the conversation.
+    const chipRoom = joinChip === null ? '' : isTypingShown ? 'mt-[72px]' : 'mt-9';
+
     return (
-        <div className="shrink-0 border-t border-hair bg-app px-4 py-4 max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8" data-testid="thread-composer">
+        <div className={`shrink-0 border-t border-hair bg-app px-4 py-4 max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 ${chipRoom}`} data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
                 <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" onFocus={() => setHasToolsOpened(true)} {...draft.dropzoneProps}>
+                    {joinChip !== null && (
+                        <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${isTypingShown ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
+                    )}
+                    <TypingLine people={typing.typists.length > 0 ? typing.typists : typing.commentTypists} mode={typing.typists.length > 0 ? 'ask' : 'comment'} />
                     <AttachmentDropOverlay draft={draft} />
+                    {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
                     <AgentsBar />
                     <QueuedMessages
@@ -226,6 +350,11 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                         removeUrl={(message) => destroyQueued.url({ thread: thread.id, message: message.id })}
                         canEdit={canManageQueued}
                         canSteerNow={working}
+                        queue={queue}
+                        onResume={(onFinish) => router.post(resumeQueue.url(thread.id), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Could not resume the queue.'), onFinish })}
+                        onMoveUp={moveUp}
+                        canRaiseDecision={multiplayer.isShared && queue?.pause?.reason !== 'decision'}
+                        onRaiseDecision={async (requestId, reason) => refusalOf(await raiseDecision(thread.id, requestId, reason))}
                         onEdit={(message) => setEditingQueuedId(message.id)}
                         inlineEditingId={editingQueuedId}
                         onInlineEditEnd={() => setEditingQueuedId(null)}
@@ -240,8 +369,14 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                         wrapperClassName="max-sm:min-w-32 max-sm:flex-1"
                         placeholder={isOffline && !disabled ? 'Add a message. It is sent when the connection is back.' : placeholder}
                         value={form.data.message}
-                        onValueChange={(value) => form.setData('message', value)}
+                        onValueChange={(value) => {
+                            form.setData('message', value);
+                            setCaret(inputRef.current?.selectionStart ?? value.length);
+                            typing.notify(value, isComment ? 'comment' : 'ask');
+                        }}
                         onKeyDown={onKeyDown}
+                        onKeyUp={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
+                        onClick={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
                         onPaste={draft.onPaste}
                         disabled={disabled}
                         aria-label={waitsForRepository ? waitingPlaceholder : undefined}
@@ -249,9 +384,9 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                         role="combobox"
                         aria-autocomplete="list"
                         aria-haspopup="listbox"
-                        aria-expanded={isMenuOpen && slashOrder.length > 0}
-                        aria-controls={isMenuOpen && slashOrder.length > 0 ? SLASH_MENU_ID : undefined}
-                        aria-activedescendant={activeCommand === null ? undefined : slashOptionId(activeCommand)}
+                        aria-expanded={(isMenuOpen && slashOrder.length > 0) || (isMentionMenuOpen && mentionMatches.length > 0)}
+                        aria-controls={isMentionMenuOpen && mentionMatches.length > 0 ? MENTION_MENU_ID : isMenuOpen && slashOrder.length > 0 ? SLASH_MENU_ID : undefined}
+                        aria-activedescendant={activePerson !== null ? mentionOptionId(activePerson) : activeCommand === null ? undefined : slashOptionId(activeCommand)}
                         className="w-full resize-none border-0 shadow-none focus:ring-0 max-sm:min-h-11"
                         data-testid="thread-composer-input"
                     />
@@ -265,7 +400,8 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                         </p>
                     )}
                     <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-sm:basis-full', isPhone && !showTools && 'hidden')} data-testid="thread-composer-tools-row">
-                        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11" data-testid="thread-composer-tools">
+                        <div className={cn('flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11', hasModeSwitch && 'flex-wrap gap-y-1')} data-testid="thread-composer-tools">
+                            {hasModeSwitch && <ComposerModeSwitch mode={mode} onChange={setMode} />}
                             {!disabled && onAddSubThread !== undefined && (
                                 <Menu
                                     trigger={<Plus size={14} aria-hidden />}
@@ -275,9 +411,9 @@ export function ThreadComposer({ queued = [], thread, composer, notice, teleport
                                     data-testid="composer-plus-menu"
                                 />
                             )}
-                            {!disabled && <AttachButton draft={draft} disabled={form.processing} />}
-                            <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />
-                            <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />
+                            {!disabled && !isComment && <AttachButton draft={draft} disabled={form.processing} />}
+                            {!isComment && <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />}
+                            {!isComment && <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />}
                             {draftStatus === 'idle' ? (
                                 <span className="text-[11px] text-faint sm:truncate max-sm:basis-full" data-testid="thread-composer-hint">
                                     {isQueuedCommand ? 'Sent as the next turn while Claude is working' : hint}

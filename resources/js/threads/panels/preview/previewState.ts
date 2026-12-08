@@ -37,12 +37,18 @@ export function isTransitional(state: string): boolean {
     return state === 'sandbox_asleep' || state === 'waking_sandbox' || state === 'starting_dev_server' || state === 'waiting_for_slot';
 }
 
-/** The iframe address: the host's origin plus the path the person typed. */
+/**
+ * The iframe address: the host's origin plus the path. The path may come from a teammate, so control characters (which a URL
+ * parser drops, so `/\t/other.test` would read as `//other.test`) are removed first, and an address on another origin
+ * falls back to the host's root.
+ */
 export function addressFor(baseUrl: string, path: string): string {
+    // eslint-disable-next-line no-control-regex
+    const cleaned = path.replace(/[\u0000-\u001F\u007F]/g, '');
     // Leading slashes collapse to one so `//other.test` cannot leave the preview host.
-    const normalized = `/${path.replace(/^[/\\]+/, '')}`;
+    const address = new URL(`/${cleaned.replace(/^[/\\]+/, '')}`, baseUrl);
 
-    return new URL(normalized, baseUrl).toString();
+    return address.origin === new URL(baseUrl).origin ? address.toString() : new URL('/', baseUrl).toString();
 }
 
 /** No `allow-top-navigation*`: the framed app and its popups cannot navigate the dashboard. */
@@ -60,4 +66,16 @@ export function progressPercent(statuses: StepStatus[]): number {
     const total = statuses.reduce((sum, status) => sum + (status === 'done' ? 1 : status === 'active' ? 0.5 : 0), 0);
 
     return Math.round((total / statuses.length) * 100);
+}
+
+/** How long after the frame loads the notes script has to say `ready` before notes count as unavailable. */
+export const APP_NOTES_READY_MS = 5000;
+
+/** Why notes on the running app cannot be used: desktop Safari shows no frame; otherwise the script did not say ready in time. */
+export function appNotesUnavailableReason(input: { isSafari: boolean; isReady: boolean; hasTimedOut: boolean }): 'safari' | 'not_ready' | null {
+    if (input.isSafari) {
+        return 'safari';
+    }
+
+    return !input.isReady && input.hasTimedOut ? 'not_ready' : null;
 }

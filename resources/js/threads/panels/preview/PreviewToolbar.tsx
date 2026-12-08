@@ -1,6 +1,6 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
 import { ExternalLink, Lock, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { CopyButton } from '@/components/threads/environment/LinkActions';
 import type { DeviceWidth } from './previewState';
 
@@ -23,15 +23,25 @@ type Props = {
     onDeviceChange: (device: DeviceWidth) => void;
     openUrl: string | null;
     isEnabled: boolean;
+    /** The target picker, first in the bar. */
+    picker?: ReactNode;
+    /** The chip that says a teammate is followed; null when nobody is. */
+    following?: ReactNode;
+    /** The Add note switch of the running app; placed after the address field. */
+    noteToggle?: ReactNode;
+    /** The pointer switch; null while nobody else is on the app. */
+    pointerToggle?: ReactNode;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, following = null, noteToggle = null, pointerToggle = null }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
 
     return (
-        <div className="flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar">
+        <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
+            {picker}
+            {following}
             <button
                 type="button"
                 onClick={onReload}
@@ -51,7 +61,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                 }}
             >
                 <Tooltip label="Only people signed in to Yak can open this address.">
-                    <span className="inline-flex shrink-0 text-muted" aria-label="Private address" role="img">
+                    <span className="inline-flex shrink-0 text-muted @max-[36rem]:hidden" aria-label="Private address" role="img">
                         <Lock size={12} />
                     </span>
                 </Tooltip>
@@ -73,8 +83,11 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                     className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
                     data-testid="preview-path"
                 />
-                {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6" testId="preview-copy" />}
+                {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6 @max-[36rem]:hidden" testId="preview-copy" />}
             </form>
+
+            {pointerToggle}
+            {noteToggle}
 
             <div role="radiogroup" aria-label="Preview width" className="hidden shrink-0 gap-px rounded-chip border border-hair bg-hair sm:flex">
                 {DEVICES.map(({ id, label, icon: Icon }) => (

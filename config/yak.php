@@ -751,11 +751,15 @@ return [
     */
 
     'threads' => [
+        // Notes on the running app in the Preview tab. Set by the Ansible variable yak_thread_app_notes.
+        'app_notes' => (bool) env('YAK_THREADS_APP_NOTES', false),
         'artifact_pull_max_bytes' => (int) env('YAK_THREADS_ARTIFACT_PULL_MAX_BYTES', 256 * 1024 * 1024),
         'auth_proxy_validation_address' => env('YAK_THREADS_AUTH_PROXY_VALIDATION_ADDRESS'),
         'usage_limit_fallback_minutes' => (int) env('YAK_THREADS_USAGE_LIMIT_FALLBACK_MINUTES', 60),
         'terminal_close_hours' => (int) env('YAK_THREADS_TERMINAL_CLOSE_HOURS', 24),
         'turn_grace_seconds' => (int) env('YAK_THREADS_TURN_GRACE_SECONDS', 30),
+        // How long a settled turn waits before it hands over to a request that is waiting behind it.
+        'waiting_request_grace_seconds' => (int) env('YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS', 2),
         'session_activity_seconds' => (int) env('YAK_THREAD_SESSION_ACTIVITY_SECONDS', 120),
         'turn_wall_clock_minutes' => (int) env('YAK_THREADS_TURN_WALL_CLOCK_MINUTES', 240),
         'pause_to_stop_minutes' => (int) env('YAK_THREADS_PAUSE_TO_STOP_MINUTES', 30),

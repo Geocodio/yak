@@ -1,9 +1,12 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
+import type { ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
+import type { PersonRef } from '@/types/people';
 import type { StackData } from '@/types/stack';
-import type { SharedFile, TeleportData, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
+import type { SharedFile, TeleportData, ThreadAppNotes, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
+import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 
 export type PanelProps = {
     thread: ThreadData;
@@ -11,6 +14,8 @@ export type PanelProps = {
     notice?: ThreadNotice | null;
     /** The files Claude made for the person, newest last. */
     sharedFiles?: SharedFile[];
+    /** Every decision of the thread, as the conversation's event feed last carried it. */
+    decisions?: ThreadDecision[];
     /** The latest walkthrough recording; null when the thread has none. */
     walkthrough?: ThreadWalkthrough | null;
     /** The newest research report; null when the thread has none. */
@@ -58,8 +63,20 @@ export type PanelProps = {
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
     focusRequest?: FocusRequest | null;
+    /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
+    notes?: ThreadNotesHandle;
+    /** Asks Preview to show a target, and a note's pin on it; a new `id` asks again. */
+    previewRequest?: { target: string; noteNumber: number | null; id: number; path?: string | null } | null;
+    /** Opens a shared HTML file in Preview, on a note's pin when given. */
+    onOpenSharedFile?: (fileId: string, noteNumber?: number) => void;
     /** The Changed / Everything switch, placed at the top of the file tree. */
     modeSwitch?: ReactNode;
+    /** The teammate this person follows; the view shows who and takes their scroll. Null when nobody is followed. */
+    follow?: { person: PersonRef; scrollY: number | null; onStop: () => void } | null;
+    /** What notes on the running app need; absent while the install setting is off, which keeps the Preview tab as it was. */
+    appNotes?: ThreadAppNotes | null;
+    /** The person moved to another output by hand, which ends following. */
+    onPersonNavigate?: () => void;
 };
 
 export type Panel = {

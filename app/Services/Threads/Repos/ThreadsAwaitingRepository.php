@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Tasks\StopNotifier;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -51,6 +52,8 @@ class ThreadsAwaitingRepository
             $this->events->appendThreadState($thread->id);
 
             if ($task === null) {
+                app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after the repository was ready');
+
                 return;
             }
 

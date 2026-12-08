@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Threads;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ThreadAgentsData;
+use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
 use App\Http\Resources\ThreadPageData;
+use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
+use App\Http\Resources\ThreadRecapData;
 use App\Http\Resources\ThreadRequestData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadShowData;
@@ -38,10 +41,13 @@ class ThreadController extends Controller
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),
             ...(($waitingProgress = ThreadRequestData::waitingForRepositoryProgress($thread)) === null ? [] : ['progress' => $waitingProgress]),
+            ...(($appNotes = ThreadAppNotesData::for($thread)) === null ? [] : ['appNotes' => $appNotes]),
             'turnAnchors' => $thread->is_legacy ? [] : ThreadShowData::turnAnchors($thread),
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),
-            'queuedMessages' => ThreadQueuedMessagesData::for($thread, $request->user()),
-            'runs' => ThreadRunLogData::runs($thread),
+            'queuedMessages' => $queuedMessages = ThreadQueuedMessagesData::for($thread, $request->user()),
+            'queue' => ThreadQueueData::for($thread, $request->user(), $queuedMessages),
+            'runs' => $runs = ThreadRunLogData::runs($thread),
+            'recap' => ThreadRecapData::for($thread, $request->user(), $runs),
             'agents' => ThreadAgentsData::for($thread),
             'slashCommands' => app(SlashCommands::class)->forThread($thread),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),

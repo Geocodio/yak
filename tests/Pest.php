@@ -15,9 +15,11 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use Carbon\CarbonImmutable;
+use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Pest\Browser\Api\AwaitableWebpage;
 use Tests\Support\FakeSessionFileSync;
@@ -137,6 +139,34 @@ foreach (glob(__DIR__ . '/Support/App/*.php') ?: [] as $featureHelpers) {
 function forceClick(AwaitableWebpage $page, string $selector): void
 {
     $page->page()->locator($selector)->click(['force' => true]);
+}
+
+/**
+ * Replaces the faked `artifacts` disk with one that records every path read whole with `get()`, so a test can prove
+ * that a large file is never loaded into memory. Call it after `Storage::fake('artifacts')`.
+ *
+ * @return ArrayObject<int, string> the paths read, in order
+ */
+function recordArtifactReads(): ArrayObject
+{
+    $fake = Storage::disk('artifacts');
+    $reads = new ArrayObject;
+    $disk = new class($fake->getDriver(), $fake->getAdapter(), $fake->getConfig()) extends LocalFilesystemAdapter
+    {
+        /** @var ArrayObject<int, string> */
+        public ArrayObject $reads;
+
+        public function get($path)
+        {
+            $this->reads->append($path);
+
+            return parent::get($path);
+        }
+    };
+    $disk->reads = $reads;
+    Storage::set('artifacts', $disk);
+
+    return $reads;
 }
 
 /**
