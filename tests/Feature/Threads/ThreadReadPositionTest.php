@@ -57,6 +57,7 @@ it('writes seen with no more queries than before', function () {
     $owner = User::factory()->create();
     $thread = readPositionThread($owner);
     appendReadPositionEvents($thread, 2);
+    $this->freezeTime();
     $this->actingAs($owner)->postJson(route('threads.seen', $thread))->assertNoContent();
 
     DB::enableQueryLog();
@@ -74,6 +75,7 @@ it('writes seen with the same number of queries in a shared thread', function ()
     app(ThreadParticipants::class)->record($thread, $owner);
     app(ThreadParticipants::class)->record($thread, $other);
     appendReadPositionEvents($thread, 2);
+    $this->freezeTime();
     $this->actingAs($owner)->postJson(route('threads.seen', $thread))->assertNoContent();
 
     DB::enableQueryLog();
