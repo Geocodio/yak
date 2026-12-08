@@ -112,9 +112,9 @@ export function DecisionCard({ decision, canAnswer, onChoose, onWithdraw }: { de
                 )}
             </div>
             <div className="flex items-center gap-2 border-t border-hair bg-panel-2 px-3.5 py-2 text-[12px] text-muted" data-testid="decision-foot">
-                {withdrawn !== null && decision.withdrawnBy !== null ? (
+                {withdrawn !== null ? (
                     <>
-                        <PersonAvatar name={decision.withdrawnBy.name} avatarUrl={decision.withdrawnBy.avatarUrl} size={16} colour={decision.withdrawnBy.colour} initials={decision.withdrawnBy.initials} />
+                        {decision.withdrawnBy !== null && <PersonAvatar name={decision.withdrawnBy.name} avatarUrl={decision.withdrawnBy.avatarUrl} size={16} colour={decision.withdrawnBy.colour} initials={decision.withdrawnBy.initials} />}
                         <span className="min-w-0 flex-1" data-testid="decision-withdrawn">
                             <b className="font-semibold text-body">{withdrawn}</b>
                         </span>

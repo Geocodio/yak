@@ -89,5 +89,6 @@ test('a long request is cut to one short line', () => {
 
 test('withdrawnLabel names the person who took the decision back', () => {
     assert.equal(withdrawnLabel(decision({ state: 'withdrawn', withdrawnBy: priya })), 'Withdrawn by Priya');
+    assert.equal(withdrawnLabel(decision({ state: 'withdrawn', withdrawnBy: null })), 'Withdrawn');
     assert.equal(withdrawnLabel(decision()), null);
 });
