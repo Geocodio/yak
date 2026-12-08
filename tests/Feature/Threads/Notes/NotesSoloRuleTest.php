@@ -40,7 +40,7 @@ function statementsOf(Closure $callback): array
  */
 function expectNoNotesQuery(array $statements): void
 {
-    $notes = array_values(array_filter($statements, fn (string $sql): bool => str_contains($sql, 'thread_notes') || (str_contains($sql, 'note_set') && ! str_starts_with($sql, 'select "kind", "author_user_id", "note_set" from "thread_turn_messages"'))));
+    $notes = array_values(array_filter($statements, fn (string $sql): bool => str_contains($sql, 'thread_notes') || (str_contains($sql, 'note_set') && ! str_starts_with(str_replace('`', '"', $sql), 'select "kind", "author_user_id", "note_set" from "thread_turn_messages"'))));
 
     expect($notes)->toBe([]);
 }

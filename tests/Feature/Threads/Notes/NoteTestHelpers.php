@@ -96,7 +96,7 @@ function sendJustBeforeTheNextNoteWrite(Thread $thread, User $sender): void
     $hasSent = false;
 
     DB::beforeExecuting(function (string $query) use ($thread, $sender, &$hasSent): void {
-        if ($hasSent || ! preg_match('/^(update|delete from) "thread_notes"/', $query)) {
+        if ($hasSent || ! preg_match('/^(update|delete from) [`"]thread_notes[`"]/', $query)) {
             return;
         }
 
