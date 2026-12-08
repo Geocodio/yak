@@ -99,3 +99,51 @@ it('fails the turn and releases the lock once a starting runner keeps crashing p
         ->and($thread->refresh()->runner_state)->toBe(RunnerState::None)
         ->and($thread->lock_holder)->toBe(ThreadLockHolder::None);
 });
+
+it('recovers a thread left starting by a runner whose exit was never applied', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $thread->forceFill([
+        'applied_generation' => 9,
+        'runner_started_at' => now()->subHours(2),
+        'runner_restart_at' => now()->subHours(2),
+        'last_activity_at' => now()->subHours(2),
+    ])->save();
+    $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
+
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($run->refresh()->restart_count)->toBe(2);
+});
+
+it('recovers a thread left starting before start times were recorded', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $thread->forceFill(['runner_started_at' => null, 'runner_restart_at' => null])->save();
+    $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
+
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($run->refresh()->restart_count)->toBe(2);
+});
+
+it('lets a stuck start with no running turn wait for the next turn', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $run->forceFill(['turn_state' => TurnState::Completed])->save();
+    $thread->forceFill(['runner_started_at' => now()->subHours(2)])->save();
+    $commands->shouldReceive('revokePlaceholder')->once();
+    $commands->shouldNotReceive('startRunner');
+
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::None);
+});
+
+it('leaves a start that is still within its time alone', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $commands->shouldNotReceive('startRunner');
+    $this->travel((int) config('yak.threads.runner_start_timeout_seconds') - 10)->seconds();
+
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
+        ->and($run->refresh()->restart_count)->toBe(1);
+});
