@@ -179,3 +179,15 @@ it('does nothing from the wake job when nothing waits, a person paused the queue
 
     (new StartQueuedRequestsAfterWakeJob(0))->handle($runner);
 });
+
+it('does nothing from the wake job after a stopped or failed turn, with no pause stored', function (TurnState $state) {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn')->never();
+    endTurnWithoutHandover($thread, $run);
+    $run->forceFill(['turn_state' => $state])->save();
+
+    (new StartQueuedRequestsAfterWakeJob($thread->id))->handle(app(QueuedMessageRunner::class));
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeTrue();
+})->with([TurnState::Interrupted, TurnState::Failed]);
