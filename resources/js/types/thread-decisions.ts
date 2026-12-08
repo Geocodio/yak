@@ -3,7 +3,7 @@ import type { PersonRef } from '@/types/people';
 /** One decision as the thread shows it; mirrors `ThreadDecisionData::for()` and is replaced whole by id. */
 export type ThreadDecision = {
     id: number;
-    state: 'open' | 'variants' | 'settled';
+    state: 'open' | 'variants' | 'settled' | 'withdrawn';
     raisedBy: PersonRef | null;
     first: { person: PersonRef; text: string; isDone: boolean; version: number | null };
     second: { person: PersonRef; text: string };
@@ -19,6 +19,8 @@ export type ThreadDecision = {
     mixText: string | null;
     pickedBy: PersonRef | null;
     pickedAt: string | null;
+    withdrawnBy: PersonRef | null;
+    withdrawnAt: string | null;
 };
 
 export type DecisionChoiceKey = 'first' | 'second' | 'both';

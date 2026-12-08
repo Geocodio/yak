@@ -10,6 +10,7 @@ use App\Http\Requests\Threads\ChooseThreadDecisionRequest;
 use App\Http\Requests\Threads\PickThreadVariantRequest;
 use App\Http\Requests\Threads\PreferThreadVariantRequest;
 use App\Http\Requests\Threads\RaiseThreadDecisionRequest;
+use App\Http\Requests\Threads\WithdrawThreadDecisionRequest;
 use App\Http\Resources\ThreadDecisionData;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
@@ -39,6 +40,15 @@ class ThreadDecisionController extends Controller
         $settled = $decisions->choose($thread, $decision, $request->user() ?? abort(401), DecisionChoice::from((string) $request->validated('choice')));
 
         return response()->json(['decision' => ThreadDecisionData::for($thread->refresh(), $settled)]);
+    }
+
+    public function withdraw(WithdrawThreadDecisionRequest $request, Thread $thread, ThreadDecision $decision, ThreadDecisions $decisions): JsonResponse
+    {
+        $this->refuseClosed($thread);
+
+        $withdrawn = $decisions->withdraw($thread, $decision, $request->user() ?? abort(401));
+
+        return response()->json(['decision' => ThreadDecisionData::for($thread->refresh(), $withdrawn)]);
     }
 
     public function prefer(PreferThreadVariantRequest $request, Thread $thread, ThreadDecision $decision, ThreadDecisions $decisions): JsonResponse

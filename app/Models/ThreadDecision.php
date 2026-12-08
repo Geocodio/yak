@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A request that cannot be done together with another person's work, held on a card until someone in the thread
  * decides. The held request is one waiting message; answering moves it to the front of the queue.
  *
- * @phpstan-type DecisionCard array{id: int, role: 'request'|'both'|'pick'|'mix', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}
+ * @phpstan-type DecisionCard array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}
  *
  * @property int $id
  * @property int $thread_id
@@ -45,6 +45,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $mix_text
  * @property int|null $picked_by_user_id
  * @property CarbonImmutable|null $picked_at
+ * @property int|null $withdrawn_by_user_id
+ * @property CarbonImmutable|null $withdrawn_at
  * @property int|null $event_sequence
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
@@ -69,6 +71,7 @@ class ThreadDecision extends Model
             'first_is_done' => 'boolean',
             'decided_at' => 'immutable_datetime',
             'picked_at' => 'immutable_datetime',
+            'withdrawn_at' => 'immutable_datetime',
         ];
     }
 

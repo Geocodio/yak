@@ -215,3 +215,30 @@ it('refuses /clear while a decision waits for an answer and clears once it is an
 
     expect(ClearCommand::isBlockedByDecision($thread))->toBeFalse();
 });
+
+it('lets anyone who can drive withdraw an open decision and starts the held request with a withdrawn card', function () {
+    [$thread, , $jonas, $sam, $decision, $last] = openDecision();
+
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))
+        ->assertOk()
+        ->assertJsonPath('decision.state', 'withdrawn')
+        ->assertJsonPath('decision.withdrawnBy.firstName', 'Sam');
+
+    $started = TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $last->id)->get();
+
+    expect($started)->toHaveCount(1)
+        ->and(TurnRequester::userIdOf($started[0]))->toBe($jonas->id)
+        ->and($started[0]->prompt)->toContain('[Yak: decision by Sam Example]')
+        ->and($started[0]->prompt)->toContain('withdrew the decision')
+        ->and($thread->refresh()->queue_paused_reason)->toBeNull();
+});
+
+it('cannot answer or withdraw a withdrawn decision again', function () {
+    [$thread, , , $sam, $decision] = openDecision();
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))->assertOk();
+
+    chooseDecision($thread, $sam, $decision, 'first')->assertStatus(409)->assertJsonFragment(['message' => 'This decision was withdrawn.']);
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))->assertStatus(409);
+
+    expect($decision->refresh()->state->value)->toBe('withdrawn');
+});

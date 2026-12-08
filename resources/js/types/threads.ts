@@ -449,7 +449,7 @@ export type ThreadMessage = {
     /** Set when the message is a set of notes pinned to the work; shown as a card of numbered notes. */
     noteSet?: ThreadNoteSet | null;
     /** Set when the message is a request that waited on a decision, or the pick or mix that settles one. */
-    decision?: { id: number; role: 'request' | 'both' | 'pick' | 'mix' } | null;
+    decision?: { id: number; role: 'request' | 'both' | 'pick' | 'mix' | 'withdrawn' } | null;
     uuid: string | null;
     text: string;
     authorName: string;

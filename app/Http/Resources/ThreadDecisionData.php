@@ -14,7 +14,7 @@ use App\Services\Threads\Decisions\DecisionText;
  * Mirrored by `Decision` in resources/js/types/decisions.ts.
  *
  * @phpstan-type PersonRef array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
- * @phpstan-type DecisionPayload array{id: int, state: 'open'|'variants'|'settled', raisedBy: ?PersonRef, first: array{person: PersonRef, text: string, isDone: bool, version: ?int}, second: array{person: PersonRef, text: string}, reason: string, outputKind: 'code'|'shared_file', file: ?array{artifactId: string, fileName: string}, variants: ?array{a: string, b: string}, choice: 'first'|'second'|'both'|null, decidedBy: ?PersonRef, decidedAt: ?string, preferences: list<array{person: PersonRef, variant: 'a'|'b'}>, pick: 'a'|'b'|'mix'|null, mixText: ?string, pickedBy: ?PersonRef, pickedAt: ?string}
+ * @phpstan-type DecisionPayload array{id: int, state: 'open'|'variants'|'settled'|'withdrawn', raisedBy: ?PersonRef, first: array{person: PersonRef, text: string, isDone: bool, version: ?int}, second: array{person: PersonRef, text: string}, reason: string, outputKind: 'code'|'shared_file', file: ?array{artifactId: string, fileName: string}, variants: ?array{a: string, b: string}, choice: 'first'|'second'|'both'|null, decidedBy: ?PersonRef, decidedAt: ?string, preferences: list<array{person: PersonRef, variant: 'a'|'b'}>, pick: 'a'|'b'|'mix'|null, mixText: ?string, pickedBy: ?PersonRef, pickedAt: ?string, withdrawnBy: ?PersonRef, withdrawnAt: ?string}
  */
 final class ThreadDecisionData
 {
@@ -24,7 +24,7 @@ final class ThreadDecisionData
     public static function for(Thread $thread, ThreadDecision $decision): array
     {
         $preferences = $decision->preferences ?? [];
-        $ids = array_filter([$decision->raised_by_user_id, $decision->first_user_id, $decision->second_user_id, $decision->decided_by_user_id, $decision->picked_by_user_id, ...array_map('intval', array_keys($preferences))]);
+        $ids = array_filter([$decision->raised_by_user_id, $decision->first_user_id, $decision->second_user_id, $decision->decided_by_user_id, $decision->picked_by_user_id, $decision->withdrawn_by_user_id, ...array_map('intval', array_keys($preferences))]);
         $users = $ids === [] ? collect() : User::query()->whereKey($ids)->get()->keyBy('id');
         $resolve = PersonRefData::resolver($thread);
         $person = fn (?int $userId, ?string $name): ?array => $resolve($userId === null ? null : $users->get($userId), $name, $userId);
@@ -59,6 +59,8 @@ final class ThreadDecisionData
             'mixText' => $decision->mix_text,
             'pickedBy' => $person($decision->picked_by_user_id, null),
             'pickedAt' => $decision->picked_at?->toIso8601String(),
+            'withdrawnBy' => $person($decision->withdrawn_by_user_id, null),
+            'withdrawnAt' => $decision->withdrawn_at?->toIso8601String(),
         ];
     }
 }
