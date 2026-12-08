@@ -14,14 +14,13 @@ require_once __DIR__ . '/../Support/LiveLayerHelpers.php';
 
 /*
  * Screenshots of notes on the running app, in both themes, for the person who watches. Run with
- *   APP_NOTES_EVIDENCE=1 vendor/bin/pest tests/Browser/AppNotesEvidenceTest.php
+ *   APP_NOTES_EVIDENCE=1 EVIDENCE_DIR=/path/to/folder vendor/bin/pest tests/Browser/AppNotesEvidenceTest.php
  * (the two-people shot needs the Reverb bundle and is skipped on the normal build).
  */
-const APP_EVIDENCE_DIRECTORY = '/Users/codemonkey/projects/yak/.superpowers/sdd/2026-12-06-multiplayer-steps-2-10/evidence/step-9';
 
 beforeEach(function () {
-    if (getenv('APP_NOTES_EVIDENCE') !== '1') {
-        test()->markTestSkipped('Set APP_NOTES_EVIDENCE=1 to record the evidence screenshots.');
+    if (getenv('APP_NOTES_EVIDENCE') !== '1' || ! getenv('EVIDENCE_DIR')) {
+        test()->markTestSkipped('Set APP_NOTES_EVIDENCE=1 and EVIDENCE_DIR to record the evidence screenshots.');
     }
 });
 
@@ -45,11 +44,11 @@ function appEvidenceShot(mixed $page, string $state, string $theme): void
     $name = "step-9-evidence-{$state}-{$theme}";
     $page->screenshot(filename: $name);
 
-    if (! is_dir(APP_EVIDENCE_DIRECTORY)) {
-        mkdir(APP_EVIDENCE_DIRECTORY, 0777, true);
+    if (! is_dir((string) getenv('EVIDENCE_DIR'))) {
+        mkdir((string) getenv('EVIDENCE_DIR'), 0777, true);
     }
 
-    copy(Screenshot::path($name), APP_EVIDENCE_DIRECTORY . "/{$state}-{$theme}.png");
+    copy(Screenshot::path($name), (string) getenv('EVIDENCE_DIR') . "/{$state}-{$theme}.png");
 }
 
 it('records the running app, note mode, the editor and the pinned note', function (string $theme) {
@@ -75,10 +74,10 @@ it('records the running app, note mode, the editor and the pinned note', functio
     appEvidenceShot($page, 'app-note-pinned', $theme);
 
     $attachment = TaskAttachment::query()->findOrFail($note->refresh()->appAnchor()['screenshotAttachmentId']);
-    if (! is_dir(APP_EVIDENCE_DIRECTORY)) {
-        mkdir(APP_EVIDENCE_DIRECTORY, 0777, true);
+    if (! is_dir((string) getenv('EVIDENCE_DIR'))) {
+        mkdir((string) getenv('EVIDENCE_DIR'), 0777, true);
     }
-    file_put_contents(APP_EVIDENCE_DIRECTORY . "/app-note-screenshot-{$theme}.png", Storage::disk('artifacts')->get($attachment->disk_path));
+    file_put_contents((string) getenv('EVIDENCE_DIR') . "/app-note-screenshot-{$theme}.png", Storage::disk('artifacts')->get($attachment->disk_path));
 
     $page->click('[data-testid="notes-tray-send"]')->wait(1.5);
     $page->click('[data-testid="thread-dock-toggle-preview"]')->wait(0.5);

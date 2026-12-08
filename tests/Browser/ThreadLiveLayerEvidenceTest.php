@@ -10,14 +10,13 @@ require_once __DIR__ . '/../Support/LiveLayerHelpers.php';
 
 /*
  * Screenshots of the live layer on output, in both themes, for the person who watches. Run with
- *   LIVE_LAYER_EVIDENCE=1 vendor/bin/pest tests/Browser/ThreadLiveLayerEvidenceTest.php
- * on the Reverb bundle. The files land in `.superpowers/sdd/.../evidence/step-8` next to the repository's parent folder.
+ *   LIVE_LAYER_EVIDENCE=1 EVIDENCE_DIR=/path/to/folder vendor/bin/pest tests/Browser/ThreadLiveLayerEvidenceTest.php
+ * on the Reverb bundle. The files land in the folder named by EVIDENCE_DIR.
  */
-const EVIDENCE_DIRECTORY = '/Users/codemonkey/projects/yak/.superpowers/sdd/2026-12-06-multiplayer-steps-2-10/evidence/step-8';
 
 beforeEach(function () {
-    if (getenv('LIVE_LAYER_EVIDENCE') !== '1') {
-        test()->markTestSkipped('Set LIVE_LAYER_EVIDENCE=1 to record the evidence screenshots.');
+    if (getenv('LIVE_LAYER_EVIDENCE') !== '1' || ! getenv('EVIDENCE_DIR')) {
+        test()->markTestSkipped('Set LIVE_LAYER_EVIDENCE=1 and EVIDENCE_DIR to record the evidence screenshots.');
     }
 });
 
@@ -27,11 +26,11 @@ function evidenceShot(mixed $page, string $state, string $theme): void
     $name = "step-8-evidence-{$state}-{$theme}";
     $page->screenshot(filename: $name);
 
-    if (! is_dir(EVIDENCE_DIRECTORY)) {
-        mkdir(EVIDENCE_DIRECTORY, 0777, true);
+    if (! is_dir((string) getenv('EVIDENCE_DIR'))) {
+        mkdir((string) getenv('EVIDENCE_DIR'), 0777, true);
     }
 
-    copy(Screenshot::path($name), EVIDENCE_DIRECTORY . "/{$state}-{$theme}.png");
+    copy(Screenshot::path($name), (string) getenv('EVIDENCE_DIR') . "/{$state}-{$theme}.png");
 }
 
 /** Priya and Jonas both on board.html in the given theme. */
