@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessages;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 /**
  * Messages waiting for a busy thread: switch one between queued and steered,
@@ -30,10 +31,10 @@ class ThreadQueuedMessageController extends Controller
         });
     }
 
-    public function destroy(Thread $thread, string $message, QueuedMessages $queued): RedirectResponse
+    public function destroy(Request $request, Thread $thread, string $message, QueuedMessages $queued): RedirectResponse
     {
-        return $this->respond($thread, function () use ($thread, $message, $queued): ?string {
-            $queued->withdraw($this->rootTask($thread, $message), $this->identifier($message));
+        return $this->respond($thread, function () use ($request, $thread, $message, $queued): ?string {
+            $queued->withdraw($this->rootTask($thread, $message), $this->identifier($message), $request->user());
 
             return null;
         });

@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\VisibilityRoutes;
 
+/**
+ * Routes that change who can read a private thread stay with its owner.
+ */
+const OWNER_ONLY_SHARING_ROUTES = ['app.threads.share.update', 'app.threads.shared-files.team-share'];
+
 it('refuses a sweep placeholder that is already set', function () {
     expect(fn () => mergeSweepPlaceholders(['{thread}' => 'a'], ['{thread}' => 'b']))->toThrow(InvalidArgumentException::class)
         ->and(mergeSweepPlaceholders(['{thread}' => 'a'], ['{other}' => 'b']))->toBe(['{thread}' => 'a', '{other}' => 'b']);
@@ -46,19 +51,19 @@ it('lets a share recipient through to every action a teammate may take', functio
 
     // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
     assertReachesTheAction($response, in_array($name, ['app.threads.co-owner.tag', 'app.threads.co-owner.decline'], true) ? 'not_requester' : null);
-})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && $name !== 'app.threads.share.update', ARRAY_FILTER_USE_BOTH)));
+})->with(array_keys(array_filter(VisibilityRoutes::appThreadProbes(), fn (array $probe, string $name): bool => $probe['isDrive'] && ! in_array($name, OWNER_ONLY_SHARING_ROUTES, true), ARRAY_FILTER_USE_BOTH)));
 
-it('still refuses a share recipient who tries to change who the thread is shared with', function () {
+it('still refuses a share recipient who tries to change who can read the thread', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
     $before = sweepRowCounts();
 
-    appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()['app.threads.share.update'], $thread->public_id, phoneHeadersFor($recipient), $placeholders)
+    appRouteSweepRequest($this, VisibilityRoutes::appThreadProbes()[$name], $thread->public_id, phoneHeadersFor($recipient), $placeholders)
         ->assertForbidden()->assertJsonPath('error', 'forbidden');
 
     expect(sweepRowCounts())->toBe($before);
-});
+})->with(OWNER_ONLY_SHARING_ROUTES);
 
 it('lets a share recipient read', function (string $name) {
     ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();

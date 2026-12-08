@@ -102,7 +102,7 @@ class ThreadLiveQuestions
         }
         $this->events->opened($task);
         $this->notify($thread, $task, count($questions));
-        $this->collectAttachments($thread, $task, $questions);
+        $this->collectAttachments($thread, $task, $questions, $run);
     }
 
     /**
@@ -570,7 +570,7 @@ class ThreadLiveQuestions
      *
      * @param  list<ClarificationQuestion>  $questions
      */
-    private function collectAttachments(Thread $thread, YakTask $task, array $questions): void
+    private function collectAttachments(Thread $thread, YakTask $task, array $questions, ?TaskRun $run): void
     {
         $names = QuestionAttachments::fileNames($questions);
 
@@ -578,9 +578,9 @@ class ThreadLiveQuestions
             return;
         }
 
-        DB::afterCommit(function () use ($thread, $task, $names): void {
+        DB::afterCommit(function () use ($thread, $task, $names, $run): void {
             try {
-                app(ThreadArtifacts::class)->collectShared($thread, $names);
+                app(ThreadArtifacts::class)->collectShared($thread, $names, $run);
                 $this->events->opened($task);
             } catch (Throwable $exception) {
                 report($exception);

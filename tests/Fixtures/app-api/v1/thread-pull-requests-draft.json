@@ -1,0 +1,18 @@
+{
+    "pullRequests": [
+        {
+            "checks": null,
+            "number": 12,
+            "repository": "example/web",
+            "state": "merged",
+            "url": "https://github.com/example/web/pull/12"
+        },
+        {
+            "checks": null,
+            "number": 41,
+            "repository": "example/api",
+            "state": "draft",
+            "url": "https://github.com/example/api/pull/41"
+        }
+    ]
+}

@@ -28,7 +28,7 @@ class ThreadArtifacts
     /** Roles that make up one recording; a newer recording archives what it shows and replaces all of them. */
     private const array RECORDING_ROLES = ['script', 'manifest', 'shot', 'still', 'voiceover', 'screenshot'];
 
-    public function collect(Thread $thread): void
+    public function collect(Thread $thread, ?TaskRun $run = null): void
     {
         if ($thread->sharesParentSandbox()) {
             return;
@@ -44,7 +44,7 @@ class ThreadArtifacts
         $container = (string) $thread->sandbox_container;
         $shell = ThreadShell::for($thread);
 
-        $artifacts = SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath): ?array {
+        $artifacts = SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $run): ?array {
             SandboxArtifactCollector::collect($shell, $container, $task, $workspacePath);
 
             $collected = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
@@ -54,7 +54,7 @@ class ThreadArtifacts
             }
 
             $this->dropSupersededRecording($thread, $task, $collected);
-            $artifacts = ArtifactPersister::persist($task);
+            $artifacts = ArtifactPersister::persist($task, $run);
             $this->anchorSharedFiles($thread, $artifacts);
 
             // `shared/` stays so Claude can open and edit its own files next turn; every other capture folder is cleared.
@@ -79,8 +79,9 @@ class ThreadArtifacts
      * It shares the per-task collection lock, because both use the task's local `.yak-artifacts` folder.
      *
      * @param  list<string>  $names  Plain file names inside `shared/`.
+     * @param  TaskRun|null  $run  The running turn the files belong to; a new file or version remembers it.
      */
-    public function collectShared(Thread $thread, array $names, int $waitSeconds = 30): void
+    public function collectShared(Thread $thread, array $names, ?TaskRun $run = null, int $waitSeconds = 30): void
     {
         $names = array_values(array_filter($names, fn (string $name): bool => preg_match('/^[A-Za-z0-9_][A-Za-z0-9._ -]*$/', $name) === 1));
         $task = $thread->sharesParentSandbox() ? null : $thread->pullRequestTask();
@@ -94,7 +95,7 @@ class ThreadArtifacts
         $shell = ThreadShell::for($thread);
         $localDir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
 
-        SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $localDir, $names): void {
+        SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $localDir, $names, $run): void {
             File::deleteDirectory($localDir);
             File::ensureDirectoryExists("{$localDir}/shared");
 
@@ -106,7 +107,7 @@ class ThreadArtifacts
                 }
             }
 
-            $this->anchorSharedFiles($thread, ArtifactPersister::persist($task));
+            $this->anchorSharedFiles($thread, ArtifactPersister::persist($task, $run));
         }, $waitSeconds);
     }
 

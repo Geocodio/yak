@@ -586,7 +586,7 @@ it('collects the shared files a question references', function () {
 
     questionLineFor($thread, [flowQuestion()]);
 
-    $artifacts->shouldHaveReceived('collectShared')->once()->with(Mockery::on(fn (Thread $given): bool => $given->is($thread)), ['flow.png']);
+    $artifacts->shouldHaveReceived('collectShared')->once()->with(Mockery::on(fn (Thread $given): bool => $given->is($thread)), ['flow.png'], Mockery::type(TaskRun::class));
     expect($task->refresh()->liveClarificationRound())->not->toBeNull();
 });
 

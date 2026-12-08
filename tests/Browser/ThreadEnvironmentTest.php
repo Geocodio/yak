@@ -2,6 +2,7 @@
 
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -35,4 +36,15 @@ test('the environment rows explain empty values', function () {
     visit(route('threads.show', $thread))
         ->assertSeeIn('[data-testid="environment-pull-request"]', 'Not opened yet')
         ->assertSeeIn('[data-testid="environment-deployment"]', 'None for this branch');
+});
+
+test('a shared thread says whose Claude account it runs on', function () {
+    $priya = User::factory()->create(['name' => 'Priya Nair']);
+    $thread = Thread::factory()->create(['shared_work_started_at' => now(), 'claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $priya->id])->id]);
+
+    visit(route('threads.show', $thread))->wait(1)
+        ->assertSeeIn('[data-testid="environment-account"]', "Runs on Priya's Claude account.")
+        ->assertSeeIn('[data-testid="environment-account"]', 'Requests from everyone use it.')
+        ->screenshot(filename: 'task-8-account-note')
+        ->assertNoJavaScriptErrors();
 });

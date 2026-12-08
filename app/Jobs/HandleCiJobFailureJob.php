@@ -35,6 +35,9 @@ class HandleCiJobFailureJob implements ShouldQueue
     /** Minutes a ci-failure task may sit Pending and undispatched before it counts as orphaned. */
     private const int ORPHAN_MINUTES = 5;
 
+    /** Ci-failure tasks a repository may have working without a PR at once. */
+    private const int MAX_IN_FLIGHT_TASKS = 3;
+
     private ?YakTask $orphanedTask = null;
 
     /** @var list<int> */
@@ -108,15 +111,15 @@ class HandleCiJobFailureJob implements ShouldQueue
             fn (): ?YakTask => DB::transaction(fn (): ?YakTask => $this->gate($repository, $failure, $qualification, $gathered, $containsFix)),
         );
 
+        // A task that was created but never queued would hold an in-flight
+        // slot for good, so queue it now.
+        $orphan = $this->takeOrphanedTask();
+
+        if ($orphan !== null) {
+            app(AgentJobDispatcher::class)->dispatch($orphan, RunYakJob::class);
+        }
+
         if ($task === null) {
-            // A task that was created but never queued would block the
-            // repository for good, so queue it now.
-            $orphan = $this->takeOrphanedTask();
-
-            if ($orphan !== null) {
-                app(AgentJobDispatcher::class)->dispatch($orphan, RunYakJob::class);
-            }
-
             return;
         }
 
@@ -242,36 +245,30 @@ class HandleCiJobFailureJob implements ShouldQueue
             return null;
         }
 
+        $claim = $this->liveClaim($repository, $failure, $keys, $containsFix);
+
+        if ($claim !== null) {
+            $this->declined($repository, 'ci_failure.already_claimed', $failure->job_name, "{$failure->job_name} is still failing, but Yak already has it covered.", $claim->task, $claim->skipped_pr_url);
+
+            return null;
+        }
+
         $inFlight = YakTask::query()
             ->where('repo', $repository->slug)
             ->where('source', CiFailureTaskCreator::SOURCE)
             ->whereIn('status', TaskStatus::activeValues())
             ->whereNull('pr_url')
-            ->first();
+            ->oldest('id')
+            ->get();
 
-        if ($inFlight !== null) {
-            foreach ($keys as $key) {
-                CiFailureClaim::firstOrCreate(
-                    ['repo' => $repository->slug, 'workflow_path' => $failure->workflow_path, 'yak_task_id' => $inFlight->id] + $key,
-                    ['created_at' => now()],
-                );
-            }
+        $this->orphanedTask = $inFlight->first(fn (YakTask $task): bool => $task->status === TaskStatus::Pending
+            && $task->dispatched_at === null
+            && $task->created_at?->lt(now()->subMinutes(self::ORPHAN_MINUTES)));
 
-            if ($inFlight->status === TaskStatus::Pending
-                && $inFlight->dispatched_at === null
-                && $inFlight->created_at?->lt(now()->subMinutes(self::ORPHAN_MINUTES))) {
-                $this->orphanedTask = $inFlight;
-            }
-
-            $this->declined($repository, 'ci_failure.task_in_flight', $failure->job_name, "{$failure->job_name} is failing, but Yak is already fixing another CI failure.", $inFlight);
-
-            return null;
-        }
-
-        $claim = $this->liveClaim($repository, $failure, $keys, $containsFix);
-
-        if ($claim !== null) {
-            $this->declined($repository, 'ci_failure.already_claimed', $failure->job_name, "{$failure->job_name} is still failing, but Yak already has it covered.", $claim->task, $claim->skipped_pr_url);
+        if ($inFlight->count() >= self::MAX_IN_FLIGHT_TASKS) {
+            // No claim is written: the failure is not the running tasks' to fix,
+            // so its next failure gets a task once one of them opens a PR.
+            $this->declined($repository, 'ci_failure.task_in_flight', $failure->job_name, "{$failure->job_name} is failing, but Yak is already fixing " . self::MAX_IN_FLIGHT_TASKS . ' other CI failures.', $inFlight->first());
 
             return null;
         }

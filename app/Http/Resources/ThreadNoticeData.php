@@ -97,7 +97,11 @@ final class ThreadNoticeData
             $sweepRetries = $thread->unpushed_commits_attempts < UnpushedCommits::SWEEP_ATTEMPTS && in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true);
             $retry = $sweepRetries ? 'It will try again.' : 'Yak tries again at the end of the next turn.';
 
-            return self::notice('push_failed', 'Commits not pushed to GitHub', "Yak could not push the latest commits to GitHub. {$retry} {$thread->unpushed_commits_error}", $isOwnerOfAccount, false, $steps);
+            $hint = str_contains($thread->unpushed_commits_error, '`workflows` permission')
+                ? ' The commits change a GitHub Actions workflow, which needs the Workflows permission (Read and write) on the Yak GitHub App. Grant it in the app settings and accept it on the installation.'
+                : '';
+
+            return self::notice('push_failed', 'Commits not pushed to GitHub', "Yak could not push the latest commits to GitHub. {$retry}{$hint} {$thread->unpushed_commits_error}", $isOwnerOfAccount, false, $steps);
         }
 
         return $thread->wip_rescue === null ? null : self::workRescued($thread->wip_rescue);

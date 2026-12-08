@@ -44,6 +44,27 @@ it('lists every pull request in merge order with its state and checks', function
     ContractFixture::assertMatches('app', 'thread-pull-requests', ['pullRequests' => $response->json('pullRequests')]);
 });
 
+it('sends draft for an open draft pull request only', function () {
+    $this->thread->repositories()->where('repo', 'example/api')->update([
+        'pull_request_number' => 41, 'pull_request_url' => 'https://github.com/example/api/pull/41', 'pull_request_state' => 'open',
+        'pull_request_is_draft' => true, 'merge_position' => 2,
+    ]);
+    ThreadRepository::factory()->create([
+        'thread_id' => $this->thread->id, 'repo' => 'example/web', 'role' => RepositoryRole::Changes,
+        'pull_request_number' => 12, 'pull_request_url' => 'https://github.com/example/web/pull/12', 'pull_request_state' => 'merged',
+        'pull_request_is_draft' => true, 'merge_position' => 1,
+    ]);
+
+    $response = $this->getJson(appThreadPath($this->thread), phoneHeadersFor($this->owner))->assertOk()
+        ->assertJsonPath('pullRequests.0.state', 'merged')
+        ->assertJsonPath('pullRequests.1.state', 'draft');
+
+    ContractFixture::assertMatches('app', 'thread-pull-requests-draft', ['pullRequests' => $response->json('pullRequests')]);
+
+    $this->thread->repositories()->where('repo', 'example/api')->update(['pull_request_is_draft' => false]);
+    $this->getJson(appThreadPath($this->thread), phoneHeadersFor($this->owner))->assertJsonPath('pullRequests.1.state', 'open');
+});
+
 it('sends null checks when none were seen and treats an unrecorded state as open', function () {
     $this->thread->repositories()->where('repo', 'example/api')->update([
         'pull_request_number' => 41, 'pull_request_url' => 'https://github.com/example/api/pull/41', 'pull_request_state' => null, 'ci_status' => null,

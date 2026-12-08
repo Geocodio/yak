@@ -119,6 +119,14 @@
             "answeredQuestions": null,
             "attachmentIds": [],
             "attachments": [],
+            "author": {
+                "avatarUrl": null,
+                "colour": null,
+                "firstName": "alice",
+                "id": null,
+                "initials": "A",
+                "name": "alice"
+            },
             "authorInitials": "A",
             "authorName": "alice",
             "bodyHtml": "<p>@alice submitted a review (changes requested):</p>\n",
@@ -320,6 +328,7 @@
         "runnerState": "none",
         "sandboxState": "none",
         "sharedWithCount": 0,
+        "sharedWorkStartedAt": null,
         "startedOnDevice": false,
         "status": "open",
         "title": "Clamp billable lookups",

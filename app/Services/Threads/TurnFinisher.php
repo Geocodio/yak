@@ -73,7 +73,7 @@ class TurnFinisher
         if ($wasRunning) {
             $events[] = function () use ($thread, $run, $to): void {
                 $this->isolated(fn () => $this->sessions->syncFromSandbox($thread));
-                $this->isolated(fn () => $this->artifacts->collect($thread));
+                $this->isolated(fn () => $this->artifacts->collect($thread, $run));
 
                 if ($to === TurnState::Completed) {
                     $this->isolated(fn () => $this->artifacts->openPullRequestIfRequested($thread, $run));

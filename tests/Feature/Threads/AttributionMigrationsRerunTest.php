@@ -97,6 +97,33 @@ it('adds the missing foreign key when the author column exists without it', func
     expect(collect(Schema::getForeignKeys('thread_turn_messages'))->contains(fn (array $key): bool => $key['columns'] === ['author_user_id'] && $key['foreign_table'] === 'users'))->toBeTrue();
 });
 
+it('runs the stopped-by and run-id migrations again without a duplicate column', function () {
+    runMigrationUp('2026_12_21_000006_add_stopped_by_user_id_to_task_runs_table.php');
+    runMigrationUp('2026_12_21_000007_add_task_run_id_to_artifact_versions_table.php');
+
+    expect(Schema::hasColumn('task_runs', 'stopped_by_user_id'))->toBeTrue()
+        ->and(Schema::hasColumn('artifacts', 'task_run_id'))->toBeTrue()
+        ->and(Schema::hasColumn('artifact_versions', 'task_run_id'))->toBeTrue();
+});
+
+it('adds the missing foreign keys when the stopped-by and run-id columns exist without them', function () {
+    foreach ([['task_runs', 'stopped_by_user_id'], ['artifacts', 'task_run_id'], ['artifact_versions', 'task_run_id']] as [$tableName, $column]) {
+        Schema::table($tableName, function (Blueprint $table) use ($column) {
+            $table->dropConstrainedForeignId($column);
+        });
+        Schema::table($tableName, function (Blueprint $table) use ($column) {
+            $table->foreignId($column)->nullable();
+        });
+    }
+
+    runMigrationUp('2026_12_21_000006_add_stopped_by_user_id_to_task_runs_table.php');
+    runMigrationUp('2026_12_21_000007_add_task_run_id_to_artifact_versions_table.php');
+
+    foreach ([['task_runs', 'stopped_by_user_id', 'users'], ['artifacts', 'task_run_id', 'task_runs'], ['artifact_versions', 'task_run_id', 'task_runs']] as [$tableName, $column, $foreignTable]) {
+        expect(collect(Schema::getForeignKeys($tableName))->contains(fn (array $key): bool => $key['columns'] === [$column] && $key['foreign_table'] === $foreignTable))->toBeTrue("{$tableName}.{$column}");
+    }
+});
+
 it('runs the drained send keys foreign key migration again after it already ran and restores the cascade on the way down', function () {
     $migration = require database_path('migrations/2026_12_21_000007_set_drained_send_keys_author_null_on_user_delete.php');
     $deleteRule = fn (): ?string => collect(Schema::getForeignKeys('drained_send_keys'))->firstWhere('columns', ['author_user_id'])['on_delete'] ?? null;

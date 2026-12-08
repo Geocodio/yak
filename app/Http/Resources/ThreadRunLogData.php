@@ -3,11 +3,14 @@
 namespace App\Http\Resources;
 
 use App\Enums\TaskRunKind;
+use App\Enums\TurnMessageKind;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadTasks;
 use App\Services\Threads\ThreadTurns;
@@ -109,7 +112,11 @@ final class ThreadRunLogData
     /**
      * The runs that have events, each with where its answer ends, so the page can offer a full log after it.
      *
-     * @return list<array{runId: string, afterSequence: int, durationSeconds: int, stepCount: int, isRetry: bool, model: ?string, isActive: bool, startedAt: ?string}>
+     * `requester`, `steeredBy` and `stoppedBy` say who the run was for; `showsAttribution` is true only for work
+     * that started once the thread had become shared. A thread with one person builds none of the people: the three
+     * keys stay empty and no people are read.
+     *
+     * @return list<array{runId: string, afterSequence: int, durationSeconds: int, stepCount: int, isRetry: bool, model: ?string, isActive: bool, startedAt: ?string, requester: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, steeredBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, stoppedBy: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, showsAttribution: bool, isLatestRun: bool}>
      */
     public static function runs(Thread $thread): array
     {
@@ -119,9 +126,28 @@ final class ThreadRunLogData
 
         ['runs' => $runs, 'ends' => $ends] = ThreadMilestonesData::boundaries($thread);
         $summaries = [];
+        $isShared = $thread->hasSharedWork();
+        $person = $isShared ? PersonRefData::resolver($thread) : fn (): null => null;
+        $messagesByRun = $isShared ? ThreadTurnMessage::query()->with('author')->whereIn('task_run_id', $runs->pluck('id'))->orderBy('id')->get()->groupBy('task_run_id') : collect();
+        $stoppers = $isShared ? User::query()->whereIn('id', $runs->pluck('stopped_by_user_id')->filter())->get()->keyBy('id') : collect();
 
         foreach ($runs as $run) {
             if (isset($ends[$run->id])) {
+                $startedAt = $run->started_at ?? $run->created_at;
+                $messages = $messagesByRun->get($run->id, collect());
+                $requesterMessage = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
+                $requester = $requesterMessage === null ? null : $person($requesterMessage->author, $requesterMessage->author_name);
+                $steeredBy = [];
+
+                foreach ($messages as $message) {
+                    $steerer = $message->kind === TurnMessageKind::Steer && $message->source !== 'system' ? $person($message->author, $message->author_name) : null;
+                    $key = $steerer === null ? null : ($steerer['id'] ?? $steerer['name']);
+
+                    if ($key !== null && $key !== ($requester['id'] ?? $requester['name'] ?? null)) {
+                        $steeredBy[$key] ??= $steerer;
+                    }
+                }
+
                 $summaries[] = [
                     'runId' => (string) $run->id,
                     'afterSequence' => $ends[$run->id],
@@ -130,7 +156,12 @@ final class ThreadRunLogData
                     'isRetry' => $run->kind === TaskRunKind::Retry,
                     'model' => $run->model,
                     'isActive' => in_array($run->turn_state, ThreadTurns::ACTIVE_STATES, true),
-                    'startedAt' => ($run->started_at ?? $run->created_at)?->toIso8601String(),
+                    'startedAt' => $startedAt?->toIso8601String(),
+                    'requester' => $requester,
+                    'steeredBy' => array_values($steeredBy),
+                    'stoppedBy' => $person($stoppers->get($run->stopped_by_user_id)),
+                    'isLatestRun' => $run->id === $runs->last()?->id,
+                    'showsAttribution' => $thread->shared_work_started_at !== null && $startedAt !== null && $startedAt->greaterThanOrEqualTo($thread->shared_work_started_at),
                 ];
             }
         }

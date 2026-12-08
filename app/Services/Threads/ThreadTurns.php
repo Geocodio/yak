@@ -204,11 +204,11 @@ class ThreadTurns
 
             // The thread row is already locked here, so recording people cannot take locks in another order.
             $participants = app(ThreadParticipants::class);
-            $participants->record($thread, $driver);
-            $participants->record($thread, $speaker->user);
+            $participants->record($thread, $driver, $run->started_at);
+            $participants->record($thread, $speaker->user, $run->started_at);
 
             foreach ($drained->where('source', '!=', 'system')->pluck('author_user_id')->filter()->unique() as $authorUserId) {
-                $participants->record($thread, User::query()->whereKey($authorUserId)->first());
+                $participants->record($thread, User::query()->whereKey($authorUserId)->first(), $run->started_at);
             }
 
             PendingSteeringMessage::drain($task, $drained, $run);
@@ -557,14 +557,14 @@ class ThreadTurns
 
     /**
      * Interrupts a running turn or cancels a waiting one. Does nothing when
-     * the thread is idle.
+     * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      */
-    public function stop(Thread $thread): void
+    public function stop(Thread $thread, ?User $actor = null): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
 
-        ShortLockWait::threadTransaction(function () use ($thread, $finisher, &$events): void {
+        ShortLockWait::threadTransaction(function () use ($thread, $actor, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $run = self::activeTurn($locked);
 
@@ -580,6 +580,15 @@ class ThreadTurns
 
             if (! $finisher->finish($locked, $run, TurnState::Interrupted, $events, $wasRunning ? [TurnState::Running] : self::WAITING_STATES)) {
                 return;
+            }
+
+            if ($actor !== null) {
+                $run->forceFill(['stopped_by_user_id' => $actor->id])->save();
+                $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->orderBy('id')->first();
+                $events[] = function () use ($locked, $actor, $prompt): void {
+                    app(ThreadParticipants::class)->recordQuietly($locked, $actor);
+                    app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $prompt?->author, 'forName' => $prompt?->author_name]);
+                };
             }
 
             if (in_array($locked->blocked_reason, [ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)) {

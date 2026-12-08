@@ -1,0 +1,3 @@
+#### Whether the viewer may close a sub-thread (2026-12-06)
+
+An addition, so the protocol stays 1. Each sub-thread row in `children` of a `GET /api/app/v1/threads` row has a new key, `canClose`: true when the sub-thread is open and `POST threads/{thread}/close` would accept the viewer for it (anyone who can see a team thread, only the owner on a private one), false for a closed sub-thread or when the route would answer 403. `canDelete` stays false on sub-thread rows. The single-row answers that return a sub-thread's list row (star, close) carry the key too. Root rows do not carry it. The key is absent on an older server, so a client reads it as optional.

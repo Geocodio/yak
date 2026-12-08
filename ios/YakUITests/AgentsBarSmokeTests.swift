@@ -194,10 +194,14 @@ import XCTest
         XCTAssertTrue(menu.waitForExistence(timeout: Wait.appear))
         XCTAssertTrue(element("agents.bar").exists)
         XCTAssertLessThanOrEqual(menu.frame.maxY, element("agents.bar").frame.minY + 1)
-        // The menu closes under the audit's own text size passes, so the bar is audited with the keyboard up and the
-        // menu closed again.
         field.typeText(XCUIKeyboardKey.delete.rawValue)
         waitFor("exists == false", menu)
+        // The audit changes the text size, which makes the composer a new field and drops its focus: the keyboard
+        // would then go down in the middle of the audit, and the keyboard's own text and the page moving under the
+        // strip are measured while it does. A tap on the page takes the focus, so the keyboard is down and the screen
+        // is settled before the audit starts.
+        app.staticTexts["Ready"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: Wait.appear), "the keyboard stayed up")
         try auditThreadScreen(app)
     }
 

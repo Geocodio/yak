@@ -40,6 +40,7 @@ export type ThreadListRow = {
     /** Sub-thread rows only, and absent from an older server. */
     stackState?: 'closed' | 'failed' | 'done' | 'queued' | 'starting' | 'working' | 'waiting';
     takenOver?: boolean;
+    canClose?: boolean;
     review?: ThreadReviewSummary;
 };
 

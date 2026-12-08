@@ -70,7 +70,7 @@ export type ThreadEnvironment = {
     branch: string | null;
     pullRequest: { number: number; url: string; state: string } | null;
     deployment: { url: string; status: string } | null;
-    account: { name: string; kind: string; isYours: boolean } | null;
+    account: { name: string; kind: string; isYours: boolean; ownerName: string | null; isShared: boolean } | null;
     model: string | null;
     startedBy: { name: string; at: string } | null;
     stoppedAfterMinutes: number;
