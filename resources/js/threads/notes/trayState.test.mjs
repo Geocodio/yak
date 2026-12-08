@@ -57,10 +57,10 @@ test('labels the count', () => {
 });
 
 test('names a shared file by its file name', () => {
-    const element = (number) => ({ id: number, number, state: 'ready', sendKey: null, surface: 'shared_file', anchor: { fileName: 'atlas-crm-review.html' } });
+    const element = (number) => ({ id: number, number, state: 'ready', sendKey: null, surface: 'shared_file', anchor: { fileName: 'review-site.html' } });
 
-    assert.equal(trayWhere([element(1)]), 'on atlas-crm-review.html');
-    assert.equal(trayWhere([element(1), element(2), note(3, 'ready')]), '2 on atlas-crm-review.html, 1 on DealCard.tsx');
+    assert.equal(trayWhere([element(1)]), 'on review-site.html');
+    assert.equal(trayWhere([element(1), element(2), note(3, 'ready')]), '2 on review-site.html, 1 on DealCard.tsx');
 });
 
 test('names the running app as one place', () => {
