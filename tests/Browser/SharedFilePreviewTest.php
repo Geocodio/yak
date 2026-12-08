@@ -5,6 +5,7 @@ use App\Models\TaskRun;
 use App\Models\ThreadNote;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadDriver;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 
@@ -137,6 +138,18 @@ it('lists the running app and each shared HTML file in the picker, with the vers
         ->assertSeeIn('[data-testid="preview-target-app"]', 'Branch preview')
         ->assertSeeIn("[data-testid=\"preview-target-file:{$file->public_id}\"]", 'board.html')
         ->assertSeeIn("[data-testid=\"preview-target-file:{$file->public_id}\"]", 'Version 2')
+        ->assertNoJavaScriptErrors();
+});
+
+it('lists no running app in the picker when the repository has no preview manifest', function () {
+    [$thread, $priya, , $file] = sharedPreviewWorld();
+    collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'), 'second.html');
+    Cache::put("thread-preview:state:{$thread->id}", 'no_manifest');
+
+    sharedPreviewPage($thread, $priya)->click('[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]')
+        ->assertPresent('[data-testid="preview-target-menu"]')
+        ->assertMissing('[data-testid="preview-target-app"]')
+        ->assertPresent("[data-testid=\"preview-target-file:{$file->public_id}\"]")
         ->assertNoJavaScriptErrors();
 });
 

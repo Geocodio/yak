@@ -54,3 +54,11 @@ test('falls back to the first target', () => {
     assert.equal(targetFor(targets, 'file:f1').id, 'file:f1');
     assert.equal(targetFor(targets, 'file:gone').id, 'app');
 });
+
+test('leaves the running app out when the repository has no preview manifest and a shared file can be shown', () => {
+    const noManifest = { ...preview('main', 'Main'), state: 'no_manifest' };
+
+    assert.deepEqual(outputTargets('main', [noManifest], [file('f1', 'a.html')]).map((target) => target.id), ['file:f1']);
+    assert.deepEqual(outputTargets('main', [noManifest], []).map((target) => target.id), ['app']);
+    assert.deepEqual(outputTargets('main', [{ ...noManifest, state: 'invalid_manifest' }], [file('f1', 'a.html')]).map((target) => target.id), ['app', 'file:f1']);
+});

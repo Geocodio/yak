@@ -35,13 +35,16 @@ function hostOf(url: string | null): string | null {
     }
 }
 
-/** The thread's own app first, then each sub-thread's preview, then each shared HTML file, oldest first. */
+/** The thread's own app first (when the repository has a preview manifest), then each sub-thread's preview, then each shared HTML file, oldest first. */
 export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[]): OutputTarget[] {
     const own = previewTargets.find((target) => target.threadId === threadId) ?? previewTargets[0];
     const others = previewTargets.filter((target) => target !== own);
+    const reports = sharedFiles.filter((candidate) => candidate.kind === 'report');
     const targets: OutputTarget[] = [];
+    // The running app is offered only with a preview manifest; with none and a file to show, the switcher lists the files alone.
+    const hasNoManifest = own?.state === 'no_manifest' && reports.length > 0;
 
-    if (own !== undefined) {
+    if (own !== undefined && !hasNoManifest) {
         targets.push({ id: 'app', kind: 'app', title: own.title, host: hostOf(own.url), threadId: own.threadId, file: null, version: 1 });
     }
 
@@ -49,7 +52,7 @@ export function outputTargets(threadId: string, previewTargets: ThreadPreviewTar
         targets.push({ id: `thread:${target.threadId}`, kind: 'thread', title: target.title, host: hostOf(target.url), threadId: target.threadId, file: null, version: 1 });
     }
 
-    for (const file of sharedFiles.filter((candidate) => candidate.kind === 'report')) {
+    for (const file of reports) {
         targets.push({ id: `file:${file.id}`, kind: 'file', title: file.name, host: null, threadId: null, file, version: currentVersion(file) });
     }
 
