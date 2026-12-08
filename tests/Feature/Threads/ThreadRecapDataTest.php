@@ -517,3 +517,18 @@ it('lists a request that waited in the queue once, as what the run was asked, no
     expect($items->where('kind', 'message'))->toHaveCount(0)
         ->and($items->pluck('text')->filter(fn (string $text): bool => str_contains($text, 'Group the board by owner')))->toHaveCount(1);
 });
+
+it('lists a withdrawn decision with who took it back, and without a name when the account is gone', function () {
+    [$thread, , , $sam] = decisionWorld(isRunning: false);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    raiseByHand($thread, $sam, heldDecisionRequest($thread))->assertOk();
+    $decision = ThreadDecision::query()->sole();
+
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([['Sam Example', "withdrew the decision: Jonas's request would undo Priya's."]]);
+
+    $decision->forceFill(['withdrawn_by_user_id' => null])->save();
+
+    expect(decisionItemsFor($thread, $elena)[0][1])->toBe("withdrew the decision: Jonas's request would undo Priya's.");
+});

@@ -395,9 +395,10 @@ class ThreadRecapData
     private static function decisionItems(Thread $thread, int $after, Closure $resolver): array
     {
         $decisions = ThreadDecision::query()
-            ->select('thread_decisions.*', 'decider.name as decider_name', 'picker.name as picker_name')
+            ->select('thread_decisions.*', 'decider.name as decider_name', 'picker.name as picker_name', 'withdrawer.name as withdrawer_name')
             ->leftJoin('users as decider', 'decider.id', '=', 'thread_decisions.decided_by_user_id')
             ->leftJoin('users as picker', 'picker.id', '=', 'thread_decisions.picked_by_user_id')
+            ->leftJoin('users as withdrawer', 'withdrawer.id', '=', 'thread_decisions.withdrawn_by_user_id')
             ->where('thread_decisions.thread_id', $thread->id)
             ->where('thread_decisions.event_sequence', '>', $after)
             ->orderByDesc('thread_decisions.event_sequence')
@@ -418,6 +419,7 @@ class ThreadRecapData
 
             [$who, $text] = match (true) {
                 $decision->state === DecisionState::Open => [$person(null, $decision->raised_by_name, $decision->raised_by_user_id), "raised a decision: {$clash}."],
+                $decision->state === DecisionState::Withdrawn => [$person(null, (string) $decision->getAttribute('withdrawer_name'), $decision->withdrawn_by_user_id), "withdrew the decision: {$clash}."],
                 $decision->state === DecisionState::Variants => [null, "is waiting for a pick: variant A for {$first}, B for {$second}."],
                 $decision->pick === DecisionPick::Mix => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'asked for a mix of the two variants.'],
                 $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . strtoupper((string) $decision->pick->value) . '.'],
@@ -430,7 +432,7 @@ class ThreadRecapData
 
             return [
                 'kind' => 'decision',
-                'at' => ($decision->picked_at ?? $decision->decided_at ?? $decision->created_at)->toIso8601String(),
+                'at' => ($decision->withdrawn_at ?? $decision->picked_at ?? $decision->decided_at ?? $decision->created_at)->toIso8601String(),
                 'person' => $who,
                 'text' => $text,
                 'sequence' => (int) $decision->event_sequence,
