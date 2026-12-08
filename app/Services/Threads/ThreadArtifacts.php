@@ -144,6 +144,7 @@ class ThreadArtifacts
     private function anchorSharedFiles(Thread $thread, array $artifacts): void
     {
         $shared = array_filter($artifacts, fn (Artifact $artifact): bool => $artifact->role === Artifact::SHARED_ROLE);
+        SharedFileWrites::forgetNames($thread);
         $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->max('sequence');
 
         foreach ($shared as $artifact) {

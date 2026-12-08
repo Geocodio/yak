@@ -2,6 +2,10 @@
 
 namespace App\Services\Threads;
 
+use App\Models\Artifact;
+use App\Models\Thread;
+use Illuminate\Support\Facades\Cache;
+
 /**
  * Spots, in a runner line, a finished write of Claude's to a file under `.yak-artifacts/shared/`.
  */
@@ -22,5 +26,49 @@ class SharedFileWrites
         }
 
         return preg_match('#/\.yak-artifacts/shared/([A-Za-z0-9_][A-Za-z0-9._ -]*)$#', $result['filePath'], $match) === 1 ? $match[1] : null;
+    }
+
+    /**
+     * Whether the line is the result of a shell command (a Bash tool result carries its `stdout` and `stderr`), which
+     * can change a shared file without a Write or an Edit.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    public static function isShellResult(array $line): bool
+    {
+        $result = $line['tool_use_result'] ?? null;
+
+        return ($line['type'] ?? null) === 'user' && is_array($result) && is_string($result['stdout'] ?? null) && is_string($result['stderr'] ?? null);
+    }
+
+    /**
+     * The names of the thread's shared HTML files, read from a short-lived cache so a thread without any costs no
+     * query after the first look. A collection forgets the cache, so a new file shows at once.
+     *
+     * @return list<string>
+     */
+    public static function htmlNamesFor(Thread $thread): array
+    {
+        return Cache::remember(self::namesKey($thread), 30, function () use ($thread): array {
+            $names = [];
+
+            foreach (Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->pluck('filename') as $filename) {
+                if (preg_match('/\.html?$/i', (string) $filename) === 1 && ! in_array($filename, $names, true)) {
+                    $names[] = (string) $filename;
+                }
+            }
+
+            return $names;
+        });
+    }
+
+    public static function forgetNames(Thread $thread): void
+    {
+        Cache::forget(self::namesKey($thread));
+    }
+
+    private static function namesKey(Thread $thread): string
+    {
+        return "thread-shared-html-names:{$thread->id}";
     }
 }

@@ -352,6 +352,14 @@ class ThreadDriver
             $events[] = fn () => CollectSharedFileJob::dispatch($thread->id, $run->id, $sharedName)->delay(now()->addSeconds(2));
         }
 
+        if ($run !== null && SharedFileWrites::isShellResult($line)) {
+            $events[] = function () use ($thread, $run): void {
+                foreach (SharedFileWrites::htmlNamesFor($thread) as $name) {
+                    CollectSharedFileJob::dispatch($thread->id, $run->id, $name, onlyIfChanged: true)->delay(now()->addSeconds(2));
+                }
+            };
+        }
+
         if ($run !== null) {
             $this->applyToTurn($thread, $run, $line, CarbonImmutable::now(), $events);
         }

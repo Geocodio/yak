@@ -81,6 +81,73 @@ it('queues one collection when Claude writes a shared file', function () {
     Queue::assertPushed(CollectSharedFileJob::class, 1);
 });
 
+/**
+ * @return array<string, mixed>
+ */
+function shellResultLine(): array
+{
+    return ['type' => 'user', 'message' => ['role' => 'user', 'content' => []], 'tool_use_result' => ['stdout' => 'built', 'stderr' => '', 'interrupted' => false]];
+}
+
+it('looks at the shared HTML files after a shell command, and at nothing when the thread has none', function () {
+    [$thread, $run] = midTurnWorld();
+    Queue::fake();
+
+    pushRecapLine($thread, shellResultLine());
+
+    Queue::assertNothingPushed();
+    expect($this->sandboxes->calls)->toBe([]);
+
+    pullOnce($this->sandboxes, $this->dealBoard);
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html'))->handle(app(ThreadArtifacts::class));
+    $this->sandboxes->calls = [];
+
+    pushRecapLine($thread, shellResultLine());
+
+    Queue::assertPushed(CollectSharedFileJob::class, fn (CollectSharedFileJob $job): bool => $job->name === 'board.html' && $job->onlyIfChanged && $job->taskRunId === $run->id && $job->delay !== null);
+    Queue::assertPushed(CollectSharedFileJob::class, 1);
+    expect($this->sandboxes->calls)->toBe([]);
+});
+
+it('looks at no file that is not HTML after a shell command', function () {
+    [$thread, $run, $task] = midTurnWorld();
+    pullOnce($this->sandboxes, "name,value\nHarbor Supply,12\n");
+    (new CollectSharedFileJob($thread->id, $run->id, 'deals.csv'))->handle(app(ThreadArtifacts::class));
+    expect($task->artifacts()->shared()->count())->toBe(1);
+    Queue::fake();
+
+    pushRecapLine($thread, shellResultLine());
+
+    Queue::assertNothingPushed();
+});
+
+it('pulls a file the shell changed once and skips it while the stamp stays the same', function () {
+    [$thread, $run, $task] = midTurnWorld();
+    pullOnce($this->sandboxes, $this->dealBoard);
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html'))->handle(app(ThreadArtifacts::class));
+    $changed = str_replace('Harbor Supply', 'Lakeside Supply', $this->dealBoard);
+
+    $this->sandboxes->queueExecResult(Process::result('1765000000 4096'));
+    pullOnce($this->sandboxes, $changed);
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html', onlyIfChanged: true))->handle(app(ThreadArtifacts::class));
+
+    $callsAfterPull = count($this->sandboxes->calls);
+    $this->sandboxes->queueExecResult(Process::result('1765000000 4096'));
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html', onlyIfChanged: true))->handle(app(ThreadArtifacts::class));
+
+    expect($task->artifacts()->shared()->sole()->currentVersion())->toBe(2)
+        ->and(count($this->sandboxes->calls))->toBe($callsAfterPull + 1);
+});
+
+it('pulls nothing when the stamp cannot be read', function () {
+    [$thread, $run] = midTurnWorld();
+    $this->sandboxes->queueExecResult(Process::result('', 'No such file', 1));
+
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html', onlyIfChanged: true))->handle(app(ThreadArtifacts::class));
+
+    expect(count($this->sandboxes->calls))->toBe(1);
+});
+
 it('queues nothing for a Read line or a file outside the shared folder', function () {
     [$thread] = midTurnWorld();
     Queue::fake();
