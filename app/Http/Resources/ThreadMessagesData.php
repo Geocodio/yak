@@ -465,20 +465,22 @@ final class ThreadMessagesData
     }
 
     /**
-     * Wraps each `@name` of the rendered HTML in a `<mark data-mention>`.
+     * Wraps each `@name` of the rendered HTML in a `<mark data-mention>`, in one pass with the longest name first, so a
+     * name typed twice, or a full name and its first name, is never marked twice.
      *
      * @param  list<string>  $names
      */
     public static function markNames(string $html, array $names): string
     {
-        foreach ($names as $name) {
-            if ($name !== '') {
-                $mention = '@' . e($name);
-                $html = str_replace($mention, "<mark data-mention>{$mention}</mark>", $html);
-            }
+        $mentions = array_map(fn (string $name): string => preg_quote('@' . e($name), '/'), array_unique(array_filter($names, fn (string $name): bool => $name !== '')));
+
+        if ($mentions === []) {
+            return $html;
         }
 
-        return $html;
+        usort($mentions, fn (string $left, string $right): int => strlen($right) <=> strlen($left));
+
+        return preg_replace_callback('/' . implode('|', $mentions) . '/u', fn (array $found): string => "<mark data-mention>{$found[0]}</mark>", $html) ?? $html;
     }
 
     /**

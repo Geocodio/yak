@@ -111,6 +111,15 @@ it('notifies the one person with that first name and marks what was typed', func
         ->and($event->payload['html'])->toContain('<mark data-mention>@jonas</mark>');
 });
 
+it('marks each mention once, also when it is typed twice or as a full name and a first name', function (string $body, string $html) {
+    commentAs($this->priya, $this->thread, $body);
+
+    expect(ThreadEvent::query()->where('type', 'comment')->sole()->payload['html'])->toContain($html);
+})->with([
+    'the full name twice' => ['@Jonas Lund first, then @Jonas Lund again', '<mark data-mention>@Jonas Lund</mark> first, then <mark data-mention>@Jonas Lund</mark> again'],
+    'the full name, then the first name' => ['@Jonas Lund and also @Jonas', '<mark data-mention>@Jonas Lund</mark> and also <mark data-mention>@Jonas</mark>'],
+]);
+
 it('notifies nobody by a first name two people who can see the thread share, but the full name still works', function () {
     $jonasKim = User::factory()->create(['name' => 'Jonas Kim']);
     $this->push->subscription($jonasKim);
