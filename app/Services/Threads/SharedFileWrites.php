@@ -42,14 +42,15 @@ class SharedFileWrites
     }
 
     /**
-     * The names of the thread's shared HTML files, read from a short-lived cache so a thread without any costs no
-     * query after the first look. A collection forgets the cache, so a new file shows at once.
+     * The names of the thread's shared HTML files, read from a cache that holds for an hour, so a thread without any
+     * costs one query per hour of shell results. Every collection of shared files forgets the cache, so a new file
+     * shows at once.
      *
      * @return list<string>
      */
     public static function htmlNamesFor(Thread $thread): array
     {
-        return Cache::remember(self::namesKey($thread), 30, function () use ($thread): array {
+        return Cache::remember(self::namesKey($thread), now()->addHour(), function () use ($thread): array {
             $names = [];
 
             foreach (Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->pluck('filename') as $filename) {

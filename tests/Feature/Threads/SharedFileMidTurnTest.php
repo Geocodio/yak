@@ -11,6 +11,7 @@ use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -109,6 +110,22 @@ it('looks at the shared HTML files after a shell command, and at nothing when th
     expect($this->sandboxes->calls)->toBe([]);
 });
 
+it('reads the shared files of a thread without any once, not every half minute', function () {
+    [$thread] = midTurnWorld();
+    Queue::fake();
+    pushRecapLine($thread, shellResultLine());
+
+    $this->travel(10)->minutes();
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    pushRecapLine($thread, shellResultLine());
+    $artifactQueries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'artifacts'));
+    DB::disableQueryLog();
+
+    expect($artifactQueries)->toBeEmpty();
+    Queue::assertNothingPushed();
+});
+
 it('looks at no file that is not HTML after a shell command', function () {
     [$thread, $run, $task] = midTurnWorld();
     pullOnce($this->sandboxes, "name,value\nHarbor Supply,12\n");
@@ -137,6 +154,16 @@ it('pulls a file the shell changed once and skips it while the stamp stays the s
 
     expect($task->artifacts()->shared()->sole()->currentVersion())->toBe(2)
         ->and(count($this->sandboxes->calls))->toBe($callsAfterPull + 1);
+});
+
+it('bounds the stamp read at 15 seconds', function () {
+    [$thread, $run] = midTurnWorld();
+    $this->sandboxes->queueExecResult(Process::result('1765000000 4096'));
+    pullOnce($this->sandboxes, $this->dealBoard);
+
+    (new CollectSharedFileJob($thread->id, $run->id, 'board.html', onlyIfChanged: true))->handle(app(ThreadArtifacts::class));
+
+    expect($this->sandboxes->calls[0]['arguments']['timeout'])->toBe(15);
 });
 
 it('pulls nothing when the stamp cannot be read', function () {

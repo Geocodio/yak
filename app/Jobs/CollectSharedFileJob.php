@@ -7,8 +7,8 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadArtifacts;
-use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -84,7 +84,7 @@ class CollectSharedFileJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $path = ($thread->primaryRepository->sandbox_path ?? '/workspace') . "/.yak-artifacts/shared/{$this->name}";
 
         try {
-            $result = ThreadShell::for($thread)->run((string) $thread->sandbox_container, 'stat -c "%Y %s" ' . escapeshellarg($path), 15);
+            $result = app(SandboxManager::class)->exec($thread, ['bash', '-lc', 'stat -c "%Y %s" ' . escapeshellarg($path)], timeout: 15);
         } catch (Throwable) {
             return null;
         }
