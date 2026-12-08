@@ -22,7 +22,7 @@ export function embedOutboxOf(threadId: string): OutboxItem[] {
 }
 
 /** An item goes as soon as the thread's messages carry a row with its key: the server copy replaces it. */
-export function visibleOutbox(items: OutboxItem[], messages: { sendKey: string | null }[]): OutboxItem[] {
+export function visibleOutbox<Item extends { key: string }>(items: Item[], messages: { sendKey: string | null }[]): Item[] {
     const confirmed = new Set(messages.map((message) => message.sendKey).filter((key) => key !== null));
     const visible = items.filter((item) => !confirmed.has(item.key));
 

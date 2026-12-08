@@ -49,7 +49,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
     return (
         <div
             id={`message-${message.uuid ?? message.id}`}
-            className="flex gap-3"
+            className="flex gap-3 rounded-[10px]"
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
             title={pending ? 'Claude reads this as soon as it can.' : undefined}
         >
@@ -58,7 +58,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             </span>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                    <span className="font-medium text-body">{message.author?.name ?? message.authorName}</span>
+                    <a href={`#message-${message.uuid ?? message.id}`} className="font-medium text-body hover:underline" data-testid="thread-message-link">{message.author?.name ?? message.authorName}</a>
                     {message.answeredQuestions && <span className="text-faint">{message.answeredQuestions.cancelled ? (message.answeredQuestions.questions.length === 1 ? "cancelled Claude's question" : "cancelled Claude's questions") : message.answeredQuestions.leftToClaude ? 'left the choice to Claude' : message.answeredQuestions.questions.length === 1 ? "answered Claude's question" : "answered Claude's questions"}</span>}
                     {message.via && (
                         <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-via">
@@ -67,7 +67,9 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                         </span>
                     )}
                     {message.review && <ReviewStateBadge state={message.review.state} />}
-                    <Timestamp at={message.sentAt} className="text-faint" />
+                    <a href={`#message-${message.uuid ?? message.id}`} className="hover:underline">
+                        <Timestamp at={message.sentAt} className="cursor-pointer text-faint" />
+                    </a>
                     {origin === 'local' && (
                         <span className="inline-flex items-center gap-1 rounded-pill bg-panel-2 py-px pr-2 pl-1.5 text-[11px] text-muted" title="This turn ran on your computer" data-testid="thread-message-origin-local">
                             <Laptop className="size-[11px]" aria-hidden />

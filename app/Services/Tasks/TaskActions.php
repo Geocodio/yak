@@ -743,8 +743,8 @@ class TaskActions
     /**
      * Yak's own notes queued while the failed run was going would otherwise wait for a success that never came, and
      * so would the reply that asked for this retry. A fresh start folds them into the description so this run does
-     * them too. Every other waiting request stays queued as its own request. Setup and review runs do not read the
-     * description, so their notes stay queued.
+     * them too, and the reply stays in the thread as a message of the failed run. Every other waiting request stays
+     * queued as its own request. Setup and review runs do not read the description, so their notes stay queued.
      */
     private function withQueuedReplies(YakTask $task, TaskMode $mode, ?PendingSteeringMessage $withNote): string
     {
@@ -752,7 +752,8 @@ class TaskActions
             return $task->description;
         }
 
-        $replies = PendingSteeringMessage::drainFor($task, $withNote);
+        // The taken messages join the failed run's conversation, so the thread still shows who sent them.
+        $replies = PendingSteeringMessage::drainFor($task, $withNote, $task->runs()->reorder()->latest('id')->first());
 
         if ($replies === null) {
             return $task->description;

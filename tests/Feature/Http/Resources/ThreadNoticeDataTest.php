@@ -351,6 +351,13 @@ it('shows a push notice while commits are unpushed and drops it once they are', 
     expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
 });
 
+it('says which GitHub App permission a rejected workflow change needs', function () {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed (exit 1): ! [remote rejected] HEAD -> yak/fix (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)', 'unpushed_commits_attempts' => 1]);
+
+    expect(ThreadNoticeData::for($thread)['body'])->toContain('needs the Workflows permission (Read and write)');
+    expect(ThreadNoticeData::for(Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed', 'unpushed_commits_attempts' => 1]))['body'])->not->toContain('Workflows permission');
+});
+
 it('does not promise a retry once the attempt cap is reached or the sandbox is stopped', function (array $attributes) {
     $thread = Thread::factory()->create(['unpushed_commits_error' => 'WIP push failed', ...$attributes]);
 

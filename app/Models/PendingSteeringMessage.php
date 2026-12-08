@@ -371,9 +371,10 @@ class PendingSteeringMessage extends Model
     /**
      * Take Yak's own unread notes on the task's conversation, plus `$withNote` when it still waits, and render them
      * as markdown, deleting the rows. Their files move onto `$task`, whose run now carries them, so the agent still
-     * gets them. Every other waiting request stays queued. Returns null when nothing was taken.
+     * gets them. With `$run`, the taken messages that a person wrote or a channel sent also become messages of that
+     * run ({@see drain()}). Every other waiting request stays queued. Returns null when nothing was taken.
      */
-    public static function drainFor(YakTask $task, ?self $withNote = null): ?string
+    public static function drainFor(YakTask $task, ?self $withNote = null, ?TaskRun $run = null): ?string
     {
         $messages = self::yakNotesFor($task);
 
@@ -389,7 +390,7 @@ class PendingSteeringMessage extends Model
             return null;
         }
 
-        self::drain($task, $messages);
+        self::drain($task, $messages, $run);
 
         return self::render($messages);
     }

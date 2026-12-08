@@ -1,8 +1,9 @@
-import { Button } from '@geocodio/console-ui';
-import { Check, ChevronDown, Clock, Play, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Button, Menu, toast } from '@geocodio/console-ui';
+import { Check, ChevronDown, Clock, Link2, Play, Sparkles, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { openingFragment } from '@/lib/initialFragment';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { retryRender } from '@/routes/threads';
+import { retryRender, show } from '@/routes/threads';
 import { requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { EarlierWalkthrough, ThreadWalkthrough } from '@/types/threads';
 
@@ -16,16 +17,61 @@ function timeOf(iso: string | null): string | null {
     return iso === null ? null : new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+/** Copies the thread's address with `suffix` (a `#hash`, or `?query#hash`) for sharing a walkthrough. */
+function copyWalkthroughLink(threadId: string, suffix: string): void {
+    navigator.clipboard.writeText(new URL(show.url(threadId) + suffix, window.location.origin).toString()).then(
+        () => toast.success('Copied the link'),
+        () => toast.error('Could not copy the link.'),
+    );
+}
+
+/** Whether the page was opened with, or the hash later moved to, this walkthrough, so a shared link unfolds it. */
+function useIsLinkedTo(threadId: string, number: number): boolean {
+    const [isLinked, setIsLinked] = useState(() => openingFragment(threadId) === `walkthrough-${number}`);
+
+    useEffect(() => {
+        const onHashChange = () => setIsLinked(window.location.hash === `#walkthrough-${number}`);
+        window.addEventListener('hashchange', onHashChange);
+
+        return () => window.removeEventListener('hashchange', onHashChange);
+    }, [number]);
+
+    return isLinked;
+}
+
 function ClaudeAvatar() {
     return <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-accent-soft text-[11px] font-medium text-accent-text">C</div>;
 }
 
-function WalkthroughMedia({ number, video, screenshots, videoRef }: { number: number; video: ThreadWalkthrough['video']; screenshots: ThreadWalkthrough['screenshots']; videoRef?: RefObject<HTMLVideoElement | null> }) {
+function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause }: { number: number; video: ThreadWalkthrough['video']; screenshots: ThreadWalkthrough['screenshots']; startAt?: number | null; onPause?: (seconds: number) => void }) {
+    const ref = useRef<HTMLVideoElement>(null);
+    const hasVideo = video !== null;
+
+    // A `?walkthrough=<seconds>` link opens the video at that time, once the video is there.
+    useEffect(() => {
+        const element = ref.current;
+
+        if (startAt === null || !hasVideo || element === null) {
+            return;
+        }
+        const seek = () => {
+            element.currentTime = startAt;
+            element.scrollIntoView({ block: 'center' });
+        };
+        if (element.readyState >= 1) {
+            seek();
+        } else {
+            element.addEventListener('loadedmetadata', seek, { once: true });
+        }
+
+        return () => element.removeEventListener('loadedmetadata', seek);
+    }, [startAt, hasVideo]);
+
     return (
         <>
             {video !== null && (
                 <div className="mt-2 overflow-hidden rounded-[10px] border border-hair bg-panel" data-testid="walkthrough-video">
-                    <video ref={videoRef} src={video.url} poster={video.thumbnailUrl ?? undefined} controls preload="metadata" aria-label={`Walkthrough ${number}`} className="aspect-video max-h-[320px] w-full bg-black" />
+                    <video ref={ref} onPause={(event) => onPause?.(event.currentTarget.currentTime)} src={video.url} poster={video.thumbnailUrl ?? undefined} controls preload="metadata" aria-label={`Walkthrough ${number}`} className="aspect-video max-h-[320px] w-full bg-black" />
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-2.5 text-[12.5px]">
                         <span>{video.durationSeconds > 0 && <span className="tabular-nums text-muted">{clock(video.durationSeconds)}</span>}</span>
                         <span className="flex flex-wrap gap-1.5">
@@ -67,29 +113,40 @@ export function WalkthroughRecordingRow({ number }: { number: number }) {
 }
 
 /** An older version, folded to one row where it was recorded; the video loads only once it is opened. */
-export function EarlierWalkthroughCard({ walkthrough }: { walkthrough: EarlierWalkthrough }) {
-    const [isOpen, setIsOpen] = useState(false);
+export function EarlierWalkthroughCard({ walkthrough, threadId, startAt = null }: { walkthrough: EarlierWalkthrough; threadId: string; startAt?: number | null }) {
+    const isLinked = useIsLinkedTo(threadId, walkthrough.number);
+    const [isOpen, setIsOpen] = useState(isLinked);
+    useEffect(() => {
+        if (isLinked) {
+            setIsOpen(true);
+        }
+    }, [isLinked]);
     const { number, video, screenshots, recordedAt } = walkthrough;
     const details = [video !== null && video.durationSeconds > 0 ? clock(video.durationSeconds) : null, screenshots.length > 0 ? `${screenshots.length} ${screenshots.length === 1 ? 'screenshot' : 'screenshots'}` : null, timeOf(recordedAt) === null ? null : `recorded ${timeOf(recordedAt)}`].filter((detail) => detail !== null);
 
     return (
-        <div className="ml-9 overflow-hidden rounded-[10px] border border-hair bg-panel" data-testid="earlier-walkthrough" data-number={number}>
-            <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="flex min-h-11 w-full cursor-pointer items-center gap-3 p-2.5 text-left hover:bg-panel-2" data-testid="earlier-walkthrough-toggle">
-                <span className="flex h-[45px] w-20 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-panel-2 text-muted">
-                    {video?.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Play className="size-4" aria-hidden />}
-                </span>
-                <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-body">
-                        Walkthrough {number}
-                        <span className="rounded-pill bg-panel-2 px-2 py-px text-[11.5px] font-normal text-muted">Earlier version</span>
+        <div id={`walkthrough-${number}`} className="ml-9 overflow-hidden rounded-[10px] border border-hair bg-panel" data-testid="earlier-walkthrough" data-number={number}>
+            <div className="flex items-center hover:bg-panel-2">
+                <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 p-2.5 text-left" data-testid="earlier-walkthrough-toggle">
+                    <span className="flex h-[45px] w-20 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-panel-2 text-muted">
+                        {video?.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Play className="size-4" aria-hidden />}
                     </span>
-                    <span className="block text-[12px] text-muted">{details.join(', ')}</span>
-                </span>
-                <ChevronDown className={`size-4 shrink-0 text-muted transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} aria-hidden />
-            </button>
+                    <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-body">
+                            Walkthrough {number}
+                            <span className="rounded-pill bg-panel-2 px-2 py-px text-[11.5px] font-normal text-muted">Earlier version</span>
+                        </span>
+                        <span className="block text-[12px] text-muted">{details.join(', ')}</span>
+                    </span>
+                    <ChevronDown className={`size-4 shrink-0 text-muted transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} aria-hidden />
+                </button>
+                <button type="button" aria-label={`Copy link to walkthrough ${number}`} title="Copy link" onClick={() => copyWalkthroughLink(threadId, `#walkthrough-${number}`)} className="mr-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-muted hover:text-body" data-testid="earlier-walkthrough-copy-link">
+                    <Link2 className="size-4" aria-hidden />
+                </button>
+            </div>
             {isOpen && (
                 <div className="px-2.5 pb-2.5" data-testid="earlier-walkthrough-media">
-                    <WalkthroughMedia number={number} video={video} screenshots={screenshots} />
+                    <WalkthroughMedia number={number} video={video} screenshots={screenshots} startAt={startAt} />
                 </div>
             )}
         </div>
@@ -100,38 +157,34 @@ export function EarlierWalkthroughCard({ walkthrough }: { walkthrough: EarlierWa
 export function WalkthroughCard({ walkthrough, threadId, canRetryRender, canRecordAgain, startAt = null }: { walkthrough: ThreadWalkthrough; threadId: string; canRetryRender: boolean; canRecordAgain: boolean; startAt?: number | null }) {
     const { number, isRecording, isRendering, isRenderFailed, renderError, video, screenshots, isInPullRequest, isOutdated, recordedAt } = walkthrough;
     const action = useRouterAction();
-    const videoRef = useRef<HTMLVideoElement>(null);
     const hasVideo = video !== null;
     const hasMedia = hasVideo || screenshots.length > 0;
-
-    // A `?walkthrough=<seconds>` link opens the video at that time, once the video is there.
-    useEffect(() => {
-        const element = videoRef.current;
-
-        if (startAt === null || !hasVideo || element === null) {
-            return;
-        }
-        const seek = () => {
-            element.currentTime = startAt;
-            element.scrollIntoView({ block: 'center' });
-        };
-        if (element.readyState >= 1) {
-            seek();
-        } else {
-            element.addEventListener('loadedmetadata', seek, { once: true });
-        }
-
-        return () => element.removeEventListener('loadedmetadata', seek);
-    }, [startAt, hasVideo]);
+    const [pausedAt, setPausedAt] = useState(0);
+    const pausedSeconds = Math.floor(pausedAt);
+    const linkItems = [
+        { key: 'this', label: `Copy link to walkthrough ${number}`, icon: <Link2 size={14} />, onSelect: () => copyWalkthroughLink(threadId, `#walkthrough-${number}`), testId: 'walkthrough-copy-link' },
+        ...(hasVideo && pausedSeconds > 0 ? [{ key: 'time', label: `Copy link at ${clock(pausedSeconds)}`, icon: <Clock size={14} />, onSelect: () => copyWalkthroughLink(threadId, `?walkthrough=${pausedSeconds}#walkthrough-${number}`), testId: 'walkthrough-copy-link-time' }] : []),
+        { key: 'latest', label: 'Copy link to the latest walkthrough', icon: <Sparkles size={14} />, onSelect: () => copyWalkthroughLink(threadId, '#walkthrough-latest'), testId: 'walkthrough-copy-link-latest' },
+    ];
 
     return (
-        <div className="flex gap-3" data-testid="thread-walkthrough" data-number={number}>
+        <div id={`walkthrough-${number}`} className="flex gap-3 rounded-[10px]" data-testid="thread-walkthrough" data-number={number}>
             <ClaudeAvatar />
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-body">
                     Walkthrough {number}
                     {isRenderFailed ? <span className="inline-flex h-[18px] items-center rounded-pill bg-fail-soft px-2 text-[11.5px] text-fail" data-testid="walkthrough-failed-pill">Failed</span> : hasMedia && <span className="inline-flex h-[18px] items-center rounded-pill bg-ok-soft px-2 text-[11.5px] text-ok" data-testid="walkthrough-latest">Latest</span>}
                     {timeOf(recordedAt) !== null && <span className="font-normal text-muted">{timeOf(recordedAt)}</span>}
+                    {hasMedia && (
+                        <Menu
+                            trigger={<Link2 size={14} aria-hidden />}
+                            aria-label="Copy a link to this walkthrough"
+                            align="end"
+                            items={linkItems}
+                            className="ml-auto size-7 justify-center rounded-[6px] p-0 text-muted hover:bg-panel-2 hover:text-body"
+                            data-testid="walkthrough-link-menu"
+                        />
+                    )}
                 </div>
                 {isRenderFailed && (
                     <div role="alert" className="mt-1 rounded-[8px] bg-fail-soft px-3 py-2 text-[12.5px] text-fail" data-testid="walkthrough-failed">
@@ -159,7 +212,7 @@ export function WalkthroughCard({ walkthrough, threadId, canRetryRender, canReco
                         Rendering the video. It shows up here when it is ready.
                     </div>
                 )}
-                <WalkthroughMedia number={number} video={video} screenshots={screenshots} videoRef={videoRef} />
+                <WalkthroughMedia number={number} video={video} screenshots={screenshots} startAt={startAt} onPause={setPausedAt} />
                 {isOutdated && hasMedia && !isRecording && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[8px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn" data-testid="walkthrough-outdated">
                         <span>Claude changed code after this recording. The video does not show those changes.</span>

@@ -5,6 +5,7 @@ use App\Enums\RunnerState;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RenderVideoJob;
@@ -22,6 +23,7 @@ use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Tasks\TaskActions;
@@ -69,6 +71,20 @@ test('a retry folds Yak\'s own notes into the fresh run', function () {
     expect($task->fresh()->description)->toBe("Update Emily's title\n\nReplies added in the thread since this request:\n\n- CI failed on an earlier push")
         ->and(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunYakJob::class);
+});
+
+test('retry keeps a queued thread reply in the conversation under its author', function () {
+    Queue::fake();
+    $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Fix the watchdog']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $task->thread_id]);
+    PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Try again', 'source' => 'dashboard', 'author_name' => 'Ada Lovelace']);
+
+    $this->post(route('threads.retry', $task->thread));
+
+    $reply = ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole();
+    expect($reply->text)->toBe('Try again')
+        ->and($reply->kind)->toBe(TurnMessageKind::Steer)
+        ->and($reply->author_name)->toBe('Ada Lovelace');
 });
 
 test('retry continues a task that failed CI on its existing branch', function () {

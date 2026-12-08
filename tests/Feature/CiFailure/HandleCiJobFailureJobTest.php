@@ -213,15 +213,29 @@ it('skips a job that failed only because a needed job failed', function () {
         ->and(ciFailureTasks()->count())->toBe(0);
 });
 
-it('declines with task_in_flight while a ci-failure task is working and claims the job on that task', function () {
+it('opens a task for an unrelated failure while another ci-failure task is working', function () {
     fakeFailureGitHub();
     $working = YakTask::factory()->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Running, 'pr_url' => null]);
+    CiFailureClaim::factory()->create(['job_name' => 'Security Audit', 'yak_task_id' => $working->id]);
 
     runFailureJob($this->repository);
 
-    expect(ciFailureTasks()->count())->toBe(1)
+    $opened = ciFailureTasks()->whereKeyNot($working->id)->sole();
+
+    expect(CiFailureClaim::where('job_name', 'Static Analysis')->sole()->yak_task_id)->toBe($opened->id)
+        ->and(Observation::where('kind', 'ci_failure.task_in_flight')->count())->toBe(0);
+    Queue::assertPushed(RunYakJob::class, fn (RunYakJob $job): bool => $job->task->is($opened));
+});
+
+it('declines with task_in_flight without claiming the job once three ci-failure tasks are working', function () {
+    fakeFailureGitHub();
+    YakTask::factory()->count(3)->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Running, 'pr_url' => null]);
+
+    runFailureJob($this->repository);
+
+    expect(ciFailureTasks()->count())->toBe(3)
         ->and(Observation::where('kind', 'ci_failure.task_in_flight')->count())->toBe(1)
-        ->and(CiFailureClaim::where('yak_task_id', $working->id)->where('job_name', 'Static Analysis')->count())->toBe(1);
+        ->and(CiFailureClaim::count())->toBe(0);
 });
 
 it('declines an already claimed job while the fix PR is open', function () {
@@ -426,17 +440,19 @@ it('lists open flaky-test pull requests in the task context', function () {
 it('queues an orphaned in-flight task that was never dispatched', function () {
     fakeFailureGitHub();
     $orphan = YakTask::factory()->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Pending, 'dispatched_at' => null, 'created_at' => now()->subMinutes(10)]);
+    YakTask::factory()->count(2)->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Running, 'pr_url' => null]);
 
     runFailureJob($this->repository);
 
     Queue::assertPushed(RunYakJob::class, fn (RunYakJob $job): bool => $job->task->is($orphan));
     expect($orphan->fresh()->dispatched_at)->not->toBeNull()
-        ->and(ciFailureTasks()->count())->toBe(1);
+        ->and(ciFailureTasks()->count())->toBe(3);
 });
 
 it('leaves a recent or already dispatched in-flight task alone', function (array $state) {
     fakeFailureGitHub();
     YakTask::factory()->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Pending] + $state);
+    YakTask::factory()->count(2)->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Running, 'pr_url' => null]);
 
     runFailureJob($this->repository);
 
@@ -473,4 +489,14 @@ it('lets a fix that merged long ago stop suppressing even when its claim is rece
     runFailureJob($this->repository);
 
     expect(ciFailureTasks()->where('id', '!=', $task->id)->count())->toBe(1);
+});
+
+it('deletes claims that were attached to a task after it was created', function () {
+    $task = YakTask::factory()->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'created_at' => now()->subHour()]);
+    $own = CiFailureClaim::factory()->create(['job_name' => 'Security Audit', 'yak_task_id' => $task->id, 'created_at' => $task->created_at]);
+    CiFailureClaim::factory()->create(['job_name' => 'Static Analysis', 'yak_task_id' => $task->id, 'created_at' => now()]);
+
+    (require database_path('migrations/2026_12_22_000001_delete_ci_failure_claims_attached_to_unrelated_tasks.php'))->up();
+
+    expect(CiFailureClaim::pluck('id')->all())->toBe([$own->id]);
 });

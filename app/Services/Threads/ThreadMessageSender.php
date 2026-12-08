@@ -56,6 +56,8 @@ class ThreadMessageSender
         $stored = $this->sendKeys->once(
             "thread-send-result:{$thread->id}:{$user->id}:{$input->sendKey}",
             fn (): array => $this->sendAndClearDraft($thread, $user, $input)->toArray(),
+            // Waking a sandbox can outlast the client's timeout; the message is recorded before that, so a repeat gets the outcome, not a 503.
+            fn (): ?array => $thread->tasks()->exists() ? $this->alreadyRecorded($thread, $user, $input->sendKey)?->toArray() : null,
         );
 
         return ThreadMessageResult::fromArray($stored);

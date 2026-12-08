@@ -129,6 +129,8 @@ class EnsurePushedBranch
         $push = $this->sandboxes->exec($thread, ['git', '-C', $path, 'push', 'origin', "HEAD:refs/heads/{$branch}"]);
 
         if ($push->failed()) {
+            app(ThreadGitHubCredentials::class)->expire($thread);
+
             $stderr = trim($push->errorOutput());
             $remote = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'remote', 'get-url', 'origin'])->output());
 
