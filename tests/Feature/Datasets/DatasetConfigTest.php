@@ -7,9 +7,9 @@ use App\Services\RepositoryConfigParser;
 function dataYaml(array $overrides = []): string
 {
     $data = array_merge([
-        'name' => 'geocodio',
-        'prefix' => 'data/geocodio',
-        'version_key' => 'data/geocodio/CURRENT',
+        'name' => 'acme',
+        'prefix' => 'data/acme',
+        'version_key' => 'data/acme/CURRENT',
         'mount_path' => '/data',
         'size_gb' => 700,
     ], $overrides);
@@ -27,9 +27,9 @@ it('parses a valid data section', function () {
     expect($result['errors'])->toBe([]);
 
     $config = DatasetConfig::fromArray($result['data']['data']);
-    expect($config->name)->toBe('geocodio')
-        ->and($config->prefix)->toBe('data/geocodio')
-        ->and($config->versionKey)->toBe('data/geocodio/CURRENT')
+    expect($config->name)->toBe('acme')
+        ->and($config->prefix)->toBe('data/acme')
+        ->and($config->versionKey)->toBe('data/acme/CURRENT')
         ->and($config->mountPath)->toBe('/data')
         ->and($config->sizeGb)->toBe(700);
 });

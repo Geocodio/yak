@@ -59,7 +59,9 @@
                 "variants": {
                     "a": "board.variant-a.html",
                     "b": "board.variant-b.html"
-                }
+                },
+                "withdrawnAt": null,
+                "withdrawnBy": null
             },
             "sequence": 1,
             "type": "decision"
@@ -126,7 +128,9 @@
                     "variants": {
                         "a": "board.variant-a.html",
                         "b": "board.variant-b.html"
-                    }
+                    },
+                    "withdrawnAt": null,
+                    "withdrawnBy": null
                 },
                 "sequence": 1,
                 "type": "decision"

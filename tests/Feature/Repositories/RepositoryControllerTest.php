@@ -68,16 +68,16 @@ test('index carries the approval level and mode on each repo', function () {
 });
 
 test('index includes a 30-day review count on each repo', function () {
-    $repo = Repository::factory()->create(['pr_review_enabled' => true, 'slug' => 'geocodio/api']);
+    $repo = Repository::factory()->create(['pr_review_enabled' => true, 'slug' => 'acme/api']);
 
-    PrReview::factory()->create(['repo' => 'geocodio/api', 'submitted_at' => now()->subDays(10)]);
-    PrReview::factory()->create(['repo' => 'geocodio/api', 'submitted_at' => now()->subDays(5)]);
-    PrReview::factory()->create(['repo' => 'geocodio/api', 'submitted_at' => now()->subDays(40)]);
+    PrReview::factory()->create(['repo' => 'acme/api', 'submitted_at' => now()->subDays(10)]);
+    PrReview::factory()->create(['repo' => 'acme/api', 'submitted_at' => now()->subDays(5)]);
+    PrReview::factory()->create(['repo' => 'acme/api', 'submitted_at' => now()->subDays(40)]);
 
     $this->get(route('repos'))
         ->assertInertia(fn (Assert $page) => $page
             ->has('repositories', 1, fn (Assert $row) => $row
-                ->where('slug', 'geocodio/api')
+                ->where('slug', 'acme/api')
                 ->where('prReviews30d', 2)
                 ->etc()));
 });
@@ -233,13 +233,13 @@ test('edit renders the form pre-filled with repository data', function () {
 
 test('edit surfaces the github name when it has diverged from the slug', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
-        'github_full_name' => 'geocodio/infrastructure',
+        'slug' => 'acme/installer',
+        'github_full_name' => 'acme/infrastructure',
     ]);
 
     $this->get(route('repos.edit', $repo))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('repository.githubFullName', 'geocodio/infrastructure')
+            ->where('repository.githubFullName', 'acme/infrastructure')
             ->where('repository.githubNameDiverged', true));
 });
 
@@ -481,18 +481,18 @@ test('a repo already tracked under an old slug is not offered again after a gith
     config(['yak.channels.github.installation_id' => 12345]);
 
     Repository::factory()->create([
-        'slug' => 'geocodio/provisioner',
-        'github_full_name' => 'geocodio/infrastructure',
+        'slug' => 'acme/installer',
+        'github_full_name' => 'acme/infrastructure',
     ]);
 
     Cache::put('github-installation-repos', [
         [
             'id' => 555,
-            'full_name' => 'geocodio/infrastructure',
+            'full_name' => 'acme/infrastructure',
             'name' => 'infrastructure',
             'description' => null,
             'default_branch' => 'main',
-            'clone_url' => 'https://github.com/geocodio/infrastructure.git',
+            'clone_url' => 'https://github.com/acme/infrastructure.git',
             'pushed_at' => '2026-04-10T12:00:00Z',
         ],
     ], 300);
@@ -635,7 +635,7 @@ test('enabling pr review with apply_to_open_prs enqueues review tasks', function
     config(['yak.channels.github.app_bot_login' => 'yak-bot[bot]']);
 
     Bus::fake();
-    $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'geocodio/api']);
+    $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'acme/api']);
 
     $github = mock(AppService::class);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');

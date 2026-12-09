@@ -30,21 +30,21 @@ it('handles pull_request events at the legacy /webhooks/ci/github URL', function
     Bus::fake();
 
     Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'is_active' => true,
         'pr_review_enabled' => true,
-        'git_url' => 'https://github.com/geocodio/api.git',
+        'git_url' => 'https://github.com/acme/api.git',
     ]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/99',
+            'html_url' => 'https://github.com/acme/api/pull/99',
             'number' => 99, 'title' => '', 'body' => '',
             'draft' => false, 'user' => ['login' => 'mathias'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -60,16 +60,16 @@ it('enqueues a full review task for pull_request.opened on a non-draft PR', func
     Bus::fake();
 
     Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'is_active' => true,
         'pr_review_enabled' => true,
-        'git_url' => 'https://github.com/geocodio/api.git',
+        'git_url' => 'https://github.com/acme/api.git',
     ]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/1',
+            'html_url' => 'https://github.com/acme/api/pull/1',
             'number' => 1,
             'title' => 'T',
             'body' => 'B',
@@ -78,7 +78,7 @@ it('enqueues a full review task for pull_request.opened on a non-draft PR', func
             'head' => ['ref' => 'feat/x', 'sha' => 'aaa'],
             'base' => ['ref' => 'main', 'sha' => 'bbb'],
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -95,18 +95,18 @@ it('enqueues a full review task for pull_request.opened on a non-draft PR', func
 it('skips draft PRs', function () {
     Bus::fake();
 
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/2',
+            'html_url' => 'https://github.com/acme/api/pull/2',
             'draft' => true,
             'user' => ['login' => 'mathias'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 2, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -121,18 +121,18 @@ it('skips draft PRs', function () {
 it('reviews Yak-authored PRs by default', function () {
     Bus::fake();
 
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/3',
+            'html_url' => 'https://github.com/acme/api/pull/3',
             'draft' => false,
             'user' => ['login' => 'yak-bot[bot]'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 3, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -148,18 +148,18 @@ it('skips Yak-authored PRs when self review is disabled', function () {
     Bus::fake();
     config()->set('yak.pr_review.self_review_enabled', false);
 
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/3',
+            'html_url' => 'https://github.com/acme/api/pull/3',
             'draft' => false,
             'user' => ['login' => 'yak-bot[bot]'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 3, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -174,17 +174,17 @@ it('skips Yak-authored PRs when self review is disabled', function () {
 it('skips when the repo has pr_review_enabled = false', function () {
     Bus::fake();
 
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => false]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => false]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/4',
+            'html_url' => 'https://github.com/acme/api/pull/4',
             'draft' => false, 'user' => ['login' => 'mathias'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 4, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -198,17 +198,17 @@ it('skips when the repo has pr_review_enabled = false', function () {
 
 it('triggers on ready_for_review', function () {
     Bus::fake();
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'ready_for_review',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/10',
+            'html_url' => 'https://github.com/acme/api/pull/10',
             'draft' => false, 'user' => ['login' => 'm'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 10, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -223,17 +223,17 @@ it('triggers on ready_for_review', function () {
 
 it('triggers full review on reopened', function () {
     Bus::fake();
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'reopened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/11',
+            'html_url' => 'https://github.com/acme/api/pull/11',
             'draft' => false, 'user' => ['login' => 'm'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 11, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -248,31 +248,31 @@ it('triggers full review on reopened', function () {
 
 it('does not trigger a review on synchronize (new commits)', function () {
     Bus::fake();
-    $repo = Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     // Even if a prior review exists, a push to the PR must not auto-trigger
     // another review — the author opts in via "Re-request review".
     $priorTask = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'external_id' => 'https://github.com/geocodio/api/pull/20',
-        'pr_url' => 'https://github.com/geocodio/api/pull/20',
+        'external_id' => 'https://github.com/acme/api/pull/20',
+        'pr_url' => 'https://github.com/acme/api/pull/20',
     ]);
     PrReview::factory()->create([
         'yak_task_id' => $priorTask->id,
-        'pr_url' => 'https://github.com/geocodio/api/pull/20',
+        'pr_url' => 'https://github.com/acme/api/pull/20',
         'commit_sha_reviewed' => 'old-sha',
     ]);
 
     $payload = [
         'action' => 'synchronize',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/20',
+            'html_url' => 'https://github.com/acme/api/pull/20',
             'draft' => false, 'user' => ['login' => 'm'],
             'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 20, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -286,17 +286,17 @@ it('does not trigger a review on synchronize (new commits)', function () {
 
 it('triggers an incremental review when yak is re-requested as reviewer', function () {
     Bus::fake();
-    $repo = Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $priorTask = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'external_id' => 'https://github.com/geocodio/api/pull/22',
-        'pr_url' => 'https://github.com/geocodio/api/pull/22',
+        'external_id' => 'https://github.com/acme/api/pull/22',
+        'pr_url' => 'https://github.com/acme/api/pull/22',
     ]);
     PrReview::factory()->create([
         'yak_task_id' => $priorTask->id,
-        'pr_url' => 'https://github.com/geocodio/api/pull/22',
+        'pr_url' => 'https://github.com/acme/api/pull/22',
         'commit_sha_reviewed' => 'old-sha',
     ]);
 
@@ -304,12 +304,12 @@ it('triggers an incremental review when yak is re-requested as reviewer', functi
         'action' => 'review_requested',
         'requested_reviewer' => ['login' => 'yak-bot[bot]'],
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/22',
+            'html_url' => 'https://github.com/acme/api/pull/22',
             'draft' => false, 'user' => ['login' => 'm'],
             'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 22, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -326,18 +326,18 @@ it('triggers an incremental review when yak is re-requested as reviewer', functi
 
 it('falls back to full when yak is re-requested with no prior review', function () {
     Bus::fake();
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'review_requested',
         'requested_reviewer' => ['login' => 'yak-bot[bot]'],
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/23',
+            'html_url' => 'https://github.com/acme/api/pull/23',
             'draft' => false, 'user' => ['login' => 'm'],
             'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 23, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -354,18 +354,18 @@ it('falls back to full when yak is re-requested with no prior review', function 
 
 it('ignores review_requested when the requested reviewer is not yak', function () {
     Bus::fake();
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     $payload = [
         'action' => 'review_requested',
         'requested_reviewer' => ['login' => 'some-human'],
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/24',
+            'html_url' => 'https://github.com/acme/api/pull/24',
             'draft' => false, 'user' => ['login' => 'm'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 24, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -380,13 +380,13 @@ it('ignores review_requested when the requested reviewer is not yak', function (
 it('dedups same PR + head SHA', function () {
     Bus::fake();
 
-    $repo = Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
 
     YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'external_id' => 'https://github.com/geocodio/api/pull/5',
-        'pr_url' => 'https://github.com/geocodio/api/pull/5',
+        'external_id' => 'https://github.com/acme/api/pull/5',
+        'pr_url' => 'https://github.com/acme/api/pull/5',
         'status' => 'pending',
         'context' => json_encode(['head_sha' => 'same-sha']),
     ]);
@@ -394,13 +394,13 @@ it('dedups same PR + head SHA', function () {
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/5',
+            'html_url' => 'https://github.com/acme/api/pull/5',
             'draft' => false, 'user' => ['login' => 'mathias'],
             'head' => ['ref' => 'x', 'sha' => 'same-sha'],
             'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 5, 'title' => '', 'body' => '',
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
     $body = json_encode($payload);
 
@@ -416,21 +416,21 @@ it('holds a review for a PR opened while the repository is being set up, then ru
     Bus::fake();
 
     $repository = Repository::factory()->pendingSetup()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'is_active' => true,
         'pr_review_enabled' => true,
-        'git_url' => 'https://github.com/geocodio/api.git',
+        'git_url' => 'https://github.com/acme/api.git',
     ]);
 
     $payload = [
         'action' => 'opened',
         'pull_request' => [
-            'html_url' => 'https://github.com/geocodio/api/pull/7',
+            'html_url' => 'https://github.com/acme/api/pull/7',
             'number' => 7, 'title' => '', 'body' => '',
             'draft' => false, 'user' => ['login' => 'mathias'],
             'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
-        'repository' => ['full_name' => 'geocodio/api'],
+        'repository' => ['full_name' => 'acme/api'],
     ];
 
     $this->postJson('/webhooks/github', $payload, [
@@ -441,7 +441,7 @@ it('holds a review for a PR opened while the repository is being set up, then ru
     expect(YakTask::where('mode', TaskMode::Review)->sole()->status)->toBe(TaskStatus::Pending);
     Bus::assertNotDispatched(RunYakReviewJob::class);
 
-    $repository->update(['setup_status' => 'ready', 'sandbox_snapshot' => 'yak-tpl-geocodio-api/ready']);
+    $repository->update(['setup_status' => 'ready', 'sandbox_snapshot' => 'yak-tpl-acme-api/ready']);
     app(EnqueuePrReview::class)->releaseHeld($repository);
 
     Bus::assertDispatched(RunYakReviewJob::class, 1);
@@ -449,11 +449,11 @@ it('holds a review for a PR opened while the repository is being set up, then ru
 
 it('forces a full review from approval level 2 up', function () {
     Bus::fake();
-    $repo = Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
     $repo->setApproval(2, 'shadow', null);
 
     $task = app(EnqueuePrReview::class)($repo, [
-        'html_url' => 'https://github.com/geocodio/api/pull/23', 'number' => 23,
+        'html_url' => 'https://github.com/acme/api/pull/23', 'number' => 23,
         'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
         'user' => ['login' => 'm'],
     ], 'incremental', 'old-sha');

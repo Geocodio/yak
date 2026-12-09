@@ -1,5 +1,5 @@
 import { csrfToken } from '@/lib/csrfToken';
-import { choose, pick, prefer, store } from '@/routes/threads/decisions';
+import { choose, pick, prefer, store, withdraw } from '@/routes/threads/decisions';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { DecisionChoiceKey, VariantKey } from '@/types/thread-decisions';
 
@@ -30,6 +30,9 @@ export const raiseDecision = (threadId: string, requestId: number, reason: strin
 
 /** Answers a decision: whose request goes first, or Build both. */
 export const chooseDecision = (threadId: string, decisionId: number, choice: DecisionChoiceKey): Promise<DecisionAnswer> => send(choose.url({ thread: threadId, decision: decisionId }), 'POST', { choice });
+
+/** Takes back a decision nobody answered. */
+export const withdrawDecision = (threadId: string, decisionId: number): Promise<DecisionAnswer> => send(withdraw.url({ thread: threadId, decision: decisionId }), 'POST', {});
 
 /** Prefers a variant, or takes the preference back with null. */
 export const preferVariant = (threadId: string, decisionId: number, variant: VariantKey | null): Promise<DecisionAnswer> => send(prefer.url({ thread: threadId, decision: decisionId }), 'PUT', { variant });

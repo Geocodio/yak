@@ -75,10 +75,10 @@ test('a non-admin sees no Yak account buttons', function () {
 });
 
 test('the empty state names the shared account', function () {
-    ClaudeAccount::factory()->system()->create(['name' => 'Yak Geocodio', 'validated_at' => now()]);
+    ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
 
     visit('/settings/claude-accounts')
-        ->assertSee('your tasks run on the shared Yak account, Yak Geocodio.');
+        ->assertSee('your tasks run on the shared Yak account, Yak Acme.');
 });
 
 test('an admin with no Yak account sees one Add Yak account button', function () {

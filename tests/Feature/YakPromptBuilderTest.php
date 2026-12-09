@@ -691,17 +691,17 @@ test('prompt templates exist as blade views', function () {
 });
 
 test('task prompts list the other active repositories for the wrong repository signal', function () {
-    Repository::factory()->create(['slug' => 'acme/atlas', 'description' => null]);
+    Repository::factory()->create(['slug' => 'acme/widgets', 'description' => null]);
     Repository::factory()->create(['slug' => 'acme/billing', 'description' => 'Invoices and payments']);
     Repository::factory()->create(['slug' => 'acme/retired', 'is_active' => false]);
 
-    $task = YakTask::factory()->create(['repo' => 'acme/atlas', 'source' => 'slack']);
+    $task = YakTask::factory()->create(['repo' => 'acme/widgets', 'source' => 'slack']);
 
     $prompt = YakPromptBuilder::taskPrompt($task);
 
     expect($prompt)->toContain('```wrong_repository')
         ->and($prompt)->toContain('- acme/billing: Invoices and payments')
-        ->and($prompt)->not->toContain('acme/atlas:')
+        ->and($prompt)->not->toContain('acme/widgets:')
         ->and($prompt)->not->toContain('acme/retired');
 });
 
@@ -788,8 +788,8 @@ it('writes a short repo and number commit reference for a review task and its fo
 
     expect(YakPromptBuilder::systemPrompt($task))->toContain("[{$reference}] Short description");
 })->with([
-    'review' => ['https://github.com/Geocodio/internal-landing/pull/11', 'internal-landing#11'],
-    'review follow-up' => ['https://github.com/Geocodio/internal-landing/pull/11-followup-27', 'internal-landing#11'],
+    'review' => ['https://github.com/Acme/internal-landing/pull/11', 'internal-landing#11'],
+    'review follow-up' => ['https://github.com/Acme/internal-landing/pull/11-followup-27', 'internal-landing#11'],
     'linear issue' => ['ENG-123', 'ENG-123'],
     'teleport' => ['TELEPORT-UD9UWYPH', 'TELEPORT-UD9UWYPH'],
 ]);

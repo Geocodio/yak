@@ -3,7 +3,7 @@
 use App\Channels\Email\InputDriver;
 use Illuminate\Http\Request;
 
-$note = "Figure out why the error consumption is so high, and whether it's in the geocodio repo";
+$note = "Figure out why the error consumption is so high, and whether it's in the acme repo";
 
 it('splits the note from the forwarded email for each client', function (string $client) use ($note) {
     $email = app(InputDriver::class)->parsePayload(postmarkPayload(['TextBody' => forwardedEmailBody($client)]));
@@ -40,13 +40,13 @@ it('splits an HTML-only Outlook forward', function () use ($note) {
 
 it('lists every recipient address, lowercased', function () {
     $email = app(InputDriver::class)->parsePayload(postmarkPayload([
-        'OriginalRecipient' => 'Yak@Geocodio.yak.build',
+        'OriginalRecipient' => 'Yak@Yak.example.test',
         'ToFull' => [['Email' => 'a@b.c']],
         'CcFull' => [['Email' => 'C@D.e'], 'junk'],
         'BccFull' => 'nope',
     ]));
 
-    expect($email->recipients)->toBe(['yak@geocodio.yak.build', 'a@b.c', 'c@d.e']);
+    expect($email->recipients)->toBe(['yak@yak.example.test', 'a@b.c', 'c@d.e']);
 });
 
 it('uses the whole text as both instruction and content when there is no forward marker', function () {
@@ -147,13 +147,13 @@ it('survives malformed optional fields', function () {
 });
 
 it('builds a task description whose repo comes from the note only', function () {
-    $body = "in geocodio: why so many errors?\n\n---------- Forwarded message ---------\nFrom: Someone <a@b.c>\n\nPlease check in locate: the import.";
+    $body = "in acme: why so many errors?\n\n---------- Forwarded message ---------\nFrom: Someone <a@b.c>\n\nPlease check in locate: the import.";
     $request = Request::create('/webhooks/email', 'POST', postmarkPayload(['TextBody' => $body]));
 
     $description = app(InputDriver::class)->parse($request);
 
     expect($description->channel)->toBe('email')
-        ->and($description->repository)->toBe('geocodio')
+        ->and($description->repository)->toBe('acme')
         ->and($description->externalId)->toBe('EMAIL-' . now()->format('Ymd') . '-1')
         ->and($description->body)->toStartWith('why so many errors?')
         ->and($description->body)->toContain('Please check in locate: the import.');

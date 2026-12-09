@@ -144,6 +144,30 @@ it('returns a file over the size cap unchanged', function () {
     expect(SharedFileIds::add($html))->toBe($html);
 });
 
+it('adds ids to a file of more than 5 MB that is under the size cap', function () {
+    $html = '<html><body><p>Hello</p><script>var data = "' . str_repeat('x', 6 * 1024 * 1024) . '";</script></body></html>';
+
+    expect(SharedFileIds::add($html))->toContain('<p data-yak-id=');
+});
+
+it('raises the memory limit of this process for the work on a parsed file, and puts it back after', function () {
+    $before = ini_get('memory_limit');
+
+    try {
+        ini_set('memory_limit', '128M');
+        $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
+        expect($during)->toBe(SharedFileIds::PARSE_MEMORY_LIMIT)
+            ->and(ini_get('memory_limit'))->toBe('128M');
+
+        ini_set('memory_limit', '-1');
+        $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
+        expect($during)->toBe('-1')
+            ->and(ini_get('memory_limit'))->toBe('-1');
+    } finally {
+        ini_set('memory_limit', $before);
+    }
+});
+
 it('is stable on its own output', function () {
     $once = SharedFileIds::add(dealBoard());
 
@@ -220,19 +244,79 @@ it('stays within the default memory limit on a large table under the byte cap', 
         ->and($process->getOutput())->toBe('unchanged');
 });
 
-it('leaves a file unchanged when its parse would outgrow the memory limit, in a booted app at the default limit', function (string $build) {
+it('returns a copy that a booted app at the default memory limit can parse again', function (string $build) {
     $script = 'require "vendor/autoload.php";'
         . '$app = require "bootstrap/app.php";'
         . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
         . '$html = ' . $build . ';'
-        . 'echo App\\Services\\SharedFiles\\SharedFileIds::add($html) === $html ? "unchanged" : "changed";';
+        . '$copy = App\\Services\\SharedFiles\\SharedFileIds::add($html);'
+        . 'App\\Services\\SharedFiles\\SharedFileIds::withParseMemory(fn () => App\\Services\\SharedFiles\\SharedFileIds::parse($copy));'
+        . 'echo "parsed";';
     $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
     $process->run();
 
-    expect($process->getErrorOutput() . $process->getOutput())->toBe('unchanged')
+    expect($process->getErrorOutput() . $process->getOutput())->toBe('parsed')
         ->and($process->getExitCode())->toBe(0);
 })->with([
     'formatting tags left open in front of many blocks' => ['"<html><body><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000)'],
     'elements with many attributes' => ['"<html><body>" . str_repeat("<div " . implode(" ", array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . ">x</div>", 2000) . "</body></html>"'],
     'a small tree whose written copy parses into a large one' => ['"<form><math><mtext></form><form><mglyph><style></math><p>" . implode("", array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat("<p>x", 5000) . "</style></mglyph></form></mtext></math></form>"'],
+]);
+
+it('puts the memory limit back without throwing when usage is still above the earlier limit', function () {
+    $before = ini_get('memory_limit');
+    $ballast = null;
+    $reporting = error_reporting(E_ALL);
+    set_error_handler(function (int $level, string $message): bool {
+        if (! (error_reporting() & $level)) {
+            return false;
+        }
+
+        throw new ErrorException($message, 0, $level);
+    });
+
+    try {
+        ini_set('memory_limit', '256M');
+        $result = SharedFileIds::withParseMemory(function () use (&$ballast): string {
+            ini_set('memory_limit', '1024M');
+            $ballast = str_repeat('x', 300 * 1024 * 1024);
+
+            return 'done';
+        });
+
+        expect($result)->toBe('done');
+    } finally {
+        restore_error_handler();
+        error_reporting($reporting);
+        $ballast = null;
+        ini_set('memory_limit', $before);
+    }
+});
+
+it('writes a copy with ids to the target without the app holding the file, at the default memory limit', function (string $build, bool $addsIds) {
+    $directory = sys_get_temp_dir() . '/yak-ids-' . bin2hex(random_bytes(4));
+    mkdir($directory);
+    $script = 'require "vendor/autoload.php";'
+        . '$app = require "bootstrap/app.php";'
+        . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
+        . '$html = ' . $build . ';'
+        . 'file_put_contents(' . var_export($directory . '/in.html', true) . ', $html); unset($html);'
+        . '$added = App\\Services\\SharedFiles\\SharedFileIds::addToFile(' . var_export($directory . '/in.html', true) . ', ' . var_export($directory . '/out.html', true) . ');'
+        . 'echo $added ? "added" : "kept";';
+    $process = new Process([PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script], dirname(__DIR__, 3));
+    $process->setTimeout(120);
+    $process->run();
+
+    try {
+        expect($process->getErrorOutput() . $process->getOutput())->toBe($addsIds ? 'added' : 'kept')
+            ->and(filesize($directory . '/out.html'))->toBeGreaterThanOrEqual(filesize($directory . '/in.html'))
+            ->and(str_contains((string) file_get_contents($directory . '/out.html'), 'data-yak-id'))->toBe($addsIds);
+    } finally {
+        @unlink($directory . '/in.html');
+        @unlink($directory . '/out.html');
+        @rmdir($directory);
+    }
+})->with([
+    'a 30 MB file of paragraphs' => ['"<html><body>" . str_repeat("<p>" . str_repeat("word ", 1000) . "</p>", 6000) . "</body></html>"', true],
+    'a file over the tag cap' => ['"<html><body>" . str_repeat("<i>x</i>", 20001) . "</body></html>"', false],
 ]);

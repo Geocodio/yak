@@ -57,7 +57,7 @@ test('a task inside an open thread is counted once in the header', function () {
 
 test('shares a needsYouCount of one for a co-owner request on a task with an open thread', function () {
     $user = User::factory()->create(['has_seen_setup_card_at' => now()]);
-    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Geocodio/geocodio']);
+    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
 
     $this->actingAs($user)->get(route('threads.log'))

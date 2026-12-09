@@ -17,7 +17,7 @@ class PrReviewFactory extends Factory
     {
         return [
             'yak_task_id' => YakTask::factory(),
-            'repo' => 'geocodio/api',
+            'repo' => 'acme/api',
             'pr_number' => fake()->numberBetween(1, 9999),
             'pr_url' => fn (array $a) => "https://github.com/{$a['repo']}/pull/{$a['pr_number']}",
             'github_review_id' => fake()->numberBetween(1000000, 9999999),

@@ -20,18 +20,18 @@ beforeEach(function () {
 function makeReviewTask(array $overrides = []): YakTask
 {
     Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'is_active' => true,
         'pr_review_enabled' => true,
-        'git_url' => 'https://github.com/geocodio/api.git',
+        'git_url' => 'https://github.com/acme/api.git',
         ...($overrides['repo'] ?? []),
     ]);
 
     return YakTask::factory()->create([
         'mode' => TaskMode::Review,
-        'repo' => 'geocodio/api',
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
-        'external_id' => 'https://github.com/geocodio/api/pull/77',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
+        'external_id' => 'https://github.com/acme/api/pull/77',
         'context' => json_encode([
             'pr_number' => 77,
             'head_sha' => 'old-sha',
@@ -46,7 +46,7 @@ function makeReviewTask(array $overrides = []): YakTask
 function fakeOpenPr(array $overrides = []): void
 {
     $pr = array_replace_recursive([
-        'html_url' => 'https://github.com/geocodio/api/pull/77',
+        'html_url' => 'https://github.com/acme/api/pull/77',
         'number' => 77,
         'title' => 'Some PR',
         'body' => '',
@@ -61,7 +61,7 @@ function fakeOpenPr(array $overrides = []): void
         'api.github.com/app/installations/*/access_tokens' => Http::response([
             'token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String(),
         ]),
-        'api.github.com/repos/geocodio/api/pulls/77' => Http::response($pr),
+        'api.github.com/repos/acme/api/pulls/77' => Http::response($pr),
     ]);
 }
 
@@ -70,9 +70,9 @@ it('dispatches an incremental review when a prior review exists, then redirects 
 
     PrReview::create([
         'yak_task_id' => $task->id,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_number' => 77,
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
         'commit_sha_reviewed' => 'previously-reviewed-sha',
         'review_scope' => 'full',
         'summary' => 's', 'verdict' => 'Approve',
@@ -122,9 +122,9 @@ it('redirects to the existing in-flight task when a review for the same head SHA
 
     $existing = YakTask::factory()->create([
         'mode' => TaskMode::Review,
-        'repo' => 'geocodio/api',
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
-        'external_id' => 'https://github.com/geocodio/api/pull/77',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
+        'external_id' => 'https://github.com/acme/api/pull/77',
         'status' => 'pending',
         'context' => json_encode(['pr_number' => 77, 'head_sha' => 'new-head-sha']),
     ]);
@@ -160,16 +160,16 @@ it('bails to the original task page for draft PRs', function () {
 
 it('requests a review from a task that opened the PR', function () {
     Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'is_active' => true,
         'pr_review_enabled' => true,
-        'git_url' => 'https://github.com/geocodio/api.git',
+        'git_url' => 'https://github.com/acme/api.git',
     ]);
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Fix,
-        'repo' => 'geocodio/api',
-        'pr_url' => 'https://github.com/geocodio/api/pull/77',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/77',
         'pr_number' => 77,
     ]);
 
@@ -182,7 +182,7 @@ it('requests a review from a task that opened the PR', function () {
     $review = YakTask::where('mode', TaskMode::Review)->sole();
     $ctx = json_decode((string) $review->context, true);
 
-    expect($review->pr_url)->toBe('https://github.com/geocodio/api/pull/77')
+    expect($review->pr_url)->toBe('https://github.com/acme/api/pull/77')
         ->and($ctx['review_scope'])->toBe('full');
 });
 

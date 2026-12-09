@@ -19,6 +19,22 @@ test('ignores an at sign inside a word or an email address', () => {
     assert.equal(mentionQuery('hi @@jo', 7), null);
 });
 
+test('finds the query right after bold or italic marks', () => {
+    assert.deepEqual(mentionQuery('hi **@jo', 8), { start: 5, query: 'jo' });
+    assert.deepEqual(mentionQuery('_@jo', 4), { start: 1, query: 'jo' });
+    assert.equal(mentionQuery('mail priya_x@acme', 17), null);
+});
+
+test('ignores an at sign after a word and a bold or italic mark, or inside a code span', () => {
+    assert.equal(mentionQuery('first_@sam', 10), null);
+    assert.equal(mentionQuery('https://example.test/user_@sam', 30), null);
+    assert.equal(mentionQuery('a*@sam', 6), null);
+    assert.equal(mentionQuery('__init__@sam', 12), null);
+    assert.equal(mentionQuery('use `x = *@sam', 14), null);
+    assert.deepEqual(mentionQuery('*@sam', 5), { start: 1, query: 'sam' });
+    assert.deepEqual(mentionQuery('("**@sam', 8), { start: 4, query: 'sam' });
+});
+
 test('stops at a newline', () => {
     assert.equal(mentionQuery('@jo\nnext', 8), null);
     assert.deepEqual(mentionQuery('@jo\n@pr', 7), { start: 4, query: 'pr' });

@@ -392,7 +392,8 @@ class ArtifactPersister
         $target = $file->versionPath($version);
 
         if ($file->sharedKind() === 'report' && $disk->size((string) $file->disk_path) <= SharedFileIds::MAX_BYTES) {
-            $disk->put($target, SharedFileIds::add((string) $disk->get((string) $file->disk_path)));
+            $disk->makeDirectory(dirname($target));
+            SharedFileIds::addToFile($disk->path((string) $file->disk_path), $disk->path($target));
         } else {
             $disk->delete($target);
             $disk->copy((string) $file->disk_path, $target);

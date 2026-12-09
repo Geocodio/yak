@@ -9,6 +9,7 @@ use App\Enums\NoteState;
 use App\Enums\NoteSurface;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
@@ -55,24 +56,36 @@ class ThreadRecapData
             return null;
         }
 
-        $text = SecretRedactor::redact($resultText);
-        $text = preg_replace('/^```.*?^```[^\n]*$/ms', '', $text) ?? $text;
+        $isInFence = false;
+        $closing = null;
 
-        $lines = array_filter(
-            array_map('trim', explode("\n", $text)),
-            fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:') && ! str_starts_with($line, '```'),
-        );
+        foreach (explode("\n", SecretRedactor::redact($resultText)) as $raw) {
+            $line = trim($raw);
 
-        if ($lines === []) {
-            return null;
+            if (str_starts_with($line, '```') || str_starts_with($line, '~~~')) {
+                $isInFence = ! $isInFence;
+
+                continue;
+            }
+
+            if ($isInFence || str_starts_with($line, '[Yak:')) {
+                continue;
+            }
+
+            $line = preg_replace('/^(?:(?:#+|>|[-*+]|\d+\.)\s*)+/', '', $line) ?? $line;
+            $line = preg_replace('/\[([^\]]*)\]\([^)]*\)/', '$1', $line) ?? $line;
+            $line = str_replace(['**', '__', '`'], '', $line);
+            $line = trim(preg_replace('/\s+/', ' ', $line) ?? $line);
+            $line = preg_replace('/^[\p{So}\p{Sk}\x{FE0F}\x{200D}\s]+/u', '', $line) ?? $line;
+
+            if (preg_match('/^[\p{P}\p{S}\s]*$/u', $line) || preg_match('/^(?:Generated with \[?Claude Code|Co-Authored-By:|Claude-Session:)/i', $line) || preg_match('#^https?://\S+$#i', $line)) {
+                continue;
+            }
+
+            $closing = $line;
         }
 
-        $line = (string) end($lines);
-        $line = preg_replace('/^(?:(?:#+|>|[-*+]|\d+\.)\s*)+/', '', $line) ?? $line;
-        $line = str_replace(['**', '__', '`'], '', $line);
-        $line = trim(preg_replace('/\s+/', ' ', $line) ?? $line);
-
-        return $line === '' ? null : Str::limit($line, self::CLOSING_LINE_LIMIT, '…');
+        return $closing === null ? null : Str::limit($closing, self::CLOSING_LINE_LIMIT, '…');
     }
 
     /**
@@ -101,7 +114,7 @@ class ThreadRecapData
         };
 
         $items = [
-            ...self::requestItems($viewer, $runs, $position['after'], $position['since']),
+            ...self::requestItems($viewer, $runs, $position['after'], $position['since'], $resolver),
             ...self::commentItems($thread, $viewer, $position['after']),
             ...self::noteItems($thread, $viewer, $position['after'], $resolver),
             ...self::decisionItems($thread, $position['after'], $resolver),
@@ -148,10 +161,15 @@ class ThreadRecapData
      * the run before a summary ends one event before it begins: that fixes whether a run started after the viewer left
      * without a query. A run that started earlier counts when it finished after the viewer's last look.
      *
+     * A message someone wrote after the run it belongs to finished (the reply that restarts a failed task joins the
+     * failed run), and a steer that reached the run while it worked, is its own item, so no message since the viewer
+     * left goes unlisted.
+     *
      * @param  list<RunSummary>  $runs
+     * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
      * @return list<RecapItem>
      */
-    private static function requestItems(User $viewer, array $runs, int $after, ?CarbonImmutable $since): array
+    private static function requestItems(User $viewer, array $runs, int $after, ?CarbonImmutable $since, Closure $resolver): array
     {
         $startedAfter = [];
 
@@ -166,8 +184,7 @@ class ThreadRecapData
         }
 
         $stored = TaskRun::query()->whereKey(array_column($candidates, 'runId'))->get(['id', 'turn_state', 'finished_at', 'started_at', 'last_result_event'])->keyBy('id');
-        $asked = self::askedTexts($stored);
-        $items = [];
+        ['asked' => $asked, 'late' => $items] = self::askedTexts($stored, $viewer, $since, $resolver);
 
         foreach ($candidates as $summary) {
             $run = $stored->get((int) $summary['runId']);
@@ -197,12 +214,18 @@ class ThreadRecapData
      * after the run finished (the reply that restarts a failed task joins the failed run) give no text. The
      * `[Yak: ...]` line that Claude reads is never part of the stored text.
      *
+     * The same pass lists each such late reply, and each steer that reached a run while it was working, by someone
+     * other than the viewer, written after the viewer left, as a `message` item (its `sequence` is the stored message
+     * id). Yak's own text and card messages never count.
+     *
      * @param  Collection<int, TaskRun>  $stored  the runs keyed by id, with `finished_at`
-     * @return array<int, string>
+     * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
+     * @return array{asked: array<int, string>, late: list<RecapItem>}
      */
-    private static function askedTexts(Collection $stored): array
+    private static function askedTexts(Collection $stored, User $viewer, ?CarbonImmutable $since, Closure $resolver): array
     {
         $asked = [];
+        $late = [];
 
         $groups = ThreadTurnMessage::query()
             ->whereIn('task_run_id', $stored->keys())
@@ -213,23 +236,56 @@ class ThreadRecapData
         foreach ($groups as $runId => $messages) {
             $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
             $finishedAt = $stored->get($runId)?->finished_at;
+
             $message = TurnRequester::requestMessageOf($messages->reject(fn (ThreadTurnMessage $message): bool => $finishedAt !== null && $message->created_at?->greaterThan($finishedAt) === true)->values());
 
-            if ($message === null || $prompt === null || $message->author_user_id !== $prompt->author_user_id
-                || ($message->author_user_id === null && ($message->author_name !== $prompt->author_name || $message->source !== $prompt->source))
-                || $message->note_set !== null || $message->decision !== null || $message->answered_questions !== null || $message->review_feedback !== null) {
-                continue;
+            $isAskedMessage = $message !== null && $prompt !== null && $message->author_user_id === $prompt->author_user_id
+                && ($message->author_user_id !== null || ($message->author_name === $prompt->author_name && $message->source === $prompt->source))
+                && ! self::showsAsCard($message);
+
+            foreach ($messages as $reply) {
+                if ($isAskedMessage && $reply->id === $message->id) {
+                    continue;
+                }
+
+                $line = self::firstLine($reply);
+
+                $isLate = $finishedAt !== null && $reply->created_at?->greaterThan($finishedAt) === true;
+
+                if ($reply->created_at === null || ! ($isLate || $reply->kind === TurnMessageKind::Steer) || $line === null || self::showsAsCard($reply)
+                    || in_array($reply->source, PendingSteeringMessage::YAK_SOURCES, true)
+                    || ($reply->author_user_id !== null && $reply->author_user_id === $viewer->id)
+                    || ($since !== null && ! $reply->created_at->greaterThan($since))) {
+                    continue;
+                }
+
+                $late[] = ['kind' => 'message', 'at' => $reply->created_at->toIso8601String(), 'person' => $resolver()(null, $reply->author_name, $reply->author_user_id), 'text' => 'wrote: “' . Str::limit($line, self::REQUEST_LIMIT, '…') . '”', 'sequence' => $reply->id];
             }
 
-            $lines = array_filter(array_map('trim', explode("\n", SecretRedactor::redact((string) $message->text))), fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:'));
-            $line = trim((string) preg_replace('/\s+/', ' ', (string) reset($lines)));
+            $line = $isAskedMessage ? self::firstLine($message) : null;
 
-            if ($line !== '') {
+            if ($line !== null) {
                 $asked[$runId] = Str::limit($line, self::REQUEST_LIMIT, '…');
             }
         }
 
-        return $asked;
+        return ['asked' => $asked, 'late' => $late];
+    }
+
+    private static function showsAsCard(ThreadTurnMessage $message): bool
+    {
+        return $message->note_set !== null || $message->decision !== null || $message->answered_questions !== null || $message->review_feedback !== null;
+    }
+
+    /**
+     * The first line of a message's text with secrets redacted and the `[Yak: ...]` lines left out, or null without one.
+     */
+    private static function firstLine(ThreadTurnMessage $message): ?string
+    {
+        $lines = array_filter(array_map('trim', explode("\n", SecretRedactor::redact((string) $message->text))), fn (string $line): bool => $line !== '' && ! str_starts_with($line, '[Yak:'));
+        $line = trim((string) preg_replace('/\s+/', ' ', (string) reset($lines)));
+
+        return $line === '' ? null : $line;
     }
 
     /**
@@ -339,9 +395,10 @@ class ThreadRecapData
     private static function decisionItems(Thread $thread, int $after, Closure $resolver): array
     {
         $decisions = ThreadDecision::query()
-            ->select('thread_decisions.*', 'decider.name as decider_name', 'picker.name as picker_name')
+            ->select('thread_decisions.*', 'decider.name as decider_name', 'picker.name as picker_name', 'withdrawer.name as withdrawer_name')
             ->leftJoin('users as decider', 'decider.id', '=', 'thread_decisions.decided_by_user_id')
             ->leftJoin('users as picker', 'picker.id', '=', 'thread_decisions.picked_by_user_id')
+            ->leftJoin('users as withdrawer', 'withdrawer.id', '=', 'thread_decisions.withdrawn_by_user_id')
             ->where('thread_decisions.thread_id', $thread->id)
             ->where('thread_decisions.event_sequence', '>', $after)
             ->orderByDesc('thread_decisions.event_sequence')
@@ -362,6 +419,7 @@ class ThreadRecapData
 
             [$who, $text] = match (true) {
                 $decision->state === DecisionState::Open => [$person(null, $decision->raised_by_name, $decision->raised_by_user_id), "raised a decision: {$clash}."],
+                $decision->state === DecisionState::Withdrawn => [$person(null, (string) $decision->getAttribute('withdrawer_name'), $decision->withdrawn_by_user_id), "withdrew the decision: {$clash}."],
                 $decision->state === DecisionState::Variants => [null, "is waiting for a pick: variant A for {$first}, B for {$second}."],
                 $decision->pick === DecisionPick::Mix => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'asked for a mix of the two variants.'],
                 $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . strtoupper((string) $decision->pick->value) . '.'],
@@ -374,7 +432,7 @@ class ThreadRecapData
 
             return [
                 'kind' => 'decision',
-                'at' => ($decision->picked_at ?? $decision->decided_at ?? $decision->created_at)->toIso8601String(),
+                'at' => ($decision->withdrawn_at ?? $decision->picked_at ?? $decision->decided_at ?? $decision->created_at)->toIso8601String(),
                 'person' => $who,
                 'text' => $text,
                 'sequence' => (int) $decision->event_sequence,

@@ -2,6 +2,7 @@
 
 namespace App\Services\SharedFiles;
 
+use Closure;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Dom\Node;
@@ -25,7 +26,7 @@ use Throwable;
  */
 final class SharedFileIds
 {
-    public const int MAX_BYTES = 5_242_880;
+    public const int MAX_BYTES = 33_554_432;
 
     /** The most `<` characters a file may hold. It does not bound the elements the parser builds; the child's memory limit does. */
     public const int MAX_TAGS = 40_000;
@@ -40,13 +41,20 @@ final class SharedFileIds
     private const int TEXT_PREFIX = 100;
 
     /**
-     * The child's memory limit: well above an ordinary report at the caps (a 20,000-element page peaks near 20 MB).
-     * The child holds the file's tree and the tree of its own output at once, so the copy it returns parses within
-     * about half of this, which leaves a booted app at the default 128 MB room to parse it.
+     * The child's memory limit. The child holds the file's tree and the tree of its own output at once. A 31 MB file
+     * whose bulk is paragraphs peaks near 160 MB. A file whose bulk is one inline `<script>` needs far more, and from
+     * about 24 MB the child runs out of this limit: that file is kept without ids.
      */
-    public const string PASS_MEMORY_LIMIT = '64M';
+    public const string PASS_MEMORY_LIMIT = '512M';
 
-    public const int PASS_TIMEOUT_SECONDS = 10;
+    /**
+     * The memory limit `withParseMemory` gives this process while it parses and uses a file. A copy the child returns
+     * parses within about half of the child's limit, and a 31 MB report parses within about 115 MB: both more than a
+     * booted app has left under the default 128 MB.
+     */
+    public const string PARSE_MEMORY_LIMIT = '512M';
+
+    public const int PASS_TIMEOUT_SECONDS = 30;
 
     private const array SKIPPED_TAGS = ['script', 'style', 'noscript', 'template'];
 
@@ -81,6 +89,55 @@ final class SharedFileIds
         $output = $process->getOutput();
 
         return $process->isSuccessful() && $output !== '' ? $output : $html;
+    }
+
+    /**
+     * Writes the file at `$sourcePath` to `$targetPath` with an id on every element in its body that has none, and
+     * returns whether ids were added. The child process reads the source and writes the target, so this process never
+     * holds the bytes. A file over a cap, one that does not parse, and one the child cannot finish within its memory
+     * limit and timeout is copied to the target as it is.
+     */
+    public static function addToFile(string $sourcePath, string $targetPath): bool
+    {
+        $php = (new PhpExecutableFinder)->find(false);
+        $size = @filesize($sourcePath);
+
+        if ($php !== false && $size !== false && $size <= self::MAX_BYTES) {
+            $script = 'require ' . var_export(__DIR__ . '/ParsedSharedFile.php', true) . ';'
+                . 'require ' . var_export(__FILE__, true) . ';'
+                . 'exit(' . self::class . '::addFileInThisProcess($argv[1], $argv[2]) ? 0 : 3);';
+            $process = new Process([$php, '-d', 'memory_limit=' . self::PASS_MEMORY_LIMIT, '-d', 'display_errors=stderr', '-r', $script, '--', $sourcePath, $targetPath], null, null, null, self::PASS_TIMEOUT_SECONDS);
+
+            try {
+                $process->run();
+
+                if ($process->isSuccessful()) {
+                    return true;
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        copy($sourcePath, $targetPath);
+
+        return false;
+    }
+
+    /**
+     * The pass of `addToFile` in this process, without its memory bound. Only the child process of `addToFile` calls
+     * it. It writes the target and returns true only when it added ids.
+     */
+    public static function addFileInThisProcess(string $sourcePath, string $targetPath): bool
+    {
+        $html = file_get_contents($sourcePath);
+
+        if ($html === false) {
+            return false;
+        }
+
+        $result = self::addInThisProcess($html);
+
+        return $result !== $html && file_put_contents($targetPath, $result) !== false;
     }
 
     /**
@@ -364,5 +421,40 @@ final class SharedFileIds
     private static function finish(string $prefix, bool $isComplete): string
     {
         return mb_substr($isComplete ? trim($prefix) : ltrim($prefix), 0, 80);
+    }
+
+    /**
+     * Runs the work with this process's memory limit raised to `PARSE_MEMORY_LIMIT`, and puts the earlier limit back
+     * when the work returns. Every `parse` in this process, and every use of the tree it returns, belongs inside the
+     * work: the tree is freed by then, so the earlier limit can be set again. An unlimited or higher limit stays.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public static function withParseMemory(Closure $work): mixed
+    {
+        $previousLimit = (string) ini_get('memory_limit');
+        self::raiseMemoryLimitTo(self::PARSE_MEMORY_LIMIT);
+
+        try {
+            return $work();
+        } finally {
+            // PHP refuses a limit below the current usage with a warning, which must not replace the result.
+            @ini_set('memory_limit', $previousLimit);
+        }
+    }
+
+    /**
+     * Raises this process's memory limit to the given one, and never lowers it: an unlimited or higher limit stays.
+     */
+    private static function raiseMemoryLimitTo(string $limit): void
+    {
+        $current = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        if ($current !== -1 && $current < ini_parse_quantity($limit)) {
+            ini_set('memory_limit', $limit);
+        }
     }
 }

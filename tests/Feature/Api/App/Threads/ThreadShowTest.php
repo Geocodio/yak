@@ -173,7 +173,7 @@ it('refuses without a token, with a revoked phone and with a computer token', fu
 
 it('bounds the GitHub permission check of the co-owner panel on the app route only', function () {
     $user = User::factory()->withGitHub(login: 'test-person')->create();
-    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Geocodio/geocodio']);
+    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
     $thread = Thread::query()->findOrFail($task->fresh()->thread_id);
     $bounds = [];

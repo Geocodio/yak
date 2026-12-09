@@ -446,7 +446,7 @@ test('claude error marks task failed and repo setup_status failed', function () 
 test('a setup that reports failure in its setup_result block fails with the reason', function () {
     $fake = (new FakeAgentRunner)->queueResult(new AgentRunResult(
         sessionId: 'sess_blocked',
-        resultSummary: "I could not finish the setup.\n\n```setup_result\n{\"status\": \"failed\", \"reason\": \"npm ci cannot read @geocodio/upload-tool without NODE_AUTH_TOKEN.\"}\n```",
+        resultSummary: "I could not finish the setup.\n\n```setup_result\n{\"status\": \"failed\", \"reason\": \"npm ci cannot read @acme/uploader without NODE_AUTH_TOKEN.\"}\n```",
         costUsd: 0.4,
         numTurns: 9,
         durationMs: 90000,
@@ -464,7 +464,7 @@ test('a setup that reports failure in its setup_result block fails with the reas
     (new SetupYakJob($task))->handle($fake);
 
     expect($task->refresh()->status)->toBe(TaskStatus::Failed)
-        ->and($task->error_log)->toBe('Setup could not finish: npm ci cannot read @geocodio/upload-tool without NODE_AUTH_TOKEN.')
+        ->and($task->error_log)->toBe('Setup could not finish: npm ci cannot read @acme/uploader without NODE_AUTH_TOKEN.')
         ->and($repository->refresh()->setup_status)->toBe('failed');
 });
 

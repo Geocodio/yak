@@ -1,11 +1,15 @@
 <?php
 
+use App\Enums\NotificationType;
+use App\Enums\QueuePauseReason;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadDecision;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
@@ -74,6 +78,18 @@ it('a /clear follow-up message switches threads without queueing a turn', functi
         ->and(Thread::query()->count())->toBe(2)
         ->and($this->head->refresh()->thread_id)->not->toBe($this->thread->id);
     Queue::assertNothingPushed();
+});
+
+it('a /clear from a channel while a decision waits clears nothing and tells the channel why', function () {
+    $this->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Decision, 'queue_paused_at' => now()])->save();
+    ThreadDecision::factory()->create(['thread_id' => $this->thread->id]);
+
+    $result = app(FollowUpTaskFactory::class)->create($this->head, '/clear', 'slack');
+
+    expect($result)->toBeNull()
+        ->and(Thread::query()->count())->toBe(1)
+        ->and($this->head->refresh()->thread_id)->toBe($this->thread->id);
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->message === ClearCommand::DECISION_OPEN_SENTENCE && $job->type === NotificationType::Error);
 });
 
 it('the next message after /clear runs in the new thread, which resumes nothing', function () {

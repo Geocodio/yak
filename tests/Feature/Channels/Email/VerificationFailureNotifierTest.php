@@ -67,7 +67,7 @@ it('never throws when Slack fails', function () {
 })->throwsNoExceptions();
 
 it('DMs the owner from the webhook when a known address fails DKIM, and sends no email', function () {
-    config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@geocodio.yak.build', 'require_dkim' => true]);
+    config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@yak.example.test', 'require_dkim' => true]);
     (new ChannelServiceProvider(app()))->boot();
     Mail::fake();
     Queue::fake();
@@ -82,7 +82,7 @@ it('DMs the owner from the webhook when a known address fails DKIM, and sends no
 });
 
 it('sends no DM when the failing address belongs to nobody', function () {
-    config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@geocodio.yak.build', 'require_dkim' => true]);
+    config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@yak.example.test', 'require_dkim' => true]);
     (new ChannelServiceProvider(app()))->boot();
 
     $this->withBasicAuth('yak', 'secret')

@@ -22,7 +22,7 @@ test('queueFor resolves the chain root', function () {
 });
 
 test('flush composes Yak\'s own queued notes into one follow-up and clears them', function () {
-    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
+    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/acme/pull/1']);
     PendingSteeringMessage::queueFor($root, 'first note', 'system');
     PendingSteeringMessage::queueFor($root, 'second note', 'ci');
 
@@ -92,7 +92,7 @@ test('queueFor records the reviewer login when given', function () {
 });
 
 test('flush starts a waiting review as its own follow-up and leaves Yak\'s notes for that turn', function () {
-    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
+    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/acme/pull/1']);
     PendingSteeringMessage::queueFor($root, 'plain note', 'system');
     PendingSteeringMessage::queueFor($root, "> Quoted summary\n\nInline comments:", 'github_review', reviewerLogin: 'alice');
 
@@ -183,7 +183,7 @@ test('a steered message keeps its source in the thread', function () {
 });
 
 test('a Yak note steered but never taken still flushes as a follow-up', function () {
-    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/1']);
+    $root = YakTask::factory()->create(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/acme/pull/1']);
     PendingSteeringMessage::queueFor($root, 'steered too late', 'system', mode: SteeringMode::Steer);
 
     $this->mock(FollowUpTaskFactory::class)

@@ -90,7 +90,7 @@ it('does not dispatch a failure notification for system-source tasks', function 
 it('marks the repository setup_status failed when a setup job dies on timeout', function () {
     // The worker's hard kill lands in failed(), which never went through
     // handleError() — without this, setup_status stays 'running' forever
-    // (repo Geocodio/geocodio got stuck this way after task 5431 timed out).
+    // (repo Acme/acme got stuck this way after task 5431 timed out).
     $repository = Repository::factory()->create([
         'slug' => 'acme/widgets',
         'setup_status' => 'running',

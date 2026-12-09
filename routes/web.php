@@ -371,6 +371,7 @@ Route::middleware(['auth'])->group(function () {
         Route::scopeBindings()->group(function (): void {
             Route::post('threads/{thread}/decisions/{decision}/choice', [ThreadDecisionController::class, 'choose'])->name('threads.decisions.choose');
             Route::put('threads/{thread}/decisions/{decision}/preference', [ThreadDecisionController::class, 'prefer'])->name('threads.decisions.prefer');
+            Route::post('threads/{thread}/decisions/{decision}/withdrawal', [ThreadDecisionController::class, 'withdraw'])->name('threads.decisions.withdraw');
             Route::post('threads/{thread}/decisions/{decision}/pick', [ThreadDecisionController::class, 'pick'])->name('threads.decisions.pick');
             Route::patch('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'update'])->name('threads.notes.update');
             Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');

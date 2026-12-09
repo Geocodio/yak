@@ -1,8 +1,12 @@
 <?php
 
+use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\MessageDelivery;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadRecapData;
 use App\Models\PendingSteeringMessage;
@@ -14,10 +18,14 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Tasks\StoppedTaskReplies;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/RecapHelpers.php';
 require_once __DIR__ . '/Notes/NoteTestHelpers.php';
@@ -309,6 +317,50 @@ it("never shows a second outside sender's retry reply as what a failed channel r
         ->and($failed['text'])->toBe('asked. The turn failed.');
 });
 
+it('lists a reply written after the run finished as its own item, not as what the run was asked', function () {
+    Queue::fake();
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    recapFinishedAsk($thread, $jonas, 'Done for Jonas.');
+    $task = $thread->refresh()->headTask();
+    Repository::factory()->create(['slug' => $task->repo, 'is_active' => true]);
+    $run = app(ThreadTurns::class)->start($task, 'Rename the button', null, 'sonnet', TaskRunKind::FollowUp, speaker: TurnSpeaker::outside('Sam Example', 'slack'));
+    finishRecapTurn($thread, $run, 'Nothing came of it.', TurnState::Failed);
+    $task->refresh()->forceFill(['status' => TaskStatus::Failed])->save();
+    $this->travel(5)->seconds();
+
+    app(StoppedTaskReplies::class)->handle($task->refresh(), "Try again and rename the link\nThanks", 'slack', 'Elena Costa');
+
+    $items = collect(recapFor($thread, $priya)['items']);
+    $late = $items->firstWhere('kind', 'message');
+
+    expect($items->firstWhere('person.name', 'Sam Example')['text'])->toBe('asked. The turn failed.')
+        ->and($late['person']['name'])->toBe('Elena Costa')
+        ->and($late['person']['id'])->toBeNull()
+        ->and($late['text'])->toBe('wrote: “Try again and rename the link”')
+        ->and($items->where('kind', 'message'))->toHaveCount(1);
+});
+
+it('lists a steer from someone else while the run was working as its own message item', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    $run = startRecapTurn($thread, recapAsk($thread, $jonas, 'Keep the Lost column'));
+    $this->travel(2)->seconds();
+    $steer = fn (User $author, string $text, array $extra = []) => ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $text, 'author_user_id' => $author->id, 'author_name' => $author->name, ...$extra]);
+    $steer($elena, "Also fix the footer\nThanks");
+    $steer($priya, 'My own steer');
+    $steer($elena, 'Card steer', ['note_set' => ['notes' => []]]);
+    $steer($elena, 'CI failed', ['source' => 'ci']);
+    finishRecapTurn($thread, $run, 'The Lost column stays.');
+
+    $messages = collect(recapFor($thread, $priya)['items'])->where('kind', 'message');
+
+    expect($messages)->toHaveCount(1)
+        ->and($messages->first()['person']['id'])->toBe($elena->id)
+        ->and($messages->first()['text'])->toBe('wrote: “Also fix the footer”');
+});
+
 it('never shows the requester\'s own retry reply as what the failed run was asked', function () {
     Queue::fake();
     [$thread, $priya, $jonas] = recapWorld();
@@ -444,4 +496,39 @@ it('builds the recap in a fixed number of queries', function () {
     $large = $count(6, 12, 4, 9, 4);
 
     expect($large)->toBe($small)->and($large)->toBeLessThanOrEqual(7);
+});
+
+it('lists a request that waited in the queue once, as what the run was asked, not also as a message from Jonas', function () {
+    [$thread, $priya, $jonas] = recapWorld();
+    recapSeen($thread, $priya);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    $this->travel(2)->seconds();
+    $first = startRecapTurn($thread, recapAsk($thread, $elena, 'Keep the Lost column'));
+    YakTask::query()->whereKey($thread->headTask()->id)->update(['status' => TaskStatus::Success->value]);
+    app(ThreadMessageSender::class)->send($thread->refresh(), $jonas, new ThreadMessageInput('Group the board by owner', null, null, (string) Str::uuid(), MessageDelivery::AfterTurn, null));
+    finishRecapTurn($thread, $first, 'The Lost column stays.');
+    app(QueuedMessageRunner::class)->afterTurn($first->refresh());
+    $second = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    expect($second->id)->not->toBe($first->id);
+    finishRecapTurn($thread, $second, 'Grouped by owner.');
+
+    $items = collect(recapFor($thread, $priya)['items']);
+
+    expect($items->where('kind', 'message'))->toHaveCount(0)
+        ->and($items->pluck('text')->filter(fn (string $text): bool => str_contains($text, 'Group the board by owner')))->toHaveCount(1);
+});
+
+it('lists a withdrawn decision with who took it back, and without a name when the account is gone', function () {
+    [$thread, , , $sam] = decisionWorld(isRunning: false);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+    raiseByHand($thread, $sam, heldDecisionRequest($thread))->assertOk();
+    $decision = ThreadDecision::query()->sole();
+
+    test()->actingAs($sam)->postJson(route('threads.decisions.withdraw', [$thread, $decision]))->assertOk();
+
+    expect(decisionItemsFor($thread, $elena))->toBe([['Sam Example', "withdrew the decision: Jonas's request would undo Priya's."]]);
+
+    $decision->forceFill(['withdrawn_by_user_id' => null])->save();
+
+    expect(decisionItemsFor($thread, $elena)[0][1])->toBe("withdrew the decision: Jonas's request would undo Priya's.");
 });

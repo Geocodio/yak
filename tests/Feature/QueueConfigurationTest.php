@@ -64,7 +64,7 @@ test('the before-turn job has a short timeout and the agent jobs share 3600 seco
 test('setup job gets a 7200 second timeout', function () {
     // Setup on heavy repos (local docker image builds, npm/composer installs,
     // migrations, verification) legitimately exceeds an hour: task 5431 for
-    // Geocodio/geocodio finished the setup twice and was killed during final
+    // Acme/acme finished the setup twice and was killed during final
     // wrap-up at exactly 3600s both times.
     $job = new SetupYakJob(YakTask::factory()->pending()->make());
 

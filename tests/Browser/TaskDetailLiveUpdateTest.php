@@ -8,7 +8,7 @@ test('shadow approval is displayed as a comment with its risk assessment', funct
     $this->actingAs(User::factory()->create());
     PrReview::factory()->create([
         'yak_task_id' => seedReviewRun(['status' => TaskStatus::Success])->id,
-        'repo' => 'geocodio/api', 'pr_number' => 50, 'verdict' => 'Approve',
+        'repo' => 'acme/api', 'pr_number' => 50, 'verdict' => 'Approve',
         'risk_assessment' => [
             'event' => 'COMMENT', 'candidate' => 'APPROVE', 'mode' => 'shadow',
             'level' => 2, 'concerns_version' => null, 'reasons' => [],
@@ -17,7 +17,7 @@ test('shadow approval is displayed as a comment with its risk assessment', funct
         ],
     ]);
 
-    visit(route('pr-reviews.for-pr', ['repoSlug' => 'geocodio/api', 'prNumber' => 50]))
+    visit(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
         ->assertDontSee('GitHub review: Comment only')
         ->click('[data-testid="review-risk-details"] > summary')
         ->assertSee('GitHub review: Comment only')

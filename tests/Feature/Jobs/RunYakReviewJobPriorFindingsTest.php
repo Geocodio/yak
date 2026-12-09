@@ -24,13 +24,13 @@ beforeEach(function () {
 function bootIncrementalScenario(callable $configureGithub): array
 {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api', 'pr_review_enabled' => true,
+        'slug' => 'acme/api', 'pr_review_enabled' => true,
         'default_branch' => 'main', 'is_active' => true,
     ]);
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review, 'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/60',
-        'external_id' => 'https://github.com/geocodio/api/pull/60',
+        'pr_url' => 'https://github.com/acme/api/pull/60',
+        'external_id' => 'https://github.com/acme/api/pull/60',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 60, 'head_sha' => 'h', 'base_sha' => 'b',
@@ -40,7 +40,7 @@ function bootIncrementalScenario(callable $configureGithub): array
     ]);
     $priorReview = PrReview::factory()->create([
         'yak_task_id' => $task->id,
-        'pr_url' => 'https://github.com/geocodio/api/pull/60',
+        'pr_url' => 'https://github.com/acme/api/pull/60',
         'commit_sha_reviewed' => 'old',
     ]);
     $fixedComment = PrReviewComment::factory()->create([
@@ -178,13 +178,13 @@ it('skips replying when resolution_reply_github_id is already set (idempotent re
 
 it('falls back to today\'s incremental flow when GraphQL fetch fails', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api', 'pr_review_enabled' => true,
+        'slug' => 'acme/api', 'pr_review_enabled' => true,
         'default_branch' => 'main', 'is_active' => true,
     ]);
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review, 'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/61',
-        'external_id' => 'https://github.com/geocodio/api/pull/61',
+        'pr_url' => 'https://github.com/acme/api/pull/61',
+        'external_id' => 'https://github.com/acme/api/pull/61',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 61, 'head_sha' => 'h', 'base_sha' => 'b',

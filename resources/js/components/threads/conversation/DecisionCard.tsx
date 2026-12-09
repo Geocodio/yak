@@ -3,7 +3,7 @@ import { CircleCheck, Columns2, GitMerge, Split, Users } from 'lucide-react';
 import { useState } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PersonChip } from '@/components/threads/people/PersonChip';
-import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantTitle } from '@/threads/decisions/decisionWords';
+import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantTitle, withdrawnLabel } from '@/threads/decisions/decisionWords';
 import type { PersonRef } from '@/types/people';
 import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import type { SharedFile } from '@/types/threads';
@@ -33,12 +33,23 @@ function Ask({ side, decision }: { side: 'first' | 'second'; decision: ThreadDec
 }
 
 /** A request that cannot be done together with another person's work: both asks, the reason, and whose goes first. */
-export function DecisionCard({ decision, canAnswer, onChoose }: { decision: ThreadDecision; canAnswer: boolean; onChoose: Answer<DecisionChoiceKey> }) {
+export function DecisionCard({ decision, canAnswer, onChoose, onWithdraw }: { decision: ThreadDecision; canAnswer: boolean; onChoose: Answer<DecisionChoiceKey>; onWithdraw: () => Promise<string | null> }) {
+    const [isWithdrawing, setIsWithdrawing] = useState(false);
     const [pending, setPending] = useState<DecisionChoiceKey | null>(null);
     const [error, setError] = useState<string | null>(null);
     const isShared = decision.outputKind === 'shared_file';
     const label = answeredLabel(decision);
-    const isAnswerable = canAnswer && decision.choice === null;
+    const isAnswerable = canAnswer && decision.choice === null && decision.state === 'open';
+    const withdrawn = withdrawnLabel(decision);
+    const withdraw = async () => {
+        setIsWithdrawing(true);
+        setError(null);
+        const refusal = await onWithdraw();
+        setError(refusal);
+        if (refusal !== null) {
+            setIsWithdrawing(false);
+        }
+    };
     const answer = async (choice: DecisionChoiceKey) => {
         setPending(choice);
         setError(null);
@@ -89,6 +100,9 @@ export function DecisionCard({ decision, canAnswer, onChoose }: { decision: Thre
                         <p className="mt-2 text-[11.5px] text-faint" data-testid="decision-code-line">
                             For code changes, pick whose request goes first.
                         </p>
+                        <Button variant="tertiary" className="mt-2" onClick={withdraw} pending={isWithdrawing} disabled={pending !== null || isWithdrawing} data-testid="decision-withdraw">
+                            Withdraw this decision
+                        </Button>
                     </>
                 )}
                 {error !== null && (
@@ -98,7 +112,15 @@ export function DecisionCard({ decision, canAnswer, onChoose }: { decision: Thre
                 )}
             </div>
             <div className="flex items-center gap-2 border-t border-hair bg-panel-2 px-3.5 py-2 text-[12px] text-muted" data-testid="decision-foot">
-                {label !== null && decision.decidedBy !== null ? (
+                {withdrawn !== null ? (
+                    <>
+                        {decision.withdrawnBy !== null && <PersonAvatar name={decision.withdrawnBy.name} avatarUrl={decision.withdrawnBy.avatarUrl} size={16} colour={decision.withdrawnBy.colour} initials={decision.withdrawnBy.initials} />}
+                        <span className="min-w-0 flex-1" data-testid="decision-withdrawn">
+                            <b className="font-semibold text-body">{withdrawn}</b>
+                        </span>
+                        {decision.withdrawnAt !== null && <Timestamp at={decision.withdrawnAt} className="text-faint" />}
+                    </>
+                ) : label !== null && decision.decidedBy !== null ? (
                     <>
                         <PersonAvatar name={decision.decidedBy.name} avatarUrl={decision.decidedBy.avatarUrl} size={16} colour={decision.decidedBy.colour} initials={decision.decidedBy.initials} />
                         <span className="min-w-0 flex-1">

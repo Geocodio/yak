@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Http;
 function migrationBody(array $checksLostAppPin): string
 {
     return view('pull-requests.config-migration', [
-        'repository' => Repository::factory()->make(['name' => 'geocodio']),
+        'repository' => Repository::factory()->make(['name' => 'acme']),
         'files' => ['.yak/config.yml' => 'Description, CI system'],
         'checksLostAppPin' => $checksLostAppPin,
     ])->render();

@@ -21,7 +21,7 @@ function phonePage(Thread $thread, int $width = 390, int $height = 844): mixed
 
 function withPullRequest(Thread $thread, ?string $state): void
 {
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'pull_request_url' => 'https://github.com/geocodio/geocodio/pull/3105', 'pull_request_number' => 3105, 'pull_request_state' => $state]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'pull_request_url' => 'https://github.com/acme/acme/pull/3105', 'pull_request_number' => 3105, 'pull_request_state' => $state]);
 }
 
 beforeEach(function () {

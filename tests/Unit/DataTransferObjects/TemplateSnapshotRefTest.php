@@ -8,8 +8,8 @@ it('formats a snapshot name', function () {
 });
 
 it('sanitizes the slug when formatting — owner/repo slugs become dash-joined', function () {
-    $ref = new TemplateSnapshotRef('Geocodio/geocodio', 1);
-    expect($ref->name())->toBe('yak-tpl-geocodio-geocodio/ready-v1');
+    $ref = new TemplateSnapshotRef('Acme/acme', 1);
+    expect($ref->name())->toBe('yak-tpl-acme-acme/ready-v1');
 });
 
 it('sanitizes uppercase and unsafe characters', function () {

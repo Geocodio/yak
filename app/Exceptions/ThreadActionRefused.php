@@ -22,6 +22,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const TURN_RUNNING = 'turn_running';
 
+    public const DECISION_OPEN = 'decision_open';
+
     public const MESSAGE_DELIVERED = 'message_delivered';
 
     public const NOTHING_TO_CONTINUE = 'nothing_to_continue';

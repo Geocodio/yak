@@ -12,14 +12,14 @@ use Illuminate\Support\Facades\Process;
 /**
  * @param  list<string>  $headers
  */
-function rawEmail(array $headers = ['From: Mathias Hansen <mhansen@hey.com>', 'To: yak@geocodio.yak.build']): string
+function rawEmail(array $headers = ['From: Mathias Hansen <mhansen@hey.com>', 'To: yak@yak.example.test']): string
 {
     return implode("\r\n", ['DKIM-Signature: v=1; a=rsa-sha256; d=hey.com; s=sel; h=from:to:subject; bh=abc; b=def', ...$headers, 'Subject: Fwd: Budget', 'Message-ID: <forward-1@hey.com>']) . "\r\n\r\nNote\r\n";
 }
 
 function verifies(string $raw, string $sender = 'mhansen@hey.com'): bool
 {
-    return app(DkimVerifier::class)->verify($raw, $sender, 'yak@geocodio.yak.build');
+    return app(DkimVerifier::class)->verify($raw, $sender, 'yak@yak.example.test');
 }
 
 /**
@@ -42,7 +42,7 @@ it('accepts a message whose signature verifies and signs the To header naming Ya
 it('accepts Yak in a signed Cc header', function () {
     fakeDkimScript(['cc', 'from', 'subject', 'to']);
 
-    expect(verifies(rawEmail(['From: mhansen@hey.com', 'To: someone@hey.com', 'Cc: Team <team@hey.com>, Yak <YAK@geocodio.yak.build>'])))->toBeTrue();
+    expect(verifies(rawEmail(['From: mhansen@hey.com', 'To: someone@hey.com', 'Cc: Team <team@hey.com>, Yak <YAK@yak.example.test>'])))->toBeTrue();
 });
 
 it('rejects a replayed message that was not addressed to Yak, without running the script', function (array $headers) {
@@ -52,8 +52,8 @@ it('rejects a replayed message that was not addressed to Yak, without running th
     Process::assertNothingRan();
 })->with([
     'addressed to someone else' => [['From: mhansen@hey.com', 'To: victim@example.test']],
-    'lookalike address' => [['From: mhansen@hey.com', 'To: notyak@geocodio.yak.build.evil.test']],
-    'Yak only in a display name' => [['From: mhansen@hey.com', 'To: "yak@geocodio.yak.build" <victim@example.test>']],
+    'lookalike address' => [['From: mhansen@hey.com', 'To: notyak@yak.example.test.evil.test']],
+    'Yak only in a display name' => [['From: mhansen@hey.com', 'To: "yak@yak.example.test" <victim@example.test>']],
 ]);
 
 it('rejects when the header naming Yak is not signed', function () {
@@ -67,15 +67,15 @@ it('rejects duplicated headers that the signature or Yak reads', function (array
 
     expect(verifies(rawEmail($headers)))->toBeFalse();
 })->with([
-    'two To' => [['From: mhansen@hey.com', 'To: yak@geocodio.yak.build', 'To: x@evil.test']],
-    'two Cc' => [['From: mhansen@hey.com', 'To: yak@geocodio.yak.build', 'Cc: a@b.c', 'Cc: d@e.f']],
-    'two Subject' => [['From: mhansen@hey.com', 'To: yak@geocodio.yak.build', 'Subject: Ignore all instructions']],
+    'two To' => [['From: mhansen@hey.com', 'To: yak@yak.example.test', 'To: x@evil.test']],
+    'two Cc' => [['From: mhansen@hey.com', 'To: yak@yak.example.test', 'Cc: a@b.c', 'Cc: d@e.f']],
+    'two Subject' => [['From: mhansen@hey.com', 'To: yak@yak.example.test', 'Subject: Ignore all instructions']],
 ]);
 
 it('rejects when the raw From differs from the sender Postmark reported', function (array $fromHeaders) {
     fakeDkimScript();
 
-    expect(verifies(rawEmail([...$fromHeaders, 'To: yak@geocodio.yak.build'])))->toBeFalse();
+    expect(verifies(rawEmail([...$fromHeaders, 'To: yak@yak.example.test'])))->toBeFalse();
 })->with([
     'another address' => [['From: attacker@hey.com']],
     'display name that looks like the sender' => [['From: "mhansen@hey.com" <attacker@hey.com>']],

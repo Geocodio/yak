@@ -53,7 +53,7 @@ beforeEach(function () {
     app()->instance(IncusSandboxManager::class, $this->sandbox);
 
     $this->repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'ci_system' => 'none',
@@ -62,8 +62,8 @@ beforeEach(function () {
     $this->task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $this->repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/42',
-        'external_id' => 'https://github.com/geocodio/api/pull/42',
+        'pr_url' => 'https://github.com/acme/api/pull/42',
+        'external_id' => 'https://github.com/acme/api/pull/42',
         'branch_name' => 'feat/retry',
         'context' => json_encode([
             'pr_number' => 42, 'head_sha' => 'abc123', 'base_sha' => 'def456', 'author' => 'mathias',

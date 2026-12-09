@@ -19,7 +19,7 @@ beforeEach(function () {
 function setUpReviewJobMocks(string $scope = 'full'): YakTask
 {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'ci_system' => 'none',
@@ -29,8 +29,8 @@ function setUpReviewJobMocks(string $scope = 'full'): YakTask
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/99',
-        'external_id' => 'https://github.com/geocodio/api/pull/99',
+        'pr_url' => 'https://github.com/acme/api/pull/99',
+        'external_id' => 'https://github.com/acme/api/pull/99',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 99,
@@ -74,13 +74,13 @@ it('dismisses prior non-dismissed reviews on a full-scope run', function () {
 
     $priorTask = YakTask::factory()->create([
         'mode' => TaskMode::Review,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_url' => $task->pr_url,
     ]);
 
     $prior = PrReview::factory()->create([
         'yak_task_id' => $priorTask->id,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_number' => 99,
         'pr_url' => $task->pr_url,
         'github_review_id' => 1234,
@@ -96,7 +96,7 @@ it('dismisses prior non-dismissed reviews on a full-scope run', function () {
     ]);
     $github->shouldReceive('dismissPullRequestReviewOrFail')
         ->once()
-        ->with(12345, 'geocodio/api', 99, 1234, 'Superseded by newer commits');
+        ->with(12345, 'acme/api', 99, 1234, 'Superseded by newer commits');
     app()->instance(GitHubAppService::class, $github);
 
     (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
@@ -109,13 +109,13 @@ it('does NOT dismiss prior reviews on an incremental-scope run', function () {
 
     $priorTask = YakTask::factory()->create([
         'mode' => TaskMode::Review,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_url' => $task->pr_url,
     ]);
 
     $prior = PrReview::factory()->create([
         'yak_task_id' => $priorTask->id,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'pr_number' => 99,
         'pr_url' => $task->pr_url,
         'github_review_id' => 1234,
@@ -139,9 +139,9 @@ it('does NOT dismiss prior reviews on an incremental-scope run', function () {
 
 it('keeps dismissed_at null when a superseded review cannot be dismissed', function () {
     $task = setUpReviewJobMocks('full');
-    $priorTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'geocodio/api', 'pr_url' => $task->pr_url]);
+    $priorTask = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/api', 'pr_url' => $task->pr_url]);
     $prior = PrReview::factory()->create([
-        'yak_task_id' => $priorTask->id, 'repo' => 'geocodio/api', 'pr_number' => 99,
+        'yak_task_id' => $priorTask->id, 'repo' => 'acme/api', 'pr_number' => 99,
         'pr_url' => $task->pr_url, 'github_review_id' => 1234, 'commit_sha_reviewed' => 'old-head',
     ]);
 

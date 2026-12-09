@@ -36,7 +36,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
- * @phpstan-type MessageRow array{decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+ * @phpstan-type MessageRow array{decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
  */
 final class ThreadMessagesData
 {
@@ -261,7 +261,7 @@ final class ThreadMessagesData
      * The decision a request waited on, as the conversation names it: which decision and what the message is in it.
      *
      * @param  array<string, mixed>|null  $card
-     * @return array{id: int, role: 'request'|'both'|'pick'|'mix'}|null
+     * @return array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}|null
      */
     private static function decision(?array $card): ?array
     {
@@ -469,7 +469,7 @@ final class ThreadMessagesData
      * Wraps each `@name` of the rendered HTML in a `<mark data-mention>`, in one pass with the longest name first, so a
      * name typed twice, or a full name and its first name, is never marked twice. Only text between tags is marked,
      * never an attribute, and with the boundaries {@see ThreadComments} matches by: the `@` starts a text run or
-     * follows a space, an opening bracket or a quote (`;` ends an escaped quote), and no letter, digit or `/` follows
+     * follows a space, an opening bracket or a quote (`;` ends an escaped quote) or follows a run of bold or italic marks (`*`, `_`) that itself starts at one of those, never inside a code span, and no letter, digit or `/` follows
      * the name.
      *
      * @param  list<string>  $names
@@ -483,14 +483,24 @@ final class ThreadMessagesData
         }
 
         usort($mentions, fn (string $left, string $right): int => strlen($right) <=> strlen($left));
-        $pattern = '/(?<![^\s(\[{"\'“‘;])(?:' . implode('|', $mentions) . ')(?![\p{L}\p{N}\/])/u';
+        $pattern = '/(?<![^\s(\[{"\'“‘;])([*_]*)((?:' . implode('|', $mentions) . '))(?![\p{L}\p{N}\/])/u';
         $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
 
         if ($parts === false) {
             return $html;
         }
 
-        return implode('', array_map(fn (string $part): string => str_starts_with($part, '<') ? $part : (preg_replace_callback($pattern, fn (array $found): string => "<mark data-mention>{$found[0]}</mark>", $part) ?? $part), $parts));
+        $codeDepth = 0;
+
+        return implode('', array_map(function (string $part) use ($pattern, &$codeDepth): string {
+            if (str_starts_with($part, '<')) {
+                $codeDepth = max(0, $codeDepth + (preg_match('/^<(?:code|pre)[\s>]/i', $part) === 1 ? 1 : 0) - (preg_match('/^<\/(?:code|pre)>/i', $part) === 1 ? 1 : 0));
+
+                return $part;
+            }
+
+            return $codeDepth > 0 ? $part : (preg_replace_callback($pattern, fn (array $found): string => "{$found[1]}<mark data-mention>{$found[2]}</mark>", $part) ?? $part);
+        }, $parts));
     }
 
     /**

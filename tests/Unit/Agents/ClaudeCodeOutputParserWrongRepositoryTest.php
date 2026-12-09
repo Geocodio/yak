@@ -17,7 +17,7 @@ it('extracts a wrong_repository block into the run result', function () {
 This issue belongs to a different repository.
 
 ```wrong_repository
-{"reason": "There is no billing code here.", "suggested_repository": "Geocodio/billing"}
+{"reason": "There is no billing code here.", "suggested_repository": "Acme/billing"}
 ```
 TXT;
 
@@ -25,7 +25,7 @@ TXT;
 
     expect($result->wrongRepository)->toBeTrue()
         ->and($result->wrongRepositoryReason)->toBe('There is no billing code here.')
-        ->and($result->suggestedRepository)->toBe('Geocodio/billing');
+        ->and($result->suggestedRepository)->toBe('Acme/billing');
 });
 
 it('treats a null suggestion as no suggestion', function () {

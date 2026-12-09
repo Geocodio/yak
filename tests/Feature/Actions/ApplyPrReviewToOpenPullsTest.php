@@ -17,7 +17,7 @@ it('enqueues review tasks for each open non-draft non-Yak PR when self review is
     config()->set('yak.pr_review.self_review_enabled', false);
 
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'is_active' => true,
     ]);
@@ -41,7 +41,7 @@ it('includes Yak-authored PRs when self review is enabled', function () {
     Bus::fake();
 
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'is_active' => true,
     ]);

@@ -18,7 +18,7 @@ function emailTask(array $attributes = [], array $email = []): YakTask
 {
     return YakTask::factory()->create([
         'source' => 'email',
-        'repo' => 'geocodio',
+        'repo' => 'acme',
         'mode' => 'research',
         'external_id' => 'EMAIL-20261109-1',
         'description' => "Figure out why the error consumption is so high\n\n---\n\nforwarded",
@@ -40,11 +40,11 @@ function startedMail(YakTask ...$tasks): TaskStartedMail
     /** @var array<string, mixed> $email */
     $email = json_decode((string) $tasks[0]->context, true)['email'];
 
-    return new TaskStartedMail(collect($tasks), 'Investigate high Sentry error consumption', $email, 'ack-1@geocodio.yak.build');
+    return new TaskStartedMail(collect($tasks), 'Investigate high Sentry error consumption', $email, 'ack-1@yak.example.test');
 }
 
 beforeEach(function (): void {
-    config()->set('yak.channels.email.inbound_address', 'yak@geocodio.yak.build');
+    config()->set('yak.channels.email.inbound_address', 'yak@yak.example.test');
     config()->set('yak.channels.email.reply_to', null);
 });
 
@@ -94,10 +94,10 @@ it('threads the reply under the forward and marks it as an auto-reply', function
     $mail = startedMail(emailTask());
 
     $mail->assertHasSubject("Re: Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors");
-    $mail->assertHasReplyTo('no-reply@geocodio.yak.build');
+    $mail->assertHasReplyTo('no-reply@yak.example.test');
 
     $headers = $mail->headers();
-    expect($headers->messageId)->toBe('ack-1@geocodio.yak.build')
+    expect($headers->messageId)->toBe('ack-1@yak.example.test')
         ->and($headers->references)->toBe(['forward-1@hey.com'])
         ->and($headers->text)->toBe(['In-Reply-To' => '<forward-1@hey.com>', 'Auto-Submitted' => 'auto-replied']);
 });
@@ -118,7 +118,7 @@ it('renders the started state with repo, mode, task link, instruction, and attac
     $mail->assertSeeInHtml('Task started');
     $mail->assertSeeInHtml('Investigate high Sentry error consumption');
     $mail->assertSeeInHtml('researching this in');
-    $mail->assertSeeInHtml('geocodio');
+    $mail->assertSeeInHtml('acme');
     $mail->assertSeeInHtml('Research');
     $mail->assertSeeInHtml('EMAIL-20261109-1');
     $mail->assertSeeInHtml(route('threads.show', $task->thread()->first()));
@@ -133,7 +133,7 @@ it('renders the started state with repo, mode, task link, instruction, and attac
 });
 
 it('writes the plain-text part without HTML entities', function () {
-    $task = emailTask(['status' => 'awaiting_clarification', 'repo' => 'unknown', 'clarification_options' => ['geocodio']]);
+    $task = emailTask(['status' => 'awaiting_clarification', 'repo' => 'unknown', 'clarification_options' => ['acme']]);
 
     startedMail($task)
         ->assertSeeInText("What I read: Fwd: You've consumed 82%")
@@ -145,19 +145,19 @@ it('says it is working on a fix for fix-mode tasks', function () {
 });
 
 it('renders the clarification state with one link per option carrying ?repo=', function () {
-    $task = emailTask(['repo' => 'unknown', 'status' => 'awaiting_clarification', 'clarification_options' => ['geocodio', 'geocodio-website']]);
+    $task = emailTask(['repo' => 'unknown', 'status' => 'awaiting_clarification', 'clarification_options' => ['acme', 'acme-website']]);
     $mail = startedMail($task);
 
     $mail->assertSeeInHtml('Needs one answer');
-    $mail->assertSeeInHtml(route('threads.show', ['thread' => $task->thread()->first(), 'repo' => 'geocodio']));
-    $mail->assertSeeInHtml(route('threads.show', ['thread' => $task->thread()->first(), 'repo' => 'geocodio-website']));
+    $mail->assertSeeInHtml(route('threads.show', ['thread' => $task->thread()->first(), 'repo' => 'acme']));
+    $mail->assertSeeInHtml(route('threads.show', ['thread' => $task->thread()->first(), 'repo' => 'acme-website']));
     $mail->assertSeeInHtml('confirm with one click');
     $mail->assertDontSeeInHtml('Task started');
 });
 
 it('renders one row per task for multi-repo forwards', function () {
-    $first = emailTask(['external_id' => 'EMAIL-20261109-1-geocodio']);
-    $second = emailTask(['repo' => 'geocodio-website', 'external_id' => 'EMAIL-20261109-1-geocodio-website']);
+    $first = emailTask(['external_id' => 'EMAIL-20261109-1-acme']);
+    $second = emailTask(['repo' => 'acme-website', 'external_id' => 'EMAIL-20261109-1-acme-website']);
     $mail = startedMail($first, $second);
 
     $mail->assertSeeInHtml('2 repositories');

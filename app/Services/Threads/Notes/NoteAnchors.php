@@ -82,11 +82,15 @@ class NoteAnchors
      */
     public static function relocateSharedFile(array $anchor, string|ParsedSharedFile $html, ?string $claudesFile = null): ?array
     {
-        $file = is_string($html) ? SharedFileIds::parse($html) : $html;
+        if (is_string($html)) {
+            return SharedFileIds::withParseMemory(function () use ($anchor, $html, $claudesFile): ?array {
+                $file = SharedFileIds::parse($html);
 
-        if ($file === null) {
-            return null;
+                return $file === null ? null : self::relocateSharedFile($anchor, $file, $claudesFile);
+            });
         }
+
+        $file = $html;
 
         $document = $file->document;
         $textStillMatches = fn (Element $element): bool => $anchor['text'] === '' || str_starts_with($file->textOf($element), $anchor['text']);
@@ -145,7 +149,7 @@ class NoteAnchors
     /**
      * Moves the ready notes on shared files to the newest version of their file, or outdates the ones whose element is
      * gone. A sent or done note keeps the version Claude read. A thread that never had a note costs no query. A kept
-     * copy that is the file's own bytes is one the bounded id pass of `SharedFileIds::add` refused or skipped, so it
+     * copy that is the file's own bytes is one the bounded id pass of `SharedFileIds::addToFile` refused or skipped, so it
      * is never parsed in this process, and its file's ready notes stay on the version they were pinned on.
      */
     public function refreshSharedFiles(Thread $thread): void
@@ -187,29 +191,32 @@ class NoteAnchors
                 continue;
             }
 
-            $html = $disk->get($keptPath);
-            $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
+            SharedFileIds::withParseMemory(function () use ($keptPath, $disk, $file, $notesOfFile, $current, &$hasChanged): void {
+                $html = $disk->get($keptPath);
+                $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
+                unset($html);
 
-            if ($parsed === null) {
-                continue;
-            }
-
-            $claudesFile = $disk->get((string) $file->disk_path);
-
-            foreach ($notesOfFile as $note) {
-                $anchor = $note->sharedFileAnchor();
-
-                if ($anchor['version'] >= $current) {
-                    continue;
+                if ($parsed === null) {
+                    return;
                 }
 
-                $moved = self::relocateSharedFile($anchor, $parsed, is_string($claudesFile) ? $claudesFile : null);
-                $changes = $moved === null
-                    ? ['state' => NoteState::Outdated]
-                    : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];
+                $claudesFile = $disk->get((string) $file->disk_path);
 
-                $hasChanged = ThreadNote::query()->whereKey($note->id)->where('state', NoteState::Ready)->update($changes) > 0 || $hasChanged;
-            }
+                foreach ($notesOfFile as $note) {
+                    $anchor = $note->sharedFileAnchor();
+
+                    if ($anchor['version'] >= $current) {
+                        continue;
+                    }
+
+                    $moved = self::relocateSharedFile($anchor, $parsed, is_string($claudesFile) ? $claudesFile : null);
+                    $changes = $moved === null
+                        ? ['state' => NoteState::Outdated]
+                        : ['anchor' => json_encode([...$moved, 'version' => $current], JSON_THROW_ON_ERROR)];
+
+                    $hasChanged = ThreadNote::query()->whereKey($note->id)->where('state', NoteState::Ready)->update($changes) > 0 || $hasChanged;
+                }
+            });
         }
 
         if ($hasChanged) {

@@ -40,7 +40,7 @@ it('knows where writes are allowed', function () {
 
 it('roots repository scope at the primary repository sandbox path', function () {
     $thread = Thread::factory()->create();
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'Geocodio/geocodio', 'sandbox_path' => '/workspace']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'Acme/acme', 'sandbox_path' => '/workspace']);
 
     expect(SandboxPath::root($thread, FileScope::Repository))->toBe('/workspace')
         ->and(SandboxPath::display($thread, FileScope::Repository, '/workspace/app/a.php'))->toBe('app/a.php');

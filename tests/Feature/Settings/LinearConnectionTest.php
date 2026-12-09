@@ -56,7 +56,7 @@ test('callback persists a connection on success', function () {
         'api.linear.app/graphql' => Http::response([
             'data' => [
                 'viewer' => ['id' => 'user-123', 'name' => 'Installer'],
-                'organization' => ['id' => 'org-456', 'name' => 'Geocodio', 'urlKey' => 'geocodio'],
+                'organization' => ['id' => 'org-456', 'name' => 'Acme', 'urlKey' => 'acme'],
             ],
         ]),
     ]);
@@ -72,7 +72,7 @@ test('callback persists a connection on success', function () {
     $connection = LinearOauthConnection::query()->first();
     expect($connection)->not->toBeNull()
         ->and($connection->workspace_id)->toBe('org-456')
-        ->and($connection->workspace_name)->toBe('Geocodio')
+        ->and($connection->workspace_name)->toBe('Acme')
         ->and((string) $connection->access_token)->toBe('lin_access_abc')
         ->and((string) $connection->refresh_token)->toBe('lin_refresh_abc')
         ->and($connection->created_by_user_id)->toBe($user->id)

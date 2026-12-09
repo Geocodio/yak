@@ -11,11 +11,13 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadQueuedMessagesData;
+use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBlockClearer;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
@@ -149,3 +151,43 @@ it('starts nothing after /clear when nothing waits', function () {
 
     expect(TaskRun::query()->where('thread_id', $new->id)->count())->toBe(0);
 });
+
+it('restarts the queue from the wake job when a request waits on an idle thread', function () {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn')->once();
+    endTurnWithoutHandover($thread, $run);
+
+    (new StartQueuedRequestsAfterWakeJob($thread->id))->handle(app(QueuedMessageRunner::class));
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->count())->toBe(1)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeFalse();
+});
+
+it('does nothing from the wake job when nothing waits, a person paused the queue or a turn runs', function () {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn')->never();
+    $runner = app(QueuedMessageRunner::class);
+
+    (new StartQueuedRequestsAfterWakeJob($thread->id))->handle($runner);
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1);
+
+    endTurnWithoutHandover($thread, $run);
+    $thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped, 'queue_paused_at' => now()])->save();
+    (new StartQueuedRequestsAfterWakeJob($thread->id))->handle($runner);
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeTrue();
+
+    (new StartQueuedRequestsAfterWakeJob(0))->handle($runner);
+});
+
+it('does nothing from the wake job after a stopped or failed turn, with no pause stored', function (TurnState $state) {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn')->never();
+    endTurnWithoutHandover($thread, $run);
+    $run->forceFill(['turn_state' => $state])->save();
+
+    (new StartQueuedRequestsAfterWakeJob($thread->id))->handle(app(QueuedMessageRunner::class));
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeTrue();
+})->with([TurnState::Interrupted, TurnState::Failed]);

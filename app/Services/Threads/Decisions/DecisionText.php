@@ -52,14 +52,18 @@ final class DecisionText
 
     /**
      * The card a request carries once its decision was answered. `$role` is `request` for the held request, `both`
-     * for the request that builds the variants, `pick` and `mix` for the turn that settles them.
+     * for the request that builds the variants, `pick` and `mix` for the turn that settles them, `withdrawn` for a request whose decision a person took back.
      *
-     * @param  'request'|'both'|'pick'|'mix'  $role
+     * @param  'request'|'both'|'pick'|'mix'|'withdrawn'  $role
      * @return DecisionCard
      */
     public static function card(ThreadDecision $decision, string $role, ?DecisionPick $pick = null): array
     {
-        $deciderId = in_array($role, ['pick', 'mix'], true) ? $decision->picked_by_user_id : $decision->decided_by_user_id;
+        $deciderId = match ($role) {
+            'pick', 'mix' => $decision->picked_by_user_id,
+            'withdrawn' => $decision->withdrawn_by_user_id,
+            default => $decision->decided_by_user_id,
+        };
         $fileName = $decision->artifact_id === null ? null : Artifact::query()->whereKey($decision->artifact_id)->value('filename');
         $hasVariants = $fileName !== null && $decision->choice?->value === 'both';
 
@@ -96,6 +100,7 @@ final class DecisionText
         $again = 'Do not raise a decision about this clash again.';
 
         return match (true) {
+            $card['role'] === 'withdrawn' => "The team withdrew the decision about {$first}'s earlier request: “{$firstText}”. Nothing was decided between the two. Do the request that follows as it is written, and say if it undoes {$first}'s work. {$again}",
             $card['role'] === 'both' => "The team chose to build both. Leave {$file} as it is and write two new shared files: {$variantA}, a copy of {$file} as it is now, for {$first}'s request, and {$variantB}, which does the request that follows. Change nothing else. {$again}",
             $card['role'] === 'pick' => 'The team picked variant ' . strtoupper((string) $card['pick']) . '. Copy ' . ($card['pick'] === 'b' ? $variantB : $variantA) . " over {$file} exactly as it is. Keep both variant files as they are.",
             $card['role'] === 'mix' => "The team asked for a mix of {$variantA} and {$variantB}. Write the result to {$file}, following the request that follows. Keep both variant files as they are.",

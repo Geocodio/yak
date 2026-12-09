@@ -24,13 +24,13 @@ use App\Models\YakTask;
  */
 function seedConversationThread(array $threadAttributes = [], array $taskAttributes = []): array
 {
-    $repository = Repository::query()->where('slug', 'o-r')->first() ?? Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'geocodio/geocodio', 'is_active' => true]);
+    $repository = Repository::query()->where('slug', 'o-r')->first() ?? Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'acme/acme', 'is_active' => true]);
     $thread = Thread::factory()->create([
         'repo' => $repository->slug,
         'title' => 'Fix flaky test Tests\\Dash\\Integration\\Listeners\\NotifyPlanChangedToSlackTest on commit b8dde56ba1ea5eaca13fa8299e701c14',
         'source' => ThreadSource::Linear,
         'source_reference' => 'ENG-1576',
-        'source_url' => 'https://linear.app/geocodio/issue/ENG-1576',
+        'source_url' => 'https://linear.app/acme/issue/ENG-1576',
         'starter_name' => 'Mathias Hansen',
         'branch' => 'yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14',
         ...$threadAttributes,
@@ -42,7 +42,7 @@ function seedConversationThread(array $threadAttributes = [], array $taskAttribu
         'author_name' => 'Mathias Hansen',
         'description' => 'Delete the importer and the code only it used. ' . str_repeat('A long description without any natural break points ', 3),
         'branch_name' => $thread->branch,
-        'pr_url' => 'https://github.com/geocodio/geocodio/pull/3105',
+        'pr_url' => 'https://github.com/acme/acme/pull/3105',
         'pr_number' => 3105,
         'pr_opened_at' => now(),
         ...$taskAttributes,
@@ -54,7 +54,7 @@ function seedConversationThread(array $threadAttributes = [], array $taskAttribu
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 2, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'Bash', 'input' => ['command' => 'git rm app/Importer.php && vendor/bin/pest --filter=Tests\\\\Dash\\\\Integration\\\\Listeners\\\\NotifyPlanChangedToSlackTest']]]]]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 3, 'type' => 'entry', 'payload' => ['role' => 'tool_result', 'toolUseId' => 'toolu_1', 'isError' => false, 'text' => 'rm app/Importer.php']]);
-    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => 'I removed the importer.', 'html' => '<p>I removed the importer. See https://github.com/geocodio/geocodio/commit/b8dde56ba1ea5eaca13fa8299e701c14</p>']]]]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => 'I removed the importer.', 'html' => '<p>I removed the importer. See https://github.com/acme/acme/commit/b8dde56ba1ea5eaca13fa8299e701c14</p>']]]]);
 
     foreach (range(5, 40) as $sequence) {
         ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => "Step {$sequence}", 'html' => "<p>Step {$sequence} of the longer conversation that makes the page scroll.</p>"]]]]);
@@ -120,8 +120,8 @@ function seedThreadLogRows(): void
     $sources = [
         ['slack', 'C0123456789-1700000000.123456'],
         ['linear', 'ENG-1576'],
-        ['sentry', 'GEOCODIO-PRODUCTION-API-4F2A9C1D7B'],
-        ['github', 'geocodio/geocodio#3105'],
+        ['sentry', 'ACME-PRODUCTION-API-4F2A9C1D7B'],
+        ['github', 'acme/acme#3105'],
         ['email', 'b8dde56ba1ea5eaca13fa8299e701c14@mail.example.com'],
         ['dashboard', null],
         ['cli', null],

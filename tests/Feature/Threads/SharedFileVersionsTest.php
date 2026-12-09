@@ -170,7 +170,7 @@ it('records a file and its next version that the id pass cannot parse within its
         ->and(Storage::disk('artifacts')->get($file->versionPath(2)))->toBe($build('Two'));
 })->with([
     'formatting tags left open in front of many blocks' => [fn (string $word): string => "<html><body><p>{$word}" . implode('', array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat('<p>x', 5000)],
-    'elements with many attributes' => [fn (string $word): string => "<html><body><h1>{$word}</h1>" . str_repeat('<div ' . implode(' ', array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . '>x</div>', 2000) . '</body></html>'],
+    'elements with many attributes' => [fn (string $word): string => "<html><body><h1>{$word}</h1>" . str_repeat('<div ' . implode(' ', array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . '>x</div>', 12000) . '</body></html>'],
 ]);
 
 it('keeps a file over the byte cap as written without reading it whole', function () {

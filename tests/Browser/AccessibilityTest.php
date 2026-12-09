@@ -93,10 +93,10 @@ test('thread log has no accessibility issues', function () {
 test('review page has no accessibility issues', function () {
     $this->actingAs(User::factory()->create());
     $task = seedReviewRun(['status' => 'success']);
-    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'geocodio/api', 'pr_number' => 50, 'summary' => 'The move is consistent.']);
+    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/api', 'pr_number' => 50, 'summary' => 'The move is consistent.']);
     PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'severity' => 'should_fix', 'category' => 'Tests', 'file_path' => 'app/Models/Subscription.php', 'line_number' => 189, 'body' => 'No test covers a negotiated price.']);
 
-    $page = visit('/pr-reviews/for/geocodio/api/50')->assertVisible('[data-testid="review-runs"]');
+    $page = visit('/pr-reviews/for/acme/api/50')->assertVisible('[data-testid="review-runs"]');
     assertNoSeriousAccessibilityViolations($page);
 });
 

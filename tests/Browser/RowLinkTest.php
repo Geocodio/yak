@@ -24,12 +24,12 @@ function modifierClickRow(mixed $page, string $testId, string $init): mixed
 }
 
 test('cmd-click and middle-click on a repository row open the repository in a new tab', function () {
-    $repository = Repository::factory()->create(['slug' => 'geocodio-dashboard']);
+    $repository = Repository::factory()->create(['slug' => 'acme-dashboard']);
     $editPath = route('repos.edit', $repository, false);
 
-    $page = visit('/repos')->assertSee('geocodio-dashboard');
+    $page = visit('/repos')->assertSee('acme-dashboard');
 
-    expect(modifierClickRow($page, 'repo-row-geocodio-dashboard', "'click', { bubbles: true, metaKey: true }"))->toBe($editPath);
-    expect(modifierClickRow($page, 'repo-row-geocodio-dashboard', "'auxclick', { bubbles: true, button: 1 }"))->toBe($editPath);
+    expect(modifierClickRow($page, 'repo-row-acme-dashboard', "'click', { bubbles: true, metaKey: true }"))->toBe($editPath);
+    expect(modifierClickRow($page, 'repo-row-acme-dashboard', "'auxclick', { bubbles: true, button: 1 }"))->toBe($editPath);
     $page->assertPathIs('/repos');
 });

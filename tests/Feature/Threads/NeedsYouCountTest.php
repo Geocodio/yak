@@ -107,7 +107,7 @@ it('counts with one query', function () {
 
 it('lists and counts once a co-owner request on a task with no thread or a closed thread', function (bool $isClosed) {
     $user = User::factory()->create();
-    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Geocodio/geocodio']);
+    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
 
     if ($isClosed) {
@@ -126,7 +126,7 @@ it('lists and counts once a co-owner request on a task with no thread or a close
 
 it('lists a co-owner request on a task with an open thread only as the thread', function () {
     $user = User::factory()->create();
-    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Geocodio/geocodio']);
+    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'Acme/acme']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$user->id], 'status' => CoOwnerRequestStatus::Pending]);
 
     expect(NeedsYouTasks::for($user))->toBe([])

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Cache;
  */
 function heldThreadForCoOwner(?User $requester = null, array $askedUserIds = []): array
 {
-    $repository = Repository::query()->where('slug', 'o-r')->first() ?? Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'geocodio/geocodio']);
+    $repository = Repository::query()->where('slug', 'o-r')->first() ?? Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'acme/acme']);
     $task = YakTask::factory()->awaitingCoOwner()->create([
         'repo' => $repository->slug,
         'started_by_user_id' => $requester?->id,
@@ -46,9 +46,9 @@ it('lets an asked co-owner approve from the card and turns the pull request butt
     grantThreadWriteAccess($request, $viewer);
     $this->mock(CoOwnerDecisions::class, fn ($mock) => $mock->shouldReceive('approve')->once()->andReturnUsing(function (CoOwnerRequest $held) {
         $held->update(['status' => CoOwnerRequestStatus::Approved, 'decided_at' => now()]);
-        $held->task->update(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/geocodio/geocodio/pull/7', 'pr_number' => 7, 'pr_opened_at' => now()]);
+        $held->task->update(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/acme/pull/7', 'pr_number' => 7, 'pr_opened_at' => now()]);
 
-        ThreadRepository::query()->where('thread_id', $held->task->thread_id)->update(['pull_request_url' => 'https://github.com/geocodio/geocodio/pull/7', 'pull_request_number' => 7]);
+        ThreadRepository::query()->where('thread_id', $held->task->thread_id)->update(['pull_request_url' => 'https://github.com/acme/acme/pull/7', 'pull_request_number' => 7]);
 
         return $held->task->refresh();
     }));
@@ -106,7 +106,7 @@ it('asks a person without a linked GitHub account to connect it, and a read-only
 
 it('lets the requester pick a co-owner from the early warning card', function () {
     $requester = User::factory()->create();
-    $repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'geocodio/geocodio']);
+    $repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'acme/acme']);
     $task = YakTask::factory()->create(['repo' => $repository->slug, 'started_by_user_id' => $requester->id, 'early_warning' => ['areas' => [['name' => 'API response pipeline', 'risk' => 'high']], 'state' => 'shown']]);
     $cory = User::factory()->withGitHub(11, 'cory')->create(['name' => 'Cory Mawhorter']);
     Cache::put("co-owner:write-access:{$repository->id}:{$cory->github_id}", 'write', now()->addMinutes(10));
@@ -253,7 +253,7 @@ it('explains who asked, when and who is next, with approve first', function () {
 
 it('loads the candidates, picks one and the early warning card goes away', function () {
     $requester = User::factory()->create();
-    $repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'geocodio/geocodio']);
+    $repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'acme/acme']);
     $task = YakTask::factory()->create(['repo' => $repository->slug, 'started_by_user_id' => $requester->id, 'early_warning' => ['areas' => [['name' => 'API response pipeline', 'risk' => 'high']], 'state' => 'shown']]);
     $cory = User::factory()->withGitHub(11, 'cory')->create(['name' => 'Cory Mawhorter']);
     Cache::put("co-owner:write-access:{$repository->id}:{$cory->github_id}", 'write', now()->addMinutes(10));

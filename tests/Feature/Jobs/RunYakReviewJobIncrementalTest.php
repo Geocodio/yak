@@ -21,7 +21,7 @@ beforeEach(function () {
 
 it('computes diff against incremental_base_sha in incremental scope', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'is_active' => true,
@@ -30,8 +30,8 @@ it('computes diff against incremental_base_sha in incremental scope', function (
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/50',
-        'external_id' => 'https://github.com/geocodio/api/pull/50',
+        'pr_url' => 'https://github.com/acme/api/pull/50',
+        'external_id' => 'https://github.com/acme/api/pull/50',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 50,
@@ -84,7 +84,7 @@ it('computes diff against incremental_base_sha in incremental scope', function (
 
 it('falls back to full review when incremental base fetch fails', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api',
+        'slug' => 'acme/api',
         'pr_review_enabled' => true,
         'default_branch' => 'main',
         'is_active' => true,
@@ -93,8 +93,8 @@ it('falls back to full review when incremental base fetch fails', function () {
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/51',
-        'external_id' => 'https://github.com/geocodio/api/pull/51',
+        'pr_url' => 'https://github.com/acme/api/pull/51',
+        'external_id' => 'https://github.com/acme/api/pull/51',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 51,
@@ -146,15 +146,15 @@ it('falls back to full review when incremental base fetch fails', function () {
 
 it('passes hydrated prior findings into the prompt context', function () {
     $repo = Repository::factory()->create([
-        'slug' => 'geocodio/api', 'pr_review_enabled' => true,
+        'slug' => 'acme/api', 'pr_review_enabled' => true,
         'default_branch' => 'main', 'is_active' => true,
     ]);
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/52',
-        'external_id' => 'https://github.com/geocodio/api/pull/52',
+        'pr_url' => 'https://github.com/acme/api/pull/52',
+        'external_id' => 'https://github.com/acme/api/pull/52',
         'branch_name' => 'feat/x',
         'context' => json_encode([
             'pr_number' => 52, 'head_sha' => 'h', 'base_sha' => 'b',
@@ -165,7 +165,7 @@ it('passes hydrated prior findings into the prompt context', function () {
 
     $priorReview = PrReview::factory()->create([
         'yak_task_id' => $task->id,
-        'pr_url' => 'https://github.com/geocodio/api/pull/52',
+        'pr_url' => 'https://github.com/acme/api/pull/52',
         'commit_sha_reviewed' => 'old',
     ]);
     PrReviewComment::factory()->create([
@@ -214,11 +214,11 @@ it('passes hydrated prior findings into the prompt context', function () {
 });
 
 it('skips the review when the head equals the last reviewed commit', function () {
-    $repo = Repository::factory()->create(['slug' => 'geocodio/api', 'pr_review_enabled' => true, 'is_active' => true]);
+    $repo = Repository::factory()->create(['slug' => 'acme/api', 'pr_review_enabled' => true, 'is_active' => true]);
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'repo' => $repo->slug,
-        'pr_url' => 'https://github.com/geocodio/api/pull/50',
+        'pr_url' => 'https://github.com/acme/api/pull/50',
         'context' => json_encode([
             'pr_number' => 50, 'head_sha' => 'same-head', 'base_sha' => 'pr-base',
             'review_scope' => 'incremental', 'incremental_base_sha' => 'same-head',

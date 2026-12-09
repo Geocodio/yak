@@ -302,7 +302,7 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
         'status' => TaskStatus::Success,
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'context' => json_encode(['pr_number' => 7]),
         'pr_body_update' => 'stale description',
         'review_replies' => ['abc' => 'stale reply'],

@@ -64,7 +64,7 @@ beforeEach(function () {
 });
 
 it('draws the agent Claude called as a card that expands to its steps and opens the full log', function () {
-    $agent = ThreadAgent::factory()->create(['thread_id' => Thread::factory(), 'task_id' => 'aone', 'tool_use_id' => 'toolu_agent', 'description' => 'Build company mockups', 'started_at' => now()->subMinutes(6), 'total_tokens' => 41210, 'tool_uses' => 23, 'last_tool' => 'Write', 'last_tool_target' => '/workspace/mockups/crm-pipeline.html', 'summary' => 'Company pages are done.']);
+    $agent = ThreadAgent::factory()->create(['thread_id' => Thread::factory(), 'task_id' => 'aone', 'tool_use_id' => 'toolu_agent', 'description' => 'Build company mockups', 'started_at' => now()->subMinutes(6), 'total_tokens' => 41210, 'tool_uses' => 23, 'last_tool' => 'Write', 'last_tool_target' => '/workspace/mockups/sales-pipeline.html', 'summary' => 'Company pages are done.']);
     [$thread] = agentThread($this->owner, $agent);
     $agent->forceFill(['thread_id' => $thread->id])->save();
 
@@ -72,7 +72,7 @@ it('draws the agent Claude called as a card that expands to its steps and opens 
         ->assertVisible('[data-testid="agent-card"]')
         ->assertSeeIn('[data-testid="agent-card-title"]', 'Build company mockups')
         ->assertSeeIn('[data-testid="agent-card-subtitle"]', 'general-purpose · background · Running')
-        ->assertSeeIn('[data-testid="agent-card-subtitle"]', 'now: Write crm-pipeline.html')
+        ->assertSeeIn('[data-testid="agent-card-subtitle"]', 'now: Write sales-pipeline.html')
         ->assertVisible('[data-testid="agent-stop"]')
         ->assertMissing('[data-testid="agent-card-body"]')
         ->click('[data-testid="agent-card-toggle"]')
@@ -208,10 +208,10 @@ it('shows the running count above the composer, opens the panel and stops everyt
 it('lists Claude, the nested agents and the sub-threads in the Agents panel', function () {
     $thread = Thread::factory()->private($this->owner)->create(['runner_state' => RunnerState::Idle]);
     $parent = ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aparent', 'description' => 'Build company mockups', 'total_tokens' => 41210, 'tool_uses' => 23, 'started_at' => now()->subMinutes(6)]);
-    ThreadAgent::factory()->childOf($parent)->create(['task_id' => 'achild', 'description' => 'Check Atlas tokens']);
+    ThreadAgent::factory()->childOf($parent)->create(['task_id' => 'achild', 'description' => 'Check Widgets tokens']);
     ThreadAgent::factory()->finished()->create(['thread_id' => $thread->id, 'task_id' => 'adone', 'description' => 'Read the spec', 'duration_ms' => 100_000, 'total_tokens' => 22000]);
     ThreadAgent::factory()->finished(ThreadAgentStatus::Stopped)->create(['thread_id' => $thread->id, 'task_id' => 'astopped', 'description' => 'First pass at settings', 'duration_ms' => 260_000]);
-    Thread::factory()->child($thread)->create(['title' => 'Atlas design tokens', 'branch' => 'atlas-tokens']);
+    Thread::factory()->child($thread)->create(['title' => 'Widgets design tokens', 'branch' => 'widgets-tokens']);
 
     visit(route('threads.show', $thread))
         ->click('[data-testid="thread-dock-toggle-agents"]')
@@ -221,8 +221,8 @@ it('lists Claude, the nested agents and the sub-threads in the Agents panel', fu
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="achild"]', 'started by Build company mockups')
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="adone"]', 'finished')
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="astopped"]', 'stopped')
-        ->assertSeeIn('[data-testid="agents-subthread-row"]', 'Atlas design tokens')
-        ->assertSeeIn('[data-testid="agents-subthread-row"]', 'branch atlas-tokens')
+        ->assertSeeIn('[data-testid="agents-subthread-row"]', 'Widgets design tokens')
+        ->assertSeeIn('[data-testid="agents-subthread-row"]', 'branch widgets-tokens')
         ->assertNoJavaScriptErrors();
 });
 

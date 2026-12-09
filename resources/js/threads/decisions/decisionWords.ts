@@ -39,6 +39,15 @@ export function answeredLabel(decision: ThreadDecision): string | null {
     return decision.choice === null ? null : `chose ${choiceLabel(decision, decision.choice)}`;
 }
 
+/** The foot of a withdrawn card: who took the decision back, or just "Withdrawn" when that account is gone. */
+export function withdrawnLabel(decision: ThreadDecision): string | null {
+    if (decision.state !== 'withdrawn') {
+        return null;
+    }
+
+    return decision.withdrawnBy !== null ? `Withdrawn by ${decision.withdrawnBy.firstName}` : 'Withdrawn';
+}
+
 /** The line that stands for a pick or a mix; null until one was made. `viewVariant` is the variant that stays in the history. */
 export function outcomeSentence(decision: ThreadDecision): { text: string; viewVariant: VariantKey | null } | null {
     const name = decision.pickedBy?.firstName ?? 'Someone';

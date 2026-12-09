@@ -261,16 +261,16 @@ function appActionReviewTask(User $user): YakTask
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 12345);
-    Repository::factory()->create(['slug' => 'geocodio/api', 'is_active' => true, 'pr_review_enabled' => true, 'git_url' => 'https://github.com/geocodio/api.git', 'github_full_name' => 'geocodio/api']);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true, 'git_url' => 'https://github.com/acme/api.git', 'github_full_name' => 'acme/api']);
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
-        'api.github.com/repos/geocodio/api/pulls/77' => Http::response([
-            'html_url' => 'https://github.com/geocodio/api/pull/77', 'number' => 77, 'title' => 'Some PR', 'body' => '', 'state' => 'open', 'draft' => false,
+        'api.github.com/repos/acme/api/pulls/77' => Http::response([
+            'html_url' => 'https://github.com/acme/api/pull/77', 'number' => 77, 'title' => 'Some PR', 'body' => '', 'state' => 'open', 'draft' => false,
             'user' => ['login' => 'mathias'], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
         ]),
     ]);
 
-    return appActionTask($user, ['repo' => 'geocodio/api', 'status' => TaskStatus::Success, 'branch_name' => 'yak/x', 'pr_url' => 'https://github.com/geocodio/api/pull/77', 'pr_number' => 77]);
+    return appActionTask($user, ['repo' => 'acme/api', 'status' => TaskStatus::Success, 'branch_name' => 'yak/x', 'pr_url' => 'https://github.com/acme/api/pull/77', 'pr_number' => 77]);
 }
 
 it('requests a review of the pull request of the thread and refuses a repeat while it runs', function () {

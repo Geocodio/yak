@@ -20,8 +20,8 @@ test('a direct message looks up the Slack user by email, stores the id and posts
     $user = User::factory()->create(['email' => 'jane@example.com']);
     $task = YakTask::factory()->create([
         'source' => 'dashboard',
-        'repo' => 'geocodio/api',
-        'pr_url' => 'https://github.com/geocodio/api/pull/412',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/412',
     ]);
 
     (new SlackNotificationDriver)->sendDirect($user, $task, NotificationType::Result, 'All green.', 'PR ready: Fix null postal code');
@@ -40,7 +40,7 @@ test('a direct message looks up the Slack user by email, stores the id and posts
             && $request['text'] === 'PR ready: Fix null postal code'
             && ! isset($request['thread_ts'])
             && str_contains($blocks, '*PR ready: Fix null postal code*')
-            && str_contains($blocks, "geocodio/api · Task #{$task->id} · from Dashboard")
+            && str_contains($blocks, "acme/api · Task #{$task->id} · from Dashboard")
             && str_contains($blocks, '"View PR"')
             && str_contains($blocks, '"Open thread"');
     });
@@ -65,19 +65,19 @@ test('no Slack account for the email means no message and a retry next time', fu
 test('a ready preview adds an Open preview button and a Linear question adds Answer in Linear', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     $user = User::factory()->create(['slack_user_id' => 'U_KNOWN']);
-    $repository = Repository::factory()->create(['slug' => 'geocodio/api']);
+    $repository = Repository::factory()->create(['slug' => 'acme/api']);
     BranchDeployment::factory()->create([
         'repository_id' => $repository->id,
         'branch_name' => 'yak/eng-231',
         'status' => 'running',
-        'hostname' => 'eng-231.geocodio.yak.build',
+        'hostname' => 'eng-231.yak.example.test',
     ]);
     $task = YakTask::factory()->create([
         'source' => 'linear',
-        'repo' => 'geocodio/api',
+        'repo' => 'acme/api',
         'branch_name' => 'yak/eng-231',
         'external_id' => 'LINEAR-ENG-231',
-        'external_url' => 'https://linear.app/geocodio/issue/ENG-231',
+        'external_url' => 'https://linear.app/acme/issue/ENG-231',
     ]);
 
     (new SlackNotificationDriver)->sendDirect($user, $task, NotificationType::Reminder, 'Still need a pick.', 'Still waiting for your answer: x');
@@ -86,9 +86,9 @@ test('a ready preview adds an Open preview button and a Linear question adds Ans
         $blocks = json_encode($request['blocks'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return str_contains($blocks, '"Open preview"')
-            && str_contains($blocks, 'https://eng-231.geocodio.yak.build')
+            && str_contains($blocks, 'https://eng-231.yak.example.test')
             && str_contains($blocks, '"Answer in Linear"')
-            && str_contains($blocks, 'https://linear.app/geocodio/issue/ENG-231')
+            && str_contains($blocks, 'https://linear.app/acme/issue/ENG-231')
             && str_contains($blocks, 'from Linear ENG-231')
             && $request['blocks'][3]['elements'][0]['action_id'] === 'yak_view_task'
             && $request['blocks'][3]['elements'][0]['style'] === 'primary';

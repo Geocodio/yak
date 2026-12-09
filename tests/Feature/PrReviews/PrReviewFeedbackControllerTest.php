@@ -14,7 +14,7 @@ beforeEach(function () {
 });
 
 test('index renders the feedback table with comments', function () {
-    $review = PrReview::factory()->create(['repo' => 'geocodio/api', 'pr_number' => 50]);
+    $review = PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 50]);
     PrReviewComment::factory()->count(3)->create(['pr_review_id' => $review->id]);
 
     $this->get(route('pr-reviews'))
@@ -52,10 +52,10 @@ test('index filters by category', function () {
 });
 
 test('index filters by repo', function () {
-    PrReview::factory()->create(['repo' => 'geocodio/api'])->comments()->save(PrReviewComment::factory()->make());
-    PrReview::factory()->create(['repo' => 'geocodio/dashboard'])->comments()->save(PrReviewComment::factory()->make());
+    PrReview::factory()->create(['repo' => 'acme/api'])->comments()->save(PrReviewComment::factory()->make());
+    PrReview::factory()->create(['repo' => 'acme/dashboard'])->comments()->save(PrReviewComment::factory()->make());
 
-    $this->get(route('pr-reviews', ['repo' => 'geocodio/api']))
+    $this->get(route('pr-reviews', ['repo' => 'acme/api']))
         ->assertInertia(fn (Assert $page) => $page->has('comments.data', 1));
 });
 
@@ -178,9 +178,9 @@ function reviewTask(array $attributes = [], array $context = []): YakTask
 
     return YakTask::factory()->create([
         'mode' => TaskMode::Review,
-        'repo' => 'geocodio/api',
-        'external_id' => "https://github.com/geocodio/api/pull/{$number}",
-        'pr_url' => "https://github.com/geocodio/api/pull/{$number}",
+        'repo' => 'acme/api',
+        'external_id' => "https://github.com/acme/api/pull/{$number}",
+        'pr_url' => "https://github.com/acme/api/pull/{$number}",
         'context' => json_encode(['pr_number' => $number, 'title' => "Title {$number}", ...$context]),
         'status' => TaskStatus::Pending,
         ...$attributes,
@@ -201,8 +201,8 @@ test('index lists running then queued reviews and leaves finished ones out', fun
             ->where('inProgress.0.status', 'running')
             ->where('inProgress.0.prNumber', 12)
             ->where('inProgress.0.title', 'Title 12')
-            ->where('inProgress.0.repoSlug', 'geocodio/api')
-            ->where('inProgress.0.url', route('pr-reviews.for-pr', ['geocodio/api', 12]))
+            ->where('inProgress.0.repoSlug', 'acme/api')
+            ->where('inProgress.0.url', route('pr-reviews.for-pr', ['acme/api', 12]))
             ->whereType('inProgress.0.startedAt', 'string')
             ->where('inProgress.1.id', $queued->public_id)
             ->where('inProgress.1.status', 'queued')
@@ -211,9 +211,9 @@ test('index lists running then queued reviews and leaves finished ones out', fun
 
 test('index limits the in-progress reviews to the repo filter', function () {
     reviewTask(['pr_number' => 21]);
-    reviewTask(['pr_number' => 22, 'repo' => 'geocodio/bullpen']);
+    reviewTask(['pr_number' => 22, 'repo' => 'acme/planner']);
 
-    $this->get(route('pr-reviews', ['repo' => 'geocodio/bullpen']))
+    $this->get(route('pr-reviews', ['repo' => 'acme/planner']))
         ->assertInertia(fn (Assert $page) => $page
             ->has('inProgress', 1)
             ->where('inProgress.0.prNumber', 22));
