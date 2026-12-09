@@ -37,3 +37,27 @@ function waitUntilSeen(mixed $page, string $text): void
 
     expect($isSettled)->toBeTrue('Expected the page to show [' . $text . '] within 10 seconds.');
 }
+
+/**
+ * Waits for `$selector`, the sign that the app started, reloading the page when it does not appear. The test server
+ * sometimes drops one asset of a page load; when that asset is a script the app never starts and the page stays
+ * blank. With `$isReloadFirst` the helper reloads before it looks, for tests that reload on purpose.
+ */
+function reloadUntilPresent(mixed $page, string $selector, bool $isReloadFirst = true): mixed
+{
+    $quoted = json_encode($selector, JSON_THROW_ON_ERROR);
+
+    for ($attempt = 1; $attempt <= 3; $attempt++) {
+        if ($isReloadFirst || $attempt > 1) {
+            $page->refresh();
+        }
+        $isStarted = $page->script("(async () => { for (let attempt = 0; attempt < 100 && !document.querySelector({$quoted}); attempt++) { await new Promise((resolve) => setTimeout(resolve, 50)); } return !!document.querySelector({$quoted}); })()");
+        if ($isStarted) {
+            return $page;
+        }
+    }
+
+    expect(false)->toBeTrue('Expected [' . $selector . '] within three page loads.');
+
+    return $page;
+}

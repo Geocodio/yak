@@ -29,7 +29,7 @@ test('it lists changed files and shows a diff', function () {
 test('it shows an empty state', function () {
     $thread = Thread::factory()->create();
 
-    $page = visit(route('threads.show', $thread));
+    $page = reloadUntilPresent(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]', isReloadFirst: false);
 
     $page->click('[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-mode-changed"]')
