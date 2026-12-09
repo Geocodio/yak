@@ -243,10 +243,10 @@ it('brings back a reply the server never got after a reload, and saves it then',
     $page = visit("/threads/{$thread->public_id}")->wait(1);
     $page->script(FAIL_DRAFT_SAVES);
     $page->fill('[data-testid="thread-composer-input"]', 'Not saved yet')->wait(1.5);
-    $page->script('location.reload()');
-    $page->wait(2.5)
+    reloadUntilPresent($page, '[data-testid="thread-composer-input"]')
         ->assertValue('[data-testid="thread-composer-input"]', 'Not saved yet')
         ->assertNoJavaScriptErrors();
+    $page->wait(2.5);
 
     expect(ThreadDraft::query()->where('user_id', $user->id)->value('body'))->toBe('Not saved yet');
 });

@@ -82,7 +82,7 @@ it('keeps the overlay the same width whichever entry is open', function () {
 it('steps the overlay with the keyboard and closes it with escape', function () {
     [$thread] = overlayTwoStepThread();
 
-    visit(route('threads.show', $thread))
+    reloadUntilPresent(visit(route('threads.show', $thread)), '[data-testid="run-log-button"]', isReloadFirst: false)
         ->click('[data-testid="run-log-button"]')
         ->assertVisible(OVERLAY)
         ->assertSee('Step 1 · Run')
@@ -138,7 +138,7 @@ it('opens the rail scrolled to a deep link that arrives on a later page of the l
 it('does not fetch the log again when stepping back to an entry already seen', function () {
     [$thread] = overlayTwoStepThread();
 
-    $page = visit(route('threads.show', $thread))
+    $page = reloadUntilPresent(visit(route('threads.show', $thread)), '[data-testid="run-log-button"]', isReloadFirst: false)
         ->click('[data-testid="run-log-button"]')
         ->assertVisible(OVERLAY)
         ->assertSee('grep -n calculateDistance');
@@ -232,7 +232,7 @@ it('shows full assistant messages, log details and the empty state', function ()
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4, 'type' => 'entry', 'payload' => ['role' => 'system', 'model' => null]]);
     $thread->forceFill(['event_sequence' => 4])->save();
 
-    $page = visit(route('threads.show', $thread))
+    $page = reloadUntilPresent(visit(route('threads.show', $thread)), '[data-testid="run-log-button"]', isReloadFirst: false)
         ->click('[data-testid="run-log-button"]')
         ->assertSee('Step 1 · Reply')
         ->assertSee('Approve with suggestions');

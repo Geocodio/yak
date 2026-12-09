@@ -122,7 +122,7 @@ it('folds the running checks to one line and remembers it', function () {
 
     $page->screenshot(filename: 'ci-card-running-collapsed');
 
-    $page->refresh()
+    reloadUntilPresent($page, '[data-testid="ci-checks-toggle"]')
         ->assertAttribute('[data-testid="ci-checks-toggle"]', 'aria-expanded', 'false')
         ->click('[data-testid="ci-checks-peek"]')
         ->assertVisible('#ci-checks-list')

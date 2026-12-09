@@ -142,9 +142,10 @@ it('moves a request up', function () {
     ['thread' => $thread, 'priya' => $priya, 'first' => $first, 'second' => $second] = queuePageWithTwoWaiting();
     $this->actingAs($priya);
 
-    queuePage($thread, 'light')
-        ->click("[data-testid=\"queued-message-up-{$second->id}\"]")->wait(2)
-        ->assertSeeIn('[data-testid="thread-conversation-scroller"]', "Priya moved Sam's request up the queue")
+    $page = queuePage($thread, 'light')
+        ->click("[data-testid=\"queued-message-up-{$second->id}\"]");
+    waitUntilSeen($page, "Priya moved Sam's request up the queue");
+    $page->assertSeeIn('[data-testid="thread-conversation-scroller"]', "Priya moved Sam's request up the queue")
         ->assertNoJavaScriptErrors();
 
     expect(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('id')->all())->toBe([$second->id, $first->id]);

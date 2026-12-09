@@ -82,7 +82,10 @@ it('a stale card answers with the recorded choice', function () {
     $elena = User::factory()->create(['name' => 'Elena Costa']);
 
     $page = decisionPage(route('threads.show', $thread), $sam)->assertPresent('[data-testid="decision-choice-first"]');
+    // Offline, Sam's page keeps the old choices; with the live feed the card would update before the click.
+    $page->script('window.Echo?.connector?.pusher?.disconnect()');
     chooseDecision($thread, $elena, $decision, 'first')->assertOk();
+    test()->actingAs($sam);
 
     $page->click('[data-testid="decision-choice-second"]')->wait(1)
         ->assertSeeIn('[data-testid="decision-error"]', 'Someone answered this decision already.');
