@@ -169,8 +169,10 @@ class ThreadPreviewDevServer
     private function awaitHealthy(Thread $thread, PreviewManifest $manifest): void
     {
         $deadline = now()->addSeconds($manifest->coldStartTimeoutSeconds);
+        $attempt = 0;
 
         do {
+            $attempt++;
             $probe = $this->runProbe($thread, $manifest);
 
             if ($probe->successful()) {
@@ -180,11 +182,11 @@ class ThreadPreviewDevServer
                 return;
             }
 
-            $this->captureLog($thread);
+            $this->captureLog($thread, $this->probeLine($manifest, $probe, $attempt));
             Sleep::for(1)->second();
         } while (now()->lessThan($deadline));
 
-        $this->captureLog($thread);
+        $this->captureLog($thread, $this->probeLine($manifest, $probe, $attempt));
         $this->remember($thread, 'failing', trim($probe->errorOutput() . "\n" . $probe->output()) ?: 'The dev server never answered the health probe.');
     }
 
@@ -196,10 +198,23 @@ class ThreadPreviewDevServer
         ]);
     }
 
-    private function captureLog(Thread $thread): void
+    /** One line for the waking card that names the URL Yak checks and why the check failed. */
+    private function probeLine(PreviewManifest $manifest, ProcessResult $probe, int $attempt): string
+    {
+        $reason = preg_replace('/^curl: \(\d+\)\s*/', '', trim(strtok($probe->errorOutput(), "\n") ?: '')) ?: 'no answer';
+
+        return "Checking http://127.0.0.1:{$manifest->port}{$manifest->healthProbePath}: {$reason} (attempt {$attempt})";
+    }
+
+    /** Saves the dev server log tail, with an optional status line after it, for the waking card. */
+    private function captureLog(Thread $thread, ?string $statusLine = null): void
     {
         $output = rtrim(SecretRedactor::redact($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output()));
         $lines = $output === '' ? [] : array_slice(explode("\n", $output), -self::LOG_LINES);
+
+        if ($statusLine !== null) {
+            $lines[] = SecretRedactor::redact($statusLine);
+        }
 
         Cache::put($this->key('log', $thread), $lines, self::STATE_TTL_SECONDS);
     }

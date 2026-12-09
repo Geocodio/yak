@@ -3,6 +3,7 @@
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
@@ -75,6 +76,27 @@ it('saves the log tail after every failed probe so the waking card shows live ou
 
     $tails = array_values(array_filter(sandboxCommands(), fn (array $command): bool => $command[0] === 'tail'));
     expect($tails)->toHaveCount(3);
+});
+
+it('ends the log tail with the failed health check so the waking card shows what Yak waits for', function () {
+    Sleep::fake(syncWithCarbon: true);
+    $this->travelTo(now()->startOfSecond());
+    $thread = previewSandboxThread();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\ncold_start_timeout_seconds: 2\n");
+    queueSandboxOutput('');
+
+    foreach ([1, 2] as $attempt) {
+        app(SandboxManager::class)->queueExecResult(Process::result(errorOutput: "curl: (56) Recv failure: Connection reset by peer\n", exitCode: 56));
+        queueSandboxOutput("Container app-1 Running\n");
+    }
+    queueSandboxOutput("Container app-1 Running\n");
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe([
+        'Container app-1 Running',
+        'Checking http://127.0.0.1:3000/up: Recv failure: Connection reset by peer (attempt 2)',
+    ]);
 });
 
 it('keeps an empty log tail empty instead of one blank line', function () {
