@@ -47,6 +47,7 @@ it('runs cold_start in the background and becomes ready once the probe answers',
     queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
     queueSandboxOutput('');
     queueSandboxOutput('', 7);
+    queueSandboxOutput("booting\n");
     queueSandboxOutput('');
     queueSandboxOutput("listening\n");
 
@@ -56,6 +57,37 @@ it('runs cold_start in the background and becomes ready once the probe answers',
     expect($commands[1][0])->toBe('bash')->and($commands[1][4])->toBe('bin/serve')
         ->and(app(ThreadPreviewDevServer::class)->state($thread))->toBe('ready')
         ->and(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe(['listening']);
+});
+
+it('saves the log tail after every failed probe so the waking card shows live output', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('');
+    queueSandboxOutput('', 7);
+    queueSandboxOutput("booting\n");
+    queueSandboxOutput('', 7);
+    queueSandboxOutput("booting\ncompiling\n");
+    queueSandboxOutput('');
+    queueSandboxOutput("listening\n");
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    $tails = array_values(array_filter(sandboxCommands(), fn (array $command): bool => $command[0] === 'tail'));
+    expect($tails)->toHaveCount(3);
+});
+
+it('keeps an empty log tail empty instead of one blank line', function () {
+    Sleep::fake();
+    $thread = previewSandboxThread();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('');
+    queueSandboxOutput('');
+    queueSandboxOutput('');
+
+    app(ThreadPreviewDevServer::class)->runColdStart($thread);
+
+    expect(app(ThreadPreviewDevServer::class)->logTail($thread))->toBe([]);
 });
 
 it('becomes failing when the probe keeps failing after the cold start timeout', function () {

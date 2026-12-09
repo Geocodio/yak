@@ -18,7 +18,7 @@ export type PreviewStatus = {
 type Initial = { state: ThreadPreviewState; url: string | null };
 
 /**
- * The live state of one preview target. Polls the status endpoint every 2 s while the preview is waking (or a
+ * The live state of one preview target. Polls the status endpoint at once and then every 2 s while the preview is waking (or a
  * restore was requested) and sends a heartbeat every minute while the panel is open on a ready preview.
  */
 export function usePreviewStatus(threadId: string, initial: Initial): { status: PreviewStatus; restoring: boolean; requestRestore: () => void; requestRetry: () => void } {
@@ -52,6 +52,7 @@ export function usePreviewStatus(threadId: string, initial: Initial): { status: 
                 })
                 .catch(() => undefined);
         };
+        poll();
         const interval = setInterval(poll, POLL_MILLISECONDS);
 
         return () => {

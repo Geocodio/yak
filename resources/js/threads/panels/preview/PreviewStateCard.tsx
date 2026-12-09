@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
-import { AlertTriangle, Check, FileQuestion, Moon, Monitor, Trash2, Lock } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { AlertTriangle, Check, ChevronRight, FileQuestion, Moon, Monitor, Trash2, Lock } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CopyableAddress } from '@/components/CopyableAddress';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadPreviewData, ThreadPreviewSetup, ThreadPreviewState } from '@/types/threads';
@@ -85,6 +85,41 @@ function LogTail({ lines, label }: { lines: string[]; label?: string }) {
     );
 }
 
+/** A collapsible, open-by-default view of the command Yak runs and its newest output, scrolled to the latest line. */
+function ActivityPanel({ state, command, lines }: { state: ThreadPreviewState; command: string | null; lines: string[] }) {
+    const outputRef = useRef<HTMLPreElement>(null);
+
+    useEffect(() => {
+        const output = outputRef.current;
+
+        if (output !== null) {
+            output.scrollTop = output.scrollHeight;
+        }
+    }, [lines]);
+
+    const isStarting = state === 'starting_dev_server';
+    const placeholder =
+        state === 'waiting_for_slot' ? 'Waiting for a free sandbox.' : isStarting ? 'Waiting for the first output.' : 'Resuming the sandbox. Output starts once the dev server runs.';
+
+    return (
+        <details open className="group rounded-chip border border-hair bg-app" data-testid="preview-activity">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[12.5px] text-muted [&::-webkit-details-marker]:hidden">
+                <ChevronRight size={12} className="transition-transform group-open:rotate-90" aria-hidden="true" />
+                <span className="h-1.5 w-1.5 animate-pulse rounded-pill bg-ok" aria-hidden="true" />
+                <span className="font-medium text-body">What's running</span>
+            </summary>
+            <pre
+                ref={outputRef}
+                className="max-h-42 overflow-auto border-t border-hair px-2.5 py-2 font-mono text-[11.5px] leading-5 break-all whitespace-pre-wrap text-muted"
+                data-testid="preview-log"
+            >
+                {isStarting && command !== null && <span className="text-body">{`$ ${command}\n`}</span>}
+                {isStarting && lines.length > 0 ? lines.join('\n') : placeholder}
+            </pre>
+        </details>
+    );
+}
+
 export function PreviewStateCard({ state, threadId, preview, canDrive, canRestore, log, error, isRestoring, onRestore, onRetry, setup = null, onShowConversation }: Props) {
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
     const askClaude = (message: string, intent: 'add_preview_manifest' | 'fix_preview') => router.post(storeMessage.url(threadId), { message, intent }, { preserveScroll: true });
@@ -152,11 +187,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                             <StepRow key={label} label={label} status={statuses[index]} detail={details[index]} />
                         ))}
                     </ol>
-                    {state === 'starting_dev_server' && <LogTail lines={log} label="Dev server output" />}
-                    <p className="text-[12px] text-muted">
-                        This opens by itself as soon as the app answers, so you can leave the tab. A sandbox you wake for a preview counts toward the {preview.awakeCap} awake
-                        sandboxes and your share of {preview.personAwakeCap}.
-                    </p>
+                    <ActivityPanel state={state} command={preview.coldStartCommand} lines={log} />
                     <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
                         How previews wake up
                     </a>

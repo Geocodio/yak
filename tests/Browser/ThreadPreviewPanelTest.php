@@ -18,7 +18,26 @@ test('a thread with a stopped sandbox shows the waking state in the Preview pane
         ->click('[data-testid="thread-dock-toggle-preview"]')
         ->assertVisible('[data-testid="preview-panel"]')
         ->assertVisible('[data-testid="preview-state-waking"]')
+        ->assertSeeIn('[data-testid="preview-activity"]', 'Resuming the sandbox')
+        ->assertDontSee('awake sandboxes and your share')
         ->assertMissing('[data-testid="preview-frame"]')
+        ->assertNoJavaScriptErrors();
+});
+
+test('a starting dev server shows its command and live output in the open activity panel', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create(['sandbox_state' => ThreadSandboxState::Running]);
+    Cache::put("thread-preview:state:{$thread->id}", 'starting');
+    Cache::put("thread-preview:starting:{$thread->id}", true);
+    Cache::put("thread-preview:manifest:{$thread->id}", ['port' => 3000, 'coldStart' => 'npm run dev']);
+    Cache::put("thread-preview:log:{$thread->id}", ['vite ready in 812 ms', 'optimizing dependencies']);
+    $this->actingAs($owner);
+
+    visit('/threads/' . $thread->public_id)
+        ->click('[data-testid="thread-dock-toggle-preview"]')
+        ->assertVisible('[data-testid="preview-activity"]')
+        ->assertSeeIn('[data-testid="preview-log"]', '$ npm run dev')
+        ->assertSeeIn('[data-testid="preview-log"]', 'optimizing dependencies')
         ->assertNoJavaScriptErrors();
 });
 

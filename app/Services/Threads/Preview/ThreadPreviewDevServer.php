@@ -134,7 +134,10 @@ class ThreadPreviewDevServer
         return Cache::get($this->key('log', $thread), []);
     }
 
-    /** Runs `cold_start` in the background and waits for the probe; one run per thread at a time. */
+    /**
+     * Runs `cold_start` in the background and waits for the probe; one run per thread at a time.
+     * The log tail is saved after every failed probe, so the waking card shows live output.
+     */
     public function runColdStart(Thread $thread): void
     {
         $lock = Cache::lock($this->key('start', $thread), 600);
@@ -149,6 +152,8 @@ class ThreadPreviewDevServer
             if ($manifest === null || $manifest->coldStart === '') {
                 return;
             }
+
+            Cache::forget($this->key('log', $thread));
 
             $this->sandboxes->exec($thread, [
                 'bash', '-lc', 'nohup setsid bash -lc "$1" > ' . self::LOG_PATH . ' 2>&1 < /dev/null &', '_', $manifest->coldStart,
@@ -175,6 +180,7 @@ class ThreadPreviewDevServer
                 return;
             }
 
+            $this->captureLog($thread);
             Sleep::for(1)->second();
         } while (now()->lessThan($deadline));
 
@@ -192,8 +198,8 @@ class ThreadPreviewDevServer
 
     private function captureLog(Thread $thread): void
     {
-        $output = $this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output();
-        $lines = array_slice(explode("\n", rtrim(SecretRedactor::redact($output))), -self::LOG_LINES);
+        $output = rtrim(SecretRedactor::redact($this->sandboxes->exec($thread, ['tail', '-n', (string) self::LOG_LINES, self::LOG_PATH])->output()));
+        $lines = $output === '' ? [] : array_slice(explode("\n", $output), -self::LOG_LINES);
 
         Cache::put($this->key('log', $thread), $lines, self::STATE_TTL_SECONDS);
     }
