@@ -32,12 +32,13 @@
     },
     "wake_timeout_seconds": {
       "type": "integer",
-      "description": "Seconds to wait for a sleeping preview to wake.",
+      "description": "Deprecated and ignored: Yak accepts it so older files stay valid. cold_start_timeout_seconds and health_probe_timeout_seconds set how long a wake waits.",
+      "deprecated": true,
       "minimum": 1
     },
     "cold_start_timeout_seconds": {
       "type": "integer",
-      "description": "Seconds to wait for the cold start command to finish.",
+      "description": "Seconds to wait for the cold start command to finish. A thread preview runs cold_start in the background and waits this long for the health probe to answer.",
       "minimum": 1
     },
     "checkout_refresh_timeout_seconds": {

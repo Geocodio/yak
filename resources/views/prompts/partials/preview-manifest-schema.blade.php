@@ -4,8 +4,8 @@
 - `health_probe_path` (string starting with `/`, REQUIRED): the path Yak requests to check the app is up. Not `health_path`.
 - `cold_start` (string, optional, no default): the shell command that starts the dev server from a stopped sandbox. It runs through `bash -lc` from the home directory, so `cd /workspace` first. It must return; start long-running servers in the background (`nohup ... &`).
 - `checkout_refresh` (string, optional, no default): the command that refreshes the app after a new commit (install, migrate, build).
-- `wake_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_wake_timeout_seconds') }})
-- `cold_start_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_cold_start_timeout_seconds') }})
+- `cold_start_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_cold_start_timeout_seconds') }}): how long Yak waits for `cold_start`, and in a thread preview for the health probe to answer after it. Raise it when the first start pulls images or builds.
+- `wake_timeout_seconds`: deprecated and ignored. Do not add it.
 - `checkout_refresh_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_checkout_refresh_timeout_seconds') }})
 - `health_probe_timeout_seconds` (integer >= 1, default {{ config('yak.deployments.default_health_probe_timeout_seconds') }})
 
