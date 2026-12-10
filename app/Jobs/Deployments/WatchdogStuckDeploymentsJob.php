@@ -4,6 +4,7 @@ namespace App\Jobs\Deployments;
 
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Models\DeploymentLog;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -36,7 +37,7 @@ class WatchdogStuckDeploymentsJob implements ShouldQueue
                         ->where('updated_at', '<', $destroyingCutoff);
                 });
             })
-            ->get(['id', 'status', 'container_name', 'updated_at']);
+            ->get();
 
         foreach ($stuck as $deployment) {
             Log::channel('yak')->warning('Watchdog destroying stuck deployment', [
@@ -46,7 +47,27 @@ class WatchdogStuckDeploymentsJob implements ShouldQueue
                 'stuck_since' => $deployment->updated_at?->toIso8601String(),
             ]);
 
+            if ($deployment->status === DeploymentStatus::Starting) {
+                $this->markFailed($deployment);
+            }
+
             DestroyDeploymentJob::dispatch($deployment->id);
         }
+    }
+
+    /**
+     * A preview that never got past Starting failed, so it is recorded as Failed before it is
+     * destroyed; the observer then reports it to preview repair like any other failed start.
+     */
+    private function markFailed(BranchDeployment $deployment): void
+    {
+        $minutes = (int) config('yak.deployments.stuck_starting_minutes');
+        $reason = "watchdog: still starting after {$minutes} minutes";
+
+        $deployment->status = DeploymentStatus::Failed;
+        $deployment->failure_reason = $reason;
+        $deployment->save();
+
+        DeploymentLog::record($deployment, 'error', 'lifecycle', ucfirst($reason));
     }
 }

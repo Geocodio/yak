@@ -12,9 +12,11 @@ extension Endpoint where Response == PreviewStatus {
 }
 
 extension Endpoint where Response == EmptyResponse {
-    /// Answers 204 at once; the wake runs after the response.
-    public static func warmPreview(_ id: String) -> Endpoint<EmptyResponse> {
-        Endpoint(method: .post, path: "threads/\(segment(id))/preview/warm")
+    /// Answers 204 at once; the wake runs after the response. A failed preview starts again only with `retry`.
+    public static func warmPreview(_ id: String, retry: Bool = false) -> Endpoint<EmptyResponse> {
+        Endpoint(
+            method: .post, path: "threads/\(segment(id))/preview/warm",
+            query: retry ? [URLQueryItem(name: "retry", value: "1")] : [])
     }
 
     public static func previewHeartbeat(_ id: String) -> Endpoint<EmptyResponse> {

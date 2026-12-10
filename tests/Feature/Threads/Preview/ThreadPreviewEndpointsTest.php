@@ -113,6 +113,15 @@ it('wakes the preview for the owner and throttles repeat requests', function () 
     $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm")->assertOk();
 });
 
+it('passes a retry through to the waker even inside the throttle window', function () {
+    $waker = $this->mock(ThreadPreviewWaker::class);
+    $waker->shouldReceive('wake')->once()->withArgs(fn ($thread, $hold, $retry) => $retry === false)->andReturn(PreviewWakeOutcome::failing('down'));
+    $waker->shouldReceive('wake')->once()->withArgs(fn ($thread, $hold, $retry) => $retry === true)->andReturn(PreviewWakeOutcome::waking());
+
+    $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm")->assertJsonPath('state', 'failing');
+    $this->actingAs($this->world->owner)->postJson("/threads/{$this->thread->public_id}/preview/warm?retry=1")->assertJsonPath('state', 'waking');
+});
+
 it('starts no wake for a stranger', function (string $stranger) {
     $this->mock(ThreadPreviewWaker::class)->shouldNotReceive('wake');
 

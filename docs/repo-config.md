@@ -162,7 +162,6 @@ checkout_refresh: |
   docker compose exec -T app php artisan migrate --force
   docker compose exec -T app npm ci
   docker compose exec -T app npm run build
-wake_timeout_seconds: 120                    # at least 1
 
 # Optional. Each defaults to the host value shown in the table below.
 cold_start_timeout_seconds: 60
@@ -176,8 +175,8 @@ health_probe_timeout_seconds: 60
 | `health_probe_path` | The path Yak requests to check the preview is up. Starts with a slash. Required in the file. | `/` |
 | `cold_start` | The command that starts the app from a stopped preview. | none |
 | `checkout_refresh` | The command that refreshes a preview after a new commit. | none |
-| `wake_timeout_seconds` | Seconds to wait for a sleeping preview to wake. At least 1. | `120` |
-| `cold_start_timeout_seconds` | Seconds to wait for the cold start command to finish. At least 1. | `60` |
+| `wake_timeout_seconds` | Deprecated and ignored. Yak accepts it so older files stay valid; `cold_start_timeout_seconds` and `health_probe_timeout_seconds` set how long a wake waits. | none |
+| `cold_start_timeout_seconds` | Seconds to wait for the cold start command to finish. A thread preview runs `cold_start` in the background and waits this long for the health probe to answer. At least 1. | `60` |
 | `checkout_refresh_timeout_seconds` | Seconds to wait for the checkout refresh command to finish. At least 1. | `900` |
 | `health_probe_timeout_seconds` | Seconds to wait for the health probe to answer. At least 1. | `60` |
 

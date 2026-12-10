@@ -70,6 +70,16 @@ it('wakes once for a web warm and an app warm within five seconds', function () 
     runPreviewDeferredCallbacks();
 });
 
+it('passes a retry through to the waker even inside the throttle window', function () {
+    $waker = $this->mock(ThreadPreviewWaker::class);
+    $waker->shouldReceive('wake')->once()->withArgs(fn (Thread $thread, int $hold, bool $retry) => $retry === false)->andReturn(PreviewWakeOutcome::waking([]));
+    $waker->shouldReceive('wake')->once()->withArgs(fn (Thread $thread, int $hold, bool $retry) => $retry === true)->andReturn(PreviewWakeOutcome::waking([]));
+
+    $this->postJson(previewWarmPath($this->thread), [], phoneHeadersFor($this->owner))->assertNoContent();
+    $this->postJson(previewWarmPath($this->thread) . '?retry=1', [], phoneHeadersFor($this->owner))->assertNoContent();
+    runPreviewDeferredCallbacks();
+});
+
 it('wakes nothing for a closed, local machine or destroyed thread', function (Closure $arrange) {
     Queue::fake();
     $thread = $arrange($this->owner);

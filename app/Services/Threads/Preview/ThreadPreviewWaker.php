@@ -26,7 +26,10 @@ class ThreadPreviewWaker
         private DeploymentContainerManager $containers,
     ) {}
 
-    public function wake(Thread $thread, int $holdSeconds): PreviewWakeOutcome
+    /**
+     * @param  bool  $retryFailure  true when a person asked to try a failed preview again
+     */
+    public function wake(Thread $thread, int $holdSeconds, bool $retryFailure = false): PreviewWakeOutcome
     {
         $thread->refresh();
 
@@ -72,7 +75,7 @@ class ThreadPreviewWaker
         }
 
         $steps[] = 'Starting the dev server';
-        $state = $this->devServer->ensureStarted($thread);
+        $state = $this->devServer->ensureStarted($thread, $retryFailure);
 
         while ($state === 'starting' && now()->lessThan($deadline)) {
             Sleep::usleep(self::POLL_MICROSECONDS);

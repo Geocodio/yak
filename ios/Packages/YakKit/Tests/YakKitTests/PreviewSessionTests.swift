@@ -205,6 +205,15 @@ private func thread(
     await rig.clock.advance(by: .seconds(2))
     #expect(await rig.count(warmRoute) == 1)
     #expect(await rig.count(statusRoute) == 2)
+    #expect(await rig.transport.requests(on: warmRoute).first?.url?.query == "retry=1")
+}
+
+@Test func periodicWarmsDoNotRetryAFailedPreview() async throws {
+    let rig = try await Rig(status: "scenario-preview-waking")
+    await rig.session.setVisible(true)
+    try await rig.loaded()
+    await rig.transport.waitForRequests(1, on: warmRoute)
+    #expect(await rig.transport.requests(on: warmRoute).first?.url?.query == nil)
 }
 
 @Test func restoreTracksUntilTheStateMoves() async throws {

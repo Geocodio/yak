@@ -14,6 +14,9 @@
     @elseif ($failed)
         <h1>This preview didn't come up</h1>
         <div class="reason" data-testid="preview-error">{{ $outcome->state === 'no_manifest' ? 'This repository has no .yak/preview.yml, so Yak does not know how to start a dev server.' : \App\Support\SecretRedactor::redact((string) $outcome->error) }}</div>
+        @if ($outcome->state === 'failing')
+            <p>Open the thread in Yak and choose Try again, or ask Claude to fix it.</p>
+        @endif
     @else
         <h1>{{ $outcome->state === 'waiting_for_slot' ? 'Waiting for a free sandbox' : 'Waking up the preview' }}</h1>
         <ul data-testid="preview-steps">

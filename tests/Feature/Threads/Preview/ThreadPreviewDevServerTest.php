@@ -1,8 +1,10 @@
 <?php
 
 use App\Jobs\Threads\StartThreadPreviewJob;
+use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -124,6 +126,62 @@ it('becomes failing when the probe keeps failing after the cold start timeout', 
 
     expect(app(ThreadPreviewDevServer::class)->state($thread))->toBe('failing')
         ->and(app(ThreadPreviewDevServer::class)->error($thread))->toContain('connection refused');
+});
+
+function failColdStart(Thread $thread): void
+{
+    Cache::put("thread-preview:state:{$thread->id}", 'failing');
+    Cache::put("thread-preview:error:{$thread->id}", 'connection refused');
+}
+
+it('keeps a failed preview failing instead of running cold_start again on the next request', function () {
+    $thread = previewSandboxThread();
+    Queue::fake();
+    failColdStart($thread);
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('curl: (7) refused', 7);
+
+    $state = app(ThreadPreviewDevServer::class)->ensureStarted($thread);
+
+    expect($state)->toBe('failing')
+        ->and(app(ThreadPreviewDevServer::class)->error($thread))->toContain('connection refused');
+    Queue::assertNothingPushed();
+});
+
+it('runs cold_start again for a failed preview when asked to retry', function () {
+    $thread = previewSandboxThread();
+    Queue::fake();
+    failColdStart($thread);
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('curl: (7) refused', 7);
+
+    $state = app(ThreadPreviewDevServer::class)->ensureStarted($thread, retryFailure: true);
+
+    expect($state)->toBe('starting');
+    Queue::assertPushed(StartThreadPreviewJob::class, 1);
+});
+
+it('reports ready for a failed preview whose app answers again', function () {
+    $thread = previewSandboxThread();
+    Queue::fake();
+    failColdStart($thread);
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('');
+
+    expect(app(ThreadPreviewDevServer::class)->ensureStarted($thread))->toBe('ready');
+    Queue::assertNothingPushed();
+});
+
+it('runs cold_start again once a turn has forgotten the failure', function () {
+    $thread = previewSandboxThread();
+    Queue::fake();
+    failColdStart($thread);
+    app(ThreadPreviewDevServer::class)->forgetState($thread);
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('curl: (7) refused', 7);
+
+    expect(app(ThreadPreviewDevServer::class)->ensureStarted($thread))->toBe('starting');
+    Queue::assertPushed(StartThreadPreviewJob::class, 1);
 });
 
 it('redacts the log tail and caps it at 40 lines', function () {
