@@ -89,6 +89,8 @@ public actor PreviewSession {
     private var isClosed = false
     private var statusTimer: PlannedTimer?
     private var warmTimer: PlannedTimer?
+    /// Set by Try again, so the next warm asks the server to start a failed preview again.
+    private var retriesOnNextWarm = false
     private var heartbeatTimer: PlannedTimer?
     private var slowTask: Task<Void, Never>?
     private var restoreLimitTask: Task<Void, Never>?
@@ -156,7 +158,7 @@ public actor PreviewSession {
         await fetchStatus()
     }
 
-    /// Shows `starting_dev_server` at once and warms now; the next answer replaces it.
+    /// Shows `starting_dev_server` at once and asks for a retry; the next answer replaces it.
     public func tryAgain() async {
         guard canCall else { return }
         guard let status = state.status else {
@@ -166,6 +168,7 @@ public actor PreviewSession {
         state.status = status.with(state: .startingDevServer)
         warmTimer?.task.cancel()
         warmTimer = nil
+        retriesOnNextWarm = true
         replan()
     }
 
@@ -203,6 +206,11 @@ public actor PreviewSession {
 
     private var canCall: Bool { !isClosed && !state.hasEnded }
 
+    private func takeRetry() -> Bool {
+        defer { retriesOnNextWarm = false }
+        return retriesOnNextWarm
+    }
+
     private var isBlockedByFailedRestore: Bool { state.blockedReason == "restore_failed" }
 
     private func replan() {
@@ -237,7 +245,7 @@ public actor PreviewSession {
             Task {
                 repeat {
                     guard self.canCall, !Task.isCancelled else { return }
-                    await self.post(.warmPreview(self.threadID))
+                    await self.post(.warmPreview(self.threadID, retry: self.takeRetry()))
                 } while await self.sleepUnlessCancelled(interval)
             }
         }

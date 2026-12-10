@@ -111,7 +111,7 @@ export function usePreviewStatus(threadId: string, initial: Initial): { status: 
     /** Asks the server to start the dev server again; the status flips to starting so the poll picks the answer up. */
     const requestRetry = useCallback(() => {
         setStatus((current) => ({ ...current, state: 'starting_dev_server', error: null }));
-        void fetch(warm.url(threadId), { method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken(), Accept: 'application/json' } }).catch(() => undefined);
+        void fetch(warm.url(threadId, { query: { retry: 1 } }), { method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken(), Accept: 'application/json' } }).catch(() => undefined);
     }, [threadId]);
 
     return { status, restoring, requestRestore, requestRetry };

@@ -20,12 +20,15 @@ class ThreadPreviewWarmController extends Controller
     {
         abort_unless($access->canSee($request->user(), $thread), 404);
 
-        if (! Cache::add("thread-preview:warm:{$thread->id}", true, self::THROTTLE_SECONDS)) {
+        $isRetry = $request->boolean('retry');
+
+        // A retry skips the throttle: the panel's own warm, sent as the card flips to starting, must not swallow it.
+        if (! Cache::add("thread-preview:warm:{$thread->id}", true, self::THROTTLE_SECONDS) && ! $isRetry) {
             return response()->json(['state' => 'waking']);
         }
 
         $activity->record($thread);
 
-        return response()->json(['state' => $waker->wake($thread, 0)->state]);
+        return response()->json(['state' => $waker->wake($thread, 0, $isRetry)->state]);
     }
 }

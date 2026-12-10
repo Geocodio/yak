@@ -41,8 +41,11 @@ class ThreadPreviewDevServer
     /**
      * Returns the state (ready, starting, failing, no_manifest or invalid_manifest)
      * and, when the dev server is down, starts it once in the background.
+     *
+     * A failed cold start stays failing until someone retries it or a turn ends,
+     * so a page that reloads on failure does not run `cold_start` over and over.
      */
-    public function ensureStarted(Thread $thread): string
+    public function ensureStarted(Thread $thread, bool $retryFailure = false): string
     {
         $result = $this->reader->read($thread);
 
@@ -60,6 +63,10 @@ class ThreadPreviewDevServer
 
         if ($result->manifest->coldStart === '') {
             return $this->remember($thread, 'failing', 'The dev server is not answering and preview.yml has no cold_start.');
+        }
+
+        if (! $retryFailure && $this->state($thread) === 'failing') {
+            return 'failing';
         }
 
         $window = $result->manifest->coldStartTimeoutSeconds + 60;
