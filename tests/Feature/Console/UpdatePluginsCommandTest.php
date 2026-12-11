@@ -114,3 +114,30 @@ it('posts nothing when no installed version changed', function () {
 
     Http::assertNothingSent();
 });
+
+it('reports a plugin without a commit SHA whose content changed under the same version', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+    $writeWithLastUpdated = fn (string $lastUpdated) => File::put($this->pluginsDir . '/installed_plugins.json', json_encode([
+        'version' => 2,
+        'plugins' => ['geocodio@geocodio-skills' => [[
+            'scope' => 'user',
+            'installPath' => '/x',
+            'version' => '1.0.0',
+            'installedAt' => '2026-12-01T00:00:00Z',
+            'lastUpdated' => $lastUpdated,
+        ]]],
+    ]));
+    $writeWithLastUpdated('2026-12-01T00:00:00Z');
+    Process::fake([
+        '*plugins update*' => function () use ($writeWithLastUpdated) {
+            $writeWithLastUpdated('2026-12-11T10:00:00Z');
+
+            return Process::result(exitCode: 0);
+        },
+        '*' => Process::result(exitCode: 0),
+    ]);
+
+    $this->artisan('yak:update-plugins')->assertSuccessful();
+
+    Http::assertSent(fn ($request) => str_contains($request['text'], 'geocodio@geocodio-skills'));
+});

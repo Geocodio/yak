@@ -66,7 +66,10 @@ class UpdatePluginsCommand extends Command
 
     /**
      * Read from installed_plugins.json rather than the CLI's output, so what
-     * counts as a change does not depend on text a plugin can influence.
+     * counts as a change does not depend on text a plugin can influence. A git
+     * commit SHA changes whenever the content does; a plugin without one also
+     * compares the time the CLI last rewrote it, because its version string is
+     * set by the publisher and can stay the same across a content change.
      *
      * @return array<string, string>
      */
@@ -74,7 +77,7 @@ class UpdatePluginsCommand extends Command
     {
         return $skills->listInstalled()
             ->mapWithKeys(fn (InstalledPlugin $plugin) => [
-                ($plugin->marketplace === '' ? $plugin->name : "{$plugin->name}@{$plugin->marketplace}") => $plugin->gitCommitSha ?? $plugin->version,
+                ($plugin->marketplace === '' ? $plugin->name : "{$plugin->name}@{$plugin->marketplace}") => $plugin->gitCommitSha ?? trim("{$plugin->version} {$plugin->lastUpdated?->toIso8601String()}"),
             ])
             ->all();
     }
