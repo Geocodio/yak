@@ -489,7 +489,9 @@ it('installs the language servers and data tools into yak-base', function () use
         ->toContain('/usr/local/bin/yq')
         ->toContain('duckdb-cli-linux-${ARCH}.tar.gz')
         ->toContain('/usr/local/bin/laravel-lsp')
-        ->toContain('npm install -g intelephense typescript typescript-language-server');
+        ->toContain('npm install -g intelephense typescript typescript-language-server')
+        ->toContain('imagemagick poppler-utils htop hyperfine')
+        ->toContain('astral-sh/uv/releases/download/');
 });
 
 it('starts interactive sandbox shells in the workspace', function () use ($incusTasks) {

@@ -460,7 +460,7 @@
       #   - Network/debug: dnsutils, iputils-ping, netcat-openbsd
       #   - Database clients: mariadb, postgres, redis, sqlite3
       #   - Git ecosystem: git-lfs, gh
-      #   - Media/process: ffmpeg, htop
+      #   - Media/process: ffmpeg, imagemagick, poppler-utils (pdftotext), htop, hyperfine
       #   - Build tooling: make, unzip, zip
       apt-get update
       apt-get install -y \
@@ -472,7 +472,7 @@
         dnsutils iputils-ping netcat-openbsd \
         mariadb-client postgresql-client redis-tools sqlite3 \
         git-lfs gh \
-        ffmpeg htop \
+        ffmpeg imagemagick poppler-utils htop hyperfine \
         make unzip zip
 
       # Install Composer
@@ -486,6 +486,11 @@
       chmod 0755 /usr/local/bin/yq
       curl -fsSL "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-${ARCH}.tar.gz" \
         | tar -xz -C /usr/local/bin duckdb
+
+      # uv runs one-off Python with its dependencies (`uv run --with pandas
+      # script.py`) without touching the system Python or the repository.
+      curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-$(uname -m)-unknown-linux-gnu.tar.gz" \
+        | tar -xz -C /usr/local/bin --strip-components=1
 
       # Language servers for the PHP and Node toolchains above, so the
       # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work
