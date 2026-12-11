@@ -455,7 +455,7 @@ it('bakes the agent runner into yak-base where the broker starts it', function (
 it('keeps the sandbox base version in step between Ansible and the app', function () {
     $ansibleVersion = Yaml::parseFile(base_path('ansible/group_vars/yak.yml'))['yak_sandbox_base_version'];
 
-    expect($ansibleVersion)->toBe(11)
+    expect($ansibleVersion)->toBe(12)
         ->and(config('yak.sandbox.base_version'))->toBe($ansibleVersion);
 });
 
@@ -467,6 +467,29 @@ it('bakes the welcome splash into yak-base and silences the Ubuntu banner', func
         ->toContain('incus file push /tmp/yak-motd.sh yak-base/usr/local/bin/yak-motd')
         ->toContain('/etc/profile.d/yak-motd.sh')
         ->and(is_executable(base_path('ansible/roles/incus/files/yak-motd.sh')))->toBeTrue();
+});
+
+it('runs an installation\'s own yak-base extras and rebuilds when they change', function () use ($incusTasks, $ansibleYaml) {
+    $vars = $ansibleYaml('ansible/group_vars/yak.yml');
+
+    expect($vars['yak_sandbox_base_extras'])->toBe('')
+        ->and($vars['yak_sandbox_base_marker'])->toContain('yak_sandbox_base_extras_hash')
+        ->and($incusTasks())
+        ->toContain('incus file pull yak-base/etc/yak/{{ yak_sandbox_base_marker }}')
+        ->toContain('touch /etc/yak/{{ yak_sandbox_base_marker }}')
+        ->toContain('incus exec yak-base -- bash -euo pipefail /tmp/yak-base-extras.sh')
+        ->and(file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2')))
+        ->toContain('YAK_SANDBOX_BASE_EXTRAS_HASH={{ yak_sandbox_base_extras_hash }}');
+});
+
+it('installs the language servers and data tools into yak-base', function () use ($incusTasks) {
+    expect($incusTasks())
+        ->toContain('setup_22.x')
+        ->toContain('shellcheck')
+        ->toContain('/usr/local/bin/yq')
+        ->toContain('duckdb-cli-linux-${ARCH}.tar.gz')
+        ->toContain('/usr/local/bin/laravel-lsp')
+        ->toContain('npm install -g intelephense typescript typescript-language-server');
 });
 
 it('starts interactive sandbox shells in the workspace', function () use ($incusTasks) {

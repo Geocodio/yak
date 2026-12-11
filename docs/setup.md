@@ -158,6 +158,7 @@ The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_ins
 | `caddy_dns_provider_api_token` | Enables wildcard TLS for previews. See [Previews](#previews). |
 | `yak_ssh_jump_host`, `yak_ssh_host` | Hostnames `yak ssh` and Settings show for the jump host. Both default to `yak_domain`. |
 | `agent_extra_env`, `docker_registries` | Tokens forwarded into sandboxes, and private registry logins. See below. |
+| `yak_sandbox_base_extras` | Your own tools for every sandbox, installed into the sandbox base image. See [Sandbox base extras](#sandbox-base-extras). |
 | `yak_extra_env` | Any other Yak setting, as a map of environment variables. See [Other settings](#other-settings). |
 
 #### Other settings
@@ -190,6 +191,20 @@ This does two things automatically:
 2. Sets `YAK_AGENT_PASSTHROUGH_ENV=NODE_AUTH_TOKEN` so the sandboxed agent process receives it
 
 Only vars listed here are forwarded -- app secrets like `DB_PASSWORD` and `APP_KEY` are never exposed to the agent.
+
+#### Sandbox base extras
+
+Every sandbox starts from the `yak-base` image. It ships PHP with Composer, Node with npm, Docker, database clients, language servers and common command-line tools. To add tools that only your installation needs, put a shell script in `yak_sandbox_base_extras`. It is not a secret, so it can live with your other plain settings:
+
+```yaml
+yak_sandbox_base_extras: |
+  apt-get install -y gdal-bin
+  npm install -g mapshaper
+```
+
+- The script runs as root inside the base image, after everything Yak installs, with `set -euo pipefail`. A failing command stops the build.
+- Changing the script rebuilds `yak-base` on the next playbook run. Each repository's sandbox template is then rebuilt on its next task.
+- For a tool that only one repository needs, use that repository's `.yak/setup.sh` instead. See [Repository config](repo-config.md).
 
 #### Private Docker Registries
 

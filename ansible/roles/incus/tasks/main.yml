@@ -308,13 +308,13 @@
     - { key: "fs.inotify.max_user_watches", value: "1048576" }
 
 - name: Check if base template exists at current version
-  # The marker file is versioned: bumping `yak_sandbox_base_version` makes
-  # this test fail even if `yak-base` already exists, which forces a
-  # rebuild below. Repo templates cloned from the previous yak-base get
+  # The marker file is versioned: bumping `yak_sandbox_base_version` or
+  # changing `yak_sandbox_base_extras` makes this test fail even if
+  # `yak-base` already exists, which forces a rebuild below. Repo templates cloned from the previous yak-base get
   # invalidated separately by ensureTemplateVersionCurrent() in the app.
   ansible.builtin.shell: >
     incus info yak-base >/dev/null 2>&1 &&
-    incus file pull yak-base/etc/yak/base-version-{{ yak_sandbox_base_version }} - >/dev/null 2>&1
+    incus file pull yak-base/etc/yak/{{ yak_sandbox_base_marker }} - >/dev/null 2>&1
   register: base_template_check
   changed_when: false
   failed_when: false
@@ -391,6 +391,15 @@
     - yak-workspace.sh
   when: base_template_check.rc != 0
 
+- name: Stage this installation's yak-base extras script on the host
+  ansible.builtin.copy:
+    content: "{{ yak_sandbox_base_extras }}"
+    dest: /tmp/yak-base-extras.sh
+    owner: root
+    group: root
+    mode: "0755"
+  when: base_template_check.rc != 0 and yak_sandbox_base_extras | length > 0
+
 - name: Set UFW default forward policy to ACCEPT (sandboxes need outbound NAT)
   ansible.builtin.lineinfile:
     path: /etc/default/ufw
@@ -430,7 +439,7 @@
       echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
 
       # Add NodeSource repository
-      curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+      curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 
       # Add GitHub CLI repository (gh — used by agents to read/manage
       # PRs and issues from inside the sandbox).
@@ -447,7 +456,7 @@
       #   - Container/runtime: docker, nodejs, PHP CLI + extensions
       #   - Build essentials: build-essential, pkg-config, python3
       #     (node-gyp, native composer/npm modules, asset pipelines)
-      #   - CLI utilities: jq, ripgrep, vim, less, tree, rsync, xz-utils
+      #   - CLI utilities: jq, ripgrep, shellcheck, vim, less, tree, rsync, xz-utils
       #   - Network/debug: dnsutils, iputils-ping, netcat-openbsd
       #   - Database clients: mariadb, postgres, redis, sqlite3
       #   - Git ecosystem: git-lfs, gh
@@ -459,7 +468,7 @@
         nodejs \
         php8.5-cli php8.5-common php8.5-curl php8.5-mbstring php8.5-xml php8.5-zip php8.5-mysql php8.5-sqlite3 php8.5-gd php8.5-bcmath \
         build-essential pkg-config python3 python3-pip python3-venv \
-        jq ripgrep vim less tree rsync xz-utils \
+        jq ripgrep shellcheck vim less tree rsync xz-utils \
         dnsutils iputils-ping netcat-openbsd \
         mariadb-client postgresql-client redis-tools sqlite3 \
         git-lfs gh \
@@ -468,6 +477,23 @@
 
       # Install Composer
       curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+
+      # yq (YAML, like jq for JSON) and DuckDB (SQL over CSV, Parquet and
+      # JSON files) ship as single binaries; Ubuntu's packages are outdated
+      # or missing.
+      ARCH=$(dpkg --print-architecture)
+      curl -fsSL "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${ARCH}" -o /usr/local/bin/yq
+      chmod 0755 /usr/local/bin/yq
+      curl -fsSL "https://github.com/duckdb/duckdb/releases/latest/download/duckdb-cli-linux-${ARCH}.tar.gz" \
+        | tar -xz -C /usr/local/bin duckdb
+
+      # Language servers for the PHP and Node toolchains above, so the
+      # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work
+      # in every repository. COMPOSER_HOME sits outside /root so the
+      # yak user can run the binary through the /usr/local/bin link.
+      COMPOSER_HOME=/opt/composer composer global require --no-interaction laravel/lsp
+      ln -sf /opt/composer/vendor/bin/laravel-lsp /usr/local/bin/laravel-lsp
+      npm install -g intelephense typescript typescript-language-server
 
       # Yarn + pnpm as npm globals — many JS repos pin one or both.
       # Installed alongside the Yak agent toolchain below.
@@ -539,7 +565,7 @@
       # Write the version marker so future ansible runs can detect when
       # yak-base drifts from the current config and rebuild.
       mkdir -p /etc/yak
-      touch /etc/yak/base-version-{{ yak_sandbox_base_version }}
+      touch /etc/yak/{{ yak_sandbox_base_marker }}
     '
 
     # Bake the yak-browser fallback bundle into the container at a
@@ -577,6 +603,14 @@
       skill="${skill_def##*:}"
       incus exec yak-base -- sudo -u yak npx skills add "$repo" --skill "$skill" || true
     done
+
+    {% if yak_sandbox_base_extras | length > 0 %}
+    # This installation's own tools (yak_sandbox_base_extras), run last so
+    # they can build on everything above.
+    incus file push /tmp/yak-base-extras.sh yak-base/tmp/yak-base-extras.sh --mode=0755
+    incus exec yak-base -- bash -euo pipefail /tmp/yak-base-extras.sh
+    incus exec yak-base -- rm /tmp/yak-base-extras.sh
+    {% endif %}
 
     # Stop the container and create the base snapshot
     incus stop yak-base
