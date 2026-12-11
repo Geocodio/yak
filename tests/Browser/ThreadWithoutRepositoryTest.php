@@ -209,3 +209,21 @@ it('keeps the phone composer placeholder on one line and the whole sentence in t
 
     expect($field)->toBe(['fits' => true, 'label' => 'Add details for Yak. They are sent when work starts.']);
 });
+
+it('scrolls a long repository list so the start button stays reachable on a short window', function () {
+    $options = array_map(fn (int $number): string => "acme/repository-{$number}", range(1, 25));
+    $thread = threadWithoutRepository($options);
+    $this->actingAs(User::factory()->create());
+
+    $page = visit("/threads/{$thread->public_id}")->resize(1280, 720)->assertVisible('[data-testid="card-repository-question"]');
+    $startBottom = $page->script(<<<'JS'
+        (() => {
+            const cards = document.querySelector('[data-testid="thread-cards"]');
+            cards.scrollTop = cards.scrollHeight;
+            return document.querySelector('[data-testid="repository-start"]').getBoundingClientRect().bottom;
+        })()
+    JS);
+
+    expect($startBottom)->toBeLessThanOrEqual(720);
+    $page->assertNoJavaScriptErrors();
+});

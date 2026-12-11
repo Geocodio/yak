@@ -16,7 +16,7 @@ type Props = {
     isInline?: boolean;
 };
 
-/** The one card above the composer: the repository question, the early warning, the co-owner decision or the stop. The question form lives in the conversation. */
+/** The one card above the composer: the repository question, the early warning, the co-owner decision or the stop. The question form lives in the conversation. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
 export function ThreadCards({ page, onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
     const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks } = page;
     let content = null;
@@ -44,7 +44,7 @@ export function ThreadCards({ page, onOpenChanges, onMove, onShowLog, isInline =
     }
 
     return (
-        <div className={isInline ? 'pt-4' : 'shrink-0 bg-app px-4 pt-3 sm:px-8'} data-testid="thread-cards">
+        <div className={isInline ? 'pt-4' : 'max-h-[60dvh] shrink-0 overflow-y-auto bg-app px-4 pt-3 sm:px-8'} data-testid="thread-cards">
             <div id={anchor} className="mx-auto max-w-[820px]">{content}</div>
         </div>
     );
