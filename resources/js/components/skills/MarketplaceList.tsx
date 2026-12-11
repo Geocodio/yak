@@ -57,7 +57,7 @@ export function MarketplaceList({ marketplaces: rows }: { marketplaces: Marketpl
             <div className="mt-4 flex items-end gap-2">
                 <Field label="Add marketplace" className="flex-1" error={form.errors.source}>
                     <TextInput
-                        placeholder="github:owner/repo or git URL"
+                        placeholder="owner/repo or https:// git URL"
                         value={form.data.source}
                         onChange={(e) => form.setData('source', e.target.value)}
                         data-testid="add-marketplace-input"
