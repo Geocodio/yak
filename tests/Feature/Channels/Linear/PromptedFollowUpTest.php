@@ -308,7 +308,8 @@ it('resolves the repo from a numeric reply and dispatches RunYakJob', function (
 
     Queue::assertPushed(RunYakJob::class);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Progress
-        && $job->message === 'Working in acme/billing now.');
+        && $job->message === 'Working in acme/billing now.'
+        && $job->personalize === false);
 });
 
 it('lists the options again when the reply does not match a repo', function (): void {

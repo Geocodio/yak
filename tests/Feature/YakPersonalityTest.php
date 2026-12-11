@@ -17,6 +17,14 @@ it('generates a personality message via the personality agent', function () {
     expect($result)->toBe('Looking into the login timeout. 🐃');
 });
 
+it('sends the context in the prompt, not only in the instructions', function () {
+    Ai::fakeAgent(PersonalityAgent::class, ['Trotting over to acme/api now. ⏳']);
+
+    YakPersonality::generate(NotificationType::Progress, 'Working in acme/api now.');
+
+    PersonalityAgent::assertPrompted(fn ($prompt) => str_contains((string) $prompt->prompt, 'Working in acme/api now.'));
+});
+
 it('falls back gracefully when API key is missing', function () {
     config()->set('ai.providers.anthropic.key', '');
 

@@ -67,6 +67,7 @@ Someone stopped this task before you finished.
 - Keep the actual information (PR links, error messages, repo names, branch names, options) exact and visible
 - Do not add facts that are not in the context
 - Respond with ONLY the message text, nothing else: no quotes, no explanation
+- Never ask for more information and never talk about these instructions. When the context is short, say it back in your voice, because it is all there is to say
 
 ## Context
 {{ $context }}

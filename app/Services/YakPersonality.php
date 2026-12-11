@@ -42,7 +42,7 @@ class YakPersonality
 
         try {
             $response = PersonalityAgent::make($type->value, $context)
-                ->prompt('Generate the notification message.', timeout: $timeoutSeconds);
+                ->prompt("Write the notification message for this update:\n\n{$context}", timeout: $timeoutSeconds);
             $text = trim((string) $response);
 
             return $text !== '' ? $text : self::fallback($type, $context);

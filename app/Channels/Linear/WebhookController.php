@@ -497,7 +497,7 @@ class WebhookController extends Controller
             $task->refresh();
 
             if ($task->repo !== 'unknown') {
-                SendNotificationJob::dispatch($task, NotificationType::Progress, "Working in {$task->repo} now.");
+                SendNotificationJob::dispatch($task, NotificationType::Progress, "Working in {$task->repo} now.", personalize: false);
             }
 
             return response()->json(['ok' => true, 'handled' => 'repo_clarification_reply']);
