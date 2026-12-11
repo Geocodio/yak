@@ -494,15 +494,15 @@ A message is accepted only when all of these hold, checked in this order:
 |---|---|
 | Webhook basic auth matches `email_webhook_password` | 403 |
 | The `From` header names exactly one address | `malformed` |
-| The inbound address is the envelope recipient or in To, Cc, or Bcc (so replies to the no-reply address never loop back in) | `wrong_recipient` |
 | Not an automatic or bulk message (`Auto-Submitted`, `Precedence: bulk/list/junk`) | `auto_submitted` |
 | The From address is a sign-in or confirmed address | `unknown_sender` |
+| The inbound address is the envelope recipient or in To, Cc, or Bcc (so replies to the no-reply address never loop back in) | `wrong_recipient` |
 | The raw message has one `From` header naming the sender, no duplicated `To`, `Cc`, or `Subject`, and a DKIM signature that Yak verifies itself (`app/Channels/Email/dkim_verify.py`, dkimpy): `d=` exactly the From domain, no `l=` tag, signing `From` and the `To` or `Cc` header that names Yak. The last rule stops someone from replaying a signed email a team member once sent them. | `dkim_failed` |
 | The Message-ID has not been seen before | `duplicate` |
 | It does not reply to a message that already started a task, or to a Yak acknowledgment | `thread_follow_up` |
 | The sender has created fewer than 30 tasks in the last hour | `rate_limited` |
 
-Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page as `email.<reason>`. Yak never replies by email to a dropped message, because the sender may be forged. When a forward from a known address fails the DKIM check, the address's owner gets a Slack direct message instead (at most one per address per hour).
+Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page as `email.<reason>`. Yak never replies by email to a dropped message, because the sender may be forged. When a forward from a known address goes to the wrong address on the inbound domain or fails the DKIM check, the address's owner gets a Slack direct message instead, naming the address to use or the failed check (at most one per address per reason per hour). Mail from unknown senders and automatic replies is dropped without a message, so spam to the inbound domain alerts nobody.
 
 ### Gotchas
 

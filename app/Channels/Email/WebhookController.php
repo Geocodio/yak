@@ -28,14 +28,17 @@ use Illuminate\Support\Str;
 
 /**
  * Turns a forwarded email into a task. In order: the request must carry
- * the webhook's basic auth credentials; it must be addressed to Yak; the
- * raw message must carry a valid DKIM signature from its From domain,
- * verified by Yak itself; the sender must be a Yak user's sign-in or
- * confirmed address; and the message must not be a duplicate, a reply in a
- * thread that already made a task, or over the sender's hourly limit.
+ * the webhook's basic auth credentials; it must not be an automatic
+ * message; the sender must be a Yak user's sign-in or confirmed address;
+ * it must be addressed to Yak; the raw message must carry a valid DKIM
+ * signature from its From domain, verified by Yak itself; and the message
+ * must not be a duplicate, a reply in a thread that already made a task,
+ * or over the sender's hourly limit.
  *
  * Every drop after authentication answers 200, so Postmark does not retry
- * it, and never sends email, because the sender may be spoofed.
+ * it, and never sends email, because the sender may be spoofed. A wrong
+ * address or a failed DKIM check from a Yak user's address gets that user
+ * a rate-limited Slack DM instead.
  */
 class WebhookController extends Controller
 {
@@ -72,29 +75,32 @@ class WebhookController extends Controller
 
         $describe = "An email from {$email->fromEmail} (\"" . Str::limit($email->subject, 80) . '")';
 
-        // The inbound domain routes every local part here, including the
-        // no-reply address acknowledgments use. Only mail to Yak's own
-        // address counts, which also stops loops with auto-responders.
-        $inboundAddress = mb_strtolower(trim((string) config('yak.channels.email.inbound_address')));
-
-        if (! in_array($inboundAddress, $email->recipients, true)) {
-            return $this->dropped('wrong_recipient', $email, "{$describe} was not addressed to {$inboundAddress}");
-        }
-
         if ($email->autoSubmitted) {
             return $this->dropped('auto_submitted', $email, "{$describe} was an automatic or bulk message");
         }
 
         // Look the sender up before verifying, so only mail that claims a
-        // confirmed address ever reaches the DKIM verifier.
+        // confirmed address ever reaches the DKIM verifier, and mail from
+        // strangers is dropped without telling anyone.
         $user = User::findBySenderEmail($email->fromEmail);
 
         if ($user === null) {
             return $this->dropped('unknown_sender', $email, "{$describe} came from an address that is not a confirmed Yak sender");
         }
 
+        // The inbound domain routes every local part here, including the
+        // no-reply address acknowledgments use. Only mail to Yak's own
+        // address counts, which also stops loops with auto-responders.
+        $inboundAddress = mb_strtolower(trim((string) config('yak.channels.email.inbound_address')));
+
+        if (! in_array($inboundAddress, $email->recipients, true)) {
+            app(DroppedEmailNotifier::class)->wrongRecipient($user, $email, $inboundAddress);
+
+            return $this->dropped('wrong_recipient', $email, "{$describe} was not addressed to {$inboundAddress}");
+        }
+
         if ((bool) config('yak.channels.email.require_dkim', true) && ! app(DkimVerifier::class)->verify($email->rawEmail, $email->fromEmail, $inboundAddress)) {
-            app(VerificationFailureNotifier::class)->notify($user, $email);
+            app(DroppedEmailNotifier::class)->verificationFailed($user, $email);
 
             return $this->dropped('dkim_failed', $email, "{$describe} failed sender verification (no valid DKIM signature from the sender's domain on a message addressed to Yak)");
         }
