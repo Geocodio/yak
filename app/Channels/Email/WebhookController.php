@@ -36,9 +36,10 @@ use Illuminate\Support\Str;
  * or over the sender's hourly limit.
  *
  * Every drop after authentication answers 200, so Postmark does not retry
- * it, and never sends email, because the sender may be spoofed. A wrong
- * address or a failed DKIM check from a Yak user's address gets that user
- * a rate-limited Slack DM instead.
+ * it. Mail from unknown senders and automatic messages is dropped without
+ * a reply, so spam to the inbound domain cannot make Yak send email. A
+ * wrong address or a failed DKIM check from a Yak user's confirmed address
+ * gets an email back to that address, at most once an hour.
  */
 class WebhookController extends Controller
 {
@@ -94,13 +95,13 @@ class WebhookController extends Controller
         $inboundAddress = mb_strtolower(trim((string) config('yak.channels.email.inbound_address')));
 
         if (! in_array($inboundAddress, $email->recipients, true)) {
-            app(DroppedEmailNotifier::class)->wrongRecipient($user, $email, $inboundAddress);
+            $this->notifyWrongRecipient($email, $inboundAddress);
 
             return $this->dropped('wrong_recipient', $email, "{$describe} was not addressed to {$inboundAddress}");
         }
 
-        if ((bool) config('yak.channels.email.require_dkim', true) && ! app(DkimVerifier::class)->verify($email->rawEmail, $email->fromEmail, $inboundAddress)) {
-            app(DroppedEmailNotifier::class)->verificationFailed($user, $email);
+        if (! $this->senderVerified($email, $inboundAddress)) {
+            app(DroppedEmailNotifier::class)->verificationFailed($email, $inboundAddress);
 
             return $this->dropped('dkim_failed', $email, "{$describe} failed sender verification (no valid DKIM signature from the sender's domain on a message addressed to Yak)");
         }
@@ -136,6 +137,37 @@ class WebhookController extends Controller
             'task_id' => $tasks[0]->id,
             'task_ids' => array_map(fn (YakTask $task): int => $task->id, $tasks),
         ], 201);
+    }
+
+    /**
+     * DKIM proves the sender wrote this email to the given address, which
+     * also stops replay of mail a team member sent to someone else.
+     */
+    private function senderVerified(InboundEmail $email, string $address): bool
+    {
+        return ! (bool) config('yak.channels.email.require_dkim', true)
+            || app(DkimVerifier::class)->verify($email->rawEmail, $email->fromEmail, $address);
+    }
+
+    /**
+     * Mail reaches Yak through any address on its inbound domain. When the
+     * sender proves they wrote to one of those, tell them the right one;
+     * otherwise tell them verification failed.
+     */
+    private function notifyWrongRecipient(InboundEmail $email, string $inboundAddress): void
+    {
+        $domain = '@' . Str::afterLast($inboundAddress, '@');
+        $sentTo = collect($email->recipients)->first(fn (string $recipient): bool => str_ends_with($recipient, $domain));
+
+        if ($sentTo === null) {
+            return;
+        }
+
+        if ($this->senderVerified($email, $sentTo)) {
+            app(DroppedEmailNotifier::class)->wrongRecipient($email, $sentTo, $inboundAddress);
+        } else {
+            app(DroppedEmailNotifier::class)->verificationFailed($email, $inboundAddress);
+        }
     }
 
     /**
@@ -277,7 +309,7 @@ class WebhookController extends Controller
     }
 
     /**
-     * Log and record why a message was ignored. Never replies by email.
+     * Log and record why a message was ignored.
      */
     private function dropped(string $reason, ?InboundEmail $email, string $summary): JsonResponse
     {

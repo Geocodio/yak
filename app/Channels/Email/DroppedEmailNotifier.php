@@ -2,96 +2,60 @@
 
 namespace App\Channels\Email;
 
-use App\Channels\Slack\UserLookup;
-use App\Models\User;
+use App\Mail\EmailNotHandledMail;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 /**
- * Tells a Yak user in Slack that Yak ignored an email from one of their
- * addresses, so a drop never looks like Yak is broken. The sender may be
- * spoofed, so this never replies by email; Slack reaches the real owner.
- * At most one message per address per reason per hour, so a spoofing
- * attempt cannot flood anyone. Mail from addresses that belong to no Yak
- * user never gets here. Best effort: a Slack failure is reported, never
- * thrown.
+ * Emails a Yak user back when Yak ignored mail from one of their confirmed
+ * addresses, so a drop never looks like Yak is broken. The reply goes to
+ * the confirmed address, so a forged sender cannot redirect it. Mail from
+ * addresses that belong to no Yak user never gets here. At most one reply
+ * per address per reason per hour, so neither a spoofing attempt nor a
+ * mail loop can flood anyone. Best effort: a mail failure is reported,
+ * never thrown.
  */
 class DroppedEmailNotifier
 {
-    public function __construct(private readonly UserLookup $users) {}
-
-    public function verificationFailed(User $user, InboundEmail $email): void
+    /**
+     * The sender proved the email is theirs (DKIM signed for the address
+     * they used), so the reply can quote it and thread under it.
+     */
+    public function wrongRecipient(InboundEmail $email, string $sentTo, string $inboundAddress): void
     {
-        $this->send($user, $email, 'dkim', 'An email claiming to be from ' . $this->escape($email->fromEmail) . ' failed sender verification, so Yak ignored it. Subject: ' . $this->escape($email->subject));
-    }
-
-    public function wrongRecipient(User $user, InboundEmail $email, string $inboundAddress): void
-    {
-        $sentTo = $this->addressOnYaksDomain($email->recipients, $inboundAddress);
-
-        $this->send($user, $email, 'recipient', sprintf(
-            'Yak got your email "%s"%s, but it only takes email at %s, so it did nothing. Forward it there instead.',
-            $this->escape($email->subject),
-            $sentTo === null ? '' : ' at ' . $this->escape($sentTo),
-            $inboundAddress,
+        $this->send($email, 'recipient', new EmailNotHandledMail(
+            reason: EmailNotHandledMail::REASON_WRONG_RECIPIENT,
+            inboundAddress: $inboundAddress,
+            senderEmail: $email->fromEmail,
+            subjectLine: $email->subject,
+            sentTo: $sentTo,
+            replyToMessageId: $email->messageId,
         ));
     }
 
-    private function send(User $user, InboundEmail $email, string $reason, string $text): void
+    /**
+     * Anyone can claim the address, so the reply carries nothing the
+     * sender wrote: a forged email cannot become a message from Yak.
+     */
+    public function verificationFailed(InboundEmail $email, string $inboundAddress): void
+    {
+        $this->send($email, 'dkim', new EmailNotHandledMail(
+            reason: EmailNotHandledMail::REASON_UNVERIFIED,
+            inboundAddress: $inboundAddress,
+            senderEmail: $email->fromEmail,
+        ));
+    }
+
+    private function send(InboundEmail $email, string $reason, EmailNotHandledMail $mail): void
     {
         try {
-            $token = (string) config('yak.channels.slack.bot_token');
-
-            if ($token === '' || ! $user->direct_messages_enabled) {
+            if (! Cache::add("email-dropped-reply:{$reason}:{$email->fromEmail}", true, 3600)) {
                 return;
             }
 
-            $slackUserId = $this->users->slackUserIdFor($user);
-
-            if ($slackUserId === null || ! Cache::add("email-dropped-dm:{$reason}:{$email->fromEmail}", true, 3600)) {
-                return;
-            }
-
-            $response = Http::withToken($token)->post('https://slack.com/api/chat.postMessage', [
-                'channel' => $slackUserId,
-                'text' => $text,
-            ]);
-
-            if ($response->json('ok') !== true) {
-                Log::channel('yak')->warning('Dropped email DM was not delivered', ['reason' => $reason, 'error' => $response->json('error')]);
-            }
+            Mail::to($email->fromEmail)->queue($mail);
         } catch (\Throwable $exception) {
             report($exception);
         }
-    }
-
-    /**
-     * The address the person actually used on Yak's inbound domain, which
-     * is how this email reached Yak at all.
-     *
-     * @param  list<string>  $recipients
-     */
-    private function addressOnYaksDomain(array $recipients, string $inboundAddress): ?string
-    {
-        $domain = strstr($inboundAddress, '@');
-
-        foreach ($recipients as $recipient) {
-            if ($domain !== false && str_ends_with($recipient, $domain)) {
-                return $recipient;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * The subject and addresses come from whoever sent the email, so escape
-     * Slack's control characters: an unescaped `<https://x|text>` would
-     * render as a link and `<!channel>` as a mention.
-     */
-    private function escape(string $text): string
-    {
-        return str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text);
     }
 }

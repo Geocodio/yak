@@ -502,7 +502,7 @@ A message is accepted only when all of these hold, checked in this order:
 | It does not reply to a message that already started a task, or to a Yak acknowledgment | `thread_follow_up` |
 | The sender has created fewer than 30 tasks in the last hour | `rate_limited` |
 
-Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page as `email.<reason>`. Yak never replies by email to a dropped message, because the sender may be forged. When a forward from a known address goes to the wrong address on the inbound domain or fails the DKIM check, the address's owner gets a Slack direct message instead, naming the address to use or the failed check (at most one per address per reason per hour). Mail from unknown senders and automatic replies is dropped without a message, so spam to the inbound domain alerts nobody.
+Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page as `email.<reason>`. Mail from unknown senders and automatic replies is dropped without a reply, so spam to the inbound domain cannot make Yak send email. When mail from a sign-in or confirmed address goes to the wrong address on the inbound domain or fails the DKIM check, Yak emails that address back (at most once per address per reason per hour). A wrong-address reply threads under the original and names the address to use, but only when the email carries a valid DKIM signature for the address it was sent to. Otherwise the sender gets the verification notice, which repeats nothing from the email, so a forged sender cannot turn it into a message from Yak.
 
 ### Gotchas
 

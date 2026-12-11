@@ -4,6 +4,7 @@ use App\Enums\ThreadSource;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEmailAcknowledgmentJob;
+use App\Mail\TaskStartedMail;
 use App\Models\EmailMessage;
 use App\Models\Observation;
 use App\Models\Repository;
@@ -60,7 +61,8 @@ function expectDropped(TestResponse $response, string $reason): void
 {
     $response->assertOk()->assertJson(['ok' => true, 'skipped' => $reason]);
     expect(YakTask::query()->count())->toBe(0);
-    Mail::assertNothingOutgoing();
+    Mail::assertNotSent(TaskStartedMail::class);
+    Mail::assertNotQueued(TaskStartedMail::class);
     Queue::assertNotPushed(SendEmailAcknowledgmentJob::class);
 }
 
