@@ -178,7 +178,13 @@ return [
         // bumped in the same commit. On the next task clone, any repo
         // template whose stored `sandbox_base_version` differs gets
         // destroyed and re-provisioned from the fresh yak-base.
-        'base_version' => (int) env('YAK_SANDBOX_BASE_VERSION', 11),
+        'base_version' => (int) env('YAK_SANDBOX_BASE_VERSION', 12),
+
+        // Hash of the installation's own yak-base extras script
+        // (`yak_sandbox_base_extras` in Ansible), empty when it has none.
+        // A repo template built with a different hash is re-provisioned
+        // the same way as one built from an older base_version.
+        'base_extras_hash' => (string) env('YAK_SANDBOX_BASE_EXTRAS_HASH', ''),
 
         'cpu_limit' => (int) env('YAK_SANDBOX_CPU_LIMIT', 4),
         'memory_limit' => env('YAK_SANDBOX_MEMORY_LIMIT', '8GB'),

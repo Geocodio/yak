@@ -66,10 +66,22 @@ incus_version_pin: "7.6"
 # 7: the runner forwards the operator variables named in agent_extra_env.
 # 8: the welcome splash replaces the Ubuntu message of the day.
 # 11: the runner with background agents, per-agent stop, AskUserQuestion and the slash command list.
+# 12: Node 22, shellcheck, yq, DuckDB, and language servers for the laravel-lsp, php-lsp and typescript-lsp plugins.
 # Runner changes do NOT need a bump: every app deploy carries the runner bundle and the app pushes it
 # into a sandbox whose /opt/yak-runner/.version differs, when its runner starts. The runner baked here
 # is only the fallback for a sandbox where that push fails.
-yak_sandbox_base_version: 11
+yak_sandbox_base_version: 12
+
+# Tools one installation adds to yak-base on top of the shared image: a shell script run as root
+# inside the base container at the end of its build, for example
+#   yak_sandbox_base_extras: |
+#     apt-get install -y gdal-bin
+#     npm install -g mapshaper
+# Set it in the installation's own variables, not here. Changing the script rebuilds yak-base, and
+# YAK_SANDBOX_BASE_EXTRAS_HASH makes the app rebuild every repo template from it.
+yak_sandbox_base_extras: ""
+yak_sandbox_base_extras_hash: "{{ (yak_sandbox_base_extras | hash('sha1'))[:12] if yak_sandbox_base_extras | length > 0 else '' }}"
+yak_sandbox_base_marker: "base-version-{{ yak_sandbox_base_version }}{{ ('-' ~ yak_sandbox_base_extras_hash) if yak_sandbox_base_extras_hash else '' }}"
 
 # Hard ceiling for yak:drain before a container recreate: every in-flight
 # task (Running or Retrying) is force-failed once this many seconds have

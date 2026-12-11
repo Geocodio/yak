@@ -405,6 +405,7 @@ class IncusSandboxManager implements SandboxShell
         // trigger ensureTemplateVersionCurrent() to invalidate this template.
         $repository->update([
             'sandbox_base_version' => (int) config('yak.sandbox.base_version', 1),
+            'sandbox_base_extras_hash' => (string) config('yak.sandbox.base_extras_hash', ''),
             'current_template_version' => $newVersion,
         ]);
 
@@ -592,8 +593,10 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * True when the repo's stored sandbox_base_version matches the current
-     * config value.
+     * True when the repo's stored sandbox_base_version and
+     * sandbox_base_extras_hash match the current config values. A null hash
+     * counts as empty, so templates built before extras existed stay current
+     * on an installation without extras.
      *
      * Repos without a template (no sandbox_snapshot) return true so they
      * pass through to the "not set up yet" path in EnsureRepoReady. Repos
@@ -607,7 +610,8 @@ class IncusSandboxManager implements SandboxShell
             return true;
         }
 
-        return (int) $repository->sandbox_base_version === (int) config('yak.sandbox.base_version', 1);
+        return (int) $repository->sandbox_base_version === (int) config('yak.sandbox.base_version', 1)
+            && (string) $repository->sandbox_base_extras_hash === (string) config('yak.sandbox.base_extras_hash', '');
     }
 
     /**
@@ -631,6 +635,7 @@ class IncusSandboxManager implements SandboxShell
         $repository->update([
             'sandbox_snapshot' => null,
             'sandbox_base_version' => null,
+            'sandbox_base_extras_hash' => null,
             'setup_status' => 'pending',
         ]);
     }

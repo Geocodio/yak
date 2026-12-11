@@ -33,6 +33,16 @@ test('system prompt contains all required rules', function () {
         ->toContain('NO SECRETS');
 });
 
+test('system prompt tells the agent which tools every sandbox has', function (bool $isThread) {
+    $task = YakTask::factory()->pending()->create();
+
+    expect(YakPromptBuilder::systemPrompt($task, isThread: $isThread))
+        ->toContain('`duckdb`')
+        ->toContain('`uv run --with pandas script.py`')
+        ->toContain('`hyperfine`')
+        ->toContain('`pdftotext`');
+})->with([false, true]);
+
 test('only a thread prompt lets Claude edit its own pull request', function () {
     $task = YakTask::factory()->pending()->create();
 

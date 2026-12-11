@@ -36,6 +36,7 @@ use InvalidArgumentException;
  * @property array<string, mixed>|null $preview_env_overrides
  * @property int $current_template_version
  * @property int|null $sandbox_base_version
+ * @property string|null $sandbox_base_extras_hash
  * @property bool $is_default
  * @property bool $is_active
  * @property bool $pr_review_enabled

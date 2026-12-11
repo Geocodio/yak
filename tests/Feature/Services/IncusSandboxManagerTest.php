@@ -255,6 +255,26 @@ it('flags a template as outdated when the stored version is behind config', func
     expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repo))->toBeFalse();
 });
 
+it('keeps a template built before extras existed current when the installation has no extras', function () {
+    $repo = Repository::factory()->create(['sandbox_base_version' => 2, 'sandbox_base_extras_hash' => null]);
+
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repo))->toBeTrue();
+});
+
+it('flags a template as outdated when the installation extras changed', function () {
+    config()->set('yak.sandbox.base_extras_hash', 'newhash00000');
+    $repo = Repository::factory()->create(['sandbox_base_version' => 2, 'sandbox_base_extras_hash' => 'oldhash00000']);
+
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repo))->toBeFalse();
+});
+
+it('flags a template as outdated when the installation added extras', function () {
+    config()->set('yak.sandbox.base_extras_hash', 'newhash00000');
+    $repo = Repository::factory()->create(['sandbox_base_version' => 2, 'sandbox_base_extras_hash' => null]);
+
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repo))->toBeFalse();
+});
+
 it('destroys the template and resets repo state when invalidateTemplate is called', function () {
     $repo = Repository::factory()->create([
         'slug' => 'to-invalidate',
@@ -275,6 +295,7 @@ it('destroys the template and resets repo state when invalidateTemplate is calle
     $repo->refresh();
     expect($repo->sandbox_snapshot)->toBeNull();
     expect($repo->sandbox_base_version)->toBeNull();
+    expect($repo->sandbox_base_extras_hash)->toBeNull();
     expect($repo->setup_status)->toBe('pending');
 });
 
@@ -632,6 +653,7 @@ it('skips pushing the docker config when the host source file is missing', funct
 });
 
 it('stamps the current base_version on the repo when promoting to a template', function () {
+    config()->set('yak.sandbox.base_extras_hash', 'abc123def456');
     $repo = Repository::factory()->create([
         'slug' => 'promote',
         'sandbox_snapshot' => null,
@@ -654,6 +676,7 @@ it('stamps the current base_version on the repo when promoting to a template', f
 
     $repo->refresh();
     expect($repo->sandbox_base_version)->toBe(2);
+    expect($repo->sandbox_base_extras_hash)->toBe('abc123def456');
     expect($repo->current_template_version)->toBe(1);
     expect($repo->sandbox_snapshot)->toBe('yak-tpl-promote/ready-v1');
 });
