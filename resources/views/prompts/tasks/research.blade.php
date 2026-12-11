@@ -13,4 +13,6 @@ Focus on accuracy and practical recommendations. Cite sources where possible.
 
 @include('prompts.partials.research-report')
 
+@include('prompts.partials.actions')
+
 @include('prompts.partials.clarification-contract')

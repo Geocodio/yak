@@ -2,6 +2,7 @@
 
 use App\Ai\Agents\TaskIntentClassifier;
 use App\Enums\TaskMode;
+use App\Facades\Prompts;
 use App\Services\TaskIntentClassification;
 
 beforeEach(function () {
@@ -57,4 +58,14 @@ it('returns Fix without calling the agent when disabled', function () {
     $mode = app(TaskIntentClassification::class)->classify('anything');
 
     expect($mode)->toBe(TaskMode::Fix);
+});
+
+it('describes tool actions as research in the classifier prompt', function () {
+    expect(Prompts::render('agents-task-intent'))
+        ->toContain('do something in a tool without changing code')
+        ->toContain('"File a ticket for X" → `research`')
+        ->toContain('"Fix the export bug and file a ticket for the docs" → `fix`')
+        ->toContain('mark an error as resolved in the error tracker')
+        ->toContain('"Resolve the timeout error on batch export" → `fix`')
+        ->not->toContain('resolve an error,');
 });

@@ -3,8 +3,6 @@
 namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
-use App\Enums\ThreadKind;
-use App\Enums\ThreadStatus;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -16,11 +14,11 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Gives a thread sandbox GitHub tokens limited to the repositories of the
- * thread; the read-only one also covers the repositories its open research sub-threads look at. The git credential helper holds a token with contents write (the
- * sandbox pushes work in progress), the agent's `gh` wrapper a read-only one
- * that can also edit pull requests, so the agent updates its own PR's title
- * and description.
+ * Gives a thread sandbox its GitHub tokens. The git credential helper holds
+ * a token with contents write limited to the thread's repositories (the
+ * sandbox pushes work in progress). The agent's `gh` wrapper holds the
+ * installation-wide agent token, which writes issues and pull requests and
+ * reads everything else (see AppService::getAgentInstallationToken).
  * Token values travel on stdin only and never appear in a command line.
  */
 class ThreadGitHubCredentials
@@ -55,7 +53,7 @@ class ThreadGitHubCredentials
         }
 
         $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
-        $ghToken = $this->github->getReadOnlyInstallationToken($installationId, [...$names, ...$this->researchRepositoryNames($thread, $names)], ['pull_requests']);
+        $ghToken = $this->github->getAgentInstallationToken($installationId);
 
         $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
         $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
@@ -116,25 +114,6 @@ class ThreadGitHubCredentials
         }
 
         return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
-    }
-
-    /**
-     * Repositories that open research sub-threads look at. Only the read-only token covers them.
-     *
-     * @param  list<string>  $own
-     * @return list<string>
-     */
-    private function researchRepositoryNames(Thread $thread, array $own): array
-    {
-        $slugs = Thread::query()->withoutGlobalScopes()
-            ->where('parent_thread_id', $thread->id)
-            ->where('kind', ThreadKind::Research)
-            ->where('status', ThreadStatus::Open)
-            ->whereNotNull('repo')
-            ->pluck('repo')
-            ->all();
-
-        return array_values(array_diff(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)), $own));
     }
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void

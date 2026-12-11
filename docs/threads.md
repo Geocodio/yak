@@ -14,7 +14,7 @@ Select **New thread** at the top of the thread list, or press `C`. A dialog open
 | --- | --- |
 | Description ("What should Yak do?") | Say what is wrong or what you want, and where to look if you know. Paste or drop screenshots and files to attach them. Type `@` to pick a repository. |
 | Mode: **Change** | Yak makes the change and opens a pull request for you to review. With several changing repositories you get one pull request per repository. |
-| Mode: **Research** | Yak investigates and writes a report. No pull request. Every extra repository becomes read-only context. |
+| Mode: **Research** | Yak investigates and answers or writes a report, or carries out an action in a connected tool (see [Actions](channels.md#actions)). No pull request. Every extra repository becomes read-only context. |
 | Primary repository | The repository the thread starts from. Pick it from the chip below the form. |
 | **Add repo** | Adds up to 6 repositories in total. Each extra repository is **Changes** (Yak edits it and opens a pull request) or **Context** (Yak reads it, and anything it writes there is thrown away). Yak checks that it can reach the repository before the chip appears. See [Multi-repo threads](multi-repo.md). |
 | Runs on (Claude account) | The Claude account the thread runs on for its whole life. The default is your default account. If you have no account yet, the form shows the shared account and a link to add your own. If no account works at all, you cannot start. See [Claude accounts](claude-accounts.md). |

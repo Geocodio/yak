@@ -21,4 +21,6 @@ Your previous full report is at `.yak-artifacts/previous-research.html`. Read it
 
 Focus on accuracy and practical recommendations. Cite sources where possible.
 
+@include('prompts.partials.actions')
+
 @include('prompts.partials.clarification-contract')
