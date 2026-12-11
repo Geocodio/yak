@@ -18,14 +18,13 @@ class UpdatePluginsCommand extends Command
 
     /**
      * Plugin code changes here without anyone reviewing it, so every version
-     * change is logged and posted to the Slack alert channel where people can
+     * change (read from installed_plugins.json before and after) is logged and posted to the Slack alert channel where people can
      * see it. One plugin that fails to update does not stop the others; the
      * command reports failure when any step failed so the scheduler log shows it.
      */
     public function handle(SkillManager $skills): int
     {
         $hasFailures = false;
-        $changedPlugins = [];
 
         try {
             $skills->refreshMarketplaces();
@@ -34,23 +33,27 @@ class UpdatePluginsCommand extends Command
             $this->reportFailure('Could not refresh plugin marketplaces.', $exception);
         }
 
-        $pluginKeys = $skills->listInstalled()
-            ->map(fn (InstalledPlugin $plugin) => $plugin->marketplace === '' ? $plugin->name : "{$plugin->name}@{$plugin->marketplace}")
-            ->unique()
-            ->values();
+        $versionsBefore = $this->installedVersions($skills);
 
-        foreach ($pluginKeys as $pluginKey) {
+        foreach (array_keys($versionsBefore) as $pluginKey) {
             try {
-                $result = $skills->update($pluginKey);
-                if ($result->updated) {
-                    $changedPlugins[] = $result->version !== null ? "{$pluginKey} ({$result->version})" : $pluginKey;
-                }
-
-                $this->line($result->updated ? "Updated {$pluginKey}." : "{$pluginKey} is up to date.");
+                $skills->update($pluginKey);
             } catch (ClaudeCliException $exception) {
                 $hasFailures = true;
                 $this->reportFailure("Could not update plugin {$pluginKey}.", $exception);
             }
+        }
+
+        $changedPlugins = [];
+
+        foreach ($this->installedVersions($skills) as $pluginKey => $version) {
+            if (($versionsBefore[$pluginKey] ?? null) !== $version) {
+                $changedPlugins[] = "{$pluginKey} " . ($versionsBefore[$pluginKey] ?? 'new') . " → {$version}";
+            }
+        }
+
+        foreach ($changedPlugins as $change) {
+            $this->line("Updated {$change}.");
         }
 
         if ($changedPlugins !== []) {
@@ -62,6 +65,24 @@ class UpdatePluginsCommand extends Command
     }
 
     /**
+     * Read from installed_plugins.json rather than the CLI's output, so what
+     * counts as a change does not depend on text a plugin can influence.
+     *
+     * @return array<string, string>
+     */
+    private function installedVersions(SkillManager $skills): array
+    {
+        return $skills->listInstalled()
+            ->mapWithKeys(fn (InstalledPlugin $plugin) => [
+                ($plugin->marketplace === '' ? $plugin->name : "{$plugin->name}@{$plugin->marketplace}") => $plugin->gitCommitSha ?? $plugin->version,
+            ])
+            ->all();
+    }
+
+    /**
+     * Plugin names and versions come from third-party marketplaces, so they
+     * are escaped before they reach Slack's mrkdwn.
+     *
      * @param  list<string>  $changedPlugins
      */
     private function announce(array $changedPlugins): void
@@ -73,7 +94,7 @@ class UpdatePluginsCommand extends Command
             return;
         }
 
-        $lines = array_map(fn (string $plugin): string => "• {$plugin}", $changedPlugins);
+        $lines = array_map(fn (string $plugin): string => '• ' . str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $plugin), $changedPlugins);
 
         $response = Http::withToken((string) ($slack->config()['bot_token'] ?? ''))
             ->post('https://slack.com/api/chat.postMessage', [

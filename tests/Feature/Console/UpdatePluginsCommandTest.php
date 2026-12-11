@@ -4,20 +4,37 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
+/**
+ * @param  array<string, string>  $versions  plugin key => version
+ */
+function writeInstalledPlugins(string $pluginsDir, array $versions): void
+{
+    File::put($pluginsDir . '/installed_plugins.json', json_encode([
+        'version' => 2,
+        'plugins' => collect($versions)->map(fn (string $version) => [[
+            'scope' => 'user',
+            'installPath' => '/x',
+            'version' => $version,
+            'installedAt' => '2026-12-01T00:00:00Z',
+        ]])->all(),
+    ]));
+}
+
 beforeEach(function () {
     $this->pluginsDir = sys_get_temp_dir() . '/yak-update-plugins-' . uniqid();
     File::makeDirectory($this->pluginsDir, recursive: true);
     config()->set('yak.plugins_dir', $this->pluginsDir);
     config()->set('yak.channels.github.installation_id', 0);
+    config([
+        'yak.channels.slack.bot_token' => 'xoxb-test',
+        'yak.channels.slack.signing_secret' => 'secret',
+        'yak.channels.slack.alert_channel' => 'C0ALERTS',
+    ]);
 
-    $install = ['scope' => 'user', 'installPath' => '/x', 'version' => '1', 'installedAt' => '2026-12-01T00:00:00Z'];
-    File::put($this->pluginsDir . '/installed_plugins.json', json_encode([
-        'version' => 2,
-        'plugins' => [
-            'geocodio@geocodio-skills' => [$install],
-            'superpowers@claude-plugins-official' => [$install],
-        ],
-    ]));
+    writeInstalledPlugins($this->pluginsDir, [
+        'geocodio@geocodio-skills' => '1.0.0',
+        'superpowers@claude-plugins-official' => '5.0.0',
+    ]);
 });
 
 afterEach(function () {
@@ -25,6 +42,7 @@ afterEach(function () {
 });
 
 it('refreshes the marketplaces and updates every installed plugin', function () {
+    Http::fake();
     Process::fake(['*' => Process::result(output: 'ok', exitCode: 0)]);
 
     $this->artisan('yak:update-plugins')->assertSuccessful();
@@ -35,6 +53,7 @@ it('refreshes the marketplaces and updates every installed plugin', function () 
 });
 
 it('keeps updating the other plugins when one fails, and reports failure', function () {
+    Http::fake();
     Process::fake([
         '*geocodio@geocodio-skills*' => Process::result(errorOutput: 'clone failed', exitCode: 1),
         '*' => Process::result(output: 'ok', exitCode: 0),
@@ -45,38 +64,51 @@ it('keeps updating the other plugins when one fails, and reports failure', funct
     Process::assertRan(fn ($process) => str_contains($process->command, "plugins update 'superpowers@claude-plugins-official' --yes"));
 });
 
-it('posts the plugins whose version changed to the Slack alert channel', function () {
-    config([
-        'yak.channels.slack.bot_token' => 'xoxb-test',
-        'yak.channels.slack.signing_secret' => 'secret',
-        'yak.channels.slack.alert_channel' => 'C0ALERTS',
-    ]);
+it('posts the plugins whose installed version changed to the Slack alert channel', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     Process::fake([
-        '*geocodio@geocodio-skills*' => Process::result(output: 'Plugin "geocodio" updated (2.1.0)', exitCode: 0),
-        '*superpowers@claude-plugins-official*' => Process::result(output: 'superpowers is already at the latest version (5.0.0)', exitCode: 0),
-        '*' => Process::result(output: 'ok', exitCode: 0),
+        '*geocodio@geocodio-skills*' => function () {
+            writeInstalledPlugins($this->pluginsDir, [
+                'geocodio@geocodio-skills' => '2.1.0',
+                'superpowers@claude-plugins-official' => '5.0.0',
+            ]);
+
+            return Process::result(output: 'already at the latest version', exitCode: 0);
+        },
+        '*' => Process::result(output: 'Plugin updated (9.9.9)', exitCode: 0),
     ]);
 
     $this->artisan('yak:update-plugins')->assertSuccessful();
 
     Http::assertSentCount(1);
     Http::assertSent(fn ($request) => $request['channel'] === 'C0ALERTS'
-        && str_contains($request['text'], 'geocodio@geocodio-skills (2.1.0)')
+        && str_contains($request['text'], 'geocodio@geocodio-skills 1.0.0 → 2.1.0')
         && ! str_contains($request['text'], 'superpowers'));
 });
 
-it('posts nothing when no plugin changed', function () {
-    config([
-        'yak.channels.slack.bot_token' => 'xoxb-test',
-        'yak.channels.slack.signing_secret' => 'secret',
-        'yak.channels.slack.alert_channel' => 'C0ALERTS',
-    ]);
-    Http::fake();
+it('escapes Slack markup in plugin names and versions', function () {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     Process::fake([
-        '*plugins update*' => Process::result(output: 'already at the latest version (1.0.0)', exitCode: 0),
-        '*' => Process::result(output: 'ok', exitCode: 0),
+        '*geocodio@geocodio-skills*' => function () {
+            writeInstalledPlugins($this->pluginsDir, [
+                'geocodio@geocodio-skills' => '<!channel>',
+                'superpowers@claude-plugins-official' => '5.0.0',
+            ]);
+
+            return Process::result(exitCode: 0);
+        },
+        '*' => Process::result(exitCode: 0),
     ]);
+
+    $this->artisan('yak:update-plugins')->assertSuccessful();
+
+    Http::assertSent(fn ($request) => str_contains($request['text'], '&lt;!channel&gt;')
+        && ! str_contains($request['text'], '<!channel>'));
+});
+
+it('posts nothing when no installed version changed', function () {
+    Http::fake();
+    Process::fake(['*' => Process::result(output: 'Plugin updated (9.9.9)', exitCode: 0)]);
 
     $this->artisan('yak:update-plugins')->assertSuccessful();
 
