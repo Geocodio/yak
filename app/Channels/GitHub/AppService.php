@@ -24,7 +24,11 @@ class AppService
     ];
 
     /** Permissions the agent's `gh` token gets at read level, where the app holds them. */
-    private const READ_ONLY_PERMISSIONS = ['actions', 'checks', 'contents', 'issues', 'metadata', 'pull_requests', 'statuses'];
+    /**
+     * What the agent's `gh` token may do: write issues and pull requests,
+     * read the rest. Contents stay read, so the token cannot push or merge.
+     */
+    private const AGENT_PERMISSIONS = ['actions' => 'read', 'checks' => 'read', 'contents' => 'read', 'issues' => 'write', 'metadata' => 'read', 'pull_requests' => 'write', 'statuses' => 'read'];
 
     /**
      * Bot login for the configured GitHub App, shaped like `my-app[bot]`.
@@ -2135,42 +2139,36 @@ GRAPHQL;
     }
 
     /**
-     * A short-lived installation token that can only read, for the agent's
-     * `gh` CLI. Without `$repositories` it covers every repository the
-     * installation sees; with it (short names, no owner) the token is limited
-     * to those repositories. Each call mints a new token, so every agent run
-     * gets the full hour. Permissions named in `$writePermissions` are
-     * minted at write level instead, when the installation grants them.
-     *
-     * @param  list<string>|null  $repositories
-     * @param  list<string>  $writePermissions
+     * A short-lived installation token for the agent's `gh` CLI. It acts as
+     * the Yak app: it writes issues and pull requests and reads the rest of
+     * AGENT_PERMISSIONS, each capped at what the installation grants.
+     * It covers every repository the installation sees. Each call mints a
+     * new token, so every agent run gets the full hour.
      */
-    public function getReadOnlyInstallationToken(int $installationId, ?array $repositories = null, array $writePermissions = []): string
+    public function getAgentInstallationToken(int $installationId): string
     {
         $client = Http::withToken($this->generateJwt())
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->throw();
 
-        $granted = array_keys($this->installationPermissions($installationId));
-        $permissions = array_fill_keys(array_values(array_intersect(self::READ_ONLY_PERMISSIONS, $granted)), 'read');
+        $granted = $this->installationPermissions($installationId);
+        $permissions = [];
 
-        foreach (array_intersect($writePermissions, array_keys($permissions)) as $permission) {
-            $permissions[$permission] = 'write';
+        foreach (self::AGENT_PERMISSIONS as $name => $level) {
+            if (isset($granted[$name])) {
+                $permissions[$name] = $level === 'write' && $granted[$name] === 'write' ? 'write' : 'read';
+            }
         }
 
         // An empty permissions object would mint a token with every permission the app holds.
         if ($permissions === []) {
-            throw new \RuntimeException("GitHub installation {$installationId} grants none of the read-only permissions");
-        }
-
-        if ($repositories !== null) {
-            return $this->getScopedInstallationToken($installationId, $repositories, $permissions);
+            throw new \RuntimeException("GitHub installation {$installationId} grants none of the agent permissions");
         }
 
         $token = $client->post("https://api.github.com/app/installations/{$installationId}/access_tokens", ['permissions' => $permissions])->json('token');
 
         if (! is_string($token) || $token === '') {
-            throw new \RuntimeException("GitHub returned an empty read-only installation token for installation {$installationId}");
+            throw new \RuntimeException("GitHub returned an empty agent installation token for installation {$installationId}");
         }
 
         return $token;

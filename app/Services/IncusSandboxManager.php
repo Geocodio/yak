@@ -253,20 +253,20 @@ class IncusSandboxManager implements SandboxShell
         );
 
         try {
-            $this->installReadOnlyGhToken($containerName, $installationId);
+            $this->installAgentGhToken($containerName, $installationId);
         } catch (\Throwable $e) {
-            Log::channel('yak')->warning('Could not give the sandbox a read-only gh token', ['container' => $containerName, 'error' => $e->getMessage()]);
+            Log::channel('yak')->warning('Could not give the sandbox the agent gh token', ['container' => $containerName, 'error' => $e->getMessage()]);
         }
     }
 
     /**
-     * Give the agent's `gh` CLI a read-only installation token. A wrapper on
+     * Give the agent's `gh` CLI the Yak app's agent token (see AppService::getAgentInstallationToken). A wrapper on
      * PATH reads the token file on every call, so a later refresh reaches an
      * agent that is already running.
      */
-    private function installReadOnlyGhToken(string $containerName, int $installationId): void
+    private function installAgentGhToken(string $containerName, int $installationId): void
     {
-        $token = app(GitHubAppService::class)->getReadOnlyInstallationToken($installationId);
+        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId);
 
         $this->run($containerName, 'mkdir -p /home/yak/.config/yak && umask 077 && cat > /home/yak/.config/yak/gh-token', timeout: 10, input: $token);
         $this->installGhWrapper($containerName);

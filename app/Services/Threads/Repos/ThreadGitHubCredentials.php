@@ -3,8 +3,6 @@
 namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
-use App\Enums\ThreadKind;
-use App\Enums\ThreadStatus;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -55,7 +53,7 @@ class ThreadGitHubCredentials
         }
 
         $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
-        $ghToken = $this->github->getReadOnlyInstallationToken($installationId, [...$names, ...$this->researchRepositoryNames($thread, $names)], ['pull_requests']);
+        $ghToken = $this->github->getAgentInstallationToken($installationId);
 
         $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
         $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
@@ -116,25 +114,6 @@ class ThreadGitHubCredentials
         }
 
         return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
-    }
-
-    /**
-     * Repositories that open research sub-threads look at. Only the read-only token covers them.
-     *
-     * @param  list<string>  $own
-     * @return list<string>
-     */
-    private function researchRepositoryNames(Thread $thread, array $own): array
-    {
-        $slugs = Thread::query()->withoutGlobalScopes()
-            ->where('parent_thread_id', $thread->id)
-            ->where('kind', ThreadKind::Research)
-            ->where('status', ThreadStatus::Open)
-            ->whereNotNull('repo')
-            ->pluck('repo')
-            ->all();
-
-        return array_values(array_diff(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)), $own));
     }
 
     private function writeTokenFile(Thread $thread, string $path, string $token): void

@@ -150,48 +150,39 @@ it('throws when GitHub returns a 2xx with an empty token body', function () {
     expect(GitHubInstallationToken::where('installation_id', 42)->exists())->toBeFalse();
 })->throws(RuntimeException::class, 'empty installation token');
 
-it('mints a read-only token limited to the read permissions the installation holds', function () {
+it('mints an agent token that writes issues and pull requests and only reads contents', function (array $granted, array $requested) {
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
     openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
 
     Http::fake([
-        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_read'], 201),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => [
-            'contents' => 'write',
-            'pull_requests' => 'write',
-            'metadata' => 'read',
-            'administration' => 'write',
-        ]]),
+        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_agent'], 201),
+        'api.github.com/app/installations/42' => Http::response(['permissions' => $granted]),
     ]);
 
-    expect(app(GitHubAppService::class)->getReadOnlyInstallationToken(42))->toBe('ghs_read');
+    expect(app(GitHubAppService::class)->getAgentInstallationToken(42))->toBe('ghs_agent');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/access_tokens')
-        && $request['permissions'] === ['contents' => 'read', 'metadata' => 'read', 'pull_requests' => 'read']);
+        && $request['permissions'] === $requested);
 
-    app(GitHubAppService::class)->getReadOnlyInstallationToken(42);
+    app(GitHubAppService::class)->getAgentInstallationToken(42);
 
     Http::assertSentCount(4);
-});
-
-it('mints the requested write permissions only when the installation grants them', function () {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
-    config()->set('yak.channels.github.app_id', '999');
-    config()->set('yak.channels.github.private_key', $privateKey);
-
-    Http::fake([
-        'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_pr'], 201),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'pull_requests' => 'write', 'metadata' => 'read']]),
-    ]);
-
-    app(GitHubAppService::class)->getReadOnlyInstallationToken(42, null, ['pull_requests', 'issues']);
-
-    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/access_tokens')
-        && $request['permissions'] === ['contents' => 'read', 'metadata' => 'read', 'pull_requests' => 'write']);
-});
+})->with([
+    'write grants never widen contents or add admin' => [
+        ['contents' => 'write', 'pull_requests' => 'write', 'issues' => 'write', 'metadata' => 'read', 'administration' => 'write', 'workflows' => 'write'],
+        ['contents' => 'read', 'issues' => 'write', 'metadata' => 'read', 'pull_requests' => 'write'],
+    ],
+    'read-only grants are requested as read' => [
+        ['issues' => 'read', 'pull_requests' => 'write', 'metadata' => 'read'],
+        ['issues' => 'read', 'metadata' => 'read', 'pull_requests' => 'write'],
+    ],
+    'permissions the installation lacks are omitted' => [
+        ['metadata' => 'read', 'pull_requests' => 'write'],
+        ['metadata' => 'read', 'pull_requests' => 'write'],
+    ],
+]);
 
 function fakeAppBotLoginKey(): void
 {

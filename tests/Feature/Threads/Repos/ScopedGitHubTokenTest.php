@@ -1,8 +1,6 @@
 <?php
 
 use App\Channels\GitHub\AppService;
-use App\Enums\ThreadKind;
-use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -81,16 +79,6 @@ it('refuses an empty repository list without calling GitHub', function () {
     Http::assertNothingSent();
 });
 
-it('mints the gh token with read levels on the same repositories', function () {
-    fakeTokenEndpoint(scopedBody(['token' => 'ghs_read', 'permissions' => ['contents' => 'read', 'metadata' => 'read']]));
-
-    expect(app(AppService::class)->getReadOnlyInstallationToken(42, ['app', 'lib']))->toBe('ghs_read');
-
-    $request = tokenRequests()[0];
-    expect($request['repositories'])->toBe(['app', 'lib'])
-        ->and(collect($request['permissions'])->unique()->values()->all())->toBe(['read']);
-});
-
 it('puts both tokens on the sandbox through stdin, context repos included', function () {
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
@@ -113,7 +101,7 @@ it('puts both tokens on the sandbox through stdin, context repos included', func
     expect($requests)->toHaveCount(2)
         ->and($requests[0]['repositories'])->toEqualCanonicalizing(['app', 'lib'])
         ->and($requests[0]['permissions'])->toBe(['contents' => 'write', 'metadata' => 'read'])
-        ->and($requests[1]['repositories'])->toEqualCanonicalizing(['app', 'lib'])
+        ->and($requests[1])->not->toHaveKey('repositories')
         ->and($requests[1]['permissions'])->toBe(['contents' => 'read', 'metadata' => 'read', 'pull_requests' => 'write']);
 
     $execs = collect($sandbox->calls)->where('operation', 'exec');
@@ -148,7 +136,7 @@ it('mints new tokens on the next push once expired', function () {
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
-    $github->shouldReceive('getReadOnlyInstallationToken')->twice()->andReturn('ghs_read');
+    $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_read');
     $credentials = new ThreadGitHubCredentials($github, $sandboxes);
 
     $credentials->ensureFresh($thread);
@@ -184,7 +172,7 @@ it('replaces sandbox tokens only once they may have expired', function () {
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
-    $github->shouldReceive('getReadOnlyInstallationToken')->twice()->andReturn('ghs_read');
+    $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_read');
     $credentials = new ThreadGitHubCredentials($github, $sandboxes);
 
     $credentials->ensureFresh($thread);
@@ -200,26 +188,25 @@ it('never mints tokens for a sandbox that is not real', function () {
     (new ThreadGitHubCredentials($github, new FakeSandboxManager))->ensureFresh(Thread::factory()->create());
 });
 
-it('covers the repository of an open research sub-thread in the read-only token only', function () {
+it('mints the gh token for every repository the installation sees', function () {
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
-    $parent = Thread::factory()->create(['repo' => 'acme/app']);
-    $sandbox->create($parent);
-    $sandbox->start($parent);
-    ThreadRepository::factory()->create(['thread_id' => $parent->id, 'repo' => 'acme/app']);
-    Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/website']);
-    Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/closed', 'status' => ThreadStatus::Closed]);
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    $sandbox->create($thread);
+    $sandbox->start($thread);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app']);
 
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::sequence()
             ->push(scopedBody(['token' => 'ghs_git', 'repositories' => [['name' => 'app']]]))
-            ->push(scopedBody(['token' => 'ghs_gh', 'repositories' => [['name' => 'app'], ['name' => 'website']], 'permissions' => ['contents' => 'read', 'metadata' => 'read']])),
-        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read']]),
+            ->push(['token' => 'ghs_gh']),
+        'api.github.com/app/installations/42' => Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]),
     ]);
 
-    app(ThreadGitHubCredentials::class)->install($parent);
+    app(ThreadGitHubCredentials::class)->install($thread);
 
     $requests = tokenRequests();
     expect($requests[0]['repositories'])->toBe(['app'])
-        ->and($requests[1]['repositories'])->toEqualCanonicalizing(['app', 'website']);
+        ->and($requests[1])->not->toHaveKey('repositories')
+        ->and($requests[1]['permissions'])->toBe(['contents' => 'read', 'issues' => 'write', 'metadata' => 'read']);
 });
