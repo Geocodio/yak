@@ -23,7 +23,6 @@ class AppService
         'low' => '1a9e8f',
     ];
 
-    /** Permissions the agent's `gh` token gets at read level, where the app holds them. */
     /**
      * What the agent's `gh` token may do: write issues and pull requests,
      * read the rest. Contents stay read, so the token cannot push or merge.

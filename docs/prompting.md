@@ -89,7 +89,7 @@ The system prompt is the `system` prompt at `/prompts` (**System Rules**). It st
 | 10 | Dev environment instructions for the repo |
 | 11 | Work on the current branch only |
 | 12 | Commit before exiting. A dirty tree with no commit counts as a failed task |
-| 13 | No pushes, no PRs, no writes to GitHub. Claude may read with `gh`. Yak does the remote git work |
+| 13 | No pushes, no PRs, no merges, no reviews. `gh` acts as the Yak bot: read freely; comment on, label or close issues and PRs only when asked; ask before bulk, destructive or widely visible writes. Yak does the remote git work |
 | 14-15 | No secrets in commits. Kill background processes before finishing |
 | 16 | Run long commands synchronously. No background jobs, no wakeup tools |
 | 17 | Final summary format. The summary fills the PR body: `## Summary` is the description, `## What to check` and `## Verified` become the review notes, and `## Changes` goes in a collapsed list |
@@ -168,7 +168,7 @@ MCP servers give Claude extra tools. Where they come from depends on the kind of
 - **Thread turns** always get the `yak` server described above. Yak's start message passes no other server list. Other servers come from Claude's own configuration in the thread's config directory and from the repo's `.mcp.json`, through the setting sources.
 - **One-shot runs** (PR review and setup) load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 and GitHub always, Linear and Sentry when those channels are enabled. The sandbox sees it at `/home/yak/mcp-config.json`.
 
-Settings > MCP servers in the dashboard shows the servers Yak knows about and their login state.
+The **MCP servers** page in the dashboard shows the servers Yak knows about and their login state.
 
 Yak has no connection to production databases, customer data, Intercom or deployment tools, and Slack access is limited to its own threads.
 

@@ -50,7 +50,13 @@ test('every prompt lets the agent write to GitHub only when asked and never merg
     expect($prompt)
         ->toContain('The `gh` CLI acts as the Yak bot')
         ->toContain('comment on, label, or close issues and pull requests only when the person asked for it')
-        ->toContain('Never merge a pull request.')
+        ->toContain('Never merge a pull request or enable auto-merge.')
+        ->toContain('Do not push branches')
+        ->toContain('create pull requests')
+        ->toContain('Never submit, approve, or dismiss a pull request review.')
+        ->toContain('Before you create an issue or similar item, search for an existing one')
+        ->toContain('touches more than 3 items')
+        ->toContain('Without an explicit OK, make none of those writes.')
         ->not->toContain('Its token is read-only.')
         ->not->toContain('Never edit, comment on, review, or close any other pull request.');
 })->with(['task' => false, 'thread' => true]);
@@ -533,6 +539,8 @@ test('research prompt tells the agent how to act in connected tools', function (
         ->toContain('more than 3')
         ->toContain('ask for an OK')
         ->toContain('Do not merge pull requests')
+        ->toContain('Never submit, approve, or dismiss a pull request review.')
+        ->toContain('Without an explicit OK, make none of the writes, and say so.')
         ->toContain('do not write an HTML report');
 });
 

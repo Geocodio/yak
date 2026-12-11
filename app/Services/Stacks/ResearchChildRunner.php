@@ -117,8 +117,8 @@ class ResearchChildRunner
     }
 
     /**
-     * A read-only checkout of another repository, cloned with the sandbox's read-only `gh`
-     * token (widened first to cover this repository); the child gets no branch and can push nothing.
+     * A read-only checkout of another repository, cloned with the sandbox's `gh` token
+     * (minted fresh first; it covers every repository); the child gets no branch and can push nothing.
      */
     private function cloneOtherRepository(Thread $parent, Thread $child, string $path): void
     {

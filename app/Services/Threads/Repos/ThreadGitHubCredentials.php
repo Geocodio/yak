@@ -14,11 +14,11 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Gives a thread sandbox GitHub tokens limited to the repositories of the
- * thread; the read-only one also covers the repositories its open research sub-threads look at. The git credential helper holds a token with contents write (the
- * sandbox pushes work in progress), the agent's `gh` wrapper a read-only one
- * that can also edit pull requests, so the agent updates its own PR's title
- * and description.
+ * Gives a thread sandbox its GitHub tokens. The git credential helper holds
+ * a token with contents write limited to the thread's repositories (the
+ * sandbox pushes work in progress). The agent's `gh` wrapper holds the
+ * installation-wide agent token, which writes issues and pull requests and
+ * reads everything else (see AppService::getAgentInstallationToken).
  * Token values travel on stdin only and never appear in a command line.
  */
 class ThreadGitHubCredentials

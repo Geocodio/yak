@@ -173,7 +173,7 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Research is read-only, so a turn on a thread that has already worked
+     * Research changes no code, so a turn on a thread that has already worked
      * leaves the tree as it is. A thread with no turns yet has nothing to
      * disturb and starts from the latest default branch; so does a risk
      * profile draft, which records the revision it read.

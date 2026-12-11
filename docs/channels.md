@@ -38,7 +38,7 @@ A follow-up that starts while another turn is running on the same thread waits f
 
 ## Actions
 
-Ask Yak to do something in one of your tools, not change code, and it does it and replies with links. There is no PR and no report. Yak can do whatever its tools allow: the MCP servers listed under **MCP servers** on the **Agent** page, plus the `gh` CLI acting as the Yak GitHub App.
+Ask Yak to do something in one of your tools, not change code, and it does it and replies with links. There is no PR and no report. Yak can do whatever its tools allow: the servers on the **MCP servers** page, plus the `gh` CLI acting as the Yak GitHub App.
 
 Examples:
 
@@ -53,12 +53,12 @@ Examples:
 @yak find every call to the old export endpoint and file one issue per owning team
 ```
 
-- **Where it works.** Slack mentions and DMs, email, dashboard threads, and `yak:run --research`. You do not need the `research:` prefix: Yak sees that the request is an action. Linear assignment does not start actions.
+- **Where it works.** Slack mentions and DMs, email, dashboard threads, and `yak:run --research`. You do not need the `research:` prefix: Yak sees that the request is an action. Linear assignment runs the same classifier on the issue title and description, so an issue worded as an action becomes one too. Ask in Slack or a thread instead: an action request is a poor fit for an issue.
 - **Duplicates.** Before Yak creates an issue or similar item, it searches for one that already exists, and links or updates that instead.
 - **Skills.** An installed skill that covers the tool, such as your team's guide for writing issues, is used.
-- **Asking first.** If the request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and asks for an OK first. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. The rule lives in Yak's prompt, so treat it as a strong default, not a hard block.
-- **Adding a tool.** Add its MCP server under **MCP servers** on the **Agent** page. For example, a Slack MCP server lets Yak post to other channels. Linear is added automatically while it is connected.
-- **GitHub.** `gh` acts as the Yak GitHub App, never as you. It can comment on, label and close issues and pull requests in every repository the app is installed on. Its contents access is read-only, so it cannot push or merge.
+- **Asking first.** The same rule holds in every run, not only in actions: if a request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and asks for an OK first, and makes none of those changes without one. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. The rule lives in Yak's prompt, so treat it as a strong default, not a hard block.
+- **Adding a tool.** Add its MCP server on the **MCP servers** page. For example, a Slack MCP server lets Yak post to other channels. Linear is added automatically while it is connected.
+- **GitHub.** `gh` acts as the Yak GitHub App, never as you. It can comment on, label and close issues and pull requests in every repository the app is installed on. Its prompt forbids submitting or approving pull request reviews. Its contents access is read-only, so it cannot push or merge.
 - **What it never does.** Merge pull requests, push code from an action, or act as a person.
 
 ## Channel Summary

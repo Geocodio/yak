@@ -410,7 +410,7 @@ class WebhookController extends Controller
 
     /**
      * Dispatch the right agent job for the task's mode. Research tasks
-     * go through ResearchYakJob (read-only, produces artifacts); every
+     * go through ResearchYakJob (no code changes; answers, reports or tool actions); every
      * other mode goes through RunYakJob (writes code, pushes a branch,
      * waits on CI).
      */

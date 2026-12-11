@@ -136,7 +136,7 @@ it('mints new tokens on the next push once expired', function () {
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
-    $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_read');
+    $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_agent');
     $credentials = new ThreadGitHubCredentials($github, $sandboxes);
 
     $credentials->ensureFresh($thread);
@@ -172,7 +172,7 @@ it('replaces sandbox tokens only once they may have expired', function () {
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('installationPermissions')->twice()->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')->twice()->andReturn('ghs_write');
-    $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_read');
+    $github->shouldReceive('getAgentInstallationToken')->twice()->andReturn('ghs_agent');
     $credentials = new ThreadGitHubCredentials($github, $sandboxes);
 
     $credentials->ensureFresh($thread);
