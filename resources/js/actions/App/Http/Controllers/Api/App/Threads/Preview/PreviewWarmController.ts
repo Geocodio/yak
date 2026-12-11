@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewWarmController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:24
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:25
 * @route '/api/app/v1/threads/{thread}/preview/warm'
 */
 const PreviewWarmController = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ PreviewWarmController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewWarmController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:24
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:25
 * @route '/api/app/v1/threads/{thread}/preview/warm'
 */
 PreviewWarmController.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ PreviewWarmController.url = (args: { thread: string | { public_id: string } } | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewWarmController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:24
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:25
 * @route '/api/app/v1/threads/{thread}/preview/warm'
 */
 PreviewWarmController.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

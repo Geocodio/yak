@@ -37,15 +37,23 @@ test('only a thread prompt lets Claude edit its own pull request', function () {
     $task = YakTask::factory()->pending()->create();
 
     expect(YakPromptBuilder::systemPrompt($task))
-        ->toContain('Its token is read-only.')
         ->not->toContain('gh pr edit');
 
     expect(YakPromptBuilder::systemPrompt($task, isThread: true))
         ->toContain('gh pr edit')
-        ->toContain('<!-- yak:description -->')
-        ->toContain('Never edit, comment on, review, or close any other pull request.')
-        ->not->toContain('Its token is read-only.');
+        ->toContain('<!-- yak:description -->');
 });
+
+test('every prompt lets the agent write to GitHub only when asked and never merge', function (bool $isThread) {
+    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), isThread: $isThread);
+
+    expect($prompt)
+        ->toContain('The `gh` CLI acts as the Yak bot')
+        ->toContain('comment on, label, or close issues and pull requests only when the person asked for it')
+        ->toContain('Never merge a pull request.')
+        ->not->toContain('Its token is read-only.')
+        ->not->toContain('Never edit, comment on, review, or close any other pull request.');
+})->with(['task' => false, 'thread' => true]);
 
 test('only a thread prompt lets Claude push another branch, through a separate worktree', function () {
     $task = YakTask::factory()->pending()->create();
@@ -74,7 +82,7 @@ test('system prompt tells Claude what each sub-thread kind sees and that results
     expect($prompt)
         ->toContain('`research` is read-only with no branch or pull request')
         ->toContain('may take `repo` to look at another repository')
-        ->toContain('to look at any other repository, start a `research` sub-thread with `repo`')
+        ->toContain('The `gh` CLI reaches every repository Yak is installed on; to read another repository\'s code, start a `research` sub-thread with `repo`')
         ->toContain('comes back to this thread as a message on its own')
         ->toContain('do not tell the person to go check it');
 });
@@ -511,6 +519,21 @@ test('research prompt includes description and no-code-changes instruction', fun
         ->toContain('Evaluate caching strategies for API responses')
         ->toContain('HTML report')
         ->toContain('summary');
+});
+
+test('research prompt tells the agent how to act in connected tools', function () {
+    $task = YakTask::factory()->pending()->create([
+        'source' => 'research',
+        'description' => 'File an issue for slow CSV exports unless one exists',
+    ]);
+
+    expect(YakPromptBuilder::taskPrompt($task))
+        ->toContain('## Actions')
+        ->toContain('search for an existing')
+        ->toContain('more than 3')
+        ->toContain('ask for an OK')
+        ->toContain('Do not merge pull requests')
+        ->toContain('do not write an HTML report');
 });
 
 test('research prompt carries the house report template and visuals rules', function () {

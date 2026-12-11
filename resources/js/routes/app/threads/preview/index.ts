@@ -69,7 +69,7 @@ status.head = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewWarmController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:24
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:25
 * @route '/api/app/v1/threads/{thread}/preview/warm'
 */
 export const warm = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -84,7 +84,7 @@ warm.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewWarmController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:24
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:25
 * @route '/api/app/v1/threads/{thread}/preview/warm'
 */
 warm.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ warm.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewWarmController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:24
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewWarmController.php:25
 * @route '/api/app/v1/threads/{thread}/preview/warm'
 */
 warm.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
