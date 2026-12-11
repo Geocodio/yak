@@ -36,6 +36,31 @@ A follow-up in the same conversation stays on the thread's account.
 
 A follow-up that starts while another turn is running on the same thread waits for that turn to end, then runs as the next turn. Only the dashboard can steer a running turn mid-work (see [Threads](threads.md)). Channel replies never do.
 
+## Actions
+
+Ask Yak to do something in one of your tools, not change code, and it does it and replies with links. There is no PR and no report. Yak can do whatever its tools allow: the MCP servers listed under **MCP servers** on the **Agent** page, plus the `gh` CLI acting as the Yak GitHub App.
+
+Examples:
+
+```
+@yak is there an issue for slow CSV exports? If not, file one in the Platform team
+@yak turn this thread into an issue and assign it to whoever reported the bug
+@yak split PLAT-412 into sub-issues, one per endpoint
+@yak resolve the Sentry errors fixed by #1234
+@yak which errors started after yesterday's release? File issues for the top three
+@yak comment on every open PR older than two weeks and ask if it is still needed
+@yak add the needs-review label to the open PRs that touch billing
+@yak find every call to the old export endpoint and file one issue per owning team
+```
+
+- **Where it works.** Slack mentions and DMs, email, dashboard threads, and `yak:run --research`. You do not need the `research:` prefix: Yak sees that the request is an action. Linear assignment does not start actions.
+- **Duplicates.** Before Yak creates an issue or similar item, it searches for one that already exists, and links or updates that instead.
+- **Skills.** An installed skill that covers the tool, such as your team's guide for writing issues, is used.
+- **Asking first.** If the request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and asks for an OK first. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. The rule lives in Yak's prompt, so treat it as a strong default, not a hard block.
+- **Adding a tool.** Add its MCP server under **MCP servers** on the **Agent** page. For example, a Slack MCP server lets Yak post to other channels. Linear is added automatically while it is connected.
+- **GitHub.** `gh` acts as the Yak GitHub App, never as you. It can comment on, label and close issues and pull requests in every repository the app is installed on. Its contents access is read-only, so it cannot push or merge.
+- **What it never does.** Merge pull requests, push code from an action, or act as a person.
+
 ## Channel Summary
 
 | Channel | Roles | Required | Where usage begins |
@@ -257,6 +282,7 @@ The scheduler runs `yak:healthcheck` every 15 minutes. When a check fails, Yak p
 @yak fix the broken CSV export
 @yak in api: fix the timeout on batch endpoints
 @yak research: which endpoints still use the deprecated `accuracy_type` field?
+@yak is there an issue for slow CSV exports? If not, file one
 @yak help
 ```
 
