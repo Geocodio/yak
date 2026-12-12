@@ -106,7 +106,7 @@ function threadPullRequestBodyIsStructured(string $body): bool
     return ! in_array(false, $positions, true)
         && $positions === collect($positions)->sort()->values()->all()
         && str_starts_with($body, '<!-- yak:header -->')
-        && str_contains($body, 'Mention @yak-bot in a comment to ask for a change.');
+        && str_contains($body, 'Start a comment with `/yak` to ask for a change.');
 }
 
 function mockGitHub(?array $existing, int $creates): void

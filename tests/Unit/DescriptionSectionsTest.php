@@ -270,8 +270,7 @@ it('collapses the change list and holds nothing else', function (): void {
 });
 
 it('writes the closing line', function (): void {
-    expect(DescriptionSections::closing('yak-bot'))->toBe(wrapped('closing', 'Mention @yak-bot in a comment to ask for a change.'))
-        ->and(DescriptionSections::closing('yak-bot[bot]'))->toContain('Mention @yak-bot in a comment');
+    expect(DescriptionSections::closing())->toBe(wrapped('closing', 'Start a comment with `/yak` to ask for a change.'));
 });
 
 it('renders a tile with and without a dark variant', function (): void {

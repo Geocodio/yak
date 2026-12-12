@@ -350,12 +350,10 @@ final class DescriptionSections
         return $block === '' ? null : $block;
     }
 
-    /** The mention is the app's handle, which GitHub writes without the `[bot]` suffix its login carries. */
-    public static function closing(string $botLogin): string
+    /** Points at `/yak`, the short summon every install answers, not the longer @-mention of the app's handle. */
+    public static function closing(): string
     {
-        $handle = Str::chopEnd($botLogin, '[bot]');
-
-        return PullRequestBodySections::wrap(PullRequestBodySections::CLOSING, "Mention @{$handle} in a comment to ask for a change.");
+        return PullRequestBodySections::wrap(PullRequestBodySections::CLOSING, 'Start a comment with `/yak` to ask for a change.');
     }
 
     /**

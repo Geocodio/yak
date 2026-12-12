@@ -2,7 +2,6 @@
 
 namespace App\Services\PullRequestDescription;
 
-use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\Models\Artifact;
 use App\Models\Thread;
@@ -22,7 +21,7 @@ use App\Services\WalkthroughPrSection;
  */
 class PullRequestBodyBuilder
 {
-    public function __construct(private readonly GitHubAppService $gitHub, private readonly DescriptionImages $images) {}
+    public function __construct(private readonly DescriptionImages $images) {}
 
     /**
      * @param  AgentSummaryParts|null  $parts  The agent's text when it is not the task's own result summary.
@@ -42,7 +41,7 @@ class PullRequestBodyBuilder
             DescriptionSections::notes($parts),
             DescriptionSections::changes($parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, ''),
             $task->thread_id !== null ? PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, '') : '',
-            DescriptionSections::closing($this->gitHub->appBotLogin()),
+            DescriptionSections::closing(),
         ];
 
         return implode("\n\n", array_filter($blocks, fn (string $block): bool => $block !== ''));
@@ -64,7 +63,7 @@ class PullRequestBodyBuilder
             DescriptionSections::notes($parts),
             DescriptionSections::changes($parts),
             PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $siblings),
-            DescriptionSections::closing($this->gitHub->appBotLogin()),
+            DescriptionSections::closing(),
         ];
 
         return implode("\n\n", array_filter($blocks, fn (string $block): bool => $block !== ''));
