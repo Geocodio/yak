@@ -28,6 +28,7 @@ final readonly class AgentRunResult
         public ?string $suggestedRepository = null,
         public array $clarificationQuestions = [],
         public ?array $ciDiagnosis = null,
+        public ?TaskStop $classifiedStop = null,
     ) {}
 
     public function needsClarification(): bool
@@ -95,6 +96,24 @@ final readonly class AgentRunResult
     }
 
     /**
+     * A turn whose runner kept dying: the stop and category Yak worked out from the sandbox and the runner's own errors.
+     */
+    public static function classifiedFailure(TaskStop $stop, string $category): self
+    {
+        return new self(
+            sessionId: '',
+            resultSummary: $stop->detail,
+            costUsd: 0.0,
+            numTurns: 0,
+            durationMs: 0,
+            isError: true,
+            rawOutput: '{}',
+            errorSubtype: $category,
+            classifiedStop: $stop,
+        );
+    }
+
+    /**
      * Human-readable failure reason for Task `error_log` and source-channel
      * notifications. Prefers Claude's own result text when non-empty; falls
      * back to a message shaped by `errorSubtype`, number of turns, cost,
@@ -146,6 +165,10 @@ final readonly class AgentRunResult
      */
     public function stop(): TaskStop
     {
+        if ($this->classifiedStop !== null) {
+            return $this->classifiedStop;
+        }
+
         if ($this->resultSummary === '' && ($this->isBudgetCap() || $this->errorSubtype === 'error_max_turns')) {
             return TaskStop::sizeLimit($this->failureMessage());
         }

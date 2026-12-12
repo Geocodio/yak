@@ -2,6 +2,7 @@
 
 namespace App\Services\Tasks;
 
+use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
 use App\Models\YakTask;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 final class TaskStopSummary
 {
     /**
-     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool}|null
+     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool}|null
      */
     public static function for(YakTask $task): ?array
     {
@@ -26,23 +27,26 @@ final class TaskStopSummary
         }
 
         $kind = $isWaitingForSetup ? StopKind::YakRetrying : ($task->stop_kind ?? StopKind::YakStopped);
+        $isSandboxOutOfMemory = TaskStop::isSandboxOutOfMemoryStop($task->stop_summary);
 
         return [
             'kind' => $kind->value,
             'summary' => $task->stop_summary ?: "Yak is waiting for this repository's setup to finish.",
             'detail' => $task->error_log !== null ? Str::limit($task->error_log, 2000) : null,
-            'nextStep' => self::nextStep($kind, $task->source),
+            'nextStep' => self::nextStep($kind, $task->source, $isSandboxOutOfMemory),
             'isWaitingForSetup' => $isWaitingForSetup,
+            'isSandboxOutOfMemory' => $isSandboxOutOfMemory,
         ];
     }
 
-    private static function nextStep(StopKind $kind, ?string $source): string
+    private static function nextStep(StopKind $kind, ?string $source, bool $isSandboxOutOfMemory): string
     {
         return match (true) {
             $kind === StopKind::YakRetrying => 'Yak picks it back up on its own. Nothing needed from you.',
             $kind === StopKind::NeedsYou && ! in_array($source, ['linear', 'slack'], true) => 'Write your answer below and send it. Yak tries again with it.',
             $source === 'linear' => 'Reply in the Linear issue, or press Retry, and Yak will try again.',
             $source === 'slack' => 'Reply in the Slack thread, or press Retry, and Yak will try again.',
+            $isSandboxOutOfMemory => 'Press Retry and Yak starts again in a fresh sandbox, or send a note, for example "run the browser test fewer times".',
             default => 'Press Retry and Yak will try again.',
         };
     }

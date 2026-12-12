@@ -49,6 +49,11 @@ final class E2eSandboxManager implements SandboxManager
         $this->record($thread);
     }
 
+    public function setMemoryLimit(Thread $thread, string $limit): void
+    {
+        $this->fake($thread)->setMemoryLimit($thread, $limit);
+    }
+
     public function destroy(Thread $thread): void
     {
         $this->fake($thread)->destroy($thread);

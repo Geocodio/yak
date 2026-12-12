@@ -46,7 +46,7 @@ export function StopCard({ threadId, stopped, actions, onMove, onShowLog, title 
             <div className="mt-3 flex flex-wrap gap-2 max-sm:flex-col">
                 {actions.canRetry && (
                     <Button variant="primary" className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry')} pendingLabel="Retrying…" disabled={action.busy} onClick={retryNow} aria-describedby={error !== null ? 'stop-error' : undefined} data-testid="stop-retry">
-                        Retry
+                        {stopped.isSandboxOutOfMemory ? 'Retry in a fresh sandbox' : 'Retry'}
                     </Button>
                 )}
                 {actions.canMove && (

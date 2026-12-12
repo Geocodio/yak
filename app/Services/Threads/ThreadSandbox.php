@@ -213,6 +213,19 @@ class ThreadSandbox
                 return $this->restoreAwake($thread);
             }
 
+            if ($thread->needs_sandbox_restart) {
+                if (in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
+                    $this->restartLocked($thread, null);
+
+                    return SandboxWake::ready();
+                }
+
+                if ($thread->sandbox_state === ThreadSandboxState::Stopped) {
+                    $this->sandboxes->setMemoryLimit($thread, (string) config('yak.sandbox.memory_limit', '8GB'));
+                    $thread->forceFill(['needs_sandbox_restart' => false])->save();
+                }
+            }
+
             return match ($thread->sandbox_state) {
                 ThreadSandboxState::Running => SandboxWake::ready(),
                 ThreadSandboxState::Starting => SandboxWake::wakingElsewhere(),
@@ -223,6 +236,50 @@ class ThreadSandbox
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Stops and starts the container, which ends every process left in it, under the given memory limit
+     * or the normal one. Files and Claude's session stay on the container disk. False when the sandbox is
+     * shared or another sandbox operation holds the lock.
+     */
+    public function restart(Thread $thread, ?string $memoryLimit = null): bool
+    {
+        if ($thread->sharesParentSandbox()) {
+            return false;
+        }
+
+        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $this->restartLocked($thread, $memoryLimit);
+
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function restartLocked(Thread $thread, ?string $memoryLimit): void
+    {
+        if ($thread->sandbox_state === ThreadSandboxState::Paused) {
+            $this->sandboxes->resume($thread);
+            $this->record($thread, ThreadSandboxState::Running);
+        }
+
+        $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+        $this->sandboxes->setMemoryLimit($thread, $memoryLimit ?? (string) config('yak.sandbox.memory_limit', '8GB'));
+        $this->sandboxes->start($thread);
+        $this->record($thread, ThreadSandboxState::Running);
+
+        $thread->forceFill(['runner_state' => RunnerState::None, 'needs_sandbox_restart' => false]);
+        app(SandboxMemory::class)->containerRestarted($thread);
+        $thread->save();
+        $this->runColdStart($thread);
     }
 
     /**
