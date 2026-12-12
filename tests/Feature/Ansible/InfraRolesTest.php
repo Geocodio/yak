@@ -511,3 +511,11 @@ it('matches thread preview hosts with a Host regex, since Caddy host wildcards c
     expect($template)->toContain('@threadPreview header_regexp Host ^t-[a-z0-9]+\.')
         ->not->toMatch('/@threadPreview host t-\*/');
 });
+
+it('has no apostrophe inside the single-quoted yak-base install script', function () {
+    $tasks = file_get_contents(base_path('ansible/roles/incus/tasks/main.yml'));
+
+    expect(preg_match("/incus exec yak-base -- bash -euo pipefail -c '\n(.*?)\n    '\n/s", $tasks, $script))->toBe(1)
+        ->and($script[1])->toContain('touch /etc/yak/')
+        ->not->toContain("'");
+});
