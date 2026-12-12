@@ -103,7 +103,7 @@ it('uses the primary repository as the label', function () {
 it('builds preview data only for people who may see the thread', function () {
     $thread = Thread::factory()->private()->create();
 
-    $this->withoutVite()->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertNotFound();
+    $this->withoutVite()->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertForbidden();
 });
 
 it('carries the manifest port and cold start command once the dev server has read them', function () {

@@ -40,7 +40,8 @@ dataset('probes', function () {
 });
 
 dataset('strangerProbes', function () {
-    foreach (VisibilityRoutes::probeNames() as $name) {
+    // These two tell a signed-in person that the private thread exists; ThreadAccessRequestTest covers what they reveal.
+    foreach (array_diff(VisibilityRoutes::probeNames(), ['threads.show', 'tasks.show']) as $name) {
         foreach (['other', 'admin'] as $stranger) {
             yield "{$name} as {$stranger}" => [$name, $stranger];
         }

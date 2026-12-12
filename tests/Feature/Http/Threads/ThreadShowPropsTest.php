@@ -36,10 +36,10 @@ it('sends a null notice when nothing blocks', function () {
         ->where('notice', null));
 });
 
-it('still 404s a hidden thread', function () {
+it('refuses a hidden thread', function () {
     $thread = Thread::factory()->private()->create();
 
-    $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertNotFound();
+    $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertForbidden();
 });
 
 it('leaves the wave 0 props unchanged', function () {

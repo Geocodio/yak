@@ -33,6 +33,7 @@ import ThreadEnvironmentController from './ThreadEnvironmentController'
 import ThreadPullRequestController from './ThreadPullRequestController'
 import ThreadEventController from './ThreadEventController'
 import ThreadShareController from './ThreadShareController'
+import ThreadAccessRequestController from './ThreadAccessRequestController'
 import ThreadTeleportRequestController from './ThreadTeleportRequestController'
 import Stack from './Stack'
 import Preview from './Preview'
@@ -80,6 +81,7 @@ const Threads = {
     ThreadPullRequestController: Object.assign(ThreadPullRequestController, ThreadPullRequestController),
     ThreadEventController: Object.assign(ThreadEventController, ThreadEventController),
     ThreadShareController: Object.assign(ThreadShareController, ThreadShareController),
+    ThreadAccessRequestController: Object.assign(ThreadAccessRequestController, ThreadAccessRequestController),
     ThreadTeleportRequestController: Object.assign(ThreadTeleportRequestController, ThreadTeleportRequestController),
     Stack: Object.assign(Stack, Stack),
     Preview: Object.assign(Preview, Preview),

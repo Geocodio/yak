@@ -3,6 +3,7 @@ import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
+import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
@@ -287,6 +288,7 @@ export type ThreadResearchReport = {
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {
+    accessRequests: ThreadAccessRequests | null;
     thread: ThreadData;
     canDrive: boolean;
     diffTotals: { additions: number; deletions: number; filesCount: number } | null;

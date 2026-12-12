@@ -101,7 +101,7 @@ it('answers a person the private thread is not shared with like a missing thread
 
     $this->actingAs($stranger)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'queue'])->assertNotFound();
     $this->actingAs($stranger)->delete(route('threads.queued-messages.destroy', [$thread, $message->id]))->assertNotFound();
-    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertNotFound();
+    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertForbidden();
 
     expect($message->fresh())->not->toBeNull();
 });

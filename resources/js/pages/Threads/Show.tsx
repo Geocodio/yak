@@ -20,6 +20,7 @@ import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { MoveRepositoryDialog } from '@/components/threads/header/MoveRepositoryDialog';
 import { ProgressRow } from '@/components/threads/header/ProgressRow';
 import { ThreadHeader } from '@/components/threads/header/ThreadHeader';
+import { AccessRequestCard } from '@/components/threads/share/AccessRequestCard';
 import { PrivateThreadBanner } from '@/components/threads/share/PrivateThreadBanner';
 import { ChildParentBanner } from '@/components/threads/stack/ChildParentBanner';
 import { canTeleportThread, teleportLabel as teleportLabelFor } from '@/components/threads/teleport/canTeleportThread';
@@ -78,7 +79,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, recap }: Props) {
+export default function Show({ thread, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, recap }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -548,6 +549,7 @@ export default function Show({ thread, canDrive, diffTotals, pullRequest, publis
             {progress !== null && <ProgressRow progress={progress} isShownOnPhone={isProgressShownOnPhone(request.status.key)} />}
             <FailedStepStrip notice={notice} threadId={thread.id} readonly={composer.state === 'readonly'} />
             <PrivateThreadBanner thread={thread} />
+            <AccessRequestCard threadId={thread.id} accessRequests={accessRequests} />
             <ChildParentBanner thread={thread} parent={stackParent} hasBrief={brief !== null} />
             {!isEmbed && <ThreadPhoneTabs registeredDockIds={dockPanelIds} active={phoneTab} isWorking={thread.runnerState === 'busy'} changesCount={changesCount} onSelect={selectPhoneTab} />}
             {!isEmbed && isPhoneDockVisible && <ClaudeWorkingStrip thread={thread} onOpenChat={() => setPhoneTab('chat')} />}

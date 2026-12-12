@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\RepositoryRunData;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadFactory;
 use App\Support\TaskPageUrl;
@@ -16,8 +17,9 @@ use Illuminate\Http\Request;
 /**
  * Old task links keep working for good: each one answers 301 to the page the
  * task lives on now. A task the viewer may not see answers 404, like an
- * unknown one. A fix or research conversation that began before threads
- * existed and is still live has no thread until its next run, so opening the
+ * unknown one, unless it lives on a private thread: that thread's page says
+ * who owns it and takes an access request. A fix or research conversation that
+ * began before threads existed and is still live has no thread until its next run, so opening the
  * link of one that waits on a person gives the conversation its thread first
  * (a finished or running one without a thread stays without).
  * Reviews, setup runs and repository research never get one.
@@ -28,13 +30,33 @@ class TaskRedirectController extends Controller
     {
         $found = YakTask::query()
             ->where(ctype_digit($task) ? 'id' : 'public_id', $task)
-            ->first() ?? abort(404);
+            ->first();
+
+        if ($found === null) {
+            return $this->toPrivateThread($task);
+        }
 
         $this->giveWaitingConversationItsThread($found);
 
         $url = TaskPageUrl::for($found, null, $request->only(['t', 'repo', 'log'])) ?? abort(404);
 
         return redirect()->to($url, 301);
+    }
+
+    /**
+     * A temporary redirect, because the answer changes once the person has access. A numeric id can be guessed by
+     * counting, so it never leads to a private thread.
+     */
+    private function toPrivateThread(string $task): RedirectResponse
+    {
+        $hidden = YakTask::query()->withoutGlobalScopes()
+            ->where('public_id', $task)
+            ->first();
+
+        // Reviews and repository runs live on pages of their own, which stay hidden.
+        abort_if($hidden?->thread_id === null || $hidden->mode === TaskMode::Review || RepositoryRunData::isRepositoryRun($hidden), 404);
+
+        return redirect()->route('threads.show', Thread::publicIdForKey($hidden->thread_id) ?? abort(404));
     }
 
     private function giveWaitingConversationItsThread(YakTask $found): void

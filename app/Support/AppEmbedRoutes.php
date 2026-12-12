@@ -70,6 +70,8 @@ final class AppEmbedRoutes
         'threads.co-owner.check-access',
         'threads.co-owner.tag',
         'threads.co-owner.decline',
+        'threads.access-requests.approve',
+        'threads.access-requests.decline',
         'threads.retry',
         'threads.cancel',
         'threads.move',

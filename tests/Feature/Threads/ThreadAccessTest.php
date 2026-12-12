@@ -137,13 +137,13 @@ test('a private thread is missing from the thread log, costs, analytics and syst
         ->where('filters.repos', ['acme/api', 'secret/repo']));
 });
 
-test('the thread page answers 404 for a hidden thread and a missing one alike', function () {
+test('the thread page answers 403 for a hidden thread and 404 for a missing one', function () {
     $owner = User::factory()->create();
     $private = Thread::factory()->private($owner)->create();
     $team = Thread::factory()->create(['title' => 'Fix the cache']);
 
     $this->actingAs(User::factory()->create());
-    $this->get("/threads/{$private->public_id}")->assertNotFound();
+    $this->get("/threads/{$private->public_id}")->assertForbidden();
     $this->get('/threads/999999')->assertNotFound();
     $this->get("/threads/{$team->public_id}")->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('Threads/Show')

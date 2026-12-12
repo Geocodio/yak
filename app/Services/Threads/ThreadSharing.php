@@ -2,15 +2,19 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Jobs\SyncSandboxKeysJob;
+use App\Mail\ThreadAccessGivenMail;
 use App\Models\Thread;
+use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 /**
  * Changes who may see a thread. Only the root thread's owner may share (or
@@ -53,6 +57,63 @@ class ThreadSharing
         });
 
         $this->syncSandboxKeys($root);
+        $this->settleAccessRequests($root, $actor);
+    }
+
+    /**
+     * Shares a private thread with one more person and keeps everyone it is already shared with.
+     *
+     * @throws AuthorizationException
+     */
+    public function addPerson(Thread $thread, User $actor, User $person): void
+    {
+        $root = DB::transaction(function () use ($thread, $actor, $person): Thread {
+            $root = $this->lockedRoot($thread);
+
+            if (! app(ThreadAccess::class)->canShare($actor, $root)) {
+                throw new AuthorizationException('Only the owner can share a thread.');
+            }
+
+            if (! app(ThreadAccess::class)->canSee($person, $root)) {
+                ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $person->id]);
+            }
+
+            return $root;
+        });
+
+        $this->syncSandboxKeys($root);
+        $this->settleAccessRequests($root, $actor);
+    }
+
+    /**
+     * Closes the open access requests of everyone who can see the thread now, however they got access, and emails
+     * each of them once. A mail that cannot be queued is reported and does not undo the sharing change.
+     */
+    private function settleAccessRequests(Thread $root, User $actor): void
+    {
+        $answered = ThreadAccessRequest::query()
+            ->where('thread_id', $root->id)
+            ->where('status', ThreadAccessRequestStatus::Pending)
+            ->whereIn('user_id', app(ThreadAccess::class)->peopleWhoCanSee($root)->select('id'))
+            ->get()
+            ->filter(fn (ThreadAccessRequest $request): bool => ThreadAccessRequest::query()
+                ->whereKey($request->id)
+                ->where('status', ThreadAccessRequestStatus::Pending)
+                ->update(['status' => ThreadAccessRequestStatus::Approved, 'decided_at' => now()]) === 1);
+
+        if ($answered->isEmpty()) {
+            return;
+        }
+
+        ThreadShowChanged::publish($root->id);
+
+        foreach ($answered as $request) {
+            try {
+                Mail::to($request->user()->firstOrFail()->email)->queue(new ThreadAccessGivenMail($actor, $root));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
     }
 
     /**

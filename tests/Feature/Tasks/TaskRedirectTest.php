@@ -114,17 +114,20 @@ it('answers 404 for an unknown task', function () {
     $this->get('/tasks/987654')->assertNotFound();
 });
 
-it('answers 404 without a Location for a task on another person\'s private thread, by public or numeric id', function () {
+it('sends a task on another person\'s private thread to the page that takes an access request', function () {
     $thread = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
 
-    foreach ([$task->public_id, $task->id] as $key) {
-        $response = $this->get('/tasks/' . $key);
+    $this->get('/tasks/' . $task->public_id)->assertStatus(302)->assertRedirect(route('threads.show', $thread));
+    $this->followingRedirects()->get('/tasks/' . $task->public_id)->assertForbidden()->assertDontSee('Quarterly layoff plan');
+});
 
-        $response->assertNotFound();
-        expect($response->headers->has('Location'))->toBeFalse()
-            ->and($response->getContent())->not->toContain('Quarterly layoff plan');
-    }
+it('answers 404 without a Location for a numeric task id on another person\'s private thread', function () {
+    $task = YakTask::factory()->create(['thread_id' => Thread::factory()->private()->create()->id]);
+
+    $response = $this->get('/tasks/' . $task->id)->assertNotFound();
+
+    expect($response->headers->has('Location'))->toBeFalse();
 });
 
 it('redirects the owner of a private thread to it', function () {
@@ -217,7 +220,7 @@ it('creates no thread for a task the viewer cannot see', function () {
     $thread = Thread::factory()->private()->create();
     $task = YakTask::factory()->awaitingClarification()->create(['thread_id' => $thread->id]);
 
-    $this->get(route('tasks.show', $task))->assertNotFound();
+    $this->get(route('tasks.show', $task))->assertRedirect(route('threads.show', $thread));
 
     expect(Thread::query()->withoutGlobalScopes()->count())->toBe(1);
 });

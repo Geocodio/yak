@@ -68,7 +68,7 @@ it('a person the thread is shared with can open the thread that /clear starts', 
     $new = ClearCommand::apply($this->thread->refresh(), $this->head);
 
     $this->actingAs($guest)->get(route('threads.show', $new))->assertOk();
-    $this->actingAs($stranger)->get(route('threads.show', $new))->assertNotFound();
+    $this->actingAs($stranger)->get(route('threads.show', $new))->assertForbidden();
 });
 
 it('a /clear follow-up message switches threads without queueing a turn', function () {

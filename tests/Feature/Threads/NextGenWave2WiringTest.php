@@ -125,7 +125,7 @@ it('teleports a local session up into a private Yak thread that nobody else can 
         ->and(ThreadSession::query()->where('thread_id', $thread->id)->exists())->toBeTrue();
 
     foreach ([$other, $admin] as $stranger) {
-        $this->actingAs($stranger)->get(route('threads.show', $thread->public_id))->assertNotFound();
+        $this->actingAs($stranger)->get(route('threads.show', $thread->public_id))->assertForbidden();
         $this->actingAs($stranger)->getJson(route('threads.list', ['filter' => 'everyone']))->assertJsonCount(0, 'threads');
     }
 });

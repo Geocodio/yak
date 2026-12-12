@@ -70,7 +70,7 @@ it('answers 404 for a numeric GET of a thread hidden from the viewer', function 
     $hidden = Thread::factory()->private()->create();
 
     $this->actingAs(User::factory()->create())->get("/threads/{$hidden->id}")->assertNotFound();
-    $this->get("/threads/{$hidden->public_id}")->assertNotFound();
+    $this->get("/threads/{$hidden->public_id}")->assertForbidden();
 });
 
 it('answers 404 for a numeric GET of a thread that does not exist', function () {
