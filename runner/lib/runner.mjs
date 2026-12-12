@@ -2,22 +2,26 @@
 // stdin:  {type:'start',...} first, then user | interrupt | stop_agent | set_model | set_effort | end | tool_result | answer_question | decline_question.
 // stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines.
 import readline from 'node:readline';
+import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
 import { buildOptions } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createQuestionBridge } from './questions.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
+import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
 
 const SWEEP_DELAY_MS = 60_000;
 const KILL_GRACE_MS = 5_000;
+const MEMORY_POLL_MS = 5_000;
 const STOP_AGENT_TIMEOUT_MS = 15_000;
 // /proc start times have one-second resolution, so a process started right after the turn began can read slightly early.
 const START_TIME_TOLERANCE_MS = 1_000;
 
 export function createRunner({ query, tool, createSdkMcpServer, input, output, exit, environment = process.env,
   listProcesses = listSystemProcesses, kill = process.kill.bind(process), setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now,
-  agentUid = process.getuid?.() }) {
+  agentUid = process.getuid?.(), readMemory = readCgroupMemory, listMemoryProcesses = listMemoryUsers,
+  setPoller = (callback, delay) => setInterval(callback, delay).unref(), clearPoller = clearInterval, newUuid = randomUUID }) {
   const queue = [];
   let wake = null;
   let ended = false;
@@ -47,6 +51,29 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   const questions = createQuestionBridge({ write });
   const runnerLine = (event, extra = {}) => emit({ type: 'runner', event, ...extra });
   const describe = (error) => String(error?.stack || error?.message || error);
+
+  // The memory watchdog polls only while a turn runs and warns once per pressure episode.
+  let memoryTimer = null;
+  let memoryWarned = false;
+  let memoryWarnRatio = DEFAULT_WARN_RATIO;
+
+  function checkMemory() {
+    try {
+      const { usedBytes, limitBytes } = readMemory();
+      if (!limitBytes) return;
+      const ratio = usedBytes / limitBytes;
+      if (ratio < REARM_RATIO) { memoryWarned = false; return; }
+      if (memoryWarned || ratio < memoryWarnRatio) return;
+      memoryWarned = true;
+      const top = topMemoryUsers(listMemoryProcesses());
+      const uuid = newUuid();
+      queue.push({ type: 'user', message: { role: 'user', content: formatMemoryWarning(usedBytes, limitBytes, top) }, parent_tool_use_id: null, session_id: '', uuid, priority: 'now' });
+      wakeUp();
+      runnerLine('memory_pressure', { uuid, usedBytes, limitBytes, top: top.map(({ command, count, rssBytes }) => ({ command, count, rssBytes })) });
+    } catch { /* the watchdog must never disturb the message loop */ }
+  }
+  const startMemoryWatch = () => { if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS); };
+  const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; memoryWarned = false; };
 
   const cancelSweep = () => { if (sweepTimer) clearTimer(sweepTimer); sweepTimer = null; };
 
@@ -84,8 +111,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       return;
     }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
-    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; return; }
-    if (message.type === 'result') { cancelSweep(); sweepOwed = false; return; }
+    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); return; }
+    if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;
     const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
@@ -111,6 +138,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     const secrets = sensitiveValues(environment, start);
     redactor = createRedactor(secrets);
     hasSecrets = secrets.length > 0;
+    if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { yak: yak.server }, start.askUserQuestion ? questions.canUseTool : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
@@ -126,6 +154,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       if (!sawResult) throw error;
       runnerLine('exit_after_result', { error: describe(error) });
     }
+    stopMemoryWatch();
     runnerLine('done');
   }
 
@@ -160,6 +189,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       turnStartedAtMs = null;
       cancelSweep();
       sweepOwed = false;
+      startMemoryWatch();
       queue.push({
         type: 'user',
         message: { role: 'user', content: command.text },
@@ -212,6 +242,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   return {
     shutdown() {
       cancelSweep();
+      stopMemoryWatch();
       if (killTimer) clearTimer(killTimer);
       ended = true;
       yak.rejectAll('The runner shut down before Yak answered');

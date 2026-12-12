@@ -74,6 +74,11 @@ class FakeSandboxManager implements SandboxManager
         $this->move($thread, 'stop', [ThreadSandboxState::Running, ThreadSandboxState::Paused], ThreadSandboxState::Stopped, ['timeoutSeconds' => $timeoutSeconds]);
     }
 
+    public function setMemoryLimit(Thread $thread, string $limit): void
+    {
+        $this->calls[] = ['operation' => 'setMemoryLimit', 'threadId' => $thread->id, 'arguments' => ['limit' => $limit]];
+    }
+
     public function destroy(Thread $thread): void
     {
         $this->move($thread, 'destroy', [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped], ThreadSandboxState::Destroyed);

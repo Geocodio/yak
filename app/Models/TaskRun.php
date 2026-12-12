@@ -37,6 +37,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, array{calls: int, errors: int, ms: int}>|null $tool_breakdown
  * @property array<string, int>|null $api_retry_breakdown
  * @property array<string, mixed>|null $last_result_event
+ * @property list<array{at: string, limitBytes: int, usedBytes: ?int, action: 'restarted'|'raised'|'stopped'|'warned', raisedLimit: ?string, top: list<array{command: string, count: int, rssBytes: int}>}>|null $oom_events
+ * @property list<array{at: string, error: string}>|null $runner_errors
+ * @property array{category: string, summary: string, detail: string}|null $runner_failure
  * @property CarbonImmutable|null $completion_dispatched_at
  * @property CarbonImmutable|null $child_outcome_recorded_at
  */
@@ -78,6 +81,9 @@ class TaskRun extends Model
             'tool_breakdown' => 'json',
             'api_retry_breakdown' => 'json',
             'last_result_event' => 'array',
+            'oom_events' => 'array',
+            'runner_errors' => 'array',
+            'runner_failure' => 'array',
             'completion_dispatched_at' => 'datetime',
             'cost_usd' => 'decimal:4',
             'recorded_cost_usd' => 'decimal:4',

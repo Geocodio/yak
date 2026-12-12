@@ -4,6 +4,8 @@ namespace App\Services\Threads;
 
 use App\Agents\ClaudeCodeOutputParser;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\TaskStop;
+use App\Enums\StopKind;
 use App\Models\TaskRun;
 
 /**
@@ -18,6 +20,13 @@ final class TurnResult
             ? (int) $run->agent_started_at->diffInMilliseconds($run->finished_at, true)
             : 0;
 
+        if (! is_array($run->last_result_event) && $run->runner_failure !== null) {
+            return AgentRunResult::classifiedFailure(
+                new TaskStop(StopKind::YakStopped, $run->runner_failure['summary'], $run->runner_failure['detail']),
+                $run->runner_failure['category'],
+            );
+        }
+
         return self::fromEvent($run->last_result_event, (int) $run->assistant_turns, $durationMs, (float) $run->recorded_cost_usd);
     }
 
@@ -27,7 +36,7 @@ final class TurnResult
     public static function fromEvent(mixed $event, int $assistantMessages, int $durationMs, float $costUsd): AgentRunResult
     {
         if (! is_array($event)) {
-            return AgentRunResult::failure('The runner ended the turn without a result', '{}');
+            return AgentRunResult::failure('Claude Code stopped without sending a result, and the runner reported no error.', '{}');
         }
 
         $event['num_turns'] = $assistantMessages;

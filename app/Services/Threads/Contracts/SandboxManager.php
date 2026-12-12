@@ -31,6 +31,9 @@ interface SandboxManager
 
     public function stop(Thread $thread, int $timeoutSeconds): void;
 
+    /** Sets the memory cap of the thread's container, for example `8GB`; it applies from the next start. */
+    public function setMemoryLimit(Thread $thread, string $limit): void;
+
     public function destroy(Thread $thread): void;
 
     /**

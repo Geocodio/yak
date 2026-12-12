@@ -270,6 +270,7 @@
     "stackParent": null,
     "stopped": {
         "detail": "The test suite failed three times.",
+        "isSandboxOutOfMemory": false,
         "isWaitingForSetup": false,
         "kind": "yak_stopped",
         "nextStep": "Press Retry and Yak will try again.",

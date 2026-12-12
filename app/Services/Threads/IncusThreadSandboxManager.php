@@ -121,6 +121,11 @@ class IncusThreadSandboxManager implements SandboxManager
         $thread->update(['sandbox_ip' => null]);
     }
 
+    public function setMemoryLimit(Thread $thread, string $limit): void
+    {
+        $this->mustRun('memory limit', ['incus', 'config', 'set', $this->containerName($thread), "limits.memory={$limit}"]);
+    }
+
     public function destroy(Thread $thread): void
     {
         $result = Process::timeout(300)->run(['incus', 'delete', $this->containerName($thread), '--force']);

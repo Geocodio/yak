@@ -3,6 +3,8 @@
 namespace App\DataTransferObjects;
 
 use App\Enums\StopKind;
+use App\Services\Threads\SandboxMemory;
+use Carbon\CarbonImmutable;
 
 final readonly class TaskStop
 {
@@ -94,6 +96,56 @@ final readonly class TaskStop
             'Yak ran into a problem on its side and stopped before finishing.',
             $detail,
         );
+    }
+
+    private const string SANDBOX_OUT_OF_MEMORY = 'The sandbox ran out of memory';
+
+    /**
+     * @param  string  $summary  what happened, in one sentence starting "The sandbox ran out of memory"
+     */
+    public static function sandboxOutOfMemory(string $summary, string $detail): self
+    {
+        return new self(StopKind::YakStopped, $summary, $detail);
+    }
+
+    /**
+     * The stop for a sandbox that kept running out of memory, after Yak restarted it and, when the host had room, gave it more.
+     *
+     * @param  list<array{at: string, limitBytes: int, top: list<array{command: string, count: int, rssBytes: int}>}>  $events  every out-of-memory kill of the turn, oldest first
+     */
+    public static function sandboxOutOfMemoryAgain(array $events, ?string $biggerLimit, bool $hadRoomForBiggerLimit): self
+    {
+        $last = $events[count($events) - 1];
+        $limit = SandboxMemory::gigabytes($last['limitBytes']);
+
+        $summary = match (true) {
+            count($events) === 1 => "The sandbox ran out of memory ({$limit}) and Yak could not restart it.",
+            $biggerLimit !== null && $hadRoomForBiggerLimit => "The sandbox ran out of memory again after a restart and a larger limit ({$limit}).",
+            $biggerLimit !== null => "The sandbox ran out of memory again after a restart, and the host had no room to give it more than {$limit}.",
+            default => "The sandbox ran out of memory again after a restart ({$limit}).",
+        };
+
+        $lines = [];
+
+        foreach ($events as $event) {
+            $time = CarbonImmutable::parse($event['at'])->utc()->format('H:i') . ' UTC';
+            $lines[] = $time . ', limit ' . SandboxMemory::gigabytes($event['limitBytes']) . ': ' . (SandboxMemory::describeTop($event['top'], ' · ') ?: 'no process list');
+        }
+
+        return self::sandboxOutOfMemory($summary, implode("\n", $lines));
+    }
+
+    /**
+     * Claude Code was stopped over and over without the sandbox running out of memory.
+     */
+    public static function runnerStopped(string $summary, string $detail): self
+    {
+        return new self(StopKind::YakStopped, $summary, $detail);
+    }
+
+    public static function isSandboxOutOfMemoryStop(?string $summary): bool
+    {
+        return str_starts_with((string) $summary, self::SANDBOX_OUT_OF_MEMORY);
     }
 
     public static function deployPaused(string $detail): self
