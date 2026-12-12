@@ -80,6 +80,9 @@ yak_sandbox_base_version: 12
 # Set it in the installation's own variables, not here. Changing the script rebuilds yak-base, and
 # YAK_SANDBOX_BASE_EXTRAS_HASH makes the app rebuild every repo template from it.
 yak_sandbox_base_extras: ""
+# What those tools are and when to use them, shown to the agent in its system prompt.
+# Changing it needs no rebuild.
+yak_sandbox_base_extras_description: ""
 yak_sandbox_base_extras_hash: "{{ (yak_sandbox_base_extras | hash('sha1'))[:12] if yak_sandbox_base_extras | length > 0 else '' }}"
 yak_sandbox_base_marker: "base-version-{{ yak_sandbox_base_version }}{{ ('-' ~ yak_sandbox_base_extras_hash) if yak_sandbox_base_extras_hash else '' }}"
 

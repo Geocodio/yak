@@ -427,7 +427,9 @@
       sleep 2
     done
 
-    # Install Docker inside the container
+    # Install Docker inside the container. The script is one single-quoted
+    # argument: an apostrophe in it, also in a comment, ends it early and runs
+    # the remaining lines on the host.
     incus exec yak-base -- bash -euo pipefail -c '
       apt-get update
       apt-get install -y ca-certificates curl gnupg lsb-release git sudo
@@ -479,18 +481,18 @@
       curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
 
       # yq (YAML, like jq for JSON) and DuckDB (SQL over CSV, Parquet and
-      # JSON files) ship as single binaries; Ubuntu's packages are outdated
+      # JSON files) ship as single binaries; the Ubuntu packages are outdated
       # or missing. Versions are pinned so every build gets the same tools.
       ARCH=$(dpkg --print-architecture)
       curl -fsSL "https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_${ARCH}" -o /usr/local/bin/yq
       chmod 0755 /usr/local/bin/yq
       curl -fsSL "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-${ARCH}.tar.gz" \
-        | tar -xz -C /usr/local/bin duckdb
+        | tar -xz --no-same-owner -C /usr/local/bin duckdb
 
       # uv runs one-off Python with its dependencies (`uv run --with pandas
       # script.py`) without touching the system Python or the repository.
       curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-$(uname -m)-unknown-linux-gnu.tar.gz" \
-        | tar -xz -C /usr/local/bin --strip-components=1
+        | tar -xz --no-same-owner -C /usr/local/bin --strip-components=1
 
       # Language servers for the PHP and Node toolchains above, so the
       # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work

@@ -186,6 +186,10 @@ return [
         // the same way as one built from an older base_version.
         'base_extras_hash' => (string) env('YAK_SANDBOX_BASE_EXTRAS_HASH', ''),
 
+        // One line on the tools that script installs and what each is for.
+        // The system prompt shows it, so the agent knows they are there.
+        'base_extras_description' => (string) env('YAK_SANDBOX_BASE_EXTRAS_DESCRIPTION', ''),
+
         'cpu_limit' => (int) env('YAK_SANDBOX_CPU_LIMIT', 4),
         'memory_limit' => env('YAK_SANDBOX_MEMORY_LIMIT', '8GB'),
         // The larger limit a sandbox gets when it runs out of memory a second time in one turn, when the host has room for it.

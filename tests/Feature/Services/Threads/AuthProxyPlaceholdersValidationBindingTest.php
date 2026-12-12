@@ -42,6 +42,7 @@ it('resolves nothing for the sentinel when the address is unset or empty', funct
 })->with([null, '']);
 
 it('expires a validation placeholder after five minutes', function () {
+    $this->freezeSecond();
     $placeholder = $this->placeholders->issue('validation-7', $this->account, AuthProxyPlaceholders::VALIDATION_BINDING);
 
     $this->travel(299)->seconds();

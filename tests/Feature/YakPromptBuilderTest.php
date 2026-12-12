@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Models\Prompt;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\YakPromptBuilder;
@@ -42,6 +43,19 @@ test('system prompt tells the agent which tools every sandbox has', function (bo
         ->toContain('`hyperfine`')
         ->toContain('`pdftotext`');
 })->with([false, true]);
+
+test('system prompt lists the tools an installation adds, also when the prompt is customised', function () {
+    config()->set('yak.sandbox.base_extras_description', '`ogr2ogr` to convert shapefiles.');
+    Prompt::updateOrCreate(['slug' => 'system'], ['content' => 'Custom rules.', 'is_customized' => true]);
+
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create()))
+        ->toStartWith('Custom rules.')
+        ->toContain('INSTALLATION TOOLS: Every sandbox of this installation also has: `ogr2ogr` to convert shapefiles.');
+});
+
+test('system prompt has no installation tools section when the installation adds none', function () {
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create()))->not->toContain('INSTALLATION TOOLS');
+});
 
 test('only a thread prompt lets Claude edit its own pull request', function () {
     $task = YakTask::factory()->pending()->create();

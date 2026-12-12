@@ -479,7 +479,8 @@ it('runs an installation\'s own yak-base extras and rebuilds when they change', 
         ->toContain('touch /etc/yak/{{ yak_sandbox_base_marker }}')
         ->toContain('incus exec yak-base -- bash -euo pipefail /tmp/yak-base-extras.sh')
         ->and(file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2')))
-        ->toContain('YAK_SANDBOX_BASE_EXTRAS_HASH={{ yak_sandbox_base_extras_hash }}');
+        ->toContain('YAK_SANDBOX_BASE_EXTRAS_HASH={{ yak_sandbox_base_extras_hash }}')
+        ->toContain('YAK_SANDBOX_BASE_EXTRAS_DESCRIPTION={{ yak_sandbox_base_extras_description');
 });
 
 it('installs the language servers and data tools into yak-base', function () use ($incusTasks) {
@@ -509,4 +510,12 @@ it('matches thread preview hosts with a Host regex, since Caddy host wildcards c
 
     expect($template)->toContain('@threadPreview header_regexp Host ^t-[a-z0-9]+\.')
         ->not->toMatch('/@threadPreview host t-\*/');
+});
+
+it('has no apostrophe inside the single-quoted yak-base install script', function () {
+    $tasks = file_get_contents(base_path('ansible/roles/incus/tasks/main.yml'));
+
+    expect(preg_match("/incus exec yak-base -- bash -euo pipefail -c '\n(.*?)\n    '\n/s", $tasks, $script))->toBe(1)
+        ->and($script[1])->toContain('touch /etc/yak/')
+        ->not->toContain("'");
 });
