@@ -612,7 +612,7 @@
     done
 
     {% if yak_sandbox_base_extras | length > 0 %}
-    # This installation's own tools (yak_sandbox_base_extras), run last so
+    # The tools this installation adds (yak_sandbox_base_extras), run last so
     # they can build on everything above.
     incus file push /tmp/yak-base-extras.sh yak-base/tmp/yak-base-extras.sh --mode=0755
     incus exec yak-base -- bash -euo pipefail /tmp/yak-base-extras.sh
