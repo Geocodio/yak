@@ -479,7 +479,8 @@ it('runs an installation\'s own yak-base extras and rebuilds when they change', 
         ->toContain('touch /etc/yak/{{ yak_sandbox_base_marker }}')
         ->toContain('incus exec yak-base -- bash -euo pipefail /tmp/yak-base-extras.sh')
         ->and(file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2')))
-        ->toContain('YAK_SANDBOX_BASE_EXTRAS_HASH={{ yak_sandbox_base_extras_hash }}');
+        ->toContain('YAK_SANDBOX_BASE_EXTRAS_HASH={{ yak_sandbox_base_extras_hash }}')
+        ->toContain('YAK_SANDBOX_BASE_EXTRAS_DESCRIPTION={{ yak_sandbox_base_extras_description');
 });
 
 it('installs the language servers and data tools into yak-base', function () use ($incusTasks) {

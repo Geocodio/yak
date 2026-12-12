@@ -200,9 +200,12 @@ Every sandbox starts from the `yak-base` image. It ships PHP with Composer, Node
 yak_sandbox_base_extras: |
   apt-get install -y gdal-bin
   npm install -g mapshaper
+yak_sandbox_base_extras_description: >-
+  GDAL (`ogr2ogr`, `ogrinfo`) and `mapshaper` to inspect, convert and simplify shapefiles and GeoJSON.
 ```
 
 - The script runs as root inside the base image, after everything Yak installs, with `set -euo pipefail`. A failing command stops the build.
+- `yak_sandbox_base_extras_description` is added to the agent's system prompt. Without it, the agent rarely uses a tool it was not told about.
 - Changing the script rebuilds `yak-base` on the next playbook run. Each repository's sandbox template is then rebuilt on its next task.
 - For a tool that only one repository needs, use that repository's `.yak/setup.sh` instead. See [Repository config](repo-config.md).
 

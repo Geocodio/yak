@@ -33,10 +33,19 @@ class YakPromptBuilder
             'isThread' => $isThread,
         ]);
 
-        // Appended in code so a customised system prompt carries the section too.
+        // Appended in code so a customised system prompt carries the sections too.
         $severalPeople = Prompts::render('partials-several-people');
+        $prompt = str_contains($prompt, $severalPeople) ? $prompt : $prompt . "\n\n" . $severalPeople;
 
-        return str_contains($prompt, $severalPeople) ? $prompt : $prompt . "\n\n" . $severalPeople;
+        return $prompt . self::installationTools();
+    }
+
+    /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
+    private static function installationTools(): string
+    {
+        $description = trim((string) config('yak.sandbox.base_extras_description'));
+
+        return $description === '' ? '' : "\n\nINSTALLATION TOOLS: Every sandbox of this installation also has: {$description}";
     }
 
     /** A stored command renders only when it is a single line without backticks or control characters. */
