@@ -65,7 +65,7 @@ it('returns waking past the hold limit', function () {
 
     expect($outcome->state)->toBe('waking')->and($outcome->steps)->toContain('Starting the dev server');
     Sleep::assertSleptTimes(8);
-    Queue::assertPushed(StartThreadPreviewJob::class);
+    Queue::assertPushed(StartThreadPreviewJob::class, fn (StartThreadPreviewJob $job): bool => $job->queue === 'yak-deployments' && $job->timeout === 900);
 });
 
 it('returns waiting_for_slot at the cap with nothing to evict', function () {
