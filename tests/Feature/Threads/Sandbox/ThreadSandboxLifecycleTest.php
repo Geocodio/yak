@@ -396,6 +396,7 @@ test('the stopped sandbox is picked up by the next sweep once the push works', f
     app()->forgetInstance(ThreadSandbox::class);
 
     app(ThreadSandbox::class)->destroy($thread);
+    $this->travel(2)->hours();
     app(ThreadSandbox::class)->destroy($thread->fresh());
 
     expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)

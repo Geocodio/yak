@@ -117,3 +117,22 @@ test('destroy revokes the placeholders of every thread in the container', functi
 
     app(ThreadSandbox::class)->destroy($thread);
 });
+
+test('a failed wip push backs the stop and destroy sweeps off until the backoff expires', function () {
+    $thread = keepWorkThread($this->git, ThreadSandboxState::Paused);
+    $this->git->rejectPushes();
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+
+    app(ThreadSandbox::class)->stop($thread, true);
+    $callsAfterFirstAttempt = count($this->git->calls);
+
+    app(ThreadSandbox::class)->stop($thread->fresh(), true);
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+
+    expect($this->git->calls)->toHaveCount($callsAfterFirstAttempt);
+
+    $this->travel(2)->hours();
+    app(ThreadSandbox::class)->stop($thread->fresh(), true);
+
+    expect(count($this->git->calls))->toBeGreaterThan($callsAfterFirstAttempt);
+});

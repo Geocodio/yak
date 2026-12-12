@@ -32,6 +32,9 @@ class ThreadSandbox
 
     private const LOCK_SECONDS = 960;
 
+    /** Seconds the sweep leaves a sandbox alone after its work could not be pushed. */
+    private const PRESERVE_BACKOFF_SECONDS = 3600;
+
     public function __construct(
         private SandboxManager $sandboxes,
         private SandboxCapacity $capacity,
@@ -162,7 +165,7 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($thread->isSandboxBusy() || ! $this->exists($thread)) {
+            if ($thread->isSandboxBusy() || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
                 return;
             }
 
@@ -425,6 +428,10 @@ class ThreadSandbox
             return;
         }
 
+        if ($preserveWork && Cache::has($this->preserveBackoffKey($thread))) {
+            return;
+        }
+
         if ($thread->sandbox_state === ThreadSandboxState::Paused) {
             $this->sandboxes->resume($thread);
             $this->record($thread, ThreadSandboxState::Running);
@@ -497,6 +504,7 @@ class ThreadSandbox
             return true;
         } catch (Throwable $exception) {
             Log::error('Preserving work failed for a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+            Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
 
             return false;
         }
@@ -551,6 +559,11 @@ class ThreadSandbox
     private function sessionKey(Thread $thread): string
     {
         return "thread-sandbox:session:{$thread->id}";
+    }
+
+    private function preserveBackoffKey(Thread $thread): string
+    {
+        return "thread-sandbox:preserve-backoff:{$thread->id}";
     }
 
     private function holdKey(Thread $thread): string
