@@ -30,7 +30,7 @@ class ThreadShowChanged
 
     /**
      * One short string that changes whenever the question, repository, early warning,
-     * co-owner, stop or CI checks cards, the slash commands, the list or order of queued messages, the queue's pause or, once
+     * co-owner, stop or CI checks cards, the slash commands, the list or order of queued messages, the queue's pause, the open access requests or, once
      * the thread has shared work, its latest run change, the same for every viewer.
      */
     public static function key(int $threadId): string
@@ -61,6 +61,8 @@ class ThreadShowChanged
             ->selectRaw('max(artifacts.id) as file, max(artifact_versions.id) as version')
             ->first();
 
+        $accessRequestIds = DB::table('thread_access_requests')->where('thread_id', $threadId)->where('status', 'pending')->orderBy('id')->pluck('id')->all();
+
         $warning = $root?->early_warning === null ? null : (json_decode((string) $root->early_warning, true)['state'] ?? null);
 
         return substr(md5(json_encode([
@@ -71,7 +73,7 @@ class ThreadShowChanged
             $thread?->queue_paused_reason, $thread?->queue_paused_by_user_id,
             $thread?->shared_work_started_at === null ? null : DB::table('task_runs')->where('thread_id', $threadId)->max('id'),
             ThreadCiChecks::fingerprint($threadId),
-            $sharedFiles?->file, $sharedFiles?->version,
+            $sharedFiles?->file, $sharedFiles?->version, $accessRequestIds,
         ], JSON_THROW_ON_ERROR)), 0, 12);
     }
 }

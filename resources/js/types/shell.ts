@@ -22,7 +22,7 @@ export type ThreadListRow = {
     repo: string;
     step: string | null;
     status: 'running' | 'blocked' | 'paused' | 'stopped' | 'closed' | 'waiting_for_repository';
-    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | null;
+    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | null;
     needsYouLabel: string | null;
     needsYouDetail: string | null;
     isUnread: boolean;

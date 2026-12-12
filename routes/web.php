@@ -102,6 +102,7 @@ use App\Http\Controllers\Threads\Stack\StackShowController;
 use App\Http\Controllers\Threads\Stack\StackStopController;
 use App\Http\Controllers\Threads\StoreThreadController;
 use App\Http\Controllers\Threads\TerminalSessionController;
+use App\Http\Controllers\Threads\ThreadAccessRequestController;
 use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
@@ -473,6 +474,14 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.share.show');
     Route::put('threads/{thread}/share', [ThreadShareController::class, 'update'])
         ->name('threads.share.update');
+    // The person who asks cannot see the thread, so its id is not bound to the model.
+    Route::post('threads/{threadId}/access-request', [ThreadAccessRequestController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('threads.access-requests.store');
+    Route::post('threads/{thread}/access-requests/{accessRequest}/approve', [ThreadAccessRequestController::class, 'approve'])
+        ->name('threads.access-requests.approve');
+    Route::post('threads/{thread}/access-requests/{accessRequest}/decline', [ThreadAccessRequestController::class, 'decline'])
+        ->name('threads.access-requests.decline');
 
     // Device approval and teleport requests.
     Route::get('device', [DeviceApprovalController::class, 'show'])->name('device.show');
@@ -556,6 +565,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{repository}/fix', AskToFixController::class)
         ->name('threads.pull-requests.fix')
         ->where(['repository' => '[0-9]+']);
+
+    // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.
+    Route::get('threads/{unknownThread}', fn () => abort(404))->name('threads.unknown');
 });
 
 // Device flow and CLI API: no session, authenticated by signed codes or device tokens.

@@ -24,6 +24,7 @@ import environment from './environment'
 import pullRequest from './pull-request'
 import events from './events'
 import share from './share'
+import accessRequests from './access-requests'
 import teleportRequest from './teleport-request'
 import stack from './stack'
 import preview from './preview'
@@ -619,7 +620,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:28
+* @see app/Http/Controllers/Threads/ThreadController.php:29
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -634,7 +635,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:28
+* @see app/Http/Controllers/Threads/ThreadController.php:29
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -667,7 +668,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:28
+* @see app/Http/Controllers/Threads/ThreadController.php:29
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -677,7 +678,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:28
+* @see app/Http/Controllers/Threads/ThreadController.php:29
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1117,6 +1118,64 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
     method: 'head',
 })
 
+/**
+* @see routes/web.php:570
+* @route '/threads/{unknownThread}'
+*/
+export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: unknown.url(args, options),
+    method: 'get',
+})
+
+unknown.definition = {
+    methods: ["get","head"],
+    url: '/threads/{unknownThread}',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see routes/web.php:570
+* @route '/threads/{unknownThread}'
+*/
+unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { unknownThread: args }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            unknownThread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        unknownThread: args.unknownThread,
+    }
+
+    return unknown.definition.url
+            .replace('{unknownThread}', parsedArgs.unknownThread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see routes/web.php:570
+* @route '/threads/{unknownThread}'
+*/
+unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: unknown.url(args, options),
+    method: 'get',
+})
+
+/**
+* @see routes/web.php:570
+* @route '/threads/{unknownThread}'
+*/
+unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: unknown.url(args, options),
+    method: 'head',
+})
+
 const threads = {
     messages: Object.assign(messages, messages),
     agents: Object.assign(agents, agents),
@@ -1161,6 +1220,7 @@ const threads = {
     pullRequest: Object.assign(pullRequest, pullRequest),
     events: Object.assign(events, events),
     share: Object.assign(share, share),
+    accessRequests: Object.assign(accessRequests, accessRequests),
     teleportRequest: Object.assign(teleportRequest, teleportRequest),
     stack: Object.assign(stack, stack),
     preview: Object.assign(preview, preview),
@@ -1170,6 +1230,7 @@ const threads = {
     repositorySetup: Object.assign(repositorySetup, repositorySetup),
     repositories: Object.assign(repositories, repositories),
     pullRequests: Object.assign(pullRequests, pullRequests),
+    unknown: Object.assign(unknown, unknown),
 }
 
 export default threads

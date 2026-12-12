@@ -167,10 +167,10 @@ it('disables Previous step and Next step until there is a step to go to', functi
         ->assertNoJavaScriptErrors();
 });
 
-it('answers 404 for the page of a thread the viewer cannot see, so no log link opens', function () {
+it('refuses the page of a thread the viewer cannot see, so no log link opens', function () {
     $hidden = Thread::factory()->private()->create();
 
-    $this->get(route('threads.show', ['thread' => $hidden, 'log' => 2]))->assertNotFound();
+    $this->get(route('threads.show', ['thread' => $hidden, 'log' => 2]))->assertForbidden();
 });
 
 it('goes to the first result with Next step when a search has dropped the open step', function () {

@@ -25,7 +25,7 @@ it('tells the page whether the person can drive, which decides if the editor is 
     $this->actingAs($viewer)->get(route('threads.show', $thread))
         ->assertInertia(fn (Assert $page) => $page->where('canDrive', true));
 
-    $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertNotFound();
+    $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden();
 });
 
 it('registers the file routes under their names', function (string $name) {

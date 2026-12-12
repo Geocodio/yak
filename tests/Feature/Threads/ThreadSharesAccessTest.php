@@ -56,7 +56,7 @@ test('visibleTo and the task scope include shared threads', function () {
 
     $this->actingAs($stranger);
     expect(YakTask::count())->toBe(0);
-    $this->get("/threads/{$root->public_id}")->assertNotFound();
+    $this->get("/threads/{$root->public_id}")->assertForbidden();
 });
 
 test('deleting the user removes the share', function () {

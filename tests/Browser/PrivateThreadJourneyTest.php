@@ -38,7 +38,7 @@ test('journey 8: share a private thread, the teammate reads it, the owner takes 
         ->assertVisible('[data-testid="private-banner"]');
 
     $this->actingAs($teammate);
-    $this->get($threadUrl)->assertNotFound();
+    $this->get($threadUrl)->assertForbidden()->assertDontSee('Quarterly pricing notes');
     expect(json_encode($this->getJson('/threads/list?filter=everyone')->assertOk()->json()))->not->toContain('Quarterly pricing notes');
     expect(json_encode($this->getJson('/threads/list?search=Quarterly')->assertOk()->json()))->not->toContain('Quarterly pricing notes');
     visit('/threads/new')

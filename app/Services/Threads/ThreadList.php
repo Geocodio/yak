@@ -6,6 +6,7 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NeedsYouReason;
 use App\Enums\ReviewState;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadListStatus;
@@ -19,6 +20,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAccessRequest;
 use App\Models\ThreadAgent;
 use App\Models\ThreadStar;
 use App\Models\ThreadView;
@@ -354,6 +356,7 @@ class ThreadList
         $startOfDay = now()->startOfDay();
         $startOfWeek = now()->startOfWeek();
         $personReasons = ThreadCardsData::needsYouReasons($all, $user);
+        $accessRequests = self::accessRequestLabels($roots, $user);
         $stackStates = StackListing::states($roots->flatMap(fn (Thread $root) => $root->children));
         $rows = [];
 
@@ -368,6 +371,11 @@ class ThreadList
                 'canClose' => $child->isOpen(),
             ])->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $personReasons);
+
+            if ($row['needsYouReason'] === null && $root->isOpen() && isset($accessRequests[$root->id])) {
+                $row['needsYouReason'] = NeedsYouReason::AccessRequest->value;
+                $row['needsYouLabel'] = $accessRequests[$root->id];
+            }
 
             $needyChildren = array_values(array_filter($children, fn (array $child): bool => $child['needsYouReason'] !== null));
 
@@ -581,7 +589,10 @@ class ThreadList
                 ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
                     ->select('task_id')
                     ->where('status', CoOwnerRequestStatus::Pending)
-                    ->whereJsonContains('asked_user_ids', $user->id)));
+                    ->whereJsonContains('asked_user_ids', $user->id)))
+                // The owner may not be the person who started the thread, and only the owner can answer a request.
+                ->orWhere(fn (Builder $owned) => $owned->where('owner_user_id', $user->id)->where('visibility', ThreadVisibility::Private)
+                    ->whereIn('threads.id', ThreadAccessRequest::query()->select('thread_id')->where('status', ThreadAccessRequestStatus::Pending)));
         });
     }
 
@@ -593,6 +604,32 @@ class ThreadList
         $escape = self::LIKE_ESCAPE;
 
         return '%' . preg_replace('/[' . preg_quote($escape, '/') . '%_]/', $escape . '$0', Str::lower($search)) . '%';
+    }
+
+    /**
+     * Who asks for access to the viewer's own threads, in one line per thread id.
+     *
+     * @param  Collection<int, Thread>  $roots
+     * @return array<int, string>
+     */
+    private static function accessRequestLabels(Collection $roots, User $viewer): array
+    {
+        $ownIds = $roots->where('visibility', ThreadVisibility::Private)->where('owner_user_id', $viewer->id)->pluck('id')->all();
+
+        if ($ownIds === []) {
+            return [];
+        }
+
+        return ThreadAccessRequest::query()
+            ->with('user')
+            ->whereIn('thread_id', $ownIds)
+            ->where('status', ThreadAccessRequestStatus::Pending)
+            ->get()
+            ->groupBy('thread_id')
+            ->map(fn (Collection $requests): string => $requests->count() === 1
+                ? $requests->first()?->user?->name . ' asks for access'
+                : $requests->count() . ' people ask for access')
+            ->all();
     }
 
     /**

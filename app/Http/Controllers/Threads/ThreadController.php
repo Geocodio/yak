@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Threads;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
 use App\Http\Resources\ThreadCardsData;
@@ -37,6 +38,7 @@ class ThreadController extends Controller
 
         return Inertia::render('Threads/Show', [
             ...$page,
+            'accessRequests' => ThreadAccessRequestData::openFor($thread, $request->user()),
             'pullRequest' => ThreadPageData::webPullRequest($thread),
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),

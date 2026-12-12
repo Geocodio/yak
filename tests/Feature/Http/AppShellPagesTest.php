@@ -23,7 +23,7 @@ test('threads.show renders for the owner and 404s for others', function () {
     $thread = Thread::factory()->private($owner)->create();
 
     $this->actingAs($owner)->get(route('threads.show', $thread))->assertOk();
-    $this->actingAs($other)->get(route('threads.show', $thread))->assertNotFound();
+    $this->actingAs($other)->get(route('threads.show', $thread))->assertForbidden();
 });
 
 test('the thread list on a page contains only visible threads', function () {

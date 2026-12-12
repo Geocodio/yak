@@ -1,3 +1,5 @@
+import type { PersonRef } from '@/types/people';
+
 export type ThreadShareMode = 'only_me' | 'people' | 'everyone';
 
 /** Mirrors `ThreadShareController::show`. */
@@ -8,4 +10,18 @@ export type ThreadShareState = {
     secretFiles: string[];
     memoryFolder: string | null;
     memoryFiles: string[];
+};
+
+/** Mirrors `ThreadAccessRequestData::openFor`: the requests the owner can decide on. */
+export type ThreadAccessRequests = {
+    requests: { id: number; person: PersonRef }[];
+    secretFiles: string[];
+};
+
+/** Mirrors `ThreadUnavailableData::for`: a thread link that does not open for this person. */
+export type ThreadUnavailableData = {
+    state: 'private' | 'missing';
+    threadId: string | null;
+    owner: { name: string; firstName: string } | null;
+    request: 'none' | 'pending' | 'declined';
 };
