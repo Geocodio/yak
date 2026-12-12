@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -146,6 +147,20 @@ it('dismisses a review with a message', function () {
 
         return str_contains((string) $request->body(), 'Superseded');
     });
+});
+
+it('treats a comment review as already dismissed and still fails on other rejections', function () {
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'x', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/api/pulls/42/reviews/77/dismissals' => Http::response(['message' => 'Validation Failed', 'errors' => ['Can not dismiss a commented pull request review']], 422),
+        'api.github.com/repos/acme/api/pulls/42/reviews/78/dismissals' => Http::response(['message' => 'Validation Failed', 'errors' => ['Something else']], 422),
+    ]);
+
+    $service = app(GitHubAppService::class);
+    $service->dismissPullRequestReviewOrFail(12345, 'acme/api', 42, 77, 'Superseded.');
+
+    expect(fn () => $service->dismissPullRequestReviewOrFail(12345, 'acme/api', 42, 78, 'Superseded.'))
+        ->toThrow(RequestException::class);
 });
 
 it('lists review threads with isResolved and comment database ids', function () {
