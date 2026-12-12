@@ -462,3 +462,20 @@ it('forces a full review from approval level 2 up', function () {
     expect($ctx['review_scope'])->toBe('full')->and($ctx['incremental_base_sha'])->toBeNull()
         ->and($ctx['author'])->toBe('m')->and($ctx['base_ref'])->toBe('main');
 });
+
+it('stores a review task for a pull request with a very long multibyte description', function () {
+    Bus::fake();
+    $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    $body = str_repeat('🚀 更新 ünïcödé ', 20000);
+
+    $task = app(EnqueuePrReview::class)($repo, [
+        'html_url' => 'https://github.com/acme/api/pull/42', 'number' => 42,
+        'title' => 'chore(deps): bump the composer group',
+        'body' => $body,
+        'head' => ['ref' => 'x', 'sha' => 'sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+        'user' => ['login' => 'm'],
+    ], 'full');
+
+    expect(strlen($task->fresh()->context))->toBeGreaterThan(65535)
+        ->and(json_decode($task->fresh()->context, true)['body'])->toBe($body);
+});
