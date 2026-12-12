@@ -118,6 +118,7 @@ export type StopData = {
     detail: string | null;
     nextStep: string;
     isWaitingForSetup: boolean;
+    isSandboxOutOfMemory: boolean;
 } | null;
 
 export type MediaItem = {

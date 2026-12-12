@@ -6,6 +6,7 @@ use App\DataTransferObjects\RunStats;
 use App\Models\TaskLog;
 use App\Models\YakTask;
 use App\Services\TaskLogger;
+use App\Services\Threads\SandboxMemory;
 use App\Support\SecretRedactor;
 
 class StreamEventHandler
@@ -155,10 +156,36 @@ class StreamEventHandler
             TaskLogger::error($this->task, "Agent runner error: {$error}");
         }
 
+        if (($event['event'] ?? null) === 'memory_pressure') {
+            $this->logMemoryPressure($event);
+        }
+
         if (($event['event'] ?? null) === 'swept' && is_array($event['commands'] ?? null)) {
             $commands = implode(', ', array_filter($event['commands'], 'is_string'));
             TaskLogger::info($this->task, 'Stopped leftover processes after the final answer: ' . SecretRedactor::redact($commands));
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function logMemoryPressure(array $event): void
+    {
+        $used = is_numeric($event['usedBytes'] ?? null) ? (int) $event['usedBytes'] : null;
+        $limit = is_numeric($event['limitBytes'] ?? null) ? (int) $event['limitBytes'] : null;
+        $top = [];
+
+        foreach (is_array($event['top'] ?? null) ? $event['top'] : [] as $process) {
+            if (is_array($process) && is_string($process['command'] ?? null) && is_numeric($process['count'] ?? null) && is_numeric($process['rssBytes'] ?? null)) {
+                $top[] = ['command' => SecretRedactor::redact($process['command']), 'count' => (int) $process['count'], 'rssBytes' => (int) $process['rssBytes']];
+            }
+        }
+
+        $usage = $used !== null && $limit !== null
+            ? 'Sandbox memory at ' . number_format($used / 1024 ** 3, 1) . ' of ' . SandboxMemory::gigabytes($limit)
+            : 'Sandbox memory is nearly full';
+
+        TaskLogger::warning($this->task, $usage . '; told Claude to free memory.' . ($top === [] ? '' : ' Largest: ' . SandboxMemory::describeTop($top) . '.'));
     }
 
     /**

@@ -52,6 +52,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $effort
  * @property string|null $runner_effort
  * @property bool $fresh_session_pending
+ * @property int $sandbox_oom_kills_seen
+ * @property bool $needs_sandbox_restart
+ * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
  * @property int|null $parent_thread_id
@@ -133,6 +136,8 @@ class Thread extends Model
         'lock_holder' => 'none',
         'owner_side' => 'yak',
         'fresh_session_pending' => false,
+        'sandbox_oom_kills_seen' => 0,
+        'needs_sandbox_restart' => false,
     ];
 
     /**
@@ -155,6 +160,8 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
+            'needs_sandbox_restart' => 'boolean',
+            'oom_restart' => 'array',
             'slash_commands' => 'array',
             'wip_rescue' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',

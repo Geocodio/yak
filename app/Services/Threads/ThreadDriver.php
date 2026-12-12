@@ -348,6 +348,14 @@ class ThreadDriver
             ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
         }
 
+        if ($run !== null && ($line['type'] ?? null) === 'runner' && ($line['event'] ?? null) === 'memory_pressure') {
+            app(SandboxMemory::class)->recordWarning($run, $line);
+        }
+
+        if ($run !== null && ($runnerError = StreamEventHandler::runnerError($line)) !== null && $runnerError !== '') {
+            app(RunnerFailures::class)->record($run, $runnerError);
+        }
+
         if ($run !== null && ($sharedName = SharedFileWrites::nameFrom($line)) !== null) {
             $events[] = fn () => CollectSharedFileJob::dispatch($thread->id, $run->id, $sharedName)->delay(now()->addSeconds(2));
         }

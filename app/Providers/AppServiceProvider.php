@@ -20,6 +20,7 @@ use App\Services\Threads\RedisBrokerStreams;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Support\PublicId;
+use App\Support\ThreadUnavailablePage;
 use Carbon\CarbonImmutable;
 use Cbox\TelemetryUi\Facades\TelemetryUi;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -34,6 +35,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -98,6 +100,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->applyEditableSettings();
+        Inertia::handleExceptionsUsing(ThreadUnavailablePage::for(...));
 
         foreach (['thread', 'child', 'task', 'deployment'] as $parameter) {
             Route::pattern($parameter, PublicId::ROUTE_PATTERN);

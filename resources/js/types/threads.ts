@@ -3,6 +3,7 @@ import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
+import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
@@ -244,7 +245,7 @@ export type ThreadMilestone = {
 };
 
 /** Why a thread stopped; mirrors `App\Services\Tasks\TaskStopSummary`. `cancelled` is a cancelled head task. */
-export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean };
+export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean };
 
 /** One GitHub check of the head commit; mirrors `App\Services\Threads\ThreadCiChecks`. */
 export type ThreadCiCheck = { name: string; status: 'failed' | 'running' | 'passed' | 'skipped'; url: string | null; startedAt: string | null; durationSeconds: number | null; title: string | null; alsoFailsOnDefaultBranch: boolean | null };
@@ -287,6 +288,7 @@ export type ThreadResearchReport = {
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {
+    accessRequests: ThreadAccessRequests | null;
     thread: ThreadData;
     canDrive: boolean;
     diffTotals: { additions: number; deletions: number; filesCount: number } | null;
@@ -438,6 +440,15 @@ export type ThreadChannelCard = {
     mentions: string[];
 };
 
+/** A sandbox memory notice in the conversation; mirrors `App\Http\Resources\ThreadMessagesData`. */
+export type ThreadSandboxMemory = {
+    kind: 'restarted' | 'raised' | 'warned';
+    title: string;
+    body: string;
+    processes: { command: string; count: number; memory: string }[];
+    footer: string;
+};
+
 export type ThreadMessage = {
     id: string;
     /** Set when the message came from Slack, Linear or email; shown as a card around its text. */
@@ -448,6 +459,8 @@ export type ThreadMessage = {
     answeredQuestions?: ThreadAnsweredQuestions | null;
     /** Set when the message is a set of notes pinned to the work; shown as a card of numbered notes. */
     noteSet?: ThreadNoteSet | null;
+    /** Set when the row is a notice about the sandbox's memory rather than a message. */
+    sandboxMemory?: ThreadSandboxMemory | null;
     /** Set when the message is a request that waited on a decision, or the pick or mix that settles one. */
     decision?: { id: number; role: 'request' | 'both' | 'pick' | 'mix' | 'withdrawn' } | null;
     uuid: string | null;

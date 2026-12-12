@@ -17,11 +17,14 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
+use App\Services\Threads\RunnerRecovery;
+use App\Services\Threads\SandboxMemory;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadOrigin;
 use App\Support\AttachmentReferences;
 use App\Support\ChannelCard;
 use App\Support\Markdown;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -36,7 +39,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
- * @phpstan-type MessageRow array{decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+ * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
  */
 final class ThreadMessagesData
 {
@@ -81,6 +84,11 @@ final class ThreadMessagesData
 
             // A steer keeps its own text, so it still shows once its pending row is drained.
             if ($row->kind === TurnMessageKind::Steer && $steer === null && blank($row->text)) {
+                continue;
+            }
+
+            // A message Yak re-sends to a restarted runner is no request.
+            if ($row->intent === RunnerRecovery::INTENT) {
                 continue;
             }
 
@@ -174,6 +182,8 @@ final class ThreadMessagesData
             ];
         }
 
+        $messages = self::withSandboxMemory($thread, $messages, $person);
+
         $root = $thread->tasks()->oldest()->first()?->rootTask();
 
         // The first turn writes its message row later, so until a run exists the starting request is the pending message.
@@ -221,6 +231,106 @@ final class ThreadMessagesData
         }
 
         return self::withNoteAuthors($thread, $messages);
+    }
+
+    /**
+     * Puts the sandbox memory notices of the thread's runs into the conversation where they happened.
+     *
+     * @param  list<MessageRow>  $messages
+     * @return list<MessageRow>
+     */
+    private static function withSandboxMemory(Thread $thread, array $messages, Closure $person): array
+    {
+        $notices = [];
+
+        foreach (TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('oom_events')->orderBy('id')->get(['id', 'oom_events']) as $run) {
+            foreach ($run->oom_events ?? [] as $index => $event) {
+                if ($event['action'] !== 'stopped') {
+                    $notices[] = self::sandboxMemoryRow("sandbox-memory-{$run->id}-{$index}", $event, $person);
+                }
+            }
+        }
+
+        if ($notices === []) {
+            return $messages;
+        }
+
+        foreach ($notices as $notice) {
+            $position = count($messages);
+
+            foreach ($messages as $index => $message) {
+                if ($message['sentAt'] > $notice['sentAt']) {
+                    $position = $index;
+
+                    break;
+                }
+            }
+
+            array_splice($messages, $position, 0, [$notice]);
+        }
+
+        return $messages;
+    }
+
+    /**
+     * @param  array{at: string, limitBytes: int, usedBytes: ?int, action: string, raisedLimit: ?string, top: list<array{command: string, count: int, rssBytes: int}>}  $event
+     * @return MessageRow
+     */
+    private static function sandboxMemoryRow(string $id, array $event, Closure $person): array
+    {
+        $limit = SandboxMemory::gigabytes($event['limitBytes']);
+        $raised = $event['raisedLimit'] === null ? null : SandboxMemory::gigabytes(SandboxMemory::bytes($event['raisedLimit']));
+        $used = $event['usedBytes'] === null ? null : number_format($event['usedBytes'] / 1024 ** 3, 1);
+
+        [$title, $body, $footer] = match ($event['action']) {
+            'warned' => [
+                'The sandbox is close to its memory limit',
+                $used === null ? "The sandbox is close to its {$limit} limit." : "It is using {$used} of {$limit}.",
+                'Yak asked Claude to stop processes it no longer needs.',
+            ],
+            'raised' => [
+                "The sandbox ran out of memory again, so Yak gave it {$raised}",
+                "It reached its {$limit} limit a second time and Claude Code was stopped. Yak restarted the sandbox with {$raised}.",
+                'Claude picks up where it left off.',
+            ],
+            default => [
+                'The sandbox ran out of memory, so Yak restarted it',
+                "It reached its {$limit} limit and Claude Code was stopped. Yak restarted the sandbox, which ended the processes left running.",
+                'Claude picks up where it left off.',
+            ],
+        };
+
+        return [
+            'id' => $id,
+            'noteSet' => null,
+            'decision' => null,
+            'channelCard' => null,
+            'sandboxMemory' => [
+                'kind' => $event['action'] === 'warned' ? 'warned' : ($event['action'] === 'raised' ? 'raised' : 'restarted'),
+                'title' => $title,
+                'body' => $body,
+                'processes' => array_map(fn (array $process): array => ['command' => $process['command'], 'count' => $process['count'], 'memory' => SandboxMemory::gigabytes($process['rssBytes'])], $event['top']),
+                'footer' => $footer,
+            ],
+            'uuid' => null,
+            'text' => $title,
+            ...self::author(null, 'Yak'),
+            'author' => $person(null, 'Yak'),
+            'isRetry' => false,
+            'retryNumber' => null,
+            'model' => null,
+            'effort' => null,
+            'state' => 'read',
+            'canEditText' => false,
+            'intent' => null,
+            'sendKey' => null,
+            'mode' => null,
+            'sentAt' => CarbonImmutable::parse($event['at'])->toIso8601String(),
+            'readAfterSequence' => null,
+            'bodyHtml' => '',
+            'attachments' => [],
+            'attachmentIds' => [],
+        ];
     }
 
     /**

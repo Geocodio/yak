@@ -62,6 +62,9 @@ class TurnFinisher
 
         app(ThreadNotes::class)->settleAtTurnEnd($run, $to);
 
+        // Nothing of an ended turn is still waiting to be read: what Claude started is done, the rest is cancelled or goes back to the queue.
+        app(ThreadTurns::class)->cancelMessages($run);
+
         // A failure that blocked the thread leaves the queue unpaused: the block holds it and lifts it when it clears.
         if (in_array($to, [TurnState::Failed, TurnState::StoppedByGuard], true) && $thread->blocked_reason === null) {
             app(ThreadQueue::class)->pauseLocked($thread, QueuePauseReason::Failed, null);
@@ -80,7 +83,9 @@ class TurnFinisher
             'lock_holder' => ThreadLockHolder::None,
             'lock_turn_id' => null,
             'last_activity_at' => now(),
-        ] + ($wasRunning ? ['runner_state' => RunnerState::Idle] : []));
+        ] + ($wasRunning ? ['runner_state' => RunnerState::Idle] : [])
+            // A sandbox that ran with a raised memory limit starts again at the normal limit the next time it wakes.
+            + (in_array('raised', array_column($run->oom_events ?? [], 'action'), true) ? ['needs_sandbox_restart' => true] : []));
 
         $events[] = $to === TurnState::Completed ? new TurnCompleted($run) : new TurnFailed($run);
 

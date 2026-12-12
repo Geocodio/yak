@@ -9,4 +9,5 @@ enum NeedsYouReason: string
     case CoOwner = 'co_owner';
     case EarlyWarning = 'early_warning';
     case RepositoryQuestion = 'repository_question';
+    case AccessRequest = 'access_request';
 }

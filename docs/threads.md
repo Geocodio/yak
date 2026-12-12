@@ -170,7 +170,9 @@ A thread started on Yak is visible to the team by default. Select the share butt
 | **People I pick** | You, and the people you pick (the whole conversation, the changes and the details) | You and the people you pick |
 | **Everyone on the team** | Anyone with a Yak account on the team | Anyone on the team |
 
-A private thread (**Only me** or **People I pick**) is hidden from everyone else, administrators included. It does not appear in their list, and its address answers as if it did not exist. The thread shows a **Private** badge.
+A private thread (**Only me** or **People I pick**) is hidden from everyone else, administrators included. It does not appear in their list. The thread shows a **Private** badge.
+
+A signed-in teammate who opens the link of a private thread sees that it exists and who owns it, but not its title, repository or content. They can select **Request access**. The owner gets an email, the thread moves to **Needs you** in the owner's list, and a card at the top of the thread offers **Give access** and **Decline**. Access covers the thread and its sub-threads and is the same as **People I pick**. After a decline, the person can ask again the next day. Someone who is not signed in only sees the sign-in page.
 
 The dialog warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, so everyone you share with can read what Claude saw.
 

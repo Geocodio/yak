@@ -2052,13 +2052,20 @@ GRAPHQL;
     ): void {
         $token = $this->getInstallationToken($installationId);
 
-        Http::withToken($token)
+        $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->put("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews/{$reviewId}/dismissals", [
                 'message' => $message,
                 'event' => 'DISMISS',
-            ])
-            ->throw();
+            ]);
+
+        // GitHub only dismisses approvals and change requests. A comment review blocks nothing, so
+        // there is nothing to dismiss and the review counts as superseded.
+        if ($response->status() === 422 && str_contains((string) $response->body(), 'Can not dismiss a commented pull request review')) {
+            return;
+        }
+
+        $response->throw();
     }
 
     /**

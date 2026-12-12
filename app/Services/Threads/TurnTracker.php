@@ -20,6 +20,13 @@ class TurnTracker
     /** @var array<string, TurnMessageState> */
     private array $uuids = [];
 
+    /**
+     * Uuids of messages the runner pushed into the session on its own. They never hold the turn open.
+     *
+     * @var array<string, true>
+     */
+    private array $ignoredUuids = [];
+
     private int $backgroundTaskCount = 0;
 
     private int $agentTaskCount = 0;
@@ -68,7 +75,17 @@ class TurnTracker
 
     public function track(string $uuid): void
     {
-        $this->uuids[$uuid] ??= TurnMessageState::Sent;
+        if (! isset($this->ignoredUuids[$uuid])) {
+            $this->uuids[$uuid] ??= TurnMessageState::Sent;
+        }
+    }
+
+    private function ignore(string $uuid): void
+    {
+        if ($uuid !== '') {
+            $this->ignoredUuids[$uuid] = true;
+            unset($this->uuids[$uuid]);
+        }
     }
 
     /**
@@ -157,6 +174,9 @@ class TurnTracker
                     $ends = true;
                 }
                 break;
+            case $type === 'runner' && ($line['event'] ?? null) === 'memory_pressure':
+                $this->ignore((string) ($line['uuid'] ?? ''));
+                break;
             case $type === 'runner' && ($line['event'] ?? null) === 'interrupted':
                 $this->interrupted = true;
                 break;
@@ -209,6 +229,7 @@ class TurnTracker
             'ignores_agent_tasks' => $this->ignoresAgentTasks,
             'waiting_request_grace_seconds' => $this->waitingRequestGraceSeconds,
             'agent_task_count' => $this->agentTaskCount,
+            'ignored_uuids' => array_keys($this->ignoredUuids),
             'uuids' => array_map(fn (TurnMessageState $state) => $state->value, $this->uuids),
             'background_task_count' => $this->backgroundTaskCount,
             'open_tool_uses' => array_keys($this->openToolUses),
@@ -236,6 +257,7 @@ class TurnTracker
     {
         $tracker = new self((int) $state['grace_seconds'], (bool) ($state['ignores_agent_tasks'] ?? false), (int) ($state['waiting_request_grace_seconds'] ?? 2));
         $tracker->uuids = array_map(fn (string $value) => TurnMessageState::from($value), $state['uuids'] ?? []);
+        $tracker->ignoredUuids = array_fill_keys($state['ignored_uuids'] ?? [], true);
         $tracker->backgroundTaskCount = (int) ($state['background_task_count'] ?? 0);
         $tracker->agentTaskCount = (int) ($state['agent_task_count'] ?? 0);
         $tracker->openToolUses = array_fill_keys($state['open_tool_uses'] ?? [], true);
@@ -270,7 +292,7 @@ class TurnTracker
      */
     private function advance(string $uuid, ?TurnMessageState $incoming): array
     {
-        if ($uuid === '' || $incoming === null) {
+        if ($uuid === '' || $incoming === null || isset($this->ignoredUuids[$uuid])) {
             return [];
         }
 

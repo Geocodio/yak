@@ -192,6 +192,8 @@ return [
 
         'cpu_limit' => (int) env('YAK_SANDBOX_CPU_LIMIT', 4),
         'memory_limit' => env('YAK_SANDBOX_MEMORY_LIMIT', '8GB'),
+        // The larger limit a sandbox gets when it runs out of memory a second time in one turn, when the host has room for it.
+        'oom_retry_memory_limit' => env('YAK_SANDBOX_OOM_RETRY_MEMORY_LIMIT', '12GB'),
         'disk_limit' => env('YAK_SANDBOX_DISK_LIMIT', '30GB'),
         'workspace_path' => env('YAK_SANDBOX_WORKSPACE_PATH', '/workspace'),
         // A family alias, resolved to the newest model of that family when a child starts.

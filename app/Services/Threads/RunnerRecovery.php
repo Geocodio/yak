@@ -2,15 +2,20 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\TaskStop;
 use App\Enums\RunnerState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
+use App\Models\ClaudeAccount;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -23,11 +28,19 @@ use Throwable;
  */
 class RunnerRecovery
 {
+    /** The intent of a message Yak re-sends to a restarted runner; the conversation does not show it as a request. */
+    public const INTENT = 'recovery';
+
+    private const OUT_OF_MEMORY_RESTART_SECONDS = 300;
+
     public const CONTINUATION_TEXT = 'Yak restarted while you were working. Continue the task from where you left off.';
 
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly TurnFinisher $finisher,
+        private readonly SandboxMemory $memory,
+        private readonly ThreadSandbox $sandbox,
+        private readonly RunnerFailures $failures,
     ) {}
 
     /**
@@ -49,9 +62,23 @@ class RunnerRecovery
         // The runner that held the agents is replaced, and a new one cannot report them.
         app(ThreadAgents::class)->failRunning($thread, $events);
 
-        if ((int) $run->getAttribute('restart_count') >= (int) config('yak.threads.runner_restart_cap')) {
-            $this->finisher->finish($thread, $run, TurnState::Failed, $events);
-            $thread->forceFill(['runner_state' => RunnerState::None]);
+        // The restart after an out-of-memory kill is under way outside this lock.
+        if ($thread->oom_restart !== null) {
+            return;
+        }
+
+        $isOverCap = (int) $run->getAttribute('restart_count') >= (int) config('yak.threads.runner_restart_cap');
+
+        if ($isOverCap) {
+            $kill = $this->memory->newOutOfMemoryKill($thread);
+
+            if ($kill !== null) {
+                $this->handleOutOfMemory($thread, $run, null, $kill, $events, mustStop: true);
+
+                return;
+            }
+
+            $this->fail($thread, $run, $this->failures->describe($run), $events);
 
             return;
         }
@@ -68,6 +95,163 @@ class RunnerRecovery
             return;
         }
 
+        $kill = $this->memory->newOutOfMemoryKill($thread);
+
+        if ($kill !== null) {
+            $this->handleOutOfMemory($thread, $run, $account, $kill, $events);
+
+            return;
+        }
+
+        $this->restartRunner($thread, $run, $account, null, countsTowardCap: true);
+    }
+
+    /**
+     * The first out-of-memory kill of a turn restarts the sandbox, the second restarts it with a larger limit
+     * when the host has room for one, and the third stops the turn. The runner restarts that follow do not
+     * count toward the generic restart cap.
+     *
+     * @param  array{limitBytes: int, usedBytes: ?int, top: list<array{command: string, count: int, rssBytes: int}>}  $kill
+     * @param  list<object>  $events
+     */
+    private function handleOutOfMemory(Thread $thread, TaskRun $run, ?ClaudeAccount $account, array $kill, array &$events, bool $mustStop = false): void
+    {
+        $history = $run->oom_events ?? [];
+        $occurrence = count(array_filter($history, fn (array $event): bool => $event['action'] !== 'warned')) + 1;
+        $biggerLimit = (string) config('yak.sandbox.oom_retry_memory_limit');
+        $hadRoom = $occurrence === 2 && $this->memory->hostHasRoomFor($biggerLimit);
+
+        $action = match (true) {
+            $mustStop || $account === null => 'stopped',
+            $occurrence === 1 => 'restarted',
+            $hadRoom => 'raised',
+            default => 'stopped',
+        };
+
+        $history[] = [
+            'at' => now()->toDateTimeString(),
+            'limitBytes' => $kill['limitBytes'],
+            'usedBytes' => $kill['usedBytes'],
+            'action' => $action,
+            'raisedLimit' => $action === 'raised' ? $biggerLimit : null,
+            'top' => $kill['top'],
+        ];
+        $run->forceFill(['oom_events' => $history])->save();
+
+        if ($action === 'stopped') {
+            $this->failOutOfMemory($thread, $run, $events);
+
+            return;
+        }
+
+        $limit = SandboxMemory::gigabytes($kill['limitBytes']);
+        $processes = $kill['top'] === [] ? '' : ' The processes holding the most memory were ' . SandboxMemory::describeTop($kill['top']) . '.';
+        $note = $action === 'raised'
+            ? "The sandbox ran out of memory again at its {$limit} limit and Claude Code was killed.{$processes} Yak restarted the sandbox with a larger limit of {$biggerLimit}, which ended every process left running, and resumed your session. "
+            : "The sandbox ran out of memory at its {$limit} limit and Claude Code was killed.{$processes} Yak restarted the sandbox, which ended every process left running, and resumed your session. ";
+        $note .= 'Because the sandbox restarted, start again any services or containers you need, for example with docker compose. Stop the processes you start when you are done with them, and do not leave test runs, browsers or servers running in the background.';
+
+        // Only the decision is recorded under the thread lock. The restart takes a minute, so a job does it
+        // and takes the lock again to start the runner; the marker keeps every other restart path away until then.
+        $thread->forceFill([
+            'oom_restart' => ['memory_limit' => $action === 'raised' ? $biggerLimit : null, 'note' => $note, 'occurrence' => $occurrence],
+            'runner_restart_at' => now()->addSeconds(self::OUT_OF_MEMORY_RESTART_SECONDS),
+        ]);
+        $events[] = fn () => RestartSandboxAfterOutOfMemoryJob::dispatch($thread->id);
+    }
+
+    /**
+     * Finishes the restart that handleOutOfMemory decided on: restarts the sandbox outside any lock, then starts
+     * the runner with the note. A restart that fails ends the turn with the out-of-memory stop. Safe to call twice:
+     * the first call clears the marker.
+     */
+    public function finishOutOfMemoryRestart(int $threadId): void
+    {
+        $lock = Cache::lock("thread-oom-restart:{$threadId}", self::OUT_OF_MEMORY_RESTART_SECONDS);
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $thread = Thread::query()->find($threadId);
+            $pending = $thread?->oom_restart;
+
+            if ($thread === null || $pending === null) {
+                return;
+            }
+
+            $restarted = false;
+
+            try {
+                $restarted = $this->sandbox->restart($thread, $pending['memory_limit']);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+
+            $events = [];
+
+            DB::transaction(function () use ($threadId, $pending, $restarted, &$events): void {
+                $thread = Thread::query()->lockForUpdate()->find($threadId);
+
+                if ($thread === null || $thread->oom_restart === null) {
+                    return;
+                }
+
+                $thread->forceFill(['oom_restart' => null]);
+                $run = ThreadTurns::runningTurn($thread);
+                $account = $run === null ? null : ($run->claudeAccount ?? $thread->claudeAccount);
+
+                if ($run !== null && ($restarted && $account !== null)) {
+                    $this->restartRunner($thread, $run, $account, $pending['note'], countsTowardCap: false);
+                } elseif ($run !== null) {
+                    $this->failOutOfMemory($thread, $run, $events);
+                }
+
+                $thread->save();
+            });
+
+            $this->finisher->dispatch($events);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Ends the turn with the out-of-memory stop worded from the turn's recorded kills.
+     *
+     * @param  list<object>  $events
+     */
+    private function failOutOfMemory(Thread $thread, TaskRun $run, array &$events): void
+    {
+        $history = $run->oom_events ?? [];
+        $outOfMemoryEvents = array_values(array_filter($history, fn (array $event): bool => $event['action'] !== 'warned'));
+        $wasRaised = in_array('raised', array_column($history, 'action'), true);
+        $stop = TaskStop::sandboxOutOfMemoryAgain($outOfMemoryEvents, count($outOfMemoryEvents) >= 2 ? (string) config('yak.sandbox.oom_retry_memory_limit') : null, $wasRaised);
+
+        $this->fail($thread, $run, ['category' => 'sandbox_out_of_memory', 'summary' => $stop->summary, 'detail' => $stop->detail], $events, true);
+    }
+
+    /**
+     * Ends the turn with the reason worded exactly, and has the next start of the sandbox begin from a restart.
+     *
+     * @param  array{category: string, summary: string, detail: string}  $failure
+     * @param  list<object>  $events
+     */
+    private function fail(Thread $thread, TaskRun $run, array $failure, array &$events, bool $needsSandboxRestart = false): void
+    {
+        $run->forceFill(['runner_failure' => $failure])->save();
+
+        if ($needsSandboxRestart) {
+            $thread->forceFill(['needs_sandbox_restart' => true]);
+        }
+
+        $this->finisher->finish($thread, $run, TurnState::Failed, $events);
+        $thread->forceFill(['runner_state' => RunnerState::None]);
+    }
+
+    private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, bool $countsTowardCap): void
+    {
         $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->with('pendingSteeringMessage')->get();
         $promptUuid = (string) $run->getAttribute('prompt_uuid');
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->uuid === $promptUuid);
@@ -90,19 +274,23 @@ class RunnerRecovery
 
         ThreadTurns::abandonStarted($run);
 
-        if ($promptNeverStarted) {
+        if ($promptNeverStarted && $note === null) {
             $this->commands->turn($thread, $promptUuid, (string) $run->getAttribute('prompt'));
         } else {
             $uuid = (string) Str::uuid();
 
-            $this->commands->turn($thread, $uuid, self::CONTINUATION_TEXT);
-            ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent]);
+            $this->commands->turn($thread, $uuid, $note ?? self::CONTINUATION_TEXT);
+            ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'intent' => self::INTENT]);
             ThreadTurns::trackUuid($run, $uuid);
         }
 
-        $restartCount = (int) $run->getAttribute('restart_count') + 1;
-        $run->forceFill(['restart_count' => $restartCount])->save();
-        $thread->forceFill(['runner_restart_at' => now()->addSeconds(2 ** $restartCount)]);
+        if ($countsTowardCap) {
+            $restartCount = (int) $run->getAttribute('restart_count') + 1;
+            $run->forceFill(['restart_count' => $restartCount])->save();
+            $thread->forceFill(['runner_restart_at' => now()->addSeconds(2 ** $restartCount)]);
+        } else {
+            $thread->forceFill(['runner_restart_at' => now()->addSeconds(2)]);
+        }
     }
 
     /**
@@ -115,6 +303,9 @@ class RunnerRecovery
             ->where(fn (Builder $query) => $query
                 ->where('runner_state', RunnerState::None->value)
                 ->whereNotNull('runner_restart_at')
+                ->where('runner_restart_at', '<=', now()))
+            ->orWhere(fn (Builder $query) => $query
+                ->whereNotNull('oom_restart')
                 ->where('runner_restart_at', '<=', now()))
             ->orWhere(fn (Builder $query) => $query
                 ->where('runner_state', RunnerState::Starting->value)
@@ -130,6 +321,14 @@ class RunnerRecovery
                         if ($thread !== null && $this->startTimedOut($thread)) {
                             $thread->forceFill(['runner_state' => RunnerState::None]);
                             $this->commands->revokePlaceholder($thread);
+                        }
+
+                        // A restart job that never finished is queued again.
+                        if ($thread !== null && $thread->oom_restart !== null) {
+                            $thread->forceFill(['runner_restart_at' => now()->addSeconds(self::OUT_OF_MEMORY_RESTART_SECONDS)])->save();
+                            $events[] = fn () => RestartSandboxAfterOutOfMemoryJob::dispatch($threadId);
+
+                            return;
                         }
 
                         if ($thread === null || $thread->runner_state !== RunnerState::None) {

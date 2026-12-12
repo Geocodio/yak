@@ -18,6 +18,11 @@ const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
 router.on('httpException', (event) => {
     const status = event.detail.response.status;
 
+    // An error answer that is a Yak page of its own, such as a private thread, is shown as that page.
+    if (event.detail.response.headers['x-inertia'] !== undefined) {
+        return;
+    }
+
     if (status === 419 && !isEmbedActive()) {
         toast.error('Your session expired. Reloading…');
         window.location.reload();

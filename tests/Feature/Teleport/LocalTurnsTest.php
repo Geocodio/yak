@@ -145,7 +145,7 @@ it('gives nothing to a person who cannot read the thread', function () {
     $stranger = User::factory()->create();
 
     $this->actingAs($stranger)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => Teleport::query()->where('thread_id', $thread->id)->value('id'), 'before' => 3]))->assertNotFound();
-    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertNotFound();
+    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertForbidden();
 });
 
 it('shows the stretch from every later move to the computer, cut at each side', function () {

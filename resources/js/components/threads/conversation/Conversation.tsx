@@ -37,6 +37,7 @@ import { EditsBlock } from './EditsBlock';
 import { createReadTracker, type ConversationEntry } from './mergeConversation';
 import { mergeConversation, useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { SandboxMemoryNotice } from './SandboxMemoryNotice';
 import { PullRequestChips } from './PullRequestChip';
 import { RunFooter } from './RunFooter';
 import { RunLogButton } from './RunLogButton';
@@ -389,6 +390,15 @@ export function Conversation({ working = false, modelLabels = {}, threadId, repo
                                 ))}
                                 {(updatesAfter.get(index) ?? []).map(renderUpdate)}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
+                            </Fragment>
+                        );
+                    }
+
+                    if (entry.message.sandboxMemory) {
+                        return (
+                            <Fragment key={entry.message.id}>
+                                {before}
+                                <SandboxMemoryNotice notice={entry.message.sandboxMemory} />
                             </Fragment>
                         );
                     }

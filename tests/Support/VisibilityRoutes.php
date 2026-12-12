@@ -52,6 +52,8 @@ class VisibilityRoutes
         'threads.tasks.log' => ['GET', '/threads/{thread}/tasks/{task}/log', [], 404],
         'threads.pull-request.store' => ['POST', '/threads/{thread}/pull-request', ['acknowledged_private_publish' => true], 302],
         'threads.teleport-request.store' => ['POST', '/threads/{thread}/teleport-request', ['acknowledged_private_publish' => true]],
+        'threads.access-requests.approve' => ['POST', '/threads/{thread}/access-requests/5/approve', [], 404],
+        'threads.access-requests.decline' => ['POST', '/threads/{thread}/access-requests/5/decline', [], 404],
         'threads.teleport-request.destroy' => ['DELETE', '/threads/{thread}/teleport-request'],
         'threads.messages.store' => ['POST', '/threads/{thread}/messages', ['message' => ''], 302],
         'threads.people.index' => ['GET', '/threads/{thread}/people'],
@@ -260,6 +262,8 @@ class VisibilityRoutes
             'review-pills.show',
             // One shared file by its 26 character id: thread readers, or any signed-in user once the file is shared with the team; everyone else gets the missing-file 404.
             'shared-files.show', 'shared-files.raw',
+            // Asking for access tells a signed-in teammate that a private thread exists and who owns it, nothing else; ThreadAccessRequestTest covers it.
+            'threads.access-requests.store',
             // Host-only protocol for the broker and the CLI behind the session-store token: no signed-in user exists to filter for.
             'session-store.append', 'session-store.checkpoint', 'session-store.file', 'session-store.files',
             'session-store.length', 'session-store.read', 'session-store.tree',
