@@ -14,6 +14,7 @@ use App\Services\DefaultBranchCi;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Tasks\TaskActions;
+use App\Services\Threads\PullRequests\CommitChecks;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
@@ -112,7 +113,9 @@ class TimeoutAwaitingCiCommand extends Command
             $this->components->info("Timed out task #{$task->id}");
         }
 
-        $this->components->info("Processed {$tasks->count()} task(s).");
+        $settled = app(CommitChecks::class)->settleOverdue();
+
+        $this->components->info("Processed {$tasks->count()} task(s) and answered for {$settled} repository(s) of later turns.");
 
         return self::SUCCESS;
     }

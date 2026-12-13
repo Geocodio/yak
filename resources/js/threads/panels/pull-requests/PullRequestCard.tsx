@@ -2,12 +2,10 @@ import { Badge, Button } from '@geocodio/console-ui';
 import { ArrowDown, ArrowUp, ChevronRight, ExternalLink, GitBranch } from 'lucide-react';
 import { useState } from 'react';
 import type { PullRequestRow } from '@/types/thread-pull-requests';
-import { checksLabel, durationLabel } from './pullRequestsState';
+import { checksBadge, checksLabel, durationLabel } from './pullRequestsState';
 import { SiblingBlockPreview } from './SiblingBlockPreview';
 
 const STATE_LABEL = { open: 'Open', merged: 'Merged', closed: 'Closed' } as const;
-const CI_LABEL: Record<string, string> = { passing: 'CI passing', failing: 'CI failing', running: 'CI running' };
-const CI_TONE: Record<string, 'ok' | 'fail' | 'info'> = { passing: 'ok', failing: 'fail', running: 'info' };
 
 type Props = {
     row: PullRequestRow;
@@ -24,6 +22,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
     const [isExpanded, setIsExpanded] = useState(row.ci?.status === 'failing');
     const isEnded = row.state !== 'open';
     const summary = row.ci === null ? null : checksLabel(row.ci.passedChecks, row.ci.totalChecks);
+    const badge = checksBadge(row);
     const hasChecks = (row.ci?.checks.length ?? 0) > 0;
     const testKey = row.repo;
 
@@ -68,21 +67,21 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                     </p>
                 )}
 
-                {row.ci && (
+                {badge !== null && (
                     <div className="border-t border-hair">
                         <div className="flex items-center gap-2 px-3 py-2">
                             <button type="button" aria-expanded={isExpanded} aria-label="Show checks" disabled={!hasChecks} onClick={() => setIsExpanded((value) => !value)} className="cursor-pointer disabled:cursor-default" data-testid={`ci-toggle-${testKey}`}>
                                 <ChevronRight size={12} aria-hidden className={isExpanded ? 'rotate-90' : ''} />
                             </button>
-                            <Badge tone={CI_TONE[row.ci.status] ?? 'neutral'}>{CI_LABEL[row.ci.status] ?? row.ci.status}</Badge>
+                            <Badge tone={badge.tone}>{badge.label}</Badge>
                             {summary && <span className="text-[12px] text-muted">{summary}</span>}
                             {row.canAskToFix && (
-                                <Button variant="secondary" pending={isBusy} onClick={onAskToFix} data-testid={`ask-to-fix-${testKey}`} className="ml-auto">Ask Claude to fix</Button>
+                                <Button variant="secondary" pending={isBusy} onClick={onAskToFix} data-testid={`ask-to-fix-${testKey}`} className="ml-auto">Ask Yak to fix</Button>
                             )}
                         </div>
                         {isExpanded && hasChecks && (
                             <ul className="border-t border-hair px-3 py-1.5" data-testid={`ci-checks-${testKey}`}>
-                                {row.ci.checks.map((check) => (
+                                {row.ci?.checks.map((check) => (
                                     <li key={check.name} className="py-1">
                                         <div className="flex items-center gap-2 text-[12.5px]">
                                             <span className={check.state === 'failing' ? 'text-fail' : check.state === 'passing' ? 'text-ok' : 'text-muted'} aria-hidden>{check.state === 'failing' ? '✕' : check.state === 'passing' ? '✓' : '…'}</span>

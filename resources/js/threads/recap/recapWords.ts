@@ -14,7 +14,7 @@ export function recapTitle(recap: ThreadRecap, myFirstName: string): { title: st
 
 export function recapSubject(person: PersonRef | null, myId: number | null): string {
     if (person === null) {
-        return 'Claude';
+        return 'Yak';
     }
 
     return myId !== null && person.id === myId ? 'You' : person.firstName;

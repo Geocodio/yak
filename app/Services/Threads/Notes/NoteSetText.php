@@ -90,7 +90,7 @@ final class NoteSetText
      */
     public static function forPeople(array $card): string
     {
-        $lines = ['Notes for Claude'];
+        $lines = ['Notes for Yak'];
 
         foreach ($card['notes'] as $note) {
             $place = match ($note['surface']) {

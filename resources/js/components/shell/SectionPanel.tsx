@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { PanelLeftClose } from 'lucide-react';
 import { IconButton, cn } from '@geocodio/console-ui';
-import { ADMIN_ONLY_URLS, SECTION_COPY } from '@/components/shell/sections';
+import { ADMIN_ONLY_URLS, SECTION_COPY, isAutomationsUrl } from '@/components/shell/sections';
 import type { RailSection } from '@/components/shell/sections';
 import { isActive } from '@/components/Sidebar';
 import { deployments, observations, prReviews, repos } from '@/routes';
@@ -34,19 +34,23 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
     const isAdmin = props.auth.user?.isAdmin ?? false;
     const navGroups = (groups ?? [{ title: '', items: items ?? [] }]).map((group) => ({
         ...group,
-        items: group.items.filter((item) => isAdmin || !ADMIN_ONLY_URLS.includes(item.url)),
+        // The desktop rail has its own entry for Automations; the phone's drawer lists it here.
+        items: group.items.filter((item) => (isAdmin || !ADMIN_ONLY_URLS.includes(item.url)) && (touch || !isAutomationsUrl(item.url))),
     }));
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid={`section-panel-${section}`}>
-            <div className="flex h-12 items-center justify-between px-3">
-                <span className="text-[13.5px] font-semibold tracking-tight">{title}</span>
-                {onCollapse ? (
-                    <IconButton label="Collapse panel" onClick={onCollapse} data-testid="section-panel-collapse">
-                        <PanelLeftClose size={14} />
-                    </IconButton>
-                ) : null}
-            </div>
+            {/* The phone's drawer names the section in its own tabs. */}
+            {touch ? null : (
+                <div className="flex h-12 items-center justify-between px-3">
+                    <span className="text-[13.5px] font-semibold tracking-tight">{title}</span>
+                    {onCollapse ? (
+                        <IconButton label="Collapse panel" onClick={onCollapse} data-testid="section-panel-collapse">
+                            <PanelLeftClose size={14} />
+                        </IconButton>
+                    ) : null}
+                </div>
+            )}
             {description ? <p className="px-3 pb-3 text-[12px] text-muted">{description}</p> : null}
             <nav className="flex flex-col gap-px px-2" aria-label={title}>
                 {navGroups.map((group) => (
@@ -90,7 +94,7 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-control bg-panel-2 text-[9px] font-semibold text-muted">{repository.initials}</span>
                             <span className="flex min-w-0 flex-col">
                                 <span className="truncate font-mono text-[12px] text-body">{repository.slug}</span>
-                                <span className={cn('text-[11px]', repository.status.endsWith('needs you') ? 'text-brand' : 'text-muted')}>{repository.status}</span>
+                                <span className={cn('text-[11px]', /needs? you$/.test(repository.status) ? 'text-brand' : 'text-muted')}>{repository.status}</span>
                             </span>
                         </Link>
                     ))}

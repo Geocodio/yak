@@ -29,4 +29,5 @@ test('control decoding', () => {
 test('refusal reasons', () => {
     assert.match(refusalReason(409, 'thread_closed'), /closed/);
     assert.match(refusalReason(404, null), /not be found/);
+    assert.match(refusalReason(503, 'push_right_held'), /push right/);
 });

@@ -7,7 +7,9 @@ use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadVisibility;
 use App\Jobs\RunYakJob;
+use App\Jobs\Threads\GenerateThreadTitleJob;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -16,6 +18,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Collection;
@@ -62,6 +65,10 @@ class ThreadStarter
         array $extraRepositories = [],
         ?string $sendKey = null,
         ?string $effort = null,
+        ThreadSource $source = ThreadSource::Dashboard,
+        ThreadVisibility $visibility = ThreadVisibility::Team,
+        ?int $automationRunId = null,
+        ?Thread $follows = null,
     ): Thread {
         $this->assertExtrasAllowed($repo, $extraRepositories);
 
@@ -84,20 +91,27 @@ class ThreadStarter
         $isRepositorySettingUp = in_array($setupStatus, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
                 'repo' => $repo,
                 'kind' => ThreadKind::General,
-                'source' => ThreadSource::Dashboard,
+                'source' => $source,
+                'visibility' => $visibility,
+                'automation_run_id' => $automationRunId,
                 'created_by_user_id' => $starter->id,
                 'owner_user_id' => $starter->id,
                 'claude_account_id' => $resolved->account->id,
                 'model' => $resolved->model,
                 'effort' => $resolved->effort,
                 'send_key' => $sendKey,
+                'follows_thread_id' => $follows?->id,
             ]);
+
+            if ($follows !== null) {
+                app(ConnectionSensitivity::class)->copyUses($follows, $thread);
+            }
 
             ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $repo, 'role' => RepositoryRole::Primary, 'sandbox_path' => ThreadRepository::sandboxPathFor($repo, RepositoryRole::Primary)]);
 
@@ -116,9 +130,9 @@ class ThreadStarter
             }
 
             $task = YakTask::query()->create([
-                'source' => 'dashboard',
+                'source' => $source->value,
                 'repo' => $repo,
-                'external_id' => 'DASH-' . Str::upper(Str::random(8)),
+                'external_id' => ($source === ThreadSource::Automation ? 'AUTO-' : 'DASH-') . Str::upper(Str::random(8)),
                 'description' => $description,
                 'mode' => $mode,
                 'author_name' => $starter->name,
@@ -132,6 +146,8 @@ class ThreadStarter
         });
 
         $thread = $task->thread()->firstOrFail();
+
+        GenerateThreadTitleJob::startFor($thread->id);
 
         // A repository still being set up has no sandbox template to start from, so the
         // first turn waits; ThreadsAwaitingRepository dispatches it when setup finishes.

@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Services\Walkthroughs;
+
+use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ThreadPageData;
+use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Services\PullRequestBodyUpdater;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
+use App\Services\Stacks\StackProgress;
+use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadTurns;
+use App\YakPromptBuilder;
+use Throwable;
+
+/**
+ * The turn that records the walkthrough after the pull request is open. The coding turn only asks for it
+ * (`request_walkthrough`). The recording gives way to people: a message that arrives while it runs interrupts it
+ * without pausing the queue, and it starts again once the queue is empty, twice at most.
+ */
+class WalkthroughTurn
+{
+    /** The source of the recording turn's prompt, with the intent it marks the turn Yak started; it speaks for nobody. */
+    public const SOURCE = 'system';
+
+    public const INTENT = 'record_walkthrough';
+
+    public const MAX_INTERRUPTIONS = 2;
+
+    /**
+     * The agent asked for a recording, which starts with all its tries; asking again while one is open changes nothing.
+     */
+    public function request(Thread $thread): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->whereNull('walkthrough_requested_at')->update(['walkthrough_requested_at' => now(), 'walkthrough_interruptions' => 0]);
+    }
+
+    /**
+     * Starts the recording when one is asked for and the pull request is open, the thread is quiet and the
+     * thread is not part of a joint test. Called again after every turn, so a recording that gave way starts later.
+     */
+    public function startAfterPullRequest(Thread $thread): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($thread->id);
+
+        if ($thread === null || $thread->walkthrough_requested_at === null || ! $thread->isOpen() || ThreadPageData::pullRequest($thread) === null) {
+            return;
+        }
+
+        if ($this->isPartOfJointTest($thread)) {
+            $this->giveUp($thread);
+
+            return;
+        }
+
+        if ($thread->walkthrough_interruptions >= self::MAX_INTERRUPTIONS) {
+            $this->giveUp($thread);
+
+            return;
+        }
+
+        if (ThreadTurns::activeTurn($thread) !== null || PendingSteeringMessage::queuedRequestsFor($thread)->reorder()->exists()) {
+            return;
+        }
+
+        $task = $thread->headTask();
+
+        if ($task === null) {
+            return;
+        }
+
+        try {
+            $run = app(ThreadTurns::class)->start(
+                $task,
+                YakPromptBuilder::recordWalkthroughPrompt(),
+                null,
+                null,
+                shownText: 'Record a walkthrough',
+                intent: self::INTENT,
+                speaker: TurnSpeaker::nobody(),
+            );
+
+            ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->update(['source' => self::SOURCE]);
+        } catch (ThreadBusy|ThreadActionRefused) {
+            // Another turn won the thread a moment ago; the next turn's end tries again.
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * Whether the turn is the recording one.
+     */
+    public function isRecording(?TaskRun $run): bool
+    {
+        return $run !== null && ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Prompt)
+            ->where('source', self::SOURCE)
+            ->where('intent', self::INTENT)
+            ->exists();
+    }
+
+    /**
+     * A person's message is waiting while the recording runs: the recording stops, the queue keeps running and the
+     * message starts its own turn.
+     */
+    public function giveWay(Thread $thread): void
+    {
+        $run = ThreadTurns::activeTurn($thread);
+
+        if ($run === null || ! $this->isRecording($run)) {
+            return;
+        }
+
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->increment('walkthrough_interruptions');
+
+        app(ThreadTurns::class)->stop($thread, pausesQueue: false);
+
+        try {
+            app(QueuedMessageRunner::class)->afterTurn($run->refresh(), startAfterAnyTurn: true);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * Runs when a turn has been finished: a finished recording is done, any other turn is a chance to record.
+     */
+    public function afterTurn(Thread $thread, TaskRun $run): void
+    {
+        if ($this->isRecording($run)) {
+            // A recording that gave way (interrupted) tries again later; one that failed or hit a guard does not loop.
+            if ($run->turn_state === TurnState::Completed) {
+                $this->finish($thread);
+            } elseif (in_array($run->turn_state, [TurnState::Failed, TurnState::StoppedByGuard], true)) {
+                $this->giveUp($thread);
+            }
+
+            return;
+        }
+
+        $this->startAfterPullRequest($thread);
+    }
+
+    private function finish(Thread $thread): void
+    {
+        $task = $thread->pullRequestTask();
+
+        if ($task !== null && ! app(PullRequestBodyBuilder::class)->hasRenderableCapture($task)) {
+            $this->giveUp($thread);
+
+            return;
+        }
+
+        $this->settle($thread);
+    }
+
+    /**
+     * No recording is due any more, which may be the last thing a stack waited for.
+     */
+    private function settle(Thread $thread): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->update(['walkthrough_requested_at' => null]);
+        app(StackProgress::class)->check($thread->id);
+    }
+
+    private function isPartOfJointTest(Thread $thread): bool
+    {
+        return $thread->planPart?->plan?->needs_joint_test === true;
+    }
+
+    /**
+     * No recording will come: the pull request section says so instead of promising a video.
+     */
+    private function giveUp(Thread $thread): void
+    {
+        $this->settle($thread);
+
+        $row = $thread->repositories()->whereNotNull('pull_request_number')->first();
+        $task = $thread->pullRequestTask();
+
+        if ($row === null || $task === null) {
+            return;
+        }
+
+        try {
+            app(PullRequestBodyUpdater::class)->setWalkthroughUnavailable(Repository::githubNameFor($row->repo), (int) $row->pull_request_number, $task);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+}

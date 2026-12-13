@@ -4,9 +4,12 @@ namespace App\Services;
 
 use App\ClaudeCli;
 use App\DataTransferObjects\McpServer;
+use App\Enums\ConnectionKind;
 use App\Exceptions\ClaudeCliException;
-use App\Models\LinearOauthConnection;
+use App\Models\Connection;
+use App\Services\Connections\LinearConnectionRow;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Reads the MCP servers Yak agents can reach: Ansible-provisioned "deploy"
@@ -66,30 +69,33 @@ class McpServerReader
                     loginCommand: $this->loginCommand($name),
                 );
             })
-            ->values()
-            ->when(! isset($servers['linear']) && LinearOauthConnection::active() !== null, fn (Collection $rows) => $rows->push($this->linearServer()));
+            ->values();
     }
 
     /**
-     * The Linear server IncusSandboxManager::pushMcpConfig adds to every
-     * sandbox while Linear is connected, signed in as the Yak app.
+     * The names among these whose servers a sandbox may get with their token. A name stays out while a connection that
+     * is on has it, and for good when that connection has rules of its own, also after it is turned off or removed.
+     * Only Linear without rules may stay until its connection has read its tools.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
      */
-    private function linearServer(): McpServer
+    public function reachingSandbox(array $names): array
     {
-        return new McpServer(
-            name: 'linear',
-            displayName: 'Linear',
-            target: 'https://mcp.linear.app/mcp',
-            transport: 'http',
-            source: 'linear',
-            pluginName: null,
-            status: 'token',
-            detail: null,
-            canConnect: false,
-            canLogout: false,
-            canRemove: false,
-            loginCommand: $this->loginCommand('linear'),
-        );
+        app(LinearConnectionRow::class)->ensure();
+
+        $closed = Connection::withTrashed()->get()
+            ->filter(fn (Connection $connection): bool => $connection->hasRules()
+                || ($connection->is_active && ! $connection->trashed() && ($connection->kind !== ConnectionKind::Linear || ($connection->tools ?? []) !== [])))
+            ->flatMap(fn (Connection $connection): array => [$connection->name, $connection->slug, ...($connection->kind === ConnectionKind::Linear ? ['linear'] : [])])
+            ->map(self::comparable(...));
+
+        return array_values(array_filter($names, fn (string $name): bool => ! $closed->contains(self::comparable($name))));
+    }
+
+    private static function comparable(string $name): string
+    {
+        return Str::slug($name) ?: Str::lower($name);
     }
 
     /**

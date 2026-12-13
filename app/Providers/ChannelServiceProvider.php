@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Channels\ChannelRegistry;
+use App\Http\Controllers\Automations\AutomationCallController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +31,8 @@ class ChannelServiceProvider extends ServiceProvider
         $registry = $this->app->make(ChannelRegistry::class);
 
         Route::prefix('webhooks')->group(function () use ($registry): void {
+            Route::post('automations/{token}', AutomationCallController::class)->name('webhooks.automations');
+
             foreach ($registry->enabled() as $channel) {
                 $channel->registerRoutes(Route::getFacadeRoot());
             }

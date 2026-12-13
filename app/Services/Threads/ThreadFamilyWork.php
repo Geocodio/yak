@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
+use App\Http\Resources\ThreadQuestionData;
+use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadPlanPart;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+/**
+ * Why a thread and its sub-threads must stay open: an open pull request, or anything that can still bring work, such as
+ * a part that waits for a place, for CI or for a person. Every close that no person asked for goes through this answer.
+ */
+class ThreadFamilyWork
+{
+    /**
+     * A sentence that names the work, or null when nothing keeps the family open.
+     */
+    public function reasonToStayOpen(Thread $thread): ?string
+    {
+        $family = $this->family($thread);
+        $familyIds = array_values(array_map('intval', $family->pluck('id')->all()));
+
+        $openPullRequests = $this->openPullRequestUrls($familyIds)->count();
+
+        if ($openPullRequests > 0) {
+            return $openPullRequests === 1 ? 'A pull request is still open.' : "{$openPullRequests} pull requests are still open.";
+        }
+
+        $openMembers = $family->filter(fn (Thread $member): bool => $member->status === ThreadStatus::Open);
+        $openIds = array_values(array_map('intval', $openMembers->pluck('id')->all()));
+
+        if ($this->hasPushedWorkWithoutPullRequest($openIds)) {
+            return 'Pushed changes have no pull request yet.';
+        }
+
+        if ($openMembers->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null && ! $member->isWorkspaceOnly())) {
+            return 'Commits are not pushed yet.';
+        }
+
+        if ($openMembers->contains(fn (Thread $member): bool => $this->hasOpenQuestion($member))) {
+            return 'A question is waiting for an answer.';
+        }
+
+        if (TaskRun::query()->whereIn('thread_id', $openIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->exists()) {
+            return 'A turn is running or waits for its start.';
+        }
+
+        if ($openMembers->contains(fn (Thread $member): bool => $this->hasWaitingRequest($member))) {
+            return 'A request is waiting to run.';
+        }
+
+        if ($openMembers->contains(fn (Thread $member): bool => $member->queued_for_slot_at !== null || $member->start_requested_at !== null)) {
+            return 'A sub-thread is waiting for its start.';
+        }
+
+        $root = $openMembers->first(fn (Thread $member): bool => $member->isRoot());
+
+        if ($root?->plan?->currentParts()->contains(fn (ThreadPlanPart $part): bool => $part->child_thread_id === null) === true) {
+            return 'A part of the plan has not started yet.';
+        }
+
+        if ($this->hasUnfinishedTask($openMembers)) {
+            return 'The work of a turn is not finished yet.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Pull requests of the thread's whole family that are neither merged nor closed.
+     */
+    public function openPullRequestCount(Thread $thread): int
+    {
+        return $this->openPullRequestUrls(array_values(array_map('intval', $this->family($thread)->pluck('id')->all())))->count();
+    }
+
+    /**
+     * Whether one thread (not its family) has a pull request that is neither merged nor closed.
+     */
+    public function hasOpenPullRequest(Thread $thread): bool
+    {
+        return $this->openPullRequestUrls([$thread->id])->isNotEmpty();
+    }
+
+    /**
+     * @return Collection<int, Thread>
+     */
+    private function family(Thread $thread): Collection
+    {
+        $rootId = $thread->root_thread_id ?? $thread->id;
+
+        return Thread::query()->withoutGlobalScopes()
+            ->where(fn (Builder $family) => $family->where('id', $rootId)->orWhere('root_thread_id', $rootId))
+            ->get();
+    }
+
+    /**
+     * @param  list<int>  $threadIds
+     * @return Collection<int, string>
+     */
+    private function openPullRequestUrls(array $threadIds): Collection
+    {
+        $rows = ThreadRepository::query()
+            ->whereIn('thread_id', $threadIds)
+            ->where('role', '!=', 'context')
+            ->where('repo', '!=', Repository::WORKSPACE_SLUG)
+            ->whereNotNull('pull_request_url')
+            ->where(fn (Builder $open) => $open->whereNull('pull_request_state')->orWhereNotIn('pull_request_state', ['merged', 'closed']))
+            ->pluck('pull_request_url');
+
+        $tasks = YakTask::query()
+            ->whereIn('thread_id', $threadIds)
+            ->whereNotNull('pr_url')
+            ->whereNull('pr_merged_at')
+            ->whereNull('pr_closed_at')
+            ->pluck('pr_url');
+
+        return $rows->merge($tasks)->unique()->values();
+    }
+
+    /**
+     * @param  list<int>  $threadIds
+     */
+    private function hasPushedWorkWithoutPullRequest(array $threadIds): bool
+    {
+        return ThreadRepository::query()
+            ->whereIn('thread_id', $threadIds)
+            ->where('role', '!=', 'context')
+            ->where('repo', '!=', Repository::WORKSPACE_SLUG)
+            ->whereNotNull('last_pushed_sha')
+            ->whereNull('pull_request_state')
+            ->whereNull('pull_request_url')
+            ->exists();
+    }
+
+    private function hasOpenQuestion(Thread $thread): bool
+    {
+        return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
+    }
+
+    /**
+     * Whether a task waits for CI or a person, or its turn ended and the finisher has not settled it yet. Work whose
+     * pull request was merged or closed is over. The main thread may ask this at the end of its own turn, when its task
+     * still counts as running, so only a sub-thread's running task holds the family.
+     *
+     * @param  Collection<int, Thread>  $threads
+     */
+    private function hasUnfinishedTask(Collection $threads): bool
+    {
+        $waiting = [TaskStatus::AwaitingCi, TaskStatus::Retrying, TaskStatus::AwaitingCoOwner, TaskStatus::AwaitingClarification];
+
+        return YakTask::query()
+            ->whereIn('thread_id', $threads->pluck('id'))
+            ->whereNull('pr_merged_at')
+            ->whereNull('pr_closed_at')
+            ->where(fn (Builder $query) => $query->whereIn('status', $waiting)
+                ->orWhere(fn (Builder $ended) => $ended
+                    ->whereIn('thread_id', $threads->filter(fn (Thread $member): bool => $member->isChild())->pluck('id'))
+                    ->whereIn('status', [TaskStatus::Pending, TaskStatus::Running])
+                    ->whereHas('runs')))
+            ->exists();
+    }
+
+    private function hasWaitingRequest(Thread $thread): bool
+    {
+        return $thread->messagesRootTaskOrNull() !== null && PendingSteeringMessage::queuedRequestsFor($thread)->reorder()->exists();
+    }
+}

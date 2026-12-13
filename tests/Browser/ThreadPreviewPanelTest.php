@@ -9,13 +9,19 @@ use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Cache;
 
+/** Yak was just asked to wake this preview, so the open panel does not ask the sandbox host, which a test does not have. */
+function previewJustAskedToWake(Thread $thread): void
+{
+    Cache::put("thread-preview:warm:{$thread->id}", true, 60);
+}
+
 test('a thread with a stopped sandbox shows the waking state in the Preview panel', function () {
     $owner = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create(['sandbox_state' => ThreadSandboxState::Stopped]);
+    previewJustAskedToWake($thread);
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
         ->assertVisible('[data-testid="preview-panel"]')
         ->assertVisible('[data-testid="preview-state-waking"]')
         ->assertSeeIn('[data-testid="preview-activity"]', 'Resuming the sandbox')
@@ -27,14 +33,14 @@ test('a thread with a stopped sandbox shows the waking state in the Preview pane
 test('a starting dev server shows its command and live output in the open activity panel', function () {
     $owner = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create(['sandbox_state' => ThreadSandboxState::Running]);
+    previewJustAskedToWake($thread);
     Cache::put("thread-preview:state:{$thread->id}", 'starting');
     Cache::put("thread-preview:starting:{$thread->id}", true);
     Cache::put("thread-preview:manifest:{$thread->id}", ['port' => 3000, 'coldStart' => 'npm run dev']);
     Cache::put("thread-preview:log:{$thread->id}", ['vite ready in 812 ms', 'optimizing dependencies']);
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
         ->assertVisible('[data-testid="preview-activity"]')
         ->assertSeeIn('[data-testid="preview-log"]', '$ npm run dev')
         ->assertSeeIn('[data-testid="preview-log"]', 'optimizing dependencies')
@@ -46,8 +52,7 @@ test('the toolbar can open the preview in a new tab once it is ready', function 
     $thread = Thread::factory()->private($owner)->create(['sandbox_state' => ThreadSandboxState::Running]);
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
         ->assertVisible('[data-testid="preview-panel"]')
         ->assertNoJavaScriptErrors();
 });
@@ -59,8 +64,7 @@ test('a ready preview shows its host on a phone and a Live pill after a reload',
     Cache::put("thread-preview:state:{$thread->id}", 'ready');
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)->on()->mobile()
-        ->click('[data-testid="thread-phone-tab-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id)->on()->mobile(), '[data-testid="thread-phone-tab-preview"]')
         ->assertVisible('[data-testid="preview-host"]')
         ->assertMissing('[data-testid="preview-live-pill"]')
         ->click('[data-testid="preview-reload"]')
@@ -75,8 +79,7 @@ test('a failing preview offers retry, ask Claude and the manifest', function () 
     Cache::put("thread-preview:manifest:{$thread->id}", ['port' => 3000, 'coldStart' => 'npm run dev']);
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
         ->assertSee('The app did not answer on port 3000')
         ->assertVisible('[data-testid="preview-retry"]')
         ->assertVisible('[data-testid="preview-ask-claude"]')
@@ -90,8 +93,7 @@ test('a repository without a manifest shows the sample file', function () {
     Cache::put("thread-preview:state:{$thread->id}", 'no_manifest');
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
         ->assertSee('Tell Yak how to run this app')
         ->assertVisible('[data-testid="preview-sample-manifest"]')
         ->assertVisible('[data-testid="preview-ask-claude-add"]')
@@ -102,8 +104,7 @@ test('a thread on your computer explains teleport', function () {
     $thread = Thread::factory()->ownedByDevice()->create();
     $this->actingAs($thread->ownerDevice->user);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
         ->assertSee('This thread runs on your computer')
         ->assertSee('How teleport works')
         ->assertNoJavaScriptErrors();
@@ -118,9 +119,8 @@ test('while Claude sets up the preview the card shows progress and a way to the 
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Please set up the preview', 'intent' => 'add_preview_manifest']);
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
-        ->assertSee('Claude is setting up the preview')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
+        ->assertSee('Yak is setting up the preview')
         ->assertMissing('[data-testid="preview-ask-claude-add"]')
         ->assertVisible('[data-testid="preview-show-conversation"]')
         ->assertNoJavaScriptErrors();
@@ -135,9 +135,8 @@ test('a setup turn that ended without a manifest lets you ask again', function (
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Please set up the preview', 'intent' => 'add_preview_manifest']);
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
-        ->assertSee('Claude did not finish the preview file')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="thread-dock-toggle-preview"]')
+        ->assertSee('Yak did not finish the preview file')
         ->assertVisible('[data-testid="preview-ask-claude-add"]')
         ->assertVisible('[data-testid="preview-show-conversation"]')
         ->assertNoJavaScriptErrors();

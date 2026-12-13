@@ -14,7 +14,8 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
  * A small ring and "62k / 200k · 142 steps" beside the model picker. Hover, focus, click or tap opens the breakdown,
  * which stays open so its "Add 300 steps" button can be pressed. The session's real usage is measured against the window
  * of the model selected now, which can differ from the model the session ran on. The context part stays hidden until a
- * value has been measured; the steps part shows only while a turn runs.
+ * value has been measured; the steps part shows only while a turn runs. The last tools leave a narrow bar, so a warning
+ * stands first and stays.
  */
 export function ContextRing({ composer, model, threadId, liveSteps = 0 }: { liveSteps?: number; composer: ThreadComposer; model: string | null; threadId: string }) {
     const meter = contextMeter(composer.context, windowFor(composer.contextWindows, model));
@@ -34,7 +35,7 @@ export function ContextRing({ composer, model, threadId, liveSteps = 0 }: { live
                 openOnHover
                 delay={150}
                 closeDelay={200}
-                className={cn('inline-flex shrink-0 cursor-default items-center gap-1.5 rounded-control text-[11px]', isWarn ? 'text-warn' : 'text-muted')}
+                className={cn('inline-flex shrink-0 cursor-default items-center gap-1.5 rounded-control text-[11px]', isWarn ? '-order-1 text-warn' : 'text-muted')}
                 aria-label={[meter !== null && `Context window ${meter.percent}% used`, steps !== null && steps.label].filter(Boolean).join(', ')}
                 data-testid="composer-context"
             >
@@ -93,8 +94,8 @@ function StepsSection({ steps, turn, threadId }: { steps: NonNullable<ReturnType
             )}
             <p className="mt-1">
                 {steps.limit === null
-                    ? 'You started this turn, so Claude keeps going until it is done. Press Stop to end it.'
-                    : `Yak started this turn on its own, so it pauses at ${steps.limit} steps. Claude keeps everything it has done so far.`}
+                    ? 'You started this turn, so Yak keeps going until it is done. Press Stop to end it.'
+                    : `Yak started this turn on its own, so it pauses at ${steps.limit} steps. Yak keeps everything it has done so far.`}
             </p>
             {turn.canAddSteps && (
                 <>

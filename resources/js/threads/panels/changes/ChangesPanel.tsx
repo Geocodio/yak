@@ -8,7 +8,6 @@ import { isMacPlatform } from '@/commandPalette/platform';
 import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
-import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadDiffFile } from '@/types/thread-changes';
@@ -52,11 +51,10 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps) {
+export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
-    const isNarrow = !useMediaQuery('(min-width: 1024px)');
-    const [childId, setChildId] = useState<string | null>(null);
+    const [childId, setChildId] = useState<string | null>(changesOf?.threadId ?? null);
     const { diff, isLoading, isRefreshing, error, reload } = useThreadDiff(thread, childId);
     const [marks, setMarks] = useState<Map<string, FileMark>>(new Map());
     const [isJustUpdated, setIsJustUpdated] = useState(false);
@@ -76,6 +74,17 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
     useEffect(() => {
         setViewed(readViewed(viewedStorageKey));
     }, [viewedStorageKey]);
+
+    const showChangesOf = (threadId: string | null) => {
+        setChildId(threadId);
+        setSelectedRepo(null);
+        setActiveKey(null);
+    };
+    useEffect(() => {
+        if (changesOf !== null) {
+            showChangesOf(changesOf.threadId);
+        }
+    }, [changesOf?.id]);
 
     // A fresh diff marks the files it added or changed since the one on screen; switching to another thread's diff starts over.
     useEffect(() => {
@@ -168,7 +177,7 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
             <Select
                 options={switchOptions}
                 value={childId === null ? '' : String(childId)}
-                onChange={(value) => { setChildId(value || null); setSelectedRepo(null); setActiveKey(null); }}
+                onChange={(value) => showChangesOf(value || null)}
                 aria-label="Show changes of"
                 data-testid="changes-child-switch"
                 className="min-w-0 flex-1"
@@ -204,11 +213,11 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                             {isWorking && (
                                 <span className="mb-2 inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-[12px] font-medium text-accent-text" data-testid="changes-working">
                                     <span className="activity-pulse size-2 rounded-full bg-accent" aria-hidden />
-                                    Claude is working
+                                    Yak is working
                                 </span>
                             )}
                             <p className="text-[14px] font-medium text-body">No changes yet</p>
-                            <p className="text-[12.5px] text-muted">{isWorking ? 'Files Claude edits in the sandbox show up here when this turn ends.' : 'Files Claude edits in the sandbox show up here after each turn.'}</p>
+                            <p className="text-[12.5px] text-muted">{isWorking ? 'Files Yak edits in the sandbox show up here when this turn ends.' : 'Files Yak edits in the sandbox show up here after each turn.'}</p>
                             {isWorking && (
                                 <div className="mt-3 flex w-full flex-col gap-1.5" aria-hidden>
                                     {[1, 0.6, 0.3].map((opacity) => (
@@ -313,7 +322,7 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                     {selectedRepository?.isThrowaway === true && childId === null && <ContextRepoCallout thread={thread} repo={selectedRepository.repo} canDrive={canDrive} onPromoted={reload} />}
                     {diff.isTurnRunning && (
                         <p className="rounded-card bg-panel-2 px-3 py-2 text-[12px] text-muted" data-testid="changes-working-note">
-                            Claude is still working, showing the diff from the last finished turn.
+                            Yak is still working, showing the diff from the last finished turn.
                         </p>
                     )}
                     {diff.isTruncated && <p className="text-[12px] text-muted">This diff is large, so some files are listed without their changes.</p>}
@@ -396,16 +405,13 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                     </>
                 ) : (
                     <>
-                        <span className="min-w-0 flex-1 text-muted">{isNarrow ? 'Ready for review?' : 'Reviewed the diff? Open a PR for your team to review and merge.'}</span>
-                        {isNarrow && canOpenPullRequest ? (
-                            <OpenPullRequestButton thread={thread} publishWarning={publishWarning} />
-                        ) : (
-                            !isNarrow && onSelectView !== undefined && (
-                                <Button variant="secondary" className="h-7 shrink-0" icon={<Globe size={12} />} onClick={() => onSelectView('preview')} data-testid="changes-check-preview">
-                                    Check preview
-                                </Button>
-                            )
+                        <span className="min-w-0 flex-1 text-muted">{!canOpenPullRequest ? 'Check the result in the preview.' : isNarrow ? 'Ready for review?' : 'Reviewed the diff? Open a pull request for your team to review and merge.'}</span>
+                        {!isNarrow && onSelectView !== undefined && (
+                            <Button variant="secondary" className="h-7 shrink-0" icon={<Globe size={12} />} onClick={() => onSelectView('preview')} data-testid="changes-check-preview">
+                                Check preview
+                            </Button>
                         )}
+                        {canOpenPullRequest && <OpenPullRequestButton thread={thread} publishWarning={publishWarning} />}
                     </>
                 )}
             </div>

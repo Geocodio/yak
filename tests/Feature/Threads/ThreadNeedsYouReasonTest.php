@@ -1,14 +1,28 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
-use App\Http\Resources\ThreadCardsData;
+use App\Enums\DecisionState;
+use App\Enums\NeedsYouReason;
+use App\Enums\TaskStatus;
+use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadDecision;
+use App\Models\ThreadPlan;
+use App\Models\ThreadPlanPart;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Plans\ChoiceOffers;
+use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\DB;
+
+require_once __DIR__ . '/../../Support/WaitHelpers.php';
 
 function needsYouThread(User $requester, array $attributes = []): Thread
 {
@@ -32,6 +46,21 @@ function threadWithoutRepositoryFor(User $requester): Thread
     return app(ThreadFactory::class)->forRequestWithoutRepository($task);
 }
 
+/** Offers two shared pages, as Claude does with its offer_choice tool. */
+function offerTwoPages(Thread $thread): ThreadDecision
+{
+    $task = $thread->tasks()->firstOrFail();
+    Artifact::factory()->shared('a.html')->create(['yak_task_id' => $task->id]);
+    Artifact::factory()->shared('b.html')->create(['yak_task_id' => $task->id]);
+
+    return app(ChoiceOffers::class)->offer($thread, ['question' => 'Which page?', 'first' => ['title' => 'Table', 'path' => 'a.html'], 'second' => ['title' => 'Cards', 'path' => 'b.html']]);
+}
+
+function listRowOf(Thread $thread, User $viewer): array
+{
+    return ThreadList::rowFor($viewer, $thread->fresh());
+}
+
 beforeEach(function () {
     Repository::factory()->create(['slug' => 'web', 'is_active' => true]);
     $this->requester = User::factory()->create();
@@ -42,35 +71,35 @@ beforeEach(function () {
 it('says co_owner for a person who was asked and for nobody else', function () {
     $thread = heldThreadFor($this->requester, [$this->coOwner->id]);
 
-    expect(ThreadCardsData::needsYouReason($thread, $this->coOwner))->toBe('co_owner')
-        ->and(ThreadCardsData::needsYouReason($thread, $this->other))->toBeNull()
-        ->and(ThreadCardsData::needsYouReason($thread, $this->requester))->toBeNull();
+    expect(waitReason($thread, $this->coOwner))->toBe('co_owner')
+        ->and(waitReason($thread, $this->other))->toBeNull()
+        ->and(waitReason($thread, $this->requester))->toBeNull();
 });
 
 it('stops saying co_owner once the request is decided', function () {
     $thread = heldThreadFor($this->requester, [$this->coOwner->id], CoOwnerRequestStatus::Approved);
 
-    expect(ThreadCardsData::needsYouReason($thread, $this->coOwner))->toBeNull();
+    expect(waitReason($thread, $this->coOwner))->toBeNull();
 });
 
 it('says early_warning to the requester while the warning is shown', function () {
     $thread = needsYouThread($this->requester, ['early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
 
-    expect(ThreadCardsData::needsYouReason($thread, $this->requester))->toBe('early_warning')
-        ->and(ThreadCardsData::needsYouReason($thread, $this->other))->toBeNull();
+    expect(waitReason($thread, $this->requester))->toBe('early_warning')
+        ->and(waitReason($thread, $this->other))->toBeNull();
 });
 
 it('does not say early_warning once the requester tagged or declined', function (string $state) {
     $thread = needsYouThread($this->requester, ['early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => $state], 'tagged_co_owner_user_id' => $this->coOwner->id]);
 
-    expect(ThreadCardsData::needsYouReason($thread, $this->requester))->toBeNull();
+    expect(waitReason($thread, $this->requester))->toBeNull();
 })->with(['tagged', 'declined']);
 
 it('says repository_question to the requester of a thread without a repository', function () {
     $thread = threadWithoutRepositoryFor($this->requester);
 
-    expect(ThreadCardsData::needsYouReason($thread, $this->requester))->toBe('repository_question')
-        ->and(ThreadCardsData::needsYouReason($thread, $this->other))->toBeNull();
+    expect(waitReason($thread, $this->requester))->toBe('repository_question')
+        ->and(waitReason($thread, $this->other))->toBeNull();
 });
 
 it('says repository_question to a person who can drive a thread that has no requester', function () {
@@ -78,32 +107,32 @@ it('says repository_question to a person who can drive a thread that has no requ
     $thread = app(ThreadFactory::class)->forRequestWithoutRepository($task);
     $thread->forceFill(['created_by_user_id' => null])->save();
 
-    expect(ThreadCardsData::needsYouReason($thread->fresh(), $this->other))->toBe('repository_question');
+    expect(waitReason($thread->fresh(), $this->other))->toBe('repository_question');
 });
 
 it('gives no reason for a closed thread', function () {
     $thread = threadWithoutRepositoryFor($this->requester);
     $thread->forceFill(['status' => 'closed'])->save();
 
-    expect(ThreadCardsData::needsYouReason($thread->fresh(), $this->requester))->toBeNull();
+    expect(waitReason($thread->fresh(), $this->requester))->toBeNull();
 });
 
 it('prefers the co-owner decision over a repository question', function () {
     $thread = heldThreadFor($this->requester, [$this->requester->id]);
 
-    expect(ThreadCardsData::needsYouReason($thread, $this->requester))->toBe('co_owner');
+    expect(waitReason($thread, $this->requester))->toBe('co_owner');
 });
 
-it('answers one thread in at most two queries', function () {
+it('answers one thread in at most five queries', function () {
     $thread = heldThreadFor($this->requester, [$this->coOwner->id]);
 
     DB::enableQueryLog();
-    ThreadCardsData::needsYouReason($thread, $this->coOwner);
+    waitReason($thread, $this->coOwner);
 
-    expect(DB::getQueryLog())->toHaveCount(2);
+    expect(DB::getQueryLog())->toHaveCount(5);
 });
 
-it('answers many threads in the same two queries, keyed by thread id', function () {
+it('answers many threads in the same queries, keyed by thread id', function () {
     $held = heldThreadFor($this->requester, [$this->coOwner->id]);
     $unknown = threadWithoutRepositoryFor($this->coOwner);
     $warned = needsYouThread($this->coOwner, ['early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
@@ -112,12 +141,91 @@ it('answers many threads in the same two queries, keyed by thread id', function 
     $threads = collect([$held, $unknown, $warned, $quiet])->concat($more);
 
     DB::enableQueryLog();
-    $reasons = ThreadCardsData::needsYouReasons($threads, $this->coOwner);
+    $waits = ThreadWaits::for($threads, $this->coOwner);
 
-    expect(count(DB::getQueryLog()))->toBe(3)
-        ->and($reasons[$held->id])->toBe('co_owner')
-        ->and($reasons[$unknown->id])->toBe('repository_question')
-        ->and($reasons[$warned->id])->toBe('early_warning')
-        ->and($reasons[$quiet->id])->toBeNull()
-        ->and($reasons)->toHaveCount(9);
+    expect(count(DB::getQueryLog()))->toBe(6)
+        ->and($waits[$held->id]['reason'])->toBe(NeedsYouReason::CoOwner)
+        ->and($waits[$unknown->id]['reason'])->toBe(NeedsYouReason::RepositoryQuestion)
+        ->and($waits[$warned->id]['reason'])->toBe(NeedsYouReason::EarlyWarning)
+        ->and($waits[$quiet->id])->toBeNull()
+        ->and($waits)->toHaveCount(9);
+});
+
+it('says connection to the person who has to sign in, and names that person to the others', function () {
+    $thread = needsYouThread($this->requester);
+    $this->requester->update(['name' => 'Jane Cooper']);
+    ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'connection_id' => Connection::factory()->create(['name' => 'Tracker'])->id, 'user_id' => $this->requester->id, 'kind' => 'sign_in', 'state' => 'open']);
+
+    $wait = fn (User $viewer): ?array => ThreadWaits::for(collect([$thread]), $viewer)[$thread->id];
+
+    expect($wait($this->requester))->toMatchArray(['reason' => NeedsYouReason::Connection, 'isForViewer' => true, 'label' => 'Sign in to Tracker', 'text' => 'Sign in to Tracker'])
+        ->and($wait($this->other))->toMatchArray(['isForViewer' => false, 'text' => 'Waits for Jane to sign in to Tracker'])
+        ->and(listRowOf($thread, $this->requester))->toMatchArray(['needsYouReason' => 'connection', 'needsYouLabel' => 'Sign in to Tracker'])
+        ->and(listRowOf($thread, $this->other)['needsYouReason'])->toBeNull();
+
+    ThreadConnectionRequest::query()->update(['state' => 'done']);
+
+    expect($wait($this->requester))->toBeNull();
+});
+
+it('says connection to the person whose request wants to read sensitive data', function () {
+    $thread = needsYouThread($this->requester);
+    ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'connection_id' => Connection::factory()->create(['name' => 'Billing'])->id, 'user_id' => $this->requester->id, 'kind' => 'sensitive', 'state' => 'open']);
+
+    expect(listRowOf($thread, $this->requester))->toMatchArray(['needsYouReason' => 'connection', 'needsYouLabel' => 'Decide about Billing']);
+});
+
+it('says choice while two pages wait for a pick', function () {
+    $thread = needsYouThread($this->requester);
+    $decision = offerTwoPages($thread);
+
+    expect(listRowOf($thread, $this->requester))->toMatchArray(['needsYouReason' => 'choice', 'needsYouLabel' => 'Pick a page'])
+        ->and(listRowOf($thread, $this->other)['needsYouReason'])->toBeNull();
+
+    $decision->update(['state' => DecisionState::Settled]);
+
+    expect(listRowOf($thread, $this->requester)['needsYouReason'])->toBeNull();
+});
+
+it('says plan while a plan waits for its start', function () {
+    $thread = needsYouThread($this->requester);
+    $plan = ThreadPlan::factory()->create(['thread_id' => $thread->id, 'started_at' => null, 'waits_for_approval' => true, 'requested_by_user_id' => $this->requester->id]);
+    ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id]);
+
+    expect(listRowOf($thread, $this->requester))->toMatchArray(['needsYouReason' => 'plan', 'needsYouLabel' => 'Plan waits for Start'])
+        ->and(listRowOf($thread, $this->other)['needsYouReason'])->toBeNull();
+
+    $plan->update(['started_at' => now()]);
+
+    expect(listRowOf($thread, $this->requester)['needsYouReason'])->toBeNull();
+});
+
+it('counts a thread that waits for a sign-in, a start or a pick in the number beside Needs you', function () {
+    $thread = needsYouThread($this->requester);
+    $thread->update(['created_by_user_id' => $this->requester->id]);
+
+    expect(NeedsYouCount::for($this->requester))->toBe(0);
+
+    offerTwoPages($thread);
+
+    expect(NeedsYouCount::for($this->requester))->toBe(1);
+});
+
+it('asks the person who wrote the brief of a sub-thread anew, and tells that person of its failure', function () {
+    $parent = needsYouThread($this->requester);
+    $child = Thread::factory()->child($parent)->create(['failure_retries' => 2, 'brief_by_user_id' => $this->other->id]);
+    $task = YakTask::factory()->create(['thread_id' => $child->id, 'started_by_user_id' => $this->requester->id, 'status' => TaskStatus::AwaitingClarification]);
+    $this->other->update(['name' => 'Priya Shah']);
+
+    expect(waitReason($child, $this->other))->toBe('question')
+        ->and(waitReason($child, $this->requester))->toBeNull()
+        ->and(ThreadWaits::for(collect([$child]), $this->requester)[$child->id]['text'])->toBe('Asks Priya');
+
+    $task->update(['status' => TaskStatus::Running]);
+    $task->update(['status' => TaskStatus::Failed]);
+
+    expect(listRowOf($parent, $this->other)['children'][0])->toMatchArray(['needsYouReason' => 'blocked', 'needsYouLabel' => 'Failed'])
+        ->and(listRowOf($parent, $this->requester)['children'][0]['needsYouReason'])->toBeNull()
+        ->and(NeedsYouCount::for($this->other))->toBe(1)
+        ->and(NeedsYouCount::for($this->requester))->toBe(0);
 });

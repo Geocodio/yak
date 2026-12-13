@@ -42,8 +42,7 @@ test('a row shows its source tag and who started it', function () {
     $thread = Thread::factory()->create(['created_by_user_id' => null, 'source' => 'slack', 'starter_name' => 'Jane Doe', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-everyone"]')
         ->assertSeeIn('[data-testid="thread-source-' . $thread->public_id . '"]', 'Slack')
         ->assertSeeIn('[data-testid="thread-starter-' . $thread->public_id . '"]', 'JD')
         ->assertNoJavaScriptErrors();
@@ -116,8 +115,7 @@ test('a teammate thread shows the teammate avatar under everyone', function () {
     $thread = Thread::factory()->create(['created_by_user_id' => $teammate->id]);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
         ->assertVisible('[data-testid="thread-starter-' . $thread->public_id . '"] img')
         ->assertNoJavaScriptErrors();
 });
@@ -128,8 +126,7 @@ test('a profile picture that fails to load falls back to initials', function () 
     $thread = Thread::factory()->create(['created_by_user_id' => $teammate->id]);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
         ->wait(1)
         ->assertSeeIn('[data-testid="thread-starter-' . $thread->public_id . '"]', 'TT')
         ->assertMissing('[data-testid="thread-starter-' . $thread->public_id . '"] img')
@@ -142,8 +139,7 @@ test('picking a source narrows the list, shows a chip, and clear restores it', f
     Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-everyone"]')
         ->click('[data-testid="thread-filter-menu-button"]')
         ->click('[data-testid="thread-filter-source-slack"]')
         ->assertVisible('[data-testid="thread-filter-source-slack"] [role="checkbox"][aria-checked="true"]')
@@ -166,8 +162,7 @@ test('a picked filter survives opening a thread and the timed refresh', function
     Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-menu-button"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-menu-button"]')
         ->click('[data-testid="thread-filter-source-slack"]')
         ->click('[data-testid="thread-filter-menu-button"]')
         ->click('[data-testid="thread-row-' . $slack->public_id . '"]')
@@ -182,8 +177,7 @@ test('a picked value with no rows still shows in the menu with count 0', functio
     Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Slack request', 'source' => 'slack', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-everyone"]')
         ->click('[data-testid="thread-filter-menu-button"]')
         ->click('[data-testid="thread-filter-source-slack"]')
         ->click('[data-testid="thread-filter-closed"]')
@@ -222,8 +216,7 @@ test('picked filters survive a page reload', function () {
     Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => 'Linear ticket', 'source' => 'linear', 'repo' => 'Acme/acme']);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-everyone"]')
         ->click('[data-testid="thread-filter-menu-button"]')
         ->click('[data-testid="thread-filter-source-slack"]')
         ->click('[data-testid="thread-filter-menu-button"]')

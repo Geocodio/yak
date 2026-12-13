@@ -27,6 +27,7 @@ use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\YakPersonality;
 use Illuminate\Support\Facades\Log;
 
@@ -44,6 +45,7 @@ use Illuminate\Support\Facades\Log;
 trait FinishesAgentRuns
 {
     use CompletesTeleportTurns;
+    use EndsHeldTurns;
     use GuardsTerminalTaskStatus;
 
     /**
@@ -104,6 +106,14 @@ trait FinishesAgentRuns
             return;
         }
 
+        // Work in the workspace never has a branch, a push or a pull request; repositories added later do.
+        if ($repository->is_workspace) {
+            app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
+            $this->completeWithoutChanges($result, $recorder);
+
+            return;
+        }
+
         $workspacePath = IncusSandboxManager::workspacePath();
 
         if ($this->task->branch_name !== null) {
@@ -147,20 +157,31 @@ trait FinishesAgentRuns
                 return;
             }
 
+            if ($this->endsHeld($result->resultSummary)) {
+                return;
+            }
+
             $recorder->gitStats(GitOperations::changeStats($shell, $container, $workspacePath, "origin/{$repository->default_branch}"));
 
             $this->task->update($this->postAgentUpdate($repository, $result));
 
-            $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
+            ThreadPublishGuard::publish($this->task->thread, function () use ($shell, $container, $workspacePath): void {
+                $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
 
-            if ($pushResult->exitCode() !== 0) {
-                throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
-            }
+                if ($pushResult->exitCode() !== 0) {
+                    throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
+                }
+            });
 
             app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
 
             $recorder->mark('post_agent');
             TaskLogger::info($this->task, 'Fix pushed', ['branch' => $this->task->branch_name]);
+        } elseif ($this->task->source === YakTask::SOURCE_STACK) {
+            // A sub-thread without a pull request of its own waits for no CI: its parent takes the work in.
+            $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now(), 'result_summary' => $result->resultSummary, 'model_used' => config('yak.default_model')]);
+
+            return;
         } else {
             $this->task->update($this->postAgentUpdate($repository, $result));
         }

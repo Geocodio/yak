@@ -643,7 +643,7 @@ test('second failure marks task as failed', function () {
         'repo' => 'org/my-repo',
         'branch_name' => 'yak/FIX-FAIL',
         'source' => 'manual',
-        'attempts' => 2,
+        'attempts' => 3,
     ]);
 
     $job = new ProcessCIResultJob($task, false, 'Tests still failing after retry');
@@ -655,7 +655,7 @@ test('second failure marks task as failed', function () {
         ->and($task->completed_at)->not->toBeNull()
         ->and($task->error_log)->toBe('Tests still failing after retry')
         ->and($task->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($task->stop_summary)->toBe("Yak's change still fails the automated checks after 2 tries.");
+        ->and($task->stop_summary)->toBe("Yak's change still fails the automated checks after 3 tries.");
 });
 
 test('the still-failing message counts only the tries since the last dashboard retry', function () {
@@ -666,13 +666,13 @@ test('the still-failing message counts only the tries since the last dashboard r
     $task = YakTask::factory()->awaitingCi()->create([
         'repo' => 'org/my-repo',
         'source' => 'manual',
-        'attempts' => 4,
+        'attempts' => 5,
         'attempts_at_manual_retry' => 2,
     ]);
 
     (new ProcessCIResultJob($task, false, "## Tests (https://github.com/org/my-repo/runs/1)\n\nlog"))->handle();
 
-    expect($task->refresh()->stop_summary)->toBe("Yak's change still fails the automated checks after 2 tries (failing: Tests).");
+    expect($task->refresh()->stop_summary)->toBe("Yak's change still fails the automated checks after 3 tries (failing: Tests).");
 });
 
 test('failedCheckNames lists the check names from the headings', function () {
@@ -729,7 +729,7 @@ test('second failure posts failure summary to source', function () {
         'source' => 'slack',
         'slack_channel' => 'C77777',
         'slack_thread_ts' => '777.888',
-        'attempts' => 2,
+        'attempts' => 3,
     ]);
 
     $job = new ProcessCIResultJob($task, false, 'Auth tests failed');
@@ -737,7 +737,7 @@ test('second failure posts failure summary to source', function () {
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'slack.com/api/chat.postMessage')
-            && str_contains($request['text'], 'still fails the automated checks after 2 tries');
+            && str_contains($request['text'], 'still fails the automated checks after 3 tries');
     });
 });
 
@@ -758,7 +758,7 @@ test('second failure keeps job log excerpts out of the source notification', fun
         'source' => 'slack',
         'slack_channel' => 'C77777',
         'slack_thread_ts' => '777.888',
-        'attempts' => 2,
+        'attempts' => 3,
     ]);
 
     $output = "## Test (Browser) (https://github.com/org/my-repo/runs/9)\n\nJob log excerpt:\n\nFAILED Tests\\Browser\\LoginTest";
@@ -792,7 +792,7 @@ test('second failure does not dispatch RetryYakJob', function () {
         'repo' => 'org/my-repo',
         'branch_name' => 'yak/FIX-NORETRY',
         'source' => 'manual',
-        'attempts' => 2,
+        'attempts' => 3,
     ]);
 
     $job = new ProcessCIResultJob($task, false, 'Still broken');
@@ -1107,7 +1107,7 @@ test('a late red result after a CI timeout fails the task when no retry budget i
     Http::fake(['api.github.com/repos/org/my-repo/branches/*' => Http::response(['commit' => ['sha' => 'abc123']])]);
     config()->set('yak.max_attempts', 2);
 
-    $task = timedOutTask(['attempts' => 2]);
+    $task = timedOutTask(['attempts' => 3]);
 
     (new ProcessCIResultJob($task, false, 'Tests failed', 'abc123'))->handle();
 
@@ -1193,7 +1193,7 @@ test('a final CI failure followed by a job exception reports one error', functio
     $task = YakTask::factory()->awaitingCi()->create([
         'repo' => 'org/my-repo',
         'source' => 'dashboard',
-        'attempts' => 2,
+        'attempts' => 3,
     ]);
 
     $job = new ProcessCIResultJob($task, false, 'Auth tests failed');

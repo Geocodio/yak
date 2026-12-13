@@ -1,18 +1,23 @@
 import { Skeleton } from '@geocodio/console-ui';
 import { useEffect } from 'react';
-import { useDocsUrl } from '@/lib/docsUrl';
 import type { PanelProps } from '@/threads/panels';
-import { AccessGroup } from './AccessGroup';
+import { SharedFilesGroup } from '../shared-files/SharedFilesGroup';
+import { FoldGroup } from './FoldGroup';
+import { isWithoutRepository } from '@/threads/workspaceRepository';
 import { LinksGroup } from './LinksGroup';
 import { OverviewGroup } from './OverviewRow';
 import { PeopleGroup } from './PeopleGroup';
+import { SourceGroup } from './SourceGroup';
 import { StatusGroup } from './StatusGroup';
 import { useThreadEnvironment } from './useThreadEnvironment';
+import { VideoGroup } from './VideoGroup';
 
-/** The environment half of the Overview rail: status and capacity, links, access, and people. */
+/**
+ * The rest of the Overview rail, in the order a person needs it: a rebuild or waiting card when there is one, pull requests
+ * and links, where the request came from, the video, the files, people, and then the folded details.
+ */
 export function EnvironmentPanel(props: PanelProps) {
     const { thread } = props;
-    const threadsDocsUrl = useDocsUrl('threads/');
     const { environment, isLoading, error, reload } = useThreadEnvironment(thread);
     const isSettingUp = environment?.repositories.some((repository) => ['pending', 'cloning', 'setup'].includes(repository.setupStatus)) ?? false;
 
@@ -27,35 +32,36 @@ export function EnvironmentPanel(props: PanelProps) {
     if (environment === null) {
         return (
             <div data-testid="environment-panel">
-                <StatusGroup {...props} environment={null} />
+                <StatusGroup {...props} />
                 <OverviewGroup>
                     {isLoading ? (
-                        <div className="flex flex-col gap-3" data-testid="environment-loading">
+                        <div className="flex flex-col gap-3" data-testid="environment-loading" aria-busy="true">
                             <Skeleton className="h-20 w-full" />
                             <Skeleton className="h-4 w-2/3" />
                             <Skeleton className="h-4 w-1/2" />
                         </div>
                     ) : (
-                        <p className="text-[13px] text-muted" data-testid="environment-error">
+                        <p className="text-[13px] text-muted" data-testid="environment-error" role="status">
                             {error ?? 'The environment could not be loaded.'}
                         </p>
                     )}
                 </OverviewGroup>
+                <VideoGroup {...props} />
+                {thread.hasRepository && <SharedFilesGroup {...props} />}
+                <FoldGroup {...props} environment={null} />
             </div>
         );
     }
 
     return (
         <div data-testid="environment-panel">
-            <StatusGroup {...props} environment={environment} />
-            <LinksGroup {...props} environment={environment} onChanged={reload} />
-            <AccessGroup {...props} environment={environment} />
-            <PeopleGroup {...props} environment={environment} />
-            <p className="px-4 py-3">
-                <a href={threadsDocsUrl} target="_blank" rel="noreferrer" className="text-[12px] text-accent-text hover:underline">
-                    How threads and sandboxes work
-                </a>
-            </p>
+            <StatusGroup {...props} />
+            {!isWithoutRepository(props.thread) && <LinksGroup {...props} environment={environment} onChanged={reload} />}
+            <SourceGroup {...props} environment={environment} />
+            <VideoGroup {...props} />
+            {thread.hasRepository && <SharedFilesGroup {...props} />}
+            <PeopleGroup {...props} />
+            <FoldGroup {...props} environment={environment} />
         </div>
     );
 }

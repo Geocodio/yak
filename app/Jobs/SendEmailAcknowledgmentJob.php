@@ -2,13 +2,12 @@
 
 namespace App\Jobs;
 
-use App\Ai\Agents\TaskTitleAgent;
 use App\Mail\TaskStartedMail;
 use App\Models\EmailMessage;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadTitleWriter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -40,6 +39,7 @@ class SendEmailAcknowledgmentJob implements ShouldQueue
 
         $title = $this->title((string) ($email['instruction'] ?? ''), (string) ($email['subject'] ?? ''));
         $tasks->each->update(['title' => $title]);
+        $tasks->pluck('thread_id')->filter()->unique()->each(fn (int $threadId): bool => app(ThreadTitleWriter::class)->apply($threadId, $title));
 
         $messageId = Str::uuid() . '@' . self::domain();
 
@@ -50,18 +50,7 @@ class SendEmailAcknowledgmentJob implements ShouldQueue
 
     private function title(string $instruction, string $subject): string
     {
-        try {
-            $title = (string) (new TaskTitleAgent)->prompt("Note:\n{$instruction}\n\nForwarded subject:\n{$subject}");
-            $title = trim(rtrim(trim($title, " \t\n\r\"'`"), '.'));
-
-            if ($title !== '') {
-                return Str::limit($title, 200, '');
-            }
-        } catch (\Throwable $exception) {
-            Log::channel('yak')->warning('Task title generation failed', ['error' => $exception->getMessage()]);
-        }
-
-        return self::fallbackTitle($subject);
+        return app(ThreadTitleWriter::class)->generate("Note:\n{$instruction}\n\nForwarded subject:\n{$subject}") ?? self::fallbackTitle($subject);
     }
 
     /**

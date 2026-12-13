@@ -12,7 +12,7 @@ export function TeleportConversationNotices({ thread, teleport }: { thread: Thre
     const close = () => setDialog(null);
 
     return (
-        <div className="flex flex-col gap-3 px-4 py-3 sm:px-8">
+        <div className="flex flex-col gap-3 px-4 py-3 empty:hidden sm:px-8">
             <TeleportNotice thread={thread} teleport={teleport} onShowCommand={() => setDialog('down')} onTeleportToYak={() => setDialog('up')} />
             {teleport.state === 'on_device' && <DisabledActions teleport={teleport} />}
             {teleport.state === 'on_device' && <HeldEventsList teleport={teleport} />}

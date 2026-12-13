@@ -26,6 +26,7 @@ use App\Services\ReviewReplyPoster;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadPublishGuard;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -62,7 +63,7 @@ class CreatePullRequestJob implements ShouldQueue
 
     public function handle(GitHubAppService $gitHub): void
     {
-        $this->open($gitHub);
+        ThreadPublishGuard::publish($this->task->thread, fn () => $this->open($gitHub));
 
         app(PullRequestOpening::class)->finish($this->task);
     }

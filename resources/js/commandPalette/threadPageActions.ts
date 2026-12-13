@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
+import { readableName } from '@/components/threads/conversation/stackLine';
 import { updateThreadShare } from '@/components/threads/share/updateThreadShare';
 import { PRIVATE_PUBLISH_MESSAGE, PRIVATE_PUBLISH_TITLE } from '@/components/threads/share/PrivatePublishGate';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
@@ -54,7 +55,7 @@ export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAdd
         { id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() },
         ...(canAddSubThread ? [{ id: 'thread-add-sub-thread', label: 'Add a sub-thread', keywords: ['stack', 'child', 'split', 'new'], run: () => handlers.addSubThread() }] : []),
         ...(teleportLabel === null ? [] : [{ id: 'thread-teleport', label: teleportLabel, keywords: ['teleport', 'computer', 'device', 'local', 'hand over'], run: () => handlers.teleport() }]),
-        ...(parent === null ? [] : [{ id: 'thread-go-to-parent', label: 'Go to the parent thread', keywords: ['up', 'back', 'stack', parent.title], hint: parent.title, run: () => router.visit(showThread.url(parent.id)) }]),
+        ...(parent === null ? [] : [{ id: 'thread-go-to-parent', label: 'Go to the main thread', keywords: ['up', 'back', 'stack', parent.title], hint: parent.title, run: () => router.visit(showThread.url(parent.id)) }]),
         { id: 'thread-open-file', label: 'Open file', keywords: ['find', 'search', 'editor', 'code'], steps: openFileStep((path) => fetchJson<FileTreeResponse>(`/threads/${threadId}/files?${new URLSearchParams({ scope: 'repo', path })}`), handlers.openFile) },
     ];
 }
@@ -165,9 +166,9 @@ export function composerActions({ threadId, isWorking, canStop, canContinue, can
 type StackAction = 'takeOver' | 'split' | 'drop';
 
 const STACK_COPY: Record<StackAction, { id: string; label: string; keywords: string[]; title: string; placeholder: string; confirmTitle: (name: string) => string; body: string; confirmLabel: string }> = {
-    takeOver: { id: 'take-over', label: 'Take over a sub-thread', keywords: ['override', 'stack', 'child', 'drive'], title: 'Take over', placeholder: 'Pick a sub-thread…', confirmTitle: (name) => `Take over ${name}?`, body: 'Its results and failures stop going to the parent thread. You steer it from here.', confirmLabel: 'Take it over' },
-    split: { id: 'split', label: 'Split a sub-thread', keywords: ['divide', 'stack', 'child', 'break up'], title: 'Split', placeholder: 'Pick a sub-thread…', confirmTitle: (name) => `Split up ${name}?`, body: 'The parent thread is asked to split its work into smaller sub-threads or steps.', confirmLabel: 'Split it up' },
-    drop: { id: 'drop', label: 'Drop a sub-thread', keywords: ['remove', 'delete', 'cancel', 'stack', 'child'], title: 'Drop', placeholder: 'Pick a sub-thread…', confirmTitle: (name) => `Drop ${name}?`, body: 'The sub-thread closes and the parent thread is told not to wait for it.', confirmLabel: 'Drop it' },
+    takeOver: { id: 'take-over', label: 'Take over a sub-thread', keywords: ['override', 'stack', 'child', 'drive'], title: 'Take over', placeholder: 'Pick a sub-thread…', confirmTitle: (name) => `Take over ${name}?`, body: 'Its results and failures stop going to the main thread. You steer it from here.', confirmLabel: 'Take it over' },
+    split: { id: 'split', label: 'Split a sub-thread', keywords: ['divide', 'stack', 'child', 'break up'], title: 'Split', placeholder: 'Pick a sub-thread…', confirmTitle: (name) => `Split up ${name}?`, body: 'The main thread is asked to split its work into smaller sub-threads or steps.', confirmLabel: 'Split it up' },
+    drop: { id: 'drop', label: 'Drop a sub-thread', keywords: ['remove', 'delete', 'cancel', 'stack', 'child'], title: 'Drop', placeholder: 'Pick a sub-thread…', confirmTitle: (name) => `Drop ${name}?`, body: 'The sub-thread closes and the main thread is told not to wait for it.', confirmLabel: 'Drop it' },
 };
 
 /** Take over, split and drop, each a step that picks the sub-thread and asks before acting. Left out when no sub-thread can be overridden. */
@@ -189,13 +190,13 @@ export function stackActions(children: StackChild[], act: (action: StackAction, 
                 placeholder: copy.placeholder,
                 items: (query) =>
                     overridable
-                        .filter((child) => child.name.toLowerCase().includes(query.trim().toLowerCase()))
+                        .filter((child) => readableName(child.name).toLowerCase().includes(query.trim().toLowerCase()))
                         .map((child) => ({
                             id: `thread-stack-${copy.id}-${child.id}`,
-                            label: child.name,
+                            label: readableName(child.name),
                             keywords: [],
                             destructive: action === 'drop',
-                            confirm: { title: copy.confirmTitle(child.name), body: copy.body, confirmLabel: copy.confirmLabel },
+                            confirm: { title: copy.confirmTitle(readableName(child.name)), body: copy.body, confirmLabel: copy.confirmLabel },
                             run: () => act(action, child.id),
                         })),
             },

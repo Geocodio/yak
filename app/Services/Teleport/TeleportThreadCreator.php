@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
 use App\YakPromptBuilder;
 use Illuminate\Support\Str;
 
@@ -52,6 +53,11 @@ class TeleportThreadCreator
             'git_author_email' => $validated['git_email'] ?? null,
             'local_repo_path' => $validated['local_path'] ?? null,
         ]);
+
+        // The session on the computer holds what the first thread read.
+        if ($continuedFrom !== null) {
+            app(ConnectionSensitivity::class)->copyUses($continuedFrom, $thread);
+        }
 
         ThreadSession::query()->create([
             'thread_id' => $thread->id,

@@ -91,6 +91,16 @@ class TaskRun extends Model
     }
 
     /**
+     * Whether the turn ended without doing its work: its runner stopped, or Claude's last line is an error, for example
+     * of the API. Such a line ends the turn like any answer, so the turn's state alone does not say it.
+     */
+    public function endedInError(): bool
+    {
+        return $this->turn_state === TurnState::Failed
+            || ($this->turn_state === TurnState::Completed && is_array($this->last_result_event) && ($this->last_result_event['is_error'] ?? false) === true);
+    }
+
+    /**
      * @return BelongsTo<YakTask, $this>
      */
     public function task(): BelongsTo

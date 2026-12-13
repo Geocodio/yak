@@ -34,7 +34,7 @@ final class OperationsPanelData
     {
         $roots = collect(ThreadList::for($user, withReviewCount: false))->only(['needsYou', 'threads'])->flatten(1);
 
-        $repositories = array_values(Repository::query()
+        $repositories = array_values(Repository::query()->selectable()
             ->orderByDesc('is_active')
             ->orderByDesc('is_default')
             ->orderBy('name')
@@ -49,7 +49,7 @@ final class OperationsPanelData
 
         return [
             'counts' => [
-                'repositories' => Repository::query()->count(),
+                'repositories' => Repository::selectable()->count(),
                 'deployments' => BranchDeployment::query()->whereIn('status', [
                     DeploymentStatus::Pending->value,
                     DeploymentStatus::Starting->value,
@@ -76,7 +76,7 @@ final class OperationsPanelData
         $running = $rows->where('status', 'running')->count();
 
         return match (true) {
-            $needsYou > 0 => $needsYou . ' needs you',
+            $needsYou > 0 => $needsYou . ($needsYou === 1 ? ' needs you' : ' need you'),
             $running > 0 => $running . ($running === 1 ? ' thread running' : ' threads running'),
             default => 'Quiet',
         };

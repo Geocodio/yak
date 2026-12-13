@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Support\ReplyTrailers;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Singleton;
 
@@ -42,6 +43,9 @@ class DeltaBatcher
 
     /** @var array<int, string> */
     private array $lastAssistantBlockKeys = [];
+
+    /** @var array<string, string> thread|blockKey => the end of a text line that may still become an internal line */
+    private array $heldLines = [];
 
     /**
      * Remembers the thread's latest message id, the fallback for a stream line that carries none.
@@ -222,7 +226,7 @@ class DeltaBatcher
     {
         $key = $threadId . '|' . $blockKey;
         $this->finishedBlocks[$key] = true;
-        unset($this->buffers[$key], $this->firstDeltaTimes[$key], $this->offsets[$key], $this->fullTexts[$key]);
+        unset($this->buffers[$key], $this->firstDeltaTimes[$key], $this->offsets[$key], $this->fullTexts[$key], $this->heldLines[$key]);
     }
 
     /**
@@ -231,7 +235,7 @@ class DeltaBatcher
     public function discardUnfinishedBlocks(int $threadId): void
     {
         foreach ($this->unfinishedKeys($threadId) as $key) {
-            unset($this->buffers[$key], $this->firstDeltaTimes[$key], $this->offsets[$key], $this->fullTexts[$key]);
+            unset($this->buffers[$key], $this->firstDeltaTimes[$key], $this->offsets[$key], $this->fullTexts[$key], $this->heldLines[$key]);
         }
     }
 
@@ -242,9 +246,9 @@ class DeltaBatcher
     {
         unset($this->openBlocks[$threadId], $this->currentMessages[$threadId], $this->lastAssistantBlockKeys[$threadId]);
 
-        foreach (array_keys($this->firstDeltaTimes + $this->offsets + $this->fullTexts + $this->finishedBlocks) as $key) {
+        foreach (array_keys($this->firstDeltaTimes + $this->offsets + $this->fullTexts + $this->finishedBlocks + $this->heldLines) as $key) {
             if (str_starts_with((string) $key, $threadId . '|')) {
-                unset($this->firstDeltaTimes[$key], $this->offsets[$key], $this->fullTexts[$key], $this->finishedBlocks[$key]);
+                unset($this->firstDeltaTimes[$key], $this->offsets[$key], $this->fullTexts[$key], $this->finishedBlocks[$key], $this->heldLines[$key]);
             }
         }
 
@@ -269,13 +273,44 @@ class DeltaBatcher
     }
 
     /**
+     * Drops the internal lines of a streamed text block. A line that is still arriving and could turn into one waits
+     * until it ends, so a line that comes in pieces never shows. Text that goes on inside a line always shows.
+     *
+     * @param  array{threadId: int, blockKey: string, kind: string, text: string, startedAt: float}  $buffer
+     */
+    private function withoutInternalLines(array $buffer): string
+    {
+        $key = $buffer['threadId'] . '|' . $buffer['blockKey'];
+        $text = ($this->heldLines[$key] ?? '') . $buffer['text'];
+        unset($this->heldLines[$key]);
+
+        $streamed = $this->fullTexts[$key]['text'] ?? $text;
+        $startsLine = strlen($streamed) <= strlen($text) || $streamed[strlen($streamed) - strlen($text) - 1] === "\n";
+        $shown = '';
+
+        foreach (preg_split('/(?<=\n)/', $text, flags: PREG_SPLIT_NO_EMPTY) ?: [] as $line) {
+            $isComplete = str_ends_with($line, "\n");
+
+            if (! $startsLine || ! ($isComplete ? ReplyTrailers::isInternalLine(rtrim($line, "\r\n")) : ReplyTrailers::couldBecomeInternalLine($line))) {
+                $shown .= $line;
+            } elseif (! $isComplete) {
+                $this->heldLines[$key] = $line;
+            }
+
+            $startsLine = true;
+        }
+
+        return $shown;
+    }
+
+    /**
      * @param  array{threadId: int, blockKey: string, kind: string, text: string, startedAt: float}  $buffer
      * @return list<array{threadId: int, blockKey: string, kind: string, text: string, offset: int, startedAt?: string}>
      */
     private function emit(array $buffer): array
     {
         $chunks = [];
-        $text = $buffer['text'];
+        $text = $buffer['kind'] === 'text' ? $this->withoutInternalLines($buffer) : $buffer['text'];
 
         while ($text !== '') {
             $chunk = mb_strcut($text, 0, self::MAX_CHUNK_BYTES);

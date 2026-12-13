@@ -50,5 +50,5 @@ export function typingLabel(people: PersonRef[], mode: TypingMode = 'ask'): stri
 
     const isOne = people.length === 1;
 
-    return `${namesSentence(people)} ${isOne ? 'is' : 'are'} writing ${mode === 'comment' ? (isOne ? 'a comment' : 'comments') : 'to Claude'}`;
+    return `${namesSentence(people)} ${isOne ? 'is' : 'are'} writing ${mode === 'comment' ? (isOne ? 'a comment' : 'comments') : 'to Yak'}`;
 }

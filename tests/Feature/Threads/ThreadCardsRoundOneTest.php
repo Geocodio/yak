@@ -19,11 +19,13 @@ use App\Models\YakTask;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 
 require_once __DIR__ . '/../../Support/AppApiHelpers.php';
+require_once __DIR__ . '/../../Support/WaitHelpers.php';
 
 beforeEach(function () {
     $this->withoutVite();
@@ -72,7 +74,7 @@ function roundOneQueryCount(array $threads, User $viewer): int
 {
     DB::enableQueryLog();
     DB::flushQueryLog();
-    ThreadCardsData::needsYouReasons(collect($threads)->map(fn (Thread $thread): Thread => Thread::query()->withoutGlobalScopes()->findOrFail($thread->id)), $viewer);
+    ThreadWaits::for(collect($threads)->map(fn (Thread $thread): Thread => Thread::query()->withoutGlobalScopes()->findOrFail($thread->id)), $viewer);
     $count = count(DB::getQueryLog()) - count($threads);
     DB::disableQueryLog();
 
@@ -105,13 +107,11 @@ it('gives null for a thread the viewer cannot see, and the single and batch form
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [$coOwner->id]]);
     $thread = $thread->fresh();
 
-    expect(ThreadCardsData::needsYouReason($thread, $coOwner))->toBeNull()
-        ->and(ThreadCardsData::needsYouReasons(collect([$thread]), $coOwner)[$thread->id])->toBeNull();
+    expect(waitReason($thread, $coOwner))->toBeNull();
 
     ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $coOwner->id]);
 
-    expect(ThreadCardsData::needsYouReason($thread->fresh(), $coOwner))->toBe('co_owner')
-        ->and(ThreadCardsData::needsYouReasons(collect([$thread->fresh()]), $coOwner)[$thread->id])->toBe('co_owner');
+    expect(waitReason($thread->fresh(), $coOwner))->toBe('co_owner');
 });
 
 it('only counts the latest co-owner request of the thread', function () {
@@ -121,7 +121,7 @@ it('only counts the latest co-owner request of the thread', function () {
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'asked_user_ids' => [], 'status' => CoOwnerRequestStatus::Pending]);
     $thread = Thread::query()->findOrFail($task->thread_id);
 
-    expect(ThreadCardsData::needsYouReason($thread, $coOwner))->toBeNull();
+    expect(waitReason($thread, $coOwner))->toBeNull();
 });
 
 it('gives repository_question only when the page would show the card', function () {
@@ -129,11 +129,11 @@ it('gives repository_question only when the page would show the card', function 
     $thread = app(ThreadFactory::class)->forRequestWithoutRepository($task);
 
     expect(ThreadCardsData::for($thread, $this->requester)['repositoryQuestion'])->toBeNull()
-        ->and(ThreadCardsData::needsYouReason($thread, $this->requester))->toBeNull();
+        ->and(waitReason($thread, $this->requester))->toBeNull();
 
     [$offering] = roundOneWithoutRepository($this->requester, ['web']);
 
-    expect(ThreadCardsData::needsYouReason($offering, $this->requester))->toBe('repository_question');
+    expect(waitReason($offering, $this->requester))->toBe('repository_question');
 });
 
 it('masks the early warning pick and the co-owner decision for a person who cannot see the thread, and shows them to a person it is shared with', function () {

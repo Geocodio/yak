@@ -5,9 +5,11 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\ThreadSession;
 use App\Models\YakTask;
 use App\Services\Teleport\TeleportThreadCreator;
@@ -72,6 +74,18 @@ it('yields continued_from for a closed thread', function () {
 
     $response->assertJsonPath('thread.is_new', true)->assertJsonPath('thread.continued_from_thread_id', $closed->id);
     expect($response->json('thread.id'))->not->toBe($closed->id);
+});
+
+it('a session that goes on in a new thread keeps the rule of a sensitive connection', function () {
+    $closed = Thread::factory()->closed()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->device->user_id]);
+    ThreadSession::factory()->create(['thread_id' => $closed->id, 'session_id' => BEGIN_SESSION]);
+    $connection = Connection::factory()->sensitive()->create();
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $closed->id, 'connection_id' => $connection->id]);
+
+    $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))->assertOk();
+
+    $next = Thread::query()->withoutGlobalScopes()->where('continued_from_thread_id', $closed->id)->sole();
+    expect(ThreadConnectionUse::query()->where('root_thread_id', $next->id)->pluck('connection_id')->all())->toBe([$connection->id]);
 });
 
 it('echoes a non-default branch and gives context repos no branch', function () {

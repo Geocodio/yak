@@ -53,7 +53,7 @@ final class DeliverStackNoteJob implements ShouldQueue
         }
 
         try {
-            $messenger->deliver($receiver, StackMessenger::personFrame($message->fromUser, $message->text), $about);
+            $messenger->deliver($receiver, StackMessenger::personFrame($message->fromUser, $message->text), $about, $message->fromUser);
         } catch (Throwable $exception) {
             StackThreadMessage::query()->whereKey($this->messageId)->update(['delivered_at' => null]);
 

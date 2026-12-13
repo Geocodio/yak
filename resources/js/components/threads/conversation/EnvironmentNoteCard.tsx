@@ -22,7 +22,7 @@ export function EnvironmentNoteCard({ threadId, text, from, to, variant = 'telep
         <section className="rounded-card border border-hair bg-panel-2 p-3 text-[12px]" data-testid="environment-note">
             <div className="flex items-center gap-2">
                 <span className="font-medium text-body">{variant === 'restore' ? 'Sandbox rebuilt' : `Environment changed: ${from} to ${to}`}</span>
-                <Badge tone="neutral">Claude was told too</Badge>
+                <Badge tone="neutral">Yak was told too</Badge>
                 <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-auto inline-flex cursor-pointer items-center gap-1 text-muted hover:text-body" data-testid="environment-note-toggle">
                     <ChevronRight size={12} className={open ? 'rotate-90' : ''} />
                     {open ? 'Hide' : 'Show'}
@@ -42,12 +42,12 @@ export function EnvironmentNoteCard({ threadId, text, from, to, variant = 'telep
                         </div>
                     ))}
                     <details>
-                        <summary className="cursor-pointer text-muted">See what Claude was told</summary>
+                        <summary className="cursor-pointer text-muted">See what Yak was told</summary>
                         <pre className="mt-1 overflow-auto whitespace-pre-wrap rounded-card bg-app p-2 font-mono text-[11px]">{raw}</pre>
                     </details>
                     {variant === 'restore' && canDrive && (
                         <Button variant="secondary" onClick={() => router.post(storeMessage.url(threadId), { message: SETUP_REQUEST }, { preserveScroll: true })}>
-                            Ask Claude to add these installs to setup.sh
+                            Ask Yak to add these installs to setup.sh
                         </Button>
                     )}
                 </div>

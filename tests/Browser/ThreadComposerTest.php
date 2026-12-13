@@ -32,7 +32,7 @@ it('sends with the picked model', function () {
     });
 
     $page = visit("/threads/{$thread->public_id}");
-    $page->click('[data-testid="composer-model"]')
+    clickWhenReady($page, '[data-testid="composer-model"]')
         ->click('[data-testid="composer-model-opus"]')
         ->assertSeeIn('[data-testid="composer-model"]', 'Opus 5.5')
         ->fill('[data-testid="thread-composer-input"]', 'Hello')
@@ -51,7 +51,7 @@ it('picks a family, then pins an older version from the expanded family', functi
     $this->actingAs($user);
 
     $page = visit("/threads/{$thread->public_id}");
-    $page->click('[data-testid="composer-model"]')
+    clickWhenReady($page, '[data-testid="composer-model"]')
         ->click('[data-testid="composer-model-opus"]')
         ->assertSeeIn('[data-testid="composer-model"]', 'Opus 5.5')
         ->click('[data-testid="composer-model"]')
@@ -111,7 +111,7 @@ it('says whose work a stop would end', function (string $theme) {
     $page = ($theme === 'dark' ? visit("/threads/{$thread->public_id}")->inDarkMode() : visit("/threads/{$thread->public_id}"))->resize(1280, 800);
     $page->hover('[data-testid="thread-stop"]')->wait(1);
     $page
-        ->assertSeeIn('[data-testid="thread-stop-hint"]', "Stops Claude's work for Jonas")
+        ->assertSeeIn('[data-testid="thread-stop-hint"]', "Stops Yak's work for Jonas")
         ->screenshot(filename: "step-2-stop-hint-{$theme}");
     $page->click('[data-testid="thread-stop"]')->wait(2)->assertNoJavaScriptErrors();
 })->with(['light', 'dark']);
@@ -136,9 +136,19 @@ it('explains why the composer is disabled', function (array $attributes, string 
         ->assertScript("document.querySelector('[data-testid=\"thread-composer-input\"]').disabled", true)
         ->assertScript("document.querySelector('[data-testid=\"thread-send\"]').disabled", true);
 })->with([
-    'closed' => [['status' => 'closed'], 'This thread is closed.'],
     'computer owns it' => [['owner_side' => ThreadOwnerSide::Device], 'Your computer is working on this thread'],
 ]);
+
+it('shows the closed card in place of the composer', function () {
+    [$user, $thread] = composerThread();
+    $thread->update(['status' => 'closed']);
+    $this->actingAs($user);
+
+    visit("/threads/{$thread->public_id}")
+        ->assertSee('It was closed.')
+        ->assertMissing('[data-testid="thread-composer-input"]')
+        ->assertNoJavaScriptErrors();
+});
 
 it('keeps the draft and shows the error for an overlong message', function () {
     [$user, $thread] = composerThread();
@@ -158,8 +168,8 @@ it('keeps the composer enabled on a waiting thread and a sent message waits in t
     $this->actingAs($user);
 
     $page = visit("/threads/{$thread->public_id}");
-    $page->assertAttribute('[data-testid="thread-composer-input"]', 'placeholder', 'Message Claude. It reads this when its turn starts.')
-        ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Claude reads it when its turn starts.')
+    $page->assertAttribute('[data-testid="thread-composer-input"]', 'placeholder', 'Message Yak. It reads this when its turn starts.')
+        ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Yak reads it when its turn starts.')
         ->fill('[data-testid="thread-composer-input"]', 'Hello')
         ->click('[data-testid="thread-send"]');
     $page->wait(3)->assertSeeIn('[data-testid="thread-queued-messages"]', 'Hello')->assertNoJavaScriptErrors();

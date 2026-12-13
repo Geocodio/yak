@@ -2,7 +2,7 @@
     "addChild": {
         "allowed": false,
         "error": "sub_thread_cannot_spawn",
-        "message": "A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead."
+        "message": "A sub-thread cannot start sub-threads of its own. Add it to the main thread instead."
     },
     "canDrive": true,
     "canStop": true,
@@ -73,6 +73,7 @@
         "awake": 1,
         "current": 2,
         "max": 4,
+        "oneMore": 3,
         "waiting": 0
     },
     "maxChildren": 12,

@@ -13,7 +13,8 @@ use App\Models\Thread;
  */
 class SandboxPath
 {
-    public static function root(Thread $thread, FileScope $scope): string
+    /** `$repo` names one of the thread's repositories; null means the primary one. */
+    public static function root(Thread $thread, FileScope $scope, ?string $repo = null): string
     {
         $workspace = rtrim((string) config('yak.sandbox.workspace_path'), '/');
 
@@ -22,10 +23,12 @@ class SandboxPath
         }
 
         // The primary repository is cloned into its recorded sandbox_path (the workspace itself).
-        return rtrim((string) ($thread->primaryRepository()->value('sandbox_path') ?? $workspace), '/') ?: $workspace;
+        $query = $repo === null ? $thread->primaryRepository() : $thread->repositories()->where('repo', $repo);
+
+        return rtrim((string) ($query->value('sandbox_path') ?? $workspace), '/') ?: $workspace;
     }
 
-    public static function resolve(Thread $thread, FileScope $scope, string $path): string
+    public static function resolve(Thread $thread, FileScope $scope, string $path, ?string $repo = null): string
     {
         if ($path === '') {
             throw new InvalidFilePath('A file path is required.');
@@ -35,7 +38,7 @@ class SandboxPath
             throw new InvalidFilePath('The path contains a NUL byte.');
         }
 
-        $root = self::root($thread, $scope);
+        $root = self::root($thread, $scope, $repo);
         $isAbsolute = str_starts_with($path, '/');
         $segments = [];
 
@@ -60,9 +63,9 @@ class SandboxPath
     }
 
     /** Like resolve(), but an empty path means the scope root. */
-    public static function resolveDirectory(Thread $thread, FileScope $scope, string $path): string
+    public static function resolveDirectory(Thread $thread, FileScope $scope, string $path, ?string $repo = null): string
     {
-        return $path === '' ? self::root($thread, $scope) : self::resolve($thread, $scope, $path);
+        return $path === '' ? self::root($thread, $scope, $repo) : self::resolve($thread, $scope, $path, $repo);
     }
 
     public static function isWritable(string $absolute): bool
@@ -73,13 +76,13 @@ class SandboxPath
     }
 
     /** The path as the browser shows it: relative to the repo root in repo scope, absolute otherwise. */
-    public static function display(Thread $thread, FileScope $scope, string $absolute): string
+    public static function display(Thread $thread, FileScope $scope, string $absolute, ?string $repo = null): string
     {
         if ($scope === FileScope::Sandbox) {
             return $absolute;
         }
 
-        return ltrim(substr($absolute, strlen(rtrim(self::root($thread, $scope), '/'))), '/');
+        return ltrim(substr($absolute, strlen(rtrim(self::root($thread, $scope, $repo), '/'))), '/');
     }
 
     private static function isWithin(string $absolute, string $root): bool

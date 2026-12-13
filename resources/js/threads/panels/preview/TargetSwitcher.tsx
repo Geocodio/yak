@@ -99,10 +99,10 @@ export function TargetSwitcher({ targets, selectedId, onSelect, openNoteCounts }
                 type="button"
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
-                aria-label="Preview of"
+                aria-label={`Preview of ${labelFor(selected)}`}
                 onClick={() => (isOpen ? setIsOpen(false) : open())}
                 data-testid="preview-target-picker"
-                className="inline-flex h-7 max-w-[16rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-hair bg-panel px-2 text-[12.5px] text-body hover:bg-panel-2"
+                className="inline-flex h-7 max-w-[16rem] min-w-0 cursor-pointer max-sm:h-9 sm:shrink-0 items-center gap-1.5 rounded-control border border-hair bg-panel px-2 text-[12.5px] text-body hover:bg-panel-2"
             >
                 <span className="text-muted">{iconFor(selected)}</span>
                 <span className="truncate">{labelFor(selected)}</span>

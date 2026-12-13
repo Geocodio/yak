@@ -743,7 +743,7 @@ final class TaskDetailData
                 fn (PendingSteeringMessage $a, PendingSteeringMessage $b): int => $a->id <=> $b->id,
             ])->map(fn (PendingSteeringMessage $message): array => [
                 'id' => $message->id,
-                'text' => $message->text,
+                'text' => $message->shownText(),
                 'mode' => $message->mode->value,
                 'source' => $message->source,
                 'authorName' => $message->author_name,
@@ -825,7 +825,7 @@ final class TaskDetailData
         $canReroute = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null;
 
         $rerouteTargets = $canReroute
-            ? Repository::where('is_active', true)->where('slug', '!=', (string) $task->repo)->orderBy('slug')->pluck('slug')->all()
+            ? Repository::selectable()->where('is_active', true)->where('slug', '!=', (string) $task->repo)->orderBy('slug')->pluck('slug')->all()
             : [];
 
         return [

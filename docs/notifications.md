@@ -28,14 +28,17 @@ This needs iOS 16.4 or later. If the button does not appear, check that notifica
 
 ### What to push
 
-Four switches apply to every device you turned push on for. All start on.
+These switches apply to every device you turned push on for. All start on.
 
 | Toggle | You get a push when | Sent to |
 |---|---|---|
-| Needs you | Claude asks you a question; a thread is blocked by a usage limit, an exposed credential or a failed sandbox rebuild; a turn fails; a turn is stopped by the runaway guard; an event waits for you on a thread that is on a paired computer; a sub-thread escalates to its parent | The person who last drove the thread. Blocks also go to the thread's owner. Waiting events go to the owner. |
-| Turn finished | Claude finishes a turn | The person who started that turn |
-| Stack usage alerts | A stack of threads crosses a usage mark: every 50 turns, every 3 hours of activity or every 12 sub-threads (defaults) | The owner of the stack |
-| Pull request and CI events | Yak opens a pull request, or CI fails or passes on it | The thread's owner |
+| Needs you | Yak asks you a question; a thread is blocked by a usage limit, an exposed credential or a failed sandbox rebuild; a turn fails; a turn is stopped by the runaway guard; an event waits for you on a thread that is on a paired computer; a sub-thread escalates to its parent | The person who last drove the thread. Blocks also go to the thread's owner. Waiting events go to the owner. |
+| Turn finished | Yak finishes a turn | The person who started that turn |
+| High usage | A main thread and its sub-threads cross a usage mark: every 50 turns, every 3 hours of activity or every 12 sub-threads (defaults) | The owner of the main thread |
+| Your request started | Yak begins a request you had waiting in a thread with other people | The person who sent the request |
+| Mentions | Somebody mentions you in a comment | The person mentioned |
+| Decisions | Your work waits for a decision, or the team made one about it | The people whose requests it is about |
+| Pull requests and checks | Yak opens a pull request, or its checks fail or pass | The thread's owner |
 
 Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A private thread's push says only "Private thread. Open Yak to read it." A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
 
@@ -59,14 +62,16 @@ If a device's last push failed, the row says so.
 
 | Event | Who |
 |---|---|
-| A question from Claude | The person who last drove the thread |
+| A question from Yak | The person who last drove the thread |
+| A question at the end of a reply | The person whose request it was. It shows under "Needs you" and sends no push of its own |
 | A turn finishes or fails | The person who started the turn and everyone who steered it |
 | A thread is blocked (usage limit, exposed credential, failed rebuild) | The last driver and the owner |
 | Usage limit on an account | The account's owner (admins for a Yak account) and the last driver |
 | Invalid, expired or expiring token | The account's owner |
 | Pull request opened, CI result | The thread's owner |
+| All pull requests of a stack open and green, its walkthroughs recorded and its joint test passed | Everyone who asked for work in it, once (push, Slack, email). New work can send it again. Sub-threads send no finished or pull request messages of their own. |
 | Stack usage mark | The stack's owner |
 
 ## Needs you in the sidebar
 
-The Threads sidebar has a "Needs you" group at the top and a badge on the Threads icon with its count. A thread is there when Claude asked you a question, when it is blocked ("Your token stopped working" or "Blocked"), or when a turn finished and you have not looked at it yet ("Finished, not seen yet"). See [Threads](threads.md).
+The Threads sidebar has a "Needs you" group at the top and a badge on the Threads icon with its count. A thread is there when Yak asked you a question, also at the end of a reply, when it is blocked ("Your token stopped working" or "Blocked"), or when a turn finished and you have not looked at it yet ("Finished, not seen yet"). See [Threads](threads.md).

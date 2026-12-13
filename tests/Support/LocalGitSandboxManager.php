@@ -92,7 +92,8 @@ class LocalGitSandboxManager extends FakeSandboxManager
             $command[2] = str_replace('sudo ', '', $command[2]);
         }
 
-        return $this->run($this->workspace, $command, $stdin, $env);
+        // After-turn work runs its git in the fixed path of a real sandbox.
+        return $this->run($this->workspace, str_replace('cd /workspace ', "cd {$this->workspace} ", $command), $stdin, $env);
     }
 
     /**

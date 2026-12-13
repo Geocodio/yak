@@ -160,7 +160,7 @@ class ThreadLiveQuestions
      */
     public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null): bool
     {
-        return $this->decline($task, [], 'Let Claude decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Claude to decide', $answeredByUser);
+        return $this->decline($task, [], 'Let Yak decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser);
     }
 
     /**
@@ -592,7 +592,7 @@ class ThreadLiveQuestions
             try {
                 SendNotificationJob::dispatch($task, NotificationType::Clarification, ClarificationMessage::asked($task->refresh()), personalize: false);
                 app(LiveActivities::class)->questionOpened($thread);
-                $body = $questionCount === 1 ? 'Claude has a question for you.' : "Claude has {$questionCount} questions for you.";
+                $body = $questionCount === 1 ? 'Yak has a question for you.' : "Yak has {$questionCount} questions for you.";
                 app(ThreadPush::class)->send(PushEvent::NeedsYou, $thread, app(PushRecipients::class)->forClarification($thread), $body, "thread-{$thread->id}-clarification", 'card-question');
             } catch (Throwable $exception) {
                 report($exception);

@@ -2,10 +2,12 @@
 
 namespace App\Services\Threads;
 
-use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
+use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\Thread;
 use App\Services\Teleport\EnsurePushedBranch;
+use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Log;
 
@@ -27,8 +29,20 @@ class UnpushedCommits
      */
     public function push(Thread $thread): void
     {
+        // Held commits were never tried, so their first push counts as the first attempt.
+        if ($thread->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE) {
+            $thread->unpushed_commits_attempts = 0;
+        }
+
+        // What an earlier push left behind counts no more; the gate or a failure below writes it again.
+        $thread->unpushed_commits_error = null;
+
         try {
-            $isPushed = $this->pushedBranch->pushPrimaryIfBehind($thread);
+            $this->pushedBranch->pushPrimaryIfBehind($thread);
+
+            if (ThreadPublishGuard::holdsBack($thread)) {
+                app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+            }
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not push the thread branch', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
 
@@ -41,14 +55,23 @@ class UnpushedCommits
             return;
         }
 
-        // The pushed commit starts a new CI run, so an earlier result no longer describes the branch.
-        if ($isPushed) {
-            $thread->repositories()->where('role', RepositoryRole::Primary)->whereNotNull('ci_status')->update(['ci_status' => 'running']);
+        if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
+            $thread->forceFill(['unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
         }
+    }
 
-        if ($thread->unpushed_commits_error !== null) {
-            $thread->forceFill(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
-        }
+    /**
+     * Publishes what waited for the owner of a private thread once the owner agreed or opened the thread to the team. A
+     * teleport is neither. The job runs once for each thread, so a lost one is found again here.
+     */
+    public function publishReleased(): void
+    {
+        Thread::query()->withoutGlobalScopes()
+            ->where('status', ThreadStatus::Open->value)
+            ->where('unpushed_commits_error', ThreadPublishGuard::HELD_MESSAGE)
+            ->get()
+            ->reject(fn (Thread $thread): bool => ThreadPublishGuard::waitsForOwner($thread))
+            ->each(fn (Thread $thread) => PublishHeldWorkJob::dispatch($thread->id));
     }
 
     /**

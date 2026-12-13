@@ -6,6 +6,7 @@ use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadCloseReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
@@ -13,6 +14,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
+use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
@@ -28,6 +30,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 /**
  * A long-lived conversation: one sandbox, one runner and one chain of Claude
@@ -91,6 +94,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $teleport_requested_running_turn
  * @property CarbonImmutable|null $owner_changed_at
  * @property CarbonImmutable|null $taken_over_at
+ * @property int|null $taken_over_by_user_id
+ * @property-read User|null $takenOverBy
  * @property CarbonImmutable|null $messages_paused_at
  * @property CarbonImmutable|null $queued_for_slot_at
  * @property CarbonImmutable|null $restore_requested_at
@@ -111,6 +116,23 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $unpushed_commits_attempts
  * @property string|null $live_activity_channel
  * @property string|null $send_key
+ * @property ThreadTitleSource $title_source
+ * @property bool $opens_pull_request
+ * @property CarbonImmutable|null $publish_acknowledged_at
+ * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
+ * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
+ * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
+ * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
+ * @property int $failure_retries
+ * @property CarbonImmutable|null $waiting_priority_at
+ * @property CarbonImmutable|null $place_taken_at
+ * @property CarbonImmutable|null $walkthrough_requested_at
+ * @property int $walkthrough_interruptions
+ * @property CarbonImmutable|null $all_ready_notified_at
+ * @property int|null $continued_from_thread_id
+ * @property int|null $follows_thread_id
+ * @property int|null $automation_run_id
+ * @property int $page_revision
  */
 #[ScopedBy(VisibleThreadScope::class)]
 class Thread extends Model
@@ -128,7 +150,7 @@ class Thread extends Model
         'visibility' => 'team',
         'kind' => 'general',
         'source' => 'dashboard',
-        'child_awake_limit' => 3,
+        'child_awake_limit' => 0,
         'claude_config_dir' => '/home/yak/.claude',
         'sandbox_state' => 'none',
         'runner_state' => 'none',
@@ -188,6 +210,16 @@ class Thread extends Model
             'preview_last_request_at' => 'immutable_datetime',
             'pull_request_opening_at' => 'immutable_datetime',
             'unpushed_commits_at' => 'immutable_datetime',
+            'publish_acknowledged_at' => 'immutable_datetime',
+            'asked_by_user_ids' => 'array',
+            'title_source' => ThreadTitleSource::class,
+            'opens_pull_request' => 'boolean',
+            'steps' => 'array',
+            'open_questions' => 'array',
+            'waiting_priority_at' => 'immutable_datetime',
+            'place_taken_at' => 'immutable_datetime',
+            'walkthrough_requested_at' => 'immutable_datetime',
+            'all_ready_notified_at' => 'immutable_datetime',
         ];
     }
 
@@ -226,7 +258,8 @@ class Thread extends Model
      */
     public function scopeListed(Builder $query): Builder
     {
-        return $query->where('threads.source', '!=', ThreadSource::RepositoryResearch->value);
+        return $query->where('threads.source', '!=', ThreadSource::RepositoryResearch->value)
+            ->where(fn (Builder $open) => $open->whereNull('threads.close_reason')->orWhere('threads.close_reason', '!=', ThreadCloseReason::AutomationQuiet->value));
     }
 
     /**
@@ -311,8 +344,23 @@ class Thread extends Model
      */
     public function headTask(): ?YakTask
     {
-        return $this->tasks()->latest('id')->first();
+        return $this->isHeadTaskRemembered ? $this->rememberedHeadTask : $this->tasks()->latest('id')->first();
     }
+
+    /**
+     * Reads the head task once for the rest of this instance's life. Only a short-lived request that builds a page uses it:
+     * a task added later is not seen.
+     */
+    public function rememberHeadTask(): void
+    {
+        $this->isHeadTaskRemembered = false;
+        $this->rememberedHeadTask = $this->headTask();
+        $this->isHeadTaskRemembered = true;
+    }
+
+    private bool $isHeadTaskRemembered = false;
+
+    private ?YakTask $rememberedHeadTask = null;
 
     /**
      * The owner of pending messages: the root of the thread's first task.
@@ -385,6 +433,40 @@ class Thread extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_thread_id');
+    }
+
+    /**
+     * The plan this main thread proposed.
+     *
+     * @return HasOne<ThreadPlan, $this>
+     */
+    public function plan(): HasOne
+    {
+        return $this->hasOne(ThreadPlan::class);
+    }
+
+    /**
+     * The plan part this sub-thread works on.
+     *
+     * @return HasOne<ThreadPlanPart, $this>
+     */
+    public function planPart(): HasOne
+    {
+        return $this->hasOne(ThreadPlanPart::class, 'child_thread_id');
+    }
+
+    /**
+     * What a list calls a sub-thread: the name of its plan part, else a title that is short already, else its own name in words.
+     * A list selects `plan_part_name` with the threads, so that the names cost no query of their own.
+     */
+    public function shortName(): string
+    {
+        $partName = array_key_exists('plan_part_name', $this->attributes) ? $this->attributes['plan_part_name'] : $this->planPart?->name;
+        $isTitleShort = filled($this->title) && mb_strlen($this->title) <= 24;
+
+        // A generated name can end in a few random characters that tell a person nothing.
+        return $partName
+            ?? ($isTitleShort ? $this->title : Str::ucfirst(str_replace('-', ' ', (string) preg_replace('/-(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{4,6}$/', '', $this->name))));
     }
 
     /**
@@ -499,6 +581,14 @@ class Thread extends Model
     /**
      * @return BelongsTo<User, $this>
      */
+    public function takenOverBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'taken_over_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
@@ -554,6 +644,14 @@ class Thread extends Model
         return $this->repo !== self::UNKNOWN_REPOSITORY;
     }
 
+    /**
+     * True while the thread works in the workspace, which holds files but no repository.
+     */
+    public function isWorkspaceOnly(): bool
+    {
+        return $this->repo === Repository::WORKSPACE_SLUG;
+    }
+
     public function isChild(): bool
     {
         return $this->parent_thread_id !== null;
@@ -576,9 +674,27 @@ class Thread extends Model
         return $this->sandbox_container === self::query()->withoutGlobalScopes()->whereKey($this->parent_thread_id)->value('sandbox_container');
     }
 
+    /**
+     * @return HasMany<ThreadConnectionRequest, $this>
+     */
+    public function connectionRequests(): HasMany
+    {
+        return $this->hasMany(ThreadConnectionRequest::class);
+    }
+
     public function isRoot(): bool
     {
         return $this->parent_thread_id === null;
+    }
+
+    /**
+     * Whether the family works for an automation: its limits hold in every turn that no person asked for.
+     */
+    public function isOfAutomation(): bool
+    {
+        $root = $this->rootThread();
+
+        return $root->automation_run_id !== null || $root->source === ThreadSource::Automation;
     }
 
     /**

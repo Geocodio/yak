@@ -604,6 +604,22 @@ it('shows no live layer and no error without realtime', function () {
     $page->assertPresent('[data-testid="note-pin"]')->assertNoJavaScriptErrors();
 });
 
+it('joins a teammate from a phone with one tap', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url, options: ['hasTouch' => true])->resize(390, 844);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+
+        clickWhenReady($jonasPage, '[data-testid="live-join-chip-button"]')
+            ->wait(1.5)
+            ->assertVisible('[data-testid="shared-file-view"]')
+            ->assertNoJavaScriptErrors();
+    });
+});
+
 it('keeps the live layer out of the phone web view', function () {
     withReverbBundle(function () {
         [$thread, $headers] = embedQuestionThread();
@@ -770,7 +786,7 @@ it('sends nothing and shows nothing new to a person alone on the running app', f
         $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->hover('#marta'));
         $page->wait(0.6);
         $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-        $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->click('#marta'));
+        $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
         $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'A note typed alone')->wait(1);
         $page->click('[data-testid="note-editor-save"]')->wait(1);
 
@@ -805,7 +821,7 @@ it('counts a teammate\'s note that is still being written in the tray', function
         openLiveFile($priyaPage, $file);
         test()->actingAs($jonas);
         openLiveFile($jonasPage, $file);
-        $jonasPage->wait(1)->assertSeeIn('[data-testid="notes-tray"]', 'for Claude')->assertMissing('[data-testid="notes-tray-writing"]');
+        $jonasPage->wait(1)->assertSeeIn('[data-testid="notes-tray"]', 'for Yak')->assertMissing('[data-testid="notes-tray-writing"]');
         test()->actingAs($priya);
 
         startLiveDraft($priyaPage, 'Make the amount bold');
@@ -815,7 +831,7 @@ it('counts a teammate\'s note that is still being written in the tray', function
             ->screenshot(filename: "step-11-tray-writing-{$theme}");
 
         $priyaPage->click('[data-testid="note-editor-save"]')->wait(1.5);
-        $jonasPage->assertMissing('[data-testid="notes-tray-writing"]')->assertSeeIn('[data-testid="notes-tray"]', 'for Claude');
+        $jonasPage->assertMissing('[data-testid="notes-tray-writing"]')->assertSeeIn('[data-testid="notes-tray"]', 'for Yak');
     });
 })->with(['light', 'dark']);
 

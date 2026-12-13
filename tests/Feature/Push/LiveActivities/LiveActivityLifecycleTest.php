@@ -165,7 +165,7 @@ it('opens the question inside the finisher, before its finally block ends the ac
 it('gives sub-thread runs a driver', function () {
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'driver_user_id' => $this->driver->id]);
 
-    $child = app(ChildSpawner::class)->spawn($this->thread, 'helper', 'Do it.', ThreadKind::General, null, $run);
+    $child = app(ChildSpawner::class)->spawn($this->thread, 'helper', 'Do it.', ThreadKind::General, null, $run, requester: $this->driver);
 
     expect(YakTask::query()->where('thread_id', $child->id)->sole()->started_by_user_id)->toBe($this->driver->id);
 });

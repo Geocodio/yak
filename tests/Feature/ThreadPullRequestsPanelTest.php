@@ -40,7 +40,7 @@ it('lists what to expect from the repository roles and counts scratch files on c
     expect($panel['state'])->toBe('none')
         ->and($panel['expectations'])->toBe(['acme/api opens first', 'acme/web waits for it', 'acme/docs gets none, it is context'])
         ->and(collect($panel['withoutPullRequest'])->firstWhere('repo', 'acme/docs')['note'])
-        ->toBe('No pull request. Claude left 3 scratch files there, and they go away with the sandbox.');
+        ->toBe('No pull request. Yak left 3 scratch files there, and they go away with the sandbox.');
 });
 
 it('omits the scratch sentence when a context repo has no files', function () {

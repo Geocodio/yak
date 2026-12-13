@@ -12,15 +12,16 @@ it('opens the add sub-thread dialog with quiet password-manager attributes, kind
     $this->actingAs($user);
 
     $page = visit(route('threads.show', $parent));
-    waitUntilPresent($page, '[data-testid="stack-add"]');
-    $page->click('[data-testid="stack-add"]')
+    waitUntilPresent($page, '[data-testid="stack-menu"]');
+    clickWhenReady($page, '[data-testid="stack-menu"]')
+        ->click('[data-testid="stack-add"]')
         ->assertPresent('[data-testid="stack-add-dialog"]')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Sub-thread of Broadcast thread state')
         ->assertSeeIn('[data-testid="stack-add-account"]', 'Acme Max')
         ->assertPresent('[data-testid="stack-add-model"]')
         ->assertSeeIn('[data-testid="stack-add-kind-description"]', 'Makes the change on its own branch and hands back a summary.')
         ->click('[data-testid="stack-add-kind-research"]')
-        ->assertSeeIn('[data-testid="stack-add-kind-description"]', "Reads and investigates in the parent's sandbox, then writes up what it found.")
+        ->assertSeeIn('[data-testid="stack-add-kind-description"]', "Reads and investigates in the main thread's sandbox, then writes up what it found.")
         ->click('[data-testid="stack-add-kind-mockup"]')
         ->assertSeeIn('[data-testid="stack-add-kind-description"]', 'Builds a visual mockup on its own branch for you to review.')
         ->click('[data-testid="stack-add-kind-general"]')

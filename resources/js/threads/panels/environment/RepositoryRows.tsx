@@ -36,7 +36,7 @@ function addedByLine(repository: ThreadEnvironmentRepository): string | null {
         return null;
     }
     const time = new Date(repository.addedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    return `Added by ${repository.addedBy === 'claude' ? 'Claude' : repository.addedBy} at ${time}`;
+    return `Added by ${repository.addedBy === 'claude' ? 'Yak' : repository.addedBy} at ${time}`;
 }
 
 export function RepositoryRows({ threadId, repositories, canDrive, onChanged, onRemove }: { threadId: string; repositories: ThreadEnvironmentRepository[]; canDrive: boolean; onChanged: () => void; onRemove?: (repo: string) => void }) {

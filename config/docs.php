@@ -95,6 +95,7 @@ return [
         'prompting' => 'prompting/',
         'prompting.templates' => 'prompting/#task-prompt-templates',
         'prompting.mcp' => 'prompting/#mcp-servers',
+        'connections' => 'connections/',
 
         // Troubleshooting
         'troubleshooting' => 'troubleshooting/',

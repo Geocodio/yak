@@ -24,12 +24,12 @@ class ThreadPullRequestsPanel
 
     /**
      * @return array{
-     *     state: 'none'|'waiting_for_ci'|'blocked'|'ready'|'partial'|'done',
+     *     state: 'none'|'waiting_for_ci'|'blocked'|'no_answer'|'ready'|'partial'|'done',
      *     banner: array{title: string, body: string, tone: 'info'|'danger'|'success'},
      *     openCount: int,
      *     totalCount: int,
      *     canDrive: bool,
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool}>,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -38,6 +38,7 @@ class ThreadPullRequestsPanel
     {
         $canDrive = $this->access->canDrive($viewer, $thread);
         $rows = $this->mergeOrder->forThread($thread)->values();
+        ThreadRepository::loadChecksSettings($rows);
         $openCount = $rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->count();
         $pullRequests = [];
         $previousOpen = null;
@@ -56,6 +57,7 @@ class ThreadPullRequestsPanel
                 'state' => $row->pull_request_state === 'merged' || $row->pull_request_state === 'closed' ? $row->pull_request_state : 'open',
                 'closedAt' => $row->pull_request_closed_at?->toIso8601String(),
                 'ci' => $this->ci($row),
+                'hasUnansweredChecks' => $isOpen && $row->hasUnansweredChecks(),
                 'mergeAfter' => $isOpen && $previousOpen !== null ? [
                     'repo' => Repository::githubNameFor($previousOpen->repo),
                     'number' => $previousOpen->pull_request_number,
@@ -85,7 +87,7 @@ class ThreadPullRequestsPanel
 
     /**
      * @param  array<int, ThreadRepository>  $rows
-     * @return 'none'|'waiting_for_ci'|'blocked'|'ready'|'partial'|'done'
+     * @return 'none'|'waiting_for_ci'|'blocked'|'no_answer'|'ready'|'partial'|'done'
      */
     private function state(array $rows, int $openCount): string
     {
@@ -101,6 +103,10 @@ class ThreadPullRequestsPanel
 
         if (array_filter($open, fn (ThreadRepository $row): bool => $row->ci_status === 'failing') !== []) {
             return 'blocked';
+        }
+
+        if (array_filter($open, fn (ThreadRepository $row): bool => $row->hasUnansweredChecks()) !== []) {
+            return 'no_answer';
         }
 
         if ($openCount < count($rows)) {
@@ -121,15 +127,20 @@ class ThreadPullRequestsPanel
     private function banner(string $state, ?ThreadRepository $failing, int $endedCount, int $totalCount, array $openRows): array
     {
         return match ($state) {
-            'none' => ['title' => 'No pull requests yet', 'body' => 'Claude opens one pull request for each repository it changes.', 'tone' => 'info'],
+            'none' => ['title' => 'No pull requests yet', 'body' => 'Yak opens one pull request for each repository it changes.', 'tone' => 'info'],
             'waiting_for_ci' => ['title' => 'Waiting for CI', 'body' => 'One pull request is still running checks. Merge in the order below once they pass.', 'tone' => 'info'],
             'blocked' => [
                 'title' => 'Blocked: CI is failing in ' . Repository::githubNameFor((string) $failing?->repo),
                 'body' => 'Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves ' . $this->outOfStepPair($failing, $openRows) . ' out of step.',
                 'tone' => 'danger',
             ],
+            'no_answer' => [
+                'title' => 'No answer from CI',
+                'body' => 'No check answered for the last commit in ' . implode(' and ', array_map(fn (ThreadRepository $row): string => Repository::githubNameFor($row->repo), array_filter($openRows, fn (ThreadRepository $row): bool => $row->hasUnansweredChecks()))) . '. Look at CI before you merge.',
+                'tone' => 'danger',
+            ],
             'partial' => ['title' => 'Partly merged', 'body' => "{$endedCount} of {$totalCount} pull requests are done. Merge the rest in the order below.", 'tone' => 'info'],
-            'ready' => ['title' => 'Ready to merge', 'body' => 'Checks pass. Merge in the order below.', 'tone' => 'success'],
+            'ready' => ['title' => 'Ready to merge', 'body' => (array_filter($openRows, fn (ThreadRepository $row): bool => $row->ci_status === null) === [] ? 'Checks pass. ' : '') . 'Merge in the order below.', 'tone' => 'success'],
             default => ['title' => 'All pull requests are done', 'body' => 'Every pull request of this thread has been merged or closed.', 'tone' => 'success'],
         };
     }
@@ -221,7 +232,7 @@ class ThreadPullRequestsPanel
                 'reason' => $reason,
                 'note' => match ($reason) {
                     'context' => ($scratchCounts[$row->repo] ?? 0) > 0
-                        ? "No pull request. Claude left {$scratchCounts[$row->repo]} scratch files there, and they go away with the sandbox."
+                        ? "No pull request. Yak left {$scratchCounts[$row->repo]} scratch files there, and they go away with the sandbox."
                         : 'No pull request.',
                     'pending' => 'The pull request opens once CI passes.',
                     default => 'No commits here, so no pull request.',

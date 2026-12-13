@@ -22,7 +22,7 @@ function runningTurn(Thread $thread, TurnState $state = TurnState::Running): Tas
 }
 
 beforeEach(function () {
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
     $this->owner = User::factory()->create();
     $this->root = Thread::factory()->create(['child_awake_limit' => 2]);
 });
@@ -34,9 +34,15 @@ it('counts awake as the limit does', function () {
     Thread::factory()->child($this->root)->create(['queued_for_slot_at' => now()]);
     runningTurn($this->root);
 
-    expect(StackData::for($this->root, $this->owner)['limit'])->toBe(['current' => 2, 'max' => 4, 'awake' => 1, 'waiting' => 1])
+    expect(StackData::for($this->root, $this->owner)['limit'])->toBe(['current' => 2, 'max' => 4, 'oneMore' => 3, 'awake' => 1, 'waiting' => 1])
         ->and(app(ChildAwakeLimit::class)->hasFreeSlot($this->root))->toBeTrue();
 });
+
+it('names the number for one more, and none when as many as fit may run or the largest number is set', function (int $current, ?int $oneMore) {
+    $this->root->update(['child_awake_limit' => $current]);
+
+    expect(StackData::limit($this->root->refresh())['oneMore'])->toBe($oneMore);
+})->with(['as many as fit' => [0, null], 'one' => [1, 2], 'the largest number' => [4, null]]);
 
 it('says whether a child can be added', function () {
     $child = Thread::factory()->child($this->root)->create();
@@ -48,7 +54,7 @@ it('says whether a child can be added', function () {
         ->and(StackData::for($child, $this->owner)['addChild'])->toBe([
             'allowed' => false,
             'error' => 'sub_thread_cannot_spawn',
-            'message' => 'A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead.',
+            'message' => 'A sub-thread cannot start sub-threads of its own. Add it to the main thread instead.',
         ])
         ->and(StackData::for($private, $guest)['addChild'])->toBe(['allowed' => true, 'error' => null, 'message' => null]);
 });

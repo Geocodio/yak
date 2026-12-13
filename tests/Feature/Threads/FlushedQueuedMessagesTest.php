@@ -188,7 +188,7 @@ it('a Linear comment from a linked person runs as its own follow-up under their 
     expect(strtok($turn['text'], "\n"))->toBe('[Yak: request from Sam Example]')
         ->and($turn['text'])->toContain('Use the existing helper')->not->toContain('Priya Nair')
         ->and($turn['child']->author_user_id)->toBe($sam->id)
-        ->and($turn['prompt']->only(['author_user_id', 'author_name', 'source']))->toBe(['author_user_id' => $sam->id, 'author_name' => 'Sam Example', 'source' => 'thread'])
+        ->and($turn['prompt']->only(['author_user_id', 'author_name', 'source']))->toBe(['author_user_id' => $sam->id, 'author_name' => 'Sam Example', 'source' => 'linear'])
         ->and(DB::table('thread_participants')->where('thread_id', $context['thread']->id)->pluck('user_id')->all())->toContain($sam->id);
 });
 

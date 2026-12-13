@@ -4,8 +4,12 @@ import agents from './agents'
 import people from './people'
 import comments from './comments'
 import notes from './notes'
+import openQuestions from './open-questions'
 import decisions from './decisions'
 import stepLimit from './step-limit'
+import connectionRequests from './connection-requests'
+import plan from './plan'
+import checklist from './checklist'
 import repositoryAnswer from './repository-answer'
 import ci from './ci'
 import clarificationAnswers from './clarification-answers'
@@ -145,6 +149,64 @@ retry.url = (args: { thread: string | { public_id: string } } | [thread: string 
 */
 retry.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: retry.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadRunNextController::__invoke
+* @see app/Http/Controllers/Threads/ThreadRunNextController.php:20
+* @route '/threads/{thread}/run-next'
+*/
+export const runNext = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: runNext.url(args, options),
+    method: 'post',
+})
+
+runNext.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/run-next',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadRunNextController::__invoke
+* @see app/Http/Controllers/Threads/ThreadRunNextController.php:20
+* @route '/threads/{thread}/run-next'
+*/
+runNext.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return runNext.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadRunNextController::__invoke
+* @see app/Http/Controllers/Threads/ThreadRunNextController.php:20
+* @route '/threads/{thread}/run-next'
+*/
+runNext.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: runNext.url(args, options),
     method: 'post',
 })
 
@@ -542,7 +604,7 @@ log.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:14
+* @see app/Http/Controllers/Threads/NewThreadController.php:16
 * @route '/threads/new'
 */
 export const newMethod = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -557,7 +619,7 @@ newMethod.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:14
+* @see app/Http/Controllers/Threads/NewThreadController.php:16
 * @route '/threads/new'
 */
 newMethod.url = (options?: RouteQueryOptions) => {
@@ -566,7 +628,7 @@ newMethod.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:14
+* @see app/Http/Controllers/Threads/NewThreadController.php:16
 * @route '/threads/new'
 */
 newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -576,7 +638,7 @@ newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\NewThreadController::__invoke
-* @see app/Http/Controllers/Threads/NewThreadController.php:14
+* @see app/Http/Controllers/Threads/NewThreadController.php:16
 * @route '/threads/new'
 */
 newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -586,7 +648,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:17
+* @see app/Http/Controllers/Threads/StoreThreadController.php:19
 * @route '/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -601,7 +663,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:17
+* @see app/Http/Controllers/Threads/StoreThreadController.php:19
 * @route '/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -610,7 +672,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:17
+* @see app/Http/Controllers/Threads/StoreThreadController.php:19
 * @route '/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -620,7 +682,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:29
+* @see app/Http/Controllers/Threads/ThreadController.php:42
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -635,7 +697,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:29
+* @see app/Http/Controllers/Threads/ThreadController.php:42
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -668,7 +730,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:29
+* @see app/Http/Controllers/Threads/ThreadController.php:42
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -678,7 +740,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:29
+* @see app/Http/Controllers/Threads/ThreadController.php:42
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -905,6 +967,64 @@ close.post = (args: { thread: string | { public_id: string } } | [thread: string
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ThreadReopenController::__invoke
+* @see app/Http/Controllers/Threads/ThreadReopenController.php:13
+* @route '/threads/{thread}/reopen'
+*/
+export const reopen = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: reopen.url(args, options),
+    method: 'post',
+})
+
+reopen.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/reopen',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReopenController::__invoke
+* @see app/Http/Controllers/Threads/ThreadReopenController.php:13
+* @route '/threads/{thread}/reopen'
+*/
+reopen.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return reopen.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReopenController::__invoke
+* @see app/Http/Controllers/Threads/ThreadReopenController.php:13
+* @route '/threads/{thread}/reopen'
+*/
+reopen.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: reopen.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\ThreadDestroyController::__invoke
 * @see app/Http/Controllers/Threads/ThreadDestroyController.php:14
 * @route '/threads/{thread}'
@@ -1031,6 +1151,64 @@ localTurns.head = (args: { thread: string | { public_id: string } } | [thread: s
 })
 
 /**
+* @see \App\Http\Controllers\Threads\Stack\ChildOverrideController::rerun
+* @see app/Http/Controllers/Threads/Stack/ChildOverrideController.php:39
+* @route '/threads/{thread}/rerun'
+*/
+export const rerun = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: rerun.url(args, options),
+    method: 'post',
+})
+
+rerun.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/rerun',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\Stack\ChildOverrideController::rerun
+* @see app/Http/Controllers/Threads/Stack/ChildOverrideController.php:39
+* @route '/threads/{thread}/rerun'
+*/
+rerun.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return rerun.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\Stack\ChildOverrideController::rerun
+* @see app/Http/Controllers/Threads/Stack/ChildOverrideController.php:39
+* @route '/threads/{thread}/rerun'
+*/
+rerun.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: rerun.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
 * @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
 * @route '/threads/new/repository-access'
@@ -1119,7 +1297,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:570
+* @see routes/web.php:596
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1133,7 +1311,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:570
+* @see routes/web.php:596
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1159,7 +1337,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:570
+* @see routes/web.php:596
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1168,7 +1346,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:570
+* @see routes/web.php:596
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1183,11 +1361,16 @@ const threads = {
     people: Object.assign(people, people),
     comments: Object.assign(comments, comments),
     notes: Object.assign(notes, notes),
+    openQuestions: Object.assign(openQuestions, openQuestions),
     decisions: Object.assign(decisions, decisions),
     stepLimit: Object.assign(stepLimit, stepLimit),
+    connectionRequests: Object.assign(connectionRequests, connectionRequests),
+    plan: Object.assign(plan, plan),
+    checklist: Object.assign(checklist, checklist),
     repositoryAnswer: Object.assign(repositoryAnswer, repositoryAnswer),
     retry: Object.assign(retry, retry),
     ci: Object.assign(ci, ci),
+    runNext: Object.assign(runNext, runNext),
     cancel: Object.assign(cancel, cancel),
     move: Object.assign(move, move),
     setupAndContinue: Object.assign(setupAndContinue, setupAndContinue),
@@ -1210,6 +1393,7 @@ const threads = {
     draft: Object.assign(draft, draft),
     title: Object.assign(title, title),
     close: Object.assign(close, close),
+    reopen: Object.assign(reopen, reopen),
     destroy: Object.assign(destroy, destroy),
     sharedFiles: Object.assign(sharedFiles, sharedFiles),
     diff: Object.assign(diff, diff),
@@ -1223,6 +1407,7 @@ const threads = {
     accessRequests: Object.assign(accessRequests, accessRequests),
     teleportRequest: Object.assign(teleportRequest, teleportRequest),
     stack: Object.assign(stack, stack),
+    rerun: Object.assign(rerun, rerun),
     preview: Object.assign(preview, preview),
     files: Object.assign(files, files),
     terminalSessions: Object.assign(terminalSessions, terminalSessions),

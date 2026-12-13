@@ -35,16 +35,16 @@ function hostOf(url: string | null): string | null {
     }
 }
 
-/** The thread's own app first (when the repository has a preview manifest), then each sub-thread's preview, then each shared HTML file, oldest first. */
-export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[]): OutputTarget[] {
+/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. */
+export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[], hasRepository = true): OutputTarget[] {
     const own = previewTargets.find((target) => target.threadId === threadId) ?? previewTargets[0];
     const others = previewTargets.filter((target) => target !== own);
     const reports = sharedFiles.filter((candidate) => candidate.kind === 'report');
     const targets: OutputTarget[] = [];
-    // The running app is offered only with a preview manifest; with none and a file to show, the switcher lists the files alone.
-    const hasNoManifest = own?.state === 'no_manifest' && reports.length > 0;
+    // Without a preview manifest or a repository there is no app to run: the own app only stands in while there is nothing else to show.
+    const hasNoApp = (own?.state === 'no_manifest' && reports.length > 0) || (!hasRepository && reports.length + others.length > 0);
 
-    if (own !== undefined && !hasNoManifest) {
+    if (own !== undefined && !hasNoApp) {
         targets.push({ id: 'app', kind: 'app', title: own.title, host: hostOf(own.url), threadId: own.threadId, file: null, version: 1 });
     }
 

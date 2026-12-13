@@ -60,8 +60,7 @@ it('filters from the phone sheet', function () {
     Thread::factory()->create(['title' => 'Linear thread', 'source' => 'linear']);
     Thread::factory()->create(['title' => 'Sentry thread', 'source' => 'sentry']);
 
-    visit(route('threads.log'))->on()->mobile()
-        ->click('[data-testid="open-filters"]')
+    clickWhenReady(visit(route('threads.log'))->on()->mobile(), '[data-testid="open-filters"]')
         ->click('[data-testid="thread-log-filters-sheet"] [data-testid="filter-source"]')
         ->click('[data-testid="filter-source-sentry"]')
         ->assertScript("decodeURIComponent(location.search).includes('sources[0]=sentry')", true)

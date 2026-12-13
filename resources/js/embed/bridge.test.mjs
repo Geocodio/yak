@@ -25,6 +25,8 @@ test('it rejects malformed payloads', () => {
     assert.equal(validateAppMessage({ v: 1, type: 'connectivity', online: 'yes' }).kind, 'malformed');
     assert.equal(validateAppMessage({ v: 1, type: 'outbox', threadId: 'd0e515ef', items: [{ key: 'k' }] }).kind, 'malformed');
     assert.equal(validatePageMessage({ v: 1, type: 'openPane', pane: 'files', mode: 'sideways' }).kind, 'malformed');
+    assert.equal(validatePageMessage({ v: 1, type: 'openPane', pane: 'files', mode: 'changed', threadId: '../etc' }).kind, 'malformed');
+    assert.equal(validatePageMessage({ v: 1, type: 'openPane', pane: 'preview', threadId: 7 }).kind, 'malformed');
     assert.equal(validatePageMessage({ v: 1, type: 'cardAnswered', card: 'nope', action: 'answer', ok: true }).kind, 'malformed');
     assert.equal(validatePageMessage({ v: 1, type: 'ready', threadId: 'd0e515ef', url: '/x', latestSequence: -1, title: '' }).kind, 'malformed');
 });

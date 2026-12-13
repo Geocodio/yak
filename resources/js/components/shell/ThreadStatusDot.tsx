@@ -1,20 +1,41 @@
 import { cn } from '@geocodio/console-ui';
+import { toneOf, type BoardTone } from '@/components/threads/board/boardWords';
+import { isPullRequestLive } from '@/lib/pullRequests';
 import type { ThreadListRow } from '@/types/shell';
+import { familyState } from './threadRowState';
 
-/** Running accent filled, paused hollow, stopped grey hollow, blocked or failed red, needs-you question orange. */
-export function ThreadStatusDot({ row }: { row: Pick<ThreadListRow, 'status' | 'needsYouReason'> }) {
-    const isQuestion = row.needsYouReason !== null && row.needsYouReason !== 'blocked';
-    const className = isQuestion
-        ? 'bg-warn'
-        : row.status === 'blocked' || row.needsYouReason === 'blocked'
-          ? 'bg-fail'
-          : row.status === 'running'
-            ? 'bg-brand'
-            : row.status === 'paused'
-              ? 'border border-brand'
-              : row.status === 'waiting_for_repository'
-                ? 'border border-dashed border-brand'
-                : 'border border-idle';
+const TONE: Record<BoardTone, string> = { idle: 'border border-idle', info: 'bg-info', accent: 'bg-accent', ok: 'bg-ok', fail: 'bg-fail', merged: 'bg-merged' };
 
-    return <span aria-hidden className={cn('inline-block h-2 w-2 shrink-0 rounded-pill', className)} data-status={row.status} />;
+function dotClass(row: ThreadListRow): string {
+    if (row.state !== undefined) {
+        return TONE[toneOf(row.state)];
+    }
+    if (row.needsYouReason !== null && row.needsYouReason !== 'blocked') {
+        return 'bg-accent';
+    }
+    if (row.isQueued === true) {
+        return 'border border-dashed border-idle';
+    }
+    if (row.status === 'blocked' || row.needsYouReason === 'blocked' || row.isFailed === true) {
+        return 'bg-fail';
+    }
+    if (row.status === 'running') {
+        return 'bg-info';
+    }
+    if (row.status === 'waiting_for_repository') {
+        return 'border border-dashed border-info';
+    }
+
+    if (row.status === 'closed') {
+        return TONE.idle;
+    }
+
+    const checks = row.pullRequests.filter(isPullRequestLive).map(({ ciStatus }) => ciStatus);
+
+    return TONE[familyState(row)?.tone ?? (checks.length === 0 ? 'idle' : checks.includes('failing') || checks.includes('no_answer') ? 'fail' : checks.includes('pending') ? 'info' : 'ok')];
+}
+
+/** Needs you, failed, working, a pull request to review, or quiet; a sub-thread has the colour of its state. The line under the title says the same in words. */
+export function ThreadStatusDot({ row }: { row: ThreadListRow }) {
+    return <span aria-hidden className={cn('inline-block h-2 w-2 shrink-0 rounded-pill', dotClass(row))} data-status={row.status} />;
 }

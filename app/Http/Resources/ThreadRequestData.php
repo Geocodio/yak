@@ -13,6 +13,7 @@ use App\Services\RepoClarificationResolver;
 use App\Services\Tasks\TaskProgressSteps;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 
 /**
@@ -58,6 +59,11 @@ final class ThreadRequestData
     private static function progress(Thread $thread, ?YakTask $head): ?array
     {
         if ($head === null || ! $thread->isOpen() || $head->status === TaskStatus::Success) {
+            return null;
+        }
+
+        // The steps of the stopped task say nothing about the turn that was started after it.
+        if ($head->status === TaskStatus::Failed && ThreadTurns::activeTurn($thread) !== null) {
             return null;
         }
 

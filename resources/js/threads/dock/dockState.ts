@@ -6,7 +6,7 @@ const DOCK_TABS: PhoneTab[] = [
     { id: 'preview', label: 'Preview' },
     { id: 'files', label: 'Files' },
     { id: 'terminal', label: 'Terminal' },
-    { id: 'agents', label: 'Agents' },
+    { id: 'agents', label: 'Helpers' },
 ];
 
 /** Chat and Overview always show, first; Preview, Files and Terminal show only when a dock panel with that id is registered. */
@@ -14,9 +14,9 @@ export function phoneTabs(registeredDockIds: string[]): PhoneTab[] {
     return [{ id: 'chat', label: 'Chat' }, { id: 'overview', label: 'Overview' }, ...DOCK_TABS.filter((tab) => registeredDockIds.includes(tab.id))];
 }
 
-/** Reads the active dock panel id from a `#panel=preview` hash; anything else is no panel. The retired `changes` id opens Files. */
+/** Reads the active dock panel id from a `#panel=preview` hash (or `#panel=thread:<id>` for a sub-thread beside its parent); anything else is no panel. The retired `changes` id opens Files. */
 export function parseDockHash(hash: string): string | null {
-    const match = /^#panel=([a-z][a-z0-9-]*)$/.exec(hash);
+    const match = /^#panel=([a-z][a-z0-9-]*|thread:[A-Za-z0-9_-]{1,64})$/.exec(hash);
 
     if (match === null) {
         return null;

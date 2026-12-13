@@ -66,8 +66,7 @@ it('asks before sharing a file from a private thread and then marks it Team', fu
     $this->actingAs($user);
     $row = '[data-testid="shared-file-row"][data-file-name="research-report.html"]';
 
-    visit(route('threads.show', $thread))
-        ->click("{$row} [data-testid=\"shared-file-share\"]")
+    clickWhenReady(visit(route('threads.show', $thread)), "{$row} [data-testid=\"shared-file-share\"]")
         ->assertPresent('[data-testid="shared-file-share-dialog"]')
         ->click('[data-testid="shared-file-team-toggle"]')
         ->assertSeeIn('[data-testid="shared-file-confirm"]', 'Share this file with the team?')
@@ -83,8 +82,7 @@ it('cancels the confirm without sharing', function () {
     [$user, $thread, $report] = threadWithSharedFiles(ThreadVisibility::Private);
     $this->actingAs($user);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="shared-file-row"][data-file-name="research-report.html"] [data-testid="shared-file-share"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="shared-file-row"][data-file-name="research-report.html"] [data-testid="shared-file-share"]')
         ->click('[data-testid="shared-file-team-toggle"]')
         ->click('[data-testid="shared-file-confirm-cancel"]')
         ->assertMissing('[data-testid="shared-file-confirm"]');
@@ -97,8 +95,7 @@ it('shares at once on a team thread with no confirm', function () {
     $this->actingAs($user);
     $row = '[data-testid="shared-file-row"][data-file-name="research-report.html"]';
 
-    visit(route('threads.show', $thread))
-        ->click("{$row} [data-testid=\"shared-file-share\"]")
+    clickWhenReady(visit(route('threads.show', $thread)), "{$row} [data-testid=\"shared-file-share\"]")
         ->click('[data-testid="shared-file-team-toggle"]')
         ->assertMissing('[data-testid="shared-file-confirm"]')
         ->assertSeeIn('[data-testid="shared-file-share-dialog"]', 'Anyone signed in to Yak can open this file.');

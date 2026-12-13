@@ -8,8 +8,11 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Teleport\StackMessageInbox;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadTurns;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -28,6 +31,7 @@ class StackResultBatcher
         private readonly StackMessenger $messenger,
         private readonly StackMessageInbox $inbox,
         private readonly ChildCardPublisher $cards,
+        private readonly StackEvents $events,
     ) {}
 
     public function deliverDue(CarbonImmutable $now): int
@@ -96,7 +100,10 @@ class StackResultBatcher
             $this->deliver($parent, $claimed);
 
             if ($parent->isOpen()) {
-                $claimed->each(fn (StackThreadMessage $row) => $this->cards->publishResult($row));
+                $claimed->each(function (StackThreadMessage $row): void {
+                    $this->cards->publishResult($row);
+                    $this->recordLine($row);
+                });
             }
         } catch (Throwable $exception) {
             StackThreadMessage::query()->whereKey($claimed->modelKeys())->update(['delivered_at' => null]);
@@ -125,7 +132,27 @@ class StackResultBatcher
             return;
         }
 
-        $this->messenger->deliver($parent, $this->combined($rows), $rows->firstOrFail()->from()->firstOrFail());
+        // Each person who asked gets their own report, so it runs as their request and reaches them.
+        foreach ($rows->groupBy(fn (StackThreadMessage $row): int => (int) $this->askerOf($row)?->id) as $askerId => $group) {
+            $this->messenger->deliver($parent, $this->combined($group), $group->firstOrFail()->from()->firstOrFail(), $askerId === 0 ? null : User::query()->find($askerId));
+        }
+    }
+
+    private function recordLine(StackThreadMessage $row): void
+    {
+        $child = $row->from()->firstOrFail();
+        $root = $row->to()->firstOrFail();
+        $isFailure = $row->kind === StackThreadMessageKind::Failure;
+        $started = $child->runs()->oldest('id')->value('started_at');
+        $seconds = $started === null ? null : (int) Carbon::parse($started)->diffInSeconds(now(), true);
+
+        $this->events->recordBetween($child, $root, $isFailure ? 'failure' : 'result', $row->text, $seconds);
+    }
+
+    /** The person whom the turn behind the report worked for. */
+    private function askerOf(StackThreadMessage $row): ?User
+    {
+        return ActiveRequester::ofSubThread($row->from()->firstOrFail(), $row->turn);
     }
 
     /**

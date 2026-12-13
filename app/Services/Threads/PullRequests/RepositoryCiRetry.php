@@ -2,16 +2,19 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\DataTransferObjects\TaskStop;
 use App\Enums\HeldEventKind;
 use App\Enums\NotificationType;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\DefaultBranchCi;
+use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Teleport\HeldEvents;
 use Illuminate\Support\Str;
 
@@ -23,7 +26,11 @@ use Illuminate\Support\Str;
  */
 class RepositoryCiRetry
 {
-    public function __construct(private readonly HeldEvents $heldEvents, private readonly DefaultBranchCi $defaultBranchCi) {}
+    public function __construct(
+        private readonly HeldEvents $heldEvents,
+        private readonly DefaultBranchCi $defaultBranchCi,
+        private readonly ChildOutcomeRecorder $subThreads,
+    ) {}
 
     /**
      * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string}>|null  $checks
@@ -52,7 +59,7 @@ class RepositoryCiRetry
         }
 
         if ($passed) {
-            $row->forceFill(['ci_status' => 'passing', 'ci_retry_count' => 0, 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
+            $row->forceFill(['ci_retry_count' => 0])->recordChecks('passing', $commitSha);
 
             if ($row->pull_request_url === null) {
                 OpenRepositoryPullRequestJob::dispatch($row->id);
@@ -65,12 +72,12 @@ class RepositoryCiRetry
         $synced = $repository === null ? null : $this->defaultBranchCi->syncStaleThreadBranch($row, $repository);
 
         if ($synced === true) {
-            $row->forceFill(['ci_status' => 'running', 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
+            $row->forceFill(['last_commit_sha' => $commitSha ?? $row->last_commit_sha])->recordChecks('running');
 
             return;
         }
 
-        $row->forceFill(['ci_status' => 'failing', 'last_commit_sha' => $commitSha ?? $row->last_commit_sha])->save();
+        $row->recordChecks('failing', $commitSha);
 
         if ($row->ci_retry_count < (int) config('yak.max_attempts')) {
             $row->increment('ci_retry_count');
@@ -79,20 +86,68 @@ class RepositoryCiRetry
             return;
         }
 
-        $this->notifyRetriesExhausted($row, $headTask);
+        $this->giveUp($row, $headTask, 'after the retry limit');
     }
 
-    private function notifyRetriesExhausted(ThreadRepository $row, ?YakTask $headTask): void
+    /**
+     * Nothing reported for the commit within the waiting time. The answer stays unknown (not green), the row stops waiting,
+     * and the thread, or its main thread, hears it once.
+     */
+    public function handleNoResult(ThreadRepository $row, int $minutes): void
     {
-        if ($headTask === null) {
+        $row->forceFill(['ci_status' => null, 'ci_finished_at' => now()])->save();
+
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $headTask = YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first();
+
+        if ($thread === null) {
             return;
         }
 
+        $reference = $thread->isPrivate() ? 'a pull request' : RepositoryTurnPrompts::pullRequestReference($row);
+        $stop = TaskStop::ciNeverReported($minutes, "No checks reported for the latest commit on {$reference}, so it is not marked as passed.");
+
+        if ($thread->isChild()) {
+            $this->subThreads->recordStopped($thread, $stop);
+        } elseif ($headTask !== null) {
+            SendNotificationJob::dispatch($headTask, NotificationType::Error, $stop->summary);
+        }
+    }
+
+    /**
+     * A turn that had to fix the checks and left them red made no commit, so no new result comes: this is the last word.
+     */
+    public function afterTurn(TaskRun $run): void
+    {
+        if (! RepositoryTurnPrompts::isCiFailure($run->prompt)) {
+            return;
+        }
+
+        ThreadRepository::query()->where('thread_id', $run->thread_id)->where('ci_status', 'failing')->get()
+            ->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo() && $row->hasOpenPullRequest())
+            ->each(fn (ThreadRepository $row) => $this->giveUp($row, $run->task, 'and Yak found nothing to change'));
+    }
+
+    /**
+     * Nobody works on the failure any more: the channel of the task hears it, and for a sub-thread its main thread too.
+     */
+    private function giveUp(ThreadRepository $row, ?YakTask $headTask, string $why): void
+    {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
-        $message = $thread === null || $thread->isPrivate()
-            ? 'CI is still failing on a pull request after the retry limit.'
-            : 'CI is still failing on ' . RepositoryTurnPrompts::pullRequestReference($row) . ' after the retry limit.';
+
+        if ($headTask === null || $thread === null) {
+            return;
+        }
+
+        $message = $thread->isPrivate()
+            ? "CI is still failing on a pull request {$why}."
+            : 'CI is still failing on ' . RepositoryTurnPrompts::pullRequestReference($row) . " {$why}.";
 
         SendNotificationJob::dispatch($headTask, NotificationType::Error, $message);
+
+        if ($thread->isChild()) {
+            $failing = array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name');
+            $this->subThreads->recordStopped($thread, TaskStop::ciStillFailing($row->ci_retry_count, $failing, $message));
+        }
     }
 }

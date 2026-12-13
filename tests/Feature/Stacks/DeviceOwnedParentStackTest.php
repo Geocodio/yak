@@ -8,6 +8,8 @@ use App\Enums\TurnState;
 use App\Events\StackThresholdReached;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Jobs\AfterTurn\FinishResearchTurnJob;
+use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Models\HeldThreadEvent;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
@@ -19,9 +21,11 @@ use App\Services\Stacks\StackToolRouter;
 use App\Services\Stacks\StackUsageAlerts;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     Mail::fake();
+    Queue::fake([FinishResearchTurnJob::class, FinishRunYakTurnJob::class]);
     [$this->device, $this->token] = makeDevice();
     $this->parent = Thread::factory()->ownedByDevice($this->device->id)->create();
     $this->child = Thread::factory()->child($this->parent)->create(['name' => 'scout', 'kind' => ThreadKind::Research]);
@@ -49,7 +53,7 @@ it('keeps children working and queues results in stack_messages for a device-own
     expect(StackMessage::query()->where('thread_id', $this->parent->id)->count())->toBe(0);
 
     event(new TurnCompleted(deviceChildRun($other, result: 'Also done.')));
-    $failing = Thread::factory()->child($this->parent)->create(['name' => 'broken', 'kind' => ThreadKind::Research]);
+    $failing = Thread::factory()->child($this->parent)->create(['name' => 'broken', 'kind' => ThreadKind::Research, 'failure_retries' => 2]);
     YakTask::factory()->create(['thread_id' => $failing->id]);
     event(new TurnFailed(deviceChildRun($failing, TurnState::Failed)));
 

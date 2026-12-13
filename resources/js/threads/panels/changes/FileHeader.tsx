@@ -41,12 +41,13 @@ export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isView
     const deletions = file.deletions ?? 0;
 
     return (
-        <div className="flex flex-col">
+        <div className="@container flex flex-col">
             <div className={cn('flex items-center gap-2 bg-app px-2 py-1.5 text-[12.5px]', !isCollapsed && 'border-b border-hair')} data-testid="changes-file-header" data-collapsed={isCollapsed} onPointerEnter={startHover} onPointerLeave={endHover}>
                 <button type="button" onClick={onToggleCollapsed} aria-expanded={!isCollapsed} aria-label={isCollapsed ? 'Expand file' : 'Collapse file'} className="inline-flex size-[26px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted hover:bg-panel-2 hover:text-body">
                     {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                 </button>
-                <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-body" title={file.path}>{isNarrow ? label.split('/').pop() : label}</code>
+                {/* A long path is cut at its start, so the file name stays. */}
+                <code className="min-w-0 flex-1 truncate text-left font-mono text-[12px] text-body [direction:rtl]" title={file.path}><bdi>{isNarrow ? label.split('/').pop() : label}</bdi></code>
                 {mark !== undefined && (
                     <span className={cn('shrink-0 rounded-chip px-1.5 py-px text-[11px] font-medium', mark === 'new' ? 'bg-ok-soft text-ok' : 'bg-accent-soft text-accent-text')} data-testid="changes-file-mark">
                         {mark === 'new' ? 'New' : 'Updated'}
@@ -65,7 +66,7 @@ export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isView
                 )}
                 {onEditFile !== undefined && (
                     <Button variant="secondary" className="h-7 shrink-0" icon={<Pencil size={12} />} onClick={onEditFile} data-testid="changes-edit-file">
-                        {isNarrow ? 'Edit' : 'Edit file'}
+                        Edit{!isNarrow && <span className="@max-[34rem]:hidden"> file</span>}
                     </Button>
                 )}
             </div>

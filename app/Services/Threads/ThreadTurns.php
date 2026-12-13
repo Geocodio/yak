@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
@@ -25,6 +26,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
@@ -53,6 +55,8 @@ class ThreadTurns
     public const ACTIVE_STATES = [TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox, TurnState::Running];
 
     private const MAX_ADVANCE_FAILURES = 5;
+
+    private const ADVANCE_LOCK_SECONDS = 960;
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -177,11 +181,21 @@ class ThreadTurns
                 throw new ThreadBusy("Thread {$thread->id} already runs a turn.");
             }
 
+            // The first turn of a sub-thread carries its brief, so a message that comes before it waits.
+            if ($thread->isChild() && $kind !== TaskRunKind::Initial && ! $thread->runs()->exists()) {
+                throw new ThreadBusy("Sub-thread {$thread->id} has not started yet.");
+            }
+
             $request = null;
 
             if ($requestId !== null) {
                 $request = PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->lockForUpdate()->with('attachments')->first()
                     ?? throw new NothingToStart("Request {$requestId} of thread {$thread->id} is no longer waiting.");
+
+                if (! app(ConnectionReadyTurn::class)->speaksForItsAuthor($request, $thread)) {
+                    $request->forceFill(['author_user_id' => null, 'author_name' => null])->save();
+                }
+
                 $driver = $request->author_user_id === null ? null : User::query()->find($request->author_user_id);
                 $speaker = TurnSpeaker::forRequest($request);
                 $model = $request->model;
@@ -238,11 +252,22 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
+            // The steps belong to one request. A retry, the checks, a recording, a connection that is ready and "Continue." carry on the same one.
+            $isConnectionReady = $request !== null && ConnectionReadyTurn::isFor($request);
+
+            if ($thread->steps !== null && ! $isConnectionReady && ($answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
+                $thread->steps = null;
+                $thread->page_revision++;
+                ThreadShowChanged::publish($thread->id);
+            } elseif ($thread->isChild() || in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled], true)) {
+                ThreadShowChanged::publish($thread->id);
+            }
+
             $run = TaskRun::query()->create([
                 'yak_task_id' => $task->id,
                 'kind' => $kind ?? ($thread->runs()->exists() ? TaskRunKind::FollowUp : TaskRunKind::Initial),
                 'repo' => $task->repo,
-                'source' => $task->source,
+                'source' => $request?->source === PendingSteeringMessage::AUTOMATION_SOURCE ? $request->source : $task->source,
                 'mode' => $task->mode,
                 'thread_id' => $thread->id,
                 'claude_account_id' => $account->id,
@@ -266,7 +291,7 @@ class ThreadTurns
 
             app(ThreadComments::class)->markDelivered($comments, $run);
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->source]);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);
@@ -276,6 +301,7 @@ class ThreadTurns
                 'lock_holder' => ThreadLockHolder::Sandbox,
                 'lock_turn_id' => (string) $run->id,
                 'lock_acquired_at' => now(),
+                'current_step' => null,
             ])->save();
 
             $blocked = in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit], true);
@@ -389,7 +415,10 @@ class ThreadTurns
         // milliseconds, and the driver only recovers a lost runner for a turn that is already running.
         $waitingState = $run->getAttribute('turn_state');
         self::trackUuid($run, (string) $run->prompt_uuid);
-        $run->forceFill(['turn_state' => TurnState::Running])->save();
+
+        if (! $this->moveWaiting($run, TurnState::Running)) {
+            return;
+        }
 
         try {
             $this->commands->turn($thread, (string) $run->prompt_uuid, $this->promptWithAttachments($thread, $run));
@@ -399,9 +428,18 @@ class ThreadTurns
             throw $exception;
         }
 
-        if (in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)) {
-            $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null])->save();
-        }
+        $this->leaveLine($thread)->save();
+    }
+
+    /**
+     * The turn started or ended, so the thread waits for nothing more: its rank in the line and the place that was kept
+     * for it go as well. The caller saves the thread.
+     */
+    private function leaveLine(Thread $thread): Thread
+    {
+        return in_array($thread->blocked_reason, [null, ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)
+            ? $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null, 'place_taken_at' => null])
+            : $thread;
     }
 
     /**
@@ -454,14 +492,7 @@ class ThreadTurns
                     $failureKey = "thread-turns:advance-failures:{$waiting->id}";
 
                     try {
-                        DB::transaction(function () use ($waiting): void {
-                            $thread = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($waiting->thread_id);
-                            $run = TaskRun::query()->find($waiting->id);
-
-                            if ($thread !== null && $run !== null && $run->getAttribute('turn_state') === $waiting->getAttribute('turn_state')) {
-                                $this->advance($thread, $run, ClaudeAccount::query()->findOrFail($run->claude_account_id));
-                            }
-                        });
+                        $this->advance($thread, $waiting, ClaudeAccount::query()->findOrFail($waiting->claude_account_id));
 
                         Cache::forget($failureKey);
                     } catch (Throwable $exception) {
@@ -506,9 +537,7 @@ class ThreadTurns
                 return;
             }
 
-            if (in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)) {
-                $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null]);
-            }
+            $this->leaveLine($thread);
 
             $this->cancelMessages($run);
             $thread->save();
@@ -664,13 +693,14 @@ class ThreadTurns
     /**
      * Interrupts a running turn or cancels a waiting one. Does nothing when
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
+     * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not.
      */
-    public function stop(Thread $thread, ?User $actor = null): void
+    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
 
-        ShortLockWait::threadTransaction(function () use ($thread, $actor, $finisher, &$events): void {
+        ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $run = self::activeTurn($locked);
 
@@ -692,17 +722,16 @@ class ThreadTurns
                 $run->forceFill(['stopped_by_user_id' => $actor->id])->save();
                 $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->orderBy('id')->first();
                 $events[] = function () use ($locked, $actor, $prompt): void {
-                    app(ThreadParticipants::class)->recordQuietly($locked, $actor);
                     app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $prompt?->author, 'forName' => $prompt?->author_name]);
                 };
             }
 
-            if (in_array($locked->blocked_reason, [ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)) {
-                $locked->forceFill(['blocked_reason' => null, 'blocked_at' => null]);
-            }
+            $this->leaveLine($locked);
 
             $this->cancelMessages($run);
-            app(ThreadQueue::class)->pauseLocked($locked, QueuePauseReason::Stopped, $actor);
+            if ($pausesQueue) {
+                app(ThreadQueue::class)->pauseLocked($locked, QueuePauseReason::Stopped, $actor);
+            }
 
             $locked->save();
         });
@@ -711,10 +740,39 @@ class ThreadTurns
     }
 
     /**
+     * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
+     * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
+     * off the same turn.
+     */
+    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): void
+    {
+        $lock = Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            if (in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)) {
+                $this->advanceLocked($thread->refresh(), $run, $account);
+            }
+        } catch (Throwable $exception) {
+            // The next try takes a slot again. Only a turn that waits for its sandbox keeps the one it has.
+            if ($run->refresh()->account_slot_held_at !== null && $run->getAttribute('turn_state') !== TurnState::WaitingForSandbox) {
+                $this->concurrency->releaseRun($run);
+            }
+
+            throw $exception;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * Takes the account slot, wakes the sandbox and sends the turn, or records
      * what the turn is waiting for.
      */
-    private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): void
+    private function advanceLocked(Thread $thread, TaskRun $run, ClaudeAccount $account): void
     {
         if ($run->getAttribute('turn_state') !== TurnState::WaitingForSandbox && ! $this->concurrency->acquire($account, $run)) {
             $this->wait($thread, $run, TurnState::WaitingForAccount, ThreadBlockReason::WaitingForAccount);
@@ -722,7 +780,7 @@ class ThreadTurns
             return;
         }
 
-        $wake = $this->sandbox->ensureAwake($thread);
+        $wake = $this->wake($thread, $run);
 
         if ($wake->waitingForSlot || $wake->restoring || ! $wake->ready) {
             // A sandbox that cannot be cloned until its repository template is rebuilt is a repository wait.
@@ -735,9 +793,42 @@ class ThreadTurns
         $this->dispatchTurn($thread, $run);
     }
 
+    /**
+     * A later turn of a research sub-thread reads its parent's work as it is now, so its worktree is made again first.
+     */
+    private function wake(Thread $thread, TaskRun $run): SandboxWake
+    {
+        if ($thread->isResearchChild()
+            && TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->exists()
+            && ! app(ResearchChildRunner::class)->refreshWorktree($thread)) {
+            return SandboxWake::waitingForSlot();
+        }
+
+        return $this->sandbox->ensureAwake($thread);
+    }
+
+    /**
+     * Moves the turn to the state, unless it ended meanwhile: a person can stop it while its sandbox wakes. Takes the
+     * same row lock as a stop.
+     */
+    private function moveWaiting(TaskRun $run, TurnState $state): bool
+    {
+        return DB::transaction(function () use ($run, $state): bool {
+            Thread::query()->withoutGlobalScopes()->whereKey($run->thread_id)->lockForUpdate()->value('id');
+
+            return in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)
+                && $run->forceFill(['turn_state' => $state])->save();
+        });
+    }
+
     private function wait(Thread $thread, TaskRun $run, TurnState $state, ThreadBlockReason $reason): void
     {
-        $run->forceFill(['turn_state' => $state])->save();
+        if (! $this->moveWaiting($run, $state)) {
+            $this->leaveLine($thread->refresh())->save();
+
+            return;
+        }
+
         $thread->forceFill(['blocked_reason' => $reason, 'blocked_at' => $thread->blocked_reason === $reason ? $thread->blocked_at : now()])->save();
     }
 }

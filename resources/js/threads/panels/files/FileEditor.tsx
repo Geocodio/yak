@@ -95,7 +95,7 @@ export default function FileEditor({ file, draft, canEdit, onDraftChange, onSave
     handlers.current = {
         isLayerOn,
         canAddNotes,
-        onAdd: async (range, lines, body) => void (await notes?.add({ body, surface: 'code', anchor: { repo, path: file.path, side: 'file', startLine: range.startLine, endLine: range.endLine, lines } })),
+        onAdd: async (range, lines, body, isSentNow) => void (await notes?.add({ body, surface: 'code', anchor: { repo, path: file.path, side: 'file', startLine: range.startLine, endLine: range.endLine, lines } }, isSentNow)),
         onEdit: async (id, body) => void (await notes?.update(id, body)),
         onRemove: async (id) => notes?.remove(id),
         onDraftChange: (range, body) => (body === null ? liveLayer.endDraft() : liveLayer.sendDraft({ kind: 'lines', repo, path: file.path, side: 'file', startLine: range.startLine, endLine: range.endLine }, body)),

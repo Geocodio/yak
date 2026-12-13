@@ -52,5 +52,5 @@ it('lists every key the preview.yml parser knows in the setup prompt and system 
         expect($prompt)->toContain("`{$key}`");
     }
 
-    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->create()))->toContain('.yak/preview.yml')->toContain('health_probe_path');
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->create(), thread: new Thread))->toContain('.yak/preview.yml')->toContain('health_probe_path');
 });

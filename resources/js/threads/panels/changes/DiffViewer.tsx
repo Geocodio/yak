@@ -474,14 +474,14 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
                   },
               };
 
-    const saveNote = async (body: string): Promise<void> => {
+    const saveNote = async (body: string, isSentNow: boolean): Promise<void> => {
         if (selection === null || range === null || notes === undefined) {
             return;
         }
 
         const lines = Array.from({ length: range.endLine - range.startLine + 1 }, (_, offset) => visible[selection.side].get(range.startLine + offset) ?? '');
 
-        await notes.add({ body, surface: 'code', anchor: { repo: file.repo, path: file.path, side: selection.side, startLine: range.startLine, endLine: range.endLine, lines } });
+        await notes.add({ body, surface: 'code', anchor: { repo: file.repo, path: file.path, side: selection.side, startLine: range.startLine, endLine: range.endLine, lines } }, isSentNow);
         clearSelection();
     };
 
@@ -538,7 +538,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
             )}
             {range !== null && selection !== null && isWriting && (
                 <FloatingBox anchor={selectionSlot} placement="below" inset={12}>
-                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} onSave={saveNote} onCancel={clearSelection} onBodyChange={draftAnchor === null ? undefined : (body) => liveLayer.sendDraft(draftAnchor, body)} />
+                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} canSendNow onSave={saveNote} onCancel={clearSelection} onBodyChange={draftAnchor === null ? undefined : (body) => liveLayer.sendDraft(draftAnchor, body)} />
                 </FloatingBox>
             )}
         </div>

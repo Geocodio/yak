@@ -7,6 +7,7 @@ use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Process;
 
 /**
  * The in-memory sandbox state machine of FakeSandboxManager, shared across processes through the thread row:
@@ -62,6 +63,11 @@ final class E2eSandboxManager implements SandboxManager
 
     public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
+        // The scripted sandbox holds no files, so an existence check answers no and nothing is pulled from it.
+        if (($command[2] ?? '') !== '' && str_starts_with((string) $command[2], 'test -e ')) {
+            return Process::result(exitCode: 1);
+        }
+
         return $this->fake($thread)->exec($thread, $command, $stdin, $env, $timeout);
     }
 

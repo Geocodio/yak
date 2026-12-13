@@ -13,7 +13,7 @@ test('the repo picker distinguishes an unreachable GitHub from no matches', func
 
     $page = visit('/repos/create');
 
-    $page->click('[data-testid="github-repo-search"]');
+    clickWhenReady($page, '[data-testid="github-repo-search"]');
     $page->type('[data-testid="github-repo-search"]', 'widgets');
 
     $page->assertSee('The GitHub App is not connected yet');

@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Button, Dialog, Toggle, cn, toast } from '@geocodio/console-ui';
-import { Check, Download, ExternalLink, Eye, Link as LinkIcon, Users } from 'lucide-react';
+import { Check, Download, ExternalLink, Eye, Link as LinkIcon, PanelRight, Users } from 'lucide-react';
 import { useState } from 'react';
 import { postQuickLook, useEmbed } from '@/embed/useEmbed';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
@@ -10,10 +10,9 @@ import type { SharedFile } from '@/types/threads';
 import { fileLink, openAction } from './sharedFiles';
 
 const BUTTON = 'inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-hair bg-panel px-2.5 py-1 text-[12.5px] text-body no-underline hover:bg-panel-2';
-const PRIMARY = 'inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-accent bg-accent px-2.5 py-1 text-[12.5px] text-accent-ink no-underline hover:opacity-90';
 
 /** Open for a report (the viewer in a new tab, or the Preview tab when `onOpenInDock` is given, with an icon link to the new tab beside it), View for an image (the lightbox), Download for the rest. */
-export function OpenFileButton({ file, className, onOpenInDock }: { file: Pick<SharedFile, 'name' | 'kind' | 'url'>; className?: string; onOpenInDock?: () => void }) {
+export function OpenFileButton({ file, className, onOpenInDock, hasTabLink = true }: { file: Pick<SharedFile, 'name' | 'kind' | 'url'>; className?: string; onOpenInDock?: () => void; /** False where a menu next to it already opens the new tab. */ hasTabLink?: boolean }) {
     const [isViewing, setIsViewing] = useState(false);
     const embed = useEmbed();
     const action = openAction(file);
@@ -21,7 +20,7 @@ export function OpenFileButton({ file, className, onOpenInDock }: { file: Pick<S
     if (action === 'view') {
         return (
             <>
-                <button type="button" onClick={() => setIsViewing(true)} className={cn(PRIMARY, className)} data-testid="shared-file-open">
+                <button type="button" onClick={() => setIsViewing(true)} className={cn(BUTTON, 'font-medium', className)} data-testid="shared-file-open">
                     <Eye size={14} aria-hidden />
                     View
                 </button>
@@ -38,13 +37,15 @@ export function OpenFileButton({ file, className, onOpenInDock }: { file: Pick<S
     if (action === 'open' && onOpenInDock !== undefined) {
         return (
             <>
-                <button type="button" onClick={onOpenInDock} className={cn(PRIMARY, className)} data-testid="shared-file-open">
-                    <ExternalLink size={14} aria-hidden />
+                <button type="button" onClick={onOpenInDock} className={cn(BUTTON, 'font-medium', className)} data-testid="shared-file-open">
+                    <PanelRight size={14} aria-hidden />
                     Open
                 </button>
-                <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className="inline-flex size-[30px] items-center justify-center rounded-[8px] text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-open-tab">
-                    <ExternalLink size={14} aria-hidden />
-                </a>
+                {hasTabLink && (
+                    <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className="inline-flex size-[30px] items-center justify-center rounded-[8px] text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-open-tab">
+                        <ExternalLink size={14} aria-hidden />
+                    </a>
+                )}
             </>
         );
     }
@@ -58,7 +59,7 @@ export function OpenFileButton({ file, className, onOpenInDock }: { file: Pick<S
                 if (action !== 'open' && postQuickLook(embed, file.url, file.name)) {
                     event.preventDefault();
                 }
-            }} className={cn(PRIMARY, className)} data-testid="shared-file-open">
+            }} className={cn(BUTTON, 'font-medium', className)} data-testid="shared-file-open">
             {action === 'open' ? <ExternalLink size={14} aria-hidden /> : <Download size={14} aria-hidden />}
             {action === 'open' ? 'Open' : 'Download'}
         </a>

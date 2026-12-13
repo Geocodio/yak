@@ -33,8 +33,7 @@ function evidenceAppPage(mixed $thread, mixed $person, string $theme): mixed
     test()->actingAs($person);
     $pending = visit(route('threads.show', $thread));
 
-    return ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    return clickWhenReady(($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900), '[data-testid="thread-dock-toggle-preview"]')
         ->wait(1.5);
 }
 
@@ -61,7 +60,7 @@ it('records the running app, note mode, the editor and the pinned note', functio
     $page->wait(0.4);
     appEvidenceShot($page, 'app-note-mode', $theme);
 
-    $page->withinFrame(EVIDENCE_APP_FRAME, fn ($frame) => $frame->click('#marta'));
+    $page->withinFrame(EVIDENCE_APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
     $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'Add the call date here.');
     appEvidenceShot($page, 'app-note-editor', $theme);
 
@@ -70,7 +69,7 @@ it('records the running app, note mode, the editor and the pinned note', functio
     $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
     runAppNoteScreenshot($thread, $note);
     $page = evidenceAppPage($thread, $priya, $theme);
-    $page->click('[data-testid="note-pin"]')->wait(0.4);
+    clickWhenReady($page, '[data-testid="note-pin"]')->wait(0.4);
     appEvidenceShot($page, 'app-note-pinned', $theme);
 
     $attachment = TaskAttachment::query()->findOrFail($note->refresh()->appAnchor()['screenshotAttachmentId']);

@@ -52,8 +52,7 @@ it('moves a stopped thread to another repository from the header menu', function
     $thread = stoppedThread();
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="thread-menu"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="thread-menu"]')
         ->click('[data-testid="thread-menu-move"]')
         ->assertSee('Move to another repository')
         ->click('[data-testid="move-target"]')
@@ -75,8 +74,7 @@ it('moves from the stop card too', function () {
     $thread = stoppedThread();
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="stop-move"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="stop-move"]')
         ->click('[data-testid="move-target"]')
         ->click('[data-testid="move-confirm"]')
         ->wait(2)
@@ -103,14 +101,14 @@ it('shows a person the private thread is shared with the stop card with its butt
     Queue::assertPushed(RunYakJob::class);
 });
 
-it('answers not found to a person the private stopped thread is not shared with', function () {
+it('says the thread is private to a person the private stopped thread is not shared with', function () {
     $thread = stoppedThread();
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
     $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
 
     visit("/threads/{$thread->public_id}")
         ->assertMissing('[data-testid="card-stop"]')
-        ->assertSee('404');
+        ->assertSee('This thread is private');
 });
 
 it('shows an expired co-owner request as a stop card with no Retry button', function () {
@@ -157,7 +155,7 @@ it('shows who stopped Claude', function () {
     ]);
 
     visit("/threads/{$thread->public_id}")
-        ->assertSeeIn('[data-testid="thread-action"]', 'Priya stopped Claude')
+        ->assertSeeIn('[data-testid="thread-action"]', 'Priya stopped Yak')
         ->screenshot(filename: 'task-6-action-row')
         ->assertNoJavaScriptErrors();
 });

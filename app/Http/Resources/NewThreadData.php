@@ -22,7 +22,7 @@ final class NewThreadData
      */
     public static function for(?User $user): array
     {
-        $repositories = Repository::query()->where('is_active', true)->orderByDesc('is_default')->orderBy('slug')->get();
+        $repositories = Repository::selectable()->where('is_active', true)->orderByDesc('is_default')->orderBy('slug')->get();
 
         $defaultRepo = $repositories->firstWhere('is_default', true) ?? ($repositories->count() === 1 ? $repositories->first() : null);
 

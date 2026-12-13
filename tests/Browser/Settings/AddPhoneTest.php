@@ -24,7 +24,7 @@ it('shows a QR code only after a click and names the phone once it pairs', funct
 
 it('offers a new code once the first one has expired', function () {
     $this->actingAs(User::factory()->create());
-    $page = visit('/settings/devices')->click('[data-testid="add-phone"]')->assertVisible('[data-testid="pairing-qr"]');
+    $page = clickWhenReady(visit('/settings/devices'), '[data-testid="add-phone"]')->assertVisible('[data-testid="pairing-qr"]');
 
     DevicePairingCode::query()->update(['expires_at' => now()->subSecond()]);
 
@@ -37,7 +37,7 @@ it('offers a new code once the first one has expired', function () {
 it('recovers from a failed pairing code request with a retry in place', function () {
     $this->actingAs(User::factory()->create());
     $this->app->bind(PairingCodes::class, fn () => throw new RuntimeException('boom'));
-    $page = visit('/settings/devices')->click('[data-testid="add-phone"]')->assertVisible('[data-testid="pairing-failed"]');
+    $page = clickWhenReady(visit('/settings/devices'), '[data-testid="add-phone"]')->assertVisible('[data-testid="pairing-failed"]');
 
     $this->app->forgetInstance(PairingCodes::class);
     $this->app->offsetUnset(PairingCodes::class);

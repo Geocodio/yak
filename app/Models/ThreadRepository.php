@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
+use App\Models\Concerns\HasCommitChecks;
+use App\Services\Stacks\StackProgress;
+use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -12,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -46,11 +50,18 @@ use Illuminate\Support\Str;
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
+ * @property int|null $additions the lines GitHub counts on the open pull request
+ * @property int|null $deletions
+ * @property int|null $changed_files
+ * @property CarbonImmutable|null $ci_started_at
+ * @property CarbonImmutable|null $ci_finished_at
  */
 class ThreadRepository extends Model
 {
     /** Under the sandbox user's home, the one place the runner user can create directories. */
     public const EXTRAS_ROOT = '/home/yak/extras';
+
+    use HasCommitChecks;
 
     /** @use HasFactory<ThreadRepositoryFactory> */
     use HasFactory;
@@ -63,6 +74,23 @@ class ThreadRepository extends Model
         'setup_status' => 'pending',
         'ci_retry_count' => 0,
     ];
+
+    /**
+     * A push, and a pull request that opens, ends or changes its CI result, can move the whole stack on. Open pages hear
+     * about the pull request, also when it leaves the row.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $row): void {
+            if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
+                DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
+            }
+
+            if ($row->wasChanged('pull_request_number') || ($row->pull_request_number !== null && ($row->wasRecentlyCreated || $row->wasChanged(['pull_request_state', 'pull_request_is_draft', 'ci_status'])))) {
+                ThreadShowChanged::publish($row->thread_id);
+            }
+        });
+    }
 
     /**
      * @return array<string, string>
@@ -78,6 +106,8 @@ class ThreadRepository extends Model
             'pull_request_is_draft' => 'boolean',
             'pull_request_reviews' => 'array',
             'pull_request_opened_at' => 'datetime',
+            'ci_started_at' => 'datetime',
+            'ci_finished_at' => 'datetime',
         ];
     }
 
@@ -87,6 +117,14 @@ class ThreadRepository extends Model
     public function thread(): BelongsTo
     {
         return $this->belongsTo(Thread::class);
+    }
+
+    /**
+     * @return BelongsTo<Repository, $this>
+     */
+    public function repository(): BelongsTo
+    {
+        return $this->belongsTo(Repository::class, 'repo', 'slug');
     }
 
     public function isPrimary(): bool
@@ -144,9 +182,48 @@ class ThreadRepository extends Model
         return in_array($this->pull_request_state, ['merged', 'closed'], true);
     }
 
+    /** Whether the ended pull request already had this commit. True when nobody knows its last commit, so the same work never gets a second one. */
+    public function endedWith(string $commitSha): bool
+    {
+        return $this->hasEnded() && in_array($this->pull_request_head_sha ?? $this->last_pushed_sha, [null, $commitSha], true);
+    }
+
+    /**
+     * Takes the ended pull request off the row and off the task, because a later commit never reaches it. Everything that
+     * opens a pull request, or keeps the thread open for one, then sees work without one. The task keeps the time it
+     * opened one, which says that its next commits need one too.
+     */
+    private function leavePullRequest(): void
+    {
+        YakTask::query()->where('thread_id', $this->thread_id)->where('pr_url', $this->pull_request_url)
+            ->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
+
+        $this->forceFill([
+            'pull_request_url' => null,
+            'pull_request_number' => null,
+            'pull_request_state' => null,
+            'pull_request_title' => null,
+            'pull_request_closed_at' => null,
+            'pull_request_opened_at' => null,
+            'pull_request_reviews' => null,
+            'pull_request_mergeable_state' => null,
+            'pull_request_head_sha' => null,
+            'additions' => null,
+            'deletions' => null,
+            'changed_files' => null,
+            'ci_retry_count' => 0,
+        ]);
+    }
+
+    /** The workspace is scratch space for files: it has no branch, no pull request and no change totals. */
+    public function isWorkspace(): bool
+    {
+        return $this->repo === Repository::WORKSPACE_SLUG;
+    }
+
     public function isChangesRepo(): bool
     {
-        return $this->role !== RepositoryRole::Context;
+        return $this->role !== RepositoryRole::Context && ! $this->isWorkspace();
     }
 
     /**

@@ -2,6 +2,12 @@
 Yak didn't act on "{!! $subjectLine !!}" because it went to {!! $sentTo !!}. Yak only reads email sent to {!! $inboundAddress !!}.
 
 Forward it to {!! $inboundAddress !!} and Yak will start on it.
+@elseif ($isDuplicateForward)
+Yak already started on this email, so it did not start another thread. Follow it here:
+
+{!! $threadUrl !!}
+
+To add something, write a new note above the forward and send it again, or reply on the thread.
 @else
 Yak got an email from {!! $senderEmail !!} but could not verify that you sent it, so it did nothing.
 

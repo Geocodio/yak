@@ -67,7 +67,7 @@ it('lets only the author edit or remove a ready note', function () {
 
     ThreadNote::query()->whereKey($id)->update(['state' => NoteState::Sent->value]);
 
-    $this->actingAs($priya)->patchJson(route('threads.notes.update', [$thread, $id]), ['body' => 'Late'])->assertStatus(409)->assertJsonPath('message', 'This note was sent to Claude and can no longer change.');
+    $this->actingAs($priya)->patchJson(route('threads.notes.update', [$thread, $id]), ['body' => 'Late'])->assertStatus(409)->assertJsonPath('message', 'This note was sent to Yak and can no longer change.');
     $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertStatus(409);
 });
 

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Threads;
 
 use App\Enums\TaskMode;
+use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\StoreThreadRequest;
 use App\Models\TaskAttachment;
+use App\Models\Thread;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +22,8 @@ class StoreThreadController extends Controller
 
         $attachments = TaskAttachment::storeFromRequest($request);
 
+        $follows = $this->follows($request);
+
         try {
             $thread = $starter->start(
                 $request->user() ?? abort(403),
@@ -31,6 +35,8 @@ class StoreThreadController extends Controller
                 $attachments,
                 $validated['repositories'] ?? [],
                 effort: $validated['effort'] ?? null,
+                follows: $follows,
+                visibility: $follows?->isPrivate() === true ? ThreadVisibility::Private : ThreadVisibility::Team,
             );
         } catch (Throwable $exception) {
             TaskAttachment::discard($attachments);
@@ -46,5 +52,15 @@ class StoreThreadController extends Controller
         }
 
         return redirect()->route('threads.show', $thread);
+    }
+
+    /**
+     * The closed thread a follow-up continues, when the person can see it.
+     */
+    private function follows(StoreThreadRequest $request): ?Thread
+    {
+        $publicId = $request->validated('follows');
+
+        return $publicId === null ? null : Thread::query()->visibleTo($request->user())->where('public_id', $publicId)->first();
     }
 }

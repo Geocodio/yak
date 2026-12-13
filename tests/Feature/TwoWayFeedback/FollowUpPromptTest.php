@@ -26,11 +26,11 @@ test('followUpPrompt asks for the two-section summary', function () {
         ->and($prompt)->toContain('Rewrite; do not append a changelog');
 });
 
-test('followUpPrompt asks for a recapture only when something visible changed', function () {
+test('followUpPrompt asks for a new recording only when something visible changed', function () {
     $prompt = YakPromptBuilder::followUpPrompt('Handle the empty-state');
 
-    expect($prompt)->toContain('capture them again under rule 6')
-        ->and($prompt)->toContain('If nothing visible changed, capture nothing');
+    expect($prompt)->toContain('call `request_walkthrough` after you commit')
+        ->and($prompt)->toContain('If nothing visible changed, call nothing');
 });
 
 test('followUpPrompt tells the agent to answer questions without changing code', function () {

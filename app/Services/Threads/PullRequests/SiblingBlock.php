@@ -14,7 +14,8 @@ class SiblingBlock
 {
     public function render(Thread $thread, ThreadRepository $forRow): ?string
     {
-        $rows = app(MergeOrder::class)->forThread($thread);
+        $rows = app(MergeOrder::class)->forStack($thread);
+        $isPart = $thread->isChild();
         $thread = $thread->rootThread();
 
         if ($rows->count() < 2) {
@@ -22,7 +23,8 @@ class SiblingBlock
         }
 
         $showTitles = ! $thread->isPrivate();
-        $lines = ['### Related pull requests', '', "This change spans {$rows->count()} repositories. Merge in this order:", ''];
+        $spans = $rows->pluck('repo')->unique()->count() === $rows->count() ? "{$rows->count()} repositories" : "{$rows->count()} pull requests";
+        $lines = ['### Related pull requests', '', ...($isPart && $showTitles ? ['Part of [a larger change in Yak](' . route('threads.show', $thread) . ')', ''] : []), "This change spans {$spans}. Merge in this order:", ''];
 
         $previous = null;
 
@@ -31,6 +33,10 @@ class SiblingBlock
 
             if ($showTitles && trim((string) $row->pull_request_title) !== '') {
                 $line .= ' ' . str_replace(["\r", "\n"], ' ', (string) $row->pull_request_title);
+            }
+
+            if ($row->pull_request_number === null) {
+                $line .= ' not opened yet';
             }
 
             if ($row->is($forRow)) {

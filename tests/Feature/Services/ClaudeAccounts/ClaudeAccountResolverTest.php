@@ -13,9 +13,14 @@ beforeEach(function () {
     config(['yak.default_model' => 'opus']);
 });
 
+/** A page that resolves many at a time gets the same answer from rows it read once. */
 function resolveAccount(?User $user, ?int $chosen = null, ?string $model = null)
 {
-    return (new ClaudeAccountResolver)->forNewThread($user, 'acme/widgets', $chosen, $model);
+    $resolved = (new ClaudeAccountResolver)->forNewThread($user, 'acme/widgets', $chosen, $model);
+    $preloaded = (new ClaudeAccountResolver)->preloaded(collect([$user?->id])->filter(), collect(['acme/widgets']))->forNewThread($user, 'acme/widgets', $chosen, $model);
+    expect([$preloaded->account?->id, $preloaded->model, $preloaded->effort])->toBe([$resolved->account?->id, $resolved->model, $resolved->effort]);
+
+    return $resolved;
 }
 
 it('prefers the chosen account', function () {

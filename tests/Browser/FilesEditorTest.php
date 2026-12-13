@@ -40,8 +40,7 @@ function queueFileRead($test, string $bytes): void
 
 function openFilesPanel($test, Thread $thread)
 {
-    return visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    return clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-tree-item"]');
 }
 
@@ -74,7 +73,7 @@ it('tells the person Claude is told about their edits while Claude works', funct
     $page = openFilesPanel($this, $thread);
 
     $page->assertPresent('[data-testid="editor-working-notice"]')
-        ->assertSeeIn('[data-testid="editor-told-line"]', 'Claude gets a note listing the files you save')
+        ->assertSeeIn('[data-testid="editor-told-line"]', 'Yak gets a note listing the files you save')
         ->assertPresent('[data-testid="editor-notice-dismiss"]')
         ->click('[data-testid="editor-notice-dismiss"]')
         ->assertMissing('[data-testid="editor-working-notice"]');
@@ -113,7 +112,7 @@ it('notes the edit under the editor after a save while Claude works', function (
     $page->click('[data-testid="file-editor"] .cm-content')
         ->keys('[data-testid="file-editor"] .cm-content', 'x')
         ->keys('[data-testid="file-editor"] .cm-content', 'ControlOrMeta+s')
-        ->assertSeeIn('[data-testid="editor-saved-note"]', 'Claude reads the change at its next step');
+        ->assertSeeIn('[data-testid="editor-saved-note"]', 'Yak reads the change at its next step');
 });
 
 it('keeps the edit and says so when the thread closed meanwhile', function () {
@@ -138,8 +137,7 @@ it('tags the repository folder in the sandbox scope', function () {
     $this->sandboxes->queueExecResult(Process::result("d\t0\tworkspace\0"));
     $this->sandboxes->queueExecResult(Process::result("d\t0\twidgets\0"));
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-scope-sandbox"]')
         ->click('[data-testid="files-tree-item"]')
         ->assertSeeIn('[data-testid="files-repo-tag"]', 'Repository');
@@ -161,8 +159,7 @@ it('shows the empty state with a docs link before a file is opened', function ()
     $thread = filesEditorThread();
     queueTree($this);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->assertPresent('[data-testid="files-empty"]')
         ->assertPresent('[data-testid="files-docs-link"]');
 });

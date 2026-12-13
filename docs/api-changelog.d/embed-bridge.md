@@ -9,7 +9,7 @@ Page to app:
 - `ready` `{ threadId, url, latestSequence, title }`, once per thread when the live feed has caught up (or after 3 s).
 - `threadChanged` `{ threadId, previousThreadId }`, when the page now shows another thread (a move, an `open`).
 - `link` `{ url }`, for a visit to a URL outside `/app/embed/`; the page cancels the visit.
-- `openPane`, flat: `{ pane: "files", mode: "changed" | "everything", path? }`, `{ pane: "preview", url? }`, `{ pane: "terminal" }`, `{ pane: "overview", section? }`.
+- `openPane`, flat: `{ pane: "files", mode: "changed" | "everything", path?, threadId? }`, `{ pane: "preview", url?, threadId? }`, `{ pane: "terminal" }`, `{ pane: "overview", section? }`. `threadId` is there when the pane belongs to a sub-thread of the thread on the page; a client that does not read it opens the pane of the thread itself.
 - `quickLook` `{ url, name, mime? }`, for a file download; native fetches with the session cookie.
 - `cardAnswered` `{ card, action, ok }`, with `card` one of `question`, `co_owner`, `repository_question`, `stopped`, `early_warning`.
 - `unsentAction` `{ key, action: "retry" | "edit" | "discard" }`.

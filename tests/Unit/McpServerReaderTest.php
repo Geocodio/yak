@@ -139,21 +139,13 @@ it('returns an empty collection when the deploy config file is invalid JSON', fu
     expect(app(McpServerReader::class)->deployServers())->toHaveCount(0);
 });
 
-it('lists the Linear server agents get while Linear is connected', function () {
+it('adds no Linear server of its own, because the Linear connection serves it', function () {
     $path = $this->tmp . '/mcp.json';
     File::put($path, json_encode(['mcpServers' => ['context7' => ['command' => 'npx']]]));
     config()->set('yak.mcp_config_path', $path);
-
-    expect(app(McpServerReader::class)->deployServers()->pluck('name')->all())->toBe(['context7']);
-
     LinearOauthConnection::factory()->create();
 
-    /** @var McpServer $linear */
-    $linear = app(McpServerReader::class)->deployServers()->last();
-    expect($linear->name)->toBe('linear')
-        ->and($linear->source)->toBe('linear')
-        ->and($linear->target)->toBe('https://mcp.linear.app/mcp')
-        ->and($linear->canRemove)->toBeFalse();
+    expect(app(McpServerReader::class)->deployServers()->pluck('name')->all())->toBe(['context7']);
 });
 
 it('does not list the managed Linear server when the deploy config defines linear', function () {

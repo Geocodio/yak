@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::index
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -44,94 +44,8 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see \App\Http\Controllers\Settings\McpServerController::store
-* @see app/Http/Controllers/Settings/McpServerController.php:40
-* @route '/mcp'
-*/
-export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: store.url(options),
-    method: 'post',
-})
-
-store.definition = {
-    methods: ["post"],
-    url: '/mcp',
-} satisfies RouteDefinition<["post"]>
-
-/**
-* @see \App\Http\Controllers\Settings\McpServerController::store
-* @see app/Http/Controllers/Settings/McpServerController.php:40
-* @route '/mcp'
-*/
-store.url = (options?: RouteQueryOptions) => {
-    return store.definition.url + queryParams(options)
-}
-
-/**
-* @see \App\Http\Controllers\Settings\McpServerController::store
-* @see app/Http/Controllers/Settings/McpServerController.php:40
-* @route '/mcp'
-*/
-store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: store.url(options),
-    method: 'post',
-})
-
-/**
-* @see \App\Http\Controllers\Settings\McpServerController::logout
-* @see app/Http/Controllers/Settings/McpServerController.php:107
-* @route '/mcp/{name}/logout'
-*/
-export const logout = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: logout.url(args, options),
-    method: 'post',
-})
-
-logout.definition = {
-    methods: ["post"],
-    url: '/mcp/{name}/logout',
-} satisfies RouteDefinition<["post"]>
-
-/**
-* @see \App\Http\Controllers\Settings\McpServerController::logout
-* @see app/Http/Controllers/Settings/McpServerController.php:107
-* @route '/mcp/{name}/logout'
-*/
-logout.url = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions) => {
-    if (typeof args === 'string' || typeof args === 'number') {
-        args = { name: args }
-    }
-
-    if (Array.isArray(args)) {
-        args = {
-            name: args[0],
-        }
-    }
-
-    args = applyUrlDefaults(args)
-
-    const parsedArgs = {
-        name: args.name,
-    }
-
-    return logout.definition.url
-            .replace('{name}', parsedArgs.name.toString())
-            .replace(/\/+$/, '') + queryParams(options)
-}
-
-/**
-* @see \App\Http\Controllers\Settings\McpServerController::logout
-* @see app/Http/Controllers/Settings/McpServerController.php:107
-* @route '/mcp/{name}/logout'
-*/
-logout.post = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: logout.url(args, options),
-    method: 'post',
-})
-
-/**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:80
+* @see app/Http/Controllers/Settings/McpServerController.php:24
 * @route '/mcp/{name}'
 */
 export const destroy = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -146,7 +60,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:80
+* @see app/Http/Controllers/Settings/McpServerController.php:24
 * @route '/mcp/{name}'
 */
 destroy.url = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -173,7 +87,7 @@ destroy.url = (args: { name: string | number } | [name: string | number ] | stri
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::destroy
-* @see app/Http/Controllers/Settings/McpServerController.php:80
+* @see app/Http/Controllers/Settings/McpServerController.php:24
 * @route '/mcp/{name}'
 */
 destroy.delete = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -181,6 +95,6 @@ destroy.delete = (args: { name: string | number } | [name: string | number ] | s
     method: 'delete',
 })
 
-const McpServerController = { index, store, logout, destroy }
+const McpServerController = { index, destroy }
 
 export default McpServerController

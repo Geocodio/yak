@@ -107,7 +107,21 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision';
+
+/** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
+export type StackMessageData = {
+    threadId: string;
+    /** The sub-thread's name as a slug, such as `mobile`. */
+    name: string;
+    direction: 'sent' | 'received';
+    kind: 'brief' | 'message' | 'question' | 'answer' | 'result' | 'failure';
+    /** At most 300 characters. */
+    text: string;
+    at: string;
+    /** How long the sub-thread worked, on a result or a failure. */
+    seconds: number | null;
+};
 
 export type ThreadEventDataMap = {
     entry: TranscriptEntry;
@@ -122,13 +136,15 @@ export type ThreadEventDataMap = {
     'notes.changed': Record<string, never>;
     child: ChildCardData;
     'child.result': Omit<ChildResultData, 'at'>;
+    /** A brief, message, question, answer, result or failure between the main thread and a sub-thread; stored on the main thread. */
+    'stack.message': StackMessageData;
     repository: RepositoryCardData;
     question: { open: boolean };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
@@ -158,6 +174,8 @@ export type ThreadEventState = {
     children: Record<string, { sequence: number; data: ChildCardData }>;
     /** Every delivered sub-thread result, in order, each with the sequence it arrived at. */
     childResults: { sequence: number; data: ChildResultData }[];
+    /** Every line between the main thread and a sub-thread, in order, each with the sequence it arrived at. */
+    stackMessages: { sequence: number; data: StackMessageData }[];
     /** Every attributed action, in order, each with the sequence and time it was recorded. */
     actions: { sequence: number; at: string; data: ThreadEventDataMap['action'] }[];
     /** Every comment in the order it arrived; a repeated id replaces its entry in place. */

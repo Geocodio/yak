@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Support\ServedFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -124,16 +125,29 @@ class SharedFileController extends Controller
         $file = Artifact::query()->shared()->where('public_id', $publicId)->first();
 
         abort_if($file === null, 404);
-        abort_unless($file->shared_with_team || $this->canReadThread($request, $file), 404);
+        abort_unless(($file->shared_with_team && $this->mayOpenThroughTeamLink($request, $file)) || $this->canReadThread($request, $file), 404);
         abort_unless(Storage::disk('artifacts')->exists((string) $file->disk_path), 404);
 
         return $file;
     }
 
-    private function canReadThread(Request $request, Artifact $file): bool
+    private function threadOf(Artifact $file): ?Thread
     {
         $task = YakTask::query()->withoutGlobalScopes()->find($file->yak_task_id);
-        $thread = $task?->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        return $task?->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+    }
+
+    private function mayOpenThroughTeamLink(Request $request, Artifact $file): bool
+    {
+        $thread = $this->threadOf($file);
+
+        return $thread === null || app(ConnectionSensitivity::class)->mayOpenFilesOf($thread, $request->user());
+    }
+
+    private function canReadThread(Request $request, Artifact $file): bool
+    {
+        $thread = $this->threadOf($file);
 
         return $thread !== null && Gate::forUser($request->user())->allows('view', $thread);
     }

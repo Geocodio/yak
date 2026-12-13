@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -74,6 +75,7 @@ it('names the per person share as the limit when the owner is at their share', f
     $user = User::factory()->create();
     Thread::factory()->paused()->create(['owner_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Running]);
     $thread = Thread::factory()->stopped()->create(['owner_user_id' => $user->id]);
+    Thread::factory()->create(['owner_user_id' => User::factory()->create()->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
 
     openTerminal($user, $thread->public_id)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => 'person_share', 'restoring' => false]);
 });

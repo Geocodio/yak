@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { Bot, Folder, Globe, Terminal, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bot, Files, Terminal, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
@@ -7,7 +7,7 @@ import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { FollowChip } from '@/threads/panels/preview/FollowChip';
 import type { ThreadData } from '@/types/threads';
 
-const ICONS: Record<string, LucideIcon> = { preview: Globe, files: Folder, terminal: Terminal, agents: Bot };
+const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot };
 
 type TogglesProps = {
     thread: ThreadData;
@@ -34,15 +34,18 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         key={panel.id}
                         type="button"
                         aria-pressed={isActive}
+                        aria-label={panel.label}
+                        title={panel.label}
                         data-testid={`thread-dock-toggle-${panel.id}`}
                         onClick={() => onSelect(isActive ? null : panel.id)}
                         className={cn(
-                            'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[13px]',
+                            'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] @min-[62rem]:px-2.5',
                             isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
                         )}
                     >
                         {Icon !== undefined && <Icon size={13} aria-hidden />}
-                        {panel.label}
+                        {/* Where the header is narrow the icons stay and the words go, so the title keeps its room. */}
+                        <span className="hidden @min-[62rem]:inline">{panel.label}</span>
                         {panel.badge !== undefined && (
                             <span
                                 className={cn('inline-grid h-[17px] min-w-[17px] place-items-center rounded-pill px-1.5 text-[11px] font-medium tabular-nums empty:hidden', isActive ? 'bg-(--accent-tint) text-accent-text' : 'bg-panel-2 text-muted')}
@@ -86,7 +89,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active
 
     return (
         <section
-            className={cn('dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-l border-hair bg-panel lg:flex', isPhoneVisible ? 'flex' : 'hidden')}
+            className={cn('dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-hair bg-panel lg:flex lg:border-l', isPhoneVisible ? 'flex' : 'hidden')}
             aria-label={active.label}
             data-testid="thread-dock"
             data-following-person-id={follow?.person.id ?? undefined}
@@ -98,7 +101,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active
                 </div>
             )}
             <active.component {...panelProps} />
-            {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} isRaised={active.id === 'preview'} />}
+            {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} />}
         </section>
     );
 }

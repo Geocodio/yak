@@ -9,7 +9,7 @@ use Carbon\CarbonInterface;
 /**
  * Decides whether a running turn has gone on too long. A turn has no budget;
  * it is bounded by its wall-clock time and, when Yak started it on its own
- * (a Sentry alert, a flaky test, a CI failure, a preview repair), by its assistant turn count.
+ * (an automation, a Sentry alert, a flaky test, a CI failure, a preview repair), by its assistant turn count.
  * A one-shot run outside a thread (setup, research, a review) keeps the turn limit.
  * A turn a person started or sent a message into has no turn limit.
  */
@@ -47,7 +47,8 @@ class RunawayGuard
             return true;
         }
 
-        return $run->driver_user_id === null && in_array($run->source, self::SELF_STARTED_SOURCES, true);
+        return TurnRequester::isAutomationTurn($run)
+            || ($run->driver_user_id === null && in_array($run->source, self::SELF_STARTED_SOURCES, true));
     }
 
     /** The step limit of a turn: the configured number plus the steps a person added while it ran. */
@@ -62,6 +63,6 @@ class RunawayGuard
             ? "{$assistantTurns} steps"
             : (int) config('yak.threads.turn_wall_clock_minutes') . ' minutes';
 
-        return "Yak paused this turn after {$limit}. Claude keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.";
+        return "Yak paused this turn after {$limit}. Yak keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.";
     }
 }

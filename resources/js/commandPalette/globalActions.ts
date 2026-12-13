@@ -40,11 +40,13 @@ export function useGlobalActions(): void {
     const currentThreadId = /^\/threads\/([^/?#]+)/.exec(url.split('?')[0])?.[1] ?? null;
     const nextThread = props.threadList?.needsYou.find((row) => row.id !== currentThreadId) ?? null;
     const nextThreadId = nextThread?.id ?? null;
+    const nextQuestionId = props.threadList?.needsYou.find((row) => row.id !== currentThreadId && (row.needsYouReason === 'question' || row.needsYouReason === 'repository_question'))?.id ?? null;
 
     const create = useMemo<PaletteAction[]>(() => [{ id: NEW_THREAD_ID, label: 'New thread', keywords: NEW_THREAD_KEYWORDS, shortcut: 'newThread', run: () => openNewThread() }], []);
 
     const goToActions = useMemo<PaletteAction[]>(() => {
         const nextUrl = nextThreadId === null ? null : showThread.url(nextThreadId);
+        const nextQuestionUrl = nextQuestionId === null ? null : showThread.url(nextQuestionId);
 
         return [
             {
@@ -60,10 +62,23 @@ export function useGlobalActions(): void {
                     }
                 },
             },
+            {
+                id: 'next-question',
+                label: 'Next thread with a question for you',
+                keywords: ['inbox', 'ask', 'answer', 'waiting'],
+                shortcut: 'nextQuestion',
+                unavailable: nextQuestionUrl === null ? 'No question waits for you' : undefined,
+                href: nextQuestionUrl ?? undefined,
+                run: () => {
+                    if (nextQuestionUrl !== null) {
+                        router.visit(nextQuestionUrl);
+                    }
+                },
+            },
             { ...goTo('go-home', 'Home', home.url(), ['dashboard']), shortcut: 'goHome' },
             ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => goTo(`go-${slugify(item.label)}`, item.label, item.url)),
         ];
-    }, [nextThreadId]);
+    }, [nextThreadId, nextQuestionId]);
 
     const settings = useMemo<PaletteAction[]>(() => SETTINGS_PAGES.map((page) => goTo(`settings-${slugify(page.label)}`, page.label, page.url, ['settings'])), []);
 

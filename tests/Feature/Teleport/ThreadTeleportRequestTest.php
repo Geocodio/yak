@@ -3,7 +3,9 @@
 use App\Enums\TeleportState;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Teleport\TeleportPageState;
 
 beforeEach(fn () => $this->withoutVite());
 
@@ -101,4 +103,16 @@ it('needs no acknowledgement for a team thread teleport request', function () {
     $this->actingAs(User::factory()->create())->post(route('threads.teleport-request.store', $thread))->assertRedirect();
 
     expect($thread->refresh()->waiting_for_computer_at)->not->toBeNull();
+});
+
+it('only the owner asks to move a private thread that is not published yet', function () {
+    $guest = User::factory()->create(['name' => 'Sam Lee']);
+    $thread = Thread::factory()->private()->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+
+    $this->actingAs($guest)->postJson(route('threads.teleport-request.store', $thread), ['acknowledged_private_publish' => true])->assertStatus(409);
+
+    expect($thread->refresh()->waiting_for_computer_at)->toBeNull()
+        ->and(app(TeleportPageState::class)->for($thread, $guest)['canTeleport'])->toBeFalse()
+        ->and(app(TeleportPageState::class)->for($thread, User::query()->findOrFail($thread->effectiveOwnerUserId()))['canTeleport'])->toBeTrue();
 });

@@ -333,3 +333,18 @@ it('stores no action when the only person in a thread removes a Slack reply from
 
     expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->exists())->toBeFalse();
 });
+
+it('refuses to edit, steer or remove a queued report between threads of a stack, also for its author', function () {
+    [$thread, $author] = queuedListThread();
+    $report = app(ThreadTurns::class)->steer($thread, 'Result from website', $author, null, source: 'stack', isQueueOnly: true);
+
+    expect($report->canEditTextBy($author))->toBeFalse()->and($report->canSteer())->toBeFalse();
+    $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $report->id]), ['text' => 'changed'])
+        ->assertSessionHas('error', QueuedMessages::STACK_REPORT_SENTENCE);
+    $this->actingAs($author)->patch(route('threads.queued-messages.update', [$thread, $report->id]), ['mode' => 'steer'])
+        ->assertSessionHas('error', QueuedMessages::STACK_REPORT_SENTENCE);
+    $this->actingAs($author)->delete(route('threads.queued-messages.destroy', [$thread, $report->id]))
+        ->assertSessionHas('error', QueuedMessages::STACK_REPORT_SENTENCE);
+
+    expect($report->fresh())->text->toBe('Result from website')->mode->toBe(SteeringMode::Queue);
+});

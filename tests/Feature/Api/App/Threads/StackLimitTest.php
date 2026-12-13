@@ -10,7 +10,7 @@ use Tests\Support\StackWorld;
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
 });
 
 function limitPath(Thread $thread): string
@@ -24,9 +24,29 @@ it('updates the limit', function () {
 
     $response = $this->patchJson(limitPath($world->root), ['limit' => 3], phoneHeadersFor($world->owner))->assertOk();
 
-    expect($response->json())->toBe(['status' => 'updated', 'limit' => ['current' => 3, 'max' => 4, 'awake' => 1, 'waiting' => 0]])
+    expect($response->json())->toBe(['status' => 'updated', 'limit' => ['current' => 3, 'max' => 4, 'oneMore' => 4, 'awake' => 1, 'waiting' => 0]])
         ->and($world->root->fresh()->child_awake_limit)->toBe(3);
     ContractFixture::assertMatches('app', 'stack-limit-updated', $response->json());
+});
+
+it('accepts 0 for as many as fit', function () {
+    Queue::fake();
+    $world = StackWorld::build();
+
+    $response = $this->patchJson(limitPath($world->root), ['limit' => 0], phoneHeadersFor($world->owner))->assertOk();
+
+    expect($response->json('limit.current'))->toBe(0)
+        ->and($world->root->fresh()->child_awake_limit)->toBe(0);
+});
+
+it('says the real maximum: the whole host while nobody else waits', function () {
+    Queue::fake();
+    config(['yak.threads.awake_cap' => 8]);
+    $world = StackWorld::build();
+
+    $response = $this->patchJson(limitPath($world->root), ['limit' => 6], phoneHeadersFor($world->owner))->assertOk();
+
+    expect($response->json('limit'))->toMatchArray(['current' => 6, 'max' => 8]);
 });
 
 it('answers the same on a repeat', function () {
@@ -48,12 +68,12 @@ it('refuses a limit out of range', function (mixed $limit) {
 
     expect($response->json('details.errors.limit'))->not->toBeEmpty();
 
-    if (in_array($limit, [0, 5], true)) {
-        expect($response->json('details.errors.limit.0'))->toBe('Choose between 1 and 4.');
+    if (in_array($limit, [-1, 5], true)) {
+        expect($response->json('details.errors.limit.0'))->toBe('Choose between 0 (as many as fit) and 4.');
     }
 
     expect($world->root->fresh()->child_awake_limit)->toBe(2);
-})->with([0, 5, 'two', null]);
+})->with([-1, 5, 'two', null]);
 
 it('answers busy when the lock wait runs out', function () {
     Queue::fake();

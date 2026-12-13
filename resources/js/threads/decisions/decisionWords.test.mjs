@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answeredLabel, askStatus, raisedByLabel, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, withdrawnLabel } from './decisionWords.ts';
+import { answeredLabel, askStatus, raisedByLabel, showsVariantsFor, variantsHead, choiceLabel, clashTitle, openDecisionOf, outcomeSentence, preferenceLabel, variantFiles, variantTitle, withdrawnLabel } from './decisionWords.ts';
 
 const person = (firstName, id) => ({ id, name: `${firstName} Example`, firstName, initials: firstName[0], avatarUrl: null, colour: id });
 const priya = person('Priya', 1);
@@ -32,9 +32,9 @@ test('the head names the second person first and the first person second', () =>
     assert.equal(clashTitle(decision()), "Jonas's request would undo Priya's");
 });
 
-test('the card says who raised it: a person by first name, else Claude', () => {
+test('the card says who raised it: a person by first name, else Yak', () => {
     assert.equal(raisedByLabel(decision({ raisedBy: sam })), 'Raised by Sam');
-    assert.equal(raisedByLabel(decision()), 'Claude raised this');
+    assert.equal(raisedByLabel(decision()), 'Yak raised this');
 });
 
 test('the buttons use the spec words', () => {
@@ -91,4 +91,26 @@ test('withdrawnLabel names the person who took the decision back', () => {
     assert.equal(withdrawnLabel(decision({ state: 'withdrawn', withdrawnBy: priya })), 'Withdrawn by Priya');
     assert.equal(withdrawnLabel(decision({ state: 'withdrawn', withdrawnBy: null })), 'Withdrawn');
     assert.equal(withdrawnLabel(decision()), null);
+});
+
+const choice = (changes = {}) =>
+    decision({ kind: 'choice', state: 'variants', titles: { a: 'One long page', b: 'Three short steps' }, reason: 'Which invite page do you like more?', file: { artifactId: 'a1', fileName: 'one.html' }, variants: { a: 'one.html', b: 'three.html' }, ...changes });
+
+test('a choice asks its question and names its pages', () => {
+    assert.equal(variantsHead(choice()), 'Which invite page do you like more?');
+    assert.equal(variantsHead(decision()), '2 variants of board.html');
+    assert.equal(variantTitle(choice(), 'b'), 'Three short steps');
+});
+
+test('either page of a choice opens both, until one is picked', () => {
+    assert.equal(showsVariantsFor(choice(), { id: 'x', name: 'three.html' }), true);
+    assert.equal(showsVariantsFor(choice({ state: 'settled' }), { id: 'x', name: 'three.html' }), false);
+    assert.equal(showsVariantsFor(decision({ kind: 'conflict', state: 'variants' }), { id: 'x', name: 'board.variant-b.html' }), false);
+    assert.equal(showsVariantsFor(decision({ kind: 'conflict', state: 'variants' }), { id: 'a1', name: 'board.html' }), true);
+});
+
+test('the pick of a choice names the page, and the person only once the work is shared', () => {
+    assert.deepEqual(outcomeSentence(choice({ pick: 'b', pickedBy: sam }), false), { text: 'Picked B: Three short steps.', viewVariant: 'a' });
+    assert.deepEqual(outcomeSentence(choice({ pick: 'a', pickedBy: sam })), { text: 'Sam picked A: One long page.', viewVariant: 'b' });
+    assert.deepEqual(outcomeSentence(choice({ pick: 'mix', mixText: 'A with the steps of B', pickedBy: sam }), false), { text: 'Asked for a mix: “A with the steps of B”.', viewVariant: null });
 });

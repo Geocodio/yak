@@ -15,6 +15,7 @@ use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Stacks\StackText;
 use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\RunnerRecovery;
@@ -23,10 +24,13 @@ use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadOrigin;
 use App\Support\AttachmentReferences;
 use App\Support\ChannelCard;
+use App\Support\EmailBody;
 use App\Support\Markdown;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -39,7 +43,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
  * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
- * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+ * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
  */
 final class ThreadMessagesData
 {
@@ -97,6 +101,16 @@ final class ThreadMessagesData
                 continue;
             }
 
+            // A turn that no person started shows no message; only the first turn of a task shows the task's own request.
+            if ($row->kind === TurnMessageKind::Prompt && $row->text === null && $row->intent === null && $run->kind !== TaskRunKind::Retry && ! $firstRunIds->contains($run->id)) {
+                continue;
+            }
+
+            // A hand-over between threads of a stack shows as `stack.message` lines. Hand-over rows written before those events existed have no line, so they stay in the conversation.
+            if ($row->kind === TurnMessageKind::Steer && self::isStackHandOver($row)) {
+                continue;
+            }
+
             $channelSource = $steer->source ?? $row->source;
             $authorName = $row->author_name ?? $steer?->author_name;
             $isChannelSteer = $row->kind === TurnMessageKind::Steer && ($steer !== null || $row->author_name !== null || $row->source !== null);
@@ -118,12 +132,18 @@ final class ThreadMessagesData
 
             $text = $isRetry ? '' : ($steer !== null ? $steer->text : ($row->text ?? (string) $run->task?->description));
             $references = array_values(array_filter(array_column($attachments, 'reference')));
+            // Only the stored source says that an automation wrote it. A prompt row with text of its own is a person who pressed "Keep going".
+            $isAutomationRun = $channelSource === PendingSteeringMessage::AUTOMATION_SOURCE && ($row->kind !== TurnMessageKind::Prompt || $row->text === null);
 
-            $author = $isChannelSteer
+            if ($isAutomationRun) {
+                $text = StackText::line($text);
+            }
+
+            $author = $isAutomationRun ? self::author($run->task) : ($isChannelSteer
                 ? self::channelReply($channelSource) + self::author(null, $authorName)
                 : (($run->task !== null && $firstRunIds->contains($run->id))
                     ? self::author($run->task, $run->task->author?->name, $run->task->author_name, $run->driver?->name, $run->task->startedBy?->name)
-                    : self::author(null, $run->driver?->name));
+                    : self::author(null, $run->driver?->name)));
 
             $reviewFeedback = $isRetry ? null : ($steer !== null ? $steer->review_feedback : ($row->review_feedback ?? ($firstRunIds->contains($run->id) ? $run->task?->review_feedback : null)));
 
@@ -148,7 +168,11 @@ final class ThreadMessagesData
             $answeredQuestions = $isRetry ? null : ($steer !== null ? $steer->answered_questions : $row->answered_questions);
             $noteSet = $isRetry ? null : ($row->note_set ?? $steer?->note_set);
 
-            $messages[] = [
+            $email = ! $isRetry && $steer === null && $row->kind === TurnMessageKind::Prompt && $run->task?->source === 'email' && $firstRunIds->contains($run->id)
+                ? self::emailBlocks($text, $references)
+                : null;
+
+            $message = [
                 'id' => 'turn-message-' . $row->id,
                 'channelCard' => $channelCard === null ? null : self::channelCard($channelCard),
                 'review' => $reviewFeedback === null ? null : self::review($reviewFeedback),
@@ -159,7 +183,7 @@ final class ThreadMessagesData
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
                 ...$author,
-                'author' => $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName'], $row->author_user_id),
+                'author' => $isAutomationRun ? null : $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName'], $row->author_user_id),
                 'isRetry' => $isRetry,
                 'retryNumber' => $isRetry ? TaskRun::query()->where('yak_task_id', $run->yak_task_id)->where('kind', TaskRunKind::Retry)->where('id', '<=', $run->id)->whereNotIn('id', $firstRunIds)->count() : null,
                 'model' => $steer !== null ? $steer->model : $run->model,
@@ -174,12 +198,18 @@ final class ThreadMessagesData
                 'sendKey' => $row->send_key,
                 'mode' => null,
                 // A steer row is made when Yak hands the message over; the person sent it when its pending row was made.
-                'sentAt' => ($steer->created_at ?? $row->created_at)?->toIso8601String() ?? '',
+                'sentAt' => ($steer !== null ? $steer->created_at : self::sentAtOfPrompt($row, $run, $firstRunIds))?->toIso8601String() ?? '',
                 'readAfterSequence' => $readAt['messages'][$row->uuid] ?? $readAt['turns'][$run->id] ?? null,
                 'bodyHtml' => self::markMentions(AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references), $channelCard),
                 'attachments' => $attachments,
                 'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
             ];
+
+            if ($email !== null) {
+                $message['email'] = $email;
+            }
+
+            $messages[] = $message;
         }
 
         $messages = self::withSandboxMemory($thread, $messages, $person);
@@ -286,17 +316,17 @@ final class ThreadMessagesData
             'warned' => [
                 'The sandbox is close to its memory limit',
                 $used === null ? "The sandbox is close to its {$limit} limit." : "It is using {$used} of {$limit}.",
-                'Yak asked Claude to stop processes it no longer needs.',
+                'Yak was asked to stop processes it no longer needs.',
             ],
             'raised' => [
                 "The sandbox ran out of memory again, so Yak gave it {$raised}",
                 "It reached its {$limit} limit a second time and Claude Code was stopped. Yak restarted the sandbox with {$raised}.",
-                'Claude picks up where it left off.',
+                'Yak picks up where it left off.',
             ],
             default => [
                 'The sandbox ran out of memory, so Yak restarted it',
                 "It reached its {$limit} limit and Claude Code was stopped. Yak restarted the sandbox, which ended the processes left running.",
-                'Claude picks up where it left off.',
+                'Yak picks up where it left off.',
             ],
         };
 
@@ -333,23 +363,49 @@ final class ThreadMessagesData
         ];
     }
 
+    private static function isStackHandOver(ThreadTurnMessage $row): bool
+    {
+        return $row->source === PendingSteeringMessage::STACK_SOURCE;
+    }
+
     /**
-     * @return array{id: string, noteSet: null, decision: null, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}
+     * The first message of a task shows the time its person sent it, not the time the turn started after a wait.
+     *
+     * @param  Collection<int|string, mixed>  $firstRunIds
+     */
+    private static function sentAtOfPrompt(ThreadTurnMessage $row, TaskRun $run, Collection $firstRunIds): ?CarbonInterface
+    {
+        $taskSentAt = $run->task?->created_at;
+
+        if ($row->kind === TurnMessageKind::Prompt && $firstRunIds->contains($run->id) && $taskSentAt !== null && $row->created_at !== null && $taskSentAt->lt($row->created_at)) {
+            return $taskSentAt;
+        }
+
+        return $row->created_at;
+    }
+
+    /**
+     * @return array{id: string, noteSet: null, decision: null, channelCard: ?Card, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
      */
     private static function initialMessage(YakTask $task, Closure $person, bool $isShared): array
     {
         $files = $task->attachments()->where('context', TaskAttachment::CONTEXT_REQUEST)->whereNull('thread_turn_message_id')->get();
         $attachments = array_values($files->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all());
 
-        return [
+        $references = array_values(array_filter(array_column($attachments, 'reference')));
+        $isAutomationRun = $task->source === PendingSteeringMessage::AUTOMATION_SOURCE;
+        $text = $isAutomationRun ? StackText::line((string) $task->description) : (string) $task->description;
+        $email = $task->source === 'email' ? self::emailBlocks((string) $task->description, $references) : null;
+
+        $message = [
             'id' => 'initial-message',
             'noteSet' => null,
             'decision' => null,
             'channelCard' => $task->channel_card === null ? null : self::channelCard($task->channel_card),
             'uuid' => null,
-            'text' => (string) $task->description,
-            ...($author = self::author($task, $task->author?->name, $task->author_name, $task->startedBy?->name)),
-            'author' => $person($isShared ? $task->author : null, $author['authorName'], $task->author_user_id),
+            'text' => $text,
+            ...($author = $isAutomationRun ? self::author($task) : self::author($task, $task->author?->name, $task->author_name, $task->startedBy?->name)),
+            'author' => $isAutomationRun ? null : $person($isShared ? $task->author : null, $author['authorName'], $task->author_user_id),
             'isRetry' => false,
             'retryNumber' => null,
             'model' => null,
@@ -361,9 +417,35 @@ final class ThreadMessagesData
             'mode' => null,
             'sentAt' => $task->created_at?->toIso8601String() ?? '',
             'readAfterSequence' => null,
-            'bodyHtml' => AttachmentReferences::linkInHtml(Markdown::toHtml((string) $task->description), array_values(array_filter(array_column($attachments, 'reference')))),
+            'bodyHtml' => $email === null
+                ? AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references)
+                : $email['noteHtml'] . ($email['forwarded'] === null ? '' : "\n<hr>\n" . $email['forwarded']['bodyHtml']),
             'attachments' => $attachments,
             'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
+        ];
+
+        return $email === null ? $message : [...$message, 'email' => $email];
+    }
+
+    /**
+     * The request of an email read as an email: the person's note, then the forwarded mail with its own header.
+     *
+     * @param  list<string>  $references
+     * @return array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}
+     */
+    private static function emailBlocks(string $description, array $references): array
+    {
+        $parts = EmailBody::split($description);
+        $forwarded = $parts['forwarded'];
+
+        return [
+            'noteHtml' => EmailBody::html($parts['note'], $references),
+            'forwarded' => $forwarded === null ? null : [
+                'from' => $forwarded['from'],
+                'date' => $forwarded['date'],
+                'subject' => $forwarded['subject'],
+                'bodyHtml' => EmailBody::html($forwarded['body'], $references),
+            ],
         ];
     }
 

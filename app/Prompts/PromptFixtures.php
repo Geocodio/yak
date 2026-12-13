@@ -23,6 +23,7 @@ class PromptFixtures
                 [
                     'label' => 'Standard Sentry task',
                     'data' => [
+                        'isThread' => true,
                         'taskId' => 'YAK-1234',
                         'devEnvironmentInstructions' => 'Run `docker compose up -d` to start services.',
                         'channelRules' => '',
@@ -32,6 +33,7 @@ class PromptFixtures
                 [
                     'label' => 'With Sentry channel rules',
                     'data' => [
+                        'isThread' => true,
                         'taskId' => 'YAK-5678',
                         'devEnvironmentInstructions' => 'Use PHP 8.3 and Node 22.',
                         'channelRules' => "## Sentry\nPost a comment to the Sentry issue when you finish.",
@@ -41,10 +43,32 @@ class PromptFixtures
                 [
                     'label' => 'With repo-specific notes',
                     'data' => [
+                        'isThread' => true,
                         'taskId' => 'YAK-9012',
                         'devEnvironmentInstructions' => 'Use PHP 8.3 and Node 22.',
                         'channelRules' => '',
                         'repoInstructions' => "- Skip running the full test suite locally — CI covers it (needs 800GB of fixture data).\n- Use pnpm, not npm.",
+                    ],
+                ],
+                [
+                    'label' => 'Sub-thread with its own pull request',
+                    'data' => [
+                        'isThread' => true,
+                        'isSubThread' => true,
+                        'opensPullRequest' => true,
+                        'taskId' => 'YAK-3456',
+                        'devEnvironmentInstructions' => 'Use PHP 8.3 and Node 22.',
+                        'channelRules' => '',
+                        'repoInstructions' => '',
+                    ],
+                ],
+                [
+                    'label' => 'Review or setup run',
+                    'data' => [
+                        'taskId' => 'YAK-7890',
+                        'devEnvironmentInstructions' => 'Use PHP 8.3 and Node 22.',
+                        'channelRules' => '',
+                        'repoInstructions' => '',
                     ],
                 ],
             ],
@@ -429,6 +453,12 @@ class PromptFixtures
                 ],
             ],
             'partials-several-people' => [
+                [
+                    'label' => 'Static content',
+                    'data' => [],
+                ],
+            ],
+            'partials-sensitive-connections' => [
                 [
                     'label' => 'Static content',
                     'data' => [],

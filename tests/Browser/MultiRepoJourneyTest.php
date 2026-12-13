@@ -115,7 +115,7 @@ it('shows add-repo cards for a failed setup and a denied clone', function () {
         ->assertSeeIn('[data-testid="environment-repository-acme/web"]', 'Gets a pull request if it changes.')
         ->assertSeeIn('[data-testid="environment-repository-acme/web"]', 'Retry setup')
         ->assertSeeIn('[data-testid="environment-repository-acme/web"]', 'Make it context only')
-        ->assertSeeIn('[data-testid="environment-repository-acme/web"]', 'Added by Claude at')
+        ->assertSeeIn('[data-testid="environment-repository-acme/web"]', 'Added by Yak at')
         ->assertMissing('[data-testid="environment-repository-remove"]')
         ->assertPresent('[data-testid="environment-repository-acme/web"] [data-testid="repo-avatar"]');
 });

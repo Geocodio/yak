@@ -266,4 +266,3 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `Could not register the yak:// link. Use the command shown on the thread page.` | Run the command from the dialog instead of the link. |
 
 If a teleport fails after Yak accepted it, the thread page shows "Teleport failed." with the reason and a "Retry" button.
-||||||| e0a46b66

@@ -16,18 +16,21 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Threads\PullRequests\HeldWork;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\UnpushedCommits;
 use App\Support\SecretRedactor;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
  * The one notice shown above the composer: a block on the thread's account or
  * sandbox, a guard stop, or a restore in progress. Null when nothing needs saying.
  *
- * @phpstan-type Notice array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, rescueCompareUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, repo?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
+ * @phpstan-type Notice array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repositoryUrl?: ?string, rescueCompareUrl?: ?string, canContinueAfterSetup?: bool, failedSetupRunUrl?: ?string, canPublish?: bool, repo?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
  */
 final class ThreadNoticeData
 {
@@ -59,11 +62,11 @@ final class ThreadNoticeData
                 ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName),
                 ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
                 ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
-                ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after 5 idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
+                ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository => ['Waiting for repository setup', "Yak is still setting up {$thread->repo}. This thread starts by itself as soon as setup finishes, and your description is saved."],
                 ThreadBlockReason::RepositorySetupFailed => ["Setup failed for {$thread->repo}", 'Yak could not set the repository up, so this thread has not started. Open the repository to see why and re-run setup. This thread starts by itself once setup succeeds.'],
                 ThreadBlockReason::CredentialExposure => ['A credential was exposed', 'A secret showed up where it should not, so Yak stopped this thread. Replace the secret and ask an admin to check the thread before it continues.'],
-                ThreadBlockReason::RestoreFailed => ['Rebuilding the sandbox stopped' . ($failedIndex !== false ? ' at step ' . ($failedIndex + 1) : ''), 'Your message is saved. Claude reads it once the sandbox is back.'],
+                ThreadBlockReason::RestoreFailed => ['Rebuilding the sandbox stopped' . ($failedIndex !== false ? ' at step ' . ($failedIndex + 1) : ''), 'Your message is saved. Yak reads it once the sandbox is back.'],
             };
 
             $notice = self::notice($thread->blocked_reason->value, $title, $body, $isOwnerOfAccount, false, $steps, $thread->blocked_reason === ThreadBlockReason::UsageLimit ? self::usageResetsAt($thread) : null, self::waiting($thread, $viewer, $accountName));
@@ -86,14 +89,21 @@ final class ThreadNoticeData
                 ? 'Paused at ' . (int) TaskRun::query()->where('thread_id', $thread->id)->latest('id')->value('assistant_turns') . ' steps'
                 : 'Paused after ' . self::duration((int) config('yak.threads.turn_wall_clock_minutes'));
 
-            return self::notice($guardKind, $title, 'Claude keeps everything it has done so far. Keep going picks up exactly where it stopped, in this thread.', $isOwnerOfAccount, true, $steps);
+            return self::notice($guardKind, $title, 'Yak keeps everything it has done so far. Keep going picks up exactly where it stopped, in this thread.', $isOwnerOfAccount, true, $steps);
         }
 
         if ($thread->sandbox_state === ThreadSandboxState::Starting && $steps !== [] && collect($steps)->contains(fn (array $step): bool => $step['status'] !== 'done')) {
             return self::notice('restoring', 'Rebuilding the sandbox', 'The old sandbox was removed to free disk. Your branch, changes and conversation are safe, and your message is saved.', $isOwnerOfAccount, false, $steps);
         }
 
-        if ($thread->unpushed_commits_error !== null) {
+        $held = self::heldWork($thread, $viewer);
+
+        if ($held !== null) {
+            return $held;
+        }
+
+        // Once the owner agreed, held commits are on their way.
+        if ($thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE) {
             $sweepRetries = $thread->unpushed_commits_attempts < UnpushedCommits::SWEEP_ATTEMPTS && in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true);
             $retry = $sweepRetries ? 'It will try again.' : 'Yak tries again at the end of the next turn.';
 
@@ -105,6 +115,38 @@ final class ThreadNoticeData
         }
 
         return $thread->wip_rescue === null ? null : self::workRescued($thread->wip_rescue);
+    }
+
+    /**
+     * Commits of a private thread that wait for its owner. The main thread asks for the whole family, a sub-thread says
+     * where the question is.
+     *
+     * @return Notice|null
+     */
+    private static function heldWork(Thread $thread, ?User $viewer): ?array
+    {
+        $waiting = app(HeldWork::class)->waitingFor($thread);
+
+        if ($waiting->isEmpty()) {
+            return null;
+        }
+
+        $publishes = $viewer !== null && $viewer->id === $thread->effectiveOwnerUserId() ? 'you publish' : ThreadPublishGuard::ownerName($thread) . ' publishes';
+
+        if ($thread->isChild()) {
+            $notice = self::notice('publish_held', 'Not on GitHub yet', 'The main thread is private, so this work is committed and waits in its sandbox. ' . ucfirst($publishes) . ' the work of all sub-threads from the main thread.', false, false, []);
+
+            return [...$notice, 'canPublish' => false];
+        }
+
+        $names = $waiting->reject(fn (Thread $held): bool => $held->is($thread))->map(fn (Thread $held): string => $held->title !== '' ? $held->title : $held->name)->values()->all();
+        $branches = $waiting->count() === 1 ? '1 branch' : "{$waiting->count()} branches";
+        $whose = $names === [] ? 'Its commits wait' : 'The work of ' . Arr::join($names, ', ', ' and ') . ($waiting->count() > count($names) ? ' and of this thread' : '') . ' waits';
+        $canPublish = app(ThreadAccess::class)->canPublish($viewer, $thread);
+        $title = $canPublish ? "Publish {$branches} to GitHub?" : ($waiting->count() === 1 ? "{$branches} is not on GitHub yet" : "{$branches} are not on GitHub yet");
+        $notice = self::notice('publish_held', $title, "This thread is private. {$whose} in the sandbox until {$publishes} it. Yak then pushes everything and opens the pull requests.", false, false, []);
+
+        return [...$notice, 'canPublish' => $canPublish];
     }
 
     /**
@@ -216,13 +258,13 @@ final class ThreadNoticeData
     /**
      * @param  list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>  $steps
      * @param  array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}|null  $waiting
-     * @return array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repo?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
+     * @return array{kind: 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'publish_held'|'work_rescued', title: string, body: string, resetsAt: ?string, isOwnerOfAccount: bool, canContinue: bool, accountSettingsUrl: ?string, startOnOwnAccountUrl: ?string, repo?: ?string, threadId?: ?string, threadTitle?: ?string, restoreSteps: list<array{key: string, label: string, detail: string, status: 'pending'|'running'|'done'|'failed', error: ?string, durationSeconds: ?float, outputTail: list<string>, exitCode: ?int}>, waiting: ?array{position: ?int, turnsRunning: int, turnsLimit: int, accountName: string, slots: list<array{state: 'running'|'paused', idleMinutes: ?int, isMine: bool, isThis: bool}>, ownSlotsUsed: ?int, ownSlotsCap: ?int, stoppableThreadId: ?string, awakeCap: int, idleGraceMinutes: int, reason: 'person_share'|'global_cap'|'memory_floor'|null}}
      */
     private static function notice(string $kind, string $title, string $body, bool $isOwnerOfAccount, bool $canContinue, array $steps, ?string $resetsAt = null, ?array $waiting = null): array
     {
         $isAccountProblem = in_array($kind, ['account_invalid', 'account_expired', 'credential_exposure'], true);
 
-        /** @var 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'work_rescued' $kind */
+        /** @var 'account_invalid'|'account_expired'|'usage_limit'|'waiting_for_account'|'waiting_for_sandbox'|'waiting_for_repository'|'repository_setup_failed'|'credential_exposure'|'restore_failed'|'guard_turns'|'guard_time'|'restoring'|'moved'|'push_failed'|'publish_held'|'work_rescued' $kind */
         return [
             'kind' => $kind,
             'title' => $title,
@@ -291,8 +333,8 @@ final class ThreadNoticeData
             RestoreStepName::RunSetupScript => ['label' => 'Run .yak/setup.sh', 'detail' => 'Installs what the repository needs to run.'],
             RestoreStepName::RunRefreshTriggers => ['label' => 'Run the refresh triggers', 'detail' => 'Refreshes dependencies when their lock files changed.'],
             RestoreStepName::SetUpExtraRepositories => ['label' => 'Set up the extra repositories', 'detail' => 'Clones the other repositories of this thread.'],
-            RestoreStepName::RestoreSessionFiles => ['label' => 'Restore the conversation', 'detail' => 'Gives Claude its saved session back.'],
-            RestoreStepName::PrepareEnvironment => ['label' => 'Start Claude', 'detail' => 'Starts the runner so your message can be read.'],
+            RestoreStepName::RestoreSessionFiles => ['label' => 'Restore the conversation', 'detail' => 'Gives Yak its saved session back.'],
+            RestoreStepName::PrepareEnvironment => ['label' => 'Start Yak', 'detail' => 'Starts the runner so your message can be read.'],
         };
     }
 
@@ -340,10 +382,11 @@ final class ThreadNoticeData
         $ownerId = $thread->effectiveOwnerUserId();
         $ownCap = (int) config('yak.threads.person_awake_cap');
         $ownUsed = $ownerId !== null ? $capacity->awakeCountFor($ownerId) : null;
-        $isShareFull = $ownUsed !== null && $ownCap > 0 && $ownUsed >= $ownCap;
+        $reason = $capacity->needsEviction($thread);
+        $isShareFull = $reason === EvictionReason::PersonShare && $ownUsed !== null && $ownCap > 0 && $ownUsed >= $ownCap;
         $stoppable = $isShareFull && $viewer !== null && $ownerId === $viewer->id ? $capacity->evictionCandidate($thread, EvictionReason::PersonShare) : null;
 
-        return self::waitingProps($position, $turnsRunning, $turnsLimit, $accountName, $slots, $isShareFull ? $ownUsed : null, $isShareFull ? $ownCap : null, $stoppable?->public_id, $capacity->needsEviction($thread));
+        return self::waitingProps($position, $turnsRunning, $turnsLimit, $accountName, $slots, $isShareFull ? $ownUsed : null, $isShareFull ? $ownCap : null, $stoppable?->public_id, $reason);
     }
 
     /**

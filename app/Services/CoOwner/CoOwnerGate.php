@@ -43,10 +43,22 @@ class CoOwnerGate
     /**
      * Returns null when the change may open its PR, or the request that now
      * holds the task. A task that is already held gets its existing request.
+     * `$branch` names the branch to judge when the change is not the task's own,
+     * as for a repository that joined a thread working in the workspace. A change on another branch is exempt by the
+     * task's mode and source only when `$isTaskExemptionApplied` says so; it defaults to false for a given branch. `$threadRepositoryId` marks the row
+     * whose branch is judged, in the write that creates the request.
      */
-    public function hold(YakTask $task, Repository $repository): ?CoOwnerRequest
+    public function hold(YakTask $task, Repository $repository, ?string $branch = null, ?bool $isTaskExemptionApplied = null, ?int $threadRepositoryId = null): ?CoOwnerRequest
     {
-        $isExempt = $this->isExempt($task);
+        $judged = $task;
+
+        if ($branch !== null) {
+            $judged = $task->replicate();
+            $judged->forceFill(['id' => $task->id, 'branch_name' => $branch]);
+        }
+
+        // A repository that joined a thread is judged on its own branch, so the task's mode and source never exempt it.
+        $isExempt = ($isTaskExemptionApplied ?? $branch === null) && $this->isExempt($judged);
 
         try {
             if ($repository->settings()->coOwnerGateMode() !== 'enforce') {
@@ -59,19 +71,19 @@ class CoOwnerGate
             }
 
             if ($isExempt) {
-                $outcome = $this->judgeExempt($task, $repository);
+                $outcome = $this->judgeExempt($judged, $repository);
                 if ($outcome === null) {
                     return $this->passed($task);
                 }
 
-                return $this->createRequest($task, $repository, $outcome);
+                return $this->createRequest($task, $repository, $outcome, $threadRepositoryId);
             }
 
-            if ($this->requestersHaveWriteAccess($task, $repository)) {
+            if ($this->requestersHaveWriteAccess($judged, $repository)) {
                 return $this->passed($task);
             }
 
-            $outcome = $this->judge($task, $repository);
+            $outcome = $this->judge($judged, $repository);
             if ($outcome === null) {
                 return $this->passed($task);
             }
@@ -80,7 +92,7 @@ class CoOwnerGate
             $outcome = $this->outcome(['gate_error'], false);
         }
 
-        return $this->createRequest($task, $repository, $outcome);
+        return $this->createRequest($task, $repository, $outcome, $threadRepositoryId);
     }
 
     /**
@@ -138,9 +150,12 @@ class CoOwnerGate
         return null;
     }
 
+    /**
+     * Research is not exempt: it reaches the gate only once its thread has commits to publish.
+     */
     public function isExempt(YakTask $task): bool
     {
-        return in_array($task->mode, [TaskMode::Setup, TaskMode::Review, TaskMode::Research], true)
+        return in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true)
             || in_array($task->source, self::EXEMPT_SOURCES, true);
     }
 
@@ -312,7 +327,7 @@ class CoOwnerGate
     /**
      * @param  array<string, mixed>  $outcome
      */
-    private function createRequest(YakTask $task, Repository $repository, array $outcome): CoOwnerRequest
+    private function createRequest(YakTask $task, Repository $repository, array $outcome, ?int $threadRepositoryId = null): CoOwnerRequest
     {
         $users = [];
         $attempts = [];
@@ -331,7 +346,7 @@ class CoOwnerGate
         $settings = $repository->settings();
         $hasConcernsFile = $settings->concerns() !== null;
         $isCreated = false;
-        $request = DB::transaction(function () use ($task, $repository, $outcome, $users, $attempts, $settings, $hasConcernsFile, &$isCreated): CoOwnerRequest {
+        $request = DB::transaction(function () use ($task, $repository, $outcome, $users, $attempts, $settings, $hasConcernsFile, $threadRepositoryId, &$isCreated): CoOwnerRequest {
             $locked = YakTask::whereKey($task->id)->lockForUpdate()->firstOrFail();
             $existing = $this->existingRequest($locked);
 
@@ -349,6 +364,7 @@ class CoOwnerGate
                 'task_id' => $locked->id,
                 'root_task_id' => $locked->rootTask()->id,
                 'repository_id' => $repository->id,
+                'thread_repository_id' => $threadRepositoryId,
                 'status' => CoOwnerRequestStatus::Pending,
                 'profile_source' => $hasConcernsFile ? 'file' : 'none',
                 'profile_commit_sha' => $hasConcernsFile ? $settings->snapshot->commitSha : null,
@@ -366,7 +382,12 @@ class CoOwnerGate
                 'expires_at' => now()->addDays(self::EXPIRY_DAYS),
             ]);
 
-            $locked->update(['status' => TaskStatus::AwaitingCoOwner]);
+            // A finished task (as in the workspace) cannot move through the state machine, so the hold is written directly.
+            if ($locked->status->canTransitionTo(TaskStatus::AwaitingCoOwner)) {
+                $locked->update(['status' => TaskStatus::AwaitingCoOwner]);
+            } else {
+                YakTask::whereKey($locked->id)->update(['status' => TaskStatus::AwaitingCoOwner->value, 'completed_at' => null]);
+            }
 
             TaskLogger::info($locked, 'CI passed, held for co-owner', ['co_owner_request_id' => $request->id, 'hold_reasons' => $outcome['reasons']]);
 

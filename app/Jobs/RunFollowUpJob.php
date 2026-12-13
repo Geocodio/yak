@@ -116,19 +116,19 @@ class RunFollowUpJob implements ShouldQueue
         ]);
         TaskLogger::info($this->task, 'Picked up by worker -- follow-up');
 
-        if ($this->task->branch_name === null) {
+        if ($this->task->branch_name === null && ! $repository->is_workspace) {
             $this->handleError('Follow-up task has no branch to push to.');
 
             return;
         }
 
-        $branchName = $this->task->branch_name;
+        $branchName = (string) $this->task->branch_name;
 
         $this->startThreadTurn(
             $repository,
             TaskRunKind::FollowUp,
             fn (): string => $this->promptFor(fn (): string => YakPromptBuilder::followUpPrompt((string) $this->task->description, $this->task->answer_only)),
-            fn (SandboxShell $shell) => $this->prepareExistingBranch($shell, '', $repository, $branchName),
+            fn (SandboxShell $shell) => $repository->is_workspace ? null : $this->prepareExistingBranch($shell, '', $repository, $branchName),
             $this->task->attachments->all(),
             statusWhileWaiting: TaskStatus::Pending,
         );

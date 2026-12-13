@@ -15,9 +15,11 @@ final class RepositoryTurnPrompts
 {
     private const OUTPUT_LIMIT = 6000;
 
+    private const CI_FAILED = 'CI failed on this pull request.';
+
     public static function ciFailure(ThreadRepository $row, ?string $output, ?string $conflictingDefaultBranch = null): string
     {
-        $prompt = self::header($row) . "\n\nCI failed on this pull request. Fix the failure in {$row->sandbox_path} only and commit it. Yak pushes the branch.";
+        $prompt = self::header($row) . "\n\n" . self::CI_FAILED . " Fix the failure in {$row->sandbox_path} only and commit it. Yak pushes the branch.";
 
         if ($conflictingDefaultBranch !== null) {
             $prompt .= "\n\nThe branch is behind {$conflictingDefaultBranch}, and the failing checks pass there, so the failure may come from the stale base."
@@ -30,6 +32,12 @@ final class RepositoryTurnPrompts
         }
 
         return $prompt;
+    }
+
+    /** Whether a turn had to fix failed checks, and not answer a comment. */
+    public static function isCiFailure(?string $prompt): bool
+    {
+        return str_contains((string) $prompt, self::CI_FAILED);
     }
 
     public static function comment(ThreadRepository $row, string $instructions, ?string $author, ?string $file = null, ?int $line = null): string

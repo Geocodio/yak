@@ -41,6 +41,7 @@ function queueExtraAheadOfOrigin(): void
     $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('0123456789abcdef0123456789abcdef01234567'));
 }
 
 it('publishes the extra repo although the head task already succeeded', function () {

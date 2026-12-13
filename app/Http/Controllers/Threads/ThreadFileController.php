@@ -32,6 +32,7 @@ class ThreadFileController extends Controller
         abort_unless(Gate::allows('view', $thread), 404);
 
         $scope = $this->scope($request);
+        $repo = $this->repo($request, $thread);
 
         if ($scope === FileScope::Sandbox) {
             abort_unless(Gate::allows('drive', $thread), 403);
@@ -42,14 +43,14 @@ class ThreadFileController extends Controller
         }
 
         $directory = (string) $request->query('path', '');
-        $entries = $this->files->listFolder($thread, $scope, $directory)->entries;
+        $entries = $this->files->listFolder($thread, $scope, $directory, $repo)->entries;
         $this->sandbox->markSessionOpen($thread);
 
         $changedPaths = [];
         $addedPaths = [];
 
         foreach (ThreadDiffData::build($thread)['diff']['files'] ?? [] as $file) {
-            if ($file['repo'] === $thread->repo) {
+            if ($file['repo'] === ($repo ?? $thread->repo)) {
                 $changedPaths[] = $file['path'];
 
                 if ($file['status'] === DiffFileStatus::Added->value) {
@@ -61,7 +62,7 @@ class ThreadFileController extends Controller
         return response()->json([
             'state' => 'ready',
             'entries' => array_map(fn ($entry) => $entry->toArray(), $entries),
-            'root' => SandboxPath::resolveDirectory($thread, $scope, $directory),
+            'root' => SandboxPath::resolveDirectory($thread, $scope, $directory, $repo),
             'changedPaths' => $scope === FileScope::Repository ? $changedPaths : [],
             'addedPaths' => $scope === FileScope::Repository ? $addedPaths : [],
         ]);
@@ -72,6 +73,7 @@ class ThreadFileController extends Controller
         abort_unless(Gate::allows('view', $thread), 404);
 
         $scope = $this->scope($request);
+        $repo = $this->repo($request, $thread);
 
         if ($scope === FileScope::Sandbox) {
             abort_unless(Gate::allows('drive', $thread), 403);
@@ -82,13 +84,14 @@ class ThreadFileController extends Controller
         }
 
         $path = (string) $request->query('path', '');
-        $file = $this->files->read($thread, $scope, $path);
+        $file = $this->files->read($thread, $scope, $path, $repo);
         $this->sandbox->markSessionOpen($thread);
 
         $canEdit = Gate::allows('drive', $thread)
             && ! $file->isTooLarge
             && ! $file->isBinary
-            && SandboxPath::isWritable(SandboxPath::resolve($thread, $scope, $path));
+            && ($repo === null || $repo === $thread->repo)
+            && SandboxPath::isWritable(SandboxPath::resolve($thread, $scope, $path, $repo));
 
         return response()->json([...$file->toArray(), 'state' => 'ready', 'canEdit' => $canEdit]);
     }
@@ -144,6 +147,20 @@ class ThreadFileController extends Controller
         $validated = $request->validate(['scope' => ['required', Rule::enum(FileScope::class)]]);
 
         return FileScope::from($validated['scope']);
+    }
+
+    /** The repository the request names, checked against the thread's own; null means the primary one. */
+    private function repo(Request $request, Thread $thread): ?string
+    {
+        $repo = $request->query('repo');
+
+        if (! is_string($repo) || $repo === '') {
+            return null;
+        }
+
+        abort_unless($thread->repositories()->where('repo', $repo)->exists(), 404);
+
+        return $repo;
     }
 
     /** A 409 `{state}` answer when the sandbox cannot serve files right now; null when it can. */

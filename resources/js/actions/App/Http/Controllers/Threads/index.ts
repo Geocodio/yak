@@ -4,11 +4,16 @@ import ThreadAgentController from './ThreadAgentController'
 import ThreadPeopleController from './ThreadPeopleController'
 import ThreadCommentController from './ThreadCommentController'
 import ThreadNoteController from './ThreadNoteController'
+import OpenQuestionsController from './OpenQuestionsController'
 import ThreadDecisionController from './ThreadDecisionController'
 import ThreadStepLimitController from './ThreadStepLimitController'
+import ThreadConnectionRequestController from './ThreadConnectionRequestController'
+import ThreadPlanController from './ThreadPlanController'
+import ThreadChecklistController from './ThreadChecklistController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
 import ThreadTaskActionController from './ThreadTaskActionController'
 import ThreadCiRerunController from './ThreadCiRerunController'
+import ThreadRunNextController from './ThreadRunNextController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
 import ThreadQueuedMessageController from './ThreadQueuedMessageController'
 import ThreadQueueController from './ThreadQueueController'
@@ -24,6 +29,7 @@ import ThreadStarController from './ThreadStarController'
 import ThreadDraftController from './ThreadDraftController'
 import ThreadTitleController from './ThreadTitleController'
 import ThreadCloseController from './ThreadCloseController'
+import ThreadReopenController from './ThreadReopenController'
 import ThreadDestroyController from './ThreadDestroyController'
 import ThreadSharedFileController from './ThreadSharedFileController'
 import ThreadDiffController from './ThreadDiffController'
@@ -52,11 +58,16 @@ const Threads = {
     ThreadPeopleController: Object.assign(ThreadPeopleController, ThreadPeopleController),
     ThreadCommentController: Object.assign(ThreadCommentController, ThreadCommentController),
     ThreadNoteController: Object.assign(ThreadNoteController, ThreadNoteController),
+    OpenQuestionsController: Object.assign(OpenQuestionsController, OpenQuestionsController),
     ThreadDecisionController: Object.assign(ThreadDecisionController, ThreadDecisionController),
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
+    ThreadConnectionRequestController: Object.assign(ThreadConnectionRequestController, ThreadConnectionRequestController),
+    ThreadPlanController: Object.assign(ThreadPlanController, ThreadPlanController),
+    ThreadChecklistController: Object.assign(ThreadChecklistController, ThreadChecklistController),
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),
     ThreadTaskActionController: Object.assign(ThreadTaskActionController, ThreadTaskActionController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
+    ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),
     ThreadQueuedMessageController: Object.assign(ThreadQueuedMessageController, ThreadQueuedMessageController),
     ThreadQueueController: Object.assign(ThreadQueueController, ThreadQueueController),
@@ -72,6 +83,7 @@ const Threads = {
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),
     ThreadTitleController: Object.assign(ThreadTitleController, ThreadTitleController),
     ThreadCloseController: Object.assign(ThreadCloseController, ThreadCloseController),
+    ThreadReopenController: Object.assign(ThreadReopenController, ThreadReopenController),
     ThreadDestroyController: Object.assign(ThreadDestroyController, ThreadDestroyController),
     ThreadSharedFileController: Object.assign(ThreadSharedFileController, ThreadSharedFileController),
     ThreadDiffController: Object.assign(ThreadDiffController, ThreadDiffController),

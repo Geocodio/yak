@@ -19,7 +19,7 @@ dataset('spawn refusals', [
     'a child' => [
         fn () => Thread::factory()->child(Thread::factory()->private()->create())->create(),
         'sub_thread_cannot_spawn',
-        'A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead.',
+        'A sub-thread cannot start sub-threads of its own. Add it to the main thread instead.',
         'Sub-threads cannot spawn their own sub-threads.',
     ],
     'a closed root' => [

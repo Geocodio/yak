@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
 /**
  * @property int|null $task_run_id
  * @property int|null $kept_from_version
+ * @property int|null $width
+ * @property int|null $height
  * @property CarbonImmutable|null $created_at
  */
 class Artifact extends Model

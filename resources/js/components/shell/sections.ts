@@ -1,7 +1,8 @@
-import { BarChart3, Code2, DollarSign, Eye, Heart, ListChecks, MessageSquare, Rocket } from 'lucide-react';
+import { BarChart3, Code2, DollarSign, Eye, Heart, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
 import type { NavItem } from '@/components/Sidebar';
 import { SETTINGS_SECTIONS } from '@/components/shell/settingsSections';
 import { analytics, costs, deployments, health, observations, prReviews, repos } from '@/routes';
+import { index as automationsIndex } from '@/routes/automations';
 import { log as threadLog } from '@/routes/threads';
 
 export type RailSection = 'threads' | 'operations' | 'insights' | 'settings';
@@ -13,6 +14,7 @@ export const OPERATIONS_ITEMS: NavItem[] = [
     { label: 'Repositories', icon: Code2, url: repos.url() },
     { label: 'Deployments', icon: Rocket, url: deployments.url() },
     { label: 'PR reviews', icon: MessageSquare, url: prReviews.url() },
+    { label: 'Automations', icon: Zap, url: automationsIndex.url() },
     { label: 'Observations', icon: Eye, url: observations.url() },
 ];
 
@@ -26,6 +28,10 @@ const SETTINGS_PREFIXES = ['/settings', '/prompts', '/skills', '/mcp', '/channel
 
 function startsWithPath(path: string, prefix: string): boolean {
     return path === prefix || path.startsWith(`${prefix}/`);
+}
+
+export function isAutomationsUrl(url: string): boolean {
+    return startsWithPath(url.split(/[?#]/)[0], automationsIndex.url());
 }
 
 /** The rail section a URL belongs to; anything unrecognised is the thread list. */

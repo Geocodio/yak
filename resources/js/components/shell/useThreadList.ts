@@ -1,4 +1,6 @@
+import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { asListTab, followOpenThread } from '@/components/shell/listTab';
 import { THREAD_LIST_REFRESH_EVENT } from '@/lib/threadStar';
 import { list } from '@/routes/threads';
 import type { ThreadListData, ThreadListFilter } from '@/types/shell';
@@ -25,17 +27,38 @@ function readStoredFilters(): { sources: string[]; starters: string[] } {
  * the request in flight; a timed refresh waits for it, so a link slower than
  * the interval still gets answers.
  */
-export function useThreadList(initial: ThreadListData | null) {
+export function useThreadList(initial: ThreadListData | null, openThread: { threadId: string | null; listTab: unknown } = { threadId: null, listTab: null }) {
     const [storedFilters] = useState(readStoredFilters);
+    const [initialFilter] = useState<ThreadListFilter>(() => (openThread.threadId === null ? null : asListTab(openThread.listTab)) ?? 'mine');
     const hasStoredFilters = storedFilters.sources.length > 0 || storedFilters.starters.length > 0;
-    const [data, setData] = useState<ThreadListData | null>(hasStoredFilters ? null : initial);
-    const [filter, setFilter] = useState<ThreadListFilter>('mine');
+    const [data, setData] = useState<ThreadListData | null>(hasStoredFilters || initialFilter !== 'mine' ? null : initial);
+    const [filter, setFilter] = useState<ThreadListFilter>(initialFilter);
+    const [returnTo, setReturnTo] = useState<ThreadListFilter | null>(initialFilter === 'mine' ? null : 'mine');
+    const followedThreadId = useRef(openThread.threadId);
     const [sources, setSources] = useState<string[]>(storedFilters.sources);
     const [starters, setStarters] = useState<string[]>(storedFilters.starters);
     const [isLoading, setIsLoading] = useState(false);
     const controllerRef = useRef<AbortController | null>(null);
     const isFetching = useRef(false);
     const isFirstRun = useRef(true);
+
+    // A different thread opens: show the tab that holds it, and keep the way back to the tab the person had.
+    useEffect(() => {
+        if (openThread.threadId === followedThreadId.current) {
+            return;
+        }
+        const follow = followOpenThread({ openThreadId: openThread.threadId, followedThreadId: followedThreadId.current, listTab: openThread.listTab, currentTab: filter });
+        followedThreadId.current = openThread.threadId;
+        if (follow !== null) {
+            setReturnTo(follow.returnTo);
+            setFilter(follow.tab);
+        }
+    }, [openThread.threadId, openThread.listTab, filter]);
+
+    const selectTab = (tab: ThreadListFilter) => {
+        setReturnTo(null);
+        setFilter(tab);
+    };
 
     useEffect(() => {
         // Shared props refresh on every Inertia visit; follow them while the
@@ -86,15 +109,24 @@ export function useThreadList(initial: ThreadListData | null) {
             }
         };
 
-        const isInitialState = isFirstRun.current && !hasStoredFilters;
+        const isInitialState = isFirstRun.current && !hasStoredFilters && initialFilter === 'mine';
         isFirstRun.current = false;
         const timeout = isInitialState ? null : window.setTimeout(() => void fetchList(true), 0);
         const interval = window.setInterval(() => !isFetching.current && void fetchList(false), REFRESH_INTERVAL_MS);
 
         const onRefresh = () => void fetchList(false);
         window.addEventListener(THREAD_LIST_REFRESH_EVENT, onRefresh);
+        // A load of the whole page brings the default Mine list with it. Another list is read again then, so a row never
+        // says something else than the page beside it.
+        const isSharedList = filter === 'mine' && sources.length === 0 && starters.length === 0;
+        const stopFollowing = isSharedList ? () => {} : router.on('finish', ({ detail: { visit } }) => {
+            if (visit.completed && visit.method === 'get' && visit.only.length === 0) {
+                onRefresh();
+            }
+        });
 
         return () => {
+            stopFollowing();
             window.removeEventListener(THREAD_LIST_REFRESH_EVENT, onRefresh);
             if (timeout !== null) {
                 window.clearTimeout(timeout);
@@ -104,5 +136,5 @@ export function useThreadList(initial: ThreadListData | null) {
         };
     }, [filter, sources, starters]);
 
-    return { data, filter, setFilter, sources, setSources, starters, setStarters, clearFilters, isLoading };
+    return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, clearFilters, isLoading };
 }

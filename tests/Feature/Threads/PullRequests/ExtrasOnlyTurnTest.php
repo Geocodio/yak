@@ -25,6 +25,7 @@ function extraAheadOfOrigin(?FakeSandboxManager $shell = null): array
     $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('0123456789abcdef0123456789abcdef01234567'));
 
     return [$task, $run, $web];
 }

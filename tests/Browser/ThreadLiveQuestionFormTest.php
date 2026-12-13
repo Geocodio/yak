@@ -24,9 +24,9 @@ it('shows Claude\'s question mid-turn and sends the answer to the runner', funct
     questionLineFor($thread, [colourQuestion(), widthQuestion()]);
 
     visit("/threads/{$thread->public_id}")
-        ->assertSeeIn('[data-testid="questions-live"]', 'Claude is waiting for your answer · 2 questions')
+        ->assertSeeIn('[data-testid="questions-live"]', 'Yak is waiting for your answer · 2 questions')
         ->assertSeeIn('[data-testid="questions-form"]', 'Which screens first?')
-        ->assertSeeIn('[data-testid="questions-form"]', 'Let Claude decide')
+        ->assertSeeIn('[data-testid="questions-form"]', 'Let Yak decide')
         ->assertMissing('[data-testid="questions-note"]')
         ->assertDisabled('[data-testid="questions-submit"]')
         ->click('[data-testid="question-q1"] [role="checkbox"] >> nth=0')
@@ -94,7 +94,7 @@ it('lets Claude decide from the live question form', function () {
 
     // The question reaches the page through the events request, so the form is not there at load.
     waitUntilPresent($page, '[data-testid="questions-decide"]');
-    $page->click('[data-testid="questions-decide"]');
+    clickWhenReady($page, '[data-testid="questions-decide"]');
     waitUntilPresent($page, '[data-testid="questions-form"]', isPresent: false);
 
     expect(collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->firstWhere('type', 'decline_question')['message'])->toBe('The person asked you to decide.');
@@ -130,14 +130,14 @@ it('shows the files of an answer as a queued message when Claude cannot take the
         ->assertValue('[data-testid="thread-composer-input"]', '[Image #1]  laptop')
         ->click('[data-testid="thread-send"]');
 
-    $page->waitForText('Your files go to Claude with the next message.');
+    $page->waitForText('Your files go to Yak with the next message.');
 
     $queued = PendingSteeringMessage::query()->sole();
 
     $page->assertSeeIn('[data-testid="queued-message-' . $queued->id . '"]', 'laptop')
         ->assertSeeIn('[data-testid="queued-message-' . $queued->id . '"]', 'Next')
         ->assertPresent('[data-testid="queued-message-' . $queued->id . '"] [aria-label="1 attached"]')
-        ->assertSee('Your files go to Claude with the next message.')
+        ->assertSee('Your files go to Yak with the next message.')
         ->assertNoJavaScriptErrors();
 });
 
@@ -246,7 +246,7 @@ it('moves keyboard focus to the question it steps to', function () {
     $this->actingAs($user);
     questionLineFor($thread, [colourQuestion(), widthQuestion()]);
 
-    $page = visit("/threads/{$thread->public_id}")->click('[data-testid="questions-next"]');
+    $page = clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="questions-next"]');
 
     expect($page->script('document.activeElement?.id'))->toBe('question-q2-label');
 
@@ -263,9 +263,9 @@ it('cancels Claude\'s question, tells the runner, and shows the cancel in the co
     $page = visit("/threads/{$thread->public_id}");
     waitUntilPresent($page, '[data-testid="questions-form"]');
 
-    $page->click('[data-testid="questions-cancel"]')
+    clickWhenReady($page, '[data-testid="questions-cancel"]')
         ->assertMissing('[data-testid="questions-form"]')
-        ->assertSee("cancelled Claude's questions")
+        ->assertSee("cancelled Yak's questions")
         ->assertSeeIn('[data-testid="answered-question"] >> nth=0', 'Not answered');
 
     $command = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->firstWhere('type', 'decline_question');

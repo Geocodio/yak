@@ -33,13 +33,13 @@ export function ThreadGroup({
 
     return (
         <section className="flex flex-col gap-px" data-testid={testId ?? `thread-group-${groupKey}`} aria-label={title}>
-            <h3 className="flex items-center gap-2 px-2 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-faint">
+            <h3 className="flex items-center gap-2 px-2 pb-1 pt-3 text-[11.5px] font-medium text-muted">
                 {collapsible ? (
                     <button
                         type="button"
                         aria-expanded={!isCollapsed}
                         onClick={() => setIsCollapsed((value) => !value)}
-                        className="flex items-center gap-1 uppercase tracking-wide hover:text-body"
+                        className="flex items-center gap-1 hover:text-body"
                     >
                         <ChevronRight size={11} aria-hidden className={isCollapsed ? '' : 'rotate-90'} />
                         {title}
@@ -48,11 +48,11 @@ export function ThreadGroup({
                     title
                 )}
                 {count !== undefined && count > 0 ? (
-                    <span className={cn('tnum rounded-pill px-1.5 text-[10.5px]', isCountMuted ? 'bg-panel-2 text-muted' : 'bg-brand-soft text-brand')} data-testid="thread-group-count">{count}</span>
+                    <span className={cn('tnum rounded-pill px-1.5 text-[10.5px]', isCountMuted ? 'bg-panel-2 text-muted' : 'bg-accent-soft text-accent-text')} data-testid="thread-group-count">{count}</span>
                 ) : null}
             </h3>
             {isCollapsed ? null : rows.map((row) => (
-                <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} />
+                <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} />
             ))}
         </section>
     );

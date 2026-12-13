@@ -1,8 +1,9 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { ArrowUp, ExternalLink, Info, Loader2, Search, Wrench } from 'lucide-react';
+import { ArrowUpRight, CornerDownRight, Search, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
+import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
 import { useStartField, type StartExample } from '@/components/start/StartFieldContext';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
@@ -60,7 +61,7 @@ export function StartThreadForm({
     /** Text the description starts with. */
     initialDescription?: string;
 }) {
-    const { docs } = usePage<SharedProps>().props;
+    const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
     const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         repo: defaultRepo ?? '',
@@ -90,7 +91,7 @@ export function StartThreadForm({
 
     const noAccounts = picker.accounts.every((account) => account.usable === false);
     const noRepos = repos.length === 0;
-    const defaults = picker.defaultsByRepo[form.data.repo];
+    const defaults = picker.defaultsByRepo[form.data.repo] ?? picker.defaultsByRepo[repos[0]?.slug ?? ''];
     const accountNote = resolveAccountNote(picker.accounts, defaults?.brokenDefaultAccountId ?? null);
     const defaultAccount = picker.accounts.find((account) => account.id === defaults?.accountId);
     const chosenAccount = picker.accounts.find((account) => String(account.id) === form.data.claude_account_id);
@@ -195,6 +196,7 @@ export function StartThreadForm({
             claude_account_id: data.claude_account_id === '' ? null : data.claude_account_id,
             attachments: draft.files,
             attachment_refs: draft.refs,
+            ...(follows === null ? {} : { follows: follows.id }),
         }));
         form.post(store.url(), {
             onSuccess: (page) => {
@@ -235,15 +237,23 @@ export function StartThreadForm({
         }
     };
 
-    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.claude_account_id ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode;
+    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.claude_account_id ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
     const startLabel = `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;
 
     return (
         <div data-testid="start-thread-form">
+            {follows !== null && (
+                <p className="mb-2 flex min-w-0 items-center gap-1.5 px-1 text-[12.5px] text-muted" data-testid="start-follows">
+                    <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
+                    <span className="shrink-0">Follows</span>
+                    <span className="truncate text-body" title={follows.title}>{follows.title}</span>
+                    {follows.isPrivate && <span className="shrink-0">· starts private</span>}
+                </p>
+            )}
             <div
-                className={`relative overflow-hidden bg-panel ${isEmbedded ? '' : 'rounded-2xl border border-hair shadow-[var(--composer-shadow)]'}`}
+                className={cn('relative overflow-hidden bg-panel', !isEmbedded && PROMPT_CARD)}
                 {...draft.dropzoneProps}
             >
                 <AttachmentDropOverlay draft={draft} />
@@ -293,38 +303,13 @@ export function StartThreadForm({
                             );
                         })}
                     </div>
-                    {isBlocked && (
-                        <span className="order-last basis-full text-[12px] text-fail sm:order-none sm:basis-auto" data-testid="start-thread-blocked">
-                            Remove {extras.find((extra) => extra.blocked !== undefined)?.repo} or fix its access to start.
-                        </span>
-                    )}
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
-                        <span className="hidden gap-[3px] sm:pointer-fine:inline-flex" aria-hidden="true">
-                            {['⌘', '↵'].map((key) => (
-                                <kbd key={key} className="inline-grid h-5 min-w-5 place-items-center rounded-md border border-b-2 border-hair bg-app px-[5px] font-sans text-[11px] font-medium leading-none text-muted">
-                                    {key}
-                                </kbd>
-                            ))}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={submit}
-                            disabled={isStartDisabled}
-                            aria-label={isStarting ? 'Starting' : startLabel}
-                            aria-busy={isStarting || undefined}
-                            className={cn(
-                                'inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-[10px] pl-[11px] pr-[13px] text-[13px] font-semibold tracking-[-0.005em] transition-[transform,filter,background-color] duration-150 motion-reduce:transition-none',
-                                isStartDisabled && !isStarting
-                                    ? 'cursor-not-allowed bg-hair text-faint'
-                                    : 'bg-accent text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(0,0,0,0.16)] hover:brightness-[1.07] active:translate-y-px active:scale-[0.98] active:brightness-95 disabled:cursor-progress',
-                            )}
-                            data-testid="start-thread-submit"
-                        >
-                            {isStarting ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <ArrowUp size={15} aria-hidden="true" />}
+                        <PromptKeys />
+                        <PromptButton onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-label={isStarting ? 'Starting' : startLabel} data-testid="start-thread-submit">
                             <span className="max-sm:hidden">{isStarting ? 'Starting...' : startLabel}</span>
                             <span className="sm:hidden">{isStarting ? 'Starting' : isQueueing ? 'Queue' : 'Start'}</span>
-                        </button>
+                        </PromptButton>
                     </div>
                 </div>
                 <RunsOnStrip
@@ -362,7 +347,7 @@ export function StartThreadForm({
                                 docsUrl={docs.baseUrl}
                                 onPrimaryChange={(slug) => form.setData((data) => ({ ...data, repo: slug, repositories: data.repositories.filter((extra) => extra.repo !== slug) }))}
                                 isResearch={isResearch}
-                                disabled={form.processing || form.data.repo === ''}
+                                disabled={form.processing}
                                 onChange={(next) => form.setData('repositories', next)}
                             />
                         </div>
@@ -372,21 +357,12 @@ export function StartThreadForm({
             </div>
 
             {startedThreadId === null && !noRepos && extras.length > 0 && (
-                <p className="mt-3 flex items-start gap-1.5 text-[12px] text-muted" data-testid="repo-note">
-                    <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-                    <span>
-                        {contextRepos.length > 0 && <>{contextRepos.map((extra) => extra.repo).join(', ')} {contextRepos.length > 1 ? 'are' : 'is'} throwaway, with no pull request. </>}
-                        Yak starts from {form.data.repo}'s template, then clones the others and runs their setup, so the first start takes longer.{' '}
-                        <a href={docs.baseUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline">
-                            How multi-repo threads work <ExternalLink size={11} aria-hidden="true" />
-                        </a>
-                    </span>
-                </p>
-            )}
-
-            {!isResearch && extras.length > 0 && (
-                <p className="mt-2 text-right text-[12px] text-muted" data-testid="expected-pr-count">
-                    {expectedPullRequests} pull {expectedPullRequests === 1 ? 'request' : 'requests'} expected
+                <p className="mt-3 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5 px-3 text-center text-[12px] text-muted" data-testid="repo-note">
+                    {!isResearch && <span data-testid="expected-pr-count">{expectedPullRequests} pull {expectedPullRequests === 1 ? 'request' : 'requests'} expected.</span>}
+                    {contextRepos.length > 0 && <span>Yak only reads {contextRepos.map((extra) => extra.repo).join(', ')}.</span>}
+                    <a href={docs.baseUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2">
+                        How multi-repo threads work <ArrowUpRight size={12} aria-hidden="true" />
+                    </a>
                 </p>
             )}
         </div>

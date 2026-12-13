@@ -73,7 +73,7 @@ export function RepositoryCard({
                         </span>
                     </div>
                     <p className="mt-0.5 truncate text-[12px] text-muted">
-                        add_repository by Claude{card.path && <> · <span className="font-mono text-[11px]">{card.path}</span></>}
+                        add_repository by Yak{card.path && <> · <span className="font-mono text-[11px]">{card.path}</span></>}
                     </p>
                 </div>
                 <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-pill px-2 py-0.5 text-[12px]', PILL[card.state])} data-testid="repository-card-status">
@@ -93,7 +93,7 @@ export function RepositoryCard({
             {card.state === 'setup_failed' && (
                 <div className="mt-2 rounded-control bg-warn-soft px-3 py-2 text-[12.5px]" data-testid="repository-card-error">
                     <p className="font-medium text-body">Setup did not finish.</p>
-                    <p className="mt-0.5 text-muted">The repo is cloned and Claude can read it, but tests and builds there may fail until dependencies are installed.</p>
+                    <p className="mt-0.5 text-muted">The repo is cloned and Yak can read it, but tests and builds there may fail until dependencies are installed.</p>
                 </div>
             )}
             {card.state === 'no_access' && (

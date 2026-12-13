@@ -45,7 +45,7 @@ test('selecting a different prompt loads its content', function () {
 
     $page = visit(route('prompts'));
 
-    $page->click('[data-testid="prompt-item-tasks-linear-fix"]');
+    clickWhenReady($page, '[data-testid="prompt-item-tasks-linear-fix"]');
 
     $page->assertSee('Linear Fix');
 });
@@ -55,7 +55,7 @@ test('toggling the diff view renders the merge editor', function () {
 
     $page = visit(route('prompts'));
 
-    $page->click('[data-testid="toggle-diff"]');
+    clickWhenReady($page, '[data-testid="toggle-diff"]');
 
     $page->assertPresent('[data-testid="prompt-diff"]');
 });

@@ -56,7 +56,7 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 
 | Page | Actions |
 | --- | --- |
-| A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the parent thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
+| A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the main thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
 | A thread you own | **Share**, which opens the Share dialog, and **Make private (only me)** on a thread the team can see |
 | A thread with sub-threads that failed | **Take over a sub-thread**, **Split a sub-thread**, **Drop a sub-thread**. Each picks the sub-thread first |
 | A repository | **New thread in this repository**, **Open on GitHub**, **Open the concerns** |
@@ -74,6 +74,12 @@ Some thread actions follow the state of the thread. **Open a pull request** appe
 
 The palette can make a thread private, with **Make private (only me)**. It has no action that widens access. To let more people see a thread, use **Share**, which opens the Share dialog, and choose who there.
 
+### The thread list
+
+The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
+
+Rows show the pull request numbers of the thread and its sub-threads, in merge order. **Needs you** counts only what waits for you: a question to you, a repository question, a co-owner ask, an early warning, an access request, a blocked thread you own, and a failure that stayed after two tries in a thread you drive. Other failures show as a state on the row. Threads that failed with the same title become one row with a count. **Review** lists every open pull request, also those of closed threads.
+
 ### Keyboard shortcuts
 
 Hotkeys do not fire while you type in a field, or while a dialog or menu is open. Press `?` to open the full list in a dialog.
@@ -88,11 +94,17 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | General | `[` | Toggle the sidebar |
 | General | `G H` | Go to Home |
 | General | `G N` | Next thread that needs you |
+| General | `G Q` | Next thread with a question for you |
 | Thread | `G P` | Open preview in a new window |
 | Thread | `G F` | Show files |
 | Thread | `G T` | Show terminal |
 | Thread | `G C` | Show conversation |
 | Thread | `G R` | Open pull request on GitHub |
+| Thread | `G O` | Open all pull requests in merge order |
+| Board | `G S` | Start the plan |
+| Board | `G A` | Show the board |
+| Board | `J` / `K` | Next row / previous row |
+| Board | `Enter` | Open the row |
 | Changes | `/` | Filter changed files |
 
 Keys inside the open palette:
@@ -104,7 +116,7 @@ Keys inside the open palette:
 | `Backspace` | Go back one step |
 | `Esc` | Close |
 
-The Thread keys act on the thread you are viewing. They do nothing on other pages, and the row of an action that cannot run now is skipped.
+`G O` opens every open pull request of the thread and its sub-threads, one tab each, in merge order. If the browser blocks the extra tabs, the pull request list says so; allow pop-ups for Yak and press the button again. The Board keys work when the thread has a plan board. The Thread keys act on the thread you are viewing. They do nothing on other pages, and the row of an action that cannot run now is skipped.
 
 ## Thread log
 
@@ -163,7 +175,7 @@ Settings has three groups: Account, Agent and Workspace.
 
 - **Prompts**: the prompt templates Yak builds sessions from. Pick one, edit it, preview it against sample data, view saved versions and reset it to the shipped default. See [Prompting](prompting.md).
 - **Skills**: Claude Code plugins installed for Yak sessions. Filter by All, Installed, Bundled or Available, search, install from a URL or path, update or uninstall, and add or refresh plugin marketplaces.
-- **MCP servers**: tool servers available to Yak sessions, with their source, status (Connected, Needs login, Pending approval, Failed) and login. **Add MCP server** takes a name, a transport (Command, HTTP or SSE) and the command, URL and headers. Servers that come from a plugin or the deploy config cannot be removed here.
+- **Connections**: tools and data Yak reads in threads, with who may use each, whose account it uses, what it may do, sensitive data and the last uses. See [Connections](connections.md). Below the list, **Servers outside connections** shows the tool servers available to Yak sessions, with their source and status. A server you added with the command line tool can be removed here. Servers that come from a plugin or the deploy config cannot.
 
 ### Workspace
 

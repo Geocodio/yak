@@ -128,7 +128,7 @@ class ThreadShell implements SandboxShell
     private function regularFileSize(string $containerName, string $remotePath): int
     {
         $path = escapeshellarg($remotePath);
-        $result = $this->run($containerName, "if [ -f {$path} ] && [ ! -L {$path} ]; then stat -c %s {$path}; else echo -1; fi");
+        $result = $this->run($containerName, "if [ -f {$path} ] && [ ! -L {$path} ]; then wc -c < {$path}; else echo -1; fi");
         $size = trim($result->output());
 
         if ($result->failed() || ! ctype_digit($size)) {
@@ -142,7 +142,7 @@ class ThreadShell implements SandboxShell
     private function readChunk(string $containerName, string $remotePath, int $chunkIndex): string
     {
         $result = $this->run($containerName, sprintf(
-            'dd if=%s bs=%d skip=%d count=1 status=none | base64 -w0',
+            'dd if=%s bs=%d skip=%d count=1 status=none | base64 | tr -d "\\n"',
             escapeshellarg($remotePath),
             self::CHUNK_BYTES,
             $chunkIndex,

@@ -7,6 +7,7 @@ import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
 import { buildOptions } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
+import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
 import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
@@ -139,7 +140,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     redactor = createRedactor(secrets);
     hasSecrets = secrets.length > 0;
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { yak: yak.server }, start.askUserQuestion ? questions.canUseTool : undefined) });
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...(start.yakTools === false ? {} : { yak: yak.createServer(start.hiddenYakTools) }) }, start.askUserQuestion ? questions.canUseTool : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
     try {

@@ -13,6 +13,7 @@ use App\Models\Device;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -77,6 +78,10 @@ class TeleportDownBegin
                 'direction' => $open->direction->value,
                 'device_name' => $open->device?->name,
             ]);
+        }
+
+        if (! $this->access->canPublish($device->user, $thread)) {
+            throw new TeleportError(ThreadActionRefused::OWNER_PUBLISHES, ThreadPublishGuard::onlyOwnerCan($thread, 'move it to a computer, because it travels through its branch on GitHub'), 409);
         }
 
         $this->assertOwner($thread, $device);

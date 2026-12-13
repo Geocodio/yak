@@ -78,7 +78,7 @@ it('shows no switch to a person alone', function () {
     $page = commentPage($url, $priya, 'light')
         ->assertMissing(COMMENT_SWITCH)
         ->assertMissing('[data-testid="thread-comment"]')
-        ->assertAttributeContains(COMMENT_INPUT, 'placeholder', 'Message Claude')
+        ->assertAttributeContains(COMMENT_INPUT, 'placeholder', 'Message Yak')
         ->assertSeeIn('[data-testid="thread-send"]', 'Send')
         ->assertNoJavaScriptErrors();
 
@@ -98,7 +98,7 @@ it('shows the switch in a shared thread and sends a comment that Claude does not
         ->assertPresent('[data-testid="thread-comment"]');
 
     $page->click('[data-testid="composer-mode-comment"]')
-        ->assertAttributeContains(COMMENT_INPUT, 'placeholder', 'Comment for the team. Claude reads it but does not act on it.')
+        ->assertAttributeContains(COMMENT_INPUT, 'placeholder', 'Comment for the team. Yak reads it but does not act on it.')
         ->assertSeeIn('[data-testid="thread-send"]', 'Comment')
         ->assertMissing('[data-testid="composer-model"]')
         ->screenshot(filename: "step-4-comment-mode-{$theme}");
@@ -107,7 +107,7 @@ it('shows the switch in a shared thread and sends a comment that Claude does not
 
     $page->assertSee('Both of us should check the totals.')
         ->assertAttribute('[data-testid="composer-mode-ask"]', 'aria-pressed', 'true')
-        ->assertAttributeContains(COMMENT_INPUT, 'placeholder', 'Message Claude')
+        ->assertAttributeContains(COMMENT_INPUT, 'placeholder', 'Message Yak')
         ->assertNoJavaScriptErrors();
 
     expect(TaskRun::query()->count())->toBe($runs)
@@ -121,7 +121,7 @@ it('explains only the first comment', function (string $theme) {
 
     $page = commentPage($url, $priya, $theme)
         ->assertPresent('[data-testid="thread-comment"]')
-        ->assertSee('Claude reads this as context and does not act on it')
+        ->assertSee('Yak reads this as context and does not act on it')
         ->screenshot(filename: "step-4-first-comment-{$theme}")
         ->assertNoJavaScriptErrors();
 
@@ -133,7 +133,7 @@ it('mentions a teammate from the menu', function (string $theme) {
     [$priya, $jonas, $thread, $url] = commentThread();
     jonasComments($thread, $jonas, 'Hello from Jonas.');
 
-    $page = commentPage($url, $priya, $theme)->click('[data-testid="composer-mode-comment"]');
+    $page = clickWhenReady(commentPage($url, $priya, $theme), '[data-testid="composer-mode-comment"]');
     $page->type(COMMENT_INPUT, 'Please check this @jo')->wait(1)
         ->assertPresent('[data-testid="mention-menu"]')
         ->assertPresent("[data-testid=\"mention-option-{$jonas->id}\"]")
@@ -173,7 +173,7 @@ it('sends nothing when a comment still carries a file', function () {
         ->assertPresent('[data-testid="draft-attachment"]')
         ->click('[data-testid="composer-mode-comment"]')
         ->append(COMMENT_INPUT, ' with a picture')->keys(COMMENT_INPUT, 'Enter')->wait(1)
-        ->assertSeeIn('[data-testid="thread-composer-error"]', 'A comment cannot carry files. Remove them or switch to Ask Claude.')
+        ->assertSeeIn('[data-testid="thread-composer-error"]', 'A comment cannot carry files. Remove them or switch to Ask Yak.')
         ->assertNoJavaScriptErrors();
 
     expect(ThreadComment::query()->where('author_user_id', $priya->id)->count())->toBe(0);
@@ -189,7 +189,7 @@ it('shows comments in the phone\'s embedded conversation at phone width', functi
     $page = visitEmbedThread($thread, $headers, 375, 812, $theme === 'dark')
         ->assertPresent('[data-testid="thread-comment"]')
         ->assertSeeIn('[data-testid="thread-comment-label"]', 'Comment')
-        ->assertSeeIn('[data-testid="thread-comment-explained"]', 'Claude reads this as context and does not act on it')
+        ->assertSeeIn('[data-testid="thread-comment-explained"]', 'Yak reads this as context and does not act on it')
         ->screenshot(filename: "step-4-comment-phone-{$theme}")
         ->assertNoJavaScriptErrors();
 

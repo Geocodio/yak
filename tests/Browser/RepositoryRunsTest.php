@@ -42,8 +42,7 @@ it('retries a failed setup run', function () {
     $this->actingAs(User::factory()->create());
     [, , , $failed] = seedRepositoryRuns();
 
-    visit("/repos/acme/site/runs/{$failed->public_id}")
-        ->click('[data-testid="run-retry"]')
+    clickWhenReady(visit("/repos/acme/site/runs/{$failed->public_id}"), '[data-testid="run-retry"]')
         ->assertPresent('[data-testid="run-live"]');
 
     expect($failed->fresh()->status)->toBe(TaskStatus::Pending);
@@ -113,8 +112,7 @@ it('opens the full log of a repository run without run buttons', function () {
     $this->actingAs(User::factory()->create());
     seedRepositoryRuns();
 
-    visit('/repos/acme/site/runs')
-        ->click('[data-testid="run-full-log"]')
+    clickWhenReady(visit('/repos/acme/site/runs'), '[data-testid="run-full-log"]')
         ->assertVisible('[data-testid="transcript-overlay"]')
         ->assertMissing('[data-testid="run-previous"]')
         ->assertMissing('[data-testid="run-next"]')
@@ -131,8 +129,7 @@ it('streams the steps of a running setup and opens one in the full log', functio
     fakeYakFiles([]);
     $this->mock(ConfigPullRequests::class)->shouldReceive('openPullRequest')->andReturn(null);
 
-    $page = visit(route('repos.edit', $repository))
-        ->click('[data-testid="yak-config-view-setup"]')
+    $page = clickWhenReady(visit(route('repos.edit', $repository)), '[data-testid="yak-config-view-setup"]')
         ->assertPathIs("/repos/acme/site/runs/{$running->public_id}")
         ->assertSeeIn('[data-testid="run-live-log"]', 'Installing composer packages');
 

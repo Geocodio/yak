@@ -1,3 +1,5 @@
+import type { BoardRowState, PullRequestLink } from './redesign';
+
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed' | 'review';
 
 export type ThreadSource = { key: string; label: string; reference: string | null; url: string | null };
@@ -10,7 +12,7 @@ export type ThreadListFacets = {
 export type ThreadReviewSummary = {
     state: 'back_to_you' | 'not_reviewed' | 'with_yak' | 'approved';
     pullRequests: { repo: string; number: number; url: string; isDraft: boolean; mergeableState: string | null; ciStatus: string | null; approvedByViewer: boolean }[];
-    blockedLabel: 'Conflicts' | 'CI failing' | null;
+    blockedLabel: 'Conflicts' | 'CI failing' | 'No answer from CI' | null;
     isCiPassing: boolean;
     hasNewCommitsSinceApproval: boolean;
     otherApprovals: number;
@@ -22,7 +24,9 @@ export type ThreadListRow = {
     repo: string;
     step: string | null;
     status: 'running' | 'blocked' | 'paused' | 'stopped' | 'closed' | 'waiting_for_repository';
-    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | null;
+    /** The thread waits for a free sandbox or for its turn on an account, and goes on by itself. Absent from an older server. */
+    isQueued?: boolean;
+    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | 'connection' | 'choice' | 'plan' | null;
     needsYouLabel: string | null;
     needsYouDetail: string | null;
     isUnread: boolean;
@@ -37,7 +41,18 @@ export type ThreadListRow = {
     lastActivityAt: string | null;
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
+    /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
+    pullRequests: PullRequestLink[];
+    /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
+    isFailed: boolean;
+    /** How many threads of the same title this row stands for. */
+    failureCount: number;
+    /** Sub-thread rows only, and absent from an older server: the short name of its part of the work. */
+    name?: string;
     /** Sub-thread rows only, and absent from an older server. */
+    state?: BoardRowState;
+    /** What `state` means for this viewer, such as "Asks Jane". */
+    stateText?: string;
     stackState?: 'closed' | 'failed' | 'done' | 'queued' | 'starting' | 'working' | 'waiting';
     takenOver?: boolean;
     canClose?: boolean;

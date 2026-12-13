@@ -73,6 +73,7 @@
         "awake": 1,
         "current": 2,
         "max": 4,
+        "oneMore": 3,
         "waiting": 0
     },
     "maxChildren": 12,

@@ -10,8 +10,7 @@ beforeEach(function () {
 });
 
 test('a private thread asks before opening the PR, and cancel does nothing', function () {
-    visit('/test/publish-gate/1')
-        ->click('[data-testid="stub-open-pr"]')
+    clickWhenReady(visit('/test/publish-gate/1'), '[data-testid="stub-open-pr"]')
         ->assertVisible('[data-testid="private-publish-dialog"]')
         ->assertSee('Opening a pull request publishes its branch')
         ->assertSeeIn('[data-testid="confirmed-count"]', '0')
@@ -26,8 +25,7 @@ test('a private thread asks before opening the PR, and cancel does nothing', fun
 });
 
 test('a team thread opens the PR directly', function () {
-    visit('/test/publish-gate/0')
-        ->click('[data-testid="stub-open-pr"]')
+    clickWhenReady(visit('/test/publish-gate/0'), '[data-testid="stub-open-pr"]')
         ->assertMissing('[data-testid="private-publish-dialog"]')
         ->assertSeeIn('[data-testid="confirmed-count"]', '1')
         ->assertNoJavaScriptErrors();

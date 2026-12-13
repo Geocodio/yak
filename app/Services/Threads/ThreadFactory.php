@@ -2,13 +2,16 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\AutomationRunState;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSessionKind;
+use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\SessionStore\SessionSync;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +28,8 @@ class ThreadFactory
 
     /**
      * The thread a task belongs to: a root task starts one, a follow-up
-     * joins the thread of its conversation's root. A closed thread never
-     * reopens, so a task whose thread is closed continues in a new thread
+     * joins the thread of its conversation's root. A closed thread stays closed
+     * until a person opens it again, so a task whose thread is closed continues in a new thread
      * with a fresh account resolution and no session to resume.
      */
     public function forTask(YakTask $task): Thread
@@ -104,7 +107,7 @@ class ThreadFactory
                 'visibility' => $previous->effectiveVisibility(),
                 'owner_user_id' => $previous->effectiveOwnerUserId(),
             ])->save();
-            $this->copyShares($previous, $thread);
+            $this->carryOver($previous, $thread);
             $task->forceFill(['thread_id' => $thread->id])->save();
 
             return $thread;
@@ -129,7 +132,7 @@ class ThreadFactory
                 'owner_user_id' => $lockedFrom->effectiveOwnerUserId(),
             ])->save();
 
-            $this->copyShares($lockedFrom, $thread);
+            $this->carryOver($lockedFrom, $thread);
 
             YakTask::query()->withoutGlobalScopes()->where('thread_id', $lockedFrom->id)->whereIn('id', $root->conversation()->pluck('id'))->lockForUpdate()->get()
                 ->each(fn (YakTask $member) => $member->withoutTimestamps(fn () => $member->forceFill(['thread_id' => $thread->id])->save()));
@@ -151,10 +154,21 @@ class ThreadFactory
         return $thread;
     }
 
-    private function copyShares(Thread $from, Thread $to): void
+    /**
+     * What a thread keeps when its conversation goes on in a new one: the people it is shared with, the connections it
+     * read, and its automation. A run that has not ended moves along, because its message waits in the conversation.
+     */
+    private function carryOver(Thread $from, Thread $to): void
     {
         ThreadShare::query()->where('thread_id', $from->root_thread_id ?? $from->id)->pluck('user_id')
             ->each(fn (int $userId) => ThreadShare::query()->create(['thread_id' => $to->id, 'user_id' => $userId]));
+
+        app(ConnectionSensitivity::class)->copyUses($from, $to);
+
+        if ($from->automation_run_id !== null) {
+            $to->forceFill(['automation_run_id' => $from->automation_run_id, 'title' => $from->title, 'title_source' => $from->title_source])->save();
+            AutomationRun::query()->where('thread_id', $from->id)->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])->update(['thread_id' => $to->id]);
+        }
     }
 
     /**
@@ -181,7 +195,7 @@ class ThreadFactory
                     'visibility' => $current->effectiveVisibility(),
                     'owner_user_id' => $current->effectiveOwnerUserId(),
                 ])->save();
-                $this->copyShares($current, $thread);
+                $this->carryOver($current, $thread);
             }
 
             if ($current !== null && $continuesLegacy) {

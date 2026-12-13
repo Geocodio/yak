@@ -23,7 +23,7 @@ class SyncRepoDescriptions extends Command
         }
 
         $force = (bool) $this->option('force');
-        $query = Repository::where('is_active', true);
+        $query = Repository::selectable()->where('is_active', true);
         if (! $force) {
             $query->whereNull('description');
         }

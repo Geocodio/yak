@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Connections\ConnectionSensitivity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -38,14 +39,16 @@ class ThreadSharing
                 throw new AuthorizationException('Only the owner can share a thread.');
             }
 
+            $wanted = $mode === ThreadShareMode::People
+                ? array_values(User::query()->whereKey($userIds)->whereKeyNot($actor->id)->pluck('id')->all())
+                : [];
+
+            app(ConnectionSensitivity::class)->assertMayShare($root, $mode === ThreadShareMode::Everyone ? null : [$actor->id, ...$wanted]);
+
             $root->owner_user_id = $actor->id;
 
             $root->visibility = $mode === ThreadShareMode::Everyone ? ThreadVisibility::Team : ThreadVisibility::Private;
             $root->save();
-
-            $wanted = $mode === ThreadShareMode::People
-                ? array_values(User::query()->whereKey($userIds)->whereKeyNot($actor->id)->pluck('id')->all())
-                : [];
 
             ThreadShare::query()->where('thread_id', $root->id)->whereNotIn('user_id', $wanted)->get()->each->delete();
 
@@ -73,6 +76,8 @@ class ThreadSharing
             if (! app(ThreadAccess::class)->canShare($actor, $root)) {
                 throw new AuthorizationException('Only the owner can share a thread.');
             }
+
+            app(ConnectionSensitivity::class)->assertMayShare($root, [$person->id]);
 
             if (! app(ThreadAccess::class)->canSee($person, $root)) {
                 ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $person->id]);
@@ -138,7 +143,7 @@ class ThreadSharing
      * is rewritten when an SSH connection wakes it. A queue that cannot take the job is reported and does not undo
      * the saved sharing change; new connections are refused for a removed person either way.
      */
-    private function syncSandboxKeys(Thread $root): void
+    public function syncSandboxKeys(Thread $root): void
     {
         Thread::query()->withoutGlobalScopes()
             ->where('sandbox_state', ThreadSandboxState::Running->value)
@@ -146,7 +151,8 @@ class ThreadSharing
             ->get()
             ->each(function (Thread $thread): void {
                 try {
-                    SyncSandboxKeysJob::dispatch($thread);
+                    // A job that runs before the change is committed would keep the old keys and the old token.
+                    SyncSandboxKeysJob::dispatch($thread)->afterCommit();
                 } catch (\Throwable $exception) {
                     report($exception);
                 }

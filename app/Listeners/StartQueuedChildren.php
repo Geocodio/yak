@@ -18,10 +18,7 @@ class StartQueuedChildren
 
     public function handleSlotFreed(ThreadSandboxSlotFreed $event): void
     {
-        Thread::query()->withoutGlobalScopes()
-            ->whereIn('id', Thread::query()->withoutGlobalScopes()->whereNotNull('queued_for_slot_at')->select('parent_thread_id'))
-            ->get()
-            ->each(fn (Thread $parent) => $this->limit->startNextQueued($parent));
+        $this->limit->startAllQueued();
     }
 
     public function handleCompleted(TurnCompleted $event): void

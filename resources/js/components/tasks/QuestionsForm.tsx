@@ -6,18 +6,20 @@ import { store as storeThreadAnswers } from '@/routes/threads/clarification-answ
 import { Prose } from '@/components/Prose';
 import { QuestionAttachment } from '@/components/tasks/questions/QuestionAttachment';
 import { firstQuestionWithError, visibleStep } from '@/components/tasks/questions/steps';
+import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@/types/tasks';
 
 type Answer = { choices: string[]; other: string | null; otherOpen: boolean; note: string; noteOpen: boolean };
 
-export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak continues the task with your answers. Skipped questions are left to its judgment.', isLive = false }: { threadId: string; questions: QuestionData[]; who?: string; footer?: string; isLive?: boolean }) {
+export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your answers are sent as your next message.', isLive = false }: { threadId: string; questions: QuestionData[]; who?: string; footer?: string; isLive?: boolean }) {
     const form = useForm<{ answers: Record<string, { choices: string[]; other: string | null }>; note: string }>({ answers: {}, note: '' });
-    const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
-        Object.fromEntries(questions.map((question) => [question.id, { choices: [], other: null, otherOpen: false, note: '', noteOpen: false }])),
-    );
+    // The questions are part of the key, so a new round never starts with the answers of the one before.
+    const draft = (field: string) => cardDraftKey(threadId, 'question', `${questions.map((question) => `${question.id}=${question.question}`).join('|')}:${field}`);
+    const [answers, setAnswers] = useCardDraft<Record<string, Answer>>(draft('answers'), Object.fromEntries(questions.map((question) => [question.id, { choices: [], other: null, otherOpen: false, note: '', noteOpen: false }])));
+    const [note, setNote] = useCardDraft(draft('note'), '');
     const [pendingAction, setPendingAction] = useState<'decide' | 'cancel' | null>(null);
     const errors = form.errors as Record<string, string | undefined>;
-    const [chosenStep, setChosenStep] = useState(0);
+    const [chosenStep, setChosenStep] = useCardDraft(draft('step'), 0);
     const step = visibleStep(chosenStep, questions.length);
     const isStepped = questions.length > 1;
     const shouldFocusStep = useRef(false);
@@ -77,18 +79,18 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
     };
 
     const submit = () => {
-        form.transform((data) => ({
+        form.transform(() => ({
             answers: Object.fromEntries(
                 questions.map((question) => {
                     return [question.id, { choices: answers[question.id].choices, other: otherText(question) }];
                 }),
             ),
-            note: data.note,
+            note,
         }));
         form.post(storeThreadAnswers.url(threadId), { preserveScroll: true });
     };
 
-    // Claude is mid-turn and waiting: the person can hand the choice back instead of answering.
+    // The turn waits for the answer: the person can hand the choice back instead of answering.
     const sendAction = (action: 'decide' | 'cancel') => {
         setPendingAction(action);
         form.transform(() => ({ [action]: true }));
@@ -227,7 +229,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
 
             {!isLive && <div className="flex flex-col gap-1.5 border-b border-hair px-6 py-5">
                 <label htmlFor="questions-note" className="text-[13px] font-semibold">Anything else? <span className="font-normal text-muted">(optional)</span></label>
-                <Textarea id="questions-note" rows={2} maxLength={2000} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} data-testid="questions-note" />
+                <Textarea id="questions-note" rows={2} maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} data-testid="questions-note" />
                 {errors.note && <p role="alert" className="text-[12px] text-fail">{errors.note}</p>}
             </div>}
 
@@ -239,7 +241,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
                     </Button>
                     {isLive && (
                         <Button variant="secondary" onClick={() => sendAction('decide')} pending={form.processing && pendingAction === 'decide'} disabled={form.processing} data-testid="questions-decide">
-                            Let Claude decide
+                            Let {who} decide
                         </Button>
                     )}
                     <Button variant="primary" onClick={submit} pending={form.processing && pendingAction === null} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
@@ -253,14 +255,14 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Yak 
 
 const hasAttachment = (option: QuestionOptionData): boolean => option.attachments.length > 0 || option.previewHtml !== null;
 
-/** What Claude attached to the whole question, open at rest so it reads before the options. */
+/** What Yak attached to the whole question, open at rest so it reads before the options. */
 function QuestionContext({ attachments }: { attachments: QuestionAttachmentData[] }) {
     const [isShown, setIsShown] = useState(true);
 
     return (
         <div className="mb-4 flex flex-col gap-2" data-testid="question-context">
             <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">Context from Claude · {attachments.length}</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">Context from Yak · {attachments.length}</span>
                 <button type="button" onClick={() => setIsShown(!isShown)} aria-expanded={isShown} className="cursor-pointer text-[12px] text-muted hover:text-body" data-testid="question-context-toggle">
                     {isShown ? 'Hide context' : 'Show context'}
                 </button>

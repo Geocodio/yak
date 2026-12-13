@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\SecretFilePatterns;
@@ -20,8 +21,8 @@ use Throwable;
  * Gives an implement, mockup or general child its own sandbox: a copy of the
  * parent's sandbox, or a fresh clone plus the parent's uncommitted changes
  * when the copy fails; a child in another repo is restored from that repo's
- * own template instead. A child that cannot start because the parent is still
- * waking up is marked `queued_for_slot_at` and left for the caller to retry.
+ * own template instead. A child that has to wait, for its repository template or
+ * for its parent, is marked `queued_for_slot_at` and left for the caller to retry.
  */
 class ChildSandboxProvisioner
 {
@@ -31,6 +32,19 @@ class ChildSandboxProvisioner
         private readonly SandboxRestorer $restorer,
         private readonly RepositoryTemplateDrift $templateDrift,
     ) {}
+
+    /**
+     * Whether the parent has a sandbox to copy, after waking it when it has none. A child in another repository needs
+     * nothing of its parent, and a stopped sandbox copies as well as a running one.
+     */
+    public function canCopyParent(Thread $child): bool
+    {
+        $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
+
+        return $child->repo !== $parent->repo
+            || in_array($parent->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true)
+            || $this->lifecycle->ensureAwake($parent)->ready;
+    }
 
     public function provision(Thread $child): void
     {
@@ -46,17 +60,6 @@ class ChildSandboxProvisioner
             return;
         }
 
-        if (! in_array($parent->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
-            $wake = $this->lifecycle->ensureAwake($parent);
-            $parent->refresh();
-
-            if (! $wake->ready) {
-                $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
-
-                return;
-            }
-        }
-
         try {
             $this->sandboxes->copyFrom($parent, $child);
         } catch (Throwable) {
@@ -64,7 +67,14 @@ class ChildSandboxProvisioner
                 return;
             }
 
-            $this->cloneWithParentChanges($parent, $child);
+            // The parent's uncommitted changes are read inside its sandbox, so it has to run.
+            if (! $this->lifecycle->ensureAwake($parent)->ready) {
+                $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
+
+                return;
+            }
+
+            $this->cloneWithParentChanges($parent->refresh(), $child);
             $child->forceFill(['queued_for_slot_at' => null])->save();
 
             return;
@@ -72,6 +82,8 @@ class ChildSandboxProvisioner
 
         $this->sandboxes->start($child);
         $this->recordRunning($child);
+        // The copied disk holds the token of the parent, which may push where the child may not.
+        app(ThreadGitHubCredentials::class)->ensureFresh($child);
         $this->checkoutBranch($child);
 
         $child->forceFill(['queued_for_slot_at' => null])->save();
@@ -143,7 +155,25 @@ class ChildSandboxProvisioner
             return;
         }
 
+        if ($child->opens_pull_request) {
+            $this->checkoutFromNewestDefaultBranch($child);
+
+            return;
+        }
+
         $this->mustRun($child, ['git', 'checkout', '-B', (string) $child->branch]);
+    }
+
+    /**
+     * A sub-thread with a pull request of its own is independent work, so it starts from the default branch as it is now.
+     * A failed fetch leaves the template's copy of it.
+     */
+    private function checkoutFromNewestDefaultBranch(Thread $child): void
+    {
+        $defaultBranch = Repository::query()->where('slug', $child->repo)->value('default_branch') ?: 'main';
+
+        $this->sandboxes->exec($child, ['git', 'fetch', 'origin', $defaultBranch]);
+        $this->mustRun($child, ['git', 'checkout', '-B', (string) $child->branch, "origin/{$defaultBranch}"]);
     }
 
     private function recordRunning(Thread $child): void

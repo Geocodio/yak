@@ -6,6 +6,7 @@ use App\Agents\ClaudeCodeOutputParser;
 use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\FollowUpSummaryParser;
 use App\Support\Markdown;
+use App\Support\ReplyTrailers;
 
 /**
  * Reduces a runner line to the compact events the thread page shows. Streaming
@@ -96,11 +97,33 @@ class ThreadEventProjector
      */
     private static function forReading(string $text): string
     {
+        $text = self::withoutInternalLines($text);
+
         $text = ClaudeCodeOutputParser::extractClarificationQuestions($text) === [] ? $text : ClaudeCodeOutputParser::stripClarificationBlock($text);
 
         $text = ClaudeCodeOutputParser::formatCiDiagnosisBlock($text);
+        $text = ReplyTrailers::strip($text);
 
         return str_contains($text, 'CI-FAILURE-OUTCOME:') ? (string) CiFailureOutcome::withoutLine($text) : $text;
+    }
+
+    /**
+     * The lines that Yak and the agent write for themselves: the visual capture status, the attribution of the agent
+     * and a link to its session. A person never reads them in a reply.
+     */
+    private const INTERNAL_LINES = '/^[ \t>*_\x{1F916}\x{FE0F}\[]*(?:Generated with\b|Co-Authored-By:|Claude-Session:|Visual capture:)[^\n]*(?:\n|$)|^[ \t]*<?https?:\/\/claude\.ai\/code\/session_[\w-]+>?[ \t]*(?:\n|$)/imu';
+
+    /**
+     * Whether the text holds one of the internal lines.
+     */
+    private static function hasInternalLines(string $text): bool
+    {
+        return preg_match(self::INTERNAL_LINES, $text) === 1;
+    }
+
+    private static function withoutInternalLines(string $text): string
+    {
+        return self::hasInternalLines($text) ? rtrim((string) preg_replace(self::INTERNAL_LINES, '', $text)) : $text;
     }
 
     /**
@@ -108,7 +131,7 @@ class ThreadEventProjector
      */
     private static function holdsMachineMarkup(string $text): bool
     {
-        return str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:') || FollowUpSummaryParser::isSummary($text);
+        return self::hasInternalLines($text) || str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:') || ReplyTrailers::holds($text) || FollowUpSummaryParser::isSummary($text);
     }
 
     /**

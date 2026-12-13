@@ -22,6 +22,8 @@ use Throwable;
  * @property array<int, array{name: string, risk: string, rationale: string, paths: array<int, string>}> $matched_areas
  * @property array<int, string> $hold_reasons
  * @property array<int, array{path: string, previousPath: string|null, status: 'new'|'modified'|'removed'|'renamed', additions: int, deletions: int, isHeld: bool}> $changed_files
+ * @property int|null $thread_repository_id
+ * @property string|null $judged_commit_sha
  * @property array<int, int> $asked_user_ids
  * @property array<int, array{entry: string, kind: string, outcome: string}> $ask_attempts
  * @property array<int, array{userId: int, channel: string, ts: string}> $direct_messages
@@ -71,6 +73,18 @@ class CoOwnerRequest extends Model
             'expires_at' => 'immutable_datetime',
             'decided_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * The branch the request judged: the branch of its row when a row was judged, else the branch of the task.
+     */
+    public function judgedBranch(): ?string
+    {
+        if ($this->thread_repository_id !== null) {
+            return ThreadRepository::query()->whereKey($this->thread_repository_id)->value('branch');
+        }
+
+        return $this->task->branch_name;
     }
 
     /**

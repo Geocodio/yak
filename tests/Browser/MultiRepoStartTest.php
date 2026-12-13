@@ -50,9 +50,9 @@ it('adds a context repo, shows the note and count, and shows progress after star
         ->assertCount('[data-testid="repo-chip"]', 2)
         ->assertSeeIn('[data-testid="expected-pr-count"]', '2 pull requests expected')
         ->click('[data-testid="repo-role"]')
-        ->click('Context')
+        ->click('text=Context, Yak only reads it')
         ->assertSeeIn('[data-testid="expected-pr-count"]', '1 pull request expected')
-        ->assertSeeIn('[data-testid="repo-note"]', 'acme/docs is throwaway')
+        ->assertSeeIn('[data-testid="repo-note"]', 'Yak only reads acme/docs.')
         ->click('[data-testid="start-thread-submit"]')
         ->assertVisible('[data-testid="repo-progress"]')
         ->assertSee('acme/docs')
@@ -112,7 +112,7 @@ it('disables Add repo and shows the counter at six repositories', function () {
 
     $page = visit(route('threads.new'));
     foreach (['docs', 'web', 'cli', 'sdk', 'ops'] as $name) {
-        $page->click('[data-testid="add-repo"]')->click("acme/{$name}");
+        clickWhenReady($page, '[data-testid="add-repo"]')->click("acme/{$name}");
     }
 
     $page->assertCount('[data-testid="repo-chip"]', 6)

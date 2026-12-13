@@ -39,6 +39,7 @@ use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\RepositoryConfig;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\CiCheckDetails;
+use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
@@ -132,7 +133,7 @@ class WebhookController extends Controller
 
         $action = $request->input('action');
 
-        if (in_array($action, ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'synchronize', 'edited'], true)) {
+        if (in_array($action, ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'synchronize', 'edited', 'closed'], true)) {
             $this->recordPullRequestFacts(fn (PullRequestFacts $facts) => $facts->recordPullRequest(
                 (array) $request->input('pull_request'),
                 (string) $request->input('repository.full_name'),
@@ -307,6 +308,13 @@ class WebhookController extends Controller
             (string) $request->input('check_suite.head_sha', ''),
             (string) $request->input('check_suite.head_repository.full_name', ''),
         );
+
+        // GitHub names the commit of every check suite; one that does not cannot be about the pushed commit.
+        $hasNoCommit = blank($request->input('check_suite.head_sha')) && $routed?->row?->last_pushed_sha !== null;
+
+        if ($hasNoCommit || ! app(CommitChecks::class)->isAboutBranchHead($routed?->row, (string) $request->input('check_suite.head_sha', ''))) {
+            return response()->json(['ok' => true, 'skipped' => 'the branch has another commit now']);
+        }
 
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
         // to the branch without a run, so their CI goes through the repo row like any other repo of the thread.

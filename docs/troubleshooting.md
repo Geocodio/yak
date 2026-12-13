@@ -107,7 +107,7 @@ After the fix, press **Retry from this step** on the thread. The thread's messag
 
 ## A turn was stopped by the guard
 
-The pill reads "Stopped" and the thread says "Claude stopped after N steps" or "Claude stopped after N minutes". `RunawayGuard` ends a turn at `YAK_MAX_TURNS` assistant turns (default 300) or `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` minutes (default 240). The turn is `stopped_by_guard` and no push or PR work runs for it. Press **Continue** to start a new turn with fresh limits. If it keeps happening, the prompt is probably looping; read the thread's last events. Raise the limits in the container env only for work that really needs them. See [Threads](threads.md).
+The pill reads "Stopped" and the thread says "Paused at N steps" or "Paused after N hours". `RunawayGuard` ends a turn at `YAK_MAX_TURNS` assistant turns (default 300) or `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` minutes (default 240). The turn is `stopped_by_guard` and no push or PR work runs for it. Press **Keep going** to start a new turn with fresh limits. If it keeps happening, the prompt is probably looping; read the thread's last events. Raise the limits in the container env only for work that really needs them. See [Threads](threads.md).
 
 ## The thread page does not update live
 
@@ -299,7 +299,9 @@ There is no host-side `claude` login to fix. Each thread runs on a Claude accoun
 - **No usable account.** A task that cannot find an account for the repository fails with a message saying so. Add an account, or set the repository's unattended account.
 - **Health row "Claude accounts".** Green when at least one Claude account is usable, the same test thread turns use to pick an account. When it is red, add an account or fix the token of an existing one under Settings > Claude accounts.
 
-MCP servers: `docker exec yak cat /home/yak/mcp-config.json` shows what is configured. A missing server means its channel is not enabled. For a configured one that cannot connect, check container network access and the credentials (`GITHUB_PAT`, `LINEAR_API_KEY`, `SENTRY_AUTH_TOKEN`).
+Connections: open **Settings > Connections**. A row that says **Needs attention** shows the last error, for example that the server answered with a page instead of data. Use **Check connection** after you fix the address or sign in again. A row that says **Sign in** needs the sign-in of the person who sees it. If a call is refused as a private address, add the host to `YAK_CONNECTIONS_PRIVATE_HOSTS`. See [Connections](connections.md).
+
+Servers outside connections: `docker exec yak cat /home/yak/mcp-config.json` shows what is configured. A missing server means its channel is not enabled. For a configured one that cannot connect, check container network access and the credential (`SENTRY_AUTH_TOKEN`).
 
 ## CI integration issues
 

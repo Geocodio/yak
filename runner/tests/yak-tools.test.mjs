@@ -13,7 +13,7 @@ function setup(options = {}) {
     createSdkMcpServer: fakeCreateSdkMcpServer,
     ...options,
   });
-  const byName = (name) => yak.server.instance.tools.find((entry) => entry.name === name);
+  const byName = (name) => yak.createServer().instance.tools.find((entry) => entry.name === name);
   return { yak, written, byName };
 }
 
@@ -67,11 +67,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the eight Yak tools on a server named yak', () => {
+test('it defines exactly the eighteen Yak tools on a server named yak', () => {
   const { yak } = setup();
-  assert.equal(yak.server.name, 'yak');
-  assert.deepEqual(yak.server.instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'list_threads', 'raise_decision', 'report_note_outcome', 'request_refresh', 'send_message', 'set_merge_order', 'spawn_thread']);
+  assert.equal(yak.createServer().name, 'yak');
+  assert.deepEqual(yak.createServer().instance.tools.map((entry) => entry.name).sort(),
+    ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -80,7 +80,8 @@ test('spawn_thread says to use the Agent tool for work in this checkout', () => 
   assert.match(description, /its own branch, another repository, its own pull request or its own preview/);
   assert.match(description, /Agent tool/);
   assert.match(description, /`research` is read-only with no branch or pull request, runs in the sandbox of this thread, and may take `repo`/);
-  assert.match(description, /`implement` gets its own sandbox, branch and pull request, and may take `repo`/);
+  assert.match(description, /`implement` gets its own sandbox and branch: without `repo` you merge its branch into yours/);
+  assert.match(description, /for two or more pull requests side by side, use propose_plan/);
   assert.match(description, /start a `research` sub-thread with `repo`/);
   assert.match(description, /comes back to this thread as a message on its own/);
   assert.match(description, /do not tell the person to go check it/);
@@ -100,6 +101,14 @@ test('it validates inputs with zod', () => {
   assert.throws(() => byName('add_repository').schema.parse({}));
   assert.deepEqual(byName('list_threads').schema.parse({}), {});
   assert.deepEqual(byName('request_refresh').schema.parse({}), {});
+});
+
+test('report_joint_test takes the keys of the parts that must change', () => {
+  const { byName } = setup();
+  const schema = byName('report_joint_test').schema;
+  assert.deepEqual(schema.parse({ passed: false, summary: 'x', must_change: ['site'] }).must_change, ['site']);
+  assert.equal(schema.parse({ passed: true, summary: 'x' }).must_change, undefined);
+  assert.throws(() => schema.parse({ passed: false, summary: 'x', must_change: 'site' }));
 });
 
 test('report_note_outcome takes a number, done or not_done, and a summary', () => {
@@ -133,4 +142,47 @@ test('set_merge_order forwards the repository list in the tool_call line', () =>
   const { written, byName } = setup();
   byName('set_merge_order').handler({ repos: ['acme/lib', 'acme/app'] });
   assert.deepEqual(written[0], { type: 'yak.tool_call', call_id: 'call-1', tool: 'set_merge_order', input: { repos: ['acme/lib', 'acme/app'] } });
+});
+
+test('propose_plan takes 1 to 12 parts and sends a flag only when Claude set it, so a correction keeps what the plan has', () => {
+  const { byName } = setup();
+  const schema = byName('propose_plan').schema;
+  const part = (key) => ({ key, name: key, title: key, repo: 'acme/app', brief: 'b' });
+  const parsed = schema.parse({ headline: 'h', parts: [part('a')] });
+  assert.equal('wait_for_approval' in parsed, false);
+  assert.equal('needs_joint_test' in parsed, false);
+  assert.throws(() => schema.parse({ headline: 'h', parts: [] }));
+  assert.equal(schema.parse({ headline: 'h', parts: Array.from({ length: 12 }, (_, index) => part(`p${index}`)) }).parts.length, 12);
+  assert.throws(() => schema.parse({ headline: 'h', parts: Array.from({ length: 13 }, (_, index) => part(`p${index}`)) }));
+  assert.throws(() => schema.parse({ headline: 'h', parts: [{ key: 'a' }] }));
+  assert.match(byName('propose_plan').description, /starts all parts at once, unless wait_for_approval is true/);
+  assert.match(byName('propose_plan').description, /The parts write all of that code, also in this thread's own repository/);
+  const fields = schema.shape.parts.element.shape;
+  for (const [name, field] of Object.entries(fields)) assert.ok(field.description, `${name} says what it is for`);
+});
+
+test('the other new tools validate their limits', () => {
+  const { byName } = setup();
+  assert.throws(() => byName('update_steps').schema.parse({ steps: Array.from({ length: 31 }, () => ({ title: 't', state: 'done' })) }));
+  assert.throws(() => byName('update_steps').schema.parse({ steps: [{ title: 't', state: 'later' }] }));
+  assert.throws(() => byName('find_threads').schema.parse({ limit: 21 }));
+  assert.throws(() => byName('find_threads').schema.parse({ limit: 0 }));
+  assert.throws(() => byName('find_threads').schema.parse({ state: 'stuck' }));
+  assert.throws(() => byName('set_checklist').schema.parse({ items: [{ text: 't', target: 'nowhere' }] }));
+  assert.throws(() => byName('finish_run').schema.parse({ outcome: 'maybe' }));
+  assert.deepEqual(byName('request_walkthrough').schema.parse({}), {});
+});
+
+test('it loads the tools of an ordinary job at the start and leaves the others to tool search', () => {
+  const { yak } = setup();
+  const loaded = yak.createServer().instance.tools.filter((entry) => entry.alwaysLoad).map((entry) => entry.name).sort();
+  assert.deepEqual(loaded, ['propose_plan', 'request_walkthrough', 'set_checklist', 'update_steps']);
+});
+
+test('it does not offer the tools that have no answer in this session', () => {
+  const { yak } = setup();
+  const names = yak.createServer(['spawn_thread', 'finish_run']).instance.tools.map((entry) => entry.name);
+  assert.equal(names.includes('spawn_thread'), false);
+  assert.equal(names.includes('finish_run'), false);
+  assert.equal(names.length, 16);
 });

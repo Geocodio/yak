@@ -17,7 +17,7 @@ export type OpenFiles = {
 };
 
 /** Open tabs of the Files panel. Each file keeps the sha256 it was opened with as `baseSha256`. */
-export function useOpenFile(threadId: string): OpenFiles {
+export function useOpenFile(threadId: string, repo: string | null = null): OpenFiles {
     const [openFiles, setOpenFiles] = useState<OpenFileData[]>([]);
     const [scopes, setScopes] = useState<Record<string, FileScope>>({});
     const [activePath, setActivePath] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function useOpenFile(threadId: string): OpenFiles {
 
     const fetchFile = useCallback(
         (scope: FileScope, path: string) => {
-            const query = new URLSearchParams({ scope, path });
+            const query = new URLSearchParams({ scope, path, ...(repo === null ? {} : { repo }) });
             fetchJson<ShowResponse>(`/threads/${threadId}/files/content?${query}`).then(({ status, body }) => {
                 if (status !== 200) {
                     setFailure(body.state ?? null);
@@ -36,7 +36,7 @@ export function useOpenFile(threadId: string): OpenFiles {
                 setOpenFiles((current) => (current.some((entry) => entry.path === path) ? current.map((entry) => (entry.path === path ? file : entry)) : [...current, file]));
             });
         },
-        [threadId],
+        [threadId, repo],
     );
 
     const open = useCallback(

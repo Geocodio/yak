@@ -20,7 +20,7 @@ require_once __DIR__ . '/../Helpers/BrowserHelpers.php';
  * Journey 7: a thread spawns sub-threads, one result comes back, one child fails,
  * the person steps in and finally stops the stack.
  */
-it('shows sub-threads as cards and in the Stack panel, and stops the stack', function () {
+it('shows sub-threads on the board and in the overview, and stops the stack', function () {
     $user = User::factory()->create();
     $parent = Thread::factory()->create(['title' => 'Ship the importer', 'name' => 'importer']);
     $done = Thread::factory()->child($parent)->create(['name' => 'scout', 'title' => 'Scout the API', 'result_summary' => 'The API pages by cursor.']);
@@ -50,11 +50,15 @@ it('shows sub-threads as cards and in the Stack panel, and stops the stack', fun
     $this->actingAs($user);
 
     visit(route('threads.show', $parent))
-        ->assertPresent('[data-testid="child-card-' . $done->public_id . '"]')
-        ->assertSeeIn('[data-testid="child-card-' . $done->public_id . '"]', 'The API pages by cursor.')
-        ->assertPresent('[data-testid="child-take-over"]')
-        ->assertPresent('[data-testid="stack-panel"]')
-        ->assertPresent('[data-testid="stack-child-' . $failed->public_id . '"]')
+        ->assertSeeIn('[data-testid="board-row-' . $done->public_id . '"]', 'The API pages by cursor.')
+        ->assertAttribute('[data-testid="board-row-' . $failed->public_id . '"]', 'data-state', 'failed')
+        ->assertSeeIn('[data-testid="board-row-' . $failed->public_id . '"] [data-testid="board-entry-failure"]', 'Sub-thread builder failed before finishing.')
+        ->click('[data-testid="board-row-' . $failed->public_id . '"] [data-testid="board-row-more"]')
+        ->assertPresent('[data-testid="board-take-over"]')
+        ->assertPresent('[data-testid="board-split"]')
+        ->assertPresent('[data-testid="board-leave-out"]')
+        ->keys('[data-testid="board-take-over"]', 'Escape')
+        ->assertAttribute('[data-testid="work-row-' . $failed->public_id . '"]', 'data-state', 'failed')
         ->click('[data-testid="stack-menu"]')
         ->click('[data-testid="stack-stop"]')
         ->click('[data-testid="stack-stop-confirm"]')
@@ -63,7 +67,7 @@ it('shows sub-threads as cards and in the Stack panel, and stops the stack', fun
     expect($parent->fresh()->stack_stopped_at)->not->toBeNull();
 });
 
-it('shows the parent banner on a sub-thread page', function () {
+it('names the main thread in the header of a sub-thread page', function () {
     $user = User::factory()->create();
     $parent = Thread::factory()->create(['title' => 'Ship the importer']);
     $child = Thread::factory()->child($parent)->create();
@@ -71,12 +75,12 @@ it('shows the parent banner on a sub-thread page', function () {
     $this->actingAs($user);
 
     visit(route('threads.show', $child))
-        ->assertSeeIn('[data-testid="child-parent-banner"]', 'Ship the importer');
+        ->assertSeeIn('[data-testid="thread-breadcrumb-parent"]', 'Ship the importer');
 });
 
-it('shows the sub-thread count in the header and the awake total in the Stack group', function () {
+it('shows every running sub-thread in the overview and no line about places while none waits', function () {
     $this->actingAs(User::factory()->create());
-    $parent = Thread::factory()->create();
+    $parent = Thread::factory()->create(['child_awake_limit' => 3]);
     foreach (range(1, 3) as $index) {
         $child = Thread::factory()->child($parent)->create(['sandbox_state' => ThreadSandboxState::Running]);
         $task = YakTask::factory()->create(['thread_id' => $child->id]);
@@ -84,29 +88,53 @@ it('shows the sub-thread count in the header and the awake total in the Stack gr
     }
 
     visit(route('threads.show', $parent))
-        ->assertSeeIn('[data-testid="thread-header-subthreads"]', '3 sub-threads')
-        ->assertSeeIn('[data-testid="stack-limit-summary"]', '3 can run at the same time');
+        ->assertScript('document.querySelectorAll(\'[data-testid="overview-work"] [data-state="working"]\').length', 3)
+        ->assertMissing('[data-testid="stack-waiting"]');
 });
 
-it('hides the Stack group and the header count while a thread has no sub-threads', function () {
+it('names no number of places when the limit is 0, as many as fit', function () {
+    $this->actingAs(User::factory()->create());
+    $parent = Thread::factory()->create(['child_awake_limit' => 0]);
+    $waiting = Thread::factory()->child($parent)->create(['name' => 'settings', 'queued_for_slot_at' => now()]);
+
+    $page = visit(route('threads.show', $parent));
+    waitUntilPresent($page, '[data-testid="stack-waiting"]');
+
+    $page->assertSeeIn('[data-testid="stack-waiting"]', 'Settings waits for a free place.')
+        ->assertDontSeeIn('[data-testid="stack-waiting"]', 'at a time')
+        ->assertMissing('[data-testid="stack-raise-limit"]');
+});
+
+it('opens the run again dialog on a finished sub-thread', function () {
+    $this->actingAs(User::factory()->create());
+    $parent = Thread::factory()->create();
+    $child = Thread::factory()->child($parent)->create(['name' => 'website', 'result_summary' => 'Replaced the links.']);
+
+    $page = visit(route('threads.show', $parent));
+    clickWhenReady($page, '[data-testid="board-row-' . $child->public_id . '"] [data-testid="board-row-toggle"]')
+        ->click('[data-testid="board-row-' . $child->public_id . '"] [data-testid="board-run-again"]')
+        ->assertSee('Run Website again');
+    waitUntilPresent($page, '[data-testid="board-brief-text"]');
+});
+
+it('shows no work in the overview while a thread has no sub-threads', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create();
 
     visit(route('threads.show', $parent))
         ->assertPresent('[data-testid="environment-panel"]')
-        ->assertMissing('[data-testid="stack-panel"]')
-        ->assertMissing('[data-testid="thread-header-subthreads"]')
+        ->assertMissing('[data-testid="overview-work"]')
         ->assertNoJavaScriptErrors();
 });
 
-it('shows the Stack group first in the Overview once a sub-thread exists', function () {
+it('shows the work first in the overview once a sub-thread exists', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create();
     Thread::factory()->child($parent)->create(['name' => 'scout']);
 
     visit(route('threads.show', $parent))
-        ->assertPresent('[data-testid="stack-panel"]')
-        ->assertScript('(() => { const top = (testid) => document.querySelector(`[data-testid="${testid}"]`).getBoundingClientRect().top; return top("stack-panel") < top("environment-panel"); })()', true)
+        ->assertPresent('[data-testid="overview-work"]')
+        ->assertScript('(() => { const top = (testid) => document.querySelector(`[data-testid="${testid}"]`).getBoundingClientRect().top; return top("overview-work") < top("environment-panel"); })()', true)
         ->assertNoJavaScriptErrors();
 });
 
@@ -117,25 +145,24 @@ it('lists a sub-thread that has not run yet as Starting and leaves the Messages 
     StackThreadMessage::factory()->count(4)->create(['root_thread_id' => $parent->id, 'from_thread_id' => $child->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Result]);
 
     $page = visit(route('threads.show', $parent));
-    waitUntilPresent($page, '[data-testid="stack-child-' . $child->public_id . '"]');
+    waitUntilPresent($page, '[data-testid="work-row-' . $child->public_id . '"]');
 
-    $page->assertSeeIn('[data-testid="stack-children-header"]', '1 of 12')
-        ->assertSeeIn('[data-testid="stack-child-' . $child->public_id . '-line"]', 'Implement · Starting')
+    $page->assertAttribute('[data-testid="work-row-' . $child->public_id . '"]', 'data-state', 'starting')
+        ->assertSeeIn('[data-testid="work-row-' . $child->public_id . '"] [aria-hidden="true"]:not(svg)', 'Starting')
         ->assertMissing('[data-testid="stack-messages"]')
         ->assertDontSee('Messages come from threads');
 });
 
-it('shows no limit line while every sub-thread is a research one', function () {
+it('says nothing about places while every sub-thread is a research one', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create();
     $child = Thread::factory()->child($parent)->create(['name' => 'reader', 'kind' => ThreadKind::Research, 'queued_for_slot_at' => now()]);
 
     $page = visit(route('threads.show', $parent));
-    waitUntilPresent($page, '[data-testid="stack-child-' . $child->public_id . '"]');
+    waitUntilPresent($page, '[data-testid="work-row-' . $child->public_id . '"]');
 
-    $page->assertSeeIn('[data-testid="stack-child-' . $child->public_id . '-line"]', 'Research · Starting')
-        ->assertMissing('[data-testid="stack-limit-summary"]')
-        ->assertMissing('[data-testid="stack-child-' . $child->public_id . '-reason"]');
+    $page->assertSeeIn('[data-testid="work-row-' . $child->public_id . '"] [aria-hidden="true"]:not(svg)', 'Starting')
+        ->assertMissing('[data-testid="stack-waiting"]');
 });
 
 it('explains why a sub-thread waits and raises the limit by one from its button', function () {
@@ -146,41 +173,61 @@ it('explains why a sub-thread waits and raises the limit by one from its button'
     $waiting = Thread::factory()->child($parent)->create(['name' => 'settings', 'queued_for_slot_at' => now()]);
 
     $page = visit(route('threads.show', $parent));
-    waitUntilPresent($page, '[data-testid="stack-child-' . $waiting->public_id . '-start-now"]');
+    waitUntilPresent($page, '[data-testid="stack-raise-limit"]');
 
-    $page->assertSeeIn('[data-testid="stack-child-' . $waiting->public_id . '-reason"]', 'Waiting for a free spot. 1 sub-thread is already running, so this one starts when it finishes.')
-        ->assertSeeIn('[data-testid="stack-child-' . $waiting->public_id . '-start-now"]', 'Start now and allow 2 at a time')
-        ->assertSeeIn('[data-testid="stack-limit-summary"]', '1 can run at the same time')
-        ->click('[data-testid="stack-child-' . $waiting->public_id . '-start-now"]');
-    waitUntilPresent($page, '[data-testid="stack-limit-summary"]');
+    $page->assertSeeIn('[data-testid="stack-waiting"]', 'Settings waits for a free place. One runs at a time.')
+        ->assertSeeIn('[data-testid="stack-raise-limit"]', 'Allow 2 at a time')
+        ->click('[data-testid="stack-raise-limit"]')
+        ->assertSeeIn('[data-testid="stack-raise-limit"]', 'Allow 3 at a time');
 
     expect($parent->fresh()->child_awake_limit)->toBe(2);
 });
 
-it('edits the limit inline with Save and Cancel', function () {
-    $this->actingAs(User::factory()->create());
-    $parent = Thread::factory()->create(['child_awake_limit' => 3]);
+it('changes how many run at once from the menu, with Save and Cancel', function () {
+    $owner = User::factory()->create();
+    $this->actingAs($owner);
+    $parent = Thread::factory()->create(['child_awake_limit' => 3, 'owner_user_id' => $owner->id]);
     Thread::factory()->child($parent)->create();
 
     $page = visit(route('threads.show', $parent));
-    waitUntilPresent($page, '[data-testid="stack-limit-change"]');
+    waitUntilPresent($page, '[data-testid="stack-menu"]');
 
-    $page->click('[data-testid="stack-limit-change"]')
+    clickWhenReady($page, '[data-testid="stack-menu"]')
+        ->click('[data-testid="stack-limit-change"]')
         ->assertSeeIn('[data-testid="stack-limit-editor"]', 'Running at the same time')
-        ->assertSeeIn('[data-testid="stack-limit-editor"]', 'Max ' . config('yak.threads.person_awake_cap'))
+        ->assertSeeIn('[data-testid="stack-limit-editor"]', 'Max ' . config('yak.threads.awake_cap'))
         ->click('[data-testid="stack-limit-increase"]')
         ->click('[data-testid="stack-limit-cancel"]');
     waitUntilPresent($page, '[data-testid="stack-limit-editor"]', false);
 
     expect($parent->fresh()->child_awake_limit)->toBe(3);
 
-    $page->click('[data-testid="stack-limit-change"]')
+    $page->click('[data-testid="stack-menu"]')
+        ->click('[data-testid="stack-limit-change"]')
         ->click('[data-testid="stack-limit-increase"]')
         ->click('[data-testid="stack-limit-save"]');
     waitUntilPresent($page, '[data-testid="stack-limit-editor"]', false);
 
-    $page->assertSeeIn('[data-testid="stack-limit-summary"]', '4 can run at the same time');
     expect($parent->fresh()->child_awake_limit)->toBe(4);
+});
+
+it('steps from as many as fit down to the largest number, never to one', function () {
+    $this->actingAs(User::factory()->create());
+    $parent = Thread::factory()->create(['runner_state' => RunnerState::Idle, 'child_awake_limit' => 0]);
+    Thread::factory()->child($parent)->create(['title' => 'Build the client']);
+
+    $page = visit(route('threads.show', $parent));
+    waitUntilPresent($page, '[data-testid="stack-menu"]');
+    clickWhenReady($page, '[data-testid="stack-menu"]')
+        ->click('[data-testid="stack-limit-change"]')
+        ->assertSeeIn('[data-testid="stack-limit-value"]', 'As many as fit')
+        ->assertDisabled('[data-testid="stack-limit-increase"]')
+        ->click('[data-testid="stack-limit-decrease"]')
+        ->assertSeeIn('[data-testid="stack-limit-value"]', (string) config('yak.threads.awake_cap'))
+        ->click('[data-testid="stack-limit-save"]');
+    waitUntilPresent($page, '[data-testid="stack-limit-editor"]', false);
+
+    expect($parent->fresh()->child_awake_limit)->toBe((int) config('yak.threads.awake_cap'));
 });
 
 it('shows a sub-thread result as a collapsed row that opens, and a failure already open', function () {
@@ -197,17 +244,16 @@ it('shows a sub-thread result as a collapsed row that opens, and a failure alrea
     $page = visit(route('threads.show', $parent));
     waitUntilPresent($page, '[data-testid="child-result-1"]');
 
-    $page->assertSeeIn('[data-testid="child-result-1"]', 'Result from Read the website README')
-        ->assertSeeIn('[data-testid="child-result-1"]', 'Open sub-thread')
+    $page->assertSeeIn('[data-testid="child-result-1"]', 'Read the website README reported back: The first README.md lines')
         ->assertMissing('[data-testid="child-result-1"] [data-testid="child-result-body"]')
-        ->assertAttribute('[data-testid="child-result-1"] [data-testid="child-result-toggle"]', 'aria-label', 'Show the result')
+        ->assertAttribute('[data-testid="child-result-1"] [data-testid="child-result-toggle"]', 'aria-expanded', 'false')
         ->click('[data-testid="child-result-1"] [data-testid="child-result-toggle"]');
     waitUntilPresent($page, '[data-testid="child-result-1"] [data-testid="child-result-body"]');
 
     $page->assertSeeIn('[data-testid="child-result-1"] [data-testid="child-result-body"]', 'README.md')
+        ->assertSeeIn('[data-testid="child-result-1"] [data-testid="child-result-open"]', 'Open sub-thread')
         ->assertPresent('[data-testid="child-result-2"] [data-testid="child-result-body"]')
-        ->assertSeeIn('[data-testid="child-result-2"] [data-testid="child-result-title"]', 'Failed: Build the client')
-        ->assertSeeIn('[data-testid="child-result-2"]', 'Sub-thread builder failed before finishing.')
+        ->assertSeeIn('[data-testid="child-result-2"]', 'Build the client failed: Sub-thread builder failed before finishing.')
         ->assertMissing('[data-testid="stack-messages"]')
         ->assertNoJavaScriptErrors();
 });
@@ -218,16 +264,15 @@ it('renders every sub-thread past the cap of 12 without clamping', function () {
     Thread::factory()->count(13)->child($parent)->create();
 
     visit(route('threads.show', $parent))
-        ->assertSeeIn('[data-testid="stack-children-header"]', '13 of 12')
-        ->assertScript('document.querySelectorAll(\'[data-testid^="stack-child-"][data-state]\').length', 13);
+        ->assertPresent('[data-testid="overview-work"]')
+        ->assertScript('document.querySelectorAll(\'[data-testid^="work-row-"]\').length', 13);
 });
 
 it('opens the Add a sub-thread dialog with the approved copy', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create(['title' => 'Ship the importer']);
 
-    visit(route('threads.show', $parent))
-        ->click('[data-testid="composer-plus-menu"]')
+    clickWhenReady(visit(route('threads.show', $parent)), '[data-testid="composer-plus-menu"]')
         ->click('[data-testid="composer-add-sub-thread"]')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Add a sub-thread')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Sub-thread of Ship the importer')
@@ -237,12 +282,13 @@ it('opens the Add a sub-thread dialog with the approved copy', function () {
         ->assertSeeIn('[data-testid="stack-add-submit"]', 'Start sub-thread');
 });
 
-it('shows queued, asking and merged sub-threads with their new card layout', function () {
+it('shows queued, asking and merged sub-threads on the board', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create();
-    $queued = Thread::factory()->child($parent)->create(['name' => 'queuer']);
+    $queued = Thread::factory()->child($parent)->create(['name' => 'queuer', 'queued_for_slot_at' => now()]);
     $asking = Thread::factory()->child($parent)->create(['name' => 'asker']);
-    $merged = Thread::factory()->child($parent)->create(['name' => 'merger']);
+    $merged = Thread::factory()->child($parent)->create(['name' => 'merger', 'result_summary' => 'Paged the client.']);
+    StackThreadMessage::factory()->create(['root_thread_id' => $parent->id, 'from_thread_id' => $asking->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Question, 'text' => 'Which table should hold it?', 'delivered_at' => now()]);
 
     $card = fn (Thread $child, string $state, array $extra = []): array => [
         'childThreadId' => $child->public_id, 'name' => $child->name, 'kind' => 'implement', 'model' => 'sonnet', 'state' => $state,
@@ -256,39 +302,39 @@ it('shows queued, asking and merged sub-threads with their new card layout', fun
     $events->append($parent->id, 'child', $card($asking, 'waiting', ['question' => 'Which table should hold it?']));
     $events->append($parent->id, 'child', $card($merged, 'done', ['mergedAt' => now()->toIso8601String(), 'filesChanged' => 3, 'additions' => 12, 'deletions' => 4, 'conflictResolved' => true, 'decision' => 'Kept the cursor paging.']));
 
-    visit(route('threads.show', $parent))
-        ->assertSeeIn('[data-testid="child-card-' . $queued->public_id . '"]', 'Waiting for a free spot')
-        ->assertSeeIn('[data-testid="child-card-' . $asking->public_id . '"]', 'Asked you')
-        ->assertSeeIn('[data-testid="child-card-' . $asking->public_id . '"]', 'Asks you: Which table should hold it?')
-        ->assertSeeIn('[data-testid="child-card-' . $merged->public_id . '"]', 'Merged into this branch')
-        ->assertSeeIn('[data-testid="child-card-' . $merged->public_id . '"]', 'Merge conflict resolved')
-        ->assertSeeIn('[data-testid="child-card-' . $merged->public_id . '"]', '3 files');
-});
-
-it('explains sub-threads and opens the Agents tab from the sidebar and the header chip', function () {
-    $this->actingAs(User::factory()->create());
-    $parent = Thread::factory()->create();
-    Thread::factory()->child($parent)->create(['name' => 'scout', 'title' => 'Scout the API']);
+    $row = fn (Thread $child, string $inside = ''): string => '[data-testid="board-row-' . $child->public_id . '"]' . $inside;
 
     visit(route('threads.show', $parent))
-        ->assertSeeIn('[data-testid="stack-definition"]', 'A separate thread with its own branch and PR. Open one to talk to it directly.')
-        ->click('[data-testid="stack-view-agents"]')
-        ->assertVisible('[data-testid="agents-panel"]')
-        ->assertSeeIn('[data-testid="agents-subthreads"]', 'Scout the API')
+        ->assertSeeIn($row($queued), 'Waits for a free place')
+        ->assertAttribute($row($asking), 'data-state', 'needs_you')
+        ->assertSeeIn($row($asking, ' [data-testid="board-row-line"]'), 'Waits for your answer')
+        ->click($row($asking, ' [data-testid="board-row-toggle"]'))
+        ->assertSeeIn($row($asking), 'Which table should hold it?')
+        ->click($row($merged, ' [data-testid="board-row-toggle"]'))
+        ->assertSeeIn($row($merged), 'Merged into this branch')
+        ->assertSeeIn($row($merged), 'Merge conflict resolved')
+        ->assertSeeIn($row($merged), '3 files')
         ->assertNoJavaScriptErrors();
-
-    visit(route('threads.show', $parent))
-        ->click('[data-testid="thread-header-subthreads"]')
-        ->assertVisible('[data-testid="agents-panel"]')
-        ->assertSeeIn('[data-testid="thread-header-subthreads"]', '1 sub-thread');
 });
 
-it('shows a sub-thread in the same state on its card, in the sidebar and in the Agents tab', function () {
+it('opens a sub-thread beside its main thread from the overview', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create();
     $child = Thread::factory()->child($parent)->create(['name' => 'scout', 'title' => 'Scout the API']);
 
-    // The stored rows still say queued; only the card event knows the child is working.
+    $page = visit(route('threads.show', $parent))->resize(1440, 900);
+    clickWhenReady($page, '[data-testid="work-row-' . $child->public_id . '"] button');
+    waitUntilPresent($page, '[data-testid="sub-thread-frame"]');
+
+    $page->assertScript('document.querySelector(\'[data-testid="sub-thread-frame"]\').getAttribute("src").includes("' . $child->public_id . '")', true);
+});
+
+it('shows a sub-thread in the same state on the board and in the overview', function () {
+    $this->actingAs(User::factory()->create());
+    $parent = Thread::factory()->create();
+    $child = Thread::factory()->child($parent)->create(['name' => 'scout', 'title' => 'Scout the API']);
+
+    // The stored rows still say queued; only the live event knows the child is working.
     app(ThreadEventPublisher::class)->append($parent->id, 'child', [
         'childThreadId' => $child->public_id, 'name' => 'scout', 'kind' => 'research', 'model' => 'sonnet', 'state' => 'working',
         'step' => null, 'resultSummary' => null, 'branch' => null, 'messagesPaused' => false,
@@ -297,9 +343,7 @@ it('shows a sub-thread in the same state on its card, in the sidebar and in the 
     ]);
 
     visit(route('threads.show', $parent))
-        ->assertAttribute('[data-testid="child-card-' . $child->public_id . '"]', 'data-state', 'working')
-        ->assertAttribute('[data-testid="stack-child-' . $child->public_id . '"]', 'data-state', 'working')
-        ->click('[data-testid="stack-view-agents"]')
-        ->assertAttribute('[data-testid="agents-subthread-row"]', 'data-state', 'working')
+        ->assertAttribute('[data-testid="board-row-' . $child->public_id . '"]', 'data-state', 'working')
+        ->assertAttribute('[data-testid="work-row-' . $child->public_id . '"]', 'data-state', 'working')
         ->assertNoJavaScriptErrors();
 });

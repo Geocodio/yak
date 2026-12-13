@@ -129,9 +129,12 @@ test('sub-thread PRs belong to the root thread', function () {
 test('blocked label prefers conflicts over CI', function () {
     $thread = reviewThread(['pull_request_mergeable_state' => 'dirty', 'ci_status' => 'failing']);
     $ciOnly = reviewThread(['ci_status' => 'failing']);
+    $noAnswer = reviewThread(['ci_status' => null, 'ci_finished_at' => now()]);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), false, null)['blockedLabel'])->toBe('Conflicts')
-        ->and(ReviewQueue::summarize($ciOnly, reviewViewer(), false, null)['blockedLabel'])->toBe('CI failing');
+        ->and(ReviewQueue::summarize($ciOnly, reviewViewer(), false, null)['blockedLabel'])->toBe('CI failing')
+        ->and(ReviewQueue::summarize($noAnswer, reviewViewer(), false, null)['blockedLabel'])->toBe('No answer from CI')
+        ->and(ReviewQueue::summarize(reviewThread(['ci_status' => null]), reviewViewer(), false, null)['blockedLabel'])->toBeNull();
 });
 
 test('flags drafts', function () {

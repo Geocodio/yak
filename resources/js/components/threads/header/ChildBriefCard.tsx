@@ -1,19 +1,46 @@
-import { KindIcon } from '@/components/threads/stack/KindIcon';
+import { ArrowUpRight } from 'lucide-react';
+import { useId, useState } from 'react';
+import { FoldLine, LineTime } from '@/components/threads/conversation/FoldLine';
 import type { ThreadPageData } from '@/types/threads';
 
-/** The first item of a sub-thread's conversation: what its parent asked it to do. */
-export function ChildBriefCard({ brief, parentTitle }: { brief: NonNullable<ThreadPageData['brief']>; parentTitle: string }) {
+/** What the main thread asked this sub-thread to do, as one line above the conversation; it opens to the whole brief. */
+export function ChildBriefCard({ brief, parentTitle, modelLabel }: { brief: NonNullable<ThreadPageData['brief']>; parentTitle: string; modelLabel: string | null }) {
+    const bodyId = useId();
+    const [isOpen, setIsOpen] = useState(false);
+
     return (
-        <div className="mx-4 mt-4 rounded-card border border-hair bg-panel px-3 py-2.5 text-[13px] sm:mx-8" data-testid="child-brief">
-            <div className="flex flex-wrap items-center gap-2">
-                <KindIcon kind={brief.kind} />
-                <span className="font-medium text-body">Brief from {parentTitle}</span>
-                <span className="rounded-pill border border-hair bg-panel-2 px-2 py-0.5 text-[11px] text-muted">{brief.kind}</span>
-                {brief.model && <span className="rounded-pill border border-hair bg-panel-2 px-2 py-0.5 text-[11px] text-muted">{brief.model}</span>}
-                <span className="ml-auto text-[12px] text-muted">Started {new Date(brief.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+        <div className="border-b border-hair px-4 py-1.5 text-[13px] sm:px-8" data-testid="child-brief" data-open={isOpen}>
+            <div className="@container mx-auto max-w-[760px]">
+                <FoldLine
+                    isOpen={isOpen}
+                    onToggle={() => setIsOpen((value) => !value)}
+                    bodyId={bodyId}
+                    testId="child-brief-toggle"
+                    icon={
+                        <span className="grid size-5 shrink-0 place-items-center rounded-[6px] bg-info-soft text-info">
+                            <ArrowUpRight size={13} aria-hidden />
+                        </span>
+                    }
+                    meta={<LineTime at={brief.startedAt} />}
+                >
+                    <span className="font-medium">Brief:</span> {brief.text}
+                </FoldLine>
+                {isOpen && (
+                    <div id={bodyId} className="mb-2 ml-[30px] max-h-[40dvh] overflow-y-auto" tabIndex={0} role="region" aria-label="Brief" data-testid="child-brief-body">
+                        <p className="leading-relaxed whitespace-pre-wrap wrap-break-word text-body">{brief.text}</p>
+                        <p className="mt-2 text-[12px] text-muted">
+                            From {parentTitle}
+                            {modelLabel !== null && ` · ${modelLabel}`}
+                            {brief.branch && (
+                                <>
+                                    {' · Works on '}
+                                    <span className="font-mono">{brief.branch}</span>
+                                </>
+                            )}
+                        </p>
+                    </div>
+                )}
             </div>
-            <p className="mt-2 whitespace-pre-wrap text-body">{brief.text}</p>
-            {brief.branch && <p className="mt-1.5 text-[12px] text-muted">Works on <span className="font-mono">{brief.branch}</span></p>}
         </div>
     );
 }

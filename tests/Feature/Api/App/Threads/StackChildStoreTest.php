@@ -36,7 +36,7 @@ function addPath(Thread $thread): string
 }
 
 dataset('refused stack states', [
-    'a sub-thread' => [fn (StackWorld $world): Thread => $world->failed, 'sub_thread_cannot_spawn', 'A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead.'],
+    'a sub-thread' => [fn (StackWorld $world): Thread => $world->failed, 'sub_thread_cannot_spawn', 'A sub-thread cannot start sub-threads of its own. Add it to the main thread instead.'],
     'a closed thread' => [function (StackWorld $world): Thread {
         $world->root->forceFill(['status' => ThreadStatus::Closed, 'closed_at' => now(), 'close_reason' => 'merged'])->save();
 

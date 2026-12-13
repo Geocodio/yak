@@ -64,9 +64,9 @@ it('words the stop message per reason', function () {
     $guard = new RunawayGuard;
 
     expect($guard->message(RunawayGuard::ASSISTANT_TURNS, 10))
-        ->toBe('Yak paused this turn after 10 steps. Claude keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.');
+        ->toBe('Yak paused this turn after 10 steps. Yak keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.');
     expect($guard->message(RunawayGuard::WALL_CLOCK, 10))
-        ->toBe('Yak paused this turn after 60 minutes. Claude keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.');
+        ->toBe('Yak paused this turn after 60 minutes. Yak keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.');
 });
 
 it('trips wall clock for a run whose agent_started_at is a mutable Carbon', function () {

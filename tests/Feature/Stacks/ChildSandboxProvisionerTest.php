@@ -2,8 +2,10 @@
 
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Stacks\ChildSandboxProvisioner;
+use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
@@ -88,13 +90,24 @@ it('never ships secret files in the fallback diff', function () {
 });
 
 it('queues the child when the parent cannot wake up yet', function () {
-    $this->parent->update(['sandbox_state' => ThreadSandboxState::Stopped, 'sandbox_container' => null]);
+    $this->parent->update(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null]);
     $this->sandbox->memoryBytes = 0;
 
-    app(ChildSandboxProvisioner::class)->provision($this->child);
+    expect(app(ChildSandboxProvisioner::class)->canCopyParent($this->child))->toBeFalse();
+    app(ChildSpawner::class)->start($this->child);
 
     $child = $this->child->fresh();
 
     expect($child->sandbox_state)->toBe(ThreadSandboxState::None)
         ->and($child->queued_for_slot_at)->not->toBeNull();
+});
+
+it('a part starts from the newest default branch and has opens_pull_request', function () {
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    Repository::factory()->create(['slug' => 'acme/widgets', 'default_branch' => 'trunk']);
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect(array_column(array_column(stackExecArguments($this->sandbox, $this->child->id), 'command'), 1))->toContain('fetch')
+        ->and(collect(stackExecArguments($this->sandbox, $this->child->id))->pluck('command')->last())->toBe(['git', 'checkout', '-B', 'yak/yak/parent/api', 'origin/trunk']);
 });

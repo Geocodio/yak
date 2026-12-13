@@ -1,0 +1,208 @@
+<?php
+
+use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\TaskStop;
+use App\Enums\TaskStatus;
+use App\Jobs\Threads\OpenRepositoryPullRequestJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use App\Services\Stacks\ChildOutcomeRecorder;
+use App\Services\Threads\PullRequests\CommitChecks;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'ci_system' => 'github_actions']);
+    $this->thread = Thread::factory()->create(['repo' => 'acme/web', 'branch' => 'yak/report']);
+    $this->row = ThreadRepository::factory()->for($this->thread)->withPullRequest(4)->create([
+        'repo' => 'acme/web', 'branch' => 'yak/report', 'last_pushed_sha' => 'aaa', 'last_commit_sha' => 'aaa', 'pull_request_head_sha' => 'aaa',
+        'ci_status' => 'passing', 'ci_checks' => [['name' => 'tests', 'state' => 'passing']], 'ci_started_at' => now()->subHour(), 'ci_finished_at' => now()->subMinutes(50),
+    ]);
+});
+
+/** @param list<array{status: string, conclusion: ?string}>|Throwable $runs */
+function workflowRunsOnGitHub(array|Throwable $runs, string $head = 'bbb'): void
+{
+    $gitHub = Mockery::mock(AppService::class);
+    $call = $gitHub->shouldReceive('latestCommitWorkflowRunsForBranch')->with(Mockery::any(), 'acme/web', 'yak/report');
+    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'bbb', ...$run], $runs));
+    $gitHub->shouldReceive('getFailedCheckRunOutput')->andReturn('ReportTest failed');
+    $gitHub->shouldReceive('getBranchHeadSha')->andReturn($head);
+    app()->instance(AppService::class, $gitHub);
+}
+
+it('makes the checks unknown again when the branch gets another commit, and only then', function () {
+    $this->row->recordPush($this->thread, 'aaa');
+
+    expect($this->row->refresh())->ci_status->toBe('passing')->hasGreenChecks()->toBeTrue();
+
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh())->ci_status->toBe('running')->ci_checks->toBeNull()->ci_finished_at->toBeNull()->hasGreenChecks()->toBeFalse();
+});
+
+it('keeps the answer of fast checks that came before the push was recorded', function () {
+    $this->row->recordChecks('passing', 'bbb');
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh()->ci_status)->toBe('passing');
+});
+
+it('takes a commit as green in a repository without checks, and as unknown in one with checks', function () {
+    $this->row->forceFill(['ci_status' => null])->save();
+
+    expect($this->row->hasGreenChecks())->toBeFalse();
+
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => 'none']);
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh())->ci_status->toBeNull()->hasGreenChecks()->toBeTrue();
+});
+
+it('asks GitHub whether an unknown commit is the one on the branch', function () {
+    $gitHub = Mockery::mock(AppService::class);
+    $gitHub->shouldReceive('getBranchHeadSha')->with(Mockery::any(), 'acme/web', 'yak/report')->andReturn('ccc');
+    app()->instance(AppService::class, $gitHub);
+    $checks = app(CommitChecks::class);
+
+    expect($checks->isAboutBranchHead($this->row, 'aaa'))->toBeTrue()
+        ->and($checks->isAboutBranchHead($this->row, 'bbb'))->toBeFalse()
+        ->and($this->row->refresh()->last_pushed_sha)->toBe('aaa')
+        ->and($checks->isAboutBranchHead($this->row, 'ccc'))->toBeTrue()
+        ->and($this->row->refresh())->last_pushed_sha->toBe('ccc')->ci_status->toBe('running');
+});
+
+it('answers for a commit whose result never came', function (array $runs, string $status) {
+    $this->row->recordPush($this->thread, 'bbb');
+    workflowRunsOnGitHub($runs);
+    $this->travel(31)->minutes();
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh()->ci_status)->toBe($status);
+    Queue::assertPushed(RetryRepositoryCiJob::class, $status === 'failing' ? 1 : 0);
+})->with([
+    'nothing checks the commit' => [[], 'passing'],
+    'green' => [[['status' => 'completed', 'conclusion' => 'success'], ['status' => 'completed', 'conclusion' => 'skipped']], 'passing'],
+    'red' => [[['status' => 'completed', 'conclusion' => 'success'], ['status' => 'completed', 'conclusion' => 'failure']], 'failing'],
+    'still running' => [[['status' => 'in_progress', 'conclusion' => null]], 'running'],
+]);
+
+it('does not read an empty list of runs as passed when the branch head is not the pushed commit', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    workflowRunsOnGitHub([], head: 'ccc');
+    $this->travel(31)->minutes();
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh())->ci_status->toBeNull()->hasGreenChecks()->toBeFalse();
+    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+});
+
+it('tells the main thread once that a Drone commit got no result, and is not green', function () {
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => 'drone']);
+    $main = Thread::factory()->create(['repo' => 'acme/web']);
+    $this->thread->forceFill(['root_thread_id' => $main->id, 'parent_thread_id' => $main->id, 'opens_pull_request' => true])->save();
+    $this->row->recordPush($this->thread, 'bbb');
+    $recorder = Mockery::mock(ChildOutcomeRecorder::class);
+    $recorder->shouldReceive('recordStopped')->once()->withArgs(fn (Thread $thread, TaskStop $stop): bool => $thread->is($this->thread) && TaskStop::isCiStop($stop->summary, $stop->detail));
+    app()->instance(ChildOutcomeRecorder::class, $recorder);
+    $this->travel(181)->minutes();
+
+    app(CommitChecks::class)->settleOverdue();
+    app(CommitChecks::class)->settleOverdue();
+
+    expect($this->row->refresh())->ci_status->toBeNull()->hasGreenChecks()->toBeFalse();
+});
+
+it('keeps waiting when GitHub does not answer, when the commit is new, and when its task waits itself', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    workflowRunsOnGitHub([]);
+
+    expect(app(CommitChecks::class)->settleOverdue())->toBe(0);
+
+    $this->travel(31)->minutes();
+    $task = YakTask::factory()->create(['thread_id' => $this->thread->id, 'status' => TaskStatus::AwaitingCi]);
+
+    expect(app(CommitChecks::class)->settleOverdue())->toBe(0);
+
+    $task->update(['status' => TaskStatus::Success]);
+    workflowRunsOnGitHub(new RuntimeException('GitHub is down'));
+
+    expect(app(CommitChecks::class)->settleOverdue())->toBe(0)->and($this->row->refresh()->ci_status)->toBe('running');
+});
+
+it('polls Drone for the commits that no task waits for', function () {
+    config(['yak.channels.drone.url' => 'https://drone.example.com', 'yak.channels.drone.token' => 'test-token']);
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => 'drone']);
+    $this->row->recordPush($this->thread, 'bbb');
+    Http::fake(['drone.example.com/*' => Http::response([['number' => 7, 'status' => 'success', 'started' => now()->timestamp, 'link' => 'https://drone.example.com/acme/web/7', 'after' => 'bbb']])]);
+
+    $this->artisan('yak:poll-drone-ci')->assertSuccessful();
+
+    expect($this->row->refresh()->ci_status)->toBe('passing');
+});
+
+it('ignores a Drone build of the commit before and one that names no commit', function (?string $after) {
+    config(['yak.channels.drone.url' => 'https://drone.example.com', 'yak.channels.drone.token' => 'test-token']);
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => 'drone']);
+    $this->row->recordPush($this->thread, 'bbb');
+    $gitHub = Mockery::mock(AppService::class);
+    $gitHub->shouldReceive('getBranchHeadSha')->andReturn('bbb');
+    app()->instance(AppService::class, $gitHub);
+    Http::fake(['drone.example.com/*' => Http::response([['number' => 7, 'status' => 'success', 'started' => now()->timestamp, 'link' => 'https://drone.example.com/acme/web/7', 'after' => $after]])]);
+
+    $this->artisan('yak:poll-drone-ci')->assertSuccessful();
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+})->with(['the commit before' => ['aaa'], 'no commit' => [null]]);
+
+it('takes a Drone build of the pushed commit', function () {
+    config(['yak.channels.drone.url' => 'https://drone.example.com', 'yak.channels.drone.token' => 'test-token']);
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => 'drone']);
+    $this->row->recordPush($this->thread, 'bbb');
+    Http::fake(['drone.example.com/*' => Http::response([['number' => 7, 'status' => 'success', 'started' => now()->timestamp, 'link' => 'https://drone.example.com/acme/web/7', 'after' => 'bbb']])]);
+
+    $this->artisan('yak:poll-drone-ci')->assertSuccessful();
+
+    expect($this->row->refresh())->ci_status->toBe('passing')->last_commit_sha->toBe('bbb');
+});
+
+it('leaves a merged pull request when the branch gets another commit', function () {
+    $task = YakTask::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => $this->row->pull_request_url, 'pr_number' => 4, 'pr_opened_at' => now()->subHour(), 'pr_merged_at' => now()]);
+    $this->row->forceFill(['pull_request_state' => 'merged'])->save();
+
+    $this->row->recordPush($this->thread, 'aaa');
+
+    expect($this->row->refresh()->pull_request_number)->toBe(4);
+
+    $pages = $this->spy(ThreadEventPublisher::class);
+    $this->row->recordPush($this->thread, 'bbb');
+    $pages->shouldHaveReceived('appendThreadState')->with($this->thread->id, true);
+
+    expect($this->row->refresh())->pull_request_url->toBeNull()->pull_request_state->toBeNull()->last_pushed_sha->toBe('bbb')
+        ->and($task->refresh())->pr_url->toBeNull()->pr_merged_at->toBeNull()->pr_opened_at->not->toBeNull();
+});
+
+it('keeps the merged pull request when nobody knows its last commit, so the same work never gets a second one', function () {
+    $this->row->forceFill(['pull_request_state' => 'merged', 'pull_request_head_sha' => null, 'last_pushed_sha' => null])->save();
+
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh()->pull_request_number)->toBe(4);
+});
+
+it('does not lose a commit that was pushed in the moment before Yak heard of the merge', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+
+    app(ThreadPullRequestSync::class)->recordOutcome($this->row, merged: true);
+
+    expect($this->row->refresh())->pull_request_number->toBeNull()->last_pushed_sha->toBe('bbb');
+    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+});

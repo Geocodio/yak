@@ -1,6 +1,6 @@
 import type { ThreadComposer, ThreadNotice } from '@/types/threads';
 
-export type ThreadStatus = { label: string; tone: 'info' | 'warn' | 'fail' | 'brand' };
+export type ThreadStatus = { label: string; tone: 'info' | 'warn' | 'fail' };
 
 /** The header status pill for a thread; null when nothing needs calling out. */
 export function threadStatus(notice: ThreadNotice | null, composerState: ThreadComposer['state']): ThreadStatus | null {
@@ -24,6 +24,8 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
                 return { label: 'Token problem', tone: 'fail' };
             case 'push_failed':
                 return { label: 'Push failed', tone: 'warn' };
+            case 'publish_held':
+                return { label: 'Not published', tone: 'warn' };
             case 'usage_limit':
                 return { label: 'Usage limit', tone: 'fail' };
             case 'guard_turns':
@@ -32,7 +34,7 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
         }
     }
 
-    return composerState === 'working' ? { label: 'Working', tone: 'brand' } : null;
+    return composerState === 'working' ? { label: 'Working', tone: 'info' } : null;
 }
 
 /** Where a rebuild stands: the step being worked on (or the failed one), the step count and its label. */

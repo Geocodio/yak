@@ -2,7 +2,17 @@
 
 namespace App\Http\Controllers\Threads;
 
+use App\Enums\RepositoryRole;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Redesign\PullRequestLinkData;
+use App\Http\Resources\Redesign\ThreadAutomationData;
+use App\Http\Resources\Redesign\ThreadBoardData;
+use App\Http\Resources\Redesign\ThreadChecklistData;
+use App\Http\Resources\Redesign\ThreadClosedData;
+use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
+use App\Http\Resources\Redesign\ThreadListTab;
+use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
+use App\Http\Resources\Redesign\ThreadWaitingData;
 use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadAgentsData;
 use App\Http\Resources\ThreadAppNotesData;
@@ -16,8 +26,11 @@ use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadShowData;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadView;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
+use App\Services\Threads\ThreadFamilyWork;
+use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -32,8 +45,13 @@ class ThreadController extends Controller
         abort_unless(Gate::allows('view', $thread), 404);
 
         $entryId = $request->query('log');
+        $thread->rememberHeadTask();
 
-        $page = ThreadShowData::build($thread, $request->user() ?? abort(401));
+        $viewer = $request->user() ?? abort(401);
+        // Read before the page marks the thread as seen, so the unread line sits where this visit began.
+        $lastReadSequence = ThreadView::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->value('last_read_sequence');
+
+        $page = ThreadShowData::build($thread, $viewer);
         $page['thread']['hasRepository'] = $thread->hasRepository();
 
         return Inertia::render('Threads/Show', [
@@ -52,6 +70,20 @@ class ThreadController extends Controller
             'recap' => ThreadRecapData::for($thread, $request->user(), $runs),
             'agents' => ThreadAgentsData::for($thread),
             'slashCommands' => app(SlashCommands::class)->forThread($thread),
+            'board' => ThreadBoardData::for($thread, $viewer),
+            'hasFailed' => $page['request']['status']['key'] === 'stopped' && ThreadRequestStatus::hasFailed($thread),
+            'steps' => $thread->steps ?? [],
+            'checklist' => ThreadChecklistData::for($thread, $viewer),
+            'openQuestions' => ThreadOpenQuestionsData::for($thread, $viewer),
+            'waitingForPlace' => ThreadWaitingData::for($thread, $viewer),
+            'closedInfo' => ThreadClosedData::for($thread, $viewer),
+            'openPullRequestCount' => Inertia::optional(fn (): int => app(ThreadFamilyWork::class)->openPullRequestCount($thread)),
+            'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),
+            'automationCard' => ThreadAutomationData::for($thread, $viewer),
+            'listTab' => ThreadListTab::for($thread, $viewer),
+            'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
+            'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
+            'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);
     }

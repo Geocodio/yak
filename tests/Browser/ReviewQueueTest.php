@@ -37,8 +37,7 @@ test('the review tab groups the viewer\'s pull requests by review state', functi
     ]);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-review"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-review"]')
         ->assertSeeIn('[data-testid="review-group-back-to-you"]', 'Back to you thread')
         ->assertSeeIn('[data-testid="review-group-not-reviewed"]', 'Not reviewed thread')
         ->assertSeeIn('[data-testid="review-group-not-reviewed"]', 'Conflicts')
@@ -58,8 +57,7 @@ test('the review tab asks a viewer without a GitHub account to link one', functi
     Thread::factory()->create(['created_by_user_id' => $user->id]);
     $this->actingAs($user);
 
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter-review"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter-review"]')
         ->assertVisible('[data-testid="review-link-github"]')
         ->assertAttribute('[data-testid="review-link-github"]', 'href', route('profile.edit', absolute: false))
         ->assertNoJavaScriptErrors();

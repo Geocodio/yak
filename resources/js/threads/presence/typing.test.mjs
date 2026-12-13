@@ -48,7 +48,7 @@ test('a repeated signal keeps the place in line', () => {
     assert.deepEqual(ids(typists(state, [priya, jonas, sam], 1, 4100)), [2, 3]);
 });
 
-test('a comment signal is not shown as writing to Claude', () => {
+test('a comment signal is not shown as writing to Yak', () => {
     const state = applyTyping({}, 2, { mode: 'comment' }, 1000);
 
     assert.deepEqual(typists(state, [priya, jonas], 1, 1100), []);
@@ -71,9 +71,9 @@ test('signals are sent at most every three seconds', () => {
 
 test('the label names one, two or more people', () => {
     assert.equal(typingLabel([]), null);
-    assert.equal(typingLabel([jonas]), 'Jonas is writing to Claude');
-    assert.equal(typingLabel([jonas, priya]), 'Jonas and Priya are writing to Claude');
-    assert.equal(typingLabel([jonas, priya, sam]), 'Jonas, Priya and 1 more are writing to Claude');
+    assert.equal(typingLabel([jonas]), 'Jonas is writing to Yak');
+    assert.equal(typingLabel([jonas, priya]), 'Jonas and Priya are writing to Yak');
+    assert.equal(typingLabel([jonas, priya, sam]), 'Jonas, Priya and 1 more are writing to Yak');
 });
 
 test('says who is writing a comment', () => {
@@ -83,5 +83,5 @@ test('says who is writing a comment', () => {
     const another = v(5, 'Amir Khan');
     assert.equal(typingLabel([priya, jonas, sam, more], 'comment'), 'Priya, Jonas and 2 more are writing comments');
     assert.equal(typingLabel([], 'comment'), null);
-    assert.equal(typingLabel([another]), 'Amir is writing to Claude');
+    assert.equal(typingLabel([another]), 'Amir is writing to Yak');
 });

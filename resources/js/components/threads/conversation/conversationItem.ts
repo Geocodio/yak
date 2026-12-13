@@ -3,7 +3,7 @@ import type { ThreadDecision } from '@/types/thread-decisions';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'steps';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -29,10 +29,14 @@ export type ConversationItem = {
     /** Who ended the block: the person (`stopped`) or a session restart (`restarted`). */
     cutReason?: CutReason;
     files?: string[];
+    /** How many edits an `edits` item holds; one file can be edited more than once. */
+    editCount?: number;
     added?: number;
     removed?: number;
     child?: ChildCardData;
     childResult?: ChildResultData;
+    /** The lines of a `stackMessage` item: one, or every brief that was sent together. On a `childResult`, the line about that report. */
+    stackMessages?: ThreadEventDataMap['stack.message'][];
     repository?: RepositoryCardData;
     /** The attributed action of an `action` item. */
     action?: ThreadEventDataMap['action'];
@@ -42,4 +46,16 @@ export type ConversationItem = {
     decision?: ThreadDecision;
     /** The tool call of an `agent` item; the agent started by it carries the same id. */
     toolUseId?: string;
+    /** What a `steps` item holds, in order: the steps of one turn and the short words between them. */
+    members?: ConversationItem[];
+    stepCount?: number;
+    durationSeconds?: number;
+    /** True on the `steps` item of the turn that runs now. */
+    isLive?: boolean;
+    /** True while words stream right after a live `steps` item. */
+    isWriting?: boolean;
+    /** How a reply the person has read is folded: to one line, or to its conclusion. */
+    fold?: 'line' | 'conclusion';
+    /** True when the person opened a folded item. */
+    isOpen?: boolean;
 };

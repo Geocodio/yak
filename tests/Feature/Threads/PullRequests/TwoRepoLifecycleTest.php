@@ -48,6 +48,7 @@ it('runs a thread with a primary, a changes and a context repo from push to clos
     $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('0123456789abcdef0123456789abcdef01234567'));
     app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
 
     $web->refresh();
@@ -60,7 +61,7 @@ it('runs a thread with a primary, a changes and a context repo from push to clos
 
     expect($web->refresh()->pull_request_number)->toBe(9)->and($web->pull_request_state)->toBe('open');
     $patches = Http::recorded(fn ($request) => $request->method() === 'PATCH');
-    $apiPatch = $patches->first(fn ($pair) => str_contains($pair[0]->url(), 'acme/api'))[0]->data()['body'];
+    $apiPatch = $patches->last(fn ($pair) => str_contains($pair[0]->url(), 'acme/api'))[0]->data()['body'];
     expect($apiPatch)->toContain('acme/web#9')->toContain('acme/docs')->toContain('(this pull request)');
 
     app(RepositoryCiRetry::class)->handleResult($web, false, 'lint', 'def');

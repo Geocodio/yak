@@ -28,6 +28,7 @@ use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController
 use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
+use App\Http\Controllers\Automations\AutomationController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\Cli\DeviceCodeController;
 use App\Http\Controllers\Cli\DeviceController;
@@ -73,7 +74,8 @@ use App\Http\Controllers\Repositories\RepositoryController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\ReviewPillController;
-use App\Http\Controllers\Settings\McpLoginController;
+use App\Http\Controllers\Settings\ConnectionController;
+use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
 use App\Http\Controllers\SharedFileController;
 use App\Http\Controllers\SkillController;
@@ -84,6 +86,7 @@ use App\Http\Controllers\Tasks\TaskRedirectController;
 use App\Http\Controllers\Threads\ContinueTurnController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
+use App\Http\Controllers\Threads\OpenQuestionsController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewHeartbeatController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewRestoreController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
@@ -104,9 +107,11 @@ use App\Http\Controllers\Threads\StoreThreadController;
 use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAccessRequestController;
 use App\Http\Controllers\Threads\ThreadAgentController;
+use App\Http\Controllers\Threads\ThreadChecklistController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
+use App\Http\Controllers\Threads\ThreadConnectionRequestController;
 use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
 use App\Http\Controllers\Threads\ThreadDecisionController;
@@ -121,13 +126,16 @@ use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
 use App\Http\Controllers\Threads\ThreadNoteController;
 use App\Http\Controllers\Threads\ThreadPeopleController;
+use App\Http\Controllers\Threads\ThreadPlanController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
+use App\Http\Controllers\Threads\ThreadReopenController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
+use App\Http\Controllers\Threads\ThreadRunNextController;
 use App\Http\Controllers\Threads\ThreadSeenController;
 use App\Http\Controllers\Threads\ThreadShareController;
 use App\Http\Controllers\Threads\ThreadSharedFileController;
@@ -271,6 +279,14 @@ Route::middleware(['auth'])->group(function () {
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
     Route::get('channels', ChannelController::class)->name('channels');
 
+    Route::get('automations', [AutomationController::class, 'index'])->name('automations.index');
+    Route::post('automations', [AutomationController::class, 'store'])->name('automations.store');
+    Route::patch('automations/{automation}', [AutomationController::class, 'update'])->name('automations.update');
+    Route::delete('automations/{automation}', [AutomationController::class, 'destroy'])->name('automations.destroy');
+    Route::post('automations/{automation}/toggle', [AutomationController::class, 'toggle'])->name('automations.toggle');
+    Route::post('automations/{automation}/run-now', [AutomationController::class, 'runNow'])->name('automations.run-now');
+    Route::get('automations/{automation}/runs', [AutomationController::class, 'runs'])->name('automations.runs');
+
     Route::get('skills', [SkillController::class, 'index'])->name('skills');
     Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
     Route::patch('skills/{name}', [SkillController::class, 'update'])
@@ -290,20 +306,15 @@ Route::middleware(['auth'])->group(function () {
         ->where('name', '.+');
 
     Route::get('mcp', [McpServerController::class, 'index'])->name('mcp');
-    Route::post('mcp', [McpServerController::class, 'store'])->name('mcp.store');
 
-    // Registered before the shorter mcp.destroy/logout routes below:
-    // {name} is deliberately greedy (`.+`) so a colon-bearing plugin name
-    // like "plugin:figma:figma" is captured whole, but that greediness
-    // also lets it swallow a trailing "/login" or "/login/redirect"
-    // segment. Laravel matches routes in registration order, so the
-    // longer URIs must come first or every one of these would be
-    // shadowed by mcp.destroy/mcp.logout.
-    Route::post('mcp/{name}/login/redirect', [McpLoginController::class, 'redirect'])->where('name', '.+')->name('mcp.login.redirect');
-    Route::post('mcp/{name}/login', [McpLoginController::class, 'start'])->where('name', '.+')->name('mcp.login.start');
-    Route::delete('mcp/{name}/login', [McpLoginController::class, 'cancel'])->where('name', '.+')->name('mcp.login.cancel');
-
-    Route::post('mcp/{name}/logout', [McpServerController::class, 'logout'])->where('name', '.+')->name('mcp.logout');
+    Route::get('settings/connections', [ConnectionController::class, 'index'])->name('connections.index');
+    Route::post('settings/connections', [ConnectionController::class, 'store'])->name('connections.store');
+    Route::get('settings/connections/callback', [ConnectionSignInController::class, 'callback'])->name('connections.callback');
+    Route::patch('settings/connections/{connection}', [ConnectionController::class, 'update'])->name('connections.update');
+    Route::delete('settings/connections/{connection}', [ConnectionController::class, 'destroy'])->name('connections.destroy');
+    Route::post('settings/connections/{connection}/check', [ConnectionController::class, 'check'])->name('connections.check');
+    Route::get('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'start'])->name('connections.sign-in');
+    Route::delete('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'destroy'])->name('connections.sign-out');
     Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->where('name', '.+')->name('mcp.destroy');
 
     Route::get('prompts', [PromptController::class, 'index'])->name('prompts');
@@ -365,23 +376,33 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
         Route::post('threads/{thread}/notes', [ThreadNoteController::class, 'store'])->name('threads.notes.store');
+        Route::post('threads/{thread}/open-questions', [OpenQuestionsController::class, 'answer'])->name('threads.open-questions.answer');
+        Route::delete('threads/{thread}/open-questions', [OpenQuestionsController::class, 'dismiss'])->name('threads.open-questions.dismiss');
         Route::post('threads/{thread}/decisions', [ThreadDecisionController::class, 'store'])->name('threads.decisions.store');
         Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
+            Route::post('threads/{thread}/connection-requests/{connectionRequest}', [ThreadConnectionRequestController::class, 'decide'])->name('threads.connection-requests.decide');
             Route::post('threads/{thread}/decisions/{decision}/choice', [ThreadDecisionController::class, 'choose'])->name('threads.decisions.choose');
             Route::put('threads/{thread}/decisions/{decision}/preference', [ThreadDecisionController::class, 'prefer'])->name('threads.decisions.prefer');
             Route::post('threads/{thread}/decisions/{decision}/withdrawal', [ThreadDecisionController::class, 'withdraw'])->name('threads.decisions.withdraw');
             Route::post('threads/{thread}/decisions/{decision}/pick', [ThreadDecisionController::class, 'pick'])->name('threads.decisions.pick');
+            Route::post('threads/{thread}/notes/{note}/send-now', [ThreadNoteController::class, 'sendNow'])->name('threads.notes.send-now');
             Route::patch('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'update'])->name('threads.notes.update');
             Route::delete('threads/{thread}/notes/{note}', [ThreadNoteController::class, 'destroy'])->name('threads.notes.destroy');
             Route::post('threads/{thread}/agents/{agent:task_id}/stop', [ThreadAgentController::class, 'stop'])->name('threads.agents.stop');
             Route::post('threads/{thread}/agents/{agent:task_id}/messages', [ThreadAgentController::class, 'message'])->name('threads.agents.messages.store');
         });
+        Route::post('threads/{thread}/plan/start', [ThreadPlanController::class, 'start'])->name('threads.plan.start');
+        Route::patch('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'updatePart'])->name('threads.plan.parts.update');
+        Route::delete('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'destroyPart'])->name('threads.plan.parts.destroy');
+        Route::post('threads/{thread}/plan/parts/{key}/retry', [ThreadPlanController::class, 'retryPart'])->name('threads.plan.parts.retry');
+        Route::patch('threads/{thread}/checklist/{position}', [ThreadChecklistController::class, 'update'])->whereNumber('position')->name('threads.checklist.update');
         Route::post('threads/{thread}/repository-answer', ThreadRepositoryAnswerController::class)->name('threads.repository-answer.store');
         Route::post('threads/{thread}/retry', [ThreadTaskActionController::class, 'retry'])->name('threads.retry');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
+        Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');
         Route::post('threads/{thread}/move', [ThreadTaskActionController::class, 'move'])->name('threads.move');
         Route::post('threads/{thread}/setup-and-continue', [ThreadTaskActionController::class, 'setUpRepositoryAndContinue'])->name('threads.setup-and-continue');
@@ -430,6 +451,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.title.update');
     Route::post('threads/{thread}/close', ThreadCloseController::class)
         ->name('threads.close');
+    Route::post('threads/{thread}/reopen', ThreadReopenController::class)
+        ->name('threads.reopen');
     Route::delete('threads/{thread}', ThreadDestroyController::class)
         ->name('threads.destroy');
 
@@ -500,6 +523,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.stack.split');
     Route::post('threads/{thread}/stack/drop', [ChildOverrideController::class, 'drop'])
         ->name('threads.stack.drop');
+
+    Route::post('threads/{thread}/rerun', [ChildOverrideController::class, 'rerun'])
+        ->name('threads.rerun');
 
     Route::patch('threads/{thread}/stack/limit', StackLimitController::class)
         ->name('threads.stack.limit');

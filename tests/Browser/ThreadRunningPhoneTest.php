@@ -47,7 +47,7 @@ it('lays a running thread out as tabs on a phone, with the overview behind its o
         ->assertVisible('[data-testid="thread-conversation-scroller"]')
         ->assertVisible('[data-testid="thread-composer"]')
         ->assertMissing('[data-testid="thread-sidebar"]:visible')
-        ->assertCount('[data-testid="thread-tool-activity"]', 1)
+        ->assertCount('[data-testid="thread-steps"][data-live="true"]', 1)
         ->click('[data-testid="thread-phone-tab-overview"]')
         ->assertVisible('[data-testid="thread-sidebar"]')
         ->assertNoJavaScriptErrors();
@@ -60,9 +60,9 @@ it('lets a phone open the steps of a long run without leaving the conversation',
     [$thread] = runningStepsThread(120);
 
     $page = visit(route('threads.show', $thread))->on()->mobile()
-        ->assertSee('Ran 120 commands')
-        ->click('[data-testid="step-group"] > summary')
-        ->assertSee('echo 120')
+        ->assertSeeIn('[data-testid="thread-steps-toggle"]', 'echo 120')
+        ->click('[data-testid="thread-steps-toggle"]')
+        ->assertSeeIn('[data-testid="thread-steps-body"]', 'echo 77')
         ->assertNoJavaScriptErrors();
 
     expect($page->script('window.innerWidth'))->toBe(375)
@@ -171,7 +171,7 @@ it('draws the phone thread as the boards do: tabs, header line, card in the scro
         ->and($state['buttonHeights'])->each->toBeGreaterThanOrEqual(44)
         ->and($state['composerHeight'])->toBeLessThan(110)
         ->and($state['toolsHidden'])->toBeTrue()
-        ->and($state['pill'])->toBe('Stopped')
+        ->and($state['pill'])->toBe('Failed')
         ->and($state['overflow'])->toBeFalse();
 
     $page->click('[data-testid="thread-composer-input"]')->assertVisible('[data-testid="composer-model"]')->assertVisible('[data-testid="thread-send"]');

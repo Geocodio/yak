@@ -86,8 +86,7 @@ it('the X removes a waiting message', function () {
     [$thread, $user, $message] = threadWithWaitingMessage('never mind this');
     $this->actingAs($user);
 
-    visit(route('threads.show', $thread))
-        ->click("[data-testid=\"queued-message-remove-{$message->id}\"]")
+    clickWhenReady(visit(route('threads.show', $thread)), "[data-testid=\"queued-message-remove-{$message->id}\"]")
         ->assertMissing('[data-testid="thread-queued-messages"]');
 
     expect(PendingSteeringMessage::count())->toBe(0);
@@ -97,8 +96,7 @@ it('edits a waiting message in its row', function () {
     [$thread, $user, $message] = threadWithWaitingMessage('rename the column', SteeringMode::Steer);
     $this->actingAs($user);
 
-    visit(route('threads.show', $thread))
-        ->click("[data-testid=\"queued-message-edit-{$message->id}\"]")
+    clickWhenReady(visit(route('threads.show', $thread)), "[data-testid=\"queued-message-edit-{$message->id}\"]")
         ->assertValue("[data-testid=\"queued-message-input-{$message->id}\"]", 'rename the column')
         ->fill("[data-testid=\"queued-message-input-{$message->id}\"]", 'rename the column to slug')
         ->click("[data-testid=\"queued-message-save-{$message->id}\"]")
@@ -113,8 +111,7 @@ it('cancelling an edit leaves the message as it was', function () {
     [$thread, $user, $message] = threadWithWaitingMessage('keep this text');
     $this->actingAs($user);
 
-    visit(route('threads.show', $thread))
-        ->click("[data-testid=\"queued-message-edit-{$message->id}\"]")
+    clickWhenReady(visit(route('threads.show', $thread)), "[data-testid=\"queued-message-edit-{$message->id}\"]")
         ->fill("[data-testid=\"queued-message-input-{$message->id}\"]", 'something else')
         ->click("[data-testid=\"queued-message-cancel-{$message->id}\"]")
         ->assertMissing("[data-testid=\"queued-message-input-{$message->id}\"]")
@@ -128,8 +125,7 @@ it('up arrow in an empty composer edits the latest waiting message', function ()
     $latest = app(ThreadTurns::class)->steer($thread, 'latest note', $user, null, source: 'thread', isQueueOnly: true);
     $this->actingAs($user);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-composer-input"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-composer-input"]')
         ->keys('[data-testid="thread-composer-input"]', 'ArrowUp')
         ->assertValue("[data-testid=\"queued-message-input-{$latest->id}\"]", 'latest note')
         ->assertSeeIn('[data-testid="thread-queued-messages"]', 'older note');
@@ -157,14 +153,14 @@ it('shows a person the private thread is shared with the queue list with its act
     expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();
 });
 
-it('answers not found to a person the private thread with a queue is not shared with', function () {
+it('says the thread is private to a person the private thread with a queue is not shared with', function () {
     [$thread] = threadWithWaitingMessage();
     $thread->forceFill(['visibility' => 'private'])->save();
     $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
 
     visit(route('threads.show', $thread))
         ->assertMissing('[data-testid="thread-queued-messages"]')
-        ->assertSee('404');
+        ->assertSee('This thread is private');
 });
 
 it('keeps the composer on a phone screen with the list above it', function () {

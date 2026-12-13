@@ -11,7 +11,7 @@ import { lineLabel, selectionRange } from './noteRanges';
 export type NotesEditorHandlers = {
     isLayerOn: boolean;
     canAddNotes: boolean;
-    onAdd: (range: { startLine: number; endLine: number }, lines: string[], body: string) => Promise<void>;
+    onAdd: (range: { startLine: number; endLine: number }, lines: string[], body: string, isSentNow: boolean) => Promise<void>;
     onEdit: (id: number, body: string) => Promise<void>;
     onRemove: (id: number) => Promise<void>;
     /** The text of the note being written for these lines, on every change; null once the box closes without a note. */
@@ -171,7 +171,7 @@ export function notesExtension(handlers: { current: NotesEditorHandlers }): Exte
 
             root.render(
                 isWriting
-                    ? createElement('div', { className: 'p-2.5' }, createElement(NoteEditor, { label: `New note · ${lineLabel(selected.startLine, selected.endLine)}`, onCancel: collapse, onBodyChange: (body: string) => handlers.current.onDraftChange?.({ startLine: selected.startLine, endLine: selected.endLine }, body), onSave: async (body: string) => { await handlers.current.onAdd({ startLine: selected.startLine, endLine: selected.endLine }, selected.lines, body); collapse(); } }))
+                    ? createElement('div', { className: 'p-2.5' }, createElement(NoteEditor, { label: `New note · ${lineLabel(selected.startLine, selected.endLine)}`, onCancel: collapse, onBodyChange: (body: string) => handlers.current.onDraftChange?.({ startLine: selected.startLine, endLine: selected.endLine }, body), canSendNow: true, onSave: async (body: string, isSentNow: boolean) => { await handlers.current.onAdd({ startLine: selected.startLine, endLine: selected.endLine }, selected.lines, body, isSentNow); collapse(); } }))
                     : createElement('button', { type: 'button', className: 'inline-flex h-[26px] cursor-pointer items-center whitespace-nowrap px-2.5 font-sans text-[12px]', 'data-testid': 'note-add-button', onClick: () => { isWriting = true; draftRange = { startLine: selected.startLine, endLine: selected.endLine }; handlers.current.onDraftChange?.(draftRange, ''); render(); } }, 'Add note'),
             );
         };

@@ -1,4 +1,5 @@
 import type { ModelFamily } from '@/types/claudeAccounts';
+import type { BoardRowState } from '@/types/redesign';
 
 /** Mirrors the array shape in `App\Http\Resources\StackData`. */
 
@@ -39,7 +40,8 @@ export type StackData = {
     isRoot: boolean;
     parent: { id: string; name: string; title: string } | null;
     children: StackChild[];
-    limit: { current: number; max: number; awake: number; waiting: number };
+    /** `current` 0 means as many as fit. `oneMore` is the next higher number, or null when there is none. */
+    limit: { current: number; max: number; oneMore: number | null; awake: number; waiting: number };
     maxChildren: number;
     models: ModelFamily[];
     parentAccountName: string | null;
@@ -49,4 +51,6 @@ export type StackData = {
     canStop: boolean;
     stoppedAt: string | null;
     addChild: { allowed: boolean; error: string | null; message: string | null };
+    /** By thread id, in the words of the board; only on the page of a sub-thread. */
+    boardStates?: Record<string, { state: BoardRowState; text: string; takenOver: string | null }> | null;
 };

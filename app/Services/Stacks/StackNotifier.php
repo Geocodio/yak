@@ -24,7 +24,26 @@ class StackNotifier
     {
         $owner = User::query()->find($root->effectiveOwnerUserId());
 
-        if ($owner === null || ! $this->guard->mayNotify($owner, $root)) {
+        if ($owner !== null) {
+            $this->notifyPerson($owner, $root, $subject);
+        }
+    }
+
+    /**
+     * Tells each person who asked that all of it is ready, by Slack and email.
+     *
+     * @param  iterable<User>  $people
+     */
+    public function notifyReady(Thread $root, iterable $people, string $subject): void
+    {
+        foreach ($people as $person) {
+            $this->notifyPerson($person, $root, $subject);
+        }
+    }
+
+    private function notifyPerson(User $owner, Thread $root, string $subject): void
+    {
+        if (! $this->guard->mayNotify($owner, $root)) {
             return;
         }
 

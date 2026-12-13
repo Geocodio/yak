@@ -1,12 +1,15 @@
 <?php
 
+use App\Enums\TaskMode;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\YakTask;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -16,6 +19,7 @@ use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSessionFileSync;
 
@@ -44,6 +48,11 @@ function startedResearchChild($test): void
     $test->sandbox->queueExecResult(Process::result("2: eth0    inet 10.0.0.7/24 scope global eth0\n"));
     $test->runner->prepare($test->child);
     $test->runner->start($test->child->fresh(), $test->account, 'research prompt');
+}
+
+function worktreesAdded($sandbox): int
+{
+    return collect($sandbox->calls)->where('operation', 'exec')->filter(fn (array $call): bool => str_contains(implode(' ', $call['arguments']['command']), 'git worktree add'))->count();
 }
 
 it('gives the child its own config dir and worktree path', function () {
@@ -159,6 +168,33 @@ it('restores the child session into a recreated config dir on refreshWorktree', 
         ->and(app(SessionFileSync::class)->restored)->toBe([$this->child->id]);
 });
 
+it('reads the parent at its current head for every later turn, whoever starts it', function () {
+    $this->runner->prepare($this->child);
+    $task = YakTask::factory()->create(['thread_id' => $this->child->id, 'source' => YakTask::SOURCE_STACK, 'mode' => TaskMode::Research]);
+    TaskRun::factory()->create(['thread_id' => $this->child->id, 'yak_task_id' => $task->id, 'claude_account_id' => $this->account->id, 'turn_state' => TurnState::Completed]);
+    $worktreesBefore = worktreesAdded($this->sandbox);
+
+    app(ThreadTurns::class)->start($task, 'Look at the export again.', null, null);
+
+    expect(worktreesAdded($this->sandbox))->toBe($worktreesBefore + 1);
+});
+
+it('waits for a place when the parent of a later turn cannot wake', function (int $places, TurnState $state) {
+    $this->runner->prepare($this->child);
+    $this->parent->update(['sandbox_state' => ThreadSandboxState::Stopped]);
+    $this->child->fresh()->update(['sandbox_state' => ThreadSandboxState::Stopped]);
+    $this->sandbox->stop($this->parent, 10);
+    Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-other', 'lock_holder' => ThreadLockHolder::Sandbox]);
+    config(['yak.threads.awake_cap' => $places]);
+    $task = YakTask::factory()->create(['thread_id' => $this->child->id, 'source' => YakTask::SOURCE_STACK, 'mode' => TaskMode::Research]);
+    TaskRun::factory()->create(['thread_id' => $this->child->id, 'yak_task_id' => $task->id, 'claude_account_id' => $this->account->id, 'turn_state' => TurnState::Completed]);
+
+    $run = app(ThreadTurns::class)->start($task, 'Look at the export again.', null, null);
+
+    expect($run->turn_state)->toBe($state)
+        ->and($this->child->fresh()->queued_for_slot_at)->toBeNull();
+})->with(['every place taken' => [1, TurnState::WaitingForSandbox], 'a free place' => [2, TurnState::Running]]);
+
 it('builds the worktree under the sandbox home, where the runner user can create directories', function () {
     expect(ResearchChildRunner::worktreePath($this->child))->toStartWith('/home/yak/');
 });
@@ -191,6 +227,7 @@ it('clones another repository read-only instead of adding a worktree', function 
 it('widens the parent credentials before it clones another repository', function () {
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('install')->once()->with(Mockery::on(fn (Thread $thread): bool => $thread->is($this->parent)));
+    $credentials->shouldReceive('ensureFresh');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 
     $other = Thread::factory()->child($this->parent)->create(['name' => 'elsewhere', 'kind' => ThreadKind::Research, 'repo' => 'acme/website', 'claude_account_id' => $this->account->id]);
@@ -210,6 +247,7 @@ it('starts a research child of another repository with user settings only', func
     $other = Thread::factory()->child($this->parent)->create(['name' => 'elsewhere', 'kind' => ThreadKind::Research, 'repo' => 'acme/website', 'claude_account_id' => $this->account->id, 'sandbox_container' => 'yak-thread-parent']);
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('install');
+    $credentials->shouldReceive('ensureFresh');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
     $this->sandbox->queueExecResult(Process::result());
     $this->sandbox->queueExecResult(Process::result());

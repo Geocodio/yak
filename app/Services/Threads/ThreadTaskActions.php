@@ -26,7 +26,12 @@ final class ThreadTaskActions
     public const array MOVE_RULES = ['repo' => ['required', 'string', 'max:255', 'exists:repositories,slug']];
 
     /** @var array<string, list<string>> */
-    public const array REPOSITORY_ANSWER_RULES = ['repo' => ['required', 'string', 'max:255']];
+    /** `repo` is the old single answer (the iPhone app); `repos` takes several, the first is the primary one. */
+    public const array REPOSITORY_ANSWER_RULES = [
+        'repo' => ['required_without:repos', 'nullable', 'string', 'max:255'],
+        'repos' => ['sometimes', 'array', 'min:1', 'max:6'],
+        'repos.*' => ['string', 'max:255'],
+    ];
 
     public function __construct(
         private readonly TaskActions $actions,
@@ -109,6 +114,19 @@ final class ThreadTaskActions
         return $this->actions->retryRender($task);
     }
 
+    /**
+     * The primary repository and the extras of a validated answer, whether it came as `repo` or as `repos`.
+     *
+     * @param  array{repo?: ?string, repos?: list<string>}  $validated
+     * @return array{repo: string, extras: list<string>}
+     */
+    public static function repositoryAnswer(array $validated): array
+    {
+        $repos = $validated['repos'] ?? [(string) ($validated['repo'] ?? '')];
+
+        return ['repo' => $repos[0], 'extras' => array_slice($repos, 1)];
+    }
+
     public function guardRepositoryAnswer(Thread $thread): YakTask
     {
         $head = ThreadTasks::head($thread) ?? throw self::nothingTo('answer');
@@ -119,8 +137,9 @@ final class ThreadTaskActions
 
     /**
      * @param  bool  $mayPickAnyActive  the web card's "Another repository" option: any active repository, not only the offered ones
+     * @param  list<string>  $extraRepos  more repositories that join the thread as `changes`
      */
-    public function answerRepository(Thread $thread, YakTask $head, string $repo, bool $mayPickAnyActive = false): void
+    public function answerRepository(Thread $thread, YakTask $head, string $repo, bool $mayPickAnyActive = false, array $extraRepos = []): void
     {
         if ($thread->hasRepository()) {
             throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_ALREADY_PICKED, 'This thread already has a repository.');
@@ -130,11 +149,13 @@ final class ThreadTaskActions
             throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_NOT_OFFERED, 'This request was cancelled.');
         }
 
-        if (! $mayPickAnyActive && ! in_array($repo, RepoClarificationResolver::offeredOptions($head), true)) {
+        $offered = RepoClarificationResolver::offeredOptions($head);
+
+        if (! $mayPickAnyActive && array_diff([$repo, ...$extraRepos], $offered) !== []) {
             throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_NOT_OFFERED, 'Pick one of the repositories Yak offered.');
         }
 
-        if (! RepoClarificationResolver::start($head, $repo) || ! $thread->fresh()?->hasRepository()) {
+        if (! RepoClarificationResolver::start($head, $repo, $extraRepos) || ! $thread->fresh()?->hasRepository()) {
             throw ThreadActionRefused::because(ThreadActionRefused::REPOSITORY_NOT_OFFERED, 'Yak could not start in that repository. Pick another one.');
         }
     }

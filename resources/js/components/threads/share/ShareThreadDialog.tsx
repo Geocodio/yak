@@ -11,7 +11,7 @@ import type { ThreadData } from '@/types/threads';
 
 const MODES: { value: ThreadShareMode; label: string; description: string }[] = [
     { value: 'only_me', label: 'Only me', description: 'Nobody else can see this thread, its changes or its details.' },
-    { value: 'people', label: 'People I pick', description: 'They can work in the thread like you: ask Claude, use the terminal, open a pull request, close or delete it. Their requests use your Claude account.' },
+    { value: 'people', label: 'People I pick', description: 'They can work in the thread like you: ask Yak, use the terminal, open a pull request, close or delete it. Their requests use your Claude account.' },
     { value: 'everyone', label: 'Everyone on the team', description: 'Anyone with a Yak account on this team can work in it like you.' },
 ];
 
@@ -123,7 +123,7 @@ export function ShareThreadDialog({ thread, onClose }: { thread: ThreadData; onC
                             <div data-testid="share-secret-warning" className="flex flex-col gap-2 rounded-control bg-warn-soft p-3 text-[12.5px]">
                                 <p className="flex items-start gap-1.5"><KeyRound size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
                                     <span>
-                                        Claude opened {state.secretFiles.map((file) => <code key={file} className="mx-0.5 break-all rounded bg-panel-2 px-1 font-mono text-[12px]">{file}</code>)}, with {state.secretFiles.length === 1 ? 'a name' : 'names'} that look{state.secretFiles.length === 1 ? 's' : ''} like {state.secretFiles.length === 1 ? 'a secret' : 'secrets'}. Yak does not remove secrets from transcripts. Everyone you share with can read what Claude saw. You can stop sharing later, but people who already read it keep what they saw.
+                                        Yak opened {state.secretFiles.map((file) => <code key={file} className="mx-0.5 break-all rounded bg-panel-2 px-1 font-mono text-[12px]">{file}</code>)}, with {state.secretFiles.length === 1 ? 'a name' : 'names'} that look{state.secretFiles.length === 1 ? 's' : ''} like {state.secretFiles.length === 1 ? 'a secret' : 'secrets'}. Yak does not remove secrets from transcripts. Everyone you share with can read what Yak saw. You can stop sharing later, but people who already read it keep what they saw.
                                     </span>
                                 </p>
                                 {state.memoryFolder !== null && (

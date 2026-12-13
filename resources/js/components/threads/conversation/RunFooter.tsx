@@ -5,8 +5,9 @@ import { MilestoneRow } from './MilestoneRow';
 import { RunLogButton } from './RunLogButton';
 
 /** The line after a run's answer: how long it worked, what it reached, and its full log. */
-export function RunFooter({ summary, retryNumber, milestones, modelLabels = {}, onOpenLog }: { modelLabels?: Record<string, string>; summary?: Pick<ThreadRunSummary, 'durationSeconds' | 'stepCount' | 'model'> & Partial<Pick<ThreadRunSummary, 'requester' | 'steeredBy' | 'stoppedBy' | 'showsAttribution'>>; retryNumber?: number | null; milestones: ThreadMilestone[]; onOpenLog: () => void }) {
-    const worked = summary === undefined ? null : `${retryNumber ? `Retry ${retryNumber}: worked` : 'Worked'} for ${formatSeconds(summary.durationSeconds)} · ${summary.stepCount} ${summary.stepCount === 1 ? 'step' : 'steps'}${summary.model ? ` · ${modelLabels[summary.model] ?? summary.model}` : ''}`;
+export function RunFooter({ summary, retryNumber, milestones, modelLabels = {}, isInLine = false, onOpenLog }: { modelLabels?: Record<string, string>; summary?: Pick<ThreadRunSummary, 'durationSeconds' | 'stepCount' | 'model'> & Partial<Pick<ThreadRunSummary, 'requester' | 'steeredBy' | 'stoppedBy' | 'showsAttribution'>>; retryNumber?: number | null; milestones: ThreadMilestone[]; /** Inside the line of the run's steps, which already says how long it took and how many steps it was. */ isInLine?: boolean; onOpenLog: () => void }) {
+    const model = summary?.model ? (modelLabels[summary.model] ?? summary.model) : null;
+    const worked = summary === undefined ? null : isInLine ? model : `${retryNumber ? `Retry ${retryNumber}: worked` : 'Worked'} for ${formatSeconds(summary.durationSeconds)} · ${summary.stepCount} ${summary.stepCount === 1 ? 'step' : 'steps'}${model === null ? '' : ` · ${model}`}`;
 
     return (
         <div className="ml-9 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-muted" data-testid="run-footer">

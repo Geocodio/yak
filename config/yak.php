@@ -118,6 +118,13 @@ return [
         'enabled' => (bool) env('YAK_PR_TITLE_WRITER_ENABLED', true),
     ],
 
+    // Thread title writer: a cheap Haiku pass names every thread when work
+    // starts and again when a plan is proposed. Disable for tests that don't
+    // want to mock the AI SDK.
+    'thread_title_writer' => [
+        'enabled' => (bool) env('YAK_THREAD_TITLE_WRITER_ENABLED', true),
+    ],
+
     'large_change_threshold' => (int) env('YAK_LARGE_CHANGE_THRESHOLD', 200),
 
     'git_user_name' => env('YAK_GIT_USER_NAME', 'Yak'),
@@ -788,7 +795,10 @@ return [
         'stop_timeout_seconds' => (int) env('YAK_THREADS_STOP_TIMEOUT_SECONDS', 60),
         'wake_pause_grace_minutes' => (int) env('YAK_THREADS_WAKE_PAUSE_GRACE_MINUTES', 5),
         'max_children' => (int) env('YAK_THREADS_MAX_CHILDREN', 12),
-        'child_awake_limit' => (int) env('YAK_THREADS_CHILD_AWAKE_LIMIT', 3),
+        // 0 means as many sub-threads as fit; a number is a ceiling for one main thread.
+        'child_awake_limit' => (int) env('YAK_THREADS_CHILD_AWAKE_LIMIT', 0),
+        // How often a sub-thread starts again by itself after a failure that another try can fix.
+        'failure_retries' => (int) env('YAK_THREADS_FAILURE_RETRIES', 2),
         'child_result_wait_minutes' => (int) env('YAK_THREADS_CHILD_RESULT_WAIT_MINUTES', 10),
         'pair_message_throttle_per_minute' => (int) env('YAK_THREADS_PAIR_MESSAGE_THROTTLE_PER_MINUTE', 6),
         'stack_alert_turns' => (int) env('YAK_THREADS_STACK_ALERT_TURNS', 50),
@@ -802,6 +812,8 @@ return [
         'subagents_forward_nested' => (bool) env('YAK_THREADS_SUBAGENTS_FORWARD_NESTED', true),
         // Claude's AskUserQuestion tool: the turn waits for the person's answer. Off restores the text-fence questions.
         'ask_user_question' => (bool) env('YAK_THREADS_ASK_USER_QUESTION', true),
+        // After a turn, a small model checks whether the reply ends in a question to a person and turns it into a question card.
+        'find_open_questions' => (bool) env('YAK_THREADS_FIND_OPEN_QUESTIONS', true),
         // How long a live question holds the turn open before Claude is told to stop and wait for a reply.
         'question_wait_minutes' => (int) env('YAK_THREADS_QUESTION_WAIT_MINUTES', 30),
         'runner_restart_cap' => (int) env('YAK_THREADS_RUNNER_RESTART_CAP', 3),
@@ -846,6 +858,29 @@ return [
 
     'push' => [
         'ios_supported' => (bool) env('YAK_PUSH_IOS_SUPPORTED', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Connections
+    |--------------------------------------------------------------------------
+    |
+    | Tool servers that the agent in a thread may call. A connection must use
+    | https and a public address; private_hosts lists the exceptions.
+    |
+    */
+
+    'connections' => [
+        // Comma separated host names that may resolve to private addresses.
+        'private_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('YAK_CONNECTIONS_PRIVATE_HOSTS', ''))))),
+        'call_timeout_seconds' => (int) env('YAK_CONNECTIONS_CALL_TIMEOUT_SECONDS', 25),
+        // A call that nobody answered after this long gets an error sentence.
+        'call_wait_seconds' => (int) env('YAK_CONNECTIONS_CALL_WAIT_SECONDS', 90),
+        'max_text_bytes' => (int) env('YAK_CONNECTIONS_MAX_TEXT_BYTES', 64 * 1024),
+        // The most a server may send, read or not, before the call is dropped.
+        'max_response_bytes' => (int) env('YAK_CONNECTIONS_MAX_RESPONSE_BYTES', 256 * 1024),
+        'calls_per_minute' => (int) env('YAK_CONNECTIONS_CALLS_PER_MINUTE', 60),
+        'log_input_max_characters' => (int) env('YAK_CONNECTIONS_LOG_INPUT_MAX_CHARACTERS', 2000),
     ],
 
     'e2e' => [

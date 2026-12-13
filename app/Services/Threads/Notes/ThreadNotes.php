@@ -40,7 +40,7 @@ class ThreadNotes
 
     public const string ONLY_AUTHOR_SENTENCE = 'Only the person who wrote a note can change it.';
 
-    public const string ALREADY_SENT_SENTENCE = 'This note was sent to Claude and can no longer change.';
+    public const string ALREADY_SENT_SENTENCE = 'This note was sent to Yak and can no longer change.';
 
     /** How old a sent set with no stored request must be before a later send gives its notes back. */
     private const int UNSTORED_SET_SECONDS = 120;
@@ -176,13 +176,13 @@ class ThreadNotes
      * Sends every ready note of the thread, a teammate's too, as one request that waits for its turn: a note set never
      * steers Claude, never answers its question and never clears the sender's draft. Under the thread lock a send key
      * that was seen before moves no note, so a repeat never marks a note readied in between as sent; a send the thread
-     * refuses, or one that stored no request, puts its notes back to ready.
+     * refuses, or one that stored no request, puts its notes back to ready. With `$only` the set is that one note: "Send now".
      *
      * @throws ThreadActionRefused
      */
-    public function send(Thread $thread, User $sender, string $sendKey): ThreadMessageResult
+    public function send(Thread $thread, User $sender, string $sendKey, ?ThreadNote $only = null): ThreadMessageResult
     {
-        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey): ?array {
+        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey, $only): ?array {
             Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if (ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->exists() || $this->requestExists($thread, $sendKey)) {
@@ -191,7 +191,7 @@ class ThreadNotes
 
             $this->giveBackUnstoredSets($thread);
 
-            $ready = ThreadNote::query()->where('thread_id', $thread->id)->where('state', NoteState::Ready)->orderBy('number')->lockForUpdate()->get();
+            $ready = ThreadNote::query()->where('thread_id', $thread->id)->where('state', NoteState::Ready)->when($only !== null, fn ($query) => $query->whereKey($only?->id))->orderBy('number')->lockForUpdate()->get();
 
             if ($ready->isEmpty()) {
                 throw new ThreadActionRefused('nothing_to_send', 'There are no notes to send.', [], 409);

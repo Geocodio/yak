@@ -152,6 +152,14 @@ it('starts the runner as the sandbox yak user (uid 1001; 1000 is the image ubunt
     expect(($this->sentTo)($this->channel)[0])->toMatchArray(['type' => 'start_runner', 'uid' => 1001, 'cwd' => '/workspace']);
 });
 
+it('starts the runner without Yak tools, because nothing answers them in a run without a thread', function () {
+    ($this->feed)('natural-turn-end');
+
+    app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect(($this->sentTo)($this->channel)[0]['start']['yakTools'])->toBeFalse();
+});
+
 it('returns a failure for a usage limit', function () {
     ($this->feed)('usage-limit');
 

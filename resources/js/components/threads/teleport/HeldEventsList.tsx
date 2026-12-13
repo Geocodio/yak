@@ -34,7 +34,7 @@ export function HeldEventsList({ teleport }: { teleport: TeleportData }) {
             ))}
             <p className="text-[12px] text-muted">
                 {teleport.viewerIsOwner
-                    ? 'Yak does not act on these while the computer has the thread. It told you. Teleport to Yak to let Claude handle them, or fix them in Claude Code.'
+                    ? 'Yak does not act on these while the computer has the thread. It told you. Teleport to Yak to let Yak handle them, or fix them in Claude Code.'
                     : `Yak does not act on these while the computer has the thread. It told ${(teleport.ownerName ?? 'its owner').split(' ')[0]}.`}
             </p>
         </section>

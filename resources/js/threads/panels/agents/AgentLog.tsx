@@ -64,7 +64,7 @@ export function AgentLog({ agent, renderNested, heading, size = 'comfortable' }:
     if (steps.length === 0) {
         return (
             <p className="text-[13px] text-muted" data-testid="agent-log-empty">
-                {isRunning(agent) ? 'No steps yet. They show here as the agent works.' : 'This agent left no steps.'}
+                {isRunning(agent) ? 'No steps yet. They show here as the helper works.' : 'This helper left no steps.'}
             </p>
         );
     }

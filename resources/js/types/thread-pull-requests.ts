@@ -16,6 +16,7 @@ export type PullRequestRow = {
     state: 'open' | 'merged' | 'closed';
     closedAt: string | null;
     ci: { status: string; passedChecks: number; totalChecks: number; checks: PullRequestCheck[] } | null;
+    hasUnansweredChecks: boolean;
     mergeAfter: { repo: string; number: number | null; reason: string | null } | null;
     siblingBlock: string | null;
     canAskToFix: boolean;
@@ -29,7 +30,7 @@ export type RepositoryWithoutPullRequest = {
 };
 
 export type ThreadPullRequestsData = {
-    state: 'none' | 'waiting_for_ci' | 'blocked' | 'ready' | 'partial' | 'done';
+    state: 'none' | 'waiting_for_ci' | 'blocked' | 'no_answer' | 'ready' | 'partial' | 'done';
     banner: { title: string; body: string; tone: 'info' | 'danger' | 'success' };
     openCount: number;
     totalCount: number;

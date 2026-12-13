@@ -4,9 +4,11 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'childResults' | 'actions' | 'comments' | 'decisions'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions'>>;
 
-const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started']);
+const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
+
+const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away']);
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write']);
 
@@ -19,6 +21,20 @@ const toolVerbs: Record<string, [string, string, string]> = {
     Grep: ['Searched', 'pattern', 'patterns'],
     Glob: ['Searched', 'pattern', 'patterns'],
 };
+
+const ownToolPrefix = 'mcp__yak__';
+
+/** Yak's own tools draw a card, a line or a row of the board instead of a step; only looking up other threads is a step. */
+const ownToolSteps: Record<string, string> = { find_threads: 'Looked for other threads', read_thread: 'Read another thread' };
+
+const isShownElsewhere = (name: string): boolean => name.startsWith(ownToolPrefix) && !(name.slice(ownToolPrefix.length) in ownToolSteps);
+
+/** `mcp__linear__get_issue` as "linear: get issue"; the name of a built-in tool stays. */
+function toolName(name: string): string {
+    const [, server, action] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+
+    return server === undefined ? name : server === 'yak' ? (ownToolSteps[action] ?? action) : `${server.replaceAll('_', ' ')}: ${action.replaceAll('_', ' ')}`;
+}
 
 function lineCount(value: unknown): number {
     return typeof value === 'string' && value !== '' ? value.split('\n').length : 0;
@@ -33,7 +49,7 @@ function toolLabel(tool: ToolUse): string {
     const pick = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
 
     return (
-        (tool.name === 'Bash' ? pick('command') : tool.name === 'Grep' || tool.name === 'Glob' ? pick('pattern') : tool.name === 'WebFetch' ? pick('url') : pick('file_path')) || tool.name
+        (tool.name === 'Bash' ? pick('command') : tool.name === 'Grep' || tool.name === 'Glob' ? pick('pattern') : tool.name === 'WebFetch' ? pick('url') : pick('file_path')) || toolName(tool.name)
     );
 }
 
@@ -45,7 +61,7 @@ function toStep(tool: ToolUse, result: ToolResult | undefined): StepView {
         key: `tool:${tool.id}`,
         logId: null,
         category: toolCategories[tool.name] ?? 'command',
-        tool: tool.name,
+        tool: tool.name.startsWith('mcp__') ? '' : tool.name,
         label,
         durationMs: null,
         exitCode: null,
@@ -95,7 +111,7 @@ function editItem(messageId: string, sequence: number, edits: ToolUse[]): Conver
         });
     });
 
-    return { kind: 'edits', key: `edits:${messageId}`, sequence, role: 'assistant', files: [...files], added, removed };
+    return { kind: 'edits', key: `edits:${messageId}`, sequence, role: 'assistant', files: [...files], added, removed, editCount: edits.length };
 }
 
 function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>, sequence: number, results: Map<string, ToolResult>, model: string | undefined): ConversationItem[] {
@@ -122,6 +138,10 @@ function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>
 
     entry.blocks.forEach((block, index) => {
         if (block.type === 'tool_use') {
+            if (isShownElsewhere(block.name)) {
+                return;
+            }
+
             if (agentTools.has(block.name)) {
                 closeRun();
                 const described = block.input.description ?? block.input.name ?? block.input.workflow;
@@ -236,10 +256,14 @@ export function projectConversation(state: Source, entrySequences: number[], ent
     });
 
     (state.childResults ?? []).forEach(({ sequence, data }) => {
-        items.push({ kind: 'childResult', key: `child-result:${data.id}`, sequence, role: 'assistant', childResult: data });
+        items.push({ kind: 'childResult', key: `child-result:${data.id}`, sequence, role: 'assistant', at: data.at, childResult: data });
     });
 
-    (state.actions ?? []).filter(({ data }) => knownActionKinds.has(data.kind)).forEach(({ sequence, at, data }) => {
+    (state.stackMessages ?? []).forEach(({ sequence, data }) => {
+        items.push({ kind: 'stackMessage', key: `stack:${sequence}`, sequence, role: 'assistant', at: data.at, stackMessages: [data] });
+    });
+
+    (state.actions ?? []).filter(({ data }) => knownActionKinds.has(data.kind) || planActionKinds.has(data.kind)).forEach(({ sequence, at, data }) => {
         items.push({ kind: 'action', key: `action:${sequence}`, sequence, role: 'assistant', at, action: data });
     });
 
@@ -248,7 +272,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
     });
 
     (state.decisions ?? []).forEach(({ sequence, at, data, variantsSequence, pickSequence }) => {
-        items.push({ kind: 'decision', key: `decision:${data.id}`, sequence, role: 'assistant', at, decision: data });
+        // A choice starts with its two pages; only a conflict asks first whose request goes first.
+        if (data.kind !== 'choice') {
+            items.push({ kind: 'decision', key: `decision:${data.id}`, sequence, role: 'assistant', at, decision: data });
+        }
 
         if (variantsSequence !== null) {
             items.push({ kind: 'decisionVariants', key: `decision-variants:${data.id}`, sequence: variantsSequence, role: 'assistant', at, decision: data });

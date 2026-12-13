@@ -134,7 +134,6 @@ it('answers 404 on the routes that must never be reachable', function (string $n
     'auth.google',
     'login',
     'letmein',
-    'mcp.store',
     'threads.messages.store',
     'threads.agents.stop',
     'threads.agents.stop-all',

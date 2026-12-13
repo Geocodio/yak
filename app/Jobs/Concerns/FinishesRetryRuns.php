@@ -22,6 +22,7 @@ use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\YakPersonality;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -29,6 +30,8 @@ use Throwable;
 trait FinishesRetryRuns
 {
     use CompletesTeleportTurns;
+    use EndsHeldTurns;
+    use KnowsPushedTurns;
 
     private function finishRetryResult(Repository $repository, AgentRunResult $result, SandboxShell $sandbox, string $containerName, RunRecorder $recorder): void
     {
@@ -92,7 +95,11 @@ trait FinishesRetryRuns
                 return;
             }
 
-            if ($repository->settings()->ciSystem() !== 'none' && ! $this->branchDiffersFromRemote($sandbox, $containerName, $workspacePath)) {
+            if ($this->endsHeld($result->resultSummary)) {
+                return;
+            }
+
+            if ($repository->settings()->ciSystem() !== 'none' && ! $this->branchDiffersFromRemote($sandbox, $containerName, $workspacePath) && ! $this->isCommitOfTurnPushed($sandbox, $containerName)) {
                 $this->rerunCiOnUnchangedBranch($repository, $result);
 
                 return;
@@ -105,11 +112,13 @@ trait FinishesRetryRuns
             $this->task->update($this->postAgentUpdate($repository, $result));
 
             // Force push from sandbox (retry overwrites the previous attempt)
-            $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$this->task->branch_name}", timeout: 60);
+            ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath): void {
+                $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$this->task->branch_name}", timeout: 60);
 
-            if ($pushResult->exitCode() !== 0) {
-                throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
-            }
+                if ($pushResult->exitCode() !== 0) {
+                    throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
+                }
+            });
 
             app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
 

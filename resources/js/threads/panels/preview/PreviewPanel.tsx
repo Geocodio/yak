@@ -1,33 +1,63 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
 import { outputTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
+import { FileText } from 'lucide-react';
+import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
 import { FollowChip } from './FollowChip';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
 import { AppPreviewView } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
-import { PreviewStateCard } from './PreviewStateCard';
+import { PreviewCard, PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
 import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
-import { variantFiles } from '@/threads/decisions/decisionWords';
+import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
 import { usePreviewStatus } from './usePreviewStatus';
 import type { ThreadPreviewState } from '@/types/threads';
 
 const LIVE_PILL_MILLISECONDS = 4_000;
+const TARGET_KEY = 'yak.preview.target.';
+
+/** What the person looked at last in this thread, for this browser tab only, so that a reload shows it again. */
+function rememberedTarget(threadId: string): string | null {
+    try {
+        return window.sessionStorage.getItem(TARGET_KEY + threadId);
+    } catch {
+        return null;
+    }
+}
+
+function rememberTarget(threadId: string, id: string | null): void {
+    if (id === null) {
+        return;
+    }
+
+    try {
+        window.sessionStorage.setItem(TARGET_KEY + threadId, id);
+    } catch {
+        // Without storage the preview starts with its first choice again.
+    }
+}
 
 export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
     const preview = thread.preview;
+    const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
-    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? []), [thread.id, preview.targets, sharedFiles]);
-    const [selectedId, setSelectedId] = useState('app');
+    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? [], hasRepository), [thread.id, preview.targets, sharedFiles, hasRepository]);
+    const [chosenId, setSelectedId] = useState<string | null>(() => rememberedTarget(thread.id));
+    // Two pages that wait for a pick come first, until the person looks at something else.
+    const openChoice = decisions?.find((decision) => decision.kind === 'choice' && decision.state === 'variants');
+    const choiceFile = openChoice === undefined ? null : variantFiles(openChoice, sharedFiles ?? []).a;
+    const selectedId = chosenId ?? (choiceFile === null ? 'app' : `file:${choiceFile.id}`);
+    useEffect(() => rememberTarget(thread.id, chosenId), [thread.id, chosenId]);
     const { isLayerOn } = useMultiplayer(thread);
     const selected = targetFor(targets, selectedId);
     const target = preview.targets.find((candidate) => candidate.threadId === (selected.threadId ?? thread.id)) ?? preview.targets[0];
@@ -59,9 +89,32 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
         setSelectedId(id);
     }} openNoteCounts={openNoteCounts} /> : null;
     // While a decision waits for a pick, the file it is about shows both variants instead of itself.
-    const variantsDecision = selected.kind === 'file' && selected.file !== null ? decisions?.find((decision) => decision.state === 'variants' && decision.file?.artifactId === selected.file?.id) : undefined;
+    const selectedFile = selected.kind === 'file' ? selected.file : null;
+    const variantsDecision = selectedFile === null ? undefined : decisions?.find((decision) => showsVariantsFor(decision, selectedFile));
+    const waitingChoiceId = useRef<number | null>(null);
+    // After the pick, wherever it was made, the picked page is the one to look at.
+    useEffect(() => {
+        if (variantsDecision !== undefined) {
+            waitingChoiceId.current = variantsDecision.id;
+
+            return;
+        }
+
+        const settled = decisions?.find((decision) => decision.id === waitingChoiceId.current);
+        waitingChoiceId.current = null;
+
+        if (settled !== undefined && (settled.pick === 'a' || settled.pick === 'b')) {
+            const picked = variantFiles(settled, sharedFiles ?? [])[settled.pick];
+
+            if (picked !== null) {
+                setSelectedId(`file:${picked.id}`);
+            }
+        }
+    }, [variantsDecision]);
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
-    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial);
+    // Without a repository there is no app to run: the panel is for the pages that Yak shares.
+    const isEmpty = !hasRepository && selected.kind === 'app';
+    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty);
     const [path, setPath] = useState('/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
     const [reloadKey, setReloadKey] = useState(0);
@@ -117,6 +170,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     key={variantsDecision.id}
                     thread={thread}
                     decision={variantsDecision}
+                    selectedFileId={selectedFile?.id ?? null}
                     files={variantFiles(variantsDecision, sharedFiles ?? [])}
                     notes={notes}
                     isLayerOn={isLayerOn}
@@ -135,6 +189,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     focusToken={previewRequest?.id ?? 0}
                     follow={follow}
                 />
+            ) : isEmpty ? (
+                <PreviewCard testId="preview-empty" icon={<FileText size={17} aria-hidden="true" />} title="No page yet" subtitle="Pages that Yak shares here open in this panel." />
             ) : (
                 <>
             <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />

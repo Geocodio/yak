@@ -23,7 +23,9 @@ class RecordChildOutcome
         $child = $this->childOf($event->run->thread_id);
 
         if ($child !== null && $this->claimOutcome($event->run)) {
-            $this->record($event->run, fn () => $this->recorder->recordFinished($child, $event->run));
+            $this->record($event->run, fn () => $event->run->endedInError()
+                ? $this->recorder->recordFailed($child, $event->run)
+                : $this->recorder->recordFinished($child, $event->run));
             $this->cards->publish($child);
         }
     }

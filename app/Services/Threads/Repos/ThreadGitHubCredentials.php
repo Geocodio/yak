@@ -3,11 +3,15 @@
 namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
+use App\Exceptions\PushRightNotTaken;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\ThreadPublishGuard;
+use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -16,7 +20,8 @@ use Throwable;
 /**
  * Gives a thread sandbox its GitHub tokens. The git credential helper holds
  * a token with contents write limited to the thread's repositories (the
- * sandbox pushes work in progress). The agent's `gh` wrapper holds the
+ * sandbox pushes work in progress), and only contents read while the work of
+ * a private thread waits for its owner. The agent's `gh` wrapper holds the
  * installation-wide agent token, which writes issues and pull requests and
  * reads everything else (see AppService::getAgentInstallationToken).
  * Token values travel on stdin only and never appear in a command line.
@@ -30,56 +35,56 @@ class ThreadGitHubCredentials
     /** Installation tokens live an hour; anything older than this is replaced before Yak or Claude pushes. */
     private const FRESH_SECONDS = 45 * 60;
 
+    private const LIFETIME_SECONDS = 60 * 60;
+
+    /** Longer than the calls to GitHub and the sandbox for one change take. */
+    private const LOCK_SECONDS = 120;
+
+    private const LOCK_WAIT_SECONDS = 15;
+
     private const CREDENTIAL_HELPER = '!f() { echo protocol=https; echo host=github.com; echo username=x-access-token; echo "password=$(cat ' . self::GIT_TOKEN_FILE . ')"; }; f';
 
     public function __construct(private AppService $github, private SandboxManager $sandboxes) {}
 
+    /** Mints fresh tokens whatever the sandbox holds. */
     public function install(Thread $thread): void
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
-
-        if ($installationId === 0) {
-            return;
-        }
-
-        $names = $this->repositoryNames($thread);
-
-        $gitPermissions = ['contents' => 'write', 'metadata' => 'read'];
-
-        // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
-        // and refuses to mint a token asking for a permission the installation has not accepted.
-        if (($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
-            $gitPermissions['workflows'] = 'write';
-        }
-
-        $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
-        $ghToken = $this->github->getAgentInstallationToken($installationId);
-
-        $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
-        $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
-
-        $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
-
-        if ($configured->failed()) {
-            throw new RuntimeException('Could not configure the git credential helper in the sandbox');
-        }
-
-        Cache::put($this->freshKey($thread), true, self::FRESH_SECONDS);
+        $this->exclusively($thread, $this->write(...));
     }
 
     /**
      * Mints new tokens when the ones in the sandbox may have expired, so a push long after the last turn or
-     * restore still authenticates. Only a real sandbox holds tokens.
+     * restore still authenticates, and when the thread may push now and could not before, or the other way round.
+     * Only a real sandbox holds tokens.
      */
-    public function ensureFresh(Thread $thread): void
+    public function renew(Thread $thread): void
     {
-        if (! $this->sandboxes instanceof IncusThreadSandboxManager || Cache::has($this->freshKey($thread))) {
+        if (! $this->sandboxes instanceof IncusThreadSandboxManager) {
             return;
         }
 
+        $this->exclusively($thread, function (Thread $holder): void {
+            if (Cache::get($this->freshKey($holder)) !== $this->gitAccess($holder)) {
+                $this->write($holder);
+            }
+        });
+    }
+
+    /**
+     * {@see renew()} for a caller that can go on without GitHub. It only throws when a thread that may not push could
+     * keep a token that pushes.
+     */
+    public function ensureFresh(Thread $thread): void
+    {
         try {
-            $this->install($thread);
+            $this->renew($thread);
         } catch (Throwable $exception) {
+            $holder = $this->holder($thread);
+
+            if ($this->gitAccess($holder) === 'read') {
+                $this->removeGitToken($holder);
+            }
+
             // The current token may still work; the push reports its own failure if it does not.
             Log::warning('Refreshing the sandbox GitHub token failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
@@ -91,15 +96,130 @@ class ThreadGitHubCredentials
         Cache::forget($this->freshKey($thread));
     }
 
-    private function freshKey(Thread $thread): string
-    {
-        return "thread-git-token-fresh:{$thread->id}";
-    }
-
     /** Mints fresh tokens, for a repository added to a running thread. */
     public function refresh(Thread $thread): void
     {
         $this->install($thread);
+    }
+
+    private function write(Thread $thread): void
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+
+        if ($installationId === 0) {
+            return;
+        }
+
+        $access = $this->gitAccess($thread);
+
+        if ($access === 'read') {
+            $this->takePushTokensBack($thread);
+        }
+
+        $names = $this->repositoryNames($thread);
+
+        // A thread that works only in the workspace has no repository to give tokens for.
+        if ($names === []) {
+            return;
+        }
+
+        $gitPermissions = ['contents' => $access, 'metadata' => 'read'];
+
+        // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
+        // and refuses to mint a token asking for a permission the installation has not accepted.
+        if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            $gitPermissions['workflows'] = 'write';
+        }
+
+        $gitToken = $this->github->getScopedInstallationToken($installationId, $names, $gitPermissions);
+
+        if ($access === 'write') {
+            $this->rememberPushToken($thread, $gitToken);
+        }
+
+        $ghToken = $this->github->getAgentInstallationToken($installationId);
+
+        $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
+        $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
+
+        $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
+
+        if ($configured->failed()) {
+            throw new RuntimeException('Could not configure the git credential helper in the sandbox');
+        }
+
+        Cache::put($this->freshKey($thread), $access, self::FRESH_SECONDS);
+    }
+
+    /**
+     * The file goes first, so nothing that fails later leaves a token that pushes. A copy that somebody made of it ends
+     * at GitHub; when GitHub is away, the token stays on the list for the next try.
+     */
+    private function takePushTokensBack(Thread $thread): void
+    {
+        Cache::forget($this->freshKey($thread));
+        $this->removeGitToken($thread);
+
+        foreach (array_keys($this->livePushTokens($thread)) as $encrypted) {
+            $this->github->revokeInstallationToken(Crypt::decryptString($encrypted));
+        }
+
+        Cache::forget($this->pushTokensKey($thread));
+    }
+
+    private function removeGitToken(Thread $thread): void
+    {
+        if ($this->sandboxes->exec($thread, ['rm', '-f', self::GIT_TOKEN_FILE])->failed()) {
+            throw new PushRightNotTaken;
+        }
+    }
+
+    private function rememberPushToken(Thread $thread, string $token): void
+    {
+        Cache::put($this->pushTokensKey($thread), [...$this->livePushTokens($thread), Crypt::encryptString($token) => now()->addSeconds(self::LIFETIME_SECONDS)->timestamp], self::LIFETIME_SECONDS);
+    }
+
+    /**
+     * @return array<string, int> when each token ends, by its encrypted value
+     */
+    private function livePushTokens(Thread $thread): array
+    {
+        return array_filter(Cache::get($this->pushTokensKey($thread), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
+    }
+
+    /**
+     * One change of tokens at a time, seen with the rights the thread has now: the caller may hold a thread from before
+     * it became private.
+     *
+     * @param  Closure(Thread): void  $change
+     */
+    private function exclusively(Thread $thread, Closure $change): void
+    {
+        $holder = $this->holder($thread);
+
+        Cache::lock("thread-git-token:{$holder->id}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, fn () => $change($this->holder($holder)));
+    }
+
+    /** The thread whose sandbox gets the tokens, as it is now. A Research sub-thread works in the sandbox of its parent. */
+    private function holder(Thread $thread): Thread
+    {
+        return Thread::query()->withoutGlobalScopes()->findOrFail($thread->sharesParentSandbox() ? $thread->parent_thread_id : $thread->id);
+    }
+
+    /** What the git token of the sandbox may do with the contents of the repositories. */
+    private function gitAccess(Thread $thread): string
+    {
+        return ThreadPublishGuard::holdsBack($thread) ? 'read' : 'write';
+    }
+
+    private function pushTokensKey(Thread $thread): string
+    {
+        return "thread-git-push-tokens:{$thread->id}";
+    }
+
+    private function freshKey(Thread $thread): string
+    {
+        return "thread-git-token-fresh:{$thread->id}";
     }
 
     /**
@@ -107,11 +227,10 @@ class ThreadGitHubCredentials
      */
     private function repositoryNames(Thread $thread): array
     {
-        $slugs = $thread->repositories()->pluck('repo')->all();
-
-        if ($slugs === []) {
-            $slugs = [$thread->repo];
-        }
+        $slugs = array_values(array_filter(
+            $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
+            fn (string $slug): bool => $slug !== Repository::WORKSPACE_SLUG,
+        ));
 
         return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
     }

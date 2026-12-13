@@ -14,7 +14,7 @@ require_once __DIR__ . '/../Support/NewPageFixtures.php';
 function phonePage(Thread $thread, int $width = 390, int $height = 844): mixed
 {
     $page = visit(route('threads.show', $thread));
-    $page->resize($width, $height)->assertVisible('[data-testid="thread-composer"]');
+    $page->resize($width, $height)->assertVisible('[data-testid="thread-composer"], [data-testid="thread-closed-card"]');
 
     return $page;
 }
@@ -42,15 +42,17 @@ it('says what the thread is waiting for or why it stopped in the pill', function
     $pill = fn (Thread $thread) => settled(phonePage($thread), "document.querySelector('[data-testid=\"thread-phone-pill\"]')", "document.querySelector('[data-testid=\"thread-phone-pill\"]')?.textContent");
 
     expect($pill(seedCoOwnerCardThread($this->viewer)))->toBe('PR held for a co-owner');
-    expect($pill(seedStopCardThread()))->toBe('Stopped');
+    expect($pill(seedStopCardThread()))->toBe('Failed');
 
     [$failed, $task] = seedConversationThread([], ['status' => 'failed', 'pr_url' => null, 'pr_number' => null, 'pr_opened_at' => null, 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'CI failed twice.']);
     TaskLog::create(['yak_task_id' => $task->id, 'level' => 'info', 'message' => 'CI result received', 'metadata' => ['passed' => false], 'created_at' => now()]);
-    expect($pill($failed))->toBe('Stopped, CI failed');
+    expect($pill($failed))->toBe('CI failed');
 
     [$closed] = seedConversationThread(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
-    withPullRequest($closed, 'merged');
     expect($pill($closed))->toBe('Closed');
+
+    withPullRequest($closed, 'merged');
+    expect($pill($closed))->toBe('Merged');
 });
 
 it('never prints "unknown" for a thread without a repository', function () {
@@ -194,7 +196,7 @@ it('scrolls a card that grows into view when the reader is at the bottom, and of
 
 it('gives every phone control a 44 px target', function () {
     $page = phonePage(seedStopCardThread());
-    $page->click('[data-testid="thread-composer-input"]');
+    clickWhenReady($page, '[data-testid="thread-composer-input"]');
     $sizes = settled($page, 'document.querySelector(\'[data-testid="thread-composer-tools"]\')?.getClientRects().length > 0', '(() => { const heights = (selector) => [...document.querySelectorAll(selector)].filter((element) => element.getClientRects().length > 0).map((element) => Math.round(element.getBoundingClientRect().height)); const widths = (selector) => [...document.querySelectorAll(selector)].filter((element) => element.getClientRects().length > 0).map((element) => Math.round(element.getBoundingClientRect().width)); return { tabs: heights(\'[data-testid^="thread-phone-tab-"]:not([data-testid$="dot"])\'), tools: heights(\'[data-testid="thread-composer-tools"] button\'), toolWidths: widths(\'[data-testid="thread-composer-tools"] button\'), toggle: [heights(\'[data-testid="mobile-nav-toggle"]\')[0], widths(\'[data-testid="mobile-nav-toggle"]\')[0]], send: heights(\'[data-testid="thread-send"]\') }; })()');
 
     expect($sizes['tabs'])->not->toBeEmpty()->each->toBeGreaterThanOrEqual(44)
@@ -211,6 +213,7 @@ it('gives every phone control a 44 px target', function () {
 
 it('tabs from the field to Send first, then through the tools, in the order they are drawn', function () {
     $page = phonePage(seedStopCardThread());
+    waitUntilPresent($page, '[data-testid="thread-composer-input"]');
     $page->keys('[data-testid="thread-composer-input"]', 'x');
     $order = settled($page, 'document.querySelector(\'[data-testid="thread-send"]\') && !document.querySelector(\'[data-testid="thread-send"]\').disabled', '1');
 

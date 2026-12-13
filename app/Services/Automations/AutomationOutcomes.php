@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Services\Automations;
+
+use App\Enums\AutomationRunState;
+use App\Enums\ThreadCloseReason;
+use App\Models\Automation;
+use App\Models\AutomationRun;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadFamilyWork;
+
+/**
+ * What a run came to: nothing to report, a result, or a failure. Two failures in a row pause the automation.
+ */
+class AutomationOutcomes
+{
+    public function __construct(
+        private readonly AutomationNotice $notice,
+        private readonly ThreadCloser $closer,
+        private readonly ThreadFamilyWork $familyWork,
+    ) {}
+
+    /**
+     * The agent ended its run with `finish_run`. Only a run that works can end; a repeat of the call changes nothing.
+     */
+    public function finish(AutomationRun $run, Thread $thread, string $outcome, ?string $headline): bool
+    {
+        if ($run->state !== AutomationRunState::Running) {
+            return false;
+        }
+
+        $headline = trim((string) $headline);
+
+        if ($outcome === 'result') {
+            $headline = $headline === '' ? 'Something came up.' : $headline;
+            $run->forceFill(['state' => AutomationRunState::Result, 'headline' => $headline, 'finished_at' => now()])->save();
+            $this->notice->tellResult($run, $thread, $headline);
+        } else {
+            $run->forceFill(['state' => AutomationRunState::Quiet, 'headline' => null, 'finished_at' => now()])->save();
+        }
+
+        return true;
+    }
+
+    /**
+     * The turn ended. A quiet run closes its thread now that its sandbox is no longer in use, and a run that
+     * ended without a report is told as a result, because a person has to look at it.
+     */
+    public function turnEnded(Thread $thread, TaskRun $turn): void
+    {
+        $run = $this->runOf($thread, $turn);
+
+        if ($run === null) {
+            return;
+        }
+
+        if ($run->state === AutomationRunState::Running) {
+            $this->finish($run, $thread, 'result', 'The run ended without a report.');
+        }
+
+        if ($run->refresh()->state === AutomationRunState::Quiet && $thread->isOpen() && $this->familyWork->reasonToStayOpen($thread) === null) {
+            $this->closer->close($thread, ThreadCloseReason::AutomationQuiet->value);
+        }
+    }
+
+    public function turnFailed(Thread $thread, TaskRun $turn): void
+    {
+        $run = $this->runOf($thread, $turn);
+
+        if ($run !== null && $run->state === AutomationRunState::Running) {
+            $this->failed($run, 'The run failed.');
+        }
+    }
+
+    public function failed(AutomationRun $run, string $sentence): AutomationRun
+    {
+        $run->forceFill(['state' => AutomationRunState::Failed, 'headline' => $sentence, 'finished_at' => now()])->save();
+        $automation = $run->automation;
+        $lastTwo = $automation->runs()->whereIn('state', [AutomationRunState::Failed, AutomationRunState::Result, AutomationRunState::Quiet])->latest('id')->limit(2)->get();
+
+        if ($lastTwo->count() === 2 && $lastTwo->every(fn (AutomationRun $each): bool => $each->state === AutomationRunState::Failed)) {
+            $this->pause($automation, 'Two runs in a row failed.');
+        }
+
+        return $run;
+    }
+
+    /**
+     * A person took the waiting message of the run out of the queue, so the run never works and the next one may start.
+     */
+    public function removed(AutomationRun $run, ?User $person): void
+    {
+        $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $person === null ? 'Removed' : "Removed by {$person->name}", 'finished_at' => now()])->save();
+    }
+
+    public function pauseWithoutRun(Automation $automation, AutomationRun $run, string $reason): AutomationRun
+    {
+        $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $reason, 'finished_at' => now()])->save();
+        $this->pause($automation, $reason);
+
+        return $run;
+    }
+
+    public function pause(Automation $automation, string $reason): void
+    {
+        if (! $automation->is_active) {
+            return;
+        }
+
+        $automation->forceFill(['is_active' => false, 'paused_reason' => $reason, 'next_run_at' => null])->save();
+        $this->notice->tellCreator($automation, "paused. {$reason}");
+    }
+
+    /**
+     * The run of the thread, unless the turn came before the run began, or the run moved on to another thread with its
+     * conversation: a turn that ends while the run still waits never settles it.
+     */
+    private function runOf(Thread $thread, TaskRun $turn): ?AutomationRun
+    {
+        $run = $thread->automation_run_id === null ? null : AutomationRun::query()->with('automation')->find($thread->automation_run_id);
+
+        return $run !== null && in_array($run->thread_id, [null, $thread->id], true) && $run->hasBegunBy($turn) ? $run : null;
+    }
+}

@@ -5,6 +5,7 @@ import { MessageWithAttachments } from '@/components/attachments/Attachments';
 import { Prose } from '@/components/Prose';
 import { effortLabel } from '@/components/accounts/accountAppearance';
 import { AnsweredQuestionsCard } from '@/components/threads/conversation/AnsweredQuestionsCard';
+import { EmailRequestBody } from '@/components/threads/conversation/EmailRequestBody';
 import { ChannelCard } from '@/components/threads/conversation/ChannelCard';
 import { ReviewFeedback, ReviewStateBadge } from '@/components/threads/conversation/ReviewFeedback';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
@@ -25,14 +26,14 @@ const INTENT_CAPTIONS: Record<NonNullable<ThreadMessage['intent']>, string> = {
     record_walkthrough_and_open_pr: 'Sent from the Open PR menu: record a walkthrough and open the PR',
 };
 
-export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
+export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, showsModel = true, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; showsModel?: boolean; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
     const [isExpanded, setIsExpanded] = useState(false);
-    const isLong = !message.review && !message.answeredQuestions && !message.noteSet && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
+    const isLong = !message.email && !message.review && !message.answeredQuestions && !message.noteSet && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
 
     const avatarUrl = message.review?.avatarUrl ?? message.channelCard?.avatarUrl ?? null;
     const body = (
         <MessageWithAttachments attachments={message.attachments} onOpenMedia={onOpenMedia}>
-            {message.review ? <ReviewFeedback review={message.review} /> : message.answeredQuestions ? <AnsweredQuestionsCard answered={message.answeredQuestions} /> : message.noteSet ? <NoteSetCard noteSet={message.noteSet} notes={notes} isLayerOn={isLayerOn} onShowPin={onShowNotePin} /> : <Prose html={message.bodyHtml} className={cn(!message.channelCard && 'mt-1', isLong && !isExpanded && 'max-sm:line-clamp-5')} />}
+            {message.review ? <ReviewFeedback review={message.review} /> : message.answeredQuestions ? <AnsweredQuestionsCard answered={message.answeredQuestions} /> : message.noteSet ? <NoteSetCard noteSet={message.noteSet} notes={notes} isLayerOn={isLayerOn} onShowPin={onShowNotePin} /> : message.email ? <EmailRequestBody email={message.email} className={cn(!message.channelCard && 'mt-1')} /> : <Prose html={message.bodyHtml} className={cn(!message.channelCard && 'mt-1', isLong && !isExpanded && 'max-sm:line-clamp-5')} />}
         </MessageWithAttachments>
     );
 
@@ -51,7 +52,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             id={`message-${message.uuid ?? message.id}`}
             className="flex gap-3 rounded-[10px]"
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
-            title={pending ? 'Claude reads this as soon as it can.' : undefined}
+            title={pending ? 'Yak reads this as soon as it can.' : undefined}
         >
             <span className="mt-0.5 shrink-0">
                 <PersonAvatar name={message.author?.name ?? message.authorName} avatarUrl={avatarUrl ?? message.author?.avatarUrl ?? null} size={24} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
@@ -59,7 +60,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
                     <a href={`#message-${message.uuid ?? message.id}`} className="font-medium text-body hover:underline" data-testid="thread-message-link">{message.author?.name ?? message.authorName}</a>
-                    {message.answeredQuestions && <span className="text-faint">{message.answeredQuestions.cancelled ? (message.answeredQuestions.questions.length === 1 ? "cancelled Claude's question" : "cancelled Claude's questions") : message.answeredQuestions.leftToClaude ? 'left the choice to Claude' : message.answeredQuestions.questions.length === 1 ? "answered Claude's question" : "answered Claude's questions"}</span>}
+                    {message.answeredQuestions && <span className="text-faint">{message.answeredQuestions.cancelled ? (message.answeredQuestions.questions.length === 1 ? "cancelled Yak's question" : "cancelled Yak's questions") : message.answeredQuestions.leftToClaude ? 'left the choice to Yak' : message.answeredQuestions.questions.length === 1 ? "answered Yak's question" : "answered Yak's questions"}</span>}
                     {message.via && (
                         <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-via">
                             {message.review?.state ? 'reviewed in' : message.isReply && message.channelCard?.channel === 'linear' ? 'commented in' : message.isReply ? 'replied in' : message.authorName === 'Yak' ? 'from' : 'via'}
@@ -82,12 +83,12 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                         </span>
                     )}
                     {pending && (
-                        <span className="inline-flex items-center gap-1 text-faint" data-testid="thread-message-not-read">
-                            <Clock className="size-3" aria-hidden />
+                        <span className="inline-flex items-baseline gap-1 text-faint" data-testid="thread-message-not-read">
+                            <Clock className="size-3 self-center" aria-hidden />
                             Not read yet
                         </span>
                     )}
-                    {message.model && <span className="rounded-pill bg-panel-2 px-2 py-0.5 text-[11px] text-muted">{modelLabels[message.model] ?? message.model}{message.effort ? ` · ${effortLabel(message.effort)}` : ''}</span>}
+                    {showsModel && message.model && <span className="rounded-pill bg-panel-2 px-2 py-0.5 text-[11px] text-muted">{modelLabels[message.model] ?? message.model}{message.effort ? ` · ${effortLabel(message.effort)}` : ''}</span>}
                 </div>
                 {message.channelCard && !message.review ? (
                     <ChannelCard card={message.channelCard}>{body}</ChannelCard>

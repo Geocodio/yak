@@ -137,7 +137,10 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
 
         connection.bind('state_change', onStateChange);
 
-        echo.private(`thread.${threadId}`).listen('.thread.event', onEvent);
+        echo.private(`thread.${threadId}`)
+            .listen('.thread.event', onEvent)
+            // Events arrive live only from here on; those since the last catch-up reached nobody.
+            .subscribed(() => void runner.request());
 
         void runner.request();
         const stopPolling = pollWhileVisible(() => {

@@ -45,6 +45,25 @@ it('waits for ci and chains merge after for open rows', function () {
         ->and($body['pullRequests'][1]['mergeAfter'])->toBe(['repo' => 'acme/api', 'number' => 412, 'reason' => 'This web app calls the new API.']);
 });
 
+it('does not call a pull request ready when its checks never answered', function () {
+    [$thread, $owner, , $web] = panelThread();
+    Repository::query()->update(['ci_system' => 'github_actions']);
+    $web->forceFill(['ci_status' => null, 'ci_finished_at' => now()])->save();
+    $panel = fn (): array => $this->actingAs($owner)->getJson("/threads/{$thread->public_id}/pull-requests")->assertOk()->json();
+
+    $body = $panel();
+    expect($body['state'])->toBe('no_answer')
+        ->and($body['banner'])->toBe(['title' => 'No answer from CI', 'body' => 'No check answered for the last commit in acme/web. Look at CI before you merge.', 'tone' => 'danger'])
+        ->and(array_column($body['pullRequests'], 'hasUnansweredChecks'))->toBe([false, true])
+        ->and($body['pullRequests'][1]['ci'])->toBeNull();
+
+    Repository::query()->where('slug', 'acme/web')->update(['ci_system' => 'none']);
+
+    $body = $panel();
+    expect($body['state'])->toBe('ready')->and($body['banner']['body'])->toBe('Merge in the order below.')
+        ->and(array_column($body['pullRequests'], 'hasUnansweredChecks'))->toBe([false, false]);
+});
+
 it('is partial when one pull request merged', function () {
     [$thread, $owner, $api] = panelThread();
     $api->forceFill(['pull_request_state' => 'merged'])->save();

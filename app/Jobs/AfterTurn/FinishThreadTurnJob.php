@@ -4,6 +4,8 @@ namespace App\Jobs\AfterTurn;
 
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\AgentRunResult;
+use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
@@ -15,10 +17,13 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Stacks\ChildOutcomeRecorder;
+use App\Services\Stacks\StackProgress;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadDiffCapture;
@@ -27,6 +32,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\TurnResult;
 use App\Services\Threads\UnpushedCommits;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\TaskContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -44,6 +50,11 @@ abstract class FinishThreadTurnJob implements ShouldQueue
     use Queueable;
 
     public int $timeout = 1800;
+
+    /** The job releases itself while its sandbox waits for a place, and waiting is never a failure. */
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
 
     public YakTask $task;
 
@@ -93,6 +104,12 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         $threadSandbox->holdAwake($thread, $this->timeout);
 
         try {
+            if ($this->isStartedAgain($run)) {
+                return;
+            }
+
+            $this->reopenTaskOfRerun($run, $thread);
+
             if ($this->taskIsTerminal($this->task) && ! $this->runsOnTerminalTask()) {
                 return;
             }
@@ -158,6 +175,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             }
 
             $this->afterTurn();
+            $this->removeChildSandbox($run, $thread);
 
             // A wrong-repository verdict sends the task back to intake: its page continues in a thread that waits for a repository.
             if ($movesToUnknownRepository) {
@@ -181,6 +199,14 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 } catch (\Throwable $e) {
                     report($e);
                 }
+
+                try {
+                    app(WalkthroughTurn::class)->afterTurn($thread->refresh(), $run->refresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
+                app(StackProgress::class)->check($thread->id);
             }
 
             $recorder->finish();
@@ -198,7 +224,15 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         }
 
         $this->task = $task;
-        $this->reportFailure($e?->getMessage() ?? 'Job failed without exception');
+
+        if (! $this->isStartedAgain($run)) {
+            $this->reportFailure($e?->getMessage() ?? 'Job failed without exception');
+        }
+
+        if ($run->thread !== null) {
+            $this->pushBeforeRemovingSandbox($run->thread);
+            $this->removeChildSandbox($run, $run->thread);
+        }
 
         // The finisher's own finally block never ran, so the activity ends here.
         try {
@@ -209,11 +243,80 @@ abstract class FinishThreadTurnJob implements ShouldQueue
     }
 
     /**
+     * Whether the thread already had its next turn after this one failed. The task is that turn's to finish then.
+     */
+    private function isStartedAgain(TaskRun $run): bool
+    {
+        return $run->endedInError() && TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '>', $run->id)->exists();
+    }
+
+    /**
+     * The turn that runs a sub-thread again finishes like a first one, also when its task had already ended without a
+     * result: the failed turn before it may write that end at any moment until now.
+     */
+    private function reopenTaskOfRerun(TaskRun $run, Thread $thread): void
+    {
+        if (! $thread->isChild()
+            || $run->kind !== TaskRunKind::Initial
+            || ! in_array($this->task->status, [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::AwaitingClarification], true)
+            || ! TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->exists()) {
+            return;
+        }
+
+        $this->task->update(['status' => TaskStatus::Pending, 'error_log' => null, 'completed_at' => null]);
+    }
+
+    /**
      * Whatever finisher ran, commits the turn left on the thread's branch go to the remote, so a later Open PR finds the branch.
      */
     private function pushUnpushedCommits(Thread $thread): void
     {
         app(UnpushedCommits::class)->push($thread);
+
+        $task = $this->task->fresh();
+
+        // A sub-thread with a pull request of its own may commit after its task ended without one, for example after a message.
+        // Commits after a pull request that was merged or closed take it off the task, and need the next one.
+        $needsPullRequest = ($thread->isChild() && $thread->opens_pull_request) || ($task?->pr_opened_at !== null && $task->pr_url === null);
+
+        if ($this->task->mode === TaskMode::Research || ($needsPullRequest && $this->taskIsTerminal($task))) {
+            app(OpenPullRequest::class)->openAfterTurn($thread->refresh());
+        }
+    }
+
+    /**
+     * A finisher that failed may have stopped before the push: the commits go to the remote now, and when that fails the thread says
+     * so and keeps its sandbox.
+     */
+    private function pushBeforeRemovingSandbox(Thread $thread): void
+    {
+        if (! $thread->isChild()) {
+            return;
+        }
+
+        try {
+            if (app(ThreadSandbox::class)->ensureAwake($thread->refresh())->ready) {
+                app(UnpushedCommits::class)->push($thread->refresh());
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * The last step of a sub-thread's finisher, also when the finisher fails: the sandbox goes once nothing runs or waits on it.
+     */
+    private function removeChildSandbox(TaskRun $run, Thread $thread): void
+    {
+        if (! $thread->isChild()) {
+            return;
+        }
+
+        try {
+            app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($thread->refresh(), $run->refresh(), $this->task);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function captureDiff(Thread $thread): void

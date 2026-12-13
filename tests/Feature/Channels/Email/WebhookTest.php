@@ -144,11 +144,14 @@ it('drops a reply to a Yak auto-reply', function () {
 });
 
 it('drops the 31st task in an hour for one user', function () {
+    // Each forward is a different mail: forwarding the same mail again is answered with a link instead.
+    $differentMail = fn (int $number): array => ['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail'))];
+
     foreach (range(1, 30) as $number) {
-        postEmail(headers: ['Message-ID' => "<forward-{$number}@hey.com>"])->assertCreated();
+        postEmail($differentMail($number), ['Message-ID' => "<forward-{$number}@hey.com>"])->assertCreated();
     }
 
-    postEmail(headers: ['Message-ID' => '<forward-31@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
+    postEmail($differentMail(31), ['Message-ID' => '<forward-31@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
     expect(YakTask::query()->count())->toBe(30);
 });
 
@@ -156,10 +159,10 @@ it('counts every task a multi-repo forward creates against the hourly limit', fu
     Repository::factory()->create(['slug' => 'acme-website', 'is_active' => true]);
 
     foreach (range(1, 15) as $number) {
-        postEmail(['TextBody' => forwardedEmailBody('gmail', 'Check acme and acme-website')], ['Message-ID' => "<multi-{$number}@hey.com>"])->assertCreated();
+        postEmail(['TextBody' => str_replace('Errors 1,718,278', "Errors {$number}", forwardedEmailBody('gmail', 'Check acme and acme-website'))], ['Message-ID' => "<multi-{$number}@hey.com>"])->assertCreated();
     }
 
-    postEmail(headers: ['Message-ID' => '<one-more@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
+    postEmail(['TextBody' => str_replace('Errors 1,718,278', 'Errors 99', forwardedEmailBody('gmail'))], ['Message-ID' => '<one-more@hey.com>'])->assertOk()->assertJson(['skipped' => 'rate_limited']);
     expect(YakTask::query()->count())->toBe(30);
 });
 

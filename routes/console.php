@@ -51,6 +51,7 @@ Schedule::command('yak:prune-thread-events')->daily();
 Schedule::command('yak:claude-accounts-expiry')->daily();
 Schedule::command('yak:deliver-stack-results')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:check-stack-usage')->everyFiveMinutes()->withoutOverlapping(30);
+Schedule::command('yak:run-automations')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:close-idle-threads')->hourly()->withoutOverlapping(120);

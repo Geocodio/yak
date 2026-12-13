@@ -124,7 +124,7 @@ class RepositoryController extends Controller
             ->groupBy('repo')
             ->pluck('count', 'repo');
 
-        $repos = Repository::query()
+        $repos = Repository::query()->selectable()
             ->withCount([
                 'tasks',
                 'tasks as tasks_recent_count' => fn ($query) => $query->where('created_at', '>=', now()->subDays(7)),

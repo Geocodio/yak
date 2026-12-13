@@ -82,6 +82,7 @@ class IncusThreadSandboxManager implements SandboxManager
                 $this->recordAddress($thread);
                 $this->taskSandboxes->pushMcpConfig($container);
                 $this->writeThreadEnv($thread);
+                $this->prepareEmptyWorkspace($thread);
 
                 return;
             }
@@ -89,6 +90,21 @@ class IncusThreadSandboxManager implements SandboxManager
         }
 
         throw SandboxCommandFailed::for('start (not ready within ' . $timeout . 's)', $probe ?? Process::result('', '', 1));
+    }
+
+    /**
+     * A thread that starts without a repository works in an empty folder that is a local git
+     * repository with no remote, so the agent's usual git commands and diffs keep working.
+     */
+    private function prepareEmptyWorkspace(Thread $thread): void
+    {
+        if (! $thread->isWorkspaceOnly()) {
+            return;
+        }
+
+        $workspace = (string) config('yak.sandbox.workspace_path', '/workspace');
+        $this->mustRun('prepare workspace', ['incus', 'exec', $this->containerName($thread), '--', 'sh', '-c', 'mkdir -p "$1" && chown ' . self::SANDBOX_USER . ' "$1"', 'sh', $workspace]);
+        $this->mustRun('prepare workspace', ['incus', 'exec', $this->containerName($thread), '--cwd', $workspace, '--env', 'HOME=/home/yak', '--', 'setpriv', '--reuid=' . self::SANDBOX_USER, '--regid=' . self::SANDBOX_USER, '--init-groups', '--', 'git', 'init', '--quiet']);
     }
 
     public function pause(Thread $thread): void

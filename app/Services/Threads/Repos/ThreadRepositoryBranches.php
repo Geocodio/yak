@@ -12,6 +12,14 @@ use App\Models\ThreadRepository;
  */
 class ThreadRepositoryBranches
 {
+    /**
+     * The `yak/` prefix is what routes CI results back to a thread.
+     */
+    public static function nameFor(Thread $thread): string
+    {
+        return 'yak/thread-' . $thread->id;
+    }
+
     public function assign(Thread $thread): void
     {
         if (blank($thread->branch)) {
@@ -26,6 +34,6 @@ class ThreadRepositoryBranches
 
     public function branchFor(Thread $thread, ThreadRepository $row): ?string
     {
-        return $row->branch ?? (filled($thread->branch) ? $thread->branch : null);
+        return $row->branch ?? (filled($thread->branch) ? $thread->branch : ($thread->isWorkspaceOnly() ? "yak/thread-{$thread->id}" : null));
     }
 }

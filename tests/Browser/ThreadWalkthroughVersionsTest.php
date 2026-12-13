@@ -68,7 +68,7 @@ it('links the latest walkthrough from the overview sidebar', function () {
         ->assertSeeIn('[data-testid="environment-walkthrough-earlier"]', '1 earlier');
 
     // The smooth scroll takes longer on a busy runner, so the check polls until the card is in view.
-    $page->click('[data-testid="environment-walkthrough-show"]')
+    $page->click('[data-testid="environment-walkthrough-play"]')
         ->assertScript("new Promise((resolve) => {
             const startedAt = Date.now();
             const check = () => {

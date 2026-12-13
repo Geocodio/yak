@@ -23,8 +23,7 @@ it('loosens the level after confirming', function () {
     fakeApprovalGitHub();
     $this->actingAs(User::factory()->create());
 
-    visit(route('repos.approvals.show', $repository))
-        ->click('[data-testid="approvals-level-3"]')
+    clickWhenReady(visit(route('repos.approvals.show', $repository)), '[data-testid="approvals-level-3"]')
         ->click('[data-testid="approvals-transmit"]')
         ->assertVisible('[data-testid="approvals-confirm"]')
         ->click('[data-testid="approvals-confirm"]')
@@ -42,8 +41,7 @@ it('tightens without a confirm', function () {
     fakeApprovalGitHub();
     $this->actingAs(User::factory()->create());
 
-    visit(route('repos.approvals.show', $repository))
-        ->click('[data-testid="approvals-level-2"]')
+    clickWhenReady(visit(route('repos.approvals.show', $repository)), '[data-testid="approvals-level-2"]')
         ->click('[data-testid="approvals-transmit"]')
         ->wait(1)
         ->assertMissing('[data-testid="approvals-confirm"]')
@@ -59,8 +57,7 @@ it('stands down in one click', function () {
     fakeApprovalGitHub();
     $this->actingAs(User::factory()->create());
 
-    visit(route('repos.approvals.show', $repository))
-        ->click('[data-testid="approvals-stand-down"]')
+    clickWhenReady(visit(route('repos.approvals.show', $repository)), '[data-testid="approvals-stand-down"]')
         ->wait(1)
         ->assertNoJavascriptErrors();
 

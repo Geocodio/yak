@@ -26,7 +26,7 @@ final class WelcomeData
         $registry = app(ChannelRegistry::class);
 
         return [
-            'hasRepository' => Repository::query()->where('is_active', true)->exists(),
+            'hasRepository' => Repository::selectable()->where('is_active', true)->exists(),
             'hasClaudeAccount' => collect(AccountPickerData::forUser($user)['accounts'])->contains(fn (array $account): bool => $account['usable']),
             'hasChannel' => collect(['slack', 'linear', 'sentry', 'email', 'github', 'drone'])
                 ->contains(fn (string $channel): bool => $registry->for($channel)?->enabled() ?? false),

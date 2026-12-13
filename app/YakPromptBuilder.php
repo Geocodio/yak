@@ -6,20 +6,25 @@ use App\Agents\ClaudeCodeOutputParser;
 use App\Channels\ChannelRegistry;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\TaskMode;
+use App\Enums\ThreadSource;
 use App\Facades\Prompts;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
+use App\Prompts\PlanningRules;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadPublishGuard;
 
 class YakPromptBuilder
 {
     /**
-     * Build the system prompt with channel-conditional sections.
+     * Build the system prompt with channel-conditional sections. A run without a thread (review, deep review, setup)
+     * reports and has no Yak tools, so it gets none of the rules about people, plans, questions and pull requests.
      */
-    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', bool $isThread = false): string
+    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null): string
     {
         $channelRules = self::buildChannelRules();
         $repoInstructions = self::resolveRepoInstructions($task);
@@ -30,12 +35,16 @@ class YakPromptBuilder
             'channelRules' => $channelRules,
             'repoInstructions' => $repoInstructions,
             'testCommand' => self::resolveTestCommand($task),
-            'isThread' => $isThread,
+            'isThread' => $thread !== null,
+            'isSubThread' => $thread?->isChild() === true,
+            'opensPullRequest' => $thread?->opens_pull_request === true,
+            'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
-        $severalPeople = Prompts::render('partials-several-people');
-        $prompt = str_contains($prompt, $severalPeople) ? $prompt : $prompt . "\n\n" . $severalPeople;
+        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread)] as $section) {
+            $prompt = str_contains($prompt, $section) ? $prompt : rtrim($prompt) . "\n\n" . $section;
+        }
 
         return $prompt . self::installationTools();
     }
@@ -63,7 +72,25 @@ class YakPromptBuilder
     /** The standing instructions of a thread's runner: the system prompt plus the thread's repository section. */
     public static function threadSystemPrompt(YakTask $task, Thread $thread): string
     {
-        return trim(self::systemPrompt($task, isThread: true) . "\n\n" . ThreadRepositoryPrompt::section($thread));
+        $prompt = self::systemPrompt($task, thread: $thread) . "\n\n" . ThreadRepositoryPrompt::section($thread);
+
+        if (ThreadConnectionUse::query()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->whereHas('connection', fn ($connections) => $connections->where('is_sensitive', true))->exists()) {
+            $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
+        }
+
+        return trim($prompt . self::followsSection($thread));
+    }
+
+    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. */
+    private static function followsSection(Thread $thread): string
+    {
+        $followed = $thread->follows_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->follows_thread_id);
+
+        if ($followed === null) {
+            return '';
+        }
+
+        return "\n\nFOLLOW-UP: This thread continues an earlier closed thread (id {$followed->public_id}). Use `read_thread` with that id when you need what was done there.";
     }
 
     /**
@@ -119,6 +146,11 @@ class YakPromptBuilder
         // The round awaiting a resume is sent by the resume prompt, so it is left out here.
         $answeredRounds = self::answeredRoundsSection($task, includesAwaitingResume: false);
 
+        // An automation's own text says what its run may do, so no other prompt is put around it.
+        if ($task->source === ThreadSource::Automation->value) {
+            return (string) $task->description . $answeredRounds;
+        }
+
         if ($mode === TaskMode::Research) {
             return self::researchPrompt($task->description ?? '') . $answeredRounds;
         }
@@ -140,13 +172,19 @@ class YakPromptBuilder
     /**
      * The other active repositories, offered to the agent so it can name the
      * right one when the checkout it was given is not where the change lives.
+     * Empty when nobody guessed the repository: a thread without one adds it
+     * itself, and a thread with several or a sub-thread was given the right ones.
      *
      * @return list<array{slug: string, description: string}>
      */
     private static function otherRepositories(YakTask $task): array
     {
+        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+            return [];
+        }
+
         return array_values(
-            Repository::where('is_active', true)
+            Repository::selectable()->where('is_active', true)
                 ->where('slug', '!=', $task->repo)
                 ->orderBy('slug')
                 ->get()
@@ -283,7 +321,7 @@ class YakPromptBuilder
     }
 
     /**
-     * The request behind the preview card's "Ask Claude" buttons.
+     * The request behind the preview card's "Ask Yak" buttons.
      *
      * @param  'missing'|'failing'  $situation
      */

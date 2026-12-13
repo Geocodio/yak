@@ -15,10 +15,10 @@ export function outcomeLines(note: ThreadNote): string[] {
         return [];
     }
     if (note.outcome === null) {
-        return ['Claude did not report on this note'];
+        return ['Yak did not report on this note'];
     }
 
-    return [`${note.outcome === 'done' ? 'Done' : 'Not done'} by Claude · ${timeOf(note.answeredAt)}`, ...(note.outcomeSummary === null || note.outcomeSummary === '' ? [] : [note.outcomeSummary])];
+    return [`${note.outcome === 'done' ? 'Done' : 'Not done'} by Yak · ${timeOf(note.answeredAt)}`, ...(note.outcomeSummary === null || note.outcomeSummary === '' ? [] : [note.outcomeSummary])];
 }
 
 type BubbleProps = {

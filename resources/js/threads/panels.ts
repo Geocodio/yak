@@ -3,6 +3,7 @@ import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
+import type { ThreadBoard } from '@/types/redesign';
 import type { StackData } from '@/types/stack';
 import type { SharedFile, TeleportData, ThreadAppNotes, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
@@ -10,6 +11,8 @@ import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 
 export type PanelProps = {
     thread: ThreadData;
+    /** The id of the open dock panel; a sub-thread beside its parent reads which one from it. */
+    activeDockId?: string | null;
     canDrive: boolean;
     notice?: ThreadNotice | null;
     /** The files Claude made for the person, newest last. */
@@ -24,6 +27,8 @@ export type PanelProps = {
     earlierWalkthroughCount?: number;
     /** Where the request came from and how far it got; undefined shows the group's skeleton. */
     request?: ThreadRequest;
+    /** The plan board of a main thread; null while it has no plan. */
+    board?: ThreadBoard | null;
     /** The latest co-owner request of the thread, pending or decided; null when none was made. */
     coOwner?: CoOwnerData | null;
     /** What the runs took; undefined shows the group's skeleton. */
@@ -63,6 +68,8 @@ export type PanelProps = {
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
     focusRequest?: FocusRequest | null;
+    /** The thread whose changed files the Files view was asked to show; null for the page's own thread. A new `id` asks again. */
+    changesOf?: { threadId: string | null; id: number } | null;
     /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
     notes?: ThreadNotesHandle;
     /** Asks Preview to show a target, and a note's pin on it; a new `id` asks again. */

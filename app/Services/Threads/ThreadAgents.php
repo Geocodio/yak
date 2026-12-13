@@ -35,7 +35,7 @@ class ThreadAgents
 
     public const SESSION_IDLE = 'The session went idle without this agent reporting back.';
 
-    public const LEFT_TASK_LIST = 'Claude no longer lists this agent as running.';
+    public const LEFT_TASK_LIST = 'Yak no longer lists this helper as running.';
 
     public function __construct(
         private readonly ThreadCommands $commands,

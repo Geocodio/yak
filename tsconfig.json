@@ -4,5 +4,6 @@
     "moduleResolution": "bundler", "jsx": "react-jsx", "strict": true, "skipLibCheck": true,
     "noEmit": true, "allowImportingTsExtensions": true, "paths": { "@/*": ["./resources/js/*"] }, "types": ["vite/client"]
   },
-  "include": ["resources/js"]
+  "include": ["resources/js"],
+  "exclude": ["resources/js/actions/Cbox", "resources/js/actions/Illuminate", "resources/js/actions/Inertia", "resources/js/actions/Laravel"]
 }

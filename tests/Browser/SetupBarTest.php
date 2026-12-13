@@ -20,8 +20,7 @@ test('a person with nothing set up sees the bar, dismisses it, and it stays dism
 test('the bar opens the connect dialog and the Teleport dialog in place', function () {
     $this->actingAs(User::factory()->create());
 
-    visit('/settings/devices')
-        ->click('[data-testid="setup-bar-connect-claude"]')
+    clickWhenReady(visit('/settings/devices'), '[data-testid="setup-bar-connect-claude"]')
         ->assertPresent('[data-testid="account-secret"]')
         ->click('[data-testid="account-cancel"]')
         ->click('[data-testid="setup-bar-set-up-teleport"]')

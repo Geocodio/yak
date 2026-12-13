@@ -1,11 +1,12 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, Bell, Gauge, Inbox, KeyRound, Monitor, Puzzle, Server, Type, User, UserRound, Users, Video as VideoIcon, Zap } from 'lucide-react';
+import { Activity, Bell, Gauge, Inbox, KeyRound, Monitor, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
-import { channels, mcp, prompts, skills, system } from '@/routes';
+import { channels, prompts, skills, system } from '@/routes';
+import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { limits, linear, notifications, video } from '@/routes/settings';
+import { limits, notifications, video } from '@/routes/settings';
 
-export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'prompts' | 'skills' | 'mcp' | 'linear' | 'video' | 'channels' | 'limits' | 'system';
+export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'system';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -45,7 +46,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 href: notifications.url(),
                 label: 'Notifications',
                 icon: icon(Bell),
-                description: 'Choose what Yak pushes to your devices.',
+                description: 'Yak can tap your phone or desktop when a thread needs you, but not for the thread you have open.',
                 keywords: ['push', 'install', 'phone'],
             },
             {
@@ -64,20 +65,12 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
         items: [
             { slug: 'prompts', href: prompts.url(), label: 'Prompts', icon: icon(Type), description: 'The prompt templates Yak builds sessions from.' },
             { slug: 'skills', href: skills.url(), label: 'Skills', icon: icon(Puzzle), description: 'Skills installed for Yak sessions.' },
-            { slug: 'mcp', href: mcp.url(), label: 'MCP servers', icon: icon(Server), description: 'Tool servers available to Yak sessions.' },
+            { slug: 'connections', href: connections.url(), label: 'Connections', icon: icon(Plug), description: 'Tools and data Yak can read in your threads.', keywords: ['mcp', 'servers', 'sign in', 'tools', 'sensitive'] },
         ],
     },
     {
         title: 'Workspace',
         items: [
-            {
-                slug: 'linear',
-                href: linear.url(),
-                label: 'Linear',
-                icon: icon(Zap),
-                description: 'Connect Yak to your Linear workspace so comments and issue updates post as the Yak app.',
-                keywords: ['oauth', 'issues'],
-            },
             {
                 slug: 'video',
                 href: video.url(),

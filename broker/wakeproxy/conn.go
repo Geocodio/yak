@@ -78,6 +78,10 @@ func (h *Handler) waitUntilReady(ctx context.Context, address string, client net
 			say(client, "this thread is closed")
 
 			return
+		case "push_right_held":
+			say(client, "Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute.")
+
+			return
 		default:
 			say(client, "no sandbox here")
 

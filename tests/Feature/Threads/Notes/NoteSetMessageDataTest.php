@@ -39,7 +39,7 @@ it('shows a sent note set as a card on its message', function () {
             'body' => 'Use the shared formatDate helper here.',
             'author' => null,
         ])
-        ->and($messages[0]['text'])->toStartWith('Notes for Claude');
+        ->and($messages[0]['text'])->toStartWith('Notes for Yak');
 });
 
 it('shows a waiting note set as a card on its queued message', function () {

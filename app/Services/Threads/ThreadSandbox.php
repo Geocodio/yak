@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\SandboxWake;
+use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
@@ -17,6 +18,8 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -169,6 +172,11 @@ class ThreadSandbox
                 return;
             }
 
+            // A stopped sandbox that waits for the owner of a private thread is not woken to find that out again.
+            if ($preserveWork && $thread->sandbox_state === ThreadSandboxState::Stopped && ThreadPublishGuard::hasHeldWork($thread)) {
+                return;
+            }
+
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
@@ -180,9 +188,19 @@ class ThreadSandbox
                     Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
                 }
 
+                $isHeld = $this->preserveWork($thread);
+
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
-                if (! $this->preserveWork($thread)) {
+                if ($isHeld === null) {
                     $this->restorePriorState($thread, $priorState);
+
+                    return;
+                }
+
+                // The only copy of the work waits here, stopped, until the owner publishes it or deletes the thread.
+                if ($isHeld) {
+                    $this->restorePriorState($thread, ThreadSandboxState::Stopped);
+                    $thread->update(['runner_state' => RunnerState::None]);
 
                     return;
                 }
@@ -197,12 +215,27 @@ class ThreadSandbox
         }
     }
 
+    /**
+     * Everybody who is about to use a sandbox comes through here: a turn, a terminal, an SSH connection, a teleport. So
+     * its GitHub token changes here too, for a thread that became private while its sandbox was asleep.
+     */
     public function ensureAwake(Thread $thread): SandboxWake
     {
         if ($thread->sharesParentSandbox()) {
             return $this->ensureAwake(Thread::query()->withoutGlobalScopes()->findOrFail($thread->parent_thread_id));
         }
 
+        $wake = $this->wake($thread);
+
+        if ($wake->ready) {
+            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        }
+
+        return $wake;
+    }
+
+    private function wake(Thread $thread): SandboxWake
+    {
         $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
@@ -379,23 +412,22 @@ class ThreadSandbox
             return SandboxWake::restoring();
         }
 
-        $needsSlot = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped], true);
+        $restore = function () use ($thread): SandboxWake {
+            $this->wakeForPreserve($thread);
 
-        if ($needsSlot && ! $this->makeRoom($thread)) {
-            return SandboxWake::waitingForSlot();
-        }
+            if (! $this->restorer->restore($thread)) {
+                return new SandboxWake(false, false, false);
+            }
 
-        $this->wakeForPreserve($thread);
+            $thread->update(['runner_state' => RunnerState::None]);
+            $this->runColdStart($thread);
+            $this->clearWaiting($thread);
 
-        if (! $this->restorer->restore($thread)) {
-            return new SandboxWake(false, false, false);
-        }
+            return SandboxWake::ready();
+        };
+        $needsPlace = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped], true);
 
-        $thread->update(['runner_state' => RunnerState::None]);
-        $this->runColdStart($thread);
-        $this->clearWaiting($thread);
-
-        return SandboxWake::ready();
+        return $needsPlace ? $this->inPlace($thread, $restore) : $restore();
     }
 
     /**
@@ -421,27 +453,48 @@ class ThreadSandbox
 
     private function startStopped(Thread $thread): SandboxWake
     {
-        if (! $this->makeRoom($thread)) {
+        return $this->inPlace($thread, function () use ($thread): SandboxWake {
+            $this->sandboxes->start($thread);
+            $this->record($thread, ThreadSandboxState::Running);
+            $thread->update(['runner_state' => RunnerState::None]);
+            $this->runColdStart($thread);
+            $this->clearWaiting($thread);
+
+            return SandboxWake::ready();
+        });
+    }
+
+    /**
+     * Starts the sandbox inside a place, or leaves the thread waiting for one.
+     *
+     * @param  Closure(): SandboxWake  $start
+     */
+    private function inPlace(Thread $thread, Closure $start): SandboxWake
+    {
+        if (! $this->takePlace($thread)) {
+            $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now(), 'place_taken_at' => null])->save();
+
             return SandboxWake::waitingForSlot();
         }
 
-        $this->sandboxes->start($thread);
-        $this->record($thread, ThreadSandboxState::Running);
-        $thread->update(['runner_state' => RunnerState::None]);
-        $this->runColdStart($thread);
-        $this->clearWaiting($thread);
-
-        return SandboxWake::ready();
+        try {
+            return $start();
+        } finally {
+            $this->capacity->leavePlace($thread);
+        }
     }
 
-    /** Evicts idle sandboxes until the thread fits; false when it has to wait for a slot. */
-    private function makeRoom(Thread $thread): bool
+    /**
+     * Takes a place for the sandbox, and stops idle sandboxes until there is one. False when the thread has to wait. The
+     * caller gives the place back when the start is over.
+     */
+    public function takePlace(Thread $thread): bool
     {
-        while (($reason = $this->capacity->needsEviction($thread)) !== null) {
+        while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
             $candidate = $this->capacity->evictionCandidate($thread, $reason);
 
             if ($candidate === null) {
-                return $this->waitForSlot($thread);
+                return false;
             }
 
             $this->stop($candidate, true);
@@ -449,26 +502,20 @@ class ThreadSandbox
 
             if ($candidate->sandbox_state !== ThreadSandboxState::Stopped) {
                 // The candidate could not be stopped; do not loop on it.
-                return $this->waitForSlot($thread);
+                return false;
             }
 
             SandboxEviction::query()->create(['reason' => $reason, 'created_at' => now()]);
         }
 
-        return true;
+        return $reason;
     }
 
-    private function waitForSlot(Thread $thread): bool
-    {
-        $thread->update(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now()]);
-
-        return false;
-    }
-
+    /** The sandbox is awake: the thread leaves the line, and the rank it had there goes with it. */
     private function clearWaiting(Thread $thread): void
     {
-        if (in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForRepository], true)) {
-            $thread->update(['blocked_reason' => null, 'blocked_at' => null]);
+        if (in_array($thread->blocked_reason, [null, ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForRepository], true)) {
+            $thread->update(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null]);
         }
     }
 
@@ -505,7 +552,7 @@ class ThreadSandbox
             Log::warning('Session sync failed while stopping a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
 
-        if ($preserveWork && ! $this->preserveWork($thread)) {
+        if ($preserveWork && $this->preserveWork($thread) === null) {
             return;
         }
 
@@ -553,17 +600,19 @@ class ThreadSandbox
         }
     }
 
-    private function preserveWork(Thread $thread): bool
+    /**
+     * False when all of the work is on GitHub, true when the sandbox has the only copy because a private thread holds it
+     * back, null when it could not be pushed.
+     */
+    private function preserveWork(Thread $thread): ?bool
     {
         try {
-            $this->wip->preserveAll($thread);
-
-            return true;
+            return $this->wip->preserveAll($thread);
         } catch (Throwable $exception) {
             Log::error('Preserving work failed for a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
             Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
 
-            return false;
+            return null;
         }
     }
 

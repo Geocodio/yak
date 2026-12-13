@@ -45,6 +45,17 @@ class RepositoryFactory extends Factory
         ]);
     }
 
+    public function workspace(): static
+    {
+        return $this->state(fn (): array => [
+            'slug' => Repository::WORKSPACE_SLUG,
+            'name' => 'Workspace',
+            'is_workspace' => true,
+            'path' => '/home/yak/workspace',
+            'ci_system' => 'none',
+        ]);
+    }
+
     public function default(): static
     {
         return $this->state(fn (): array => [

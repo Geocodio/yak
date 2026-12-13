@@ -24,6 +24,7 @@
                     "version": null
                 },
                 "id": "<volatile:int>",
+                "kind": "conflict",
                 "mixText": null,
                 "outputKind": "shared_file",
                 "pick": null,
@@ -56,6 +57,7 @@
                     "text": "Group the board by owner."
                 },
                 "state": "variants",
+                "titles": null,
                 "variants": {
                     "a": "board.variant-a.html",
                     "b": "board.variant-b.html"
@@ -93,6 +95,7 @@
                         "version": null
                     },
                     "id": "<volatile:int>",
+                    "kind": "conflict",
                     "mixText": null,
                     "outputKind": "shared_file",
                     "pick": null,
@@ -125,6 +128,7 @@
                         "text": "Group the board by owner."
                     },
                     "state": "variants",
+                    "titles": null,
                     "variants": {
                         "a": "board.variant-a.html",
                         "b": "board.variant-b.html"

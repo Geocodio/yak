@@ -9,7 +9,7 @@ import type { StackData } from '@/types/stack';
 
 const KINDS: { value: string; label: string; icon: LucideIcon; description: string }[] = [
     { value: 'implement', label: 'Implement', icon: Wrench, description: 'Makes the change on its own branch and hands back a summary.' },
-    { value: 'research', label: 'Research', icon: Search, description: "Reads and investigates in the parent's sandbox, then writes up what it found." },
+    { value: 'research', label: 'Research', icon: Search, description: "Reads and investigates in the main thread's sandbox, then writes up what it found." },
     { value: 'mockup', label: 'Mockup', icon: Palette, description: 'Builds a visual mockup on its own branch for you to review.' },
     { value: 'general', label: 'General', icon: Layers, description: 'Any other work, in its own sandbox. No branch.' },
 ];
@@ -39,7 +39,7 @@ export function AddChildDialog({ threadId, parentTitle, stack, onClose, onAdded 
     const activeKind = KINDS.find((entry) => entry.value === kind) ?? KINDS[0];
     const isAtCap = stack.childCount >= stack.maxChildren;
     const remaining = stack.maxChildren - stack.childCount;
-    const waitsForSlot = kind !== 'research' && stack.awake >= stack.limit;
+    const waitsForSlot = kind !== 'research' && stack.limit > 0 && stack.awake >= stack.limit;
     const notice = isAtCap
         ? { text: `This thread has ${stack.childCount} of ${stack.maxChildren} sub-threads. Close one to add another.`, isFailure: true }
         : waitsForSlot
@@ -168,7 +168,7 @@ export function AddChildDialog({ threadId, parentTitle, stack, onClose, onAdded 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-hair bg-panel-2/50 px-3 py-2 text-[12.5px] text-muted" data-testid="stack-add-runs-on">
                         <span>Runs on</span>
                         <span className="inline-flex h-7 items-center rounded-lg border border-hair bg-panel px-2 font-medium text-body" data-testid="stack-add-account">
-                            {stack.parentAccountName ?? 'the parent account'}
+                            {stack.parentAccountName ?? 'the main thread account'}
                         </span>
                         <span>with</span>
                         <ModelPicker variant="chip" models={stack.models} value={model} onChange={setModel} effort={effort} onEffortChange={setEffort} disabled={isSubmitting} testId="stack-add-model" />

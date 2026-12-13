@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Enums\TaskMode;
+use App\Jobs\Threads\GenerateThreadTitleJob;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadFactory;
@@ -40,6 +41,11 @@ class YakTaskThreadObserver
             report($exception);
 
             return;
+        }
+
+        // An email's title comes from its acknowledgement, which writes the same one for the mail and the thread.
+        if ($persisted->source !== 'email') {
+            GenerateThreadTitleJob::startFor($thread->id);
         }
 
         $task->setAttribute('thread_id', $thread->id);

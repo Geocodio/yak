@@ -9,6 +9,7 @@ use App\Http\Requests\Threads\TeleportRequestRequest;
 use App\Models\Device;
 use App\Models\Thread;
 use App\Services\Teleport\Teleports;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -28,6 +29,8 @@ class ThreadTeleportRequestController extends Controller
         }
 
         abort_unless($thread->owner_side === ThreadOwnerSide::Yak && $thread->openTeleport() === null, 409, 'This thread is already moving or on a computer.');
+
+        abort_unless(app(ThreadAccess::class)->canPublish($request->user(), $thread), 409, ThreadPublishGuard::onlyOwnerCan($thread, 'move it to a computer, because it travels through its branch on GitHub'));
 
         // Teleporting down pushes the branch to GitHub through WipPreserver.
         ThreadPublishGuard::assertAcknowledged($thread, $request->acknowledgedPrivatePublish());

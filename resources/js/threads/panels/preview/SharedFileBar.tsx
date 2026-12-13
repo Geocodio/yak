@@ -23,7 +23,7 @@ type Props = {
     following?: ReactNode;
 };
 
-const SEGMENT = 'h-6 cursor-pointer rounded-control px-2 text-[12px] disabled:cursor-default disabled:opacity-50';
+const SEGMENT = 'h-6 max-sm:h-8 cursor-pointer rounded-control px-2 text-[12px] disabled:cursor-default disabled:opacity-50';
 
 /** The bar over a shared file in Preview: the target picker, the version, who asked, Before and After, Add note, link and new tab. */
 export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, picker, pointerToggle = null, following = null }: Props) {
@@ -31,10 +31,10 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, i
     const isCompareAvailable = version >= 2;
 
     return (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hair px-3 py-2" data-testid="shared-file-bar" data-follow-bar>
-            {picker}
+        <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:gap-x-1 border-b border-hair px-3 py-2" data-testid="shared-file-bar" data-follow-bar>
+            {picker ?? <span className="min-w-0 truncate text-[12.5px] font-medium text-body">{file.name}</span>}
             {following}
-            <span className="inline-flex h-6 items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-muted" data-testid="shared-file-version-pill">
+            <span className={cn('inline-flex h-6 items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-muted', version === 1 && 'max-sm:hidden')} data-testid="shared-file-version-pill">
                 {version === 1 ? 'Shared file' : `Shared file · Version ${version}`}
             </span>
             {isLayerOn && file.askedBy.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
@@ -67,12 +67,14 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, i
 
             <NoteModeToggle isNoteMode={isNoteMode} onChange={onNoteModeChange} isDisabled={isBefore} />
 
-            <button type="button" onClick={() => copyFileLink(file)} aria-label="Copy link" title="Copy link" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-bar-copy-link">
-                <LinkIcon size={14} aria-hidden />
-            </button>
-            <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className="inline-flex size-7 items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-bar-open-tab">
-                <ExternalLink size={14} aria-hidden />
-            </a>
+            <span className="inline-flex items-center sm:gap-1">
+                <button type="button" onClick={() => copyFileLink(file)} aria-label="Copy link" title="Copy link" className="inline-flex size-7 cursor-pointer items-center max-sm:size-9 justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-bar-copy-link">
+                    <LinkIcon size={14} aria-hidden />
+                </button>
+                <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className="inline-flex size-7 items-center max-sm:size-9 justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-bar-open-tab">
+                    <ExternalLink size={14} aria-hidden />
+                </a>
+            </span>
         </div>
     );
 }

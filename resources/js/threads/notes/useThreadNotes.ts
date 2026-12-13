@@ -1,6 +1,7 @@
+import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
-import { destroy, index, send, store, update } from '@/routes/threads/notes';
+import { destroy, index, send, sendNow, store, update } from '@/routes/threads/notes';
 import type { ThreadNote, ThreadNotesResponse } from '@/types/thread-notes';
 import { createNotesStore, type NewNoteInput, type NotesFetcher } from './notesStore';
 
@@ -15,7 +16,8 @@ async function request<T>(url: string, method: string, body?: unknown): Promise<
     if (!response.ok) {
         const failure = (await response.json().catch(() => ({}))) as { message?: string };
 
-        throw new Error(failure.message ?? 'The note could not be saved. Try again.');
+        // The text of a server fault is for the log, not for the person.
+        throw new Error((response.status < 500 ? failure.message : undefined) ?? 'Yak could not do that. Try again.');
     }
 
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -27,6 +29,7 @@ const fetcher: NotesFetcher = {
     update: async (threadId, id, body) => (await request<{ note: ThreadNote }>(update.url({ thread: threadId, note: id }), 'PATCH', { body })).note,
     remove: (threadId, id) => request<void>(destroy.url({ thread: threadId, note: id }), 'DELETE'),
     send: async (threadId, sendKey) => void (await request<unknown>(send.url({ thread: threadId }), 'POST', { send_key: sendKey })),
+    sendNow: async (threadId, id, sendKey) => void (await request<unknown>(sendNow.url({ thread: threadId, note: id }), 'POST', { send_key: sendKey })),
 };
 
 export const notesStore = createNotesStore(fetcher);
@@ -37,7 +40,8 @@ export type ThreadNotesHandle = {
     waitingSendKeys: string[];
     isLoading: boolean;
     error: string | null;
-    add: (input: NewNoteInput) => Promise<ThreadNote>;
+    /** Puts a note on the list. With `isSentNow` it goes to the thread at once; when that fails it stays on the list. */
+    add: (input: NewNoteInput, isSentNow?: boolean) => Promise<ThreadNote>;
     update: (id: number, body: string) => Promise<ThreadNote>;
     remove: (id: number) => Promise<void>;
     send: (sendKey: string) => Promise<void>;
@@ -64,7 +68,19 @@ export function useThreadNotes(threadId: string, isWanted: boolean, version: num
             waitingSendKeys: isCurrent ? snapshot.waitingSendKeys : [],
             isLoading: isCurrent ? snapshot.isLoading : false,
             error: isCurrent ? snapshot.error : null,
-            add: (input) => notesStore.add(threadId, input),
+            add: async (input, isSentNow = false) => {
+                const note = await notesStore.add(threadId, input);
+
+                if (isSentNow) {
+                    try {
+                        await notesStore.sendNow(threadId, note.id, crypto.randomUUID());
+                    } catch (failure) {
+                        toast.error(`The note is on the list, but it was not sent. ${failure instanceof Error ? failure.message : ''}`.trim());
+                    }
+                }
+
+                return note;
+            },
             update: (id, body) => notesStore.update(threadId, id, body),
             remove: (id) => notesStore.remove(threadId, id),
             send: (sendKey) => notesStore.send(threadId, sendKey),

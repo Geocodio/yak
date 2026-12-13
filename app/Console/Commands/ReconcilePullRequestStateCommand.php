@@ -8,6 +8,7 @@ use App\Enums\TaskMode;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -25,7 +26,7 @@ use Throwable;
 #[Description('Backfill merged/closed state and human commit counts for Yak-opened PRs')]
 class ReconcilePullRequestStateCommand extends Command
 {
-    public function handle(AppService $github, RecordPullRequestOutcome $outcome): int
+    public function handle(AppService $github, RecordPullRequestOutcome $outcome, PullRequestFacts $facts): int
     {
         if (! (bool) config('yak.telemetry.reconcile_pr_state', true)) {
             return self::SUCCESS;
@@ -94,6 +95,7 @@ class ReconcilePullRequestStateCommand extends Command
             })->count();
 
             if (($pr['state'] ?? 'open') === 'closed') {
+                $facts->recordPullRequest($pr, $repository->github_full_name);
                 $outcome->record(
                     (string) $task->pr_url,
                     merged: (bool) ($pr['merged'] ?? $pr['merged_at'] !== null),
@@ -114,7 +116,7 @@ class ReconcilePullRequestStateCommand extends Command
             ]);
         }
 
-        $closed += $this->reconcileRepositoryRows($github, $outcome, $installationId, $limit);
+        $closed += $this->reconcileRepositoryRows($github, $outcome, $facts, $installationId, $limit);
 
         $this->components->info("Checked {$checked} open PR(s); recorded {$closed} newly merged/closed.");
 
@@ -126,7 +128,7 @@ class ReconcilePullRequestStateCommand extends Command
      * whose task already carries the outcome, or whose thread is already
      * closed, still catches up.
      */
-    private function reconcileRepositoryRows(AppService $github, RecordPullRequestOutcome $outcome, int $installationId, int $limit): int
+    private function reconcileRepositoryRows(AppService $github, RecordPullRequestOutcome $outcome, PullRequestFacts $facts, int $installationId, int $limit): int
     {
         $closed = 0;
 
@@ -148,6 +150,7 @@ class ReconcilePullRequestStateCommand extends Command
                 continue;
             }
 
+            $facts->recordPullRequest($pr, Repository::githubNameFor($row->repo));
             $outcome->record(
                 (string) $row->pull_request_url,
                 merged: (bool) ($pr['merged'] ?? ($pr['merged_at'] ?? null) !== null),

@@ -5,12 +5,10 @@ namespace App\Http\Resources;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
-use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
-use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerGate;
@@ -19,13 +17,11 @@ use App\Services\Tasks\TaskStopSummary;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTasks;
 use App\Services\Threads\ThreadTurns;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Support\Collection;
 
 /**
  * The cards above the thread composer: the one thing that needs a person
- * before the thread goes on, and why a thread needs a person at all. The
- * array shapes below are the source of truth for the TypeScript types.
+ * before the thread goes on. The array shapes below are the source of
+ * truth for the TypeScript types.
  *
  * @phpstan-import-type Notice from EarlyWarningData
  *
@@ -71,7 +67,9 @@ final class ThreadCardsData
             $earlyWarning['canPick'] = $earlyWarning['canPick'] && $canDrive;
         }
         $repositoryQuestion = self::repositoryQuestion($thread, $head, $canDrive);
-        $stopped = self::stopped($head);
+        // A newer turn, also one that waits for its start, answers the stop of an earlier one.
+        $isWorking = ThreadTurns::activeTurn($thread) !== null;
+        $stopped = $isWorking ? null : self::stopped($head);
         $hasQuestion = $head->hasOpenQuestion();
 
         $card = match (true) {
@@ -88,7 +86,7 @@ final class ThreadCardsData
             'earlyWarning' => $earlyWarning,
             'coOwner' => $coOwnerCard,
             'stopped' => $stopped,
-            'actions' => $canDrive ? self::actions($thread, $head, $coOwnerRequest) : self::NO_ACTIONS,
+            'actions' => $canDrive ? self::actions($thread, $head, $coOwnerRequest, $isWorking) : self::NO_ACTIONS,
             'card' => $card,
         ];
     }
@@ -143,7 +141,7 @@ final class ThreadCardsData
         }
 
         /** @var list<string> $active */
-        $active = Repository::where('is_active', true)->orderBy('slug')->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->all();
+        $active = Repository::selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->all();
 
         if ($active === []) {
             return null;
@@ -200,7 +198,7 @@ final class ThreadCardsData
      *
      * @return array{canStop: bool, canRetry: bool, canCancel: bool, canMove: bool, moveTargets: list<string>, canRequestReview: bool, canRetryRender: bool}
      */
-    private static function actions(Thread $thread, YakTask $head, ?CoOwnerRequest $coOwnerRequest): array
+    private static function actions(Thread $thread, YakTask $head, ?CoOwnerRequest $coOwnerRequest, bool $isWorking): array
     {
         $hasRepository = $thread->hasRepository();
         $headActions = TaskDetailData::actions($head, $head, $coOwnerRequest, $head->parent_task_id !== null);
@@ -208,176 +206,13 @@ final class ThreadCardsData
         $pullRequestActions = $pullRequestTask === null ? null : ($pullRequestTask->is($head) ? $headActions : TaskDetailData::actions($pullRequestTask, $pullRequestTask, $coOwnerRequest, $pullRequestTask->parent_task_id !== null));
 
         return [
-            'canStop' => ThreadTurns::activeTurn($thread) !== null,
-            'canRetry' => $hasRepository && $headActions['canRetry'],
+            'canStop' => $isWorking,
+            'canRetry' => $hasRepository && ! $isWorking && $headActions['canRetry'],
             'canCancel' => $headActions['canCancel'],
             'canMove' => $hasRepository && $headActions['canReroute'],
             'moveTargets' => $hasRepository ? array_values($headActions['rerouteTargets']) : [],
             'canRequestReview' => $hasRepository && ($pullRequestActions['canRequestReview'] ?? false),
             'canRetryRender' => $hasRepository && ($pullRequestActions['canRetryRender'] ?? false),
         ];
-    }
-
-    /**
-     * Why the thread needs this viewer, as one of `co_owner`, `early_warning`
-     * and `repository_question`, or null. Null for a thread the viewer cannot see. Two queries for a team thread; a few more, never growing with the thread count, for sub-threads and private threads.
-     *
-     * @return 'co_owner'|'early_warning'|'repository_question'|null
-     */
-    public static function needsYouReason(Thread $thread, User $viewer): ?string
-    {
-        return self::needsYouReasons(collect([$thread]), $viewer)[$thread->id];
-    }
-
-    /**
-     * The reason of every thread, keyed by thread id. A thread the viewer cannot see, and one the viewer
-     * has no part in, reads null. The queries do not grow with the number of threads: the co-owner
-     * requests, the tasks, the roots of sub-threads, the viewer's shares and the active repositories,
-     * each at most once.
-     *
-     * @param  Collection<int, Thread>  $threads
-     * @return array<int, 'co_owner'|'early_warning'|'repository_question'|null>
-     */
-    public static function needsYouReasons(Collection $threads, User $viewer): array
-    {
-        $reasons = $threads->mapWithKeys(fn (Thread $thread): array => [$thread->id => null])->all();
-        $openThreads = $threads->filter(fn (Thread $thread): bool => $thread->isOpen() && ! $thread->is_legacy);
-
-        if ($openThreads->isEmpty()) {
-            return $reasons;
-        }
-
-        $openThreads = new EloquentCollection($openThreads->all());
-        $openThreads->loadMissing('root');
-        $sharedRootIds = self::sharedRootIds($openThreads, $viewer);
-        $threadIds = $openThreads->pluck('id')->all();
-
-        $requestsByThread = CoOwnerRequest::query()
-            ->join('tasks', 'tasks.id', '=', 'co_owner_requests.task_id')
-            ->whereIn('tasks.thread_id', $threadIds)
-            ->get(['tasks.thread_id as thread_id', 'co_owner_requests.id', 'co_owner_requests.status', 'co_owner_requests.asked_user_ids'])
-            ->groupBy('thread_id');
-
-        $tasksByThread = YakTask::query()->withoutGlobalScopes()
-            ->whereIn('thread_id', $threadIds)
-            ->orderBy('id')
-            ->get(['id', 'status', 'thread_id', 'parent_task_id', 'started_by_user_id', 'slack_user_id', 'early_warning', 'tagged_co_owner_user_id', 'repo', 'session_id', 'clarification_options'])
-            ->groupBy('thread_id');
-
-        $activeSlugs = null;
-
-        foreach ($openThreads as $thread) {
-            $root = $thread->rootThread();
-            $isOwner = $root->owner_user_id === $viewer->id;
-            $isVisible = $root->visibility === ThreadVisibility::Team || $isOwner || in_array($root->id, $sharedRootIds, true);
-
-            if (! $isVisible) {
-                continue;
-            }
-
-            $latestRequest = $requestsByThread->get($thread->id, collect())->sortByDesc('id')->first();
-            $tasks = $tasksByThread->get($thread->id, collect());
-
-            $reasons[$thread->id] = match (true) {
-                $latestRequest !== null && $latestRequest->status === CoOwnerRequestStatus::Pending && in_array($viewer->id, $latestRequest->asked_user_ids, true) => 'co_owner',
-                $latestRequest === null && self::mustAnswerEarlyWarning($tasks, $viewer) => 'early_warning',
-                self::mustAnswerRepositoryQuestion($thread, $tasks, $viewer, $activeSlugs) => 'repository_question',
-                default => null,
-            };
-        }
-
-        return $reasons;
-    }
-
-    /**
-     * The roots of private threads the viewer has a share on, in one query.
-     *
-     * @param  Collection<int, Thread>  $threads
-     * @return list<int>
-     */
-    private static function sharedRootIds(Collection $threads, User $viewer): array
-    {
-        $privateRootIds = $threads
-            ->map(fn (Thread $thread): Thread => $thread->rootThread())
-            ->filter(fn (Thread $root): bool => $root->visibility === ThreadVisibility::Private && $root->owner_user_id !== $viewer->id)
-            ->pluck('id')->unique()->all();
-
-        if ($privateRootIds === []) {
-            return [];
-        }
-
-        return ThreadShare::query()->whereIn('thread_id', $privateRootIds)->where('user_id', $viewer->id)->pluck('thread_id')->map(fn (mixed $id): int => (int) $id)->pipe(fn ($ids): array => array_values($ids->all()));
-    }
-
-    /**
-     * The requester owes the early warning an answer while it is shown (and no co-owner request exists).
-     *
-     * @param  Collection<int, YakTask>  $tasks
-     */
-    private static function mustAnswerEarlyWarning(Collection $tasks, User $viewer): bool
-    {
-        $root = $tasks->first(fn (YakTask $task): bool => $task->early_warning !== null && $task->parent_task_id === null);
-
-        if ($root === null) {
-            return false;
-        }
-
-        $state = $root->early_warning['state'] ?? null;
-        $isShown = $state === 'shown' || ($state === 'tagged' && $root->tagged_co_owner_user_id === null);
-
-        return $isShown && self::isRequester($root, $viewer);
-    }
-
-    /**
-     * Only when the page would show the repository card: the head task offers repositories or awaits the choice.
-     *
-     * @param  Collection<int, YakTask>  $tasks
-     * @param  list<string>|null  $activeSlugs  loaded on first use
-     */
-    private static function mustAnswerRepositoryQuestion(Thread $thread, Collection $tasks, User $viewer, ?array &$activeSlugs): bool
-    {
-        if ($thread->hasRepository()) {
-            return false;
-        }
-
-        $head = $tasks->last();
-
-        if ($head === null || $head->status === TaskStatus::Cancelled) {
-            return false;
-        }
-
-        $offered = array_values(array_filter((array) ($head->clarification_options ?? []), 'is_string'));
-
-        if ($offered === [] && ! RepoClarificationResolver::awaitingRepoChoice($head)) {
-            return false;
-        }
-
-        $activeSlugs ??= Repository::where('is_active', true)->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->pipe(fn ($slugs): array => array_values($slugs->all()));
-
-        if (array_intersect($offered === [] ? $activeSlugs : $offered, $activeSlugs) === []) {
-            return false;
-        }
-
-        $first = $tasks->first();
-        $requesterUserId = $thread->created_by_user_id ?? $first?->started_by_user_id;
-
-        if ($requesterUserId !== null) {
-            return $requesterUserId === $viewer->id;
-        }
-
-        if (filled($first?->slack_user_id)) {
-            return $first->slack_user_id === $viewer->slack_user_id;
-        }
-
-        return true;
-    }
-
-    private static function isRequester(YakTask $root, User $viewer): bool
-    {
-        if ($root->started_by_user_id !== null) {
-            return $root->started_by_user_id === $viewer->id;
-        }
-
-        return filled($root->slack_user_id) && $root->slack_user_id === $viewer->slack_user_id;
     }
 }

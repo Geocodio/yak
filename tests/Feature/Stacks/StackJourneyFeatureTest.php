@@ -55,6 +55,7 @@ it('walks spawn, batched results, a failed child and Stop stack against fakes', 
     expect(PendingSteeringMessage::query()->count())->toBe(0);
 
     // A failure goes to the parent at once.
+    $children['gamma']->update(['failure_retries' => 2]);
     $gamma->update(['turn_state' => TurnState::Failed]);
     event(new TurnFailed($gamma));
     $failure = StackThreadMessage::query()->where('kind', StackThreadMessageKind::Failure)->sole();

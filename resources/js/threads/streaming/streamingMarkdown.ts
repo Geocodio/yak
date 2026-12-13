@@ -326,10 +326,25 @@ export function settleMarkdown(source: string): string {
     return settled;
 }
 
+const internalLine = /^[ \t>*_\u{1F916}\u{FE0F}[]*(?:Generated with\b|Co-Authored-By:|Claude-Session:|Visual capture:)|^[ \t]*<?https?:\/\/claude\.ai\/code\/session_/iu;
+const internalStarts = ['generated with', 'co-authored-by:', 'claude-session:', 'visual capture:', 'https://claude.ai/code/session_'];
+
+/**
+ * The reply without the lines the agent writes for itself, which the server also takes out of the final reply. The
+ * start of such a line at the end of the text waits until it is clear what it is.
+ */
+export function withoutInternalLines(source: string): string {
+    const lines = source.split('\n');
+    const start = (lines.at(-1) ?? '').replace(/^[ \t>*_\u{1F916}\u{FE0F}[<]*/u, '').toLowerCase();
+    const isUnclear = start.length > 3 && internalStarts.some((internal) => internal.startsWith(start));
+
+    return lines.filter((line, index) => !internalLine.test(line) && !(isUnclear && index === lines.length - 1)).join('\n');
+}
+
 /**
  * Renders a reply that is still arriving: settles the half-written Markdown,
  * then renders it like the final reply.
  */
 export function renderStreamingMarkdown(source: string): string {
-    return renderMarkdown(settleMarkdown(source));
+    return renderMarkdown(settleMarkdown(withoutInternalLines(source)));
 }

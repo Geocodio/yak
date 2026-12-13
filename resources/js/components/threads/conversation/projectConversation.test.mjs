@@ -49,7 +49,7 @@ test('Edit, MultiEdit and Write fold into one edits item', () => {
     );
 
     assert.equal(items.length, 1);
-    assert.deepEqual(items[0], { kind: 'edits', key: 'edits:m1', sequence: 1, role: 'assistant', files: ['a.php', 'b.php'], added: 6, removed: 3 });
+    assert.deepEqual(items[0], { kind: 'edits', key: 'edits:m1', sequence: 1, role: 'assistant', files: ['a.php', 'b.php'], added: 6, removed: 3, editCount: 3 });
 });
 
 test('every result entry keeps its own item', () => {
@@ -407,4 +407,31 @@ test('an open decision projects only the card', () => {
     const { items } = project(feedOf(decisionEvent(2, decisionData('open'))));
 
     assert.deepEqual(items.map((item) => item.key), ['decision:7']);
+});
+
+test('the plan and checklist action kinds project to rows', () => {
+    for (const kind of ['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared']) {
+        const { items } = project(feedOf(actionEvent(2, kind)));
+
+        assert.equal(items.filter((item) => item.kind === 'action').length, 1, kind);
+    }
+});
+
+test('a choice shows its two pages and no question about whose request goes first', () => {
+    const { items } = project(feedOf({ sequence: 2, type: 'decision', createdAt: at, data: { id: 4, kind: 'choice', state: 'variants', pick: null } }));
+
+    assert.deepEqual(items.map((item) => item.kind), ['decisionVariants']);
+});
+
+test('a line between this thread and a sub-thread keeps its place among the events', () => {
+    const line = { threadId: 'abcd1234', name: 'website', direction: 'sent', kind: 'brief', text: 'Change the links', at: '2026-12-12T19:12:00Z', seconds: null };
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hello' }]), { sequence: 2, type: 'stack.message', createdAt: at, data: line }));
+
+    assert.deepEqual(items[1], { kind: 'stackMessage', key: 'stack:2', sequence: 2, role: 'assistant', at: line.at, stackMessages: [line] });
+});
+
+test("Yak's own tools draw no step, and a connected service reads as words", () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [use('a', 'mcp__yak__update_steps'), use('b', 'mcp__yak__read_thread'), use('c', 'mcp__linear__get_issue')])));
+
+    assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'linear: get issue']]);
 });

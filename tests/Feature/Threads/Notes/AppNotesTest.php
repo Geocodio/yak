@@ -91,7 +91,7 @@ it('sends an app note to Claude with its page and element', function () {
     $card = collect(ThreadMessagesData::for($thread->refresh(), $priya))->first(fn (array $message): bool => ($message['noteSet'] ?? null) !== null)['noteSet']['notes'][0];
 
     expect($run->prompt)->toContain('1. Priya Nair, on the running app at page /contacts/northwind, at the li element body > main:nth-of-type(1) > ul:nth-of-type(1) > li:nth-of-type(2) "Call with Marta Visser": Show who logged each call.')
-        ->and($prompt->text)->toBe("Notes for Claude\n1. Running app /contacts/northwind, “Call with Marta Visser”: Show who logged each call.")
+        ->and($prompt->text)->toBe("Notes for Yak\n1. Running app /contacts/northwind, “Call with Marta Visser”: Show who logged each call.")
         ->and($card)->toMatchArray(['number' => 1, 'surface' => 'app', 'path' => '/contacts/northwind', 'side' => 'file', 'startLine' => 0, 'endLine' => 0, 'where' => 'Running app · “Call with Marta Visser”', 'quote' => 'Call with Marta Visser', 'body' => 'Show who logged each call.'])
         ->and(array_keys($card))->toBe(array_keys(collect(ThreadMessagesData::for($thread, $priya))->pluck('noteSet.notes.0')->filter()->first()));
 });

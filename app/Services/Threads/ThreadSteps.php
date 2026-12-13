@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\Models\Thread;
+
+/**
+ * The to-do list of a thread: the steps its agent says it works through. A new list replaces the old one.
+ */
+class ThreadSteps
+{
+    public const int LIMIT = 30;
+
+    /**
+     * @param  list<array<string, mixed>>  $steps
+     */
+    public function replace(Thread $thread, array $steps): void
+    {
+        $clean = [];
+
+        foreach ($steps as $step) {
+            $title = trim((string) ($step['title'] ?? ''));
+
+            if ($title === '') {
+                continue;
+            }
+
+            $clean[] = ['title' => mb_substr($title, 0, 160), 'state' => in_array($step['state'] ?? null, ['active', 'done'], true) ? $step['state'] : 'pending'];
+        }
+
+        $clean = array_slice($clean, 0, self::LIMIT);
+
+        if (($thread->steps ?? []) === $clean) {
+            return;
+        }
+
+        $thread->forceFill(['steps' => $clean === [] ? null : $clean])->saveQuietly();
+        ThreadPageRevision::bump($thread->id);
+    }
+}

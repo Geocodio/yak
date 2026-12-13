@@ -7,6 +7,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Threads\ActiveRequester;
 
 /**
  * Who a push is addressed to, per event. Visibility is checked later by
@@ -45,7 +46,10 @@ class PushRecipients
      */
     public function forClarification(Thread $thread): array
     {
-        return $this->users([$this->latestDriverId($thread)]);
+        // In a stack each question goes to the person whose request it belongs to.
+        $asker = $this->isInStack($thread) ? app(ActiveRequester::class)->for($thread)?->id : null;
+
+        return $this->users([$asker ?? $this->latestDriverId($thread)]);
     }
 
     /**
@@ -65,7 +69,7 @@ class PushRecipients
     }
 
     /**
-     * The parent's latest driver when set, otherwise the root owner.
+     * The person who asked for the sub-thread when known, else the parent's latest driver, otherwise the root owner.
      *
      * @return list<User>
      */
@@ -74,7 +78,12 @@ class PushRecipients
         $parent = $child->parent;
         $driverId = $parent === null ? null : $this->latestDriverId($parent);
 
-        return $this->users([$driverId ?? $child->effectiveOwnerUserId()]);
+        return $this->users([app(ActiveRequester::class)->for($child)->id ?? $driverId ?? $child->effectiveOwnerUserId()]);
+    }
+
+    private function isInStack(Thread $thread): bool
+    {
+        return $thread->parent_thread_id !== null || Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->exists();
     }
 
     /**

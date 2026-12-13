@@ -60,7 +60,7 @@ export function EarlyWarningNotice({ warning, routes, renderCandidates, variant 
 
     return (
         <div className="flex items-start gap-3" data-testid="early-warning">
-            <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-[11px] font-medium">Y</div>
+            <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />
             <div className="min-w-0 flex-1 text-[13px] leading-relaxed">{content}</div>
         </div>
     );

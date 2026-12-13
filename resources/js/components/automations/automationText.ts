@@ -1,0 +1,114 @@
+import type { AutomationConnection, AutomationRow, AutomationRunMark, AutomationRunState, AutomationsPageProps } from '@/types/automations';
+import type { PickerAccount } from '@/types/claudeAccounts';
+import { toolWords } from '../../lib/toolWords.ts';
+
+export const RUNS_SHOWN = 24;
+
+export type MarkKind = 'quiet' | 'found' | 'failed' | 'skipped' | 'busy';
+
+/** How one run reads in the strip, its tooltip and the legend. Colour is never the only signal: every mark has a name. */
+export const RUN_KINDS: Record<AutomationRunState, { kind: MarkKind; label: string }> = {
+    quiet: { kind: 'quiet', label: 'Nothing to report' },
+    result: { kind: 'found', label: 'Found something' },
+    failed: { kind: 'failed', label: 'Failed' },
+    skipped: { kind: 'skipped', label: 'Did not run' },
+    waiting: { kind: 'busy', label: 'Waiting to start' },
+    running: { kind: 'busy', label: 'Running now' },
+};
+
+export const LEGEND: { kind: MarkKind; label: string }[] = [
+    { kind: 'quiet', label: 'Nothing to report' },
+    { kind: 'found', label: 'Found something' },
+    { kind: 'failed', label: 'Failed' },
+    { kind: 'skipped', label: 'Did not run' },
+];
+
+/** The last 24 runs, oldest first, padded on the left so the strip keeps one width. `null` is a slot with no run. */
+export function stripSlots(runs: AutomationRunMark[]): (AutomationRunMark | null)[] {
+    const shown = runs.slice(0, RUNS_SHOWN).reverse();
+
+    return [...Array<null>(RUNS_SHOWN - shown.length).fill(null), ...shown];
+}
+
+/** One sentence for a screen reader that says what the strip shows. */
+export function stripSummary(runs: AutomationRunMark[]): string {
+    if (runs.length === 0) {
+        return 'No runs yet';
+    }
+    const counts = new Map<string, number>();
+    for (const run of runs.slice(0, RUNS_SHOWN)) {
+        const label = RUN_KINDS[run.state].label;
+        counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+
+    return `Last ${Math.min(runs.length, RUNS_SHOWN)} runs: ${[...counts].map(([label, count]) => `${count} ${label.toLowerCase()}`).join(', ')}`;
+}
+
+/** `Read Analytics` style lines for what the automation may do without asking, and what it asks first. */
+export function mayLines(row: AutomationRow, connections: AutomationConnection[]): { allowed: string[]; asksFirst: string[] } {
+    const allowed: string[] = [];
+    const asksFirst: string[] = [];
+
+    if (row.check?.connectionName) {
+        allowed.push(`Read ${row.check.connectionName}`);
+    } else if (connections.length > 0) {
+        allowed.push('Read your connections');
+    }
+    if (row.repository !== null) {
+        allowed.push('Open pull requests');
+    }
+    if (row.tell.length > 0) {
+        allowed.push(`Message ${row.tell.map((person) => person.name).join(', ')}`);
+    }
+    for (const connection of connections) {
+        const writes = connection.tools.filter((tool) => !tool.isRead);
+        const allowedHere = writes.filter((tool) => row.allowedWrites.includes(`${connection.slug}.${tool.name}`));
+
+        for (const tool of allowedHere) {
+            allowed.push(`${toolWords(tool.name)} in ${connection.name}`);
+        }
+        if (writes.length > allowedHere.length) {
+            asksFirst.push(`Change things in ${connection.name}`);
+        }
+    }
+
+    return { allowed, asksFirst };
+}
+
+/** The account, model and effort a new automation of this person gets, as long as they pick none. */
+export function runsOnDefaults(picker: AutomationsPageProps['picker'], picked: { repository: string; accountId: string; model: string | null; effort: string | null }): { defaultAccount?: PickerAccount; defaultLabel: string; model: string | null; effort: string | null } {
+    const defaults = picker.defaultsByRepo[picked.repository];
+    const defaultAccount = picker.accounts.find((account) => account.id === defaults?.accountId) ?? picker.accounts.find((account) => account.isDefault && !account.isSystem) ?? picker.accounts.find((account) => account.isDefault);
+    const chosen = picker.accounts.find((account) => String(account.id) === picked.accountId);
+
+    return {
+        defaultAccount,
+        defaultLabel: defaultAccount ? `${defaultAccount.name} (default)` : 'Default account',
+        model: picked.model ?? chosen?.defaultModel ?? defaults?.model ?? defaultAccount?.defaultModel ?? null,
+        effort: picked.effort ?? chosen?.defaultEffort ?? defaults?.effort ?? defaultAccount?.defaultEffort ?? null,
+    };
+}
+
+/** Whose account it runs on decides who sees its threads. */
+export function accountLine(row: Pick<AutomationRow, 'runsOn'>): string {
+    return row.runsOn.isPrivate ? 'It runs on a personal account, so its threads are private.' : 'It runs on a shared account, so its threads are open to the team.';
+}
+
+export function limitLine(dailyLimit: number): string {
+    return `It runs at most ${dailyLimit} ${dailyLimit === 1 ? 'time' : 'times'} a day.`;
+}
+
+/** The reason is stored as a sentence for the person. */
+export function pausedLine(reason: string | null): string | null {
+    return reason === null || reason === '' ? null : reason;
+}
+
+/** Whether a draft still needs words before it can be turned on. */
+export function isDraftIncomplete(row: AutomationRow): boolean {
+    return row.name.trim() === '' || row.prompt.trim() === '' || (row.trigger === 'check' && row.check === null);
+}
+
+/** `slug.tool` grouped by connection for the allow list. */
+export function writeToolsOf(connections: AutomationConnection[]): { name: string; label: string }[] {
+    return connections.flatMap((connection) => connection.tools.filter((tool) => !tool.isRead).map((tool) => ({ name: `${connection.slug}.${tool.name}`, label: `${toolWords(tool.name)} in ${connection.name}` })));
+}

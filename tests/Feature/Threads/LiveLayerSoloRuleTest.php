@@ -55,6 +55,7 @@ it('renders the thread page with the same props as before the live layer', funct
             'emailToYakAddress',
             'attachmentLimits',
             'thread',
+            'hasFailed',
             'accessRequests',
             'canDrive',
             'diffTotals',
@@ -97,6 +98,18 @@ it('renders the thread page with the same props as before the live layer', funct
             'agents',
             'slashCommands',
             'openLog',
+            'board',
+            'steps',
+            'checklist',
+            'openQuestions',
+            'waitingForPlace',
+            'closedInfo',
+            'connectionRequests',
+            'automationCard',
+            'listTab',
+            'lastReadSequence',
+            'familyPullRequests',
+            'isWithoutRepository',
         ]);
 });
 

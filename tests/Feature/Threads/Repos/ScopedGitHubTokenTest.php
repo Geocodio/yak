@@ -1,15 +1,26 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Enums\TeleportState;
+use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadShareMode;
+use App\Enums\ThreadVisibility;
+use App\Jobs\SyncSandboxKeysJob;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadSharing;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
@@ -210,3 +221,86 @@ it('mints the gh token for every repository the installation sees', function () 
         ->and($requests[1])->not->toHaveKey('repositories')
         ->and($requests[1]['permissions'])->toBe(['contents' => 'read', 'issues' => 'write', 'metadata' => 'read']);
 });
+
+/**
+ * A real sandbox manager and GitHub, seen from the outside: what each new git token may do, and each push, in order.
+ *
+ * @return ArrayObject<int, string>
+ */
+function gitTokenLog(): ArrayObject
+{
+    $log = new ArrayObject;
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturn(Process::result());
+    app()->instance(SandboxManager::class, $sandboxes);
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationPermissions')->andReturn(['workflows' => 'write']);
+    $github->shouldReceive('getScopedInstallationToken')->andReturnUsing(function (int $installation, array $names, array $permissions) use ($log): string {
+        $log[] = "contents {$permissions['contents']}" . (isset($permissions['workflows']) ? ', workflows ' . $permissions['workflows'] : '');
+
+        return 'ghs_git';
+    });
+    $github->shouldReceive('getAgentInstallationToken')->andReturn('ghs_agent');
+    $github->shouldReceive('revokeInstallationToken')->with('ghs_git');
+    app()->instance(AppService::class, $github);
+
+    return $log;
+}
+
+it('gives a private thread a token that cannot push until its owner agrees, and a new one before the push', function () {
+    $log = gitTokenLog();
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $root = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $jane->id, 'visibility' => ThreadVisibility::Private, 'sandbox_state' => ThreadSandboxState::Running]);
+    $child = Thread::factory()->child($root)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running]);
+    // The job holds the sub-thread as it was before its sandbox woke up.
+    $push = fn (Thread $thread): bool => ThreadPublishGuard::publish($thread->refresh()->setAttribute('sandbox_state', ThreadSandboxState::Paused)->syncOriginal(), function () use ($log): void {
+        $log[] = 'push';
+    });
+
+    app(ThreadGitHubCredentials::class)->ensureFresh($child);
+    app(ThreadGitHubCredentials::class)->ensureFresh($child);
+    expect($push($child))->toBeFalse()->and($log->getArrayCopy())->toBe(['contents read']);
+
+    ThreadPublishGuard::acknowledge($root);
+    expect($push($child))->toBeTrue()->and($push($child))->toBeTrue()
+        ->and($log->getArrayCopy())->toBe(['contents read', 'contents write, workflows write', 'push', 'push']);
+});
+
+it('replaces the token of every running sandbox when the family becomes private, and when it is shared again', function () {
+    $log = gitTokenLog();
+    Queue::fake();
+    $this->mock(SandboxAuthorizedKeys::class)->shouldReceive('sync');
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $root = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $jane->id, 'visibility' => ThreadVisibility::Team, 'sandbox_state' => ThreadSandboxState::Running]);
+    $child = Thread::factory()->child($root)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running]);
+    $share = function (ThreadShareMode $mode) use ($root, $jane, $log): array {
+        $log->exchangeArray([]);
+        app(ThreadSharing::class)->apply($root->refresh(), $jane, $mode);
+        Queue::pushed(SyncSandboxKeysJob::class)->each(fn (SyncSandboxKeysJob $job) => app()->call([$job, 'handle']));
+
+        return $log->getArrayCopy();
+    };
+    collect([$root, $child])->each(fn (Thread $thread) => app(ThreadGitHubCredentials::class)->ensureFresh($thread));
+    expect($log->getArrayCopy())->toBe(array_fill(0, 2, 'contents write, workflows write'));
+
+    expect($share(ThreadShareMode::OnlyMe))->toBe(['contents read', 'contents read'])
+        ->and($share(ThreadShareMode::Everyone))->toBe(array_fill(0, 2, 'contents write, workflows write'))
+        // A team thread keeps the token it has, like before.
+        ->and($share(ThreadShareMode::Everyone))->toBe([]);
+});
+
+it('lets only a teleport of the owner make a token that pushes', function (string $who, TeleportState $state, string $access) {
+    $log = gitTokenLog();
+    $people = ['owner' => User::factory()->create(['name' => 'Jane Cooper']), 'co-worker' => User::factory()->create(['name' => 'Priya Shah'])];
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'owner_user_id' => $people['owner']->id, 'visibility' => ThreadVisibility::Private, 'sandbox_state' => ThreadSandboxState::Running]);
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+    Teleport::factory()->create(['thread_id' => $thread->id, 'user_id' => $people[$who]->id, 'state' => $state]);
+
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+
+    expect($log->getArrayCopy())->toBe(array_values(array_unique(['contents read', $access])));
+})->with([
+    'owner' => ['owner', TeleportState::Preparing, 'contents write, workflows write'],
+    'co-worker' => ['co-worker', TeleportState::Preparing, 'contents read'],
+    'cancelled' => ['owner', TeleportState::Cancelled, 'contents read'],
+]);

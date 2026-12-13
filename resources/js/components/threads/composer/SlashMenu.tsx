@@ -19,7 +19,7 @@ export function SlashMenu({ sections, query, activeName, onPick }: { sections: S
     if (menuOrder(sections).length === 0) {
         return (
             <div className={cn(base, 'px-3 py-3 text-[13px] text-muted')} data-testid="thread-slash-menu-empty" role="status">
-                No command named <span className="font-mono">/{query}</span>. It will be sent to Claude as text.
+                No command named <span className="font-mono">/{query}</span>. It will be sent as text.
             </div>
         );
     }

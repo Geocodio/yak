@@ -58,6 +58,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NOTHING_TO_PUBLISH = 'nothing_to_publish';
 
+    public const OWNER_PUBLISHES = 'owner_publishes';
+
     public const CI_NOT_FAILING = 'ci_not_failing';
 
     public const TASK_NOT_RETRYABLE = 'task_not_retryable';
@@ -81,6 +83,8 @@ final class ThreadActionRefused extends RuntimeException
     public const REPOSITORY_NOT_OFFERED = 'repository_not_offered';
 
     public const REVIEW_NOT_REQUESTED = 'review_not_requested';
+
+    public const SENSITIVE_CONNECTION = 'sensitive_connection';
 
     /**
      * @param  array<string, mixed>  $details

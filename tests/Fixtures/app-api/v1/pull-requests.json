@@ -27,6 +27,7 @@
                 "totalChecks": 1
             },
             "closedAt": null,
+            "hasUnansweredChecks": false,
             "mergeAfter": null,
             "number": 41,
             "repo": "example/api",
@@ -54,6 +55,7 @@
                 "totalChecks": 1
             },
             "closedAt": null,
+            "hasUnansweredChecks": false,
             "mergeAfter": {
                 "number": 41,
                 "reason": "It uses the new upload endpoint.",

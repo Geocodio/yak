@@ -57,7 +57,7 @@ Examples:
 - **Duplicates.** Before Yak creates an issue or similar item, it searches for one that already exists, and links or updates that instead.
 - **Skills.** An installed skill that covers the tool, such as your team's guide for writing issues, is used.
 - **Asking first.** The same rule holds in every run, not only in actions: if a request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and asks for an OK first, and makes none of those changes without one. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. The rule lives in Yak's prompt, so treat it as a strong default, not a hard block.
-- **Adding a tool.** Add its MCP server on the **MCP servers** page. For example, a Slack MCP server lets Yak post to other channels. Linear is added automatically while it is connected.
+- **Adding a tool.** Add its MCP server on the **Connections** page, see [Connections](connections.md). For example, a Slack connection lets Yak post to other channels. Linear is listed there automatically while it is connected.
 - **GitHub.** `gh` acts as the Yak GitHub App, never as you. It can comment on, label and close issues and pull requests in every repository the app is installed on. Its prompt forbids submitting or approving pull request reviews. Its contents access is read-only, so it cannot push or merge.
 - **What it never does.** Merge pull requests, push code from an action, or act as a person.
 
@@ -500,6 +500,7 @@ A message is accepted only when all of these hold, checked in this order:
 | The raw message has one `From` header naming the sender, no duplicated `To`, `Cc`, or `Subject`, and a DKIM signature that Yak verifies itself (`app/Channels/Email/dkim_verify.py`, dkimpy): `d=` exactly the From domain, no `l=` tag, signing `From` and the `To` or `Cc` header that names Yak. The last rule stops someone from replaying a signed email a team member once sent them. | `dkim_failed` |
 | The Message-ID has not been seen before | `duplicate` |
 | It does not reply to a message that already started a task, or to a Yak acknowledgment | `thread_follow_up` |
+| The same person has not forwarded the same mail in the last 30 days (a forward has a new Message-ID, so Yak compares the sender, date, subject and start of the forwarded text). A second forward with the same note gets one reply with a link to the first thread; one with a new note adds the note to the first thread as that person's queued message. Another person forwarding the same mail starts their own thread. | `duplicate_forward` |
 | The sender has created fewer than 30 tasks in the last hour | `rate_limited` |
 
 Every drop answers 200 (so Postmark does not retry), is logged to the `yak` channel, and appears on the Observations page as `email.<reason>`. Mail from unknown senders and automatic replies is dropped without a reply, so spam to the inbound domain cannot make Yak send email. When mail from a sign-in or confirmed address goes to the wrong address on the inbound domain or fails the DKIM check, Yak emails that address back (at most once per address per reason per hour). A wrong-address reply threads under the original and names the address to use, but only when the email carries a valid DKIM signature for the address it was sent to. Otherwise the sender gets the verification notice, which repeats nothing from the email, so a forged sender cannot turn it into a message from Yak.
@@ -507,7 +508,9 @@ Every drop answers 200 (so Postmark does not retry), is logged to the `yak` chan
 ### Gotchas
 
 - **CC works once; BCC does not work.** CC Yak on a thread and the first message Yak sees starts a task; later replies in that thread are ignored. A BCC is rejected, because no signed header names Yak.
-- **Attachments.** Up to 20 files, each up to 25 MB, become task attachments. Images under 10 KB (signature logos, tracking pixels) are skipped.
+- **Attachments.** Up to 20 files, each up to 25 MB, become task attachments. Images under 10 KB (signature logos, tracking pixels) are skipped. An image that the text points at (`[image: name.png]` or a `cid:` link) is numbered and shown where it stood; any other file stays an attachment at the end.
+- **How the request reads.** The thread shows the note first, then a "Forwarded message" block with the original sender, date and subject. Line breaks and bullet lists are kept, and nothing from the mail is passed on as HTML.
+- **Title.** The acknowledgment's title is also the thread's title, unless a person typed one. Threads from every other channel get a generated title when work starts, and again when a plan is proposed.
 - **Local testing.** Set `YAK_EMAIL_REQUIRE_DKIM=false` to post hand-made payloads without a signature. Never turn it off in production. The check needs `python3` with dkimpy (Debian package `python3-dkim`, included in the Docker image) and outbound DNS to look up signing keys.
 
 ---

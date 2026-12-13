@@ -30,10 +30,13 @@
                 {
                     "canDelete": true,
                     "children": [],
+                    "failureCount": 1,
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "isFailed": false,
                     "isPrivate": false,
+                    "isQueued": false,
                     "isShared": false,
                     "isStarred": false,
                     "isUnattended": false,
@@ -43,6 +46,18 @@
                     "needsYouLabel": null,
                     "needsYouReason": null,
                     "ownerInitials": null,
+                    "pullRequests": [
+                        {
+                            "additions": null,
+                            "changedFiles": null,
+                            "ciStatus": "failing",
+                            "deletions": null,
+                            "number": 1,
+                            "repo": "example/web",
+                            "state": "draft",
+                            "url": "https://github.com/example/web/pull/1"
+                        }
+                    ],
                     "repo": "example/web",
                     "review": {
                         "hasNewCommitsSinceApproval": false,
@@ -84,10 +99,13 @@
                 {
                     "canDelete": true,
                     "children": [],
+                    "failureCount": 1,
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "isFailed": false,
                     "isPrivate": false,
+                    "isQueued": false,
                     "isShared": false,
                     "isStarred": false,
                     "isUnattended": false,
@@ -97,6 +115,18 @@
                     "needsYouLabel": null,
                     "needsYouReason": null,
                     "ownerInitials": null,
+                    "pullRequests": [
+                        {
+                            "additions": null,
+                            "changedFiles": null,
+                            "ciStatus": "passing",
+                            "deletions": null,
+                            "number": 1,
+                            "repo": "example/web",
+                            "state": "open",
+                            "url": "https://github.com/example/web/pull/1"
+                        }
+                    ],
                     "repo": "example/web",
                     "review": {
                         "hasNewCommitsSinceApproval": false,
@@ -138,10 +168,13 @@
                 {
                     "canDelete": true,
                     "children": [],
+                    "failureCount": 1,
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "isFailed": false,
                     "isPrivate": false,
+                    "isQueued": false,
                     "isShared": false,
                     "isStarred": false,
                     "isUnattended": false,
@@ -151,6 +184,18 @@
                     "needsYouLabel": null,
                     "needsYouReason": null,
                     "ownerInitials": null,
+                    "pullRequests": [
+                        {
+                            "additions": null,
+                            "changedFiles": null,
+                            "ciStatus": "none",
+                            "deletions": null,
+                            "number": 1,
+                            "repo": "example/web",
+                            "state": "open",
+                            "url": "https://github.com/example/web/pull/1"
+                        }
+                    ],
                     "repo": "example/web",
                     "review": {
                         "hasNewCommitsSinceApproval": false,
@@ -192,10 +237,13 @@
                 {
                     "canDelete": true,
                     "children": [],
+                    "failureCount": 1,
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "isFailed": false,
                     "isPrivate": false,
+                    "isQueued": false,
                     "isShared": false,
                     "isStarred": false,
                     "isUnattended": false,
@@ -205,6 +253,18 @@
                     "needsYouLabel": null,
                     "needsYouReason": null,
                     "ownerInitials": null,
+                    "pullRequests": [
+                        {
+                            "additions": null,
+                            "changedFiles": null,
+                            "ciStatus": "pending",
+                            "deletions": null,
+                            "number": 1,
+                            "repo": "example/web",
+                            "state": "open",
+                            "url": "https://github.com/example/web/pull/1"
+                        }
+                    ],
                     "repo": "example/web",
                     "review": {
                         "hasNewCommitsSinceApproval": false,

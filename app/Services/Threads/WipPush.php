@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\RepositoryRole;
 use App\Models\Thread;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -10,7 +11,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * Pushes a sandbox checkout to its thread branch without ever forcing. A rejected push is rebased onto the
  * remote branch; when that conflicts with someone else's commits, the work goes to a sibling rescue branch
- * and the thread records it so the person sees where it went.
+ * and the thread records it so the person sees where it went. The commits of a private thread stay in the sandbox until
+ * its owner agreed to publish them.
  */
 class WipPush
 {
@@ -23,13 +25,26 @@ class WipPush
      * @param  Closure(list<string>): ProcessResult  $git  Runs git in the checkout being pushed.
      * @param  Closure(string, ProcessResult): \Throwable  $failure  Builds the error for a failed operation.
      * @param  list<string>  $identity  The `-c user.name=... -c user.email=...` arguments for the rebase.
+     * @return bool False when the commits are held back.
      */
-    public function push(Thread $thread, string $repo, string $branch, Closure $git, Closure $failure, array $identity): void
+    public function push(Thread $thread, string $repo, string $branch, Closure $git, Closure $failure, array $identity): bool
+    {
+        return ThreadPublishGuard::publish($thread, fn () => $this->pushOrRescue($thread, $repo, $branch, $git, $failure, $identity));
+    }
+
+    /**
+     * @param  Closure(list<string>): ProcessResult  $git
+     * @param  Closure(string, ProcessResult): \Throwable  $failure
+     * @param  list<string>  $identity
+     */
+    private function pushOrRescue(Thread $thread, string $repo, string $branch, Closure $git, Closure $failure, array $identity): void
     {
         $target = "HEAD:refs/heads/{$branch}";
         $first = $git(['push', 'origin', $target]);
 
         if ($first->successful()) {
+            $this->recordPush($thread, $repo, $git);
+
             return;
         }
 
@@ -43,6 +58,7 @@ class WipPush
 
         if ($rebase->successful()) {
             $this->must($git, $failure, ['push', 'origin', $target], 'push');
+            $this->recordPush($thread, $repo, $git);
 
             return;
         }
@@ -66,6 +82,14 @@ class WipPush
             'rescue_branch' => $rescueBranch,
             'remote_commit' => $remoteHead,
         ]);
+    }
+
+    /**
+     * @param  Closure(list<string>): ProcessResult  $git
+     */
+    private function recordPush(Thread $thread, string $repo, Closure $git): void
+    {
+        $thread->repositories()->where('repo', $repo)->where('role', '!=', RepositoryRole::Context)->first()?->recordPush($thread, trim($git(['rev-parse', 'HEAD'])->output()));
     }
 
     /**

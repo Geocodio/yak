@@ -66,8 +66,9 @@ final class DecisionText
         };
         $fileName = $decision->artifact_id === null ? null : Artifact::query()->whereKey($decision->artifact_id)->value('filename');
         $hasVariants = $fileName !== null && $decision->choice?->value === 'both';
+        $options = $decision->kind === 'choice' ? $decision->choice_options : null;
 
-        return [
+        $card = [
             'id' => $decision->id,
             'role' => $role,
             'choice' => $decision->choice->value ?? 'both',
@@ -81,6 +82,15 @@ final class DecisionText
             'fileName' => $fileName === null ? null : (string) $fileName,
             'variantA' => $hasVariants ? self::variantName((string) $fileName, 'a') : null,
             'variantB' => $hasVariants ? self::variantName((string) $fileName, 'b') : null,
+        ];
+
+        return $options === null ? $card : [
+            ...$card,
+            'fileName' => null,
+            'variantA' => $options['a']['path'],
+            'variantB' => $options['b']['path'],
+            'kind' => 'choice',
+            'titles' => ['a' => $options['a']['title'], 'b' => $options['b']['title']],
         ];
     }
 
@@ -98,6 +108,14 @@ final class DecisionText
         $variantA = self::oneLine((string) $card['variantA']);
         $variantB = self::oneLine((string) $card['variantB']);
         $again = 'Do not raise a decision about this clash again.';
+
+        if (($card['kind'] ?? null) === 'choice') {
+            $titles = $card['titles'] ?? ['a' => $variantA, 'b' => $variantB];
+
+            return $card['role'] === 'mix'
+                ? 'The person looked at both pages and asked for a mix of ' . self::oneLine($titles['a']) . " ({$variantA}) and " . self::oneLine($titles['b']) . " ({$variantB}). Do what the request that follows says."
+                : 'The person looked at both pages and picked ' . self::oneLine($titles[$card['pick'] === 'b' ? 'b' : 'a']) . ' (' . ($card['pick'] === 'b' ? $variantB : $variantA) . '). Go on with that page. Keep both files as they are unless the request that follows says more.';
+        }
 
         return match (true) {
             $card['role'] === 'withdrawn' => "The team withdrew the decision about {$first}'s earlier request: “{$firstText}”. Nothing was decided between the two. Do the request that follows as it is written, and say if it undoes {$first}'s work. {$again}",

@@ -55,8 +55,8 @@ final class ThreadCiChecks
             return null;
         }
 
-        // A run that stopped for another reason keeps its own stop card, whatever its checks say.
-        if ($task->status === TaskStatus::Failed && ! TaskStop::isCiStop($task->stop_summary, $task->error_log)) {
+        // A run that stopped for another reason keeps its own stop card, whatever its checks say. A newer turn answers the stop.
+        if ($task->status === TaskStatus::Failed && (! TaskStop::isCiStop($task->stop_summary, $task->error_log) || ThreadTurns::activeTurn($thread) !== null)) {
             return null;
         }
 

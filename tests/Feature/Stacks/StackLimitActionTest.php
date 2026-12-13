@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\BusyRow;
 
 beforeEach(function () {
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
     $this->root = Thread::factory()->create(['child_awake_limit' => 1]);
     $this->awake = Thread::factory()->child($this->root)->create(['sandbox_state' => ThreadSandboxState::Running]);
 });

@@ -86,6 +86,17 @@ class ClaudeAccount extends Model
         return $this->belongsTo(User::class, 'owner_user_id');
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $account): void {
+            if ($account->owner_user_id !== null && $account->is_default) {
+                Automation::closeThoseOnPersonalAccounts($account->owner_user_id);
+            }
+        });
+        // Whoever used the account falls back to the next one, which can be their own.
+        static::deleted(fn () => Automation::closeThoseOnPersonalAccounts(null));
+    }
+
     public function isSystem(): bool
     {
         return $this->owner_user_id === null;

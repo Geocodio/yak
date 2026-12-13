@@ -7,7 +7,6 @@ Ask when:
 - The request is ambiguous and reasonable implementations differ in ways the user would care about.
 - You cannot reproduce the reported failure.
 - You need credentials, test data, or configuration only the user has.
-- The scope is too large for one pass and needs to be split.
 - You hit a blocker you cannot resolve alone.
 
 Do NOT commit placeholder or best-guess code when you should be asking. An answered question is a better outcome than a speculative PR.
@@ -52,4 +51,5 @@ Rules for the block:
 
 If the task is a pure question with a short factual answer, answer in prose in your final summary and do not emit the block.
 @endif
+
 @include('prompts.partials.wrong-repository')

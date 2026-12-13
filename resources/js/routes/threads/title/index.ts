@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadTitleController::__invoke
-* @see app/Http/Controllers/Threads/ThreadTitleController.php:15
+* @see app/Http/Controllers/Threads/ThreadTitleController.php:16
 * @route '/threads/{thread}/title'
 */
 export const update = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadTitleController::__invoke
-* @see app/Http/Controllers/Threads/ThreadTitleController.php:15
+* @see app/Http/Controllers/Threads/ThreadTitleController.php:16
 * @route '/threads/{thread}/title'
 */
 update.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ update.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadTitleController::__invoke
-* @see app/Http/Controllers/Threads/ThreadTitleController.php:15
+* @see app/Http/Controllers/Threads/ThreadTitleController.php:16
 * @route '/threads/{thread}/title'
 */
 update.patch = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({

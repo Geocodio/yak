@@ -69,7 +69,7 @@ tree.head = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::show
-* @see app/Http/Controllers/Threads/ThreadFileController.php:70
+* @see app/Http/Controllers/Threads/ThreadFileController.php:71
 * @route '/threads/{thread}/files/content'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -84,7 +84,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::show
-* @see app/Http/Controllers/Threads/ThreadFileController.php:70
+* @see app/Http/Controllers/Threads/ThreadFileController.php:71
 * @route '/threads/{thread}/files/content'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::show
-* @see app/Http/Controllers/Threads/ThreadFileController.php:70
+* @see app/Http/Controllers/Threads/ThreadFileController.php:71
 * @route '/threads/{thread}/files/content'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -127,7 +127,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::show
-* @see app/Http/Controllers/Threads/ThreadFileController.php:70
+* @see app/Http/Controllers/Threads/ThreadFileController.php:71
 * @route '/threads/{thread}/files/content'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -137,7 +137,7 @@ show.head = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::update
-* @see app/Http/Controllers/Threads/ThreadFileController.php:96
+* @see app/Http/Controllers/Threads/ThreadFileController.php:99
 * @route '/threads/{thread}/files/content'
 */
 export const update = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -152,7 +152,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::update
-* @see app/Http/Controllers/Threads/ThreadFileController.php:96
+* @see app/Http/Controllers/Threads/ThreadFileController.php:99
 * @route '/threads/{thread}/files/content'
 */
 update.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -185,7 +185,7 @@ update.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadFileController::update
-* @see app/Http/Controllers/Threads/ThreadFileController.php:96
+* @see app/Http/Controllers/Threads/ThreadFileController.php:99
 * @route '/threads/{thread}/files/content'
 */
 update.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({

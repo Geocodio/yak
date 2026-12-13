@@ -6,6 +6,7 @@ use App\Enums\SteeringMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
+use App\Services\Stacks\StackText;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Decisions\DecisionText;
@@ -38,6 +39,18 @@ class PendingSteeringMessage extends Model
 
     /** Sources Yak writes itself (its own notes and CI hand-offs): never a person's request. */
     public const array YAK_SOURCES = ['system', 'ci'];
+
+    /** A report or message between threads of a stack: a request of the person who asked, shown as `stack.message` lines. */
+    public const string STACK_SOURCE = 'stack';
+
+    /** The request of an automation run: it carries the person the automation acts for, who did not write it. */
+    public const string AUTOMATION_SOURCE = 'automation';
+
+    /** Text that Yak writes and that runs in the name of a person. A page shows the line that says what it is. */
+    public const array NAMED_SOURCES = [self::STACK_SOURCE, self::AUTOMATION_SOURCE];
+
+    /** Every source whose text Yak writes: it is never shown as the words of a person. */
+    public const array INTERNAL_SOURCES = [...self::YAK_SOURCES, ...self::NAMED_SOURCES];
 
     /** Sources whose queued messages run as their own follow-up task. */
     public const array FOLLOW_UP_TASK_SOURCES = ['slack', 'linear', 'github_review'];
@@ -221,7 +234,39 @@ class PendingSteeringMessage extends Model
      */
     public function canSteer(): bool
     {
-        return $this->reviewer_login === null && $this->note_set === null;
+        return $this->reviewer_login === null && $this->note_set === null && ! $this->isWrittenInAPersonsName();
+    }
+
+    /**
+     * A report or message between threads of a stack. Nobody removes it.
+     */
+    public function isStackReport(): bool
+    {
+        return $this->source === self::STACK_SOURCE;
+    }
+
+    /**
+     * Yak wrote the text, so nobody edits it or steers it.
+     */
+    public function isWrittenInAPersonsName(): bool
+    {
+        return in_array($this->source, self::NAMED_SOURCES, true);
+    }
+
+    /**
+     * Whether a person can hold it for a decision: only words that somebody wrote to Yak, not notes, a command or Yak's own text.
+     */
+    public function canBeHeld(): bool
+    {
+        return $this->note_set === null && $this->starts_as === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
+    }
+
+    /**
+     * The text a page may show: what a person wrote, or the line that says what Yak's own text is.
+     */
+    public function shownText(): string
+    {
+        return $this->isWrittenInAPersonsName() ? StackText::line((string) $this->text) : (string) $this->text;
     }
 
     /**
@@ -231,7 +276,7 @@ class PendingSteeringMessage extends Model
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->author_user_id === $user->id;
+        return $user !== null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->author_user_id === $user->id;
     }
 
     /**
@@ -602,7 +647,7 @@ class PendingSteeringMessage extends Model
 
         $text = (string) $this->text;
 
-        if ($this->isFromYak() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
+        if ($this->isFromYak() || $this->isWrittenInAPersonsName() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
             return SpeakerLine::neutralise($text);
         }
 

@@ -8,6 +8,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
+use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadTurns;
@@ -170,7 +171,7 @@ it('a thread with one person builds its page in a fixed number of queries and re
 
     expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'thread_participants')))->toHaveCount(0)
         ->and($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "users" where 0 = 1')))->toHaveCount(0)
-        ->and($queries->count())->toBe(104);
+        ->and($queries->count())->toBe(107);
 });
 
 it('sends the account owner name only once the thread is shared', function () {
@@ -222,4 +223,32 @@ it('sends a null queue for a thread with nothing waiting', function () {
     $viewer = User::factory()->create();
 
     $this->actingAs($viewer)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('queue', null)->where('queuedMessages', []));
+});
+
+it('sends the redesign props with their defaults', function () {
+    $thread = Thread::factory()->create();
+
+    $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('board', null)
+        ->where('steps', [])
+        ->where('checklist', [])
+        ->where('openQuestions', [])
+        ->where('waitingForPlace', null)
+        ->where('closedInfo', null)
+        ->where('connectionRequests', [])
+        ->where('automationCard', null)
+        ->where('listTab', 'everyone')
+        ->where('lastReadSequence', null)
+        ->where('familyPullRequests', [])
+        ->where('isWithoutRepository', false));
+});
+
+it('sends the steps the agent reported and the read position from before this visit', function () {
+    $thread = Thread::factory()->create(['steps' => [['title' => 'Read the code', 'state' => 'done']]]);
+    $viewer = User::factory()->create();
+    ThreadView::factory()->create(['user_id' => $viewer->id, 'thread_id' => $thread->id, 'last_read_sequence' => 7]);
+
+    $this->actingAs($viewer)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('steps', [['title' => 'Read the code', 'state' => 'done']])
+        ->where('lastReadSequence', 7));
 });

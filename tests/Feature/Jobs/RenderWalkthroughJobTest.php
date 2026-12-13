@@ -154,6 +154,7 @@ it('renders, gates and publishes the walkthrough', function (): void {
     $captured = fakeGitHubPrBody();
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn($timeline);
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -209,6 +210,7 @@ it('draws the poster after the cut when the pull request is not open yet', funct
     $this->mock(GitHubAppService::class)->shouldNotReceive('updatePullRequest');
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -239,6 +241,7 @@ it('rejects a caption overflow before spending a render', function (): void {
     $task = walkthroughTaskFixture();
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()
         ->andReturn(walkthroughTimelineFixture(captionOverflow: [['shotId' => 'b', 'width' => 980.0]]));
     $renderer->shouldReceive('renderWalkthrough')->never();
@@ -261,6 +264,7 @@ it('keeps a cut that fails QA out of the artifacts', function (): void {
     $task = walkthroughTaskFixture();
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -301,6 +305,7 @@ it('falls back to the poster thumbnail when the preview gif fails', function ():
     $captured = fakeGitHubPrBody();
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -365,6 +370,7 @@ it('generates voiceover before rendering when the task has none', function (): v
     ]);
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -418,6 +424,7 @@ it('does not regenerate voiceover when the task already has voiceover artifacts'
     Http::fake();
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -463,6 +470,7 @@ it('renders captions-only when voiceover generation fails', function (): void {
     Http::fake(fn () => Http::response('no', 500));
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output): string {
@@ -512,6 +520,7 @@ it('keeps the tail of a long render error rather than the leading noise', functi
     $task = walkthroughTaskFixture();
 
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('probeDurationSeconds')->andReturn(null);
     $renderer->shouldReceive('renderWalkthrough')->once()->andThrow(new RuntimeException(
@@ -557,6 +566,7 @@ it('passes the public site URL from .yak/config.yml to the renderer', function (
 
     $capturedOrigin = null;
     $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
     $renderer->shouldReceive('timeline')->once()->andReturn(walkthroughTimelineFixture());
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(
         function (string $script, string $manifest, array $clips, ?array $vo, array $theme, ?string $origin, string $output) use (&$capturedOrigin): string {

@@ -7,6 +7,7 @@ use App\Enums\ThreadKind;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -23,7 +24,8 @@ class ThreadCommands
 
     private const WORKING_DIRECTORY = '/workspace';
 
-    private const DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'];
+    /** Wakeup and cron tools outlive the turn. The built-in task lists are denied because a person sees only the steps of `update_steps`. */
+    private const DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'];
 
     public function __construct(
         private readonly BrokerStreams $streams,
@@ -83,6 +85,7 @@ class ThreadCommands
                 'cwd' => $workingDirectory,
                 'additionalDirectories' => ThreadRepositoryPrompt::extraDirectories($thread),
                 'mcpServers' => (object) [],
+                'connections' => app(ThreadConnections::class)->startLine($thread),
                 'mcpConfigPath' => $this->mcpConfigPath(),
                 'settingSources' => $this->settingSourcesFor($thread),
                 'resume' => $resumeSessionId,
@@ -91,6 +94,7 @@ class ThreadCommands
                 'placeholder' => $placeholder,
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => self::DISALLOWED_TOOLS,
+                'hiddenYakTools' => $this->hiddenYakTools($thread),
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 'subagents' => (bool) config('yak.threads.subagents'),
                 'askUserQuestion' => (bool) config('yak.threads.ask_user_question'),
@@ -105,6 +109,20 @@ class ThreadCommands
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,
         ])->save();
+    }
+
+    /**
+     * The Yak tools that refuse every call in this kind of thread, so the agent never sees them.
+     *
+     * @return list<string>
+     */
+    private function hiddenYakTools(Thread $thread): array
+    {
+        return match (true) {
+            $thread->isChild() => ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run'],
+            $thread->automation_run_id === null => ['finish_run'],
+            default => [],
+        };
     }
 
     /**

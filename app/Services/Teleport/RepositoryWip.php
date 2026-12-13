@@ -50,7 +50,7 @@ class RepositoryWip
             }
         }
 
-        app(WipPush::class)->push(
+        $isPushed = app(WipPush::class)->push(
             $thread,
             $repository->repo,
             (string) $repository->branch,
@@ -58,6 +58,10 @@ class RepositoryWip
             fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $repository, $operation, $result),
             $this->identityArguments($thread),
         );
+
+        if (! $isPushed) {
+            return new WipResult($isDirty, false, null, isHeld: true);
+        }
 
         $sha = trim($this->mustGit($thread, $repository, ['rev-parse', 'HEAD'], 'rev-parse')->output());
 

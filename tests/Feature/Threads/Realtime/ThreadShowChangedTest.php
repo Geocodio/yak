@@ -19,6 +19,7 @@ use App\Services\CoOwner\EarlyWarningState;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
@@ -226,4 +227,12 @@ it('publishes one thread state per turn start and reads no run for the key of a 
 
     expect(array_values(array_filter($events, fn (array $data): bool => isset($data['showKey']))))->toHaveCount(1)
         ->and($runQueries)->toBe([]);
+});
+
+it('changes the key and publishes the thread state when the page revision is bumped', function () {
+    $thread = Thread::factory()->create();
+
+    expectShowChanged($thread, fn () => ThreadPageRevision::bump($thread->id));
+
+    expect($thread->refresh()->page_revision)->toBe(1);
 });

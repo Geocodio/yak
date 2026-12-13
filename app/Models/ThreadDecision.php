@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A request that cannot be done together with another person's work, held on a card until someone in the thread
  * decides. The held request is one waiting message; answering moves it to the front of the queue.
  *
- * @phpstan-type DecisionCard array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string}
+ * @phpstan-type DecisionCard array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn', choice: 'first'|'second'|'both', pick: 'a'|'b'|null, decidedBy: string, firstName: string, firstUserId: ?int, firstText: string, secondName: string, secondUserId: ?int, fileName: ?string, variantA: ?string, variantB: ?string, kind?: 'choice', titles?: array{a: string, b: string}}
+ * @phpstan-type ChoiceOptions array{question: string, a: array{title: string, path: string}, b: array{title: string, path: string}}
  *
  * @property int $id
  * @property int $thread_id
@@ -33,6 +34,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $second_text
  * @property int|null $pending_steering_message_id
  * @property string $reason
+ * @property 'conflict'|'choice' $kind
+ * @property ChoiceOptions|null $choice_options
  * @property 'code'|'shared_file' $output_kind
  * @property int|null $artifact_id
  * @property int|null $artifact_version
@@ -68,11 +71,20 @@ class ThreadDecision extends Model
             'choice' => DecisionChoice::class,
             'pick' => DecisionPick::class,
             'preferences' => 'array',
+            'choice_options' => 'array',
             'first_is_done' => 'boolean',
             'decided_at' => 'immutable_datetime',
             'picked_at' => 'immutable_datetime',
             'withdrawn_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * The title of a page of a choice, or null for the variants of a clash, which are known by the people they are for.
+     */
+    public function titleOf(DecisionPick $side): ?string
+    {
+        return $this->kind === 'choice' ? $this->choice_options[$side->value]['title'] ?? null : null;
     }
 
     /**

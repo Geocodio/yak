@@ -17,8 +17,7 @@ function appNotesPage(mixed $thread, mixed $person, string $theme = 'light'): mi
     test()->actingAs($person);
     $pending = visit(route('threads.show', $thread));
 
-    return ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    return clickWhenReady(($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900), '[data-testid="thread-dock-toggle-preview"]')
         ->wait(1.5);
 }
 
@@ -26,7 +25,7 @@ function appNotesPage(mixed $thread, mixed $person, string $theme = 'light'): mi
 function pinAppNote(mixed $page, string $body = 'Add the call date here.'): mixed
 {
     $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#marta'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
 
     return $page->wait(0.5)
         ->type('[data-testid="note-editor-body"]', $body)
@@ -40,12 +39,12 @@ it('pins a note on the running app', function () {
     $page = appNotesPage($thread, $priya);
     $page->assertPresent('[data-testid="output-stage"]')->assertMissing('[data-testid="preview-frame"]');
     $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#marta'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
     $page->wait(0.5)->assertSeeIn('[data-testid="note-editor"]', 'New note · “Call with Marta Visser”');
     $page->type('[data-testid="note-editor-body"]', 'Add the call date here.')->click('[data-testid="note-editor-save"]')->wait(1);
 
     $page->assertPresent('[data-testid="note-pin"][data-note-number="1"]')
-        ->assertSeeIn('[data-testid="notes-tray"]', '1 note for Claude')
+        ->assertSeeIn('[data-testid="notes-tray"]', '1 note for Yak')
         ->assertSeeIn('[data-testid="notes-tray"]', 'on the running app')
         ->assertNoJavaScriptErrors();
 
@@ -64,10 +63,10 @@ it('shows pins only on their page', function () {
     pinAppNote($page);
     $page->assertPresent('[data-testid="note-pin"]');
 
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#open-northwind'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#open-northwind'));
     $page->wait(0.6)->assertMissing('[data-testid="note-pin"]');
 
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#go-back'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#go-back'));
     $page->wait(0.6)->assertPresent('[data-testid="note-pin"][data-note-number="1"]');
 });
 
@@ -108,7 +107,7 @@ it('ignores a nested frame and a page on another origin inside the frame', funct
     [$thread, $priya] = appNotesPreviewWorld();
 
     $page = appNotesPage($thread, $priya);
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
 
     $forged = '{ type: "yak.notes.pick", anchor: { id: null, selector: "body", tag: "body", text: "forged" }, rect: { x: 0, y: 0, width: 10, height: 10 } }';
     $page->withinFrame(APP_FRAME, fn ($frame) => $frame->script('var nested = document.createElement("iframe"); nested.srcdoc = "<script>top.postMessage(' . str_replace('"', '\"', $forged) . ', \"*\")<\/script>"; document.body.appendChild(nested); true'));
@@ -139,7 +138,7 @@ it('sends app notes to Claude with the others and jumps from Show pin to the pin
     $page->click('[data-testid="preview-target-picker"]')->click("[data-testid=\"preview-target-file:{$file->public_id}\"]")->wait(1.5);
     pinSharedPreviewNote($page);
 
-    $page->assertSeeIn('[data-testid="notes-tray"]', '2 notes for Claude')
+    $page->assertSeeIn('[data-testid="notes-tray"]', '2 notes for Yak')
         ->assertSeeIn('[data-testid="notes-tray"]', '1 on the running app, 1 on board.html');
 
     $page->click('[data-testid="notes-tray-send"]')->wait(1.5);
@@ -165,7 +164,7 @@ it('shows the picture link once the picture exists', function () {
     runAppNoteScreenshot($thread, $note);
 
     $page = appNotesPage($thread, $priya);
-    $page->click('[data-testid="note-pin"]')->wait(0.3);
+    clickWhenReady($page, '[data-testid="note-pin"]')->wait(0.3);
     $attachmentId = $note->refresh()->appAnchor()['screenshotAttachmentId'];
 
     expect($attachmentId)->not->toBeNull();
@@ -212,8 +211,7 @@ it('says notes are not available in desktop Safari and offers the new tab', func
     $safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
 
     test()->actingAs($priya);
-    $page = visit(route('threads.show', $thread), ['userAgent' => $safari])->inLightMode()->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    $page = clickWhenReady(visit(route('threads.show', $thread), ['userAgent' => $safari])->inLightMode()->resize(1300, 900), '[data-testid="thread-dock-toggle-preview"]')
         ->wait(1.5);
 
     $page->assertMissing('[data-testid="output-stage"]')

@@ -90,7 +90,7 @@ export function TeleportToComputerDialog({ thread, teleport, open, onClose }: { 
                     <div className="rounded-lg bg-warn-soft p-3 text-[12.5px] leading-relaxed" data-testid="running-note">
                         <div className="flex items-center gap-1.5 font-semibold">
                             <TriangleAlert size={13} className="text-warn" aria-hidden="true" />
-                            Claude is in the middle of a turn
+                            Yak is in the middle of a turn
                         </div>
                         <p className="mt-1 text-muted">The command asks whether to wait for it to finish (the default) or stop it now. Stopping keeps the work done so far.</p>
                     </div>

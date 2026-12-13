@@ -137,12 +137,18 @@ it('does not push a branch that has no commits beyond the default branch', funct
 
 it('marks the primary repo CI as running once a turn pushes a commit', function () {
     [, , $thread] = endedTurn();
-    $primary = ThreadRepository::factory()->for($thread)->create(['role' => RepositoryRole::Primary, 'ci_status' => 'passing']);
-    $pushing = Mockery::mock(EnsurePushedBranch::class);
-    $pushing->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(true);
-    app()->instance(EnsurePushedBranch::class, $pushing);
+    threadWithWorkspace($this, $thread);
+    $primary = $thread->repositories()->sole();
+    $primary->forceFill(['ci_status' => 'passing', 'ci_checks' => [['name' => 'tests', 'state' => 'passing']]])->save();
+    commitInWorkspace($this, 'change.txt');
 
     app(UnpushedCommits::class)->push($thread->fresh());
 
-    expect($primary->fresh()->ci_status)->toBe('running');
+    expect($primary->fresh())->ci_status->toBe('running')->ci_checks->toBeNull()
+        ->last_pushed_sha->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
+
+    $primary->fresh()->recordChecks('passing');
+    app(UnpushedCommits::class)->push($thread->fresh());
+
+    expect($primary->fresh()->ci_status)->toBe('passing');
 });

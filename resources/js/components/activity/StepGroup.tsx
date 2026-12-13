@@ -86,14 +86,14 @@ export function StepGroup({
 
     return (
         <details className="activity-details min-w-0" open={defaultOpen} onToggle={(event) => remember(event.currentTarget.open)} data-testid="step-group">
-            <summary className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-[13px] text-muted hover:bg-panel-2">
-                <ChevronRight size={14} className="activity-chevron shrink-0 text-faint transition-transform duration-150" aria-hidden />
+            <summary className="-mx-2 flex min-h-[34px] min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-[13.5px] text-body hover:bg-panel-2 max-sm:min-h-10">
                 <StepStack categories={categories} />
                 <span className="min-w-0 flex-1">{label ?? describeCounts(countsOf(steps))}</span>
                 {failed && <FailedBadge>{failed}</FailedBadge>}
                 {duration && <span className="tnum flex-none text-[12px] whitespace-nowrap text-faint">{duration}</span>}
+                <ChevronRight size={14} className="activity-chevron shrink-0 text-faint transition-transform duration-150" aria-hidden />
             </summary>
-            <StepList className="mt-0.5 mr-0 mb-1 ml-[18px]">
+            <StepList className="mt-0.5 mb-1">
                 {earlier && <LoadEarlier earlier={earlier} />}
                 {steps.map((step) => (
                     <StepRow key={step.key} step={step} fresh={freshKeys?.has(step.key)} />

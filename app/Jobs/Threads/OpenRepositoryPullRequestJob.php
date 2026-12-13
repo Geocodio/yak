@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -25,7 +26,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly int $threadRepositoryId)
+    public function __construct(public readonly int $threadRepositoryId, public readonly bool $isApprovedByCoOwner = false)
     {
         $this->onQueue('default');
     }
@@ -39,20 +40,28 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
             return;
         }
 
-        if ($this->awaitsAcknowledgement($thread)) {
+        $branch = $row->branch;
+
+        ThreadPublishGuard::publish($thread, fn () => $this->open($github, $sync, $thread, $row, $branch));
+    }
+
+    private function open(GitHubAppService $github, ThreadPullRequestSync $sync, Thread $thread, ThreadRepository $row, string $branch): void
+    {
+        $repository = Repository::query()->where('slug', $row->repo)->first();
+
+        if ($this->isHeldByCoOwnerGate($thread, $row, $repository)) {
             return;
         }
 
-        $repository = Repository::query()->where('slug', $row->repo)->first();
         $fullName = Repository::githubNameFor($row->repo);
         $installationId = (int) config('yak.channels.github.installation_id');
         $summary = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->value('result_summary');
         $title = $this->title($thread, $summary);
 
-        $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $row->branch)
+        $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $branch)
             ?? $github->createPullRequest($installationId, $fullName, [
                 'title' => $title,
-                'head' => $row->branch,
+                'head' => $branch,
                 'base' => $repository?->default_branch ?: 'main',
                 'body' => mb_convert_encoding(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown($summary), $thread, $row), 'UTF-8', 'UTF-8'),
             ]);
@@ -70,21 +79,11 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         }
     }
 
-    /**
-     * Publishing a private thread needs the acknowledgement given when its
-     * primary pull request was opened, so an extra repo follows that one.
-     */
-    private function awaitsAcknowledgement(Thread $thread): bool
+    private function isHeldByCoOwnerGate(Thread $thread, ThreadRepository $row, ?Repository $repository): bool
     {
-        if (! ThreadPublishGuard::requiresAcknowledgement($thread)) {
-            return false;
-        }
+        $gate = app(JoinedRepositoryGate::class);
 
-        return ! ThreadRepository::query()
-            ->where('thread_id', $thread->id)
-            ->where('role', 'primary')
-            ->whereNotNull('pull_request_url')
-            ->exists();
+        return ! $this->isApprovedByCoOwner && $repository !== null && $gate->holds($thread, $row, $repository);
     }
 
     private function title(Thread $thread, ?string $summary): string

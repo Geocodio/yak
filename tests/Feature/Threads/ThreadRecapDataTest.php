@@ -86,7 +86,7 @@ it("lists a request Jonas made after Priya left with Claude's closing line", fun
     expect($recap['items'])->toHaveCount(1)
         ->and($recap['items'][0]['kind'])->toBe('request')
         ->and($recap['items'][0]['person']['id'])->toBe($jonas->id)
-        ->and($recap['items'][0]['text'])->toBe('asked for “Change something”. Claude: “The Won column is now Closed.”')
+        ->and($recap['items'][0]['text'])->toBe('asked for “Change something”. Yak: “The Won column is now Closed.”')
         ->and($recap['since'])->toBe($view->last_seen_at->toIso8601String())
         ->and($recap['afterSequence'])->toBe($view->last_read_sequence)
         ->and($recap['hasEarlier'])->toBeFalse();
@@ -100,7 +100,7 @@ it('says what was asked: the first line, cut at 80 characters, never the Yak lin
 
     $text = recapFor($thread, $priya)['items'][0]['text'];
 
-    expect($text)->toBe('asked for “' . mb_substr($long, 0, 79) . '…”. Claude: “Sorted.”')
+    expect($text)->toBe('asked for “' . mb_substr($long, 0, 79) . '…”. Yak: “Sorted.”')
         ->and($text)->not->toContain('[Yak:')
         ->and($text)->not->toContain('second line');
 });
@@ -137,7 +137,7 @@ it('says a failed turn failed and a running one is running', function (?TurnStat
         ->and($items[0]['text'])->toBe($text);
 })->with([
     'failed' => [TurnState::Failed, 'asked for “Keep the Lost column”. The turn failed.'],
-    'running' => [null, 'asked for “Keep the Lost column”. Claude is working on it.'],
+    'running' => [null, 'asked for “Keep the Lost column”. Yak is working on it.'],
 ]);
 
 it("lists the viewer's own request that finished while they were away", function () {
@@ -150,7 +150,7 @@ it("lists the viewer's own request that finished while they were away", function
 
     expect($items)->toHaveCount(1)
         ->and($items[0]['person']['id'])->toBe($priya->id)
-        ->and($items[0]['text'])->toBe('asked for “Change something”. Claude: “The footer is fixed.”');
+        ->and($items[0]['text'])->toBe('asked for “Change something”. Yak: “The footer is fixed.”');
 });
 
 it("leaves out the viewer's own comments and shows nothing when only they commented", function () {
@@ -195,7 +195,7 @@ it('keeps the newest eight in order and says more happened', function () {
 
     expect($recap['items'])->toHaveCount(8)
         ->and($times)->toBe(collect($times)->sort()->values()->all())
-        ->and(end($recap['items'])['text'])->toBe('asked for “Change something”. Claude: “Result 6.”')
+        ->and(end($recap['items'])['text'])->toBe('asked for “Change something”. Yak: “Result 6.”')
         ->and($recap['hasEarlier'])->toBeTrue();
 });
 
@@ -264,7 +264,7 @@ it('lists a request that began before the viewer left and ended after', function
 
     expect($items)->toHaveCount(1)
         ->and($items[0]['person']['id'])->toBe($jonas->id)
-        ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Claude: “The Lost column stays.”');
+        ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Yak: “The Lost column stays.”');
 });
 
 it('gives the person their own words when a CI failure was drained into their turn', function () {
@@ -278,7 +278,7 @@ it('gives the person their own words when a CI failure was drained into their tu
     expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', 'ci')->exists())->toBeTrue()
         ->and($items)->toHaveCount(1)
         ->and($items[0]['person']['id'])->toBe($jonas->id)
-        ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Claude: “The Lost column stays.”');
+        ->and($items[0]['text'])->toBe('asked for “Keep the Lost column”. Yak: “The Lost column stays.”');
 });
 
 it("keeps an outside sender's stored name and no id", function () {
@@ -295,7 +295,7 @@ it("keeps an outside sender's stored name and no id", function () {
     expect($items)->toHaveCount(2)
         ->and($items[1]['person']['id'])->toBeNull()
         ->and($items[1]['person']['name'])->toBe('Sam Example')
-        ->and($items[1]['text'])->toBe('asked for “Fix the footer”. Claude: “The footer is fixed.”');
+        ->and($items[1]['text'])->toBe('asked for “Fix the footer”. Yak: “The footer is fixed.”');
 });
 
 it("never shows a second outside sender's retry reply as what a failed channel run was asked", function () {

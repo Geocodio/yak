@@ -19,7 +19,7 @@ class RepositoryAccess
     {
         $denied = new RepositoryAccessResult(false, "Install the Yak GitHub app on {$slug}, or ask an admin.");
 
-        if (! Repository::query()->where('slug', $slug)->where('is_active', true)->exists()) {
+        if (! Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists()) {
             return $denied;
         }
 

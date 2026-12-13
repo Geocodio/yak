@@ -33,7 +33,7 @@ it('renders a numbered order with this pull request marked', function () {
 
 it('omits the block for a single pull request', function () {
     [$thread, , $web] = siblingThread();
-    $web->forceFill(['pull_request_url' => null, 'pull_request_number' => null, 'pull_request_state' => null])->save();
+    $web->delete();
 
     expect(app(SiblingBlock::class)->render($thread, $web))->toBeNull();
 });

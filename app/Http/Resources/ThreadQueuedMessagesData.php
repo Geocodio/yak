@@ -15,7 +15,7 @@ use App\Services\Threads\ThreadAccess;
  * the viewer may do to each. Steered messages lead, as they reach Yak first; the requests follow in queue order, each with
  * its 1-based position and, once the thread has shared work, its author.
  *
- * @phpstan-type QueuedMessage array{id: int, text: string, mode: 'steer'|'queue', source: string, sourceLabel: ?string, authorName: ?string, sentAt: string, canSteer: bool, canSwitch: bool, canRemove: bool, canEditText: bool, attachments: list<array<string, mixed>>, author: ?PersonRef, position: ?int}
+ * @phpstan-type QueuedMessage array{id: int, text: string, mode: 'steer'|'queue', source: string, sourceLabel: ?string, authorName: ?string, sentAt: string, canSteer: bool, canSwitch: bool, canRemove: bool, canEditText: bool, canRaise: bool, attachments: list<array<string, mixed>>, author: ?PersonRef, position: ?int}
  * @phpstan-type PersonRef array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
  */
 final class ThreadQueuedMessagesData
@@ -73,9 +73,13 @@ final class ThreadQueuedMessagesData
      */
     private static function row(PendingSteeringMessage $message, bool $canChange, User $viewer, ?array $author, ?int $position): array
     {
+        // Yak's own text shows as one line and cannot be changed. A run of an automation can be dropped, a report from sub-threads not.
+        $canRemove = $canChange && ! $message->isStackReport();
+        $canChange = $canChange && ! $message->isWrittenInAPersonsName();
+
         return [
             'id' => $message->id,
-            'text' => $message->text,
+            'text' => $message->shownText(),
             'mode' => $message->mode === SteeringMode::Steer ? 'steer' : 'queue',
             'source' => $message->source,
             'sourceLabel' => self::SOURCE_LABELS[$message->source] ?? null,
@@ -83,8 +87,9 @@ final class ThreadQueuedMessagesData
             'sentAt' => $message->created_at?->toIso8601String() ?? '',
             'canSteer' => $message->canSteer(),
             'canSwitch' => $canChange && $message->decision === null,
-            'canRemove' => $canChange,
+            'canRemove' => $canRemove,
             'canEditText' => $canChange && $message->canEditTextBy($viewer),
+            'canRaise' => $canChange && $message->canBeHeld(),
             'attachments' => array_values($message->attachments->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all()),
             'author' => $author,
             'position' => $position,

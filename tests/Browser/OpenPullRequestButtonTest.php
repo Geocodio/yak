@@ -16,8 +16,7 @@ function openChangesTab(Thread $thread)
     ThreadDiff::factory()->for($thread)->withFiles(1)->create();
     YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/work']);
 
-    return visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]');
+    return clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]');
 }
 
 beforeEach(function (): void {
@@ -29,7 +28,7 @@ test('a private thread asks before opening a pull request and sends the acknowle
     $this->actingAs($owner);
 
     openChangesTab(Thread::factory()->private($owner)->create())
-        ->click('[data-testid="open-pull-request"]')
+        ->click('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]')
         ->assertVisible('[data-testid="private-publish-dialog"]')
         ->click('[data-testid="private-publish-confirm"]')
         ->assertMissing('[data-testid="private-publish-dialog"]')
@@ -43,7 +42,7 @@ test('cancelling the dialog sends nothing', function () {
     $this->actingAs($owner);
 
     openChangesTab(Thread::factory()->private($owner)->create())
-        ->click('[data-testid="open-pull-request"]')
+        ->click('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]')
         ->assertVisible('[data-testid="private-publish-dialog"]')
         ->click('Cancel')
         ->assertMissing('[data-testid="private-publish-dialog"]')
@@ -56,7 +55,7 @@ test('a team thread opens the pull request with no dialog', function () {
     $this->actingAs(User::factory()->create());
 
     openChangesTab(Thread::factory()->create())
-        ->click('[data-testid="open-pull-request"]')
+        ->click('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]')
         ->assertMissing('[data-testid="private-publish-dialog"]')
         ->assertNoJavaScriptErrors();
 
@@ -69,8 +68,7 @@ test('the arrow on Open PR offers to record a walkthrough with or without openin
     ThreadDiff::factory()->for($thread)->withFiles(1)->create();
     YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/work']);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="open-pull-request-menu"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="open-pull-request-menu"]')
         ->assertVisible('[data-testid="open-pull-request-menu-open"]')
         ->assertVisible('[data-testid="record-walkthrough"]')
         ->assertVisible('[data-testid="record-walkthrough-and-open-pull-request"]')
@@ -95,10 +93,10 @@ test('opening a pull request says so at once and keeps the button busy until the
     $this->actingAs(User::factory()->create());
 
     openChangesTab(Thread::factory()->create())
-        ->click('[data-testid="open-pull-request"]')
+        ->click('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]')
         ->assertSee('Opening the pull request')
-        ->assertSeeIn('[data-testid="open-pull-request"]', 'Opening PR…')
-        ->assertAttribute('[data-testid="open-pull-request"]', 'disabled', '')
+        ->assertSeeIn('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]', 'Opening PR…')
+        ->assertAttribute('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]', 'disabled', '')
         ->assertNoJavaScriptErrors();
 });
 
@@ -120,8 +118,8 @@ test('a failed opening frees the button and says why, even after the page reload
     $thread = Thread::factory()->create();
 
     $page = openChangesTab($thread)
-        ->click('[data-testid="open-pull-request"]')
-        ->assertSeeIn('[data-testid="open-pull-request"]', 'Opening PR…');
+        ->click('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]')
+        ->assertSeeIn('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]', 'Opening PR…');
 
     // The button turns busy before the request lands, so finish() only counts once the server holds the claim.
     for ($attempt = 0; $attempt < 100 && $thread->fresh()->pull_request_opening_state !== 'opening'; $attempt++) {
@@ -133,7 +131,7 @@ test('a failed opening frees the button and says why, even after the page reload
     app(PullRequestOpening::class)->finish($task, new RuntimeException('GitHub PR creation failed: Validation Failed'));
 
     waitUntilSeen($page, 'GitHub said: Validation Failed');
-    $page->assertSeeIn('[data-testid="open-pull-request"]', 'Open PR')
+    $page->assertSeeIn('[data-testid="thread-header-open-pr"] [data-testid="open-pull-request"]', 'Open PR')
         ->assertSee('GitHub said: Validation Failed')
         ->assertNoJavaScriptErrors();
 });

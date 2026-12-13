@@ -133,7 +133,7 @@ class SandboxRestorer
     {
         $repository = Repository::where('slug', $thread->repo)->first();
 
-        if ($repository !== null) {
+        if ($repository !== null && ! $repository->is_workspace) {
             $this->datasetClones->attach($thread, $repository, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
         }
     }

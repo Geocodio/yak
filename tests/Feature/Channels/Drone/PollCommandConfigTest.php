@@ -17,7 +17,7 @@ it('polls Drone for a repository whose .yak/config.yml says drone', function () 
     fakeYakFiles(['config.yml' => "version: 1\nci: drone\n"]);
     Http::fake([
         'drone.example.com/api/repos/acme/app/builds*' => Http::response([
-            ['number' => 100, 'status' => 'success', 'started' => now()->timestamp, 'link' => 'https://drone.example.com/acme/app/100'],
+            ['number' => 100, 'status' => 'success', 'started' => now()->timestamp, 'link' => 'https://drone.example.com/acme/app/100', 'after' => 'abc123'],
         ]),
     ]);
 

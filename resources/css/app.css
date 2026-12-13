@@ -3,6 +3,7 @@
 @import '@geocodio/console-ui/strict-palette.css';
 @import '@geocodio/console-ui/styles.css';
 @import './start.css';
+@import './board.css';
 @plugin '@tailwindcss/typography';
 
 @source '../../node_modules/@geocodio/console-ui/dist';
@@ -23,6 +24,20 @@
 :root {
     --brand: light-dark(#4a6580, #7f9cb4);
     --brand-soft: light-dark(rgba(74, 101, 128, 0.12), rgba(127, 156, 180, 0.16));
+}
+
+/*
+ * Merged work has its own colour, so a glance tells it from work that still
+ * waits for a review. The text clears 4.5:1 on the panel and on its own tint.
+ */
+:root {
+    --merged: light-dark(#7a52b3, #b294e0);
+    --merged-soft: light-dark(rgba(122, 82, 179, 0.11), rgba(178, 148, 224, 0.16));
+}
+
+@theme inline {
+    --color-merged: var(--merged);
+    --color-merged-soft: var(--merged-soft);
 }
 
 /*
@@ -83,7 +98,7 @@
     --tw-prose-links: var(--accent-text);
     --tw-prose-bold: var(--text);
     --tw-prose-counters: var(--text-3);
-    --tw-prose-bullets: var(--border-strong);
+    --tw-prose-bullets: var(--text-3);
     --tw-prose-hr: var(--border);
     --tw-prose-quotes: var(--text);
     --tw-prose-quote-borders: var(--border-strong);
@@ -94,6 +109,22 @@
     --tw-prose-pre-bg: var(--panel-2);
     --tw-prose-th-borders: var(--border-strong);
     --tw-prose-td-borders: var(--border);
+}
+
+/* A heading inside a message orders the message; it is never larger than the title of the page around it. */
+.prose :where(h1, h2, h3, h4) {
+    margin: 1.4em 0 0.5em;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.prose :where(h1, h2) {
+    font-size: 16px;
+}
+
+.prose > :first-child {
+    margin-top: 0;
 }
 
 /* A person a Slack message mentions, highlighted the way Slack does. */
@@ -899,4 +930,15 @@ details[open] > summary > .activity-chevron {
     .dock-follow [data-follow-bar] {
         transition: background-color 220ms ease;
     }
+}
+
+/*
+ * A toast carries its kind as a dot. The library draws a full-height edge, which reads as a warning stripe.
+ */
+.ui-toast > span[aria-hidden]:first-child {
+    align-self: flex-start;
+    width: 8px;
+    height: 8px;
+    margin: 15px 0 0 14px;
+    border-radius: 999px;
 }

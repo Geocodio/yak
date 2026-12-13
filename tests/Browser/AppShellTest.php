@@ -19,7 +19,7 @@ test('the app shell renders the sidebar nav and the command palette opens', func
     $sections = [
         'operations' => ['Repositories', 'Deployments', 'PR reviews'],
         'insights' => ['Analytics', 'Costs', 'Health'],
-        'settings' => ['Prompts', 'Skills', 'MCP servers', 'System'],
+        'settings' => ['Prompts', 'Skills', 'Connections', 'System'],
     ];
 
     $page->click('[data-testid="rail-operations"]')
@@ -103,7 +103,7 @@ test('on a phone the round button opens the new thread dialog from any page', fu
 
     $page = visit('/repos')->on()->mobile();
 
-    $page->click('[data-testid="tab-new-task"]')
+    clickWhenReady($page, '[data-testid="tab-new-task"]')
         ->assertVisible('[data-testid="new-thread-dialog"]')
         ->assertVisible('[data-testid="start-thread-description"]')
         ->assertNoJavaScriptErrors();

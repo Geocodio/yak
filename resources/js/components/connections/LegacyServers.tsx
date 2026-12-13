@@ -1,0 +1,37 @@
+import { Badge, Button } from '@geocodio/console-ui';
+import { Trash2 } from 'lucide-react';
+import type { LegacyMcpServer } from '@/types/connections';
+
+const STATUS_TEXT: Record<LegacyMcpServer['status'], string> = { connected: 'Works', needs_auth: 'Needs sign-in', failed: 'Needs attention', pending_approval: 'Waiting for approval', token: 'Token in a file', unknown: 'Not checked' };
+
+/** Servers that are not connections yet: their token is in every sandbox. The hint says what to do about it. */
+export function LegacyServers({ servers, onRemove }: { servers: LegacyMcpServer[]; onRemove: (server: LegacyMcpServer) => void }) {
+    if (servers.length === 0) {
+        return null;
+    }
+
+    return (
+        <section aria-labelledby="legacy-servers-title" className="mt-8" data-testid="legacy-servers">
+            <h2 id="legacy-servers-title" className="text-[13px] font-semibold">Servers outside connections</h2>
+            <p className="mt-1 max-w-prose text-[12.5px] leading-relaxed text-muted">
+                Their tokens are in every sandbox. Add the same server as a connection with the same name, and its token stays in Yak.
+            </p>
+            <ul className="mt-3 overflow-hidden rounded-card border border-hair bg-panel shadow-card">
+                {servers.map((server) => (
+                    <li key={`${server.source}:${server.name}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hair px-4 py-2.5 first:border-t-0">
+                        <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13px] font-medium">{server.displayName}</div>
+                            <div className="truncate font-mono text-[11.5px] text-muted">{server.target}</div>
+                        </div>
+                        <Badge tone={server.status === 'connected' || server.status === 'token' ? 'ok' : server.status === 'needs_auth' || server.status === 'failed' ? 'warn' : 'neutral'}>
+                            {STATUS_TEXT[server.status]}
+                        </Badge>
+                        {server.canRemove && (
+                            <Button variant="tertiary" icon={<Trash2 size={13} />} onClick={() => onRemove(server)} aria-label={`Remove ${server.displayName}`}>Remove</Button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}

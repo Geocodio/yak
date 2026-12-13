@@ -5,6 +5,7 @@ namespace App\Services\Ssh;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\PushRightNotTaken;
 use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Models\Thread;
 use App\Services\Threads\ThreadSandbox;
@@ -36,7 +37,11 @@ class SshWake
             return new SshWakeResult('no_sandbox');
         }
 
-        $wake = $this->sandbox->ensureAwake($thread);
+        try {
+            $wake = $this->sandbox->ensureAwake($thread);
+        } catch (PushRightNotTaken $exception) {
+            return new SshWakeResult(PushRightNotTaken::CODE, message: $exception->getMessage());
+        }
 
         if (! $wake->ready) {
             return new SshWakeResult('waiting', message: $wake->waitingForSlot ? 'Waiting for a free sandbox.' : 'The sandbox is starting.');

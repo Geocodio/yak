@@ -19,7 +19,7 @@ test('maps notice kinds to a label and tone', () => {
 });
 
 test('falls back to the composer state', () => {
-    assert.deepEqual(threadStatus(null, 'working'), { label: 'Working', tone: 'brand' });
+    assert.deepEqual(threadStatus(null, 'working'), { label: 'Working', tone: 'info' });
     assert.equal(threadStatus(null, 'idle'), null);
     assert.equal(threadStatus(null, 'readonly'), null);
 });

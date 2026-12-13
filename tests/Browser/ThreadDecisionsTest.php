@@ -71,7 +71,7 @@ it('offers Build both for a shared file', function () {
     decisionPage(route('threads.show', $thread), $sam)
         ->assertSeeIn('[data-testid="decision-choice-both"]', 'Build both')
         ->assertSeeIn('[data-testid="decision-ask-first"]', 'Done')
-        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Claude raised this')
+        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Yak raised this')
         ->assertPresent('[data-testid="decision-choice-second"]')
         ->assertNoJavaScriptErrors();
 });
@@ -82,16 +82,18 @@ it('a stale card answers with the recorded choice', function () {
     $elena = User::factory()->create(['name' => 'Elena Costa']);
 
     $page = decisionPage(route('threads.show', $thread), $sam)->assertPresent('[data-testid="decision-choice-first"]');
-    // Offline, Sam's page keeps the old choices; with the live feed the card would update before the click.
-    $page->script('window.Echo?.connector?.pusher?.disconnect()');
+    // Offline, hidden and with no request left open, Sam's page keeps the old choices; any news would update the card before the click.
+    waitUntilQuiet($page);
+    $page->script("(() => { window.Echo?.connector?.pusher?.disconnect(); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); })()");
     chooseDecision($thread, $elena, $decision, 'first')->assertOk();
     test()->actingAs($sam);
 
     $page->click('[data-testid="decision-choice-second"]')->wait(1)
         ->assertSeeIn('[data-testid="decision-error"]', 'Someone answered this decision already.');
     expect($page->script("getComputedStyle(document.querySelector('[data-testid=\"decision-error\"]')).color !== getComputedStyle(document.querySelector('[data-testid=\"decision-card\"]')).color"))->toBeTrue();
-    $page->wait(5)
-        ->assertSeeIn('[data-testid="decision-foot"]', "Elena chose Priya's first")
+    $page->script('delete document.visibilityState');
+    waitUntilSeen($page, "Elena chose Priya's first");
+    $page->assertSeeIn('[data-testid="decision-foot"]', "Elena chose Priya's first")
         ->assertMissing('[data-testid="decision-choice-first"]')
         ->assertNoJavaScriptErrors();
 });
@@ -174,8 +176,7 @@ it('shows the refusal when nobody else asked for anything', function () {
     [$thread, , $sam] = decisionWorldWithoutCounterpart();
     $request = heldDecisionRequest($thread);
 
-    decisionPage(route('threads.show', $thread), $sam)
-        ->click("[data-testid=\"queued-message-raise-{$request->id}\"]")
+    clickWhenReady(decisionPage(route('threads.show', $thread), $sam), "[data-testid=\"queued-message-raise-{$request->id}\"]")
         ->type('[data-testid="raise-decision-reason"]', 'They overlap somehow.')
         ->click('[data-testid="raise-decision-submit"]')->wait(2)
         ->assertSeeIn('[data-testid="raise-decision-error"]', 'There is no request from someone else to weigh this against.')
@@ -260,8 +261,8 @@ it('a note pins on a variant', function () {
     $variantB = Artifact::query()->where('filename', 'board.variant-b.html')->firstOrFail();
 
     $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1500));
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(VARIANT_FRAME_B, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(VARIANT_FRAME_B, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
     $page->wait(0.5)
         ->type('[data-testid="note-editor-body"]', 'Make the owner column wider.')
         ->click('[data-testid="note-editor-save"]')
@@ -274,15 +275,15 @@ it('a note pins on a variant', function () {
     expect($note->anchor['artifactId'])->toBe($variantB->public_id);
 });
 
-it('says Claude is building a missing variant while a turn runs and that it was not built after', function () {
+it('says Yak is building a missing variant while a turn runs and that it was not built after', function () {
     decisionBrowserBindings();
     [$thread, , , $sam, $decision, $raising] = openSharedFileDecision();
     chooseDecision($thread, $sam, $decision, 'both')->assertOk();
     $build = runsAfter($thread, $raising)[0];
 
     $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1400))
-        ->assertSeeIn('[data-testid="variants-building-b"]', 'Claude is building this for Jonas')
-        ->assertSeeIn('[data-testid="variants-building-a"]', 'Claude is building this for Priya')
+        ->assertSeeIn('[data-testid="variants-building-b"]', 'Yak is building this for Jonas')
+        ->assertSeeIn('[data-testid="variants-building-a"]', 'Yak is building this for Priya')
         ->assertAttribute('[data-testid="variants-pick-b"]', 'disabled', '')
         ->screenshot(filename: 'step-10-variants-building');
 
@@ -290,7 +291,7 @@ it('says Claude is building a missing variant while a turn runs and that it was 
     test()->actingAs($sam);
     finishRecapTurn($thread, $build, 'Built one.');
     $page->wait(6)
-        ->assertSeeIn('[data-testid="variants-building-b"]', 'Claude did not build this variant.')
+        ->assertSeeIn('[data-testid="variants-building-b"]', 'Yak did not build this variant.')
         ->assertAttribute('[data-testid="variants-pick-b"]', 'disabled', '')
         ->assertMissing('[data-testid="variants-building-a"]')
         ->assertNoJavaScriptErrors();

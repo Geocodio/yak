@@ -11,7 +11,6 @@ export type AgentsContextValue = {
     /** Every agent and workflow of the thread: the page's rows with the live rows over them. */
     rows: AgentRowData[];
     main: ThreadAgentsData['main'];
-    subThreads: ThreadAgentsData['subThreads'];
     running: { agents: number; workflows: number };
     /** The clock the running times read; it ticks every second while anything runs. */
     now: number;
@@ -99,7 +98,6 @@ export function AgentsProvider({
     children: ReactNode;
 }) {
     const rows = useMemo(() => mergeAgents(loaded.agents, live), [loaded.agents, live]);
-    const subThreads = useMemo(() => overlayChildren(loaded.subThreads, liveChildren), [loaded.subThreads, liveChildren]);
     const running = useMemo(() => countRunning(rows), [rows]);
     const isRunningAny = running.agents + running.workflows > 0;
     const [now, setNow] = useState(() => Date.now());
@@ -119,8 +117,8 @@ export function AgentsProvider({
     useReloadAgents(`${threadId}|${signature}|${childrenSignature(liveChildren)}`, rows.some((agent) => agent.status === 'running' && agent.messages.some((message) => message.forwardedAt === null)));
 
     const value = useMemo<AgentsContextValue>(
-        () => ({ threadId, canDrive, rows, main: loaded.main, subThreads, running, now, selectedId, select: onSelect, openPanel, openFullLog }),
-        [threadId, canDrive, rows, loaded.main, subThreads, running, now, selectedId, onSelect, openPanel, openFullLog],
+        () => ({ threadId, canDrive, rows, main: loaded.main, running, now, selectedId, select: onSelect, openPanel, openFullLog }),
+        [threadId, canDrive, rows, loaded.main, running, now, selectedId, onSelect, openPanel, openFullLog],
     );
 
     return <AgentsContext.Provider value={value}>{children}</AgentsContext.Provider>;

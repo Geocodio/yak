@@ -232,7 +232,7 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
     const meta = [
         formatWhen(run.startedAt),
         run.model === null ? null : (modelLabels[run.model] ?? run.model),
-        run.stepCount > 0 ? `${run.stepCount} steps` : null,
+        run.stepCount > 0 ? `${run.stepCount} ${run.stepCount === 1 ? 'step' : 'steps'}` : null,
         run.durationSeconds > 0 ? formatMs(run.durationSeconds * 1000) : null,
         run.costUsd > 0 ? formatUsd(run.costUsd) : null,
     ].filter((part) => part !== null);

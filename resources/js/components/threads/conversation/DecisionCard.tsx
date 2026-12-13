@@ -1,9 +1,9 @@
 import { Button, TextInput, cn } from '@geocodio/console-ui';
-import { CircleCheck, Columns2, GitMerge, Split, Users } from 'lucide-react';
+import { CircleCheck, Columns2, GitMerge, PanelRight, Split, Users } from 'lucide-react';
 import { useState } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PersonChip } from '@/components/threads/people/PersonChip';
-import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantTitle, withdrawnLabel } from '@/threads/decisions/decisionWords';
+import { answeredLabel, askStatus, choiceLabel, clashTitle, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantsHead, variantTitle, withdrawnLabel } from '@/threads/decisions/decisionWords';
 import type { PersonRef } from '@/types/people';
 import type { DecisionChoiceKey, ThreadDecision, VariantKey } from '@/types/thread-decisions';
 import type { SharedFile } from '@/types/threads';
@@ -62,7 +62,7 @@ export function DecisionCard({ decision, canAnswer, onChoose, onWithdraw }: { de
     };
 
     return (
-        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="decision-card" data-decision-id={decision.id} data-state={decision.state}>
+        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card @min-[34rem]:ml-9" data-testid="decision-card" data-decision-id={decision.id} data-state={decision.state}>
             <p className="flex items-center gap-2 px-3.5 pt-3 text-[13px] font-semibold text-body">
                 <Split size={14} className="shrink-0 text-muted" aria-hidden />
                 {clashTitle(decision)}
@@ -100,7 +100,7 @@ export function DecisionCard({ decision, canAnswer, onChoose, onWithdraw }: { de
                         <p className="mt-2 text-[11.5px] text-faint" data-testid="decision-code-line">
                             For code changes, pick whose request goes first.
                         </p>
-                        <Button variant="tertiary" className="mt-2" onClick={withdraw} pending={isWithdrawing} disabled={pending !== null || isWithdrawing} data-testid="decision-withdraw">
+                        <Button variant="tertiary" className="mt-1 -ml-3" onClick={withdraw} pending={isWithdrawing} disabled={pending !== null || isWithdrawing} data-testid="decision-withdraw">
                             Withdraw this decision
                         </Button>
                     </>
@@ -152,12 +152,12 @@ function PreferenceChip({ person, variant, where }: { person: PersonRef; variant
 
 export { PreferenceChip };
 
-/** The tag of a variant, tinted with the colour of the person it was built for. */
-export function VariantTag({ variant, person, large = false }: { variant: VariantKey; person: PersonRef; large?: boolean }) {
+/** The tag of a variant, tinted with the colour of the person it was built for; a page of a choice was built for nobody in particular. */
+export function VariantTag({ variant, person, large = false }: { variant: VariantKey; person: PersonRef | null; large?: boolean }) {
     return (
         <span
-            className={cn('inline-grid shrink-0 place-items-center rounded-control bg-[var(--person-soft)] font-mono font-semibold text-[var(--person)]', large ? 'size-[22px] text-[12px]' : 'size-[18px] text-[11px]')}
-            data-person-colour={person.colour ?? undefined}
+            className={cn('inline-grid shrink-0 place-items-center rounded-control font-mono font-semibold', person === null ? 'bg-panel-2 text-body' : 'bg-[var(--person-soft)] text-[var(--person)]', large ? 'size-[22px] text-[12px]' : 'size-[18px] text-[11px]')}
+            data-person-colour={person?.colour ?? undefined}
             data-testid={`variants-tag-${variant}`}
         >
             {variant.toUpperCase()}
@@ -172,7 +172,7 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
     const [pending, setPending] = useState<VariantKey | 'mix' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const isSettled = decision.state === 'settled';
-    const fileName = decision.file?.fileName ?? '';
+    const isChoice = decision.kind === 'choice';
     const answer = async (kind: VariantKey | 'mix', text?: string) => {
         setPending(kind);
         setError(null);
@@ -184,10 +184,10 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
     };
 
     return (
-        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="variants-card" data-decision-id={decision.id}>
+        <div className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card @min-[34rem]:ml-9" data-testid="variants-card" data-decision-id={decision.id}>
             <div className="flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold text-body">
                 <Columns2 size={14} className="shrink-0 text-muted" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">2 variants of {fileName}</span>
+                <span className={cn('min-w-0 flex-1', isChoice ? 'wrap-break-word' : 'truncate')} data-testid="variants-head">{variantsHead(decision)}</span>
                 <span className="inline-flex h-5 shrink-0 items-center rounded-pill bg-panel-2 px-2 text-[11px] font-medium text-muted" data-testid="variants-status">
                     {isSettled ? 'Decided' : 'Waiting for a pick'}
                 </span>
@@ -197,18 +197,19 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
                 const file = files[variant];
 
                 return (
-                    <div key={variant} className="flex items-start gap-2.5 border-t border-hair px-3.5 py-2.5" data-testid={`variants-row-${variant}`}>
-                        <VariantTag variant={variant} person={person} large />
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div key={variant} className={cn('flex gap-2.5 border-t border-hair px-3.5 py-2.5', isChoice ? 'items-center' : 'items-start')} data-testid={`variants-row-${variant}`}>
+                        <VariantTag variant={variant} person={isChoice ? null : person} large />
+                        <div className={cn('flex min-w-0 flex-1 flex-col gap-1', isChoice && 'min-h-[22px] justify-center')}>
                             {file !== null && onShowVariant !== undefined ? (
-                                <button type="button" onClick={() => onShowVariant(file.id)} className="cursor-pointer truncate text-left text-[13px] font-medium text-body hover:underline" data-testid={`variants-open-${variant}`}>
-                                    {variantTitle(decision, variant)}
+                                <button type="button" onClick={() => onShowVariant(file.id)} title="Open it beside the conversation" className="group -my-1 flex min-h-[30px] min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] font-medium text-body max-sm:min-h-10" data-testid={`variants-open-${variant}`}>
+                                    <span className="min-w-0 flex-1 truncate group-hover:underline">{variantTitle(decision, variant)}</span>
+                                    <PanelRight size={14} className="shrink-0 text-muted group-hover:text-body" aria-hidden />
                                 </button>
                             ) : (
                                 <b className="truncate text-[13px] font-medium text-body">{variantTitle(decision, variant)}</b>
                             )}
-                            <span className="flex flex-wrap items-center gap-1.5">
-                                <PersonChip person={person} label="asked by" />
+                            <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
+                                {!isChoice && <PersonChip person={person} label="asked by" />}
                                 {decision.preferences
                                     .filter((preference) => preference.variant === variant)
                                     .map((preference) => (
@@ -219,6 +220,11 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
                     </div>
                 );
             })}
+            {!canAnswer && !isSettled && isChoice && (
+                <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] text-muted" data-testid="variants-answer-hint">
+                    Write A or B in a message to pick.
+                </p>
+            )}
             {canAnswer && !isSettled && (
                 <>
                     <div className="flex flex-wrap gap-2 border-t border-hair px-3.5 py-2.5">
@@ -229,7 +235,8 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
                                 onClick={() => answer(variant)}
                                 pending={pending === variant}
                                 disabled={pending !== null || files[variant] === null}
-                                title={files[variant] === null ? (isWorking ? 'Claude is still building this variant.' : 'That variant is not ready yet.') : undefined}
+                                title={files[variant] === null ? (isWorking ? 'Yak is still building this variant.' : 'That variant is not ready yet.') : undefined}
+                                aria-label={isChoice ? `Pick ${variant.toUpperCase()}: ${variantTitle(decision, variant)}` : undefined}
                                 data-testid={`variants-pick-${variant}`}
                             >
                                 Pick {variant.toUpperCase()}
@@ -268,8 +275,8 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, onPick, on
 }
 
 /** The line that stands for a pick or a mix; it replaces the message the pick sent to Claude. */
-export function DecisionOutcomeRow({ decision, onView }: { decision: ThreadDecision; onView?: (variant: VariantKey) => void }) {
-    const outcome = outcomeSentence(decision);
+export function DecisionOutcomeRow({ decision, isShared = true, onView }: { decision: ThreadDecision; isShared?: boolean; onView?: (variant: VariantKey) => void }) {
+    const outcome = outcomeSentence(decision, isShared);
 
     if (outcome === null) {
         return null;

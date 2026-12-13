@@ -108,7 +108,6 @@ it('opens the PR for exempt tasks', function (array $attributes) {
 })->with([
     'setup' => [['mode' => TaskMode::Setup]],
     'review' => [['mode' => TaskMode::Review]],
-    'research' => [['mode' => TaskMode::Research]],
     'sentry' => [['source' => 'sentry']],
     'flaky-test' => [['source' => 'flaky-test']],
 ]);
@@ -192,7 +191,7 @@ it('opens the PR for an exempt task that touches only a veto path', function () 
 });
 
 it('holds an exempt task when the compare fails', function () {
-    $this->task->update(['mode' => TaskMode::Research]);
+    $this->task->update(['mode' => TaskMode::Setup]);
     Http::fake(gitHubTokenFake() + ['api.github.com/repos/o/r/compare/*' => Http::response([], 500)]);
 
     expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository)->hold_reasons)->toBe(['compare_failed']);
@@ -290,7 +289,7 @@ it('closes the held request when new commits land and runs the gate again on the
 });
 
 it('holds an exempt change to a floor path with only the floor reason', function () {
-    $this->task->update(['mode' => TaskMode::Research]);
+    $this->task->update(['mode' => TaskMode::Setup]);
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md'), gateFile('src/a.php')]));
 
     $request = app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository);
@@ -691,6 +690,19 @@ it('passes the shortcut when a CI failure was handed to Claude', function () {
     Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/'));
 });
 
+it('passes the shortcut when Yak wrote a sub-thread by itself, and holds it when the hand-over names a person', function (?string $name, bool $passes) {
+    $writer = gateWriter('priya', 1001);
+    $root = Thread::factory()->create();
+    $child = Thread::factory()->create(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $this->task->update(['thread_id' => $child->id, 'started_by_user_id' => $writer->id, 'source' => 'stack']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $child)->id, 'author_user_id' => $writer->id, 'author_name' => 'Priya Shah']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => gateRun($this->task, $child)->id, 'author_user_id' => null, 'author_name' => $name, 'source' => PendingSteeringMessage::STACK_SOURCE]);
+    fakeThreadWriteAccess(['priya']);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('AGENTS.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository) === null)->toBe($passes);
+})->with(['no person' => [null, true], 'a person without an account' => ['Sam Lee', false]]);
+
 /**
  * A failed task whose only requester is the writer, with a reply queued by `$queue`, then a fresh retry through
  * the real TaskActions path, which folds that reply into the description the way a reply to a stopped task does.
@@ -940,4 +952,11 @@ it('holds the shortcut when the task names a thread that cannot be loaded', func
 
     expect(app(CoOwnerGate::class)->hold($task, $this->repository))->not->toBeNull();
     Http::assertSent(fn ($r) => str_contains($r->url(), '/compare/'));
+});
+
+it('judges a research task that has changes to publish like any other change', function () {
+    $this->task->update(['mode' => TaskMode::Research]);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('app/Billing/Charge.php')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task->fresh(), $this->repository)?->hold_reasons)->toBe(['concern']);
 });

@@ -55,7 +55,7 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
     }
 
     const isWorkflow = agent.kind === 'workflow';
-    const toggleLabel = isExpanded ? 'Collapse agent log' : 'Expand agent log';
+    const toggleLabel = isExpanded ? 'Collapse helper log' : 'Expand helper log';
 
     return (
         <div id={isNested ? undefined : agentCardId(agent.id)} className={cn('overflow-hidden rounded-card border border-hair bg-panel', !isNested && 'ml-9')} data-testid="agent-card" data-agent-id={agent.id} data-status={agent.status} data-kind={agent.kind}>
@@ -77,7 +77,7 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
             {isWorkflow && <PhaseTiles agent={agent} />}
             {agent.stopError !== null && isRunning(agent) && (
                 <p role="alert" className="px-3.5 pb-2.5 text-[12px] text-fail" data-testid="agent-card-stop-error">
-                    Claude could not stop this agent: {agent.stopError}
+                    Yak could not stop this helper: {agent.stopError}
                 </p>
             )}
             {isExpanded && (
@@ -133,7 +133,7 @@ export function AgentContinuedRow({ agents: group }: { agents: AgentRowData[] })
                     </Fragment>
                 ))}
                 {more > 0 && ` and ${more} more`} {verb}
-                {after === null ? '' : ` after ${after}`}. Claude continued.
+                {after === null ? '' : ` after ${after}`}. Yak continued.
             </span>
         </div>
     );

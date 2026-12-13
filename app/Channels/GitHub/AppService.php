@@ -2228,6 +2228,18 @@ GRAPHQL;
         return $token;
     }
 
+    /** Ends a token before its hour is over. GitHub answers 401 for one that ended already. */
+    public function revokeInstallationToken(string $token): void
+    {
+        $response = Http::withToken($token)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->delete('https://api.github.com/installation/token');
+
+        if ($response->status() !== 401) {
+            $response->throw();
+        }
+    }
+
     /**
      * @param  array<string, mixed>|null  $body
      * @param  list<string>  $repositoryNames

@@ -161,3 +161,36 @@ it('wakes a paused sandbox for the owner and lists the folder', function () {
 
     expect(collect($this->sandboxes->calls)->pluck('operation')->all())->toContain('resume');
 });
+
+it('lists the files of another repository of the thread from that repository root', function () {
+    $thread = filesThread();
+    $other = ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/website', 'role' => 'changes', 'sandbox_path' => '/workspace/acme-website']);
+    $this->sandboxes->queueExecResult(Process::result("f\t5\tindex.html\0"));
+
+    $this->actingAs($this->owner)->getJson(route('threads.files.tree', [$thread, 'scope' => 'repo', 'repo' => 'acme/website']))
+        ->assertOk()
+        ->assertJsonPath('root', '/workspace/acme-website')
+        ->assertJsonPath('entries.0.name', 'index.html');
+
+    expect($this->sandboxes->calls[0]['arguments']['command'][2])->toContain(escapeshellarg('/workspace/acme-website'));
+});
+
+it('answers 404 for a repository that is not in the thread and runs nothing', function () {
+    $thread = filesThread();
+
+    foreach (['threads.files.tree', 'threads.files.show'] as $name) {
+        $this->actingAs($this->owner)->getJson(route($name, [$thread, 'scope' => 'repo', 'repo' => 'acme/elsewhere', 'path' => 'a.txt']))->assertNotFound();
+    }
+
+    expect($this->sandboxes->calls)->toBe([]);
+});
+
+it('does not offer editing for a file of another repository', function () {
+    $thread = filesThread();
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/website', 'role' => 'changes', 'sandbox_path' => '/workspace/acme-website']);
+    $this->sandboxes->queueExecResult(Process::result("2\n" . base64_encode('hi') . "\n-\n"));
+
+    $this->actingAs($this->owner)->getJson(route('threads.files.show', [$thread, 'scope' => 'repo', 'repo' => 'acme/website', 'path' => 'a.txt']))
+        ->assertOk()
+        ->assertJsonPath('canEdit', false);
+});

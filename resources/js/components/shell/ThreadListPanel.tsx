@@ -7,12 +7,13 @@ import {
     Tooltip,
     cn,
 } from "@geocodio/console-ui";
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { edit as editProfile } from "@/routes/profile";
-import { PanelLeftClose, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, PanelLeftClose, Plus, Search, X } from "lucide-react";
 import { shortcutLabel } from "@/commandPalette/shortcuts";
 import { isMacPlatform } from "@/commandPalette/platform";
 import { ThreadFilterMenu, filterKeyLabel, starterLabel } from "@/components/shell/ThreadFilterMenu";
+import { TAB_LABELS } from "@/components/shell/listTab";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { useKeepThreadSeen } from "@/components/shell/useMarkThreadSeen";
 import { useThreadList } from "@/components/shell/useThreadList";
@@ -35,17 +36,19 @@ export function ThreadListPanel({
     touch?: boolean;
 }) {
     const { props, url } = usePage<SharedProps>();
+    const activeThreadId = threadIdOfUrl(url);
     const {
         data,
         filter,
         setFilter,
+        returnTo,
         sources,
         setSources,
         starters,
         setStarters,
         clearFilters,
         isLoading,
-    } = useThreadList(props.threadList);
+    } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: (props as { listTab?: unknown }).listTab ?? null });
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
@@ -70,7 +73,6 @@ export function ThreadListPanel({
                 setStarters(starters.filter((item) => item !== key)),
         })),
     ];
-    const activeThreadId = threadIdOfUrl(url);
     useKeepThreadSeen(activeThreadId, data);
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
@@ -86,6 +88,23 @@ export function ThreadListPanel({
                     data.review.withYak.length +
                     data.review.approved.length ===
                     0));
+    const listRef = useRef<HTMLDivElement>(null);
+    const scrolledFor = useRef<string | null>(null);
+    // The open thread scrolls into view once; a tab the person picks afterwards keeps its own scroll.
+    useEffect(() => {
+        if (activeThreadId === null || scrolledFor.current === activeThreadId || data === null) {
+            return;
+        }
+        const row = listRef.current?.querySelector(`[data-testid="thread-row-${activeThreadId}"]`);
+        if (row) {
+            scrolledFor.current = activeThreadId;
+            row.scrollIntoView({ block: "nearest" });
+        }
+    }, [activeThreadId, data]);
+    const pickTab = (tab: ThreadListFilter) => {
+        scrolledFor.current = activeThreadId;
+        setFilter(tab);
+    };
     const rowsOf = (group: "today" | "this_week" | "older") =>
         (data?.threads ?? []).filter((row) => row.group === group);
 
@@ -94,20 +113,23 @@ export function ThreadListPanel({
             className="flex min-h-0 flex-1 flex-col"
             data-testid="thread-list-panel"
         >
-            <div className="flex h-12 items-center justify-between px-3">
-                <span className="text-[13.5px] font-semibold tracking-tight">
-                    Threads
-                </span>
-                {onCollapse ? (
-                    <IconButton
-                        label="Hide threads"
-                        onClick={onCollapse}
-                        data-testid="collapse-thread-list"
-                    >
-                        <PanelLeftClose size={14} />
-                    </IconButton>
-                ) : null}
-            </div>
+            {/* The phone's drawer names the section in its own tabs. */}
+            {touch ? null : (
+                <div className="flex h-12 items-center justify-between px-3">
+                    <span className="text-[13.5px] font-semibold tracking-tight">
+                        Threads
+                    </span>
+                    {onCollapse ? (
+                        <IconButton
+                            label="Hide threads"
+                            onClick={onCollapse}
+                            data-testid="collapse-thread-list"
+                        >
+                            <PanelLeftClose size={14} />
+                        </IconButton>
+                    ) : null}
+                </div>
+            )}
             <div className="flex flex-col gap-2 px-3 pb-2">
                 <div className="flex gap-2">
                     <Button
@@ -152,7 +174,7 @@ export function ThreadListPanel({
                             <div
                                 role="group"
                                 aria-label="Thread filter"
-                                className="flex min-w-0 rounded-control bg-panel-2 p-0.5"
+                                className={cn("flex min-w-0 rounded-control bg-panel-2 p-0.5", touch && "flex-1")}
                             >
                                 {FILTERS.map((option) => (
                                     <button
@@ -160,9 +182,10 @@ export function ThreadListPanel({
                                         type="button"
                                         aria-pressed={filter === option.value}
                                         data-testid={`thread-filter-${option.value}`}
-                                        onClick={() => setFilter(option.value)}
+                                        onClick={() => pickTab(option.value)}
                                         className={cn(
                                             "rounded-control px-2 py-0.5 text-[12px] text-muted",
+                                            touch && "h-9 flex-auto px-1.5",
                                             filter === option.value &&
                                                 "bg-panel font-medium text-body shadow-card",
                                         )}
@@ -187,6 +210,24 @@ export function ThreadListPanel({
                                 viewerStarterKey={viewerStarterKey}
                             />
                         </div>
+                        {returnTo !== null && returnTo !== filter ? (
+                            <div
+                                role="status"
+                                className="flex min-w-0 items-center justify-between gap-2 rounded-control bg-panel-2 px-2 py-1 text-[12px] text-muted"
+                                data-testid="thread-list-back"
+                            >
+                                <span className="min-w-0 truncate">This thread is in {TAB_LABELS[filter]}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => pickTab(returnTo)}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-control font-medium text-body hover:underline"
+                                    data-testid="thread-list-back-button"
+                                >
+                                    <ArrowLeft size={12} aria-hidden />
+                                    Back to {TAB_LABELS[returnTo]}
+                                </button>
+                            </div>
+                        ) : null}
                         {hasFilters ? (
                             <div
                                 className="flex items-start justify-between gap-2"
@@ -223,7 +264,7 @@ export function ThreadListPanel({
                     </>
                 )}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
                 {data === null || (isLoading && isEmpty) ? (
                     <div
                         className="flex flex-col gap-2 px-1 pt-3"

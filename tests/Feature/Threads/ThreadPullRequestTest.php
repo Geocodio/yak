@@ -78,6 +78,36 @@ it('a shared-with-people thread still needs it', function () {
     Queue::assertNothingPushed();
 });
 
+it('only the owner publishes a private thread, also when it is shared with somebody', function () {
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $guest = User::factory()->create(['name' => 'Priya Shah']);
+    $thread = Thread::factory()->private($owner)->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    threadWithBranch($thread);
+    $open = fn (User $user) => $this->actingAs($user)->post(route('threads.pull-request.store', $thread), ['acknowledged_private_publish' => true]);
+
+    $open($guest)->assertStatus(409)->assertSee('This thread is private. Only Jane Cooper can publish it to GitHub.');
+    Queue::assertNothingPushed();
+    expect($thread->fresh()->publish_acknowledged_at)->toBeNull();
+
+    $open($owner)->assertRedirect();
+    Queue::assertPushed(CreatePullRequestJob::class, 1);
+
+    // The answer is given once: afterwards everybody who takes part may go on.
+    $open($guest)->assertRedirect();
+});
+
+it('an agreement that finds nothing to publish is not kept', function () {
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $thread = Thread::factory()->private($owner)->create();
+    $child = Thread::factory()->child($thread)->create();
+    YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => null]);
+
+    $this->actingAs($owner)->post(route('threads.pull-request.store', $thread), ['acknowledged_private_publish' => true])->assertStatus(409);
+
+    expect(ThreadPublishGuard::holdsBack($thread->refresh()))->toBeTrue()->and(ThreadPublishGuard::holdsBack($child))->toBeTrue();
+});
+
 it('a hidden thread answers 404 before any validation', function () {
     $thread = Thread::factory()->private(User::factory()->create())->create();
     threadWithBranch($thread);

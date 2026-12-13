@@ -10,6 +10,7 @@ use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use Carbon\CarbonImmutable;
 use Database\Factories\RepositoryFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -38,6 +39,7 @@ use InvalidArgumentException;
  * @property int|null $sandbox_base_version
  * @property string|null $sandbox_base_extras_hash
  * @property bool $is_default
+ * @property bool $is_workspace
  * @property bool $is_active
  * @property bool $pr_review_enabled
  * @property bool $pr_review_deep_enabled
@@ -62,6 +64,9 @@ class Repository extends Model
     /** @use HasFactory<RepositoryFactory> */
     use HasFactory;
 
+    /** The slug of the one repository that stands for "no repository": files without git. */
+    public const WORKSPACE_SLUG = 'workspace';
+
     protected $guarded = [];
 
     /** @var list<string> */
@@ -75,6 +80,31 @@ class Repository extends Model
         'default_branch' => 'main',
         'pr_review_enabled' => false,
     ];
+
+    /**
+     * The repository that stands for work without a repository, created on first use.
+     */
+    public static function workspace(): self
+    {
+        return self::query()->firstOrCreate(['slug' => self::WORKSPACE_SLUG], [
+            'name' => 'Workspace',
+            'is_workspace' => true,
+            'setup_status' => 'ready',
+            'path' => '/home/yak/workspace',
+            'ci_system' => 'none',
+        ]);
+    }
+
+    /**
+     * Repositories a person or a job may pick from: everything except the workspace.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeSelectable(Builder $query): Builder
+    {
+        return $query->where($query->getModel()->getTable() . '.is_workspace', false);
+    }
 
     protected static function booted(): void
     {
@@ -112,6 +142,7 @@ class Repository extends Model
             'build_credentials' => 'encrypted:array',
             'approval_checked_at' => 'immutable_datetime',
             'is_default' => 'boolean',
+            'is_workspace' => 'boolean',
             'is_active' => 'boolean',
             'sandbox_base_version' => 'integer',
             'pr_review_enabled' => 'boolean',
@@ -222,7 +253,9 @@ class Repository extends Model
             return parent::resolveRouteBinding($value, $field);
         }
 
-        return self::findBySlugOrAlias((string) $value);
+        $repository = self::findBySlugOrAlias((string) $value);
+
+        return $repository?->is_workspace === true ? null : $repository;
     }
 
     /** Find a repository by its current slug, or by a slug it used to have. */

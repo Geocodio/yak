@@ -19,6 +19,7 @@ use App\Services\Push\PullRequestPush;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\YakPersonality;
 use App\Support\TaskContext;
@@ -131,6 +132,12 @@ class ProcessCIResultJob implements ShouldQueue
                 return;
             }
 
+            if (! app(CommitChecks::class)->isAboutBranchHead($this->task->thread?->primaryRepository, $this->commitSha)) {
+                TaskLogger::info($this->task, 'CI result of a replaced commit ignored', ['passed' => $this->passed, 'commit_sha' => $this->commitSha]);
+
+                return;
+            }
+
             // A newer run still working the branch owns it from here, so this
             // run settles without a retry that would race it. A failure is
             // queued as feedback: the newer run may push nothing, and the
@@ -155,7 +162,7 @@ class ProcessCIResultJob implements ShouldQueue
             TaskLogger::info($this->task, self::RESULT_LOG_MESSAGE, ['passed' => $this->passed]);
 
             $this->recordCiResult();
-            app(ThreadPullRequestSync::class)->recordPrimaryCiStatus($this->task, $this->passed ? 'passing' : 'failing');
+            app(ThreadPullRequestSync::class)->recordPrimaryCiStatus($this->task, $this->passed ? 'passing' : 'failing', $this->commitSha);
 
             if (! $this->passed && $this->deferToDefaultBranch()) {
                 return;

@@ -19,7 +19,7 @@ type Props = {
     isRestoring: boolean;
     onRestore: () => void;
     onRetry: () => void;
-    /** The latest Ask Claude request for this thread's preview; null for a sub-thread target. */
+    /** The latest Ask Yak request for this thread's preview; null for a sub-thread target. */
     setup?: ThreadPreviewSetup | null;
     onShowConversation?: () => void;
 };
@@ -33,7 +33,7 @@ const ASK_ADD_MANIFEST_MESSAGE = 'Please set up the preview: add a .yak/preview.
 
 const STEPS = ['Wake the sandbox', 'Start the dev server', 'Wait for the app to answer'];
 
-function Card({ icon, title, subtitle, children, testId }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string }) {
+export function PreviewCard({ icon, title, subtitle, children, testId }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string }) {
     return (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6" data-testid={testId}>
             <div className="flex w-full max-w-md flex-col gap-4 rounded-card border border-hair bg-panel p-5">
@@ -128,10 +128,10 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
         const isAdding = setup.intent === 'add_preview_manifest';
 
         return (
-            <Card
+            <PreviewCard
                 testId="preview-state-setup-running"
                 icon={<span className="h-3.5 w-3.5 animate-spin rounded-pill border-2 border-hair border-t-info" aria-hidden="true" />}
-                title={isAdding ? 'Claude is setting up the preview' : 'Claude is fixing the preview'}
+                title={isAdding ? 'Yak is setting up the preview' : 'Yak is fixing the preview'}
                 subtitle={isAdding ? 'Writing .yak/preview.yml, then starting the app to check that it answers.' : 'Looking at the dev server and checking that the app answers.'}
             >
                 <div role="progressbar" aria-label="Preview setup running" className="h-1.5 overflow-hidden rounded-pill bg-panel-2">
@@ -145,7 +145,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     </div>
                 )}
                 <p className="text-[12px] text-muted">The preview opens by itself once the file is committed and the app answers. You can leave the tab.</p>
-            </Card>
+            </PreviewCard>
         );
     }
 
@@ -159,7 +159,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             const isWaiting = state === 'waiting_for_slot';
 
             return (
-                <Card
+                <PreviewCard
                     testId="preview-state-waking"
                     icon={<Moon size={16} />}
                     title={isWaiting ? 'Waiting for a free sandbox' : state === 'starting_dev_server' ? 'Starting the dev server' : 'Waking your preview'}
@@ -191,13 +191,13 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
                         How previews wake up
                     </a>
-                </Card>
+                </PreviewCard>
             );
         }
 
         case 'failing':
             return (
-                <Card
+                <PreviewCard
                     testId="preview-state-failing"
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title={preview.port === null ? 'The app did not answer' : `The app did not answer on port ${preview.port}`}
@@ -217,7 +217,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                         </Button>
                         {canDrive && (
                             <Button variant="secondary" onClick={() => askClaude(ASK_FIX_MESSAGE, 'fix_preview')} data-testid="preview-ask-claude">
-                                Ask Claude to fix it
+                                Ask Yak to fix it
                             </Button>
                         )}
                         <a href="#panel=files" className="inline-flex items-center text-[13px] text-accent-text hover:underline" data-testid="preview-edit-manifest">
@@ -227,16 +227,16 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
                         Preview setup
                     </a>
-                </Card>
+                </PreviewCard>
             );
 
         case 'no_manifest':
             if (setup?.endedWithoutManifest === true) {
                 return (
-                    <Card
+                    <PreviewCard
                         testId="preview-state-setup-ended"
                         icon={<AlertTriangle size={16} className="text-fail" />}
-                        title="Claude did not finish the preview file"
+                        title="Yak did not finish the preview file"
                         subtitle="The turn ended and .yak/preview.yml is still missing."
                     >
                         <pre className="overflow-auto rounded-chip border border-hair bg-app p-2 font-mono text-[11.5px] leading-5 text-body" data-testid="preview-sample-manifest">
@@ -245,21 +245,21 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                         <div className="flex flex-wrap items-center gap-3">
                             {canDrive && (
                                 <Button variant="primary" onClick={() => askClaude(ASK_ADD_MANIFEST_MESSAGE, 'add_preview_manifest')} data-testid="preview-ask-claude-add">
-                                    Ask Claude again
+                                    Ask Yak again
                                 </Button>
                             )}
                             {onShowConversation !== undefined && (
                                 <Button variant="secondary" onClick={onShowConversation} data-testid="preview-show-conversation">
-                                    See what Claude said
+                                    See what Yak said
                                 </Button>
                             )}
                         </div>
-                    </Card>
+                    </PreviewCard>
                 );
             }
 
             return (
-                <Card
+                <PreviewCard
                     testId="preview-state-no-manifest"
                     icon={<FileQuestion size={16} />}
                     title="Tell Yak how to run this app"
@@ -271,19 +271,19 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <div className="flex flex-wrap items-center gap-3">
                         {canDrive && (
                             <Button variant="primary" onClick={() => askClaude(ASK_ADD_MANIFEST_MESSAGE, 'add_preview_manifest')} data-testid="preview-ask-claude-add">
-                                Ask Claude to add it
+                                Ask Yak to add it
                             </Button>
                         )}
                         <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
                             Preview docs
                         </a>
                     </div>
-                </Card>
+                </PreviewCard>
             );
 
         case 'invalid_manifest':
             return (
-                <Card
+                <PreviewCard
                     testId="preview-state-invalid-manifest"
                     icon={<AlertTriangle size={16} className="text-fail" />}
                     title="The preview file is not valid"
@@ -297,12 +297,12 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
                         Preview docs
                     </a>
-                </Card>
+                </PreviewCard>
             );
 
         case 'destroyed':
             return (
-                <Card
+                <PreviewCard
                     testId="preview-state-destroyed"
                     icon={<Trash2 size={16} />}
                     title="The sandbox was removed"
@@ -321,15 +321,15 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                                 : 'You can look at this thread but not change it. Someone who can drive it can restore the preview.'}
                         </p>
                     )}
-                </Card>
+                </PreviewCard>
             );
 
         case 'closed':
-            return <Card testId="preview-state-closed" icon={<Lock size={16} />} title="This thread is closed" subtitle="Closed threads do not run a preview." />;
+            return <PreviewCard testId="preview-state-closed" icon={<Lock size={16} />} title="This thread is closed" subtitle="Closed threads do not run a preview." />;
 
         case 'local_machine':
             return (
-                <Card testId="preview-state-local" icon={<Monitor size={16} />} title="This thread runs on your computer">
+                <PreviewCard testId="preview-state-local" icon={<Monitor size={16} />} title="This thread runs on your computer">
                     <p className="text-[13px] text-muted">There is no sandbox to preview, because the work and the dev server live on your computer.</p>
                     <p className="text-[13px] text-muted">Run the app there, or bring the thread back to Yak to get a preview again.</p>
                     {preview.teleportCommand !== null && (
@@ -341,7 +341,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
                         How teleport works
                     </a>
-                </Card>
+                </PreviewCard>
             );
 
         case 'ready':

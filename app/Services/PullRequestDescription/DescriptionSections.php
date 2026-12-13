@@ -120,11 +120,12 @@ final class DescriptionSections
             ->filter()
             ->values();
 
-        if ($labels->count() < 2) {
+        // A sub-thread's pull request names the person who asked even when only one did.
+        if ($labels->count() < ($thread->isChild() ? 1 : 2)) {
             return '';
         }
 
-        return ' Requested by ' . $labels->slice(0, -1)->implode(', ') . ' and ' . $labels->last() . '.';
+        return ' Requested by ' . ($labels->count() === 1 ? $labels->first() : $labels->slice(0, -1)->implode(', ') . ' and ' . $labels->last()) . '.';
     }
 
     /**

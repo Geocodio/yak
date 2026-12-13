@@ -19,8 +19,8 @@ class ThreadRepositoryAnswerController extends Controller
     public function __invoke(Request $request, Thread $thread, ThreadTaskActions $actions): JsonResponse
     {
         $head = $actions->guardRepositoryAnswer($thread);
-        $repo = $request->validate(ThreadTaskActions::REPOSITORY_ANSWER_RULES)['repo'];
-        $actions->answerRepository($thread, $head, $repo);
+        ['repo' => $repo, 'extras' => $extras] = ThreadTaskActions::repositoryAnswer($request->validate(ThreadTaskActions::REPOSITORY_ANSWER_RULES));
+        $actions->answerRepository($thread, $head, $repo, extraRepos: $extras);
 
         return $this->answer($request, $thread, 'started');
     }

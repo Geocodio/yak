@@ -2,18 +2,21 @@
 
 namespace App\Services\Stacks;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\StackMessageKind;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\StackRuleViolation;
 use App\Jobs\DeliverStackNoteJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Teleport\StackMessageInbox;
-use App\Services\Threads\ThreadBusy;
-use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -24,10 +27,11 @@ class StackMessenger
 {
     public function __construct(
         private readonly ThreadTurns $turns,
-        private readonly ThreadSandbox $sandbox,
-        private readonly ResearchChildRunner $researchRunner,
         private readonly StackMessageInbox $inbox,
         private readonly ChildCardPublisher $cards,
+        private readonly ActiveRequester $requesters,
+        private readonly QueuedMessageRunner $queue,
+        private readonly StackEvents $events,
     ) {}
 
     public static function frame(Thread $from, string $text): string
@@ -48,7 +52,12 @@ class StackMessenger
             'text' => $text,
         ]);
 
-        $this->deliver($to, self::frame($from, $text), $from);
+        $this->events->recordBetween($from, $to, match ($kind) {
+            StackThreadMessageKind::Question => 'question',
+            StackThreadMessageKind::Answer => 'answer',
+            default => 'message',
+        }, $text);
+        $this->deliver($to, self::frame($from, $text), $from, $this->requesters->for($from));
         $message->forceFill(['delivered_at' => now()])->save();
 
         return $message;
@@ -110,7 +119,12 @@ class StackMessenger
         }
     }
 
-    public function deliver(Thread $to, string $framed, Thread $from): void
+    /**
+     * Hands a framed text to a thread as the request of the person whose turn wrote it, or of nobody. It joins a
+     * running turn only when that works in the same name, so it never runs with the accounts of somebody else, and
+     * waits in the queue otherwise. The page shows `stack.message` lines, never the framed text.
+     */
+    public function deliver(Thread $to, string $framed, Thread $from, ?User $asker = null): void
     {
         if ($to->owner_side === ThreadOwnerSide::Device) {
             $this->inbox->record($to, StackMessageKind::Note, $from, $framed);
@@ -118,29 +132,13 @@ class StackMessenger
             return;
         }
 
-        if (ThreadTurns::activeTurn($to) !== null) {
-            $this->turns->steer($to, $framed, null, null);
+        $active = ThreadTurns::activeTurn($to);
+        $person = $active === null ? null : $this->requesters->for($to);
+        $joins = $active !== null && ($person === null ? $asker === null || TurnRequester::of($active)->isNobody() : $person->id === $asker?->id);
+        $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($asker));
 
-            return;
-        }
-
-        if ($to->isResearchChild()) {
-            $this->researchRunner->refreshWorktree($to);
-        }
-
-        $wake = $this->sandbox->ensureAwake($to);
-        $task = $to->tasks()->latest('id')->first();
-
-        if (! $wake->ready || $task === null || $to->fresh()?->queued_for_slot_at !== null) {
-            $this->turns->steer($to, $framed, null, null);
-
-            return;
-        }
-
-        try {
-            $this->turns->start($task, $framed, null, null);
-        } catch (ThreadBusy) {
-            $this->turns->steer($to, $framed, null, null);
+        if ($active === null) {
+            $this->queue->startNext($to);
         }
     }
 }
