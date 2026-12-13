@@ -47,7 +47,8 @@ class RunawayGuard
             return true;
         }
 
-        return $run->driver_user_id === null && in_array($run->source, self::SELF_STARTED_SOURCES, true);
+        return $run->source === 'automation'
+            || ($run->driver_user_id === null && in_array($run->source, self::SELF_STARTED_SOURCES, true));
     }
 
     /** The step limit of a turn: the configured number plus the steps a person added while it ran. */
@@ -62,6 +63,6 @@ class RunawayGuard
             ? "{$assistantTurns} steps"
             : (int) config('yak.threads.turn_wall_clock_minutes') . ' minutes';
 
-        return "Yak paused this turn after {$limit}. Claude keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.";
+        return "Yak paused this turn after {$limit}. Yak keeps everything it has done so far. Reply or press Keep going to pick up where it stopped.";
     }
 }

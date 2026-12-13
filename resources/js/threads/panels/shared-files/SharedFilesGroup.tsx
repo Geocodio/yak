@@ -29,13 +29,14 @@ function Row({ file, threadId, canShare, isTeamThread, sharedWorkStartedAt, onOp
                         </div>
                     )}
                 </div>
-                <OpenFileButton file={file} className="!min-h-[26px] !px-2" onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
+                <OpenFileButton file={file} className="!min-h-[26px] !px-2" hasTabLink={false} onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined} />
                 <Menu
                     trigger={<MoreHorizontal size={14} aria-hidden />}
                     aria-label={`More for ${file.name}`}
                     align="end"
                     data-testid="rail-shared-file-menu"
                     items={[
+                        ...(file.kind === 'report' ? [{ key: 'tab', label: 'Open in a new tab', testId: 'rail-shared-file-open-tab', onSelect: () => window.open(file.url, '_blank', 'noopener') }] : []),
                         { key: 'copy', label: 'Copy link', testId: 'rail-shared-file-copy', onSelect: () => copyFileLink(file) },
                         ...(canShare ? [{ key: 'share', label: 'Share with team', testId: 'rail-shared-file-share', onSelect: () => setIsSharing(true) }] : []),
                     ]}

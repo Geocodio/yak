@@ -54,12 +54,13 @@ it('removes a person who closes the thread', function () {
     withReverbBundle(function () {
         [$priya, $jonas, $thread, $url] = presenceThread();
 
-        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
-        $jonasPage = joinAs($jonas, $url);
-        $priyaPage->wait(1)->assertPresent('[data-testid="thread-presence"]');
+        // The row names who started the thread only to somebody else, so the one who stays is not the starter.
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+        $priyaPage = joinAs($priya, $url);
+        $jonasPage->wait(1)->assertPresent('[data-testid="thread-presence"]');
 
-        $jonasPage->navigate('/settings');
-        $priyaPage->wait(3)
+        $priyaPage->navigate('/settings');
+        $jonasPage->wait(3)
             ->assertMissing('[data-testid="thread-presence"]')
             ->assertPresent("[data-testid=\"thread-starter-{$thread->public_id}\"]");
     });
@@ -69,23 +70,23 @@ it('forgets who is here while the socket is down and shows them again after a re
     withReverbBundle(function () {
         [$priya, $jonas, $thread, $url] = presenceThread();
 
-        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
-        joinAs($jonas, $url);
-        $priyaPage->wait(1)->assertPresent('[data-testid="thread-presence"]');
+        $jonasPage = joinAs($jonas, $url)->resize(1280, 800);
+        joinAs($priya, $url);
+        $jonasPage->wait(1)->assertPresent('[data-testid="thread-presence"]');
 
-        $priyaPage->script('window.Echo.connector.pusher.disconnect()');
-        $priyaPage->wait(2)
+        $jonasPage->script('window.Echo.connector.pusher.disconnect()');
+        $jonasPage->wait(2)
             ->assertMissing('[data-testid="thread-presence"]')
             ->assertMissing("[data-testid=\"thread-row-presence-{$thread->public_id}\"]")
             ->assertPresent("[data-testid=\"thread-starter-{$thread->public_id}\"]")
             ->assertNoJavaScriptErrors();
 
         // The in-process server authorises the rejoin as the last person signed in.
-        test()->actingAs($priya);
-        $priyaPage->script('window.Echo.connector.pusher.connect()');
-        $priyaPage->wait(3)->assertPresent('[data-testid="thread-presence"]');
+        test()->actingAs($jonas);
+        $jonasPage->script('window.Echo.connector.pusher.connect()');
+        $jonasPage->wait(3)->assertPresent('[data-testid="thread-presence"]');
 
-        expect($priyaPage->script("document.querySelectorAll('" . FACES . "').length"))->toBe(2);
+        expect($jonasPage->script("document.querySelectorAll('" . FACES . "').length"))->toBe(2);
     });
 });
 
@@ -172,7 +173,7 @@ it('shows that a teammate is writing, without the text', function (string $theme
         $priyaPage = joinAs($priya, $url, $theme)->resize(1280, 800);
         $jonasPage = joinAs($jonas, $url);
         $jonasPage->type(COMPOSER, 'secret draft');
-        $priyaPage->wait(1)->assertPresent(TYPING)->assertSeeIn(TYPING, 'Jonas is writing to Claude')
+        $priyaPage->wait(1)->assertPresent(TYPING)->assertSeeIn(TYPING, 'Jonas is writing to Yak')
             ->screenshot(filename: "step-2-typing-{$theme}");
 
         expect($priyaPage->script('document.body.innerText'))->not->toContain('secret draft');

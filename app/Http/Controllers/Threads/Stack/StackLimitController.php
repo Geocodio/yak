@@ -20,7 +20,7 @@ class StackLimitController extends Controller
         abort_unless(Gate::allows('view', $thread), 404);
         Gate::authorize('drive', $thread);
 
-        $actions->setLimit($thread, (int) $request->validated('limit'));
+        $actions->setLimit($thread, (int) $request->validated('limit'), $request->user());
 
         return back();
     }

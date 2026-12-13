@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Button, cn } from '@geocodio/console-ui';
+import { Button } from '@geocodio/console-ui';
 import { AlertTriangle, Bell, Share, Smartphone } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
@@ -66,18 +66,14 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
         <>
             <Head title="Notifications" />
 
-            <div className="flex flex-col gap-6">
-                <div id="push-heading">
-                    <Intro>Yak can tap your phone or desktop when a thread needs you. Slack and email notifications work as before. Nothing is pushed while you have that thread open.</Intro>
-                </div>
-
+            <div id="push-heading" className="flex flex-col gap-6">
                 {isUnconfigured && (
                     <Card className="p-4" data-testid="gate-unconfigured">
                         <div className="flex gap-3">
                             <span className="grid size-9 shrink-0 place-items-center rounded-pill bg-warn-soft text-warn" aria-hidden="true"><AlertTriangle size={17} /></span>
                             <div className="min-w-0">
                                 <h4 className="text-[13.5px] font-semibold">Push is not set up on this server</h4>
-                                <p className="mt-1 text-[12.5px] leading-relaxed text-muted">The server has no VAPID keys, so it cannot send push notifications. Ask whoever runs Yak to generate them with <code className="font-mono">php artisan webpush:vapid</code>.</p>
+                                <p className="mt-1 text-[12.5px] leading-relaxed text-muted">Whoever runs Yak can set it up with <code className="font-mono whitespace-nowrap">php artisan webpush:vapid</code>. Slack and email still reach you.</p>
                             </div>
                         </div>
                     </Card>
@@ -102,16 +98,16 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                     <Card className="p-5 text-center" data-testid="gate-off">
                         <span className="mx-auto grid size-11 place-items-center rounded-pill bg-brand-soft text-brand" aria-hidden="true"><Bell size={20} /></span>
                         <h4 className="mt-3 text-[14px] font-semibold">Turn on notifications on this device</h4>
-                        <p className="mx-auto mt-1 max-w-[440px] text-[12.5px] leading-relaxed text-muted">Your browser will ask for permission. The four kinds below start switched on. You can pause any device from the list further down.</p>
+                        <p className="mx-auto mt-1 max-w-[440px] text-[12.5px] leading-relaxed text-muted">Your browser asks for permission first.</p>
                         {subscribeError !== null && <p role="alert" className="mt-2 text-[12.5px] text-fail">{subscribeError}</p>}
                         <Button className="mt-4" variant="primary" icon={<Bell size={14} />} onClick={() => void enable()} data-testid="enable-push">Turn on for this device</Button>
                     </Card>
                 )}
 
-                <section className={cn('flex flex-col gap-3', isGated && 'opacity-55')} aria-labelledby="events-heading">
+                <section className="flex flex-col gap-3" aria-labelledby="events-heading">
                     <div>
                         <h3 id="events-heading" className="text-[14px] font-semibold">What to push</h3>
-                        <Intro>These choices apply to every device you have turned notifications on for. Pause a single device in the list below.</Intro>
+                        <Intro>For all your devices.</Intro>
                     </div>
                     <EventToggles events={events} isDisabled={false} />
                 </section>
@@ -120,7 +116,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                     <section className="flex flex-col gap-3" aria-labelledby="devices-heading">
                         <div>
                             <h3 id="devices-heading" className="text-[14px] font-semibold">Your devices</h3>
-                            <Intro>Each browser or installed app you turned notifications on for. Pause one to stop pushes to it for now, or remove it.</Intro>
+                            <Intro>Switch one off to pause it, or remove it.</Intro>
                         </div>
                         <DeviceList devices={devices} />
                     </section>
@@ -129,7 +125,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                 <section id="install-section" className="flex scroll-mt-4 flex-col gap-4 border-t border-hair pt-6" aria-label="Install the app">
                     <div>
                         <h3 className="text-[14px] font-semibold">Install Yak as an app</h3>
-                        <Intro>Installed, Yak opens in its own window with its own icon, and pushes notifications to your phone. On iPhone and iPad this is required for notifications.</Intro>
+                        <Intro>It opens in its own window with its own icon. iPhone and iPad need this for notifications.</Intro>
                     </div>
                     {showIosSteps || (platform.isIos && !platform.isStandalone) ? <IosSteps isSupported={isIosSupported} /> : null}
                     {platform.isIos && <a href="#ios-steps-heading" className="text-[12.5px] text-accent-text hover:underline" data-testid="ios-why-link">Why iOS needs this</a>}

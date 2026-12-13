@@ -8,7 +8,7 @@ A thread is one piece of work with Claude. Each thread has:
 
 - one sandbox, a private machine where Claude runs your repository's code
 - one Claude session, so Claude keeps the whole conversation in mind
-- one branch for each repository that changes
+- one branch for each repository that changes (a thread can also start with no repository and add one when the work needs it)
 - one Claude account, fixed when the thread starts
 
 You work in a thread from the dashboard: you read what Claude does, send messages, look at the changes and open pull requests. See [Threads](threads.md).
@@ -30,6 +30,14 @@ A task is one request that arrived through a channel: a Slack message, a Linear 
 
 A sandbox is the isolated machine one thread runs in. It is awake while Claude or you use it, and paused when the thread is idle. A paused sandbox stops after a while, and a stopped one is destroyed after a few days. Sending a message to a stopped or destroyed sandbox rebuilds it from the thread's branch and saved conversation, so nothing is lost. See [Threads](threads.md#sandbox-lifecycle-and-restore).
 
+## Main thread and sub-threads
+
+Some jobs need more than one pull request. Then the thread you wrote in becomes the main thread: it plans and answers you, and each part gets a sub-thread with its own pull request. The plan is a card in the main thread, with one row per part. A job that needs one pull request stays in one thread. See [Sub-threads](sub-threads.md#one-job-with-several-pull-requests).
+
+## Workspace
+
+A thread without a repository works in a workspace: an empty folder in its sandbox, with no remote, branch or pull request. It is hidden from every repository list. Files that Yak hands over from it are shared files. When a repository joins the thread, that repository gets its own branch and pull request. See [Threads without a repository](threads.md#threads-without-a-repository).
+
 ## Claude account
 
 A Claude account is the subscription or API key a thread runs on. Yak picks it when the thread starts and never switches it, so cost and usage limits stay with one account. See [Claude accounts](claude-accounts.md).
@@ -45,7 +53,8 @@ Yak opens pull requests for human review. It never merges, deploys to production
 | Thread | One sandbox, one Claude session, one branch per changed repository, one Claude account | [Threads](threads.md) |
 | Turn | One stretch of Claude working on a message | [Threads](threads.md#the-composer) |
 | Multi-repo thread | A thread with a primary repository plus extra repositories that Yak changes or only reads | [Multi-repo threads](multi-repo.md) |
-| Sub-thread, stack | A thread Claude or you spawn from a parent thread, and the group they form | [Sub-threads](sub-threads.md) |
+| Plan, board | The parts of a job with several pull requests, and the card that shows them | [Sub-threads](sub-threads.md#the-board) |
+| Sub-thread, stack | A thread Claude or you spawn from a main thread, and the group they form | [Sub-threads](sub-threads.md) |
 | Preview | The branch's app, served from the thread sandbox or as a branch deployment | [Previews](previews.md) |
 | Teleport | Move a thread between Yak and your own computer | [Teleport](teleport.md) |
 | SSH | A shell or editor connection into a thread's sandbox | [SSH](ssh.md) |

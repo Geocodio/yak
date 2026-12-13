@@ -38,7 +38,7 @@ trait HandlesWrongRepository
         }
 
         /** @var list<string> $options */
-        $options = Repository::where('is_active', true)
+        $options = Repository::selectable()->where('is_active', true)
             ->where('slug', '!=', $repository->slug)
             ->orderBy('slug')
             ->pluck('slug')

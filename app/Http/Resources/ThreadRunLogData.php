@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\TaskRunKind;
 use App\Enums\TurnMessageKind;
+use App\Models\PendingSteeringMessage;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -140,7 +141,7 @@ final class ThreadRunLogData
                 $steeredBy = [];
 
                 foreach ($messages as $message) {
-                    $steerer = $message->kind === TurnMessageKind::Steer && $message->source !== 'system' ? $person($message->author, $message->author_name) : null;
+                    $steerer = $message->kind === TurnMessageKind::Steer && ! in_array($message->source, PendingSteeringMessage::INTERNAL_SOURCES, true) ? $person($message->author, $message->author_name) : null;
                     $key = $steerer === null ? null : ($steerer['id'] ?? $steerer['name']);
 
                     if ($key !== null && $key !== ($requester['id'] ?? $requester['name'] ?? null)) {

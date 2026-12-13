@@ -66,6 +66,7 @@ export default defineConfig({
             { slug: 'pr-review' },
             { slug: 'video-walkthroughs' },
             { slug: 'dashboard' },
+            { slug: 'automations' },
           ],
         },
         {
@@ -74,6 +75,7 @@ export default defineConfig({
             { slug: 'channels' },
             { slug: 'repositories' },
             { slug: 'repo-config' },
+            { slug: 'connections' },
             { slug: 'prompting' },
           ],
         },

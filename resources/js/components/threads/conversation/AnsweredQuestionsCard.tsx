@@ -19,7 +19,7 @@ export function AnsweredQuestionsCard({ answered }: { answered: ThreadAnsweredQu
                             {answered.cancelled ? (
                                 'Not answered'
                             ) : answered.leftToClaude ? (
-                                'Left to Claude'
+                                'Left to Yak'
                             ) : question.skipped ? (
                                 'Skipped'
                             ) : (

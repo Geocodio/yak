@@ -30,7 +30,7 @@ class RepositoriesCheck implements HealthCheck
 
     public function run(): HealthResult
     {
-        $repos = Repository::where('is_active', true)->get();
+        $repos = Repository::selectable()->where('is_active', true)->get();
 
         if ($repos->isEmpty()) {
             return HealthResult::ok('No active repositories');

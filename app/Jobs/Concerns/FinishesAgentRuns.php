@@ -27,6 +27,7 @@ use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\YakPersonality;
 use Illuminate\Support\Facades\Log;
 
@@ -104,6 +105,14 @@ trait FinishesAgentRuns
             return;
         }
 
+        // Work in the workspace never has a branch, a push or a pull request; repositories added later do.
+        if ($repository->is_workspace) {
+            app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
+            $this->completeWithoutChanges($result, $recorder);
+
+            return;
+        }
+
         $workspacePath = IncusSandboxManager::workspacePath();
 
         if ($this->task->branch_name !== null) {
@@ -147,6 +156,12 @@ trait FinishesAgentRuns
                 return;
             }
 
+            if ($this->task->thread !== null && ThreadPublishGuard::holdsBack($this->task->thread)) {
+                $this->completeWithoutChanges($result, $recorder);
+
+                return;
+            }
+
             $recorder->gitStats(GitOperations::changeStats($shell, $container, $workspacePath, "origin/{$repository->default_branch}"));
 
             $this->task->update($this->postAgentUpdate($repository, $result));
@@ -161,6 +176,11 @@ trait FinishesAgentRuns
 
             $recorder->mark('post_agent');
             TaskLogger::info($this->task, 'Fix pushed', ['branch' => $this->task->branch_name]);
+        } elseif ($this->task->source === YakTask::SOURCE_STACK) {
+            // A sub-thread without a pull request of its own waits for no CI: its parent takes the work in.
+            $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now(), 'result_summary' => $result->resultSummary, 'model_used' => config('yak.default_model')]);
+
+            return;
         } else {
             $this->task->update($this->postAgentUpdate($repository, $result));
         }

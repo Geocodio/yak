@@ -33,12 +33,12 @@ export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent,
     }
 
     const startedChildren = agents.rows.filter((row) => row.parentTaskId === agent.id).length;
-    const kind = agent.kind === 'workflow' ? 'Workflow' : 'Agent';
+    const kind = agent.kind === 'workflow' ? 'Workflow' : 'Helper';
     const meta = [
         kind,
         agent.agentType,
         agent.model === null ? null : (modelLabels[agent.model] ?? agent.model),
-        `started by ${parent === null ? 'Claude' : agentTitle(parent)}${agent.startedAt === null ? '' : ` at ${formatWhen(agent.startedAt)}`}`,
+        `started by ${parent === null ? 'Yak' : agentTitle(parent)}${agent.startedAt === null ? '' : ` at ${formatWhen(agent.startedAt)}`}`,
         agent.kind === 'agent' ? "works on this thread's branch" : null,
     ]
         .filter((part) => part !== null && part !== '')
@@ -55,11 +55,11 @@ export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent,
                         </h2>
                         <p className="text-[12px] text-muted">{meta}</p>
                     </div>
-                    {agents.canDrive && <StopAgentButton threadId={agents.threadId} agent={agent} label={agent.kind === 'workflow' ? 'Stop workflow' : 'Stop agent'} />}
+                    {agents.canDrive && <StopAgentButton threadId={agents.threadId} agent={agent} label={agent.kind === 'workflow' ? 'Stop workflow' : 'Stop helper'} />}
                 </div>
                 {agent.stopError !== null && isRunning(agent) && (
                     <p role="alert" className="border-b border-hair bg-fail-soft px-5 py-2 text-[12.5px] text-fail" data-testid="agent-stop-error">
-                        Claude could not stop this agent: {agent.stopError}
+                        Yak could not stop this helper: {agent.stopError}
                     </p>
                 )}
                 <div className="grid grid-cols-2 gap-3 border-b border-hair px-5 py-3.5 sm:grid-cols-4">
@@ -76,7 +76,7 @@ export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent,
                     </Section>
                 )}
                 {agent.prompt !== null && agent.prompt !== '' && (
-                    <Section title="Task from Claude">
+                    <Section title="Task from Yak">
                         <p className="whitespace-pre-wrap break-words text-[13px] text-body" data-testid="agent-detail-task">
                             {agent.prompt}
                         </p>

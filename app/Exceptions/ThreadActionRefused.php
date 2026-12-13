@@ -82,6 +82,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const REVIEW_NOT_REQUESTED = 'review_not_requested';
 
+    public const SENSITIVE_CONNECTION = 'sensitive_connection';
+
     /**
      * @param  array<string, mixed>  $details
      */

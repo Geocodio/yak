@@ -16,6 +16,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
@@ -67,7 +68,7 @@ class ThreadDecisions
 
     /**
      * The decision that holds the thread's queue, or null. Answers from the thread row alone unless the queue is
-     * paused for a decision.
+     * paused for a decision. A choice between two pages never holds the queue.
      */
     public static function openFor(Thread $thread): ?ThreadDecision
     {
@@ -75,7 +76,7 @@ class ThreadDecisions
             return null;
         }
 
-        return ThreadDecision::query()->where('thread_id', $thread->id)->whereIn('state', [DecisionState::Open, DecisionState::Variants])->latest('id')->first();
+        return ThreadDecision::query()->where('thread_id', $thread->id)->where('kind', '!=', 'choice')->whereIn('state', [DecisionState::Open, DecisionState::Variants])->latest('id')->first();
     }
 
     /**
@@ -107,7 +108,7 @@ class ThreadDecisions
 
             $row = PendingSteeringMessage::queuedRequestsFor($locked)->whereKey($requestId)->lockForUpdate()->first();
 
-            if ($row === null || $row->note_set !== null || $row->starts_as !== null) {
+            if ($row === null || $row->note_set !== null || $row->starts_as !== null || $row->isStackReport()) {
                 throw new ThreadActionRefused('not_holdable', self::NOT_HOLDABLE_SENTENCE, [], 409);
             }
 
@@ -339,8 +340,9 @@ class ThreadDecisions
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
             $current = $this->variantsDecisionLocked($locked, $decision);
             $fileName = (string) Artifact::query()->whereKey($current->artifact_id)->value('filename');
+            $options = $current->kind === 'choice' ? $current->choice_options : null;
 
-            if ($pick !== DecisionPick::Mix && ! $this->variantExists($locked, DecisionText::variantName($fileName, $pick->value))) {
+            if ($pick !== DecisionPick::Mix && ! $this->variantExists($locked, $options === null ? DecisionText::variantName($fileName, $pick->value) : $options[$pick->value]['path'])) {
                 throw new ThreadActionRefused('variant_missing', self::VARIANT_MISSING_SENTENCE, [], 409);
             }
 
@@ -349,13 +351,21 @@ class ThreadDecisions
 
             $request = PendingSteeringMessage::queueForDecisionPick(
                 $locked,
-                $pick === DecisionPick::Mix ? (string) $mixText : 'Use variant ' . strtoupper($pick->value) . " for {$fileName}",
+                match (true) {
+                    $pick === DecisionPick::Mix => (string) $mixText,
+                    $options !== null => 'Use ' . $options[$pick->value]['title'] . '.',
+                    default => 'Use variant ' . strtoupper($pick->value) . " for {$fileName}",
+                },
                 $picker,
                 DecisionText::card($current, $pick === DecisionPick::Mix ? 'mix' : 'pick', $pick),
             );
             $this->queue->moveToFront($locked, $request);
             $startId = $request->id;
-            $this->queue->liftDecisionPauseLocked($locked);
+
+            if ($options === null) {
+                $this->queue->liftDecisionPauseLocked($locked);
+            }
+
             $this->record($locked, $current);
 
             return $current;
@@ -402,7 +412,7 @@ class ThreadDecisions
         $who = DecisionText::firstName($actor->name);
         $what = match (true) {
             $decision->pick === DecisionPick::Mix => 'asked for a mix of the two variants',
-            $decision->pick !== null => 'picked variant ' . strtoupper($decision->pick->value),
+            $decision->pick !== null => 'picked ' . ($decision->titleOf($decision->pick) ?? 'variant ' . strtoupper($decision->pick->value)),
             $decision->choice === DecisionChoice::First => 'chose ' . DecisionText::firstName($decision->first_name) . "'s first",
             $decision->choice === DecisionChoice::Second => 'chose ' . DecisionText::firstName($decision->second_name) . "'s first",
             default => null,
@@ -461,6 +471,15 @@ class ThreadDecisions
     }
 
     /**
+     * Sends what `record()` stored to the open pages. Another service that records a decision calls this after its
+     * commit: each service has a publisher of its own, and only this one holds the event.
+     */
+    public function publish(): void
+    {
+        $this->publisher->flush();
+    }
+
+    /**
      * The work to weigh a request against: the running turn when it works for another person (not done yet), else the
      * newest completed turn of another person (done). With `$matching` (Claude's words for the earlier request), the
      * completed turn of another person whose request matches it wins over the newest. Null when nobody else has a
@@ -470,13 +489,13 @@ class ThreadDecisions
      */
     public function counterpartFor(Thread $locked, ?int $secondUserId, ?string $secondName, ?TaskRun $running, ?string $matching = null): ?array
     {
-        if ($running !== null && $this->isAnotherPerson(TurnRequester::of($running), $secondUserId, $secondName)) {
+        if ($running !== null && $this->isRequestOfAnother($running, $secondUserId, $secondName)) {
             return ['run' => $running, 'isDone' => false];
         }
 
         $completed = TaskRun::query()->where('thread_id', $locked->id)->where('turn_state', TurnState::Completed)->latest('id')->limit(20)->get();
 
-        $others = $completed->filter(fn (TaskRun $run): bool => $this->isAnotherPerson(TurnRequester::of($run), $secondUserId, $secondName));
+        $others = $completed->filter(fn (TaskRun $run): bool => $this->isRequestOfAnother($run, $secondUserId, $secondName));
         $run = $this->bestMatch($others, self::comparable((string) $matching)) ?? $others->first();
 
         return $run === null ? null : ['run' => $run, 'isDone' => true];
@@ -548,6 +567,15 @@ class ThreadDecisions
         return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $text)));
     }
 
+    /**
+     * A turn that reads Yak's own text between threads is nobody's request, also when it runs in a person's name.
+     */
+    private function isRequestOfAnother(TaskRun $run, ?int $secondUserId, ?string $secondName): bool
+    {
+        return $this->isAnotherPerson(TurnRequester::of($run), $secondUserId, $secondName)
+            && TurnRequester::stackLineOf(ThreadTurnMessage::query()->where('task_run_id', $run->id)->orderBy('id')->get()) === null;
+    }
+
     private function isAnotherPerson(TurnSpeaker $speaker, ?int $secondUserId, ?string $secondName): bool
     {
         if ($speaker->isNobody()) {
@@ -591,7 +619,7 @@ class ThreadDecisions
      */
     public function notifyOpened(Thread $thread, ThreadDecision $decision, ?User $actor): void
     {
-        $raiser = $actor === null ? 'Claude' : DecisionText::firstName($actor->name);
+        $raiser = $actor === null ? 'Yak' : DecisionText::firstName($actor->name);
 
         $this->pushToRequesters($thread, $decision, $actor, "{$raiser} raised a decision: " . DecisionText::clashTitle($decision->second_name, $decision->first_name));
     }

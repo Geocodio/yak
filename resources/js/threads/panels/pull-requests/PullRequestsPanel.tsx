@@ -58,7 +58,7 @@ export function PullRequestsPanel({ thread }: PanelProps) {
 
     const ids = data.pullRequests.map((row) => row.rowId);
     const move = (rowId: number, step: -1 | 1) => run(send(order.url(thread.id), 'PUT', { order: moveRow(ids, rowId, step) }), 'The order could not be saved.');
-    const askToFix = (rowId: number) => run(send(fix.url({ thread: thread.id, repository: rowId }), 'POST', {}), 'Claude could not be asked to fix it.');
+    const askToFix = (rowId: number) => run(send(fix.url({ thread: thread.id, repository: rowId }), 'POST', {}), 'Yak could not be asked to fix it.');
 
     if (data.state === 'none') {
         return (

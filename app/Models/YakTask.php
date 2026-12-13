@@ -333,10 +333,13 @@ class YakTask extends Model
      * `attempts` counts every pass over the task's lifetime, and the dashboard
      * and review approval both read it that way. The CI-retry budget restarts
      * at each dashboard Retry, so it is measured from the count recorded then.
+     * The first pass is not a correction, so `max_attempts` passes after it
+     * are allowed: two corrections at the default, the same as a repository's
+     * own budget in `RepositoryCiRetry`.
      */
     public function hasCiRetryLeft(): bool
     {
-        return $this->attempts - $this->attempts_at_manual_retry < (int) config('yak.max_attempts');
+        return $this->attempts - $this->attempts_at_manual_retry <= (int) config('yak.max_attempts');
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services\CoOwner;
 
+use App\Enums\TaskMode;
 use App\Models\YakTask;
 use App\Support\PersonName;
 
@@ -30,7 +31,8 @@ class EarlyWarning
             || $settings === null
             || $task->parent_task_id !== null
             || $settings->coOwnerGateMode() !== 'enforce'
-            || $this->gate->isExempt($task)) {
+            || $this->gate->isExempt($task)
+            || ($task->mode === TaskMode::Research && blank($task->branch_name))) {
             return null;
         }
 

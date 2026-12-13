@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Threads;
 use App\Http\Controllers\Controller;
 use App\Models\Artifact;
 use App\Models\Thread;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,10 @@ class ThreadSharedFileController extends Controller
         abort_unless(app(ThreadAccess::class)->canPublishFiles($request->user(), $thread), 403);
 
         $shared = $request->validate(['shared' => ['required', 'boolean']])['shared'];
+
+        if ($shared) {
+            app(ConnectionSensitivity::class)->assertMayShare($thread->rootThread(), null);
+        }
 
         $file->update([
             'shared_with_team' => $shared,

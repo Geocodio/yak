@@ -1,11 +1,12 @@
 import { usePoll } from '@inertiajs/react';
-import { Hourglass, Users } from 'lucide-react';
+import { ChevronRight, Hourglass, Users } from 'lucide-react';
 import { cn } from '@geocodio/console-ui';
 import type { ThreadNotice, ThreadWaiting } from '@/types/threads';
 import { useEmbed } from '@/embed/useEmbed';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { CapacityMeter } from './CapacityMeter';
+import { WaitingPlaceLine } from './WaitingPlaceLine';
 
 
 function AccountBody({ waiting }: { waiting: ThreadWaiting }) {
@@ -121,6 +122,10 @@ function startEstimate(waiting: ThreadWaiting): { headline: string; detail: stri
     const grace = waiting.idleGraceMinutes;
     const paused = waiting.slots.filter((slot) => slot.state === 'paused');
 
+    if (waiting.reason !== 'memory_floor' && waiting.slots.length < waiting.awakeCap) {
+        return { headline: 'Starts in about a minute.', detail: 'A sandbox is free, and Yak checks every minute.' };
+    }
+
     if (paused.some((slot) => isStoppable(slot, grace))) {
         return { headline: 'Starts in about a minute.', detail: 'A paused sandbox is past the idle limit, and Yak checks every minute.' };
     }
@@ -138,7 +143,7 @@ function startEstimate(waiting: ThreadWaiting): { headline: string; detail: stri
     };
 }
 
-function SandboxBody({ waiting }: { waiting: ThreadWaiting }) {
+function SandboxBody({ waiting, threadId, readonly }: { waiting: ThreadWaiting; threadId: string; readonly: boolean }) {
     const docsUrl = useDocsUrl('threads/');
     const awake = waiting.slots.length;
     const cap = Math.max(waiting.awakeCap, awake);
@@ -151,26 +156,29 @@ function SandboxBody({ waiting }: { waiting: ThreadWaiting }) {
 
     return (
         <>
-            <p className="mt-1 text-[13px] text-muted">
-                {lowMemory ? (
-                    <>
-                        {awake} of {cap} sandboxes are awake, but the server is low on memory, so Yak frees one first. It can stop a paused sandbox once it has been idle for{' '}
-                        <strong className="font-medium text-body">{minutes(grace)}</strong>. Your message is saved.
-                    </>
-                ) : (
-                    <>
-                        All {cap} sandboxes are awake. Yak can stop a paused sandbox once it has been idle for <strong className="font-medium text-body">{minutes(grace)}</strong>, and then starts this thread in its place. Your
-                        message is saved.
-                    </>
-                )}
+            <p className="mt-0.5 text-[13px] text-muted" data-testid="waiting-estimate">
+                <span className="text-body">{estimate.headline}</span> {estimate.detail} Your message is saved.
             </p>
-            <div className="mt-3 rounded-card bg-app p-3">
-                <div className="flex items-center justify-between text-[13px]">
-                    <span className="text-body">Awake sandboxes</span>
-                    <span className="text-muted tabular-nums">
-                        {awake} of {cap}
-                    </span>
-                </div>
+            <WaitingPlaceLine threadId={threadId} readonly={readonly} />
+            <details className="group mt-3 text-[13px]" data-testid="waiting-capacity">
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-muted hover:text-body max-sm:min-h-10 [&::-webkit-details-marker]:hidden">
+                    <ChevronRight size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+                    {awake} of {cap} sandboxes awake
+                </summary>
+                <p className="mt-2 text-[13px] text-muted">
+                    {lowMemory ? (
+                        <>
+                            The server is low on memory, so Yak frees a sandbox first. It can stop a paused sandbox once it has been idle for{' '}
+                            <strong className="font-medium text-body">{minutes(grace)}</strong>.
+                        </>
+                    ) : freeCount > 0 ? (
+                        <>One of the {cap} sandboxes is free, so this thread starts at the next check.</>
+                    ) : (
+                        <>
+                            All {cap} sandboxes are awake. Yak can stop a paused sandbox once it has been idle for <strong className="font-medium text-body">{minutes(grace)}</strong>, and then starts this thread in its place.
+                        </>
+                    )}
+                </p>
                 <SlotStrip waiting={waiting} freeCount={freeCount} />
                 <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-muted" data-testid="waiting-legend">
                     <span className="inline-flex items-center gap-1.5">
@@ -200,19 +208,15 @@ function SandboxBody({ waiting }: { waiting: ThreadWaiting }) {
                         </span>
                     )}
                 </p>
-                <p className="mt-2.5 flex flex-wrap items-baseline gap-x-2 border-t border-hair pt-2.5 text-[12px] text-muted" data-testid="waiting-estimate">
-                    <strong className="font-medium text-body">{estimate.headline}</strong>
-                    <span>{estimate.detail}</span>
-                </p>
-            </div>
-            <a href={docsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] text-accent-text hover:underline">
-                How sandbox capacity works
-            </a>
+                <a href={docsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] text-accent-text hover:underline">
+                    How sandbox capacity works
+                </a>
+            </details>
         </>
     );
 }
 
-function ShareBody({ waiting }: { waiting: ThreadWaiting }) {
+function ShareBody({ waiting, threadId, readonly }: { waiting: ThreadWaiting; threadId: string; readonly: boolean }) {
     const docsUrl = useDocsUrl('threads/');
     const mine = waiting.slots.filter((slot) => slot.isMine);
 
@@ -221,6 +225,7 @@ function ShareBody({ waiting }: { waiting: ThreadWaiting }) {
             <p className="mt-1 text-[13px] text-muted">
                 You already have <strong className="font-medium text-body">{waiting.ownSlotsUsed} of {waiting.ownSlotsCap}</strong> awake sandboxes, counting your threads and their sub-threads. The limit keeps one person from using up all of them, so this thread waits even though one slot may be free. It starts when one of yours goes idle for {minutes(waiting.idleGraceMinutes)}.
             </p>
+            <WaitingPlaceLine threadId={threadId} readonly={readonly} />
             <div className="mt-3 rounded-card bg-app p-3">
                 <p className="text-[12px] font-medium text-body">Your {mine.length} awake sandboxes</p>
                 <ul className="mt-1 divide-y divide-hair" data-testid="waiting-own-threads">
@@ -240,11 +245,11 @@ function ShareBody({ waiting }: { waiting: ThreadWaiting }) {
 }
 
 /** The conversation card for waiting_for_account and waiting_for_sandbox, with its capacity meters. */
-export function WaitingCard({ notice }: { notice: ThreadNotice; threadId: string; readonly?: boolean }) {
+export function WaitingCard({ notice, threadId, readonly = false }: { notice: ThreadNotice; threadId: string; readonly?: boolean }) {
     const waiting = notice.waiting;
     const isAccount = notice.kind === 'waiting_for_account';
     // The idle minutes in the card text change while the thread waits, so the notice reloads once a minute.
-    usePoll(60_000, { only: ['notice'] }, { autoStart: notice.kind === 'waiting_for_sandbox' });
+    usePoll(60_000, { only: ['notice', 'waitingForPlace'] }, { autoStart: notice.kind === 'waiting_for_sandbox' });
     const isShare = !isAccount && waiting?.ownSlotsCap != null;
     const Icon = isAccount ? Users : Hourglass;
 
@@ -261,9 +266,9 @@ export function WaitingCard({ notice }: { notice: ThreadNotice; threadId: string
                     ) : isAccount ? (
                         <AccountBody waiting={waiting} />
                     ) : isShare ? (
-                        <ShareBody waiting={waiting} />
+                        <ShareBody waiting={waiting} threadId={threadId} readonly={readonly} />
                     ) : (
-                        <SandboxBody waiting={waiting} />
+                        <SandboxBody waiting={waiting} threadId={threadId} readonly={readonly} />
                     )}
                 </div>
             </div>

@@ -9,6 +9,7 @@ use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\SessionStore\SessionSync;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +26,8 @@ class ThreadFactory
 
     /**
      * The thread a task belongs to: a root task starts one, a follow-up
-     * joins the thread of its conversation's root. A closed thread never
-     * reopens, so a task whose thread is closed continues in a new thread
+     * joins the thread of its conversation's root. A closed thread stays closed
+     * until a person opens it again, so a task whose thread is closed continues in a new thread
      * with a fresh account resolution and no session to resume.
      */
     public function forTask(YakTask $task): Thread
@@ -155,6 +156,8 @@ class ThreadFactory
     {
         ThreadShare::query()->where('thread_id', $from->root_thread_id ?? $from->id)->pluck('user_id')
             ->each(fn (int $userId) => ThreadShare::query()->create(['thread_id' => $to->id, 'user_id' => $userId]));
+
+        app(ConnectionSensitivity::class)->copyUses($from, $to);
     }
 
     /**

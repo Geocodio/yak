@@ -71,7 +71,7 @@ it('offers Build both for a shared file', function () {
     decisionPage(route('threads.show', $thread), $sam)
         ->assertSeeIn('[data-testid="decision-choice-both"]', 'Build both')
         ->assertSeeIn('[data-testid="decision-ask-first"]', 'Done')
-        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Claude raised this')
+        ->assertSeeIn('[data-testid="decision-raised-by"]', 'Yak raised this')
         ->assertPresent('[data-testid="decision-choice-second"]')
         ->assertNoJavaScriptErrors();
 });
@@ -274,15 +274,15 @@ it('a note pins on a variant', function () {
     expect($note->anchor['artifactId'])->toBe($variantB->public_id);
 });
 
-it('says Claude is building a missing variant while a turn runs and that it was not built after', function () {
+it('says Yak is building a missing variant while a turn runs and that it was not built after', function () {
     decisionBrowserBindings();
     [$thread, , , $sam, $decision, $raising] = openSharedFileDecision();
     chooseDecision($thread, $sam, $decision, 'both')->assertOk();
     $build = runsAfter($thread, $raising)[0];
 
     $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1400))
-        ->assertSeeIn('[data-testid="variants-building-b"]', 'Claude is building this for Jonas')
-        ->assertSeeIn('[data-testid="variants-building-a"]', 'Claude is building this for Priya')
+        ->assertSeeIn('[data-testid="variants-building-b"]', 'Yak is building this for Jonas')
+        ->assertSeeIn('[data-testid="variants-building-a"]', 'Yak is building this for Priya')
         ->assertAttribute('[data-testid="variants-pick-b"]', 'disabled', '')
         ->screenshot(filename: 'step-10-variants-building');
 
@@ -290,7 +290,7 @@ it('says Claude is building a missing variant while a turn runs and that it was 
     test()->actingAs($sam);
     finishRecapTurn($thread, $build, 'Built one.');
     $page->wait(6)
-        ->assertSeeIn('[data-testid="variants-building-b"]', 'Claude did not build this variant.')
+        ->assertSeeIn('[data-testid="variants-building-b"]', 'Yak did not build this variant.')
         ->assertAttribute('[data-testid="variants-pick-b"]', 'disabled', '')
         ->assertMissing('[data-testid="variants-building-a"]')
         ->assertNoJavaScriptErrors();

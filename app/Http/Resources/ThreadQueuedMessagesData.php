@@ -73,15 +73,19 @@ final class ThreadQueuedMessagesData
      */
     private static function row(PendingSteeringMessage $message, bool $canChange, User $viewer, ?array $author, ?int $position): array
     {
+        // A report from sub-threads is Yak's own text: it shows as one line and cannot be changed or dropped.
+        $isReport = $message->isStackReport();
+        $canChange = $canChange && ! $isReport;
+
         return [
             'id' => $message->id,
-            'text' => $message->text,
+            'text' => $message->shownText(),
             'mode' => $message->mode === SteeringMode::Steer ? 'steer' : 'queue',
             'source' => $message->source,
             'sourceLabel' => self::SOURCE_LABELS[$message->source] ?? null,
             'authorName' => $message->author_name,
             'sentAt' => $message->created_at?->toIso8601String() ?? '',
-            'canSteer' => $message->canSteer(),
+            'canSteer' => ! $isReport && $message->canSteer(),
             'canSwitch' => $canChange && $message->decision === null,
             'canRemove' => $canChange,
             'canEditText' => $canChange && $message->canEditTextBy($viewer),

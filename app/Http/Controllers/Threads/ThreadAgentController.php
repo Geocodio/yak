@@ -82,7 +82,7 @@ class ThreadAgentController extends Controller
 
         return $request->expectsJson()
             ? response()->json(['id' => $record->id, 'text' => $record->text, 'sentAt' => $record->created_at?->toIso8601String(), 'forwardedAt' => null])
-            : back()->with('success', 'Sent to Claude, who passes it on.');
+            : back()->with('success', 'Sent to Yak, who passes it on to the helper.');
     }
 
     private function refuse(Request $request, string $reason): RedirectResponse|JsonResponse

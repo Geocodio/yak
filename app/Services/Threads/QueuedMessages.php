@@ -27,6 +27,8 @@ class QueuedMessages
 
     public const NOT_YOUR_MESSAGE_SENTENCE = 'Only the person who wrote this message can change its text.';
 
+    public const STACK_REPORT_SENTENCE = 'Yak writes this report from the sub-threads, so it cannot be changed or removed.';
+
     public const REVIEW_SENTENCE = 'A GitHub review waits for the follow-up, so the reviewer is asked to look again.';
 
     public const NOTE_SET_SENTENCE = 'A note set waits for its turn and cannot be added to the current work.';
@@ -53,6 +55,10 @@ class QueuedMessages
             // The team decided on the text a decision card showed, so a held request or one that carries a card stays as it is.
             if ($pending->decision !== null || ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread))) {
                 throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
+            if ($pending->isStackReport() && (($text !== null && $text !== $pending->text) || $mode === SteeringMode::Steer)) {
+                throw new ThreadActionRefused('stack_report', self::STACK_REPORT_SENTENCE, [], 409);
             }
 
             if ($text !== null && $text !== $pending->text && ! $pending->canEditTextBy($actingUser)) {
@@ -105,6 +111,10 @@ class QueuedMessages
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
 
+            if ($pending->isStackReport()) {
+                throw new ThreadActionRefused('stack_report', self::STACK_REPORT_SENTENCE, [], 409);
+            }
+
             if ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {
                 throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
             }
@@ -142,7 +152,6 @@ class QueuedMessages
         }
 
         try {
-            app(ThreadParticipants::class)->recordQuietly($thread, $actor);
             app(ThreadActions::class)->record($thread, $kind, $actor, ['forUser' => $authorUserId === null ? null : User::query()->find($authorUserId), 'forName' => $authorName, 'text' => $text]);
         } catch (\Throwable $exception) {
             report($exception);

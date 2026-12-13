@@ -77,7 +77,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                             <Badge tone={CI_TONE[row.ci.status] ?? 'neutral'}>{CI_LABEL[row.ci.status] ?? row.ci.status}</Badge>
                             {summary && <span className="text-[12px] text-muted">{summary}</span>}
                             {row.canAskToFix && (
-                                <Button variant="secondary" pending={isBusy} onClick={onAskToFix} data-testid={`ask-to-fix-${testKey}`} className="ml-auto">Ask Claude to fix</Button>
+                                <Button variant="secondary" pending={isBusy} onClick={onAskToFix} data-testid={`ask-to-fix-${testKey}`} className="ml-auto">Ask Yak to fix</Button>
                             )}
                         </div>
                         {isExpanded && hasChecks && (

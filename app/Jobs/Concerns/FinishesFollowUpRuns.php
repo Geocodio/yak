@@ -60,6 +60,20 @@ trait FinishesFollowUpRuns
         $this->handleSuccess($repository, $result, $sandbox, $containerName, $recorder);
     }
 
+    /**
+     * The workspace has no branch to push: the turn ends with its answer, and repositories that joined get their pull requests.
+     */
+    private function completeWorkspaceFollowUp(ParsedFollowUpSummary $parsed, RunRecorder $recorder): void
+    {
+        app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
+        $recorder->noChanges();
+
+        $summary = $parsed->changes !== '' ? $parsed->changes : null;
+        $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now(), 'result_summary' => $summary, 'model_used' => config('yak.default_model')]);
+
+        SendNotificationJob::dispatch($this->task, NotificationType::Result, YakPersonality::generate(NotificationType::Result, (string) $summary));
+    }
+
     private function handleSuccess(Repository $repository, AgentRunResult $result, SandboxShell $sandbox, string $containerName, RunRecorder $recorder): void
     {
         TaskMetricsAccumulator::record($this->task, $result);
@@ -70,6 +84,12 @@ trait FinishesFollowUpRuns
 
         if ($this->isUnpublishedTeleportTask()) {
             $this->completeTeleportTurn($result, $recorder);
+
+            return;
+        }
+
+        if ($repository->is_workspace) {
+            $this->completeWorkspaceFollowUp($parsed, $recorder);
 
             return;
         }

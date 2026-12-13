@@ -1,0 +1,45 @@
+# Automations
+
+An automation is work that Yak starts by itself: at a time, when another tool calls it, or when a number from a connection looks wrong. You get a thread only when it matters. Use the Automations page (Operations > Automations) to set one up, turn it on and off, and see what it did.
+
+## Set one up
+
+Two ways lead to the same draft:
+
+- Type what Yak should do, and when, in the box at the top of the Automations page and press **Set it up**.
+- Ask for it in any thread ("check the error rate every hour and tell me when it jumps"). Yak proposes it with a card in the thread. Until somebody turns it on, you can ask for changes there and Yak changes the same draft.
+
+A draft shows when it starts, what Yak does, what it may do without asking, and who gets told. Nothing runs yet. If Yak could not read your sentence, the form opens empty with your words in it.
+
+Press **Change** to edit every field, then **Turn on**. The automation then runs as you, on an account of yours or a shared one. Pick the account and model in the "Runs on" strip.
+
+## Three ways to start
+
+| Start | What you give | What happens |
+| --- | --- | --- |
+| At a time | Every hour, day, weekday, week or month, a time and a time zone | Yak runs at the next time in that zone. A time that does not exist on a clock change runs once. A missed time runs once, not many times. |
+| When another tool calls | Nothing | Turning it on shows a secret address once. A POST request to it starts a run, up to 30 an hour. A body over 16 KB is refused. What the tool sends reaches Yak as data from outside, never as an instruction. |
+| When a number looks wrong | A connection, a tool that only reads, where the number is in the answer, how often to check (15 minutes to 24 hours) and a rule (above, below, or moves by a percent) | Yak checks without a thread. It wakes only when the rule is met, once for each incident, and stays quiet until the number is normal again. |
+
+A call automation keeps only a hash of its address. If you lose it, turn the automation off and on again to get a new one.
+
+## What it may do
+
+An automation reads the connections you may use. A tool that changes something in a connection is refused unless you allowed it by name, when you turned the automation on or later under **Change**. Everything else in the row's "Without asking you, it may" list is what Yak will do on its own. After the run has ended, anybody who writes in its thread can ask for more, and Yak does it as their own request, also while a new run waits behind it.
+
+## What you see
+
+Each row shows the last 24 runs as a strip, oldest on the left:
+
+- Grey: nothing to report. The run did not make a thread and told nobody.
+- Rust: found something. A thread opened and the people in **Tell** got one message.
+- Red: failed. Two failed runs in a row pause the automation and tell you.
+- Outline: did not run.
+
+The same problem again adds to the thread that is already open, instead of starting a new one. **All runs** lists the newest 100. **Try it now** starts one run at once. When somebody else changed an automation that is off, only the person it acts for can run it, after turning it on again.
+
+An automation that uses your personal account makes private threads. A shared account makes team threads. At most 1 to 48 runs start in 24 hours (4 by default). Only the person who set an automation up, or an admin, can change it. Admins see only the name and the switch of an automation on somebody else's personal account. A check on a sensitive connection always starts a private thread.
+
+## Built in
+
+"Fix new Sentry issues" is always there. It is set up on the Channels page, not here.

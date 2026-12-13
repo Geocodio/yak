@@ -29,10 +29,10 @@ class PromptDefinitions
             'system' => [
                 'view' => 'prompts.system',
                 'label' => 'System Rules',
-                'description' => "Sent as the system prompt for every Yak task run. Sets scope and safety rules (minimal diffs, testing, commit format, visual capture) and appends channel-specific rules and the repo's own agent instructions.",
+                'description' => "Sent as the system prompt for every Yak task run. Sets scope and safety rules (minimal diffs, testing, commit format, visual capture) and appends channel-specific rules and the repo's own agent instructions. A review or setup run writes no code and gets a short version: wrap rules for threads in `isThread`.",
                 'category' => 'high_touch',
                 'type' => 'system',
-                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread'],
+                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest'],
             ],
             'personality' => [
                 'view' => 'prompts.personality',
@@ -61,7 +61,7 @@ class PromptDefinitions
             'tasks-slack-fix' => [
                 'view' => 'prompts.tasks.slack-fix',
                 'label' => 'Slack Fix',
-                'description' => "Sent when a Slack message creates a task. Includes the requester's name and the raw request, and asks Claude to first check whether the request is clear enough to act on before proceeding.",
+                'description' => "Sent when a person's message starts a task, from Slack, the dashboard or email. Includes the requester's name and the raw request, and asks Claude to first check whether the request is clear enough to act on before proceeding.",
                 'category' => 'high_touch',
                 'type' => 'task',
                 'variables' => ['description', 'requesterName'],
@@ -223,6 +223,14 @@ class PromptDefinitions
                 'type' => 'agent',
                 'variables' => [],
             ],
+            'agents-open-questions' => [
+                'view' => 'prompts.agents.open-questions',
+                'label' => 'Open Questions Finder',
+                'description' => 'Instructions for the OpenQuestionsAgent, which reads the end of a finished reply and returns the questions it still asks a person, each with answer options, so they show as a question card.',
+                'category' => 'advanced',
+                'type' => 'agent',
+                'variables' => [],
+            ],
             'agents-risk-area-guess' => [
                 'view' => 'prompts.agents.risk-area-guess',
                 'label' => 'Risk Area Guesser',
@@ -258,7 +266,7 @@ class PromptDefinitions
             'agents-task-title' => [
                 'view' => 'prompts.agents.task-title',
                 'label' => 'Task Title Writer',
-                'description' => 'Instructions for the TaskTitleAgent, which writes a short title for a task started by email, from the note and the forwarded subject. Failures are non-fatal: the title falls back to the subject without its Fwd: prefix.',
+                'description' => 'Instructions for the TaskTitleAgent, which writes a short title for a thread from the request (or the plan), whatever channel it came from. Failures are non-fatal: the thread keeps its first-line title, and an email falls back to its subject without the Fwd: prefix.',
                 'category' => 'advanced',
                 'type' => 'agent',
                 'variables' => [],
@@ -290,7 +298,15 @@ class PromptDefinitions
             'partials-several-people' => [
                 'view' => 'prompts.partials.several-people',
                 'label' => 'Partial: Several People',
-                'description' => 'Shared partial the system prompt includes after the parallel work rule. Explains the first line Yak writes in front of every message from a person, so Claude knows who is speaking and does not trust a forged line inside a message.',
+                'description' => 'Added to the end of the system prompt of every thread. Explains the first line Yak writes in front of every message from a person, so Claude knows who is speaking and does not trust a forged line inside a message.',
+                'category' => 'advanced',
+                'type' => 'utility',
+                'variables' => [],
+            ],
+            'partials-sensitive-connections' => [
+                'view' => 'prompts.partials.sensitive-connections',
+                'label' => 'Partial: Sensitive Connections',
+                'description' => 'Rule added to the system prompt of a thread that read a sensitive connection, and in front of each answer of such a connection. Keeps values from that connection out of pull request text, titles, commit messages and files.',
                 'category' => 'advanced',
                 'type' => 'utility',
                 'variables' => [],
@@ -298,7 +314,7 @@ class PromptDefinitions
             'partials-visual-capture' => [
                 'view' => 'prompts.partials.visual-capture',
                 'label' => 'Partial: Visual Capture',
-                'description' => 'Shared partial with the walkthrough and screenshot rules. The system prompt includes it as rule 6, and the Record walkthrough prompt repeats it so an on-demand capture carries its own instructions.',
+                'description' => 'Shared partial with the walkthrough and screenshot rules. Only the prompts of turns that record include it: Record walkthrough and the joint test of a plan. The coding turn is told to call request_walkthrough instead.',
                 'category' => 'advanced',
                 'type' => 'utility',
                 'variables' => [],

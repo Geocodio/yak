@@ -79,12 +79,12 @@ it('shows the tray with the count and places of ready notes and sends them', fun
 
     $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]');
 
-    $page->assertSeeIn(NOTES_TRAY, '1 note for Claude')
+    $page->assertSeeIn(NOTES_TRAY, '1 note for Yak')
         ->assertSeeIn(NOTES_TRAY, 'on DealCard.tsx')
         ->click('[data-testid="notes-tray-send"]')
         ->wait(1)
         ->assertPresent(NOTES_TRAY . '[data-tray-state="working"]')
-        ->assertSeeIn(NOTES_TRAY, 'Claude is working on 1 note');
+        ->assertSeeIn(NOTES_TRAY, 'Yak is working on 1 note');
 
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe($runsBefore + 1);
 });
@@ -98,7 +98,7 @@ it('says the notes wait in the queue while Claude works', function () {
 
     $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]');
 
-    $page->assertSeeIn(NOTES_TRAY, '2 notes for Claude')
+    $page->assertSeeIn(NOTES_TRAY, '2 notes for Yak')
         ->click('[data-testid="notes-tray-send"]')
         ->wait(1)
         ->assertPresent(NOTES_TRAY . '[data-tray-state="waiting"]')
@@ -156,6 +156,30 @@ it('adds a note to a range of a diff', function () {
     expect($note->anchor)->toMatchArray(['repo' => 'acme/widgets', 'path' => 'resources/js/board/DealCard.tsx', 'side' => 'new', 'startLine' => 22, 'endLine' => 24])
         ->and($note->anchor['lines'])->toBe(["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});'])
         ->and($note->author_user_id)->toBe($priya->id);
+});
+
+it('sends one note now and leaves the others on the list', function () {
+    [$thread, $priya] = notesBrowserWorld();
+    postNote($thread, $priya, notePayload('Rename this later.', 30, ['const later = 1;']))->assertCreated();
+    $runsBefore = TaskRun::query()->where('thread_id', $thread->id)->count();
+
+    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    selectDiffLines($page, 'new', 22, 24)
+        ->click('[data-testid="note-add-button"]')
+        ->assertSeeIn('[data-testid="note-editor-save"]', 'Add to list')
+        ->assertAttribute('[data-testid="note-editor-send-now"]', 'disabled', '')
+        ->type('[data-testid="note-editor-body"]', 'Use the shared formatDate helper here.')
+        ->click('[data-testid="note-editor-send-now"]');
+    waitUntilPresent($page, '[data-testid="note-editor"]', false);
+
+    $page->assertSeeIn(NOTES_TRAY, '1 note')->assertNoJavaScriptErrors();
+
+    $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderBy('number')->get();
+
+    expect($notes)->toHaveCount(2)
+        ->and($notes[0]->send_key)->toBeNull()
+        ->and($notes[1]->send_key)->not->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe($runsBefore + 1);
 });
 
 it('keeps every pin beside the code, in split and unified view', function (string $theme) {
@@ -307,10 +331,10 @@ it('shows each pin outcome when Claude is done', function () {
         ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-state="done"]')
         ->assertPresent('[data-testid="note-pin"][data-note-number="2"][data-note-state="done"]')
         ->click('[data-testid="note-pin"][data-note-number="1"]')
-        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Done by Claude')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Done by Yak')
         ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Used the helper.')
         ->click('[data-testid="note-pin"][data-note-number="2"]')
-        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Not done by Claude')
+        ->assertSeeIn('[data-testid="note-pin-bubble"]', 'Not done by Yak')
         ->assertSeeIn('[data-testid="note-pin-bubble"]', 'The name is public API.');
 });
 
@@ -430,7 +454,7 @@ it('lists the sent notes in the conversation and jumps to a pin', function () {
 
     notesPage($thread, $priya)->wait(1)
         ->assertPresent('[data-testid="note-set-card"]')
-        ->assertSeeIn('[data-testid="note-set-card"]', '2 notes for Claude')
+        ->assertSeeIn('[data-testid="note-set-card"]', '2 notes for Yak')
         ->assertSeeIn('[data-testid="note-set-card"]', 'DealCard.tsx, lines 22 to 24')
         ->assertSeeIn('[data-testid="note-set-card"]', 'Use the shared helper.')
         ->click('[data-testid="note-set-row"][data-note-number="1"] [data-testid="note-set-show-pin"]')
@@ -464,7 +488,7 @@ it('reads well at phone width in the embed', function () {
 
     visitEmbedThread($thread, $headers, 375, 800)
         ->assertPresent('[data-testid="note-set-card"]')
-        ->assertSeeIn('[data-testid="note-set-card"]', '2 notes for Claude')
+        ->assertSeeIn('[data-testid="note-set-card"]', '2 notes for Yak')
         ->assertMissing('[data-testid="note-set-show-pin"]')
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth', true)
         ->assertNoJavaScriptErrors();

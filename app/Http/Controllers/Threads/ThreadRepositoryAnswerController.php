@@ -23,10 +23,10 @@ class ThreadRepositoryAnswerController extends Controller
         if ($head instanceof RedirectResponse) {
             return $head;
         }
-        $repo = $request->validate(ThreadTaskActions::REPOSITORY_ANSWER_RULES)['repo'];
+        ['repo' => $repo, 'extras' => $extras] = ThreadTaskActions::repositoryAnswer($request->validate(ThreadTaskActions::REPOSITORY_ANSWER_RULES));
 
-        return $this->respond($thread, function () use ($actions, $thread, $head, $repo): string {
-            $actions->answerRepository($thread, $head, $repo, mayPickAnyActive: true);
+        return $this->respond($thread, function () use ($actions, $thread, $head, $repo, $extras): string {
+            $actions->answerRepository($thread, $head, $repo, mayPickAnyActive: true, extraRepos: $extras);
 
             return "Starting in {$repo}.";
         });

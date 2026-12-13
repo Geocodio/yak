@@ -29,3 +29,7 @@ it('answers not available by default', function () {
     expect($router)->toBeInstanceOf(StackToolRouter::class)
         ->and($result)->toEqual(new YakToolResult(true, 'The other_tool tool is not available yet.'));
 });
+
+it('keeps the stack router outermost', function () {
+    expect(app(YakToolRouter::class))->toBeInstanceOf(StackToolRouter::class);
+});

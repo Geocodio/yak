@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Enums\NotificationType;
+use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadFactory;
 
@@ -30,6 +33,19 @@ class RepoClarificationResolver
     public static function awaitingRepoChoice(YakTask $task): bool
     {
         return $task->repo === 'unknown' && $task->session_id === null;
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     */
+    private static function attachExtras(Thread $thread, array $slugs): void
+    {
+        $taken = [];
+
+        foreach ($slugs as $slug) {
+            $taken[] = $path = ThreadRepository::sandboxPathFor($slug, RepositoryRole::Changes, $taken);
+            ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $slug, 'role' => RepositoryRole::Changes, 'sandbox_path' => $path, 'added_by' => 'start']);
+        }
     }
 
     /**
@@ -71,7 +87,7 @@ class RepoClarificationResolver
     public static function offeredOptions(YakTask $task): array
     {
         /** @var list<string> $active */
-        $active = Repository::where('is_active', true)->orderBy('slug')->pluck('slug')->all();
+        $active = Repository::selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->all();
         $offered = array_values(array_filter((array) ($task->clarification_options ?? []), 'is_string'));
 
         if ($offered !== []) {
@@ -83,13 +99,17 @@ class RepoClarificationResolver
 
     /**
      * Gives the task the chosen active repository, attaches it to the task's thread and dispatches the
-     * agent job. Returns false, changing nothing, when the repository is not active.
+     * agent job. The extra repositories join the thread as `changes` before the job runs. Returns false,
+     * changing nothing, when the repository or any extra is not active.
+     *
+     * @param  list<string>  $extraSlugs
      */
-    public static function start(YakTask $task, string $slug): bool
+    public static function start(YakTask $task, string $slug, array $extraSlugs = []): bool
     {
-        $repository = Repository::where('slug', $slug)->where('is_active', true)->first();
+        $repository = Repository::selectable()->where('slug', $slug)->where('is_active', true)->first();
+        $extras = array_values(array_unique(array_diff($extraSlugs, [$slug])));
 
-        if ($repository === null) {
+        if ($repository === null || Repository::selectable()->where('is_active', true)->whereIn('slug', $extras)->count() !== count($extras)) {
             return false;
         }
 
@@ -109,6 +129,7 @@ class RepoClarificationResolver
 
         if ($thread !== null && ! $thread->hasRepository()) {
             app(ThreadFactory::class)->attachRepository($thread, $repository->slug);
+            self::attachExtras($thread, $extras);
         }
 
         TaskLogger::info($task, "Repo resolved to {$repository->slug}");

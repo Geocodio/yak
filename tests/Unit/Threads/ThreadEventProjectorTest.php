@@ -191,3 +191,23 @@ it('gives other text no summary', function () {
 
     expect($block)->not->toHaveKey('summary');
 });
+
+it('removes internal lines from a reply when it is read', function () {
+    $text = "Done.\n\nVisual capture: done (real flow)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nhttps://claude.ai/code/session_01ABC\n";
+    $projector = new ThreadEventProjector;
+
+    $result = $projector->project(['type' => 'result', 'result' => $text])[0]['data'];
+    $assistant = $projector->project(['type' => 'assistant', 'message' => ['id' => 'm1', 'content' => [['type' => 'text', 'text' => $text]]]])[0]['data']['blocks'][0];
+
+    expect($result['text'])->toBe('Done.')
+        ->and($result['html'])->not->toContain('Visual capture')
+        ->and($assistant['text'])->toBe('Done.');
+});
+
+it('removes internal lines from html that was stored before', function () {
+    $block = ['type' => 'text', 'text' => "Done.\nVisual capture: skipped", 'html' => "<p>Done.\nVisual capture: skipped</p>\n"];
+
+    $data = (new ThreadEventProjector)->withHtml(['role' => 'assistant', 'blocks' => [$block]]);
+
+    expect($data['blocks'][0]['html'])->not->toContain('Visual capture');
+});

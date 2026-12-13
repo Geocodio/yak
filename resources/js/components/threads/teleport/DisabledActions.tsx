@@ -28,7 +28,7 @@ export function DisabledActions({ teleport }: { teleport: TeleportData }) {
             <DisabledAction
                 icon={<Send size={14} />}
                 label="Send message"
-                reason={teleport.viewerIsOwner ? 'Claude runs on the computer now. Teleport the thread to Yak to message it here.' : `Claude runs on ${owner}'s computer now.`}
+                reason={teleport.viewerIsOwner ? 'The thread runs on the computer now. Teleport it to Yak to message it here.' : `The thread runs on ${owner}'s computer now.`}
             />
             <DisabledAction
                 icon={<GitPullRequest size={14} />}

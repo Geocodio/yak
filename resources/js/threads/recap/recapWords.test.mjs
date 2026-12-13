@@ -20,10 +20,10 @@ test('the card title for a returning person and for a first visit', () => {
     assert.deepEqual(recapTitle({ since: null, afterSequence: null, items: [], hasEarlier: false }, 'Elena'), { title: 'Catch up, Elena', subtitle: 'Only you see this' });
 });
 
-test('the subject is You, a first name or Claude', () => {
+test('the subject is You, a first name or Yak', () => {
     assert.equal(recapSubject(priya, 1), 'You');
     assert.equal(recapSubject(jonas, 1), 'Jonas');
-    assert.equal(recapSubject(null, 1), 'Claude');
+    assert.equal(recapSubject(null, 1), 'Yak');
     assert.equal(recapSubject({ ...jonas, id: null }, 1), 'Jonas');
 });
 

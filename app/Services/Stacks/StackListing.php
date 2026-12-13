@@ -64,10 +64,26 @@ class StackListing
     public static function state(Thread $thread): string
     {
         $isOpen = $thread->isOpen();
-        $hasFailed = $isOpen && StackThreadMessage::query()->where('from_thread_id', $thread->id)->where('kind', StackThreadMessageKind::Failure)->exists();
+        $hasFailed = $isOpen && self::failedThreadIds([$thread->id])->isNotEmpty();
         $hasRuns = $isOpen && $thread->runs()->exists();
 
         return self::resolveState($isOpen, $hasFailed, $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns, $hasRuns && ThreadTurns::activeTurn($thread) !== null);
+    }
+
+    /**
+     * The threads whose last word is a failure. One that ran again after it has not failed.
+     *
+     * @param  array<int, int>  $ids
+     * @return Collection<int, int>
+     */
+    private static function failedThreadIds(array $ids): Collection
+    {
+        return StackThreadMessage::query()
+            ->whereIn('from_thread_id', $ids)
+            ->where('kind', StackThreadMessageKind::Failure)
+            ->whereNotExists(TaskRun::query()->selectRaw('1')->whereColumn('task_runs.thread_id', 'stack_thread_messages.from_thread_id')->whereColumn('task_runs.started_at', '>', 'stack_thread_messages.created_at'))
+            ->distinct()
+            ->pluck('from_thread_id');
     }
 
     /**
@@ -82,7 +98,7 @@ class StackListing
         $failed = $hasRuns = $active = collect();
 
         if ($ids->isNotEmpty()) {
-            $failed = StackThreadMessage::query()->whereIn('from_thread_id', $ids)->where('kind', StackThreadMessageKind::Failure)->pluck('from_thread_id')->flip();
+            $failed = self::failedThreadIds($ids->all())->flip();
             $hasRuns = TaskRun::query()->whereIn('thread_id', $ids)->distinct()->pluck('thread_id')->flip();
             $active = TaskRun::query()->whereIn('thread_id', $ids)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->distinct()->pluck('thread_id')->flip();
         }

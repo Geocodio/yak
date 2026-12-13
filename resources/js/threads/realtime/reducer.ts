@@ -20,6 +20,7 @@ export function initialEventState(): ThreadEventState {
         questionOpen: null,
         children: {},
         childResults: [],
+        stackMessages: [],
         actions: [],
         comments: [],
         decisions: [],
@@ -127,6 +128,11 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             const data = event.data as ThreadEventEnvelope<'child.result'>['data'];
 
             return state.childResults.some((result) => result.data.id === data.id) ? next : { ...next, childResults: [...state.childResults, { sequence: event.sequence, data: { ...data, at: event.createdAt } }] };
+        }
+        case 'stack.message': {
+            const data = event.data as ThreadEventEnvelope<'stack.message'>['data'];
+
+            return state.stackMessages.some((line) => line.sequence === event.sequence) ? next : { ...next, stackMessages: [...state.stackMessages, { sequence: event.sequence, data }] };
         }
         case 'repository': {
             const data = event.data as ThreadEventEnvelope<'repository'>['data'];

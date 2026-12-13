@@ -6,6 +6,7 @@ use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\ClarificationQuestion;
 use App\DataTransferObjects\RunUsage;
 use App\Enums\PreviewRepairVerdict;
+use App\Support\ReplyTrailers;
 
 class ClaudeCodeOutputParser
 {
@@ -17,7 +18,7 @@ class ClaudeCodeOutputParser
             return AgentRunResult::failure('Claude Code returned malformed output', $output);
         }
 
-        $resultText = (string) ($decoded['result'] ?? $decoded['result_summary'] ?? '');
+        $resultText = ReplyTrailers::strip((string) ($decoded['result'] ?? $decoded['result_summary'] ?? ''));
 
         $wrongRepository = self::extractWrongRepository($resultText);
         $ciDiagnosis = self::extractCiDiagnosis($resultText);

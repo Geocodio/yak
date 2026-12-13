@@ -16,6 +16,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[SSH and terminal](ssh.md)**: open a shell in a thread sandbox from the browser or with `yak ssh`
 - **[yak CLI](cli.md)**: command and flag reference
 - **[Claude accounts](claude-accounts.md)**: add accounts, choose which one a thread uses, handle usage limits
+- **[Automations](automations.md)**: work that starts by itself at a time, on a call from another tool, or when a number looks wrong
 - **[Notifications](notifications.md)**: push notifications, Slack direct messages, email
 - **[PR Review](pr-review.md)**: let Yak review pull requests
 - **[Video walkthroughs](video-walkthroughs.md)**: recorded walkthroughs of UI changes and the video theme
@@ -26,6 +27,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Channels](channels.md)**: Slack, Linear, Sentry, email, GitHub and Drone
 - **[Repositories](repositories.md)**: add and manage repositories, setup, routing, per-repository settings
 - **[Repository config](repo-config.md)**: the `.yak/` directory in a repository
+- **[Connections](connections.md)**: remote tools and data for threads, sign-in, sensitive data
 - **[Prompting](prompting.md)**: prompt layers, templates, tools and MCP servers
 
 ## Run Yak

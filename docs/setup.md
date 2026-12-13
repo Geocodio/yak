@@ -154,7 +154,6 @@ The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_ins
 | `slack_alert_channel` | Channel ID that receives health alerts (the container reads it as `YAK_SLACK_ALERT_CHANNEL`). Invite the bot first. |
 | `elevenlabs_api_key`, `elevenlabs_voice_id` | Narration for walkthrough videos. Blank means captions only. |
 | `github_app_bot_login` | Pins Yak's bot login, for example `my-app[bot]`, so Yak does not depend on asking GitHub for it. The container reads it as `GITHUB_APP_BOT_LOGIN`. |
-| `github_personal_access_token` | Gives Claude a GitHub MCP server. Needs a personal access token, not the App key. |
 | `caddy_dns_provider_api_token` | Enables wildcard TLS for previews. See [Previews](#previews). |
 | `yak_ssh_jump_host`, `yak_ssh_host` | Hostnames `yak ssh` and Settings show for the jump host. Both default to `yak_domain`. |
 | `agent_extra_env`, `docker_registries` | Tokens forwarded into sandboxes, and private registry logins. See below. |
@@ -348,7 +347,7 @@ The playbook runs these roles in this order:
 | 2 | `docker` | Installs Docker Engine and Compose. |
 | 3 | `ssl` | Installs Caddy, gets the certificate, writes the Caddyfile (including the wildcard preview block when DNS-01 is configured) and log rotation. |
 | 4 | `github-app` | Creates and installs the GitHub App. Runs only while the three GitHub App credentials are missing. |
-| 5 | `mcp-config` | Writes `mcp-config.json` with the MCP servers of the channels you enabled. |
+| 5 | `mcp-config` | Writes `mcp-config.json` with Context7 and the MCP server of the Sentry channel, when you enabled it. Everything else is a connection you add in the dashboard. |
 | 6 | `docker-registries` | Writes registry logins for sandboxes. Runs only if `docker_registries` is set. |
 | 7 | `channel-slack`, `channel-linear`, `channel-sentry`, `channel-drone` | Each runs only if its credentials are set. |
 | 8 | `incus` | Installs ZFS and Incus, creates the `yak-sandbox` network and its ACL, opens the sandbox firewall rules and builds the `yak-base` image. |
@@ -381,7 +380,7 @@ Two things you will notice in the output:
    ssh <your-server> docker exec -it yak claude setup-token
    ```
 
-   Logins for shared MCP servers still use the host-side login flow, not this dialog.
+   Sign-ins for connections (Settings > Connections) happen in the browser, not in this dialog.
 3. Add your own Claude account if you want your threads to run on your plan: **Connect Claude** in the setup bar, or Settings > Claude accounts > **Add account**. Without a usable account a task cannot start a thread. See [Claude accounts](claude-accounts.md) for how accounts are chosen and for how to make someone else an admin. Setting `YAK_SYSTEM_ACCOUNT_ADMIN_IDS` in `yak_extra_env` names admins in the server config instead. When it is set, the first person to sign in is not made an admin automatically.
 4. Add your first repository: Repositories > Add repository. Yak clones it with the GitHub App and runs a setup task. See [Repositories](repositories.md).
 5. Start a thread on that repository. See [Threads](threads.md).

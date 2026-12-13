@@ -8,6 +8,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Stacks\StackText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -42,7 +43,7 @@ class TurnRequester
 
     /**
      * The message that says what the run was asked: its Prompt row when its text is filled, else its first message
-     * with filled text that Yak did not write.
+     * with filled text that Yak did not write. Null for a turn that reads Yak's own text between threads.
      */
     public static function requestMessage(TaskRun $run): ?ThreadTurnMessage
     {
@@ -55,6 +56,31 @@ class TurnRequester
      * @param  Collection<int, ThreadTurnMessage>  $messages
      */
     public static function requestMessageOf(Collection $messages): ?ThreadTurnMessage
+    {
+        $opening = self::openingOf($messages);
+
+        return $opening?->source === PendingSteeringMessage::STACK_SOURCE ? null : $opening;
+    }
+
+    /**
+     * The line that says what Yak's own text started the turn (a report, a new try, the test of all parts), or null
+     * for a turn that a person asked for. A task's first turn stores no prompt text, so a report that joins it later
+     * does not make it a report turn.
+     *
+     * @param  Collection<int, ThreadTurnMessage>  $messages  the messages of one run, oldest first
+     */
+    public static function stackLineOf(Collection $messages): ?string
+    {
+        $opening = self::openingOf($messages);
+        $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
+
+        return $opening?->source === PendingSteeringMessage::STACK_SOURCE && $prompt?->text === '' ? StackText::line((string) $opening->text) : null;
+    }
+
+    /**
+     * @param  Collection<int, ThreadTurnMessage>  $messages
+     */
+    private static function openingOf(Collection $messages): ?ThreadTurnMessage
     {
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
 

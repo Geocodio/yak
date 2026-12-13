@@ -2,18 +2,33 @@
 
 namespace App\Services\Stacks;
 
+use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\JointTestState;
+use App\Enums\StackThreadMessageKind;
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
 use App\Exceptions\StackRuleViolation;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\DeliverStackNoteJob;
 use App\Jobs\StopStackJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
+use App\Models\ThreadPlanPart;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\NothingToStart;
+use App\Services\Threads\ThreadActions;
+use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
+use App\Support\SecretRedactor;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -27,6 +42,11 @@ class StackActions
         private readonly StopStack $stopStack,
         private readonly ChildAwakeLimit $awakeLimit,
         private readonly ChildOverrides $overrides,
+        private readonly ThreadTurns $turns,
+        private readonly ActiveRequester $requesters,
+        private readonly ChildCardPublisher $cards,
+        private readonly StackEvents $events,
+        private readonly ThreadActions $actions,
     ) {}
 
     /**
@@ -57,16 +77,167 @@ class StackActions
     }
 
     /**
+     * Starts a sub-thread again on its own branch and pull request, with a new brief or the text of the error. The
+     * person who asked for it is the requester of the new turn; Yak's own retry (`$actor` null) keeps the person who
+     * asked before. A press while the sub-thread works, or that another press is already handling, changes nothing.
+     * Messages that wait stay in the queue and run after it. `$isPersonRequest` is true only when a person pressed
+     * "Run again"; an automatic send-back passes false, also when it acts for a person.
+     *
+     * @return bool Whether the sub-thread works again or waits for its first start.
+     */
+    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false): bool
+    {
+        $lock = Cache::lock("stack-rerun:{$child->id}", 30);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $isReset = false;
+            $newBrief = filled($brief) ? trim((string) $brief) : null;
+
+            $this->withRootLock($child, function (Thread $root) use ($child, $actor, $newBrief, $isPersonRequest, &$isReset): void {
+                $isReset = $this->resetForRerun($root, $child, $actor, $newBrief, $isPersonRequest);
+            });
+
+            $child = $this->freshChild($child);
+
+            if (! $isReset || ! $this->startAgain($child, $actor, $newBrief, $errorText)) {
+                return false;
+            }
+
+            $this->cards->publish($child);
+            $this->events->recordBetween($child->rootThread(), $child, 'brief', $newBrief ?? 'Run again');
+            $this->actions->record($child->rootThread(), 'stack.rerun', $isPersonRequest ? $actor : null, ['text' => $child->name]);
+
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * A sub-thread that never had a turn gets its normal first start, with its whole brief. Any other starts a turn of
+     * the first kind at once, so the work ends as it would have the first time: pushed, through CI, to its pull request.
+     */
+    private function startAgain(Thread $child, ?User $actor, ?string $brief, ?string $errorText): bool
+    {
+        if (! $child->runs()->exists()) {
+            $this->spawner->requestStart($child);
+
+            return true;
+        }
+
+        $task = $child->headTask();
+        $lastRun = $child->runs()->latest('id')->first();
+
+        if ($task === null || $lastRun === null) {
+            return false;
+        }
+
+        // Yak writes this request for the person whose work it is, so it names them and no page shows it as their words.
+        $person = $actor ?? TurnRequester::of($lastRun)->user ?? $this->requesters->for($child);
+        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $person === null ? null : TurnSpeaker::person($person));
+
+        try {
+            $this->turns->startRequest($task, $request->id, TaskRunKind::Initial);
+        } catch (ThreadBusy|NothingToStart) {
+            $request->withdraw();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Clears what the last attempt left, under the root lock. Returns false when the sub-thread works already.
+     */
+    private function resetForRerun(Thread $root, Thread $child, ?User $actor, ?string $brief, bool $isPersonRequest): bool
+    {
+        $child = $this->freshChild($child);
+
+        if (! $child->isChild() || ! $child->isOpen()) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This sub-thread is closed.');
+        }
+
+        if ($root->stack_stopped_at !== null) {
+            throw ThreadActionRefused::because(ThreadActionRefused::STACK_STOPPED, 'This stack is stopped.');
+        }
+
+        if (ThreadTurns::activeTurn($child) !== null) {
+            return false;
+        }
+
+        $task = $child->tasks()->oldest()->firstOrFail();
+
+        if ($brief !== null) {
+            $child->brief = $brief;
+            $task->description = $brief;
+        }
+
+        if ($actor !== null) {
+            $task->started_by_user_id = $actor->id;
+        }
+
+        // Only a person who pressed "Run again" gives the sub-thread its automatic tries back, also the send-backs of a joint test.
+        if ($isPersonRequest) {
+            $child->failure_retries = 0;
+            $task->attempts_at_manual_retry = $task->attempts;
+            $part = ThreadPlanPart::query()->where('child_thread_id', $child->id)->with('plan')->first();
+            $part?->forceFill(['send_backs' => 0])->save();
+
+            if ($part?->plan?->joint_test_state === JointTestState::Failed) {
+                $part->mustPushAgain();
+            }
+        }
+
+        $task->save();
+        $child->forceFill([
+            'result_summary' => null,
+            'taken_over_at' => null,
+            // One that waits for its first start keeps its place in the line.
+            'queued_for_slot_at' => $child->runs()->exists() ? null : $child->queued_for_slot_at,
+            'start_requested_at' => null,
+            'queue_paused_reason' => null,
+            'queue_paused_by_user_id' => null,
+            'queue_paused_at' => null,
+        ])->save();
+
+        // An answer to the last attempt that nobody has read yet describes work that is run again.
+        StackThreadMessage::query()->where('from_thread_id', $child->id)->whereIn('kind', [StackThreadMessageKind::Result, StackThreadMessageKind::Failure])->whereNull('delivered_at')->update(['delivered_at' => now()]);
+
+        return true;
+    }
+
+    private function rerunPrompt(?string $brief, ?string $errorText): string
+    {
+        $parts = [StackText::RERUN . ' Keep the same branch and the same pull request.'];
+
+        if ($errorText !== null && trim($errorText) !== '') {
+            $parts[] = "The last attempt stopped with this error:\n" . SecretRedactor::redact(trim($errorText)) . "\n\nFix the cause and finish the work.";
+        }
+
+        if ($brief !== null) {
+            $parts[] = "The brief is now:\n" . $brief;
+        }
+
+        return implode("\n\n", $parts);
+    }
+
+    /**
      * Stamps the stack as stopped and queues the stop. A repeat queues it again only while a turn still runs.
      * The job is pushed after the stamp commits, so it never runs before the stamp is visible. A failed push
      * leaves the stamp, and a repeat queues the stop again while a turn still runs.
      */
-    public function stop(Thread $thread): void
+    public function stop(Thread $thread, ?User $actor = null): void
     {
-        $this->withRootLock($thread, function (Thread $root): void {
+        $this->withRootLock($thread, function (Thread $root) use ($actor): void {
             if ($root->stack_stopped_at === null) {
                 $root->forceFill(['stack_stopped_at' => now()])->save();
                 StopStackJob::dispatch($root->id)->afterCommit();
+                DB::afterCommit(fn () => $this->actions->record($root, 'stack.stopped', $actor));
 
                 return;
             }
@@ -80,12 +251,14 @@ class StackActions
     /**
      * Saves the limit and queues a start for each waiting child when a slot is free.
      */
-    public function setLimit(Thread $thread, int $limit): void
+    public function setLimit(Thread $thread, int $limit, ?User $actor = null): void
     {
         $queued = [];
 
-        $this->withRootLock($thread, function (Thread $root) use ($limit, &$queued): void {
+        $this->withRootLock($thread, function (Thread $root) use ($limit, $actor, &$queued): void {
             $this->awakeLimit->set($root, $limit);
+            $label = $root->child_awake_limit === 0 ? 'as many as fit' : (string) $root->child_awake_limit;
+            DB::afterCommit(fn () => $this->actions->record($root, 'stack.limit', $actor, ['text' => $label]));
 
             if ($root->stack_stopped_at !== null || ! $this->awakeLimit->hasFreeSlot($root)) {
                 return;
@@ -137,7 +310,7 @@ class StackActions
             $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
             if (! $parent->isOpen()) {
-                throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'The parent thread is closed, so it cannot split this work.');
+                throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'The main thread is closed, so it cannot split this work.');
             }
 
             $this->assertNotTakenOver($child);

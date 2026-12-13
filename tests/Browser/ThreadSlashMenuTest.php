@@ -63,7 +63,7 @@ it('closes on Escape, ignores a slash that is not at the start and explains an u
         ->fill(SLASH_INPUT, 'please /gr')
         ->assertMissing('[data-testid="thread-slash-menu"]')
         ->fill(SLASH_INPUT, '/xyz')
-        ->assertSeeIn('[data-testid="thread-slash-menu-empty"]', 'No command named /xyz. It will be sent to Claude as text.');
+        ->assertSeeIn('[data-testid="thread-slash-menu-empty"]', 'No command named /xyz. It will be sent as text.');
     $page->assertNoJavaScriptErrors();
 });
 

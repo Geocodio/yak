@@ -3,20 +3,18 @@
 namespace App\Console\Commands;
 
 use App\Enums\EvictionReason;
-use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
-use App\Events\ThreadSandboxSlotFreed;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
-use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\UnpushedCommits;
+use App\Services\Threads\WaitingPlace;
 use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -38,7 +36,7 @@ class ThreadSandboxesCommand extends Command
         $this->destroyOldStopped($sandboxes);
         $this->enforcePoolWatermark($sandboxes, $capacity);
         $this->enforceMemoryFloor($sandboxes, $capacity);
-        $this->releaseWaitingThreads($capacity);
+        $this->isolated(fn () => app(WaitingPlace::class)->handOut());
 
         return self::SUCCESS;
     }
@@ -140,36 +138,6 @@ class ThreadSandboxesCommand extends Command
             }
 
             SandboxEviction::query()->create(['reason' => EvictionReason::MemoryFloor, 'created_at' => now()]);
-        }
-    }
-
-    private function releaseWaitingThreads(SandboxCapacity $capacity): void
-    {
-        $freeSlots = (int) config('yak.threads.awake_cap') - $capacity->awakeCount();
-
-        if ($freeSlots <= 0) {
-            return;
-        }
-
-        $waiting = Thread::query()->withoutGlobalScopes()
-            ->where('blocked_reason', ThreadBlockReason::WaitingForSandbox->value)
-            ->orderBy('blocked_at')
-            ->orderBy('id')
-            ->get();
-
-        foreach ($waiting as $thread) {
-            if ($freeSlots <= 0 || $capacity->ramBelowFloor()) {
-                return;
-            }
-
-            if ($capacity->needsEviction($thread) !== null) {
-                continue;
-            }
-
-            $thread->update(['blocked_reason' => null, 'blocked_at' => null]);
-            ThreadSandboxSlotFreed::dispatch($thread);
-            app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after a sandbox slot freed');
-            $freeSlots--;
         }
     }
 

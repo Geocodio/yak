@@ -70,12 +70,3 @@ export type McpServerRow = {
     canRemove: boolean; // source === 'user'
     loginCommand: string; // "yak-mcp login <name>" -- with sshHost set, the page prefixes "ssh -t root@<sshHost> "
 };
-
-export type McpLoginSessionData = {
-    server: string;
-    status: 'starting' | 'awaiting_redirect' | 'finishing' | 'succeeded' | 'failed' | 'expired' | 'cancelled';
-    authorizationUrl: string | null; // set once status reaches awaiting_redirect
-    error: string | null; // CLI error text for failed
-    startedAt: string; // ISO 8601
-    expiresAt: string; // ISO 8601 (startedAt + 10 min)
-};

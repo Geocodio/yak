@@ -16,11 +16,21 @@ Select **New thread** at the top of the thread list, or press `C`. A dialog open
 | Mode: **Change** | Yak makes the change and opens a pull request for you to review. With several changing repositories you get one pull request per repository. |
 | Mode: **Research** | Yak investigates and answers or writes a report, or carries out an action in a connected tool (see [Actions](channels.md#actions)). No pull request. Every extra repository becomes read-only context. |
 | Primary repository | The repository the thread starts from. Pick it from the chip below the form. |
+| **No repository** | The first choice in the repository chip. Use it when the work does not start in a repository, such as a report, a page or a question. Yak works in an empty workspace and shares the files it makes. When the work needs a repository, Yak adds it with its own branch and pull request. See [Threads without a repository](#threads-without-a-repository). |
 | **Add repo** | Adds up to 6 repositories in total. Each extra repository is **Changes** (Yak edits it and opens a pull request) or **Context** (Yak reads it, and anything it writes there is thrown away). Yak checks that it can reach the repository before the chip appears. See [Multi-repo threads](multi-repo.md). |
 | Runs on (Claude account) | The Claude account the thread runs on for its whole life. The default is your default account. If you have no account yet, the form shows the shared account and a link to add your own. If no account works at all, you cannot start. See [Claude accounts](claude-accounts.md). |
 | Model | The Claude model for the first turn. You can change it for any later message in the composer. |
 
 After you start, a progress list shows each repository being prepared. The thread opens when the sandbox is ready. The first start takes longer with extra repositories, because Yak clones them and runs their setup.
+
+## Threads without a repository
+
+Choose **None, added when needed** under Repositories to start a thread that has no repository. Yak gives it a sandbox with an empty `/workspace` folder. The header and the thread list say "No repository" until a repository joins.
+
+- Yak writes files in the workspace and hands results over as shared files, which stay after the sandbox is gone.
+- The workspace has no branch, push, pull request, preview or dataset. Its files never count in the change totals, and they do not keep a thread open.
+- When the work needs a repository, Yak adds it. It joins with its own branch and pull request, and a co-owner can be asked first, as for any other pull request.
+- Sub-threads can name any repository.
 
 ## The thread list
 
@@ -38,13 +48,38 @@ A thread moves to **Needs you** when something waits on you:
 
 | Label | Meaning | What to do |
 | --- | --- | --- |
-| Asked you a question | Claude asked a clarifying question | Answer it in the thread |
+| Asked you a question | Yak waits for your answer, or a reply ended with a question | Answer it on the card above the composer (see [Questions](#questions)) |
 | Blocked | The thread is waiting or stopped (a usage limit, no free sandbox, a failed rebuild) | Open the thread and read the card |
 | Your token stopped working | The Claude account was rejected or expired | Replace the secret (see [Claude accounts](claude-accounts.md)) |
 | Finished, not seen yet | A turn finished since you last opened the thread | Open it. The label clears |
 | N sub-thread(s) need you | A sub-thread under this thread needs you | Open the parent and its stack |
 
 You can also get a push alert for these (see [Notifications](notifications.md)).
+
+## The conversation
+
+The first time you open a thread you see everything. When you come back, Yak folds what you have read, so the thread reads as its requests and answers. Select a line to open it. The line stays where it is on your screen when it opens or folds.
+
+| What | How it shows once you have read it |
+| --- | --- |
+| The steps of a turn, with the short words between them | One line, for example "Edited 5 files, ran 12 commands, read 9 files", with the number of steps and the time. It opens to every step and to the full log |
+| The newest reply, and the reply to the newest request | The conclusion, with **Show all** when the reply is long |
+| An older long reply | One line with its first sentence |
+| What went to a sub-thread and came back from it | One line each, for example "Website asks: ...". Briefs sent together share one line. See [Sub-threads](sub-threads.md) |
+
+While a turn runs, its steps are one line that shows the current step and a clock. Nothing that arrived after your last visit is folded. What people wrote, comments, decisions, answers to questions, failures and replies under 900 characters are never folded. A link to a message opens what holds it.
+
+### Questions
+
+A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
+
+- **Yak stopped to ask.** The turn waits for your answer. Answer the questions one by one, or select **Let Yak decide**.
+- **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
+- **A sub-thread asked.** The card on the main thread names the sub-thread, for example "Website asks". Your answer goes to that sub-thread, and the others keep working.
+
+With several cards you move between them with the arrows. When several people work in the thread, each of them can answer.
+
+Yak finds the question at the end of a reply with a small model after the turn. Set `YAK_THREADS_FIND_OPEN_QUESTIONS=false` to turn this off.
 
 ## The composer
 
@@ -107,6 +142,14 @@ The header shows the title, a **Private** badge when it applies, the status, the
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
 - The dock opens beside the conversation and has **Preview**, **Terminal** and **Files**. Toggle each in the header.
 
+### The side panel
+
+The overview rail reads in this order: **Now** and next (the plan, when there is one), **Pull requests and links**, **Source** (the email, Slack message or Linear issue the thread came from, with a link), **People** (who can see it and who started it, once) and the **Walkthrough** video card. **Sandbox, account and run details** are folded under one line. A row with no value is left out.
+
+A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
+
+A sub-thread opens beside its main thread from 1024 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. Links inside the frame open in the full window. Below 1024 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
+
 ### Environment
 
 Shows where the thread runs: the sandbox state (Running, Starting, Paused, Stopped, Being removed, Removed), **Started on** (when it began on your computer), **Branch** (with a copy button), **Pull request**, **Deployment** (the branch deployment, see [Previews](previews.md#branch-deployments)), **Preview**, **Terminal**, **Account**, **Started by** and **Repositories**. A **Capacity, what is full** block shows turns on the account, awake sandboxes and your share when a limit applies. While the sandbox rebuilds it shows the step and **Retry from this step**.
@@ -137,7 +180,7 @@ Runs the branch's app in an iframe, with phone, tablet and desktop widths. See [
 
 ### Files
 
-Browse the sandbox files and edit text files in the browser. Switch between **Repository** and **Whole sandbox**. Save with `Cmd+S`.
+Browse the sandbox files and edit text files in the browser. Switch between **Repository** and **Whole sandbox**. With several repositories, **Everything** has a tab for each one; the files of a repository other than the main one are read only. Save with `Cmd+S`.
 
 - Only people who can drive the thread can save.
 - Binary files are not shown. A file over `YAK_FILES_MAX_EDIT_BYTES` (1,000,000 bytes) is **Too large to edit in the browser**. The tree lists at most `YAK_FILES_TREE_LIMIT` (2,000) entries.
@@ -252,7 +295,7 @@ This shows only in a thread where a second person has taken part. A person alone
 
 A note is a comment pinned to a line or a range of lines. Notes are for Claude: you collect them, send them as one request, and see what became of each one.
 
-- **Make a note.** In the Changes view, select a line or a range in a diff (click a line number, shift-click to extend it). In the Files view, select text in a source file. Press **Add note**, write what you want, and save. A note exists once you save it; an unsaved draft is never stored. Notes can be made on the thread's own repository, in the diff and in the Files view's repository scope, while the thread is open. Context repositories and the whole sandbox do not take notes.
+- **Make a note.** In the Changes view, select a line or a range in a diff (click a line number, shift-click to extend it). In the Files view, select text in a source file. Press **Add note** and write what you want. **Add to list** saves it with the others, and **Send now** sends only this one at once and leaves the list as it is. A note exists once you save or send it; an unsaved draft is never stored. Notes can be made on the thread's own repository, in the diff and in the Files view's repository scope, while the thread is open. Context repositories and the whole sandbox do not take notes.
 - **States.** A note is *ready* until it is sent, *sent* while Claude works on it, and *done* when the turn ends. A ready note whose lines have moved or gone is *outdated*: it is not sent, and its author can remove it.
 - **The tray.** The notes you can send collect in a tray at the foot of the Files and Preview views ("3 notes for Claude"). **Send to Claude** sends every ready note as one request. The tray then says "Claude is working on 3 notes", or "3 notes wait in the queue" when Claude is busy with something else. A set is always its own request: it waits in the queue behind the running turn, even for you, and it cannot be edited or switched to "Add to the current work" while it waits.
 - **Outcomes.** Claude reports each note as done or not done, with one line. The pin turns into a check or a dash, the note set in the conversation shows the line ("Not done: The name is public API."), and code Claude wrote for a note carries a small dot ("from note 2"). If Claude finishes without reporting on a note, the note shows done with "Claude did not report on this note". If the turn is stopped or fails, notes Claude had not reported on go back to ready, so they reappear in the tray.
@@ -296,7 +339,16 @@ The normal answer to two requests is the queue: the second waits and runs after 
 - **The queue while a decision is open.** The queue is paused ("Paused: waiting for a decision"). Resume is not offered, and the held request cannot be removed or switched to "Add to the current work" until the decision is answered or withdrawn. The queue stays paused until the pick when Build both was chosen, so no other request changes the file under the comparison. A message sent to an idle thread still runs.
 - **Notifications.** Both requesters are told when a decision opens and when it settles, except the person who acted. The **Decisions** switch in the notification settings controls these pushes and is on by default. The recap for someone who was away lists open, settled and withdrawn decisions.
 - **Phone.** The conversation on the phone shows the card without buttons; decisions are answered on the web.
-- **Alone.** A thread with one person shows no card, no raise action and no variants, and stores nothing extra.
+- **Alone.** A thread with one person shows no card, no raise action and no variants of a clash, and stores nothing extra.
+
+### Choose between two pages
+
+Yak can make two designs and let you pick. The conversation then shows a card with the question and the two pages, A and B. This also works when you are alone in the thread, because the two pages are the answer to your own request.
+
+1. Select the name of a page on the card. Preview shows both pages side by side. On a phone you switch between A and B.
+2. Select **Pick A** or **Pick B**, on the card or above the pages. **Mix the two** asks what to take from each, for example "B, but with the header of A".
+
+The pick goes to Yak as your next message, and the conversation keeps one line that says what was picked. Both pages stay as files of the thread. Once a second person has taken part, that line has a name, and people can mark which one they prefer before somebody picks.
 
 ## Working on output together
 
@@ -337,26 +389,26 @@ If a step fails, the status becomes **Rebuild failed**, the card shows the faile
 
 ## Capacity limits
 
-Yak runs a limited number of awake sandboxes. A thread that cannot get a slot waits (**Waiting for a sandbox**) and starts when one frees up. Yak stops a paused sandbox after 5 idle minutes to make room.
+Yak runs a limited number of awake sandboxes. A thread that cannot get a slot waits (**Waiting for a sandbox**) and starts when one frees up. Yak stops a paused sandbox after the idle minutes set in `YAK_THREADS_EVICTION_GRACE_MINUTES` (10 by default) to make room. A waiting thread shows its place in line, and **Run next** moves it to the front and keeps the next free place for it.
 
 | Limit | Default | Config |
 | --- | --- | --- |
 | Awake sandboxes, all people | 8 | `YAK_THREADS_AWAKE_CAP` |
 | Awake sandboxes, one person (their threads and sub-threads) | 4 | `YAK_THREADS_PERSON_AWAKE_CAP` |
-| Awake sub-threads of one parent | 3 | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
+| Awake sub-threads of one parent | 0 (as many as fit) | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
 | Turns running at once on one Claude account | 16 | Set per account, from 1 to 64 (see [Claude accounts](claude-accounts.md#turn-limit-per-account)) |
 
 You see them in the **Environment** panel (**Awake sandboxes**, **Your share** and **Turns on** the account) and on the waiting card in the conversation. The waiting card shows which sandboxes are running and which are paused, with their idle minutes. Admins can change the account limit per account (see [Claude accounts](claude-accounts.md)).
 
 ## When a thread closes
 
-A closed thread is read-only, its sandbox is removed and it never reopens. A new message from a channel then starts a new thread. A thread closes when:
+A closed thread is read-only and its sandbox is removed. A person who can drive it can reopen it from the thread page (not one that moved to another thread, and not a sub-thread whose main thread is closed). A new message from a channel starts a new thread. In place of the message box, a card says why and when the thread closed and offers **Open again** and **Follow-up thread**. The follow-up form starts with a "Follows" line, and Yak tells the agent which thread to read, by its id and never by its title. A follow-up of a private thread starts private. Only a closed thread that you can see can be followed up. When you close a thread by hand, the dialog says how many pull requests stay open. A thread closes when:
 
 - every pull request of the thread is merged or closed
 - it had no activity for 30 days and has no open pull request (`YAK_THREADS_DESTROY_DAYS`)
 - all its work finished more than 24 hours ago and left no branch and no pull request (`YAK_THREADS_TERMINAL_CLOSE_HOURS`), as with research
 
-A thread with an open pull request stays open until that pull request ends.
+A thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. This holds for every way a thread closes by itself, also after a merge. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
 
 ## Use a thread on a phone
 

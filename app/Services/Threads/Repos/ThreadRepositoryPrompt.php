@@ -3,6 +3,7 @@
 namespace App\Services\Threads\Repos;
 
 use App\Enums\RepositorySetupStatus;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use Illuminate\Support\Collection;
@@ -12,16 +13,24 @@ use Illuminate\Support\Collection;
  */
 class ThreadRepositoryPrompt
 {
-    /** Empty for a thread with a single repository. */
+    /** Empty for a thread with a single repository that is not the workspace. */
     public static function section(Thread $thread): string
     {
         $repositories = self::repositories($thread);
+        $sections = [];
 
-        if ($repositories->count() < 2) {
-            return '';
+        if ($thread->isWorkspaceOnly()) {
+            $sections[] = trim(view('prompts.partials.workspace')->render());
         }
 
-        return trim(view('prompts.partials.repositories', ['repositories' => $repositories])->render());
+        // The workspace section describes the workspace, so only the repositories that joined it are listed.
+        $listed = $repositories->reject(fn (ThreadRepository $repository): bool => $repository->repo === Repository::WORKSPACE_SLUG);
+
+        if ($repositories->count() >= 2) {
+            $sections[] = trim(view('prompts.partials.repositories', ['repositories' => $listed])->render());
+        }
+
+        return implode("\n\n", $sections);
     }
 
     /**

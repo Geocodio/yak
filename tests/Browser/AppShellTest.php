@@ -19,7 +19,7 @@ test('the app shell renders the sidebar nav and the command palette opens', func
     $sections = [
         'operations' => ['Repositories', 'Deployments', 'PR reviews'],
         'insights' => ['Analytics', 'Costs', 'Health'],
-        'settings' => ['Prompts', 'Skills', 'MCP servers', 'System'],
+        'settings' => ['Prompts', 'Skills', 'Connections', 'System'],
     ];
 
     $page->click('[data-testid="rail-operations"]')

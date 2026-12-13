@@ -105,7 +105,8 @@ class RetryYakJob implements ShouldQueue
             $repository,
             TaskRunKind::Retry,
             fn (): string => YakPromptBuilder::retryPrompt($this->task, $this->failureOutput),
-            fn (SandboxShell $shell) => $this->prepareRetryTree($shell),
+            // The workspace holds scratch files that only the agent can restore: it is never reset or cleaned.
+            fn (SandboxShell $shell) => $repository->is_workspace ? null : $this->prepareRetryTree($shell),
             $this->task->allAttachments->all(),
             statusWhileWaiting: TaskStatus::Retrying,
         );

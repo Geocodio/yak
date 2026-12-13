@@ -53,5 +53,6 @@ function buildSettings(start) {
     matcher: 'resume',
     hooks: [{ type: 'command', command: start.environmentNoteHookCommand || ENVIRONMENT_NOTE_HOOK_COMMAND }],
   };
-  return { ...caller, hooks: { ...caller.hooks, SessionStart: [hook, ...(caller.hooks?.SessionStart ?? [])] } };
+  // Commits and pull requests carry no SDK attribution text.
+  return { attribution: { commit: '', pr: '', sessionUrl: false }, ...caller, hooks: { ...caller.hooks, SessionStart: [hook, ...(caller.hooks?.SessionStart ?? [])] } };
 }

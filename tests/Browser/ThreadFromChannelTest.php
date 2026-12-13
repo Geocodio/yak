@@ -63,7 +63,8 @@ it('shows where a channel thread came from, what its run reached and its full lo
         ->assertSeeIn('[data-testid="milestone-review-pull-request"]', 'Review PR #3105')
         ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Replies here and in the Linear issue land in this thread.')
         ->assertAttribute('[data-testid="request-source"] a', 'href', 'https://linear.app/acme/issue/ENG-1576')
-        ->assertSeeIn('[data-testid="overview-request"]', 'Mathias Hansen')
+        ->assertSeeIn('[data-testid="overview-source"]', 'Mathias Hansen')
+        ->click('[data-testid="overview-fold-summary"]')
         ->assertSeeIn('[data-testid="overview-run-details"]', '1 run')
         ->click('[data-testid="run-log-button"]')
         ->assertVisible('[data-testid="transcript-overlay"]')
@@ -86,7 +87,10 @@ it('shows the empty log text and an error with Retry in the full log', function 
         ->assertSeeIn('[data-testid="transcript-empty"]', 'This run has no recorded steps.')
         ->assertNoJavaScriptErrors();
 
+    // A thread that was read folds the steps of its turn, and the button with them.
     $failing = visit("/threads/{$thread->public_id}");
+    waitUntilPresent($failing, '[data-testid="thread-steps-toggle"]');
+    $failing->click('[data-testid="thread-steps-toggle"]');
     waitUntilPresent($failing, '[data-testid="run-log-button"]');
     $failing->script($answer('{}', 404));
     $failing->click('[data-testid="run-log-button"]')
@@ -147,8 +151,9 @@ it('shows a thread Yak started from a Sentry alert that stopped after CI failed'
         ->assertSeeIn('[data-testid="thread-progress-row"] [data-state="failed"]', 'CI failed')
         ->assertSeeIn('[data-testid="thread-message-via"]', 'from')
         ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Your first message makes you the owner.')
-        ->assertSeeIn('[data-testid="request-status"]', 'Stopped')
-        ->assertSeeIn('[data-testid="request-responsible"]', 'Nobody yet')
+        ->assertSeeIn('[data-testid="thread-status-pill"]', 'Stopped')
+        ->assertMissing('[data-testid="request-status"]')
+        ->assertMissing('[data-testid="request-responsible"]')
         ->assertSeeIn('[data-testid="environment-ci"]', 'Failed, attempt 2 of')
         ->assertNoJavaScriptErrors();
 });
@@ -169,5 +174,7 @@ it('shows a person the private thread is shared with no footer while a run is ac
 
     TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => 'completed']);
 
-    visit("/threads/{$thread->public_id}")->assertVisible('[data-testid="run-footer"]');
+    $page = visit("/threads/{$thread->public_id}");
+    waitUntilPresent($page, '[data-testid="thread-steps-toggle"]');
+    $page->click('[data-testid="thread-steps-toggle"]')->assertVisible('[data-testid="run-footer"]');
 });

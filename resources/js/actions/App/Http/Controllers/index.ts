@@ -1,3 +1,4 @@
+import Automations from './Automations'
 import Home from './Home'
 import InstallScriptController from './InstallScriptController'
 import AppEmbed from './AppEmbed'
@@ -32,6 +33,7 @@ import ReviewPillController from './ReviewPillController'
 import VideoThemeAssetController from './VideoThemeAssetController'
 
 const Controllers = {
+    Automations: Object.assign(Automations, Automations),
     Home: Object.assign(Home, Home),
     InstallScriptController: Object.assign(InstallScriptController, InstallScriptController),
     AppEmbed: Object.assign(AppEmbed, AppEmbed),

@@ -20,6 +20,7 @@ function fakeFetcher(overrides = {}) {
         update: async (threadId, id, body) => (calls.push(['update', threadId, id, body]), { ...note(id), body }),
         remove: async (threadId, id) => void calls.push(['remove', threadId, id]),
         send: async (threadId, key) => void calls.push(['send', threadId, key]),
+        sendNow: async (threadId, id, key) => void calls.push(['sendNow', threadId, id, key]),
         ...overrides,
     };
 
@@ -112,4 +113,26 @@ test('sending reloads the notes', async () => {
 
     assert.deepEqual(calls.filter((call) => call[0] !== 'list'), [['send', 't1', 'key-1']]);
     assert.equal(calls.filter((call) => call[0] === 'list').length, 2);
+});
+
+test('sends one note now and reads the list again, so the others stay on it', async () => {
+    const { calls, fetcher } = fakeFetcher({ list: async () => ({ notes: [note(1), { ...note(2), state: 'sent' }], waitingSendKeys: [] }) });
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+    const added = await store.add('t1', { body: 'Now' });
+
+    await store.sendNow('t1', added.id, 'key-1');
+
+    assert.deepEqual(calls.at(-1), ['sendNow', 't1', 2, 'key-1']);
+    assert.deepEqual(store.getSnapshot().notes.map(({ id, state }) => [id, state]), [[1, 'ready'], [2, 'sent']]);
+});
+
+test('a note that could not be sent now stays on the list', async () => {
+    const { fetcher } = fakeFetcher({ sendNow: async () => Promise.reject(new Error('This thread is closed.')) });
+    const store = createNotesStore(fetcher);
+    await store.load('t1');
+    const added = await store.add('t1', { body: 'Now' });
+
+    await assert.rejects(store.sendNow('t1', added.id, 'key-1'), /closed/);
+    assert.deepEqual(store.getSnapshot().notes.map(({ id, state }) => [id, state]), [[1, 'ready'], [2, 'ready']]);
 });

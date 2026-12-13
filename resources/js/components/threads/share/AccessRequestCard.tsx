@@ -54,13 +54,13 @@ export function AccessRequestCard({ threadId, accessRequests }: { threadId: stri
                     <div className="min-w-0">
                         <h2 className="text-[13.5px] font-semibold">{person.name} asks for access to this thread</h2>
                         <p className="mt-0.5 max-w-[72ch] text-[12.5px] text-muted">
-                            {person.firstName} could work in it like you: read everything, ask Claude, use the terminal, open a pull request, and close or delete it. Requests from {person.firstName} would use your Claude account.
+                            {person.firstName} could work in it like you: read everything, ask Yak, use the terminal, open a pull request, and close or delete it. Requests from {person.firstName} would use your Claude account.
                         </p>
                         {secretFiles.length > 0 && (
                             <p data-testid="access-request-secrets" className="mt-2.5 flex items-start gap-1.5 rounded-control bg-warn-soft px-2.5 py-2 text-[12.5px]">
                                 <KeyRound size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
                                 <span>
-                                    Claude opened {secretFiles.map((file) => <code key={file} className="mx-0.5 break-all rounded bg-panel-2 px-1 font-mono text-[12px]">{file}</code>)}, which may hold secrets. {person.firstName} could read what Claude saw.
+                                    Yak opened {secretFiles.map((file) => <code key={file} className="mx-0.5 break-all rounded bg-panel-2 px-1 font-mono text-[12px]">{file}</code>)}, which may hold secrets. {person.firstName} could read what Yak saw.
                                 </span>
                             </p>
                         )}

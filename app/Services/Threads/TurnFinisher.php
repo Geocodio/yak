@@ -74,8 +74,8 @@ class TurnFinisher
         $account = $run->claudeAccount;
         $wasRunning = $was === TurnState::Running;
 
-        // A turn that never got a slot holds none.
-        if ($account !== null && ! in_array($was, [TurnState::Pending, TurnState::WaitingForAccount], true)) {
+        // A turn can hold a slot before it runs, while its sandbox wakes. A turn that never got a slot holds none.
+        if ($account !== null && ($run->account_slot_held_at !== null || ! in_array($was, [TurnState::Pending, TurnState::WaitingForAccount], true))) {
             $this->concurrency->release($account, $run);
         }
 

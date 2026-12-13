@@ -49,6 +49,7 @@ final class AppEmbedRoutes
         'threads.repositories.progress',
         'threads.co-owner.candidates',
         'threads.stack.show',
+        'threads.reopen',
         'shared-files.show',
         'shared-files.raw',
         'tasks.pr-images.show',
@@ -62,6 +63,8 @@ final class AppEmbedRoutes
         'threads.pull-requests.show',
 
         'threads.clarification-answers.store',
+        'threads.open-questions.answer',
+        'threads.open-questions.dismiss',
         'threads.repository-answer.store',
         'threads.co-owner.approve',
         'threads.co-owner.request-changes',
@@ -78,12 +81,21 @@ final class AppEmbedRoutes
         'threads.setup-and-continue',
         'threads.request-review',
         'threads.retry-render',
+        'threads.run-next',
+        'threads.rerun',
         'threads.continue',
         'threads.restore.retry',
         'threads.seen',
         'threads.shared-files.team-share',
         'threads.pull-requests.fix',
         'threads.ci.rerun',
+        'threads.plan.start',
+        'threads.plan.parts.update',
+        'threads.plan.parts.destroy',
+        'threads.plan.parts.retry',
+        'threads.checklist.update',
+        'automations.toggle',
+        'threads.connection-requests.decide',
     ];
 
     /** The one allowed route without a name: the framework's channel authorization endpoint. */

@@ -11,6 +11,7 @@ use App\Jobs\RunYakJob;
 use App\Jobs\SendEmailAcknowledgmentJob;
 use App\Models\EmailMessage;
 use App\Models\TaskAttachment;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
@@ -19,9 +20,13 @@ use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskIntentClassification;
 use App\Services\TaskLogger;
+use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadTurns;
 use App\Support\ChannelCard;
+use App\Support\TaskPageUrl;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -48,6 +53,9 @@ class WebhookController extends Controller
     public const int TASKS_PER_USER_PER_HOUR = 30;
 
     public const int MAX_ATTACHMENTS = 20;
+
+    /** A mail forwarded again within this many days is the same request. */
+    public const int REPEATED_FORWARD_DAYS = 30;
 
     /** Images this small are signature logos and tracking pixels. */
     public const int MIN_IMAGE_BYTES = 10 * 1024;
@@ -114,13 +122,25 @@ class WebhookController extends Controller
             return $this->dropped('thread_follow_up', $email, "{$describe} replied in a thread that already started a task");
         }
 
+        $fingerprint = ForwardFingerprint::for($email, $user);
+
+        // Two copies of one forward that arrive together take turns, so the second finds the thread of the first.
+        if ($fingerprint === null) {
+            return $this->startTasks($email, $user, null, $inboundAddress, $describe);
+        }
+
+        return Cache::lock("email-forward:{$fingerprint}", 60)->block(15, fn (): JsonResponse => $this->answerRepeatedForward($email, $user, $fingerprint, $inboundAddress) ?? $this->startTasks($email, $user, $fingerprint, $inboundAddress, $describe));
+    }
+
+    private function startTasks(InboundEmail $email, User $user, ?string $fingerprint, string $inboundAddress, string $describe): JsonResponse
+    {
         $rateLimitKey = "email-tasks:{$user->id}";
 
         if (RateLimiter::tooManyAttempts($rateLimitKey, self::TASKS_PER_USER_PER_HOUR)) {
             return $this->dropped('rate_limited', $email, "{$describe} went over the limit of " . self::TASKS_PER_USER_PER_HOUR . ' email tasks per hour');
         }
 
-        $tasks = $this->createTasks($email, $user);
+        $tasks = $this->createTasks($email, $user, $fingerprint);
 
         // One slot per task, so a note naming several repositories counts
         // as several tasks. The forward that crosses the limit still
@@ -137,6 +157,57 @@ class WebhookController extends Controller
             'task_id' => $tasks[0]->id,
             'task_ids' => array_map(fn (YakTask $task): int => $task->id, $tasks),
         ], 201);
+    }
+
+    /**
+     * The same person forwarded the same mail again: nothing new starts. A new note joins the first
+     * thread as the sender's queued message; otherwise the sender gets a link to the thread. Null
+     * when the mail was not forwarded before, its thread is gone, or the sender can no longer see it.
+     */
+    private function answerRepeatedForward(InboundEmail $email, User $user, string $fingerprint, string $inboundAddress): ?JsonResponse
+    {
+        $earlier = EmailMessage::query()
+            ->where('forward_fingerprint', $fingerprint)
+            ->where('direction', EmailMessage::DIRECTION_INBOUND)
+            ->where('created_at', '>=', now()->subDays(self::REPEATED_FORWARD_DAYS))
+            ->oldest('id')
+            ->first();
+        $task = $earlier?->task;
+        $thread = $task?->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        // A person who lost access to the thread starts a thread of their own: the answer names nothing of the old one.
+        if ($earlier === null || $task === null || $thread === null || ! app(ThreadAccess::class)->canSee($user, $thread)) {
+            return null;
+        }
+
+        $firstNote = (string) (json_decode((string) $task->context, true)['email']['instruction'] ?? '');
+        $noteFingerprint = ForwardFingerprint::forNote($fingerprint, $email->instruction);
+        $isNewNote = $email->instruction !== InboundEmail::DEFAULT_INSTRUCTION
+            && ForwardFingerprint::normalize($email->instruction) !== ForwardFingerprint::normalize($firstNote)
+            && ! EmailMessage::query()->where('forward_fingerprint', $noteFingerprint)->exists();
+
+        // The id is recorded first, so a Postmark retry is a duplicate.
+        if ($email->messageId !== null) {
+            EmailMessage::create(['message_id' => $email->messageId, 'yak_task_id' => $task->id, 'direction' => EmailMessage::DIRECTION_INBOUND, 'forward_fingerprint' => $isNewNote ? $noteFingerprint : null]);
+        }
+
+        if ($isNewNote) {
+            try {
+                app(ThreadTurns::class)->steer($thread, $email->instruction, $user, null, null, 'thread', null, true);
+
+                return response()->json(['ok' => true, 'handled' => 'forward_note_added', 'task_id' => $task->id]);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        $url = TaskPageUrl::for($task);
+
+        if ($url !== null) {
+            app(DroppedEmailNotifier::class)->duplicateForward($email, $fingerprint, $url, $inboundAddress);
+        }
+
+        return $this->dropped('duplicate_forward', $email, "An email from {$email->fromEmail} (\"" . Str::limit($email->subject, 80) . '") was already forwarded by the same person');
     }
 
     /**
@@ -173,7 +244,7 @@ class WebhookController extends Controller
     /**
      * @return list<YakTask>
      */
-    private function createTasks(InboundEmail $email, User $user): array
+    private function createTasks(InboundEmail $email, User $user, ?string $fingerprint): array
     {
         $description = $this->inputDriver->describe($email);
 
@@ -239,7 +310,7 @@ class WebhookController extends Controller
         // Record the Message-ID before anything that can fail, so a Postmark
         // retry after an error is a duplicate rather than a second task.
         if ($email->messageId !== null) {
-            EmailMessage::create(['message_id' => $email->messageId, 'yak_task_id' => $tasks[0]->id, 'direction' => EmailMessage::DIRECTION_INBOUND]);
+            EmailMessage::create(['message_id' => $email->messageId, 'yak_task_id' => $tasks[0]->id, 'direction' => EmailMessage::DIRECTION_INBOUND, 'forward_fingerprint' => $fingerprint]);
         }
 
         foreach ($tasks as $task) {
@@ -281,12 +352,19 @@ class WebhookController extends Controller
     {
         $maxBytes = (int) config('yak.channels.email.max_attachment_bytes', 25 * 1024 * 1024);
         $stored = 0;
+        $description = (string) $task->description;
+        $imageNumber = 0;
 
         foreach ($email->attachments as $attachment) {
             $isImage = str_starts_with(strtolower($attachment['contentType']), 'image/');
 
+            // A small image is a signature icon unless the text points at it.
             if ($isImage && $attachment['size'] < self::MIN_IMAGE_BYTES) {
-                continue;
+                $probe = $description;
+
+                if ($this->inlineReference($probe, $attachment, $imageNumber + 1) === null) {
+                    continue;
+                }
             }
 
             if ($attachment['size'] > $maxBytes || $stored >= self::MAX_ATTACHMENTS) {
@@ -300,12 +378,47 @@ class WebhookController extends Controller
                 continue;
             }
 
+            // An image the text points at (by the client's `[image: name]` stand-in or its content id) is
+            // numbered and named in the text where it stood; any other file stays a tile at the end.
+            $reference = $isImage ? $this->inlineReference($description, $attachment, $imageNumber + 1) : null;
+            $imageNumber += $reference === null ? 0 : 1;
+
             TaskAttachment::storeContent($attachment['name'], (string) base64_decode($attachment['content']), $attachment['contentType'], [
                 'yak_task_id' => $task->id,
                 'uploaded_by_user_id' => $user->id,
+                'reference' => $reference,
             ]);
             $stored++;
         }
+
+        if ($description !== (string) $task->description) {
+            $task->update(['description' => $description]);
+        }
+    }
+
+    /**
+     * Replaces the text's stand-ins for the image with `[Image #n]` and returns the label, or null when the text names none.
+     *
+     * @param  array{name: string, contentId: ?string}  $attachment
+     */
+    private function inlineReference(string &$description, array $attachment, int $number): ?string
+    {
+        $patterns = ['/\[image:\s*' . preg_quote(trim($attachment['name']), '/') . '\s*\]/i'];
+
+        if ($attachment['contentId'] !== null) {
+            $contentId = preg_quote(trim($attachment['contentId'], '<> '), '/');
+            $patterns[] = "/\\[(?:image:\\s*)?cid:{$contentId}\\s*\\]/i";
+        }
+
+        $label = "Image #{$number}";
+        $replaced = 0;
+
+        foreach ($patterns as $pattern) {
+            $description = (string) preg_replace($pattern, "[{$label}]", $description, -1, $count);
+            $replaced += $count;
+        }
+
+        return $replaced > 0 ? $label : null;
     }
 
     /**

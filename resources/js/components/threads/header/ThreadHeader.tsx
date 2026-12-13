@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
-import { Link, router } from '@inertiajs/react';
-import { Ban, Copy, GitPullRequest, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, Share2, Star, Trash2, XCircle } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Ban, Copy, GitPullRequest, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -8,28 +8,31 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { StatusPill } from '@/components/threads/StatusPill';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { threadStatus } from '@/threads/threadStatus';
-import { phoneStatusPill, type PhonePillTone } from '@/threads/phoneHeader';
-import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
-import { ShareButton } from '@/components/threads/share/ShareButton';
+import { headerPill, type HeaderPillInput } from '@/threads/phoneHeader';
+import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
+import { shownRepository } from '@/threads/workspaceRepository';
+import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
+import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
-import { cancel, requestReview, show } from '@/routes/threads';
+import { cancel, reopen, requestReview, show } from '@/routes/threads';
+import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
 import { othersOf } from '@/threads/presence/people';
 import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
-import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton } from '@/threads/panels/changes/OpenPullRequestButton';
+import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
 import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'board' | 'openQuestions' | 'question'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -38,25 +41,17 @@ type Props = {
     onSelectDock: (id: string | null) => void;
     onToggleRail: () => void;
     onOpenChanges: () => void;
-    onOpenOverview: () => void;
     /** Opens the move-to-another-repository dialog. */
     onMove: () => void;
     /** The label of the progress step that failed, if any; it gives the phone's stopped pill its reason. */
     failedStepLabel?: string | null;
+    /** The request waits for a worker, such as right after a retry. */
+    isQueued?: boolean;
     /** A thread made from an old task shows as closed on a phone. */
     isLegacy?: boolean;
     /** The teammate this person follows, and what a click on a teammate's face does. */
     following?: number | null;
     onFollow?: (person: PersonRef) => void;
-};
-
-const PILL_TONES: Record<PhonePillTone, string> = {
-    ok: 'bg-ok-soft text-ok',
-    warn: 'bg-warn-soft text-warn',
-    fail: 'bg-fail-soft text-fail',
-    info: 'bg-info-soft text-info',
-    brand: 'bg-brand-soft text-brand',
-    neutral: 'bg-panel-2 text-muted',
 };
 
 function copyBranchName(branch: string): void {
@@ -74,11 +69,17 @@ function copyThreadLink(threadId: string): void {
 }
 
 const PULL_REQUEST_STATE_LABEL = { open: 'Open', merged: 'Merged', closed: 'Closed' } as const;
-const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-accent-text', closed: 'text-muted' } as const;
+const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed: 'text-muted' } as const;
 
-/** The thread page header: title and status, the repo line, the three views, the one Open PR action, and the overflow menu. */
-export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onOpenOverview, onMove, failedStepLabel = null, isLegacy = false, following = null, onFollow }: Props) {
-    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped } = page;
+/** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
+export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, isLegacy = false, following = null, onFollow }: Props) {
+    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, board, openQuestions, question } = page;
+    const parent = breadcrumbParent(thread, stackParent);
+    // The parts that still get a pull request; a part that ended without one is not missing it.
+    const missingPullRequests = board === null || !(board.isPlan || familyPullRequests.length > 0) ? 0 : board.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)).length;
+    // A sub-thread shows its own pull request; the whole family stands on the main thread.
+    const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + missingPullRequests > 1;
+    const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const { members, myId } = useMultiplayer(thread);
     const live = useLiveSnapshot();
     const followableIds = live.threadId === thread.id ? othersOf(members, myId).filter((person) => (live.state.where[person.id as number]?.spot ?? null) !== null).map((person) => person.id as number) : [];
@@ -115,20 +116,23 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             }),
         [thread.id, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
     );
-    const parent = breadcrumbParent(thread, stackParent);
-    const phonePill = phoneStatusPill({
+    const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),
         isClosed: !isOpen,
-        isWaitingForRepository: !thread.hasRepository,
         isLegacy,
+        questionCount: openQuestions.length + (question === null ? 0 : 1),
         isHeldForCoOwner,
-        isWorking: composer.state === 'working',
-        pullRequest,
-        isStopped: stopped !== null && stopped.kind === 'yak_stopped',
-        failedStepLabel,
-    });
-    const hasChannelSource = request.source !== undefined && ['slack', 'linear', 'sentry', 'github', 'email'].includes(request.source.key);
-    const phoneRepo = thread.repo === 'unknown' ? null : thread.repo;
+        isWorking: composer.state === 'working' || isQueued,
+        rowStates: board?.rows.map((row) => row.state),
+        isWaitingForStart: board?.isWaitingForStart,
+        pullRequest: null,
+        familyPullRequests: familyPullRequests.length > 0 || pullRequest === null ? familyPullRequests : [pullRequest],
+        // A failure without a stored reason has no card, so only the state of the request tells it.
+        isStopped: stopped === null ? request.status.key === 'stopped' : stopped.kind === 'yak_stopped',
+        failedStepLabel: null,
+    };
+    const hasChannelSource = CHANNEL_SOURCES.includes(request.source.key);
+    const phoneRepo = thread.repo === 'unknown' ? null : repositories.length > 1 ? `${repositories.length} repositories` : (shownRepository(thread) ?? 'No repository');
     useCommandPaletteActions(THREAD_GROUP, actions);
 
     const startRenaming = () => {
@@ -173,16 +177,26 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         return () => window.clearTimeout(timer);
     }, [isRenaming]);
 
-    const closeConfirm = closeThreadConfirm(subThreadCount);
+    const { openPullRequestCount = 0, closedInfo = null } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null }>().props;
+    const closeConfirm = closeThreadConfirm(subThreadCount, openPullRequestCount);
+    // The count is not part of the page load; it comes when the person asks to close.
+    const askToClose = () => {
+        setConfirming('close');
+        router.reload({ only: ['openPullRequestCount'] });
+    };
+    const isRecording = walkthrough?.isRecording ?? false;
     const menuItems = [
+        ...(canStar && !isDesktop ? [{ key: 'star', label: thread.isStarred ? 'Remove star' : 'Star thread', icon: <Star size={14} className={cn(thread.isStarred && 'fill-warn text-warn')} />, onSelect: () => toggleStar(thread.id), testId: 'thread-menu-star' }] : []),
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
         ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
+        ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
         ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
         ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
-        ...(canDrive && isOpen ? [{ key: 'close', label: 'Close thread', icon: <XCircle size={14} />, dividerAbove: true, onSelect: () => setConfirming('close'), testId: 'thread-menu-close' }] : []),
+        ...(closedInfo?.canReopen === true ? [{ key: 'reopen', label: 'Open again', icon: <RotateCcw size={14} />, dividerAbove: true, onSelect: () => router.post(reopen.url(thread.id), {}, { preserveScroll: true }), testId: 'thread-menu-reopen' }] : []),
+        ...(canDrive && isOpen ? [{ key: 'close', label: 'Close thread', icon: <XCircle size={14} />, dividerAbove: true, onSelect: askToClose, testId: 'thread-menu-close' }] : []),
         ...(canDrive ? [{ key: 'delete', label: 'Delete thread', icon: <Trash2 size={14} />, danger: true, onSelect: () => setConfirming('delete'), testId: 'thread-menu-delete' }] : []),
     ];
 
@@ -200,17 +214,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
 
     return (
-        <header className="shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            <div className="flex items-center gap-3">
+        <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
+            {/* On a phone the title starts on the text column of the messages. */}
+            <div className="flex items-center gap-3 max-sm:gap-2 max-sm:pl-1">
                 <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">
-                        <h1 className={cn('text-[15px] font-semibold max-sm:min-w-0 max-sm:truncate sm:line-clamp-2 lg:line-clamp-1 text-body', isRenaming && 'flex min-w-0 flex-1 items-center')} data-testid="thread-title">
-                            {parent !== null ? (
-                                <>
-                                    <Link href={show.url(parent.id)} className="text-muted hover:underline" data-testid="thread-breadcrumb-parent">{parent.title}</Link>
-                                    <span className="text-muted"> / </span>
-                                </>
-                            ) : null}
+                        <h1 className={cn('m-0 min-w-0 truncate text-[15px] leading-6 font-semibold text-body', isRenaming && 'flex-1')} data-testid="thread-title">
                             {isRenaming ? (
                                 <input
                                     ref={titleInput}
@@ -229,23 +238,27 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                             stopRenaming();
                                         }
                                     }}
-                                    className="w-full rounded-control border border-hair bg-panel px-1.5 py-0.5 text-[15px] font-semibold text-body outline-none focus:border-brand aria-invalid:border-fail"
+                                    className="w-full rounded-control border border-hair bg-panel px-1.5 text-[15px] font-semibold text-body outline-none focus:border-brand aria-invalid:border-fail"
                                 />
                             ) : canDrive ? (
                                 <button
                                     type="button"
-                                    title="Rename thread"
+                                    title={`${thread.title}. Click to rename`}
                                     data-testid="thread-title-edit"
                                     onClick={startRenaming}
-                                    className="group inline-flex max-w-full cursor-text items-center gap-1.5 rounded-control text-left font-semibold hover:bg-panel-2"
+                                    className="-mx-1 max-w-[calc(100%+0.5rem)] cursor-text truncate rounded-control px-1 text-left align-top font-semibold hover:bg-panel-2"
                                 >
-                                    <span className="truncate">{thread.title}</span>
-                                    <Pencil size={14} className="shrink-0 text-faint opacity-0 group-hover:opacity-100" aria-hidden />
+                                    {thread.title}
                                 </button>
                             ) : (
-                                thread.title
+                                <span title={thread.title}>{thread.title}</span>
                             )}
                         </h1>
+                        <StatusPill status={headerPill(pillInput)} className="max-sm:hidden" />
+                        <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, pullRequest: hasPullRequestFamily ? null : pullRequest, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
+                        <span className="contents max-sm:hidden">
+                            <VisibilityBadge thread={thread} />
+                        </span>
                         {canStar && (
                             <button
                                 type="button"
@@ -254,32 +267,23 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 title={thread.isStarred ? 'Remove star' : 'Star thread'}
                                 data-testid="thread-star"
                                 onClick={() => toggleStar(thread.id)}
-                                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-faint hover:bg-panel-2 hover:text-body"
+                                className="-ml-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control text-faint hover:bg-panel-2 hover:text-body max-lg:hidden @max-[50rem]:hidden"
                             >
                                 <Star size={14} className={cn(thread.isStarred && 'fill-warn text-warn')} aria-hidden />
                             </button>
                         )}
-                        <VisibilityBadge thread={thread} />
-                        <span className="contents max-sm:hidden">
-                            <StatusPill notice={notice} composerState={composer.state} />
-                        </span>
                     </div>
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
-                    <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] text-muted sm:hidden" data-testid="thread-header-phone-meta">
-                        {hasChannelSource && request.source !== undefined ? (
-                            <span className="min-w-0 truncate" data-testid="thread-phone-source"><SourceLink source={request.source} testId="thread-phone-source-link" /></span>
-                        ) : (
-                            phoneRepo !== null && <span className="min-w-0 truncate">{phoneRepo}</span>
-                        )}
-                        {phonePill !== null && <span className={cn('inline-flex shrink-0 items-center rounded-pill px-2 py-0.5 text-[11.5px] font-medium', PILL_TONES[phonePill.tone])} data-testid="thread-phone-pill">{phonePill.label}</span>}
-                        {thread.branch !== null && (
-                            <span className="@container min-w-0 flex-1 overflow-hidden" data-testid="thread-phone-branch">
-                                <code className="hidden truncate font-mono text-[11.5px] @min-[4.5rem]:block">{thread.branch}</code>
-                            </span>
-                        )}
+                    <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted sm:hidden" data-testid="thread-header-phone-meta">
+                        {parent !== null ? (
+                            <span className="min-w-0 truncate">Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>
+                        ) : hasChannelSource ? (
+                            <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
+                        ) : null}
+                        {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
                     </div>
                     <div className="max-sm:hidden">
-                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} subThreadCount={subThreadCount} source={request.source} onOpenChanges={onOpenChanges} onOpenOverview={onOpenOverview} />
+                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} request={request} parent={parent} repositories={repositories} onOpenChanges={onOpenChanges} />
                     </div>
                 </div>
 
@@ -289,9 +293,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
-                {isDesktop && pullRequest !== null ? (
-                    canDrive && thread.status === 'open' ? (
-                        <ViewPullRequestButton thread={thread} pullRequest={pullRequest} isRecording={walkthrough?.isRecording ?? false} />
+                {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} missingCount={missingPullRequests} className="max-sm:hidden" />}
+
+                {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
+                    canDrive && thread.status === 'open' && pullRequest.state === 'open' ? (
+                        <ViewPullRequestButton thread={thread} pullRequest={pullRequest} isRecording={isRecording} />
                     ) : (
                         <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
                             <GitPullRequest size={13} aria-hidden />
@@ -304,40 +310,36 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 ) : (
                     showOpenPullRequest && (
                         <span className="inline-flex shrink-0" data-testid="thread-header-open-pr">
-                            <OpenPullRequestButton thread={thread} publishWarning={publishWarning} isRecording={walkthrough?.isRecording ?? false} />
+                            <OpenPullRequestButton thread={thread} publishWarning={publishWarning} isRecording={isRecording} />
                         </span>
                     )
                 )}
 
-                {isDesktop && (
-                    <span className="inline-flex shrink-0">
-                        <ShareButton thread={thread} />
-                    </span>
-                )}
-
-                {menuItems.length > 0 && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                    {isDesktop && <ShareButton thread={thread} />}
                     <Menu
                         trigger={<MoreHorizontal size={15} aria-hidden />}
                         aria-label="More actions"
                         align="end"
                         items={menuItems}
-                        className="size-8 shrink-0 justify-center rounded-[8px] border border-hair bg-panel p-0 text-muted hover:bg-panel-2 hover:text-body"
+                        className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
                         data-testid="thread-menu"
                     />
-                )}
-
-                <button
-                    type="button"
-                    aria-pressed={isRailOpen}
-                    aria-label="Overview"
-                    title="Overview"
-                    data-testid="thread-rail-toggle"
-                    onClick={onToggleRail}
-                    className="hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-hair bg-panel text-muted hover:bg-panel-2 hover:text-body aria-pressed:bg-panel-2 aria-pressed:text-body lg:inline-flex"
-                >
-                    <PanelRight size={14} aria-hidden />
-                </button>
+                    <button
+                        type="button"
+                        aria-pressed={isRailOpen}
+                        aria-label="Overview"
+                        title="Overview"
+                        data-testid="thread-rail-toggle"
+                        onClick={onToggleRail}
+                        className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
+                    >
+                        <PanelRight size={14} aria-hidden />
+                    </button>
+                </div>
             </div>
+            {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
+            {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} missingCount={missingPullRequests} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             <ConfirmDialog
                 open={confirming === 'close'}
                 onOpenChange={(open) => !open && setConfirming(null)}

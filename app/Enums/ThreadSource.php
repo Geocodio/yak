@@ -15,6 +15,7 @@ enum ThreadSource: string
     case Stack = 'stack';
     case RepositoryResearch = 'repository_research';
     case PreviewRepair = 'preview_repair';
+    case Automation = 'automation';
 
     public function label(): string
     {
@@ -30,6 +31,7 @@ enum ThreadSource: string
             self::Stack => 'Stack',
             self::RepositoryResearch => 'Repo research',
             self::PreviewRepair => 'Preview repair',
+            self::Automation => 'Automation',
         };
     }
 }

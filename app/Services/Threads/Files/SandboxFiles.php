@@ -55,10 +55,10 @@ class SandboxFiles
     /**
      * One level of a folder, cut at the tree limit. A missing folder, or a path that is a file, is not found.
      */
-    public function listFolder(Thread $thread, FileScope $scope, string $directory): FolderListing
+    public function listFolder(Thread $thread, FileScope $scope, string $directory, ?string $repo = null): FolderListing
     {
-        $absolute = SandboxPath::resolveDirectory($thread, $scope, $directory);
-        $guard = $this->guard($thread, $scope, $absolute);
+        $absolute = SandboxPath::resolveDirectory($thread, $scope, $directory, $repo);
+        $guard = $this->guard($thread, $scope, $absolute, $repo);
 
         $result = $this->exec($thread, sprintf(
             "%s[ -d %s ] || exit %d; find %s -mindepth 1 -maxdepth 1 -printf '%%y\\t%%s\\t%%f\\0'",
@@ -85,7 +85,7 @@ class SandboxFiles
 
             $entries[] = new FileEntry(
                 $name,
-                SandboxPath::display($thread, $scope, $child),
+                SandboxPath::display($thread, $scope, $child, $repo),
                 $isDirectory,
                 SandboxPath::isWritable($child),
                 $isDirectory ? null : (int) $size,
@@ -130,18 +130,18 @@ class SandboxFiles
         return ['matches' => $matches, 'truncated' => count($paths) > self::SEARCH_LIMIT];
     }
 
-    public function read(Thread $thread, FileScope $scope, string $path): FileContent
+    public function read(Thread $thread, FileScope $scope, string $path, ?string $repo = null): FileContent
     {
-        $absolute = SandboxPath::resolve($thread, $scope, $path);
+        $absolute = SandboxPath::resolve($thread, $scope, $path, $repo);
         $isRepository = $scope === FileScope::Repository;
-        $root = SandboxPath::root($thread, $scope);
+        $root = SandboxPath::root($thread, $scope, $repo);
 
         return $this->fetch(
             $thread,
             $absolute,
-            SandboxPath::display($thread, $scope, $absolute),
-            $this->guard($thread, $scope, $absolute),
-            $isRepository ? [$root, SandboxPath::display($thread, $scope, $absolute)] : null,
+            SandboxPath::display($thread, $scope, $absolute, $repo),
+            $this->guard($thread, $scope, $absolute, $repo),
+            $isRepository ? [$root, SandboxPath::display($thread, $scope, $absolute, $repo)] : null,
         );
     }
 
@@ -230,13 +230,13 @@ class SandboxFiles
     }
 
     /** Shell prefix that exits 3 when a symlink leads out of the repository root. */
-    private function guard(Thread $thread, FileScope $scope, string $absolute): string
+    private function guard(Thread $thread, FileScope $scope, string $absolute, ?string $repo = null): string
     {
         if ($scope === FileScope::Sandbox) {
             return '';
         }
 
-        $root = escapeshellarg(SandboxPath::root($thread, $scope));
+        $root = escapeshellarg(SandboxPath::root($thread, $scope, $repo));
 
         return sprintf(
             'real=$(realpath -e -- %1$s) || exit %4$d; top=$(realpath -e -- %2$s) || exit %4$d; case "$real" in "$top"|"$top"/*) ;; *) exit %3$d;; esac;',

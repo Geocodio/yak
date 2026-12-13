@@ -11,6 +11,7 @@ use App\Providers\PushServiceProvider;
 use App\Providers\RefreshServiceProvider;
 use App\Providers\StackServiceProvider;
 use App\Providers\ThreadSandboxServiceProvider;
+use App\Providers\ThreadToolsServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -22,6 +23,7 @@ return [
     NotesServiceProvider::class,
     PushServiceProvider::class,
     RefreshServiceProvider::class,
+    ThreadToolsServiceProvider::class,
     StackServiceProvider::class,
     ThreadSandboxServiceProvider::class,
 ];

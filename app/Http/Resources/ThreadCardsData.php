@@ -143,7 +143,7 @@ final class ThreadCardsData
         }
 
         /** @var list<string> $active */
-        $active = Repository::where('is_active', true)->orderBy('slug')->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->all();
+        $active = Repository::selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->all();
 
         if ($active === []) {
             return null;
@@ -222,7 +222,7 @@ final class ThreadCardsData
      * Why the thread needs this viewer, as one of `co_owner`, `early_warning`
      * and `repository_question`, or null. Null for a thread the viewer cannot see. Two queries for a team thread; a few more, never growing with the thread count, for sub-threads and private threads.
      *
-     * @return 'co_owner'|'early_warning'|'repository_question'|null
+     * @return 'co_owner'|'early_warning'|'repository_question'|'open_question'|null
      */
     public static function needsYouReason(Thread $thread, User $viewer): ?string
     {
@@ -236,7 +236,7 @@ final class ThreadCardsData
      * each at most once.
      *
      * @param  Collection<int, Thread>  $threads
-     * @return array<int, 'co_owner'|'early_warning'|'repository_question'|null>
+     * @return array<int, 'co_owner'|'early_warning'|'repository_question'|'open_question'|null>
      */
     public static function needsYouReasons(Collection $threads, User $viewer): array
     {
@@ -282,6 +282,7 @@ final class ThreadCardsData
                 $latestRequest !== null && $latestRequest->status === CoOwnerRequestStatus::Pending && in_array($viewer->id, $latestRequest->asked_user_ids, true) => 'co_owner',
                 $latestRequest === null && self::mustAnswerEarlyWarning($tasks, $viewer) => 'early_warning',
                 self::mustAnswerRepositoryQuestion($thread, $tasks, $viewer, $activeSlugs) => 'repository_question',
+                collect($thread->open_questions ?? [])->contains(fn (array $entry): bool => ($entry['userId'] ?? null) === $viewer->id) => 'open_question',
                 default => null,
             };
         }
@@ -352,7 +353,7 @@ final class ThreadCardsData
             return false;
         }
 
-        $activeSlugs ??= Repository::where('is_active', true)->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->pipe(fn ($slugs): array => array_values($slugs->all()));
+        $activeSlugs ??= Repository::selectable()->where('is_active', true)->pluck('slug')->map(fn (mixed $slug): string => (string) $slug)->pipe(fn ($slugs): array => array_values($slugs->all()));
 
         if (array_intersect($offered === [] ? $activeSlugs : $offered, $activeSlugs) === []) {
             return false;

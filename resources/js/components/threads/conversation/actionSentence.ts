@@ -8,7 +8,7 @@ export function actionSentence(action: Action): string {
 
     switch (action.kind) {
         case 'turn.stopped':
-            return 'stopped Claude';
+            return 'stopped Yak';
         case 'queue.removed':
             return `removed ${owner ?? 'a'} waiting request`;
         case 'queue.steered':
@@ -21,5 +21,33 @@ export function actionSentence(action: Action): string {
             return `moved ${owner ?? 'a'} request up the queue`;
         case 'queue.started':
             return 'started the next request';
+        case 'plan.started':
+            return 'started the plan';
+        case 'plan.part_changed':
+            return `changed ${action.text ?? 'a part'} in the plan`;
+        case 'plan.part_left_out':
+            return `left ${action.text ?? 'a part'} out of the plan`;
+        case 'plan.part_retried':
+            return `started ${action.text ?? 'a part'} again`;
+        case 'checklist.ticked':
+            return `checked “${action.text ?? ''}”`;
+        case 'checklist.cleared':
+            return `unchecked “${action.text ?? ''}”`;
+        case 'connection.read':
+            return `let Yak read ${action.text ?? 'a connection'} with their account`;
+        case 'queue.run_next':
+            return 'moved this thread to the front of the line';
+        case 'stack.stopped':
+            return 'stopped the sub-threads';
+        case 'stack.limit':
+            return `set the sub-threads at once to ${action.text === '0' ? 'as many as fit' : (action.text ?? 'a new number')}`;
+        case 'stack.taken_over':
+            return `took over ${action.text ?? 'a sub-thread'}`;
+        case 'stack.split':
+            return `asked to split ${action.text ?? 'a sub-thread'}`;
+        case 'stack.dropped':
+            return `dropped ${action.text ?? 'a sub-thread'}`;
+        case 'stack.rerun':
+            return `ran ${action.text ?? 'a sub-thread'} again`;
     }
 }

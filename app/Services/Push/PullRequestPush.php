@@ -3,6 +3,7 @@
 namespace App\Services\Push;
 
 use App\Enums\ThreadOwnerSide;
+use App\Models\Thread;
 use App\Models\YakTask;
 
 /**
@@ -33,6 +34,11 @@ class PullRequestPush
         $thread = $task->thread;
 
         if ($thread === null || $thread->owner_side === ThreadOwnerSide::Device) {
+            return;
+        }
+
+        // In a stack the person hears once that all of it is ready, not for each pull request; a failure still tells.
+        if ($kind !== 'ci-failed' && ($thread->isChild() || Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->exists())) {
             return;
         }
 

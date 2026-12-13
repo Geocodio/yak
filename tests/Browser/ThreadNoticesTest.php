@@ -177,7 +177,10 @@ it('shows the sandbox waiting card with a slot strip, a legend and when a sandbo
     $this->actingAs($user);
 
     $page = visit("/threads/{$thread->public_id}");
-    $page->assertSeeIn('[data-testid="thread-notice"]', 'All 2 sandboxes are awake. Yak can stop a paused sandbox once it has been idle for 10 minutes')
+    // The card says when it starts; which sandboxes are awake opens on a click.
+    $page->assertSeeIn('[data-testid="waiting-capacity"] summary', '2 of 2 sandboxes awake')
+        ->click('[data-testid="waiting-capacity"] summary')
+        ->assertSeeIn('[data-testid="thread-notice"]', 'All 2 sandboxes are awake. Yak can stop a paused sandbox once it has been idle for 10 minutes')
         ->assertDontSee('usually within a few minutes')
         ->assertCount('[data-testid="waiting-slots"] li', 2)
         ->assertMissing('[data-testid="waiting-slot-details"]')
@@ -202,6 +205,7 @@ it('shows the share waiting card with the viewer own sandboxes', function () {
     $user = User::factory()->create();
     Thread::factory()->paused()->create(['owner_user_id' => $user->id, 'last_activity_at' => now()->subMinutes(2)]);
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+    Thread::factory()->create(['owner_user_id' => User::factory()->create()->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
     $this->actingAs($user);
 
     visit("/threads/{$thread->public_id}")
@@ -210,7 +214,25 @@ it('shows the share waiting card with the viewer own sandboxes', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('shows the sidebar capacity block while waiting and nothing without capacity values', function () {
+it('shows the place in line and moves a thread to the front with Run next', function () {
+    config(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 5]);
+    $user = User::factory()->create();
+    Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'c-1']);
+    Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()->subMinutes(5)]);
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()->subMinute()]);
+    $this->actingAs($user);
+
+    $page = visit("/threads/{$thread->public_id}");
+    $page->assertSeeIn('[data-testid="waiting-place"]', '2nd in line of 2')
+        ->click('[data-testid="waiting-run-next"]');
+    waitUntilPresent($page, '[data-testid="waiting-place"][data-place="1"]');
+
+    $page->assertSeeIn('[data-testid="waiting-place"]', 'Next in line')
+        ->assertMissing('[data-testid="waiting-run-next"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the capacity in the folded details of the overview, and shows none without capacity values', function () {
     config(['yak.threads.awake_cap' => 2, 'yak.threads.person_awake_cap' => 3]);
     $user = User::factory()->create();
     $account = ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2]);
@@ -219,6 +241,7 @@ it('shows the sidebar capacity block while waiting and nothing without capacity 
     $this->actingAs($user);
 
     visit("/threads/{$thread->public_id}")
+        ->click('[data-testid="overview-fold-summary"]')
         ->assertSeeIn('[data-testid="capacity-block"]', 'Turns on Work')
         ->assertSeeIn('[data-testid="capacity-block"]', 'Awake sandboxes')
         ->assertSeeIn('[data-testid="capacity-block"]', 'Your share')
@@ -287,7 +310,7 @@ it('shows the usage limit notice with a new thread button and the composer place
         ->assertSeeIn('[data-testid="thread-notice"][data-kind="usage_limit"]', 'Usage limit reached')
         ->assertSeeIn('[data-testid="usage-limit-new-thread"]', 'Start a new thread on another account')
         ->assertAttributeContains('[data-testid="usage-limit-new-thread"]', 'href', '/threads/new')
-        ->assertAttribute('[data-testid="thread-composer"] textarea', 'placeholder', 'Message Claude. It reads this after the limit resets.')
+        ->assertAttribute('[data-testid="thread-composer"] textarea', 'placeholder', 'Message Yak. It reads this after the limit resets.')
         ->assertDontSee('null')
         ->assertNoJavaScriptErrors();
 });

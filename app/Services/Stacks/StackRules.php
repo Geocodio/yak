@@ -46,7 +46,7 @@ class StackRules
             return new StackRuleViolation(
                 'Sub-threads cannot spawn their own sub-threads.',
                 ThreadActionRefused::SUB_THREAD_CANNOT_SPAWN,
-                'A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead.',
+                'A sub-thread cannot start sub-threads of its own. Add it to the main thread instead.',
                 ['parentId' => $parent->rootThread()->public_id],
             );
         }
@@ -114,7 +114,7 @@ class StackRules
             throw new StackRuleViolation('Only implement and research sub-threads take a repo.', personMessage: 'Only an implement or research sub-thread works in a repository of its own.', field: 'repo');
         }
 
-        $slug = Repository::query()->where('slug', $repo)->orWhere('github_full_name', $repo)->value('slug');
+        $slug = Repository::selectable()->where(fn ($match) => $match->where('slug', $repo)->orWhere('github_full_name', $repo))->value('slug');
 
         if (! is_string($slug)) {
             throw new StackRuleViolation("Yak cannot reach {$repo}. Add the repository to the Yak GitHub app first.", personMessage: "Yak cannot reach {$repo}. Ask an admin to add the repository to Yak's GitHub app.", field: 'repo');

@@ -97,7 +97,7 @@ it('shows a message sent while Claude works greyed', function () {
         ->assertVisible('[data-testid="thread-message-pending"]')
         ->assertSeeIn('[data-testid="thread-message-pending"]', 'Not read yet')
         ->assertScript("getComputedStyle(document.querySelector('[data-testid=\"thread-message-pending\"]')).opacity", '1')
-        ->assertSeeIn('[data-testid="thread-queued"]', 'Queued. Claude picks this up next.')
+        ->assertSeeIn('[data-testid="thread-queued"]', 'Queued. Yak picks this up next.')
         ->assertNoJavaScriptErrors();
 });
 
@@ -376,7 +376,7 @@ it('shows who steered a run', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('shows who Claude is working for in the rail', function () {
+it('shows who Yak is working for in the rail', function () {
     $viewer = User::factory()->create(['name' => 'Priya Nair']);
     $thread = threadWithFinishedRun($viewer, User::factory()->create(['name' => 'Jonas Lund']), now()->subHour(), ['turn_state' => 'running']);
     $this->actingAs($viewer);

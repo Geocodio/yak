@@ -10,7 +10,7 @@ export function stopHint({ requester, others, myId, isLayerOn }: { requester: Pe
         return null;
     }
 
-    const first = requester === null ? "Stops Claude's current work" : `Stops Claude's work for ${requester.id === myId ? 'you' : requester.firstName}`;
+    const first = requester === null ? "Stops Yak's current work" : `Stops Yak's work for ${requester.id === myId ? 'you' : requester.firstName}`;
 
     return others.length === 0 ? [first] : [first, `${namesSentence(others)} ${others.length === 1 ? 'is' : 'are'} here`];
 }

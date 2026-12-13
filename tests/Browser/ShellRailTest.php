@@ -27,6 +27,16 @@ test('the rail switches between the thread list and the section drawers', functi
         ->assertNoJavaScriptErrors();
 });
 
+test('Automations has its own place in the rail and needs no section panel', function () {
+    $this->actingAs(User::factory()->create());
+
+    visit(route('automations.index'))
+        ->assertAttribute('[data-testid="rail-automations"]', 'aria-current', 'page')
+        ->assertAttribute('[data-testid="sidebar-panel"]', 'aria-hidden', 'true')
+        ->assertVisible('[data-testid="automation-prompt-box"]')
+        ->assertNoJavaScriptErrors();
+});
+
 test('the command palette still offers Channels', function () {
     $this->actingAs(User::factory()->create());
 
@@ -73,7 +83,7 @@ test('a docked thread panel leaves only the rail on a wide screen', function () 
     $this->actingAs(User::factory()->create());
     $thread = Thread::factory()->create();
 
-    $page = visit(route('threads.show', $thread));
+    $page = visit(route('threads.show', $thread))->resize(1280, 800);
 
     $page->assertVisible('[data-testid="sidebar-panel"]')
         ->click('[data-testid="thread-dock-toggle-preview"]')
@@ -86,7 +96,7 @@ test('a rail button opens the sidebar over a docked thread panel', function (str
     $this->actingAs(User::factory()->create());
     $thread = Thread::factory()->create();
 
-    visit(route('threads.show', $thread))
+    visit(route('threads.show', $thread))->resize(1280, 800)
         ->click('[data-testid="thread-dock-toggle-preview"]')
         ->assertAttribute('[data-testid="sidebar-panel"]', 'aria-hidden', 'true')
         ->click('[data-testid="rail-' . $section . '"]')

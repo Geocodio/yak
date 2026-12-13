@@ -234,7 +234,7 @@ limit.patch = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackStopController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackStopController.php:16
+* @see app/Http/Controllers/Threads/Stack/StackStopController.php:17
 * @route '/threads/{thread}/stack/stop'
 */
 export const stop = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -249,7 +249,7 @@ stop.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackStopController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackStopController.php:16
+* @see app/Http/Controllers/Threads/Stack/StackStopController.php:17
 * @route '/threads/{thread}/stack/stop'
 */
 stop.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -282,7 +282,7 @@ stop.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackStopController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackStopController.php:16
+* @see app/Http/Controllers/Threads/Stack/StackStopController.php:17
 * @route '/threads/{thread}/stack/stop'
 */
 stop.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -292,7 +292,7 @@ stop.post = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackShowController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackShowController.php:17
+* @see app/Http/Controllers/Threads/Stack/StackShowController.php:19
 * @route '/threads/{thread}/stack'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -307,7 +307,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackShowController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackShowController.php:17
+* @see app/Http/Controllers/Threads/Stack/StackShowController.php:19
 * @route '/threads/{thread}/stack'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -340,7 +340,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackShowController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackShowController.php:17
+* @see app/Http/Controllers/Threads/Stack/StackShowController.php:19
 * @route '/threads/{thread}/stack'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -350,7 +350,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\Stack\StackShowController::__invoke
-* @see app/Http/Controllers/Threads/Stack/StackShowController.php:17
+* @see app/Http/Controllers/Threads/Stack/StackShowController.php:19
 * @route '/threads/{thread}/stack'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

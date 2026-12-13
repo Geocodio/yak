@@ -116,7 +116,7 @@ export function ViewPullRequestButton({ thread, pullRequest, isRecording = false
                 aria-label="More pull request actions"
                 align="end"
                 items={[recordItem(thread, isRecording, () => requestWalkthrough(thread.id, 'record_walkthrough', false))]}
-                className={`${chevronClass} border border-l-0 border-hair bg-panel text-muted hover:bg-panel-2 hover:text-body`}
+                className={`${chevronClass} border border-hair bg-panel text-muted hover:bg-panel-2 hover:text-body border-l-0`}
                 data-testid="view-pull-request-menu"
             />
         </span>

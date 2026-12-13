@@ -5,6 +5,8 @@ namespace App\Services\Threads\PullRequests;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +46,25 @@ class MergeOrder
             ->whereIn('thread_id', $this->stackThreadIds($thread))
             ->where('role', '!=', 'context')
             ->whereNotNull('pull_request_url')
+            ->orderByRaw('merge_position is null, merge_position')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The repository rows of the whole family in merge order, rows without a pull request included.
+     * With a viewer, the rows of threads that person cannot open are left out.
+     *
+     * @return Collection<int, ThreadRepository>
+     */
+    public function forStack(Thread $thread, ?User $viewer = null): Collection
+    {
+        $rootId = $thread->rootThread()->id;
+        $threads = Thread::query()->withoutGlobalScopes()->where(fn ($query) => $query->whereKey($rootId)->orWhere('root_thread_id', $rootId));
+
+        return ThreadRepository::query()
+            ->whereIn('thread_id', ($viewer === null ? $threads : app(ThreadAccess::class)->scopeVisibleTo($threads, $viewer))->select('threads.id'))
+            ->where('role', '!=', 'context')
             ->orderByRaw('merge_position is null, merge_position')
             ->orderBy('id')
             ->get();

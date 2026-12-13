@@ -49,7 +49,7 @@ export function BlockedState({ kind, teleport }: { kind: NonNullable<ReturnType<
         case 'device':
             return (
                 <Centered testId="terminal-device" title="This thread runs on your computer">
-                    <p className="max-w-sm text-[13px] text-muted">Claude is working in a folder on your computer, so there is no sandbox to open a shell in.</p>
+                    <p className="max-w-sm text-[13px] text-muted">Yak is working in a folder on your computer, so there is no sandbox to open a shell in.</p>
                     <p className="max-w-sm text-[13px] text-muted">Teleport the thread and the terminal appears here.</p>
                     {teleport.command !== '' && (
                         <div className="w-full max-w-md">

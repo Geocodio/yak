@@ -3,6 +3,9 @@ import type { PersonRef } from '@/types/people';
 /** One decision as the thread shows it; mirrors `ThreadDecisionData::for()` and is replaced whole by id. */
 export type ThreadDecision = {
     id: number;
+    /** `choice` is a pair of pages Yak offers; `titles` names them. The variants are then the two file paths. */
+    kind: 'conflict' | 'choice';
+    titles: { a: string; b: string } | null;
     state: 'open' | 'variants' | 'settled' | 'withdrawn';
     raisedBy: PersonRef | null;
     first: { person: PersonRef; text: string; isDone: boolean; version: number | null };

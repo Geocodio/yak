@@ -1,0 +1,189 @@
+import type { BoardMessage, BoardRow, BoardRowState, Step, ThreadBoard } from '@/types/redesign';
+
+/** The colours of the board; each one always stands next to an icon or words. */
+export type BoardTone = 'idle' | 'info' | 'accent' | 'ok' | 'fail' | 'merged';
+
+const TONES: Record<BoardRowState, BoardTone> = {
+    planned: 'idle',
+    starting: 'info',
+    waiting: 'idle',
+    working: 'info',
+    needs_you: 'accent',
+    checks: 'info',
+    ready: 'ok',
+    merged: 'merged',
+    done: 'ok',
+    closed: 'idle',
+    stopped: 'idle',
+    failed: 'fail',
+};
+
+const LIVE_STATES: BoardRowState[] = ['starting', 'waiting', 'working', 'needs_you', 'checks'];
+
+export function toneOf(state: BoardRowState): BoardTone {
+    return TONES[state];
+}
+
+export function isLive(row: Pick<BoardRow, 'state'>): boolean {
+    return LIVE_STATES.includes(row.state);
+}
+
+const plural = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+
+/** In merge order; rows without a place keep the order they came in, after the others. */
+export function inMergeOrder(rows: BoardRow[]): BoardRow[] {
+    return rows
+        .map((row, index) => ({ row, index }))
+        .sort((a, b) => (a.row.position ?? Infinity) - (b.row.position ?? Infinity) || a.index - b.index)
+        .map(({ row }) => row);
+}
+
+/** What the header says: the plan before the start, then how far the work is. */
+export function boardTitle(board: Pick<ThreadBoard, 'isWaitingForStart' | 'isPlan' | 'rows'>): string {
+    const { rows } = board;
+    const count = (states: BoardRowState[]): number => rows.filter((row) => states.includes(row.state)).length;
+    const hasPullRequests = board.isPlan || rows.some((row) => row.pullRequest !== null);
+
+    if (board.isWaitingForStart) {
+        return `Plan: ${plural(rows.length, 'pull request')}`;
+    }
+
+    const merged = count(['merged']);
+    const finished = count(['ready', 'merged', 'done']);
+
+    if (merged === rows.length) {
+        return rows.length === 1 ? 'Merged' : 'All merged';
+    }
+    if (merged > 0 && finished === rows.length) {
+        return `${merged} of ${rows.length} merged`;
+    }
+    if (!hasPullRequests) {
+        return finished === rows.length ? `${plural(rows.length, 'sub-thread')} done` : `${finished} of ${rows.length} done`;
+    }
+
+    return finished === rows.length ? `${plural(rows.length, 'pull request')} ready` : `${finished} of ${rows.length} ready`;
+}
+
+const CHECK_WORDS = { passing: 'checks passed', pending: 'checks are running', failing: 'checks failed', none: 'no checks' } as const;
+
+/** The quiet line under a name: the work before the start, what happens now, then what it changed. An open row shows the reason of a failure in its own list. */
+export function rowLine(row: BoardRow, isOpen = false): string {
+    if (row.state === 'planned') {
+        return row.title;
+    }
+    if (row.state === 'needs_you') {
+        return 'Waits for your answer';
+    }
+    if (row.state === 'failed') {
+        const reason = lastMessage(row, 'failure')?.text;
+
+        return reason === undefined || isOpen ? row.stateText : reason;
+    }
+    if (row.pullRequest !== null && ['ready', 'checks'].includes(row.state)) {
+        const files = row.pullRequest.changedFiles === null ? null : plural(row.pullRequest.changedFiles, 'file');
+        const checks = CHECK_WORDS[row.pullRequest.ciStatus];
+
+        return files === null ? `${checks[0].toUpperCase()}${checks.slice(1)}` : `${files}, ${checks}`;
+    }
+    if (row.state === 'done') {
+        return row.resultSummary ?? row.stateText;
+    }
+    if (row.state === 'merged') {
+        return row.pullRequest?.changedFiles == null ? 'Merged' : `${plural(row.pullRequest.changedFiles, 'file')}, merged`;
+    }
+    if (row.state === 'closed' && row.pullRequest !== null) {
+        return 'Closed without merging';
+    }
+    if (row.state === 'closed' || row.state === 'stopped') {
+        return row.title;
+    }
+
+    return row.stateText;
+}
+
+/** The state in one or two words, for the pill of a row that has no pull request and for the screen reader. */
+export function stateWord(row: Pick<BoardRow, 'state'>): string {
+    const words: Record<BoardRowState, string> = {
+        planned: 'Not started',
+        starting: 'Starting',
+        waiting: 'Waiting',
+        working: 'Working',
+        needs_you: 'Asks you',
+        checks: 'Checks running',
+        ready: 'Ready',
+        merged: 'Merged',
+        closed: 'Closed',
+        stopped: 'Stopped',
+        failed: 'Failed',
+        done: 'Done',
+    };
+
+    return words[row.state];
+}
+
+export function lastMessage(row: Pick<BoardRow, 'messages'>, kind: string): BoardMessage | null {
+    return row.messages.filter((message) => message.kind === kind).at(-1) ?? null;
+}
+
+/** "4 of 6 steps"; null when the sub-thread keeps no list. */
+export function stepsWords(steps: Step[]): string | null {
+    return steps.length === 0 ? null : `${steps.filter((step) => step.state === 'done').length} of ${plural(steps.length, 'step')}`;
+}
+
+/** The open and draft pull requests in merge order. */
+export function openPullRequestsOf(rows: BoardRow[]): BoardRow[] {
+    return inMergeOrder(rows).filter((row) => row.pullRequest !== null && (row.pullRequest.state === 'open' || row.pullRequest.state === 'draft'));
+}
+
+/** Which one to merge first, and why; null when the order does not matter to say. */
+export function orderSentence(board: Pick<ThreadBoard, 'rows'>): string | null {
+    const ordered = inMergeOrder(board.rows).filter((row) => row.position !== null);
+    const left = ordered.filter((row) => row.state !== 'merged' && row.state !== 'closed');
+
+    if (left.length < 2) {
+        return null;
+    }
+
+    const why = left.find((row) => row.why !== null)?.why ?? null;
+
+    if (why === null) {
+        return 'You can merge them in any order.';
+    }
+
+    return `Merge ${left[0].name} ${left.length === ordered.length ? 'first' : 'next'}. ${why}`;
+}
+
+/** Whether the order of the rows matters, so the first one says so. */
+export function mergeFirstKey(board: Pick<ThreadBoard, 'rows'>): string | null {
+    const left = inMergeOrder(board.rows).filter((row) => row.position !== null && row.state !== 'merged' && row.state !== 'closed');
+
+    return left.length > 1 && left.some((row) => row.why !== null) ? left[0].key : null;
+}
+
+const MESSAGE_WORDS: Record<string, { sent: string; received: string }> = {
+    brief: { sent: 'Brief sent', received: 'Brief sent' },
+    message: { sent: 'Message sent', received: 'Sent a message' },
+    question: { sent: 'Asked a question', received: 'Asked a question' },
+    answer: { sent: 'Answer sent', received: 'Answered' },
+    result: { sent: 'Result sent', received: 'Reported back' },
+    failure: { sent: 'Could not finish', received: 'Could not finish' },
+};
+
+/** "Reported back after 1m 31s" for the last result, the plain words for every other message. */
+export function messageTitle(message: BoardMessage, took: string | null): string {
+    const words = (MESSAGE_WORDS[message.kind] ?? MESSAGE_WORDS.message)[message.direction];
+
+    return took !== null && message.kind === 'result' ? `${words} after ${took}` : words;
+}
+
+/** A long list keeps the steps around the active one; the rest waits behind "Show all". */
+export function visibleSteps(steps: Step[], limit = 8): { steps: Step[]; hidden: number } {
+    if (steps.length <= limit) {
+        return { steps, hidden: 0 };
+    }
+
+    const active = steps.findIndex((step) => step.state !== 'done');
+    const start = Math.min(Math.max(0, (active === -1 ? steps.length : active) - 2), steps.length - limit);
+
+    return { steps: steps.slice(start, start + limit), hidden: steps.length - limit };
+}

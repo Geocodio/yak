@@ -87,3 +87,8 @@ test('it turns the agent options on only with subagents', () => {
   assert.equal('forwardNestedSubagentToolCalls' in on, false);
   assert.equal(buildOptions(start({ subagents: true, forwardNestedSubagentToolCalls: true }), {}).forwardNestedSubagentToolCalls, true);
 });
+
+test('it turns the SDK attribution off unless the caller sets it', () => {
+  assert.deepEqual(buildOptions(start(), {}).settings.attribution, { commit: '', pr: '', sessionUrl: false });
+  assert.equal(buildOptions(start({ settings: { attribution: false } }), {}).settings.attribution, false);
+});

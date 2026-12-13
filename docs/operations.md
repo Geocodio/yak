@@ -66,9 +66,9 @@ Queue depth, throughput and worker state show on the System page.
 
 | Command | Cadence | Purpose |
 |---|---|---|
-| `yak:thread-sandboxes` | every minute | Sandbox lifecycle: pause woken sandboxes with no turn, stop idle paused ones, destroy old stopped ones, enforce the pool watermark and memory floor, release threads waiting for a sandbox. |
+| `yak:thread-sandboxes` | every minute | Sandbox lifecycle: pause woken sandboxes with no turn, stop idle paused ones, destroy old stopped ones, enforce the pool watermark and memory floor, give free places to waiting threads and queued sub-threads. |
 | `yak:reap-account-slots` | every minute | Free account slots and auth proxy placeholders leaked by workers that died mid-run. |
-| `yak:deliver-stack-results` | every minute | Deliver sub-thread results to their parent once every child is done or the wait window passed. |
+| `yak:deliver-stack-results` | every minute | Deliver sub-thread results to their parent once every child is done or the wait window passed, and move waiting joint tests on. |
 | `yak:expire-teleports` | every minute | Expire teleports with no activity. |
 | `yak:poll-drone-ci` | every minute | Poll Drone for CI results. |
 | `telemetry:flush` | every minute | Flush buffered telemetry to telemetryd. |
@@ -82,7 +82,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:scan-ci` | every 2 hours | Scan CI logs for flaky tests and create fix tasks. |
 | `yak:cleanup` | hourly | Expire unanswered clarifications and remind about open ones. |
 | `yak:cleanup-sandboxes` | hourly | Delete leftover sandbox containers from aborted runs. |
-| `yak:close-idle-threads` | hourly | Close threads that are idle past `YAK_THREADS_DESTROY_DAYS`, or whose non-PR work ended `YAK_THREADS_TERMINAL_CLOSE_HOURS` ago. Threads with an open PR stay open. |
+| `yak:close-idle-threads` | hourly | Close threads that are idle past `YAK_THREADS_DESTROY_DAYS`, or whose non-PR work ended `YAK_THREADS_TERMINAL_CLOSE_HOURS` ago. Threads with an open PR, or with work that is not finished in any sub-thread, stay open. |
 | `yak:reconcile-pr-state` | hourly | Record merged and closed state of Yak's PRs. |
 | `yak:co-owner:sweep` | hourly | Expire and remind co-owner requests. |
 | `yak:preview-repair:sweep` | hourly | Remind people about open preview repair PRs. |
@@ -139,7 +139,7 @@ Set any of these in `yak_extra_env` in the vault (see [Setup](setup.md#other-set
 | Memory per sandbox | 8GB | `YAK_SANDBOX_MEMORY_LIMIT` | `sandbox.memory_limit` |
 | Disk per sandbox | 30GB | `YAK_SANDBOX_DISK_LIMIT` | `sandbox.disk_limit` |
 
-When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused, idle sandbox. If none can be stopped, the thread waits and shows that it is waiting for a sandbox. `yak:thread-sandboxes` releases it when a slot frees up.
+When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused, idle sandbox. If none can be stopped, the thread waits and shows that it is waiting for a sandbox. A sandbox takes its place before it starts, so starts at the same time never go over a cap. A free place goes to the next in line when a sub-thread's sandbox is removed, and at each run of `yak:thread-sandboxes`.
 
 ### Turns, accounts and stacks
 
@@ -151,7 +151,8 @@ When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused,
 | Daily spend ceiling in USD for new work | 50 | `YAK_DAILY_BUDGET_USD` | `daily_budget_usd` |
 | Minutes to wait for an account's usage limit to reset when Anthropic gives no time | 60 | `YAK_THREADS_USAGE_LIMIT_FALLBACK_MINUTES` | `threads.usage_limit_fallback_minutes` |
 | Runner restarts after a crash before the turn fails | 3 | `YAK_THREADS_RUNNER_RESTART_CAP` | `threads.runner_restart_cap` |
-| Sub-threads awake at once under one parent | 3 | `YAK_THREADS_CHILD_AWAKE_LIMIT` | `threads.child_awake_limit` |
+| Sub-threads awake at once under one parent (0 means as many as fit) | 0 | `YAK_THREADS_CHILD_AWAKE_LIMIT` | `threads.child_awake_limit` |
+| Times a failed sub-thread starts again by itself before its requester is asked | 2 | `YAK_THREADS_FAILURE_RETRIES` | `threads.failure_retries` |
 | Stack alert: turns | 50 | `YAK_THREADS_STACK_ALERT_TURNS` | `threads.stack_alert_turns` |
 | Stack alert: hours | 3 | `YAK_THREADS_STACK_ALERT_HOURS` | `threads.stack_alert_hours` |
 | Stack alert: sub-threads | 12 | `YAK_THREADS_STACK_ALERT_CHILDREN` | `threads.stack_alert_children` |

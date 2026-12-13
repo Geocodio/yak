@@ -17,8 +17,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $message_id
  * @property int|null $yak_task_id
  * @property string $direction
+ * @property string|null $forward_fingerprint
  */
-#[Fillable(['message_id', 'yak_task_id', 'direction'])]
+#[Fillable(['message_id', 'yak_task_id', 'direction', 'forward_fingerprint'])]
 class EmailMessage extends Model
 {
     public const string DIRECTION_INBOUND = 'inbound';

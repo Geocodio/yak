@@ -255,7 +255,9 @@ export function QueuedMessages({
                             <>
                                 <Tooltip
                                     label={
-                                        !message.canSteer
+                                        message.source === 'stack'
+                                            ? 'Yak wrote this for the sub-threads. It starts after the current work.'
+                                            : !message.canSteer
                                             ? `${current.hint} A GitHub review waits for the follow-up, so the reviewer is asked to look again.`
                                             : message.mode === 'queue'
                                               ? canSteerNow
@@ -322,7 +324,7 @@ export function QueuedMessages({
                                         <ArrowUp size={12} />
                                     </IconButton>
                                 )}
-                                {canRaiseDecision && onRaiseDecision && canEdit && message.position != null && (
+                                {canRaiseDecision && onRaiseDecision && canEdit && message.position != null && message.source !== 'stack' && (
                                     <IconButton
                                         label="Raise a decision"
                                         onClick={() => (raisingId === message.id ? closeRaise() : (setRaisingId(message.id), setRaiseReason(''), setRaiseError(null)))}

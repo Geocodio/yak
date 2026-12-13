@@ -119,9 +119,9 @@ it('draws a workflow as a card with its phases', function () {
 
     visit(route('threads.show', $thread))
         ->assertSeeIn('[data-testid="agent-card-title"]', 'Workflow: screenshot-review')
-        ->assertSeeIn('[data-testid="agent-card-subtitle"]', '3 agents')
+        ->assertSeeIn('[data-testid="agent-card-subtitle"]', '3 helpers')
         ->assertSeeIn('[data-testid="workflow-phases"]', 'Capture · done')
-        ->assertSeeIn('[data-testid="workflow-phases"]', 'Review · 1 of 2 agents')
+        ->assertSeeIn('[data-testid="workflow-phases"]', 'Review · 1 of 2 helpers')
         ->assertSeeIn('[data-testid="workflow-phases"]', 'Report · waiting')
         ->assertNoJavaScriptErrors();
 });
@@ -140,7 +140,7 @@ it('shows an agent that only the live feed knows, and its progress', function ()
         ->assertNoJavaScriptErrors();
 });
 
-it('says "<agent> finished after <duration>. Claude continued." before the reply it started', function () {
+it('says "<agent> finished after <duration>. Yak continued." before the reply it started', function () {
     $agent = ThreadAgent::factory()->finished()->create(['thread_id' => Thread::factory(), 'task_id' => 'adone', 'tool_use_id' => 'toolu_done', 'description' => 'Build company mockups', 'duration_ms' => 544_000]);
     [$thread, $firstRun, $sequence] = agentThread($this->owner, $agent);
     $agent->forceFill(['thread_id' => $thread->id])->save();
@@ -152,7 +152,7 @@ it('says "<agent> finished after <duration>. Claude continued." before the reply
     $thread->forceFill(['event_sequence' => $sequence + 2])->save();
 
     visit(route('threads.show', $thread))
-        ->assertSeeIn('[data-testid="agent-continued-row"]', 'Build company mockups finished after 9m 04s. Claude continued.')
+        ->assertSeeIn('[data-testid="agent-continued-row"]', 'Build company mockups finished after 9m 04s. Yak continued.')
         ->assertSee('Six of the twelve mockups are in.')
         ->assertNoJavaScriptErrors();
 });
@@ -170,7 +170,7 @@ it('names every agent a merged follow-up run took in, in finish order', function
     $thread->forceFill(['event_sequence' => $sequence + 2])->save();
 
     visit(route('threads.show', $thread))
-        ->assertSeeIn('[data-testid="agent-continued-row"]', 'Build company mockups and Review the mockups finished. Claude continued.')
+        ->assertSeeIn('[data-testid="agent-continued-row"]', 'Build company mockups and Review the mockups finished. Yak continued.')
         ->assertScript('document.querySelectorAll(\'[data-testid="agent-continued-row"]\').length', 1)
         ->assertNoJavaScriptErrors();
 });
@@ -183,7 +183,7 @@ it('shows the running count above the composer, opens the panel and stops everyt
     ThreadAgent::factory()->finished()->create(['thread_id' => $thread->id]);
 
     visit(route('threads.show', $thread))
-        ->assertSeeIn('[data-testid="agents-bar-summary"]', '2 agents and 1 workflow running')
+        ->assertSeeIn('[data-testid="agents-bar-summary"]', '2 helpers and 1 workflow running')
         ->click('[data-testid="agents-stop-all"]')
         ->assertVisible('[data-testid="agents-stop-all-confirm"]')
         ->assertSeeIn('[data-testid="agents-stop-all-confirm"]', 'Stop all 3?')
@@ -205,7 +205,7 @@ it('shows the running count above the composer, opens the panel and stops everyt
     expect(ThreadAgent::query()->whereNotNull('stop_requested_at')->count())->toBe(3);
 });
 
-it('lists Claude, the nested agents and the sub-threads in the Agents panel', function () {
+it('lists Yak and the nested helpers in the Helpers panel, and leaves the sub-threads to the board', function () {
     $thread = Thread::factory()->private($this->owner)->create(['runner_state' => RunnerState::Idle]);
     $parent = ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aparent', 'description' => 'Build company mockups', 'total_tokens' => 41210, 'tool_uses' => 23, 'started_at' => now()->subMinutes(6)]);
     ThreadAgent::factory()->childOf($parent)->create(['task_id' => 'achild', 'description' => 'Check Widgets tokens']);
@@ -215,14 +215,13 @@ it('lists Claude, the nested agents and the sub-threads in the Agents panel', fu
 
     visit(route('threads.show', $thread))
         ->click('[data-testid="thread-dock-toggle-agents"]')
-        ->assertSeeIn('[data-testid="agents-main-row"]', 'Claude (this thread)')
-        ->assertSeeIn('[data-testid="agents-list"]', 'A helper Claude runs inside this thread. Same branch, same changes.')
-        ->assertSeeIn('[data-testid="agents-list"]', 'A separate thread with its own branch and PR. Open one to talk to it directly.')
+        ->assertSeeIn('[data-testid="agents-main-row"]', 'Yak (this thread)')
+        ->assertSeeIn('[data-testid="agents-list"]', 'A helper that runs inside this thread. Same branch, same changes.')
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="achild"]', 'started by Build company mockups')
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="adone"]', 'finished')
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="astopped"]', 'stopped')
-        ->assertSeeIn('[data-testid="agents-subthread-row"]', 'Widgets design tokens')
-        ->assertSeeIn('[data-testid="agents-subthread-row"]', 'branch widgets-tokens')
+        ->assertDontSeeIn('[data-testid="agents-list"]', 'Widgets design tokens')
+        ->assertPresent('[data-testid="thread-board"] [data-testid="board-row-toggle"]')
         ->assertNoJavaScriptErrors();
 });
 
@@ -260,7 +259,7 @@ it('sends a message to an agent and says Claude has not passed it on yet', funct
         ->fill('[data-testid="agent-message-input"]', 'Use the compact table style')
         ->click('[data-testid="agent-message-send"]')
         ->assertSeeIn('[data-testid="agent-message"]', 'Use the compact table style')
-        ->assertSeeIn('[data-testid="agent-message"]', 'Waiting for Claude to pass it on')
+        ->assertSeeIn('[data-testid="agent-message"]', 'Waiting for Yak to pass it on')
         ->assertValue('[data-testid="agent-message-input"]', '')
         ->assertNoJavaScriptErrors();
 });
@@ -289,7 +288,7 @@ it('says Claude passed a message on once it has', function () {
     visit(route('threads.show', $thread))
         ->click('[data-testid="thread-dock-toggle-agents"]')
         ->click('[data-testid="agent-row"][data-agent-id="aone"]')
-        ->assertSeeIn('[data-testid="agent-message-passed"]', 'Claude passed it on')
+        ->assertSeeIn('[data-testid="agent-message-passed"]', 'Yak passed it on')
         ->assertNoJavaScriptErrors();
 });
 
@@ -299,7 +298,7 @@ it('tells a thread without agents that Claude\'s helpers will show here', functi
     visit(route('threads.show', $thread))
         ->assertMissing('[data-testid="agents-bar"]')
         ->click('[data-testid="thread-dock-toggle-agents"]')
-        ->assertSeeIn('[data-testid="agents-empty"]', 'No agents yet. When Claude starts helpers, they show here.')
+        ->assertSeeIn('[data-testid="agents-empty"]', 'No helpers yet. When Yak starts helpers, they show here.')
         ->assertNoJavaScriptErrors();
 });
 
@@ -309,7 +308,7 @@ it('works on a phone: the Agents tab lists agents and a tap opens one with a way
     $agent->forceFill(['thread_id' => $thread->id])->save();
 
     visit(route('threads.show', $thread))->on()->mobile()
-        ->assertSeeIn('[data-testid="agents-bar-summary"]', '1 agent running')
+        ->assertSeeIn('[data-testid="agents-bar-summary"]', '1 helper running')
         ->wait(1)
         ->click('[data-testid="agents-bar-view"]')
         ->assertVisible('[data-testid="agents-panel"]')

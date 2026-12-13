@@ -9,6 +9,7 @@ use App\Http\Resources\ThreadPageData;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\ThreadAccess;
@@ -79,15 +80,78 @@ final class OpenPullRequest
         }
 
         ThreadPublishGuard::assertAcknowledged($thread, $acknowledgedPrivatePublish);
+        ThreadPublishGuard::acknowledge($thread);
 
         // Threads started from the dashboard or by teleport keep their branch on the thread, not on the task.
         $task = $thread->pullRequestTask();
         $branch = $task->branch_name ?? $thread->branch;
 
+        if (blank($branch)) {
+            $branch = $this->startBranchAfterGate($thread);
+        }
+
         if ($task === null || blank($branch)) {
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
         }
 
+        return $this->start($thread, $task, (string) $branch);
+    }
+
+    /**
+     * After a turn that left commits ahead of the default branch on a thread that had none (a research thread that grew
+     * changes), the pull request opens through the same path as the button. A private thread waits for its owner's click;
+     * a click on the main thread counts for its sub-threads as well.
+     */
+    public function openAfterTurn(Thread $thread): void
+    {
+        $waitsForOwner = $thread->isPrivate() && (! $thread->isChild() || ThreadPublishGuard::holdsBack($thread));
+
+        if ($waitsForOwner || $thread->isWorkspaceOnly() || blank($thread->branch) || $thread->unpushed_commits_error !== null) {
+            return;
+        }
+
+        $task = $thread->pullRequestTask();
+
+        if ($task === null || $task->pr_url !== null || ThreadPageData::pullRequest($thread) !== null || ($this->opening->stateFor($thread)['state'] ?? null) !== null) {
+            return;
+        }
+
+        if (! app(EnsurePushedBranch::class)->primaryHasCommitsAhead($thread)) {
+            return;
+        }
+
+        $this->start($thread, $task, (string) $thread->branch);
+    }
+
+    /**
+     * A thread with commits and no branch gets its branch only now: the owner has confirmed the publish.
+     *
+     * @throws ThreadActionRefused
+     */
+    private function startBranchAfterGate(Thread $thread): ?string
+    {
+        try {
+            if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
+                return null;
+            }
+
+            $branch = app(EnsurePushedBranch::class)->startBranchIfCommitsAhead($thread);
+        } catch (SandboxCommandFailed $failure) {
+            throw ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, 'Yak could not create the branch: ' . $failure->getMessage());
+        }
+
+        if ($branch !== null && $thread->unpushed_commits_error !== null) {
+            $thread->forceFill(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
+        }
+
+        return $branch;
+    }
+
+    /**
+     * @return 'opening'
+     */
+    private function start(Thread $thread, YakTask $task, string $branch): string
+    {
         if ($task->branch_name === null) {
             ShortLockWait::threadTransaction(fn () => $task->update(['branch_name' => $branch]));
         }

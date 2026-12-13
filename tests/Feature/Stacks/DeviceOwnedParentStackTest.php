@@ -49,7 +49,7 @@ it('keeps children working and queues results in stack_messages for a device-own
     expect(StackMessage::query()->where('thread_id', $this->parent->id)->count())->toBe(0);
 
     event(new TurnCompleted(deviceChildRun($other, result: 'Also done.')));
-    $failing = Thread::factory()->child($this->parent)->create(['name' => 'broken', 'kind' => ThreadKind::Research]);
+    $failing = Thread::factory()->child($this->parent)->create(['name' => 'broken', 'kind' => ThreadKind::Research, 'failure_retries' => 2]);
     YakTask::factory()->create(['thread_id' => $failing->id]);
     event(new TurnFailed(deviceChildRun($failing, TurnState::Failed)));
 

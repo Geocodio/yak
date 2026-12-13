@@ -19,7 +19,7 @@ export function NoteSetCard({ noteSet, notes, isLayerOn, onShowPin }: Props) {
         <div className="mt-1 flex flex-col gap-0.5 rounded-card border border-hair bg-panel-2/40 px-3 py-2" data-testid="note-set-card">
             <p className="flex items-center gap-1.5 text-[12px] font-medium text-body">
                 <MapPin size={12} className="text-muted" aria-hidden />
-                {count} {count === 1 ? 'note' : 'notes'} for Claude
+                {count} {count === 1 ? 'note' : 'notes'} for Yak
             </p>
             {noteSet.notes.map((item) => {
                 const stored = notes.find((note) => note.id === item.id);

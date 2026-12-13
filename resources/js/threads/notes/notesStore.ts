@@ -13,6 +13,7 @@ export type NotesFetcher = {
     update(threadId: string, id: number, body: string): Promise<ThreadNote>;
     remove(threadId: string, id: number): Promise<void>;
     send(threadId: string, sendKey: string): Promise<void>;
+    sendNow(threadId: string, id: number, sendKey: string): Promise<void>;
 };
 
 export type NotesSnapshot = { threadId: string | null; notes: ThreadNote[]; waitingSendKeys: string[]; isLoading: boolean; error: string | null };
@@ -93,6 +94,12 @@ export function createNotesStore(fetcher: NotesFetcher) {
 
         async send(threadId: string, sendKey: string): Promise<void> {
             await fetcher.send(threadId, sendKey);
+            await this.load(threadId);
+        },
+
+        /** Sends one note by itself; the others stay on the list. */
+        async sendNow(threadId: string, id: number, sendKey: string): Promise<void> {
+            await fetcher.sendNow(threadId, id, sendKey);
             await this.load(threadId);
         },
     };

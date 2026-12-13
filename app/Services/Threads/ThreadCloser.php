@@ -7,16 +7,20 @@ use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\StackBranchCleanup;
+use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
 use App\Services\Threads\Contracts\BrokerStreams;
 
 /**
- * Closes a thread for good: its sandbox is destroyed and its channel is
- * forgotten. A closed thread never reopens. A thread owned by a local
- * machine outlives idleness and closes only when its pull request ends.
+ * Closes a thread: its sandbox is destroyed and its channel is forgotten.
+ * Yak never closes a thread on its own while its family has work left (ThreadFamilyWork).
+ * A thread owned by a local machine outlives idleness and closes only when its pull request ends.
  */
 class ThreadCloser
 {
+    /** Closes that Yak decides on its own. A person can always close by hand. */
+    private const AUTOMATIC_REASONS = ['idle', 'terminal', 'pr_merged', 'pr_closed'];
+
     public function __construct(
         private readonly ThreadSandbox $sandbox,
         private readonly BrokerStreams $streams,
@@ -31,6 +35,10 @@ class ThreadCloser
         }
 
         if ($reason === 'idle' && $thread->owner_side === ThreadOwnerSide::Device) {
+            return;
+        }
+
+        if (in_array($reason, self::AUTOMATIC_REASONS, true) && app(ThreadFamilyWork::class)->reasonToStayOpen($thread) !== null) {
             return;
         }
 
@@ -55,6 +63,9 @@ class ThreadCloser
         $channel = "threads:{$thread->id}";
         $this->streams->unregister($channel);
         $this->streams->delete($channel);
+
+        // The rest of the stack may have waited only for this sub-thread.
+        app(StackProgress::class)->check($thread->root_thread_id);
 
         // An idle close keeps child branches: nothing was merged, so they may hold the only copy of the work.
         if ($thread->isRoot() && $reason !== 'idle') {

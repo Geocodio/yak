@@ -5,6 +5,17 @@ import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
+import type {
+    AutomationCard,
+    ChecklistItem,
+    ClosedInfo,
+    ConnectionRequest,
+    OpenQuestion,
+    PullRequestLink,
+    Step,
+    ThreadBoard,
+    WaitingForPlace,
+} from '@/types/redesign';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
@@ -129,7 +140,7 @@ export type EarlierWalkthrough = {
     /** The thread event the recording ended at; the card sits after the reply up to it. */
     anchorSequence: number | null;
     recordedAt: string | null;
-    video: { url: string; thumbnailUrl: string | null; durationSeconds: number; chapters: { title: string; startSeconds: number }[] } | null;
+    video: { url: string; thumbnailUrl: string | null; durationSeconds: number; width: number | null; height: number | null; chapters: { title: string; startSeconds: number }[] } | null;
     screenshots: { url: string; caption: string | null }[];
 };
 
@@ -145,9 +156,10 @@ export type ThreadWalkthrough = {
     isOutdated: boolean;
     isRecording: boolean;
     isRendering: boolean;
-    video: { url: string; thumbnailUrl: string | null; durationSeconds: number; chapters: { title: string; startSeconds: number }[] } | null;
+    video: { url: string; thumbnailUrl: string | null; durationSeconds: number; width: number | null; height: number | null; chapters: { title: string; startSeconds: number }[] } | null;
     screenshots: { url: string; caption: string | null }[];
     isInPullRequest: boolean;
+    canOpenPullRequest: boolean;
     isRenderFailed: boolean;
     renderError: string | null;
     canRetryRender: boolean;
@@ -345,6 +357,32 @@ export type ThreadPageData = {
     agents: ThreadAgentsData;
     /** Web only: the slash commands the composer offers, Yak's own first. */
     slashCommands: SlashCommandsData;
+    /** Web only: the plan board of a main thread, or null while it has no plan. */
+    board: ThreadBoard | null;
+    /** Web only: the steps the agent reports for its current work. */
+    steps: Step[];
+    /** Web only: what a person still has to look at before the work is done. */
+    checklist: ChecklistItem[];
+    /** Web only: questions at the end of a reply that nobody answered yet. */
+    openQuestions: OpenQuestion[];
+    /** Web only: the place in line while the thread waits for a sandbox, or null. */
+    waitingForPlace: WaitingForPlace | null;
+    /** Web only: why and when the thread closed, or null while it is open. */
+    closedInfo: ClosedInfo | null;
+    /** Web only: pull requests of this thread and its sub-threads that are not merged or closed; loaded when the close dialog opens. */
+    openPullRequestCount?: number;
+    /** Web only: sign-in and sensitive-connection cards. */
+    connectionRequests: ConnectionRequest[];
+    /** Web only: the automation this thread proposed, or null. */
+    automationCard: AutomationCard | null;
+    /** Web only: the sidebar tab that holds this thread, or null while the list stays as it is. */
+    listTab: string | null;
+    /** Web only: the event sequence the viewer had read before this visit; null for a first visit. */
+    lastReadSequence: number | null;
+    /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
+    familyPullRequests: PullRequestLink[];
+    /** Web only: true while the thread works in the workspace without a repository. */
+    isWithoutRepository: boolean;
     /** Web only: the run and entry a `?log=` link names, or null. */
     openLog: { runId: string; entryId: number | null } | null;
 };
@@ -486,7 +524,15 @@ export type ThreadMessage = {
     readAfterSequence: number | null;
     attachmentIds: number[];
     bodyHtml: string;
+    /** The request of an email thread read as an email; only on the first message, null for other channels. */
+    email?: EmailRequest | null;
     attachments: AttachmentData[];
+};
+
+/** The note first, then the forwarded mail with its own header. Both bodies are escaped HTML with line breaks and lists. */
+export type EmailRequest = {
+    noteHtml: string;
+    forwarded: { from: string | null; date: string | null; subject: string | null; bodyHtml: string } | null;
 };
 
 export type ThreadComposer = {
@@ -588,6 +634,8 @@ export type NewThreadPageData = {
     };
     defaultRepo: string | null;
     emailToYakAddress: string | null;
+    /** The closed thread this one continues, or null. */
+    follows?: { id: string; title: string; isPrivate: boolean } | null;
 };
 
 export type StartRepositoryRole = 'changes' | 'context';

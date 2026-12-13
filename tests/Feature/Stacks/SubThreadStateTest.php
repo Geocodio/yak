@@ -110,7 +110,7 @@ it('publishes a failure with its reason', function () {
 
 it('starts the waiting sub-thread when the person raises the limit by one', function () {
     Queue::fake();
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
     $root = Thread::factory()->create(['child_awake_limit' => 1]);
     Thread::factory()->child($root)->create(['sandbox_state' => ThreadSandboxState::Running]);
     $waiting = Thread::factory()->child($root)->create(['queued_for_slot_at' => now()]);

@@ -94,13 +94,13 @@ it('refuses without running incus', function (Closure $arrange) {
     Process::assertNothingRan();
 })->with([
     'not configured' => [fn () => config(['yak.datasets.s3.secret' => ''])],
-    'over the cap' => [fn () => Dataset::factory()->create(['repository_id' => Repository::query()->first()->id, 'size_cap_gb' => 10])],
+    'over the cap' => [fn () => Dataset::factory()->create(['repository_id' => Repository::query()->where('slug', 'demo')->value('id'), 'size_cap_gb' => 10])],
     'pool at watermark' => [function () {
         config(['yak.threads.pool_watermark_percent' => 80]);
         app(SandboxManager::class)->poolPercent = 80.0;
     }],
     'two cloned versions' => [function () {
-        $dataset = Dataset::factory()->create(['repository_id' => Repository::query()->first()->id]);
+        $dataset = Dataset::factory()->create(['repository_id' => Repository::query()->where('slug', 'demo')->value('id')]);
         foreach (['v1', 'v2'] as $name) {
             $version = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => $name, 'status' => DatasetVersionStatus::Ready]);
             DatasetClone::factory()->create(['dataset_version_id' => $version->id]);

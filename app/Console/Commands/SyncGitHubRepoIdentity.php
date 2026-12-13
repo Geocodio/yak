@@ -23,7 +23,7 @@ class SyncGitHubRepoIdentity extends Command
         }
 
         $dryRun = (bool) $this->option('dry-run');
-        $repositories = Repository::all();
+        $repositories = Repository::selectable()->get();
 
         if ($repositories->isEmpty()) {
             $this->components->info('No repositories to sync.');

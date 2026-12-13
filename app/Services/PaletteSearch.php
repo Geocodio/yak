@@ -102,7 +102,7 @@ class PaletteSearch
      */
     private function repositories(string $pattern): array
     {
-        $repositories = Repository::query()
+        $repositories = Repository::query()->selectable()
             ->where(fn (Builder $match) => $match
                 ->whereRaw("lower(slug) like ? escape '!'", [$pattern])
                 ->orWhereRaw("lower(name) like ? escape '!'", [$pattern]))

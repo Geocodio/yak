@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Log;
@@ -28,6 +29,16 @@ class UnpushedCommits
     public function push(Thread $thread): void
     {
         try {
+            if ((blank($thread->branch) || ThreadPublishGuard::holdsBack($thread)) && ThreadPublishGuard::requiresAcknowledgement($thread) && $this->pushedBranch->isWaitingForPrivatePublish($thread)) {
+                $thread->forceFill([
+                    'unpushed_commits_error' => 'These changes stay in the sandbox until you open the pull request.',
+                    'unpushed_commits_attempts' => self::SWEEP_ATTEMPTS,
+                    'unpushed_commits_at' => now(),
+                ])->save();
+
+                return;
+            }
+
             $isPushed = $this->pushedBranch->pushPrimaryIfBehind($thread);
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not push the thread branch', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
@@ -43,7 +54,7 @@ class UnpushedCommits
 
         // The pushed commit starts a new CI run, so an earlier result no longer describes the branch.
         if ($isPushed) {
-            $thread->repositories()->where('role', RepositoryRole::Primary)->whereNotNull('ci_status')->update(['ci_status' => 'running']);
+            $thread->repositories()->where('role', RepositoryRole::Primary)->whereNotNull('ci_status')->get()->each(fn (ThreadRepository $row) => $row->forceFill(['ci_status' => 'running'])->save());
         }
 
         if ($thread->unpushed_commits_error !== null) {

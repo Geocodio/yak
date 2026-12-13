@@ -22,7 +22,8 @@ export type FileTree = {
 };
 
 /** Loads one directory per expansion. The scope root is the empty path. */
-export function useFileTree(threadId: string, scope: FileScope): FileTree {
+/** `repo` names another repository of the thread; null reads the primary one. */
+export function useFileTree(threadId: string, scope: FileScope, repo: string | null = null): FileTree {
     const [entriesByDirectory, setEntriesByDirectory] = useState<Record<string, FileEntryData[]>>({});
     const [root, setRoot] = useState('');
     const [changedPaths, setChangedPaths] = useState<string[]>([]);
@@ -35,7 +36,7 @@ export function useFileTree(threadId: string, scope: FileScope): FileTree {
     const load = useCallback(
         (path: string) => {
             setIsLoading(true);
-            const query = new URLSearchParams({ scope, path });
+            const query = new URLSearchParams({ scope, path, ...(repo === null ? {} : { repo }) });
             fetchJson<FileTreeResponse>(`/threads/${threadId}/files?${query}`)
                 .then(({ status, body }) => {
                     if (status === 200 && body.entries) {
@@ -57,7 +58,7 @@ export function useFileTree(threadId: string, scope: FileScope): FileTree {
                 .catch(() => setError('Request failed'))
                 .finally(() => setIsLoading(false));
         },
-        [threadId, scope],
+        [threadId, scope, repo],
     );
 
     useEffect(() => {

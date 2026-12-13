@@ -91,3 +91,36 @@ it('skips the branch merge for a repo child and reports its pull request url', f
         ->toContain('https://github.com/acme/website/pull/9')
         ->toContain('Do not merge it into your branch');
 });
+
+it('never asks the main thread to merge the branch of a part that has its own pull request', function (TurnState $state) {
+    $part = Thread::factory()->child($this->parent)->create([
+        'repo' => 'acme/widgets',
+        'kind' => ThreadKind::Implement,
+        'branch' => 'yak/yak/parent/api',
+        'opens_pull_request' => true,
+        'failure_retries' => 2,
+        'sandbox_container' => 'yak-thread-part',
+        'sandbox_state' => ThreadSandboxState::Running,
+    ]);
+    $task = YakTask::factory()->create(['thread_id' => $part->id, 'repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/4']);
+    $run = TaskRun::factory()->create(['thread_id' => $part->id, 'yak_task_id' => $task->id, 'turn_state' => $state, 'last_result_event' => ['result' => 'Built the API.']]);
+    foreach ([" M a.php\n", "1\n", '', '', '', "abc123\n"] as $output) {
+        $this->sandbox->queueExecResult(Process::result($output));
+    }
+
+    $state === TurnState::Completed
+        ? app(ChildOutcomeRecorder::class)->recordFinished($part, $run)
+        : app(ChildOutcomeRecorder::class)->recordFailed($part, $run);
+
+    expect(StackThreadMessage::query()->sole()->branch)->toBeNull();
+})->with(['finished' => TurnState::Completed, 'failed' => TurnState::Failed]);
+
+it('says nothing about a pull request for research in another repository', function () {
+    $research = Thread::factory()->child($this->parent)->create(['repo' => 'acme/website', 'kind' => ThreadKind::Research, 'branch' => null]);
+    $task = YakTask::factory()->create(['thread_id' => $research->id, 'repo' => 'acme/website']);
+    $run = TaskRun::factory()->create(['thread_id' => $research->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed, 'last_result_event' => ['result' => 'It uses a queue.']]);
+
+    app(ChildOutcomeRecorder::class)->recordFinished($research, $run);
+
+    expect(StackThreadMessage::query()->sole()->text)->toBe('It uses a queue.');
+});

@@ -429,7 +429,7 @@ it('shows that the person asked Claude to decide', function () {
 
     $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['decide' => true]);
 
-    expect(answerMessages($thread, $user)[0]['text'])->toBe('Asked Claude to decide');
+    expect(answerMessages($thread, $user)[0]['text'])->toBe('Asked Yak to decide');
 });
 
 it('shows the answer given in the composer', function () {
@@ -537,7 +537,7 @@ it('queues the files of an answer that Claude cannot take now, and shows them li
         'attachment_refs' => ['Image #1'],
     ], ['Accept' => 'application/json'])
         ->assertOk()
-        ->assertJson(['status' => 'queued', 'notice' => 'Your files go to Claude with the next message.']);
+        ->assertJson(['status' => 'queued', 'notice' => 'Your files go to Yak with the next message.']);
 
     $queued = PendingSteeringMessage::query()->sole();
     $attachment = TaskAttachment::query()->sole();
@@ -566,7 +566,7 @@ it('tells the app that the files of an answer are queued', function () {
         'send_key' => (string) Str::uuid(),
     ], phoneHeadersFor($user))
         ->assertOk()
-        ->assertJson(['status' => 'queued', 'notice' => 'Your files go to Claude with the next message.']);
+        ->assertJson(['status' => 'queued', 'notice' => 'Your files go to Yak with the next message.']);
 
     $queued = PendingSteeringMessage::query()->sole();
     $row = collect(ThreadMessagesData::for($thread, $user))->firstWhere('id', 'queued-message-' . $queued->id);

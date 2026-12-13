@@ -10,7 +10,7 @@ export function NoPullRequestsState({ expectations }: { expectations: string[] }
             <GitPullRequest size={28} aria-hidden className="text-muted" />
             <h3 className="text-[14px] font-semibold text-body">No pull requests yet</h3>
             <p className="max-w-[320px] text-[13px] text-muted">
-                When Claude finishes, Yak opens one pull request in each repo that changed. They link to each other and list the order to merge them in.
+                When Yak finishes, Yak opens one pull request in each repo that changed. They link to each other and list the order to merge them in.
             </p>
             {expectations.length > 0 && (
                 <div className="w-full rounded-card border border-hair bg-panel-2 px-3 py-2.5 text-left" data-testid="pull-requests-expectations">

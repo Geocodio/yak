@@ -164,7 +164,7 @@ it('opens the shared file in the dock with the version pill and the idle hint', 
 
     $page->assertSeeIn('[data-testid="shared-file-version-pill"]', 'Shared file')
         ->assertDontSeeIn('[data-testid="shared-file-version-pill"]', 'Version')
-        ->assertSeeIn('[data-testid="notes-hint"]', 'Turn on Add note or press N, then click anything to leave a note for Claude')
+        ->assertSeeIn('[data-testid="notes-hint"]', 'Turn on Add note or press N, then click anything to leave a note for Yak')
         ->assertAttribute('[data-testid="notes-hint"]', 'data-hint', 'idle')
         ->assertAttribute('[data-testid="note-mode-toggle"]', 'title', 'Add note (N)')
         ->assertAttribute(SHARED_PREVIEW_FRAME, 'sandbox', 'allow-scripts')

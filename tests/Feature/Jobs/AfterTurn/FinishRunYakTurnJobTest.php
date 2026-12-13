@@ -117,7 +117,7 @@ it('fails a turn that ended without a result', function () {
     runFinisher($run);
 
     expect($task->refresh()->status)->toBe(TaskStatus::Failed)
-        ->and($task->error_log)->toContain('without a result');
+        ->and($task->error_log)->toContain('without sending a result');
 });
 
 it('leaves a terminal task alone', function () {

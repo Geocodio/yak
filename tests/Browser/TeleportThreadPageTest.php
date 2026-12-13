@@ -18,6 +18,7 @@ it('shows the teleport dialog with the command for a Yak-owned thread', function
 
     // The button sits in the environment panel, which renders once its request has answered.
     waitUntilPresent($page, '[data-testid="teleport-button"]');
+    $page->click('[data-testid="overview-fold-summary"]');
     $page->click('@teleport-button')
         ->assertVisible('@teleport-dialog')
         ->assertSeeIn('@teleport-dialog', 'Only committed work travels')
@@ -36,6 +37,7 @@ it('shows the Teleport setup instead of the command when the person has no compu
 
     $page = visit(route('threads.show', $thread));
     waitUntilPresent($page, '[data-testid="teleport-button"]');
+    $page->click('[data-testid="overview-fold-summary"]');
     $page->click('@teleport-button')
         ->assertVisible('@teleport-dialog')
         ->assertPresent('[data-testid="teleport-install-command"]')
@@ -68,6 +70,7 @@ it('shows the teleport to Yak dialog with the slash command on a device-owned th
 
     $page = visit(route('threads.show', $thread));
     waitUntilPresent($page, '[data-testid="teleport-up"]');
+    $page->click('[data-testid="overview-fold-summary"]');
     $page->click('@teleport-up')
         ->assertVisible('@teleport-dialog')
         ->assertSeeIn('@teleport-command', '/yak:yak teleport')

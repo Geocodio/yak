@@ -805,7 +805,7 @@ it('counts a teammate\'s note that is still being written in the tray', function
         openLiveFile($priyaPage, $file);
         test()->actingAs($jonas);
         openLiveFile($jonasPage, $file);
-        $jonasPage->wait(1)->assertSeeIn('[data-testid="notes-tray"]', 'for Claude')->assertMissing('[data-testid="notes-tray-writing"]');
+        $jonasPage->wait(1)->assertSeeIn('[data-testid="notes-tray"]', 'for Yak')->assertMissing('[data-testid="notes-tray-writing"]');
         test()->actingAs($priya);
 
         startLiveDraft($priyaPage, 'Make the amount bold');
@@ -815,7 +815,7 @@ it('counts a teammate\'s note that is still being written in the tray', function
             ->screenshot(filename: "step-11-tray-writing-{$theme}");
 
         $priyaPage->click('[data-testid="note-editor-save"]')->wait(1.5);
-        $jonasPage->assertMissing('[data-testid="notes-tray-writing"]')->assertSeeIn('[data-testid="notes-tray"]', 'for Claude');
+        $jonasPage->assertMissing('[data-testid="notes-tray-writing"]')->assertSeeIn('[data-testid="notes-tray"]', 'for Yak');
     });
 })->with(['light', 'dark']);
 

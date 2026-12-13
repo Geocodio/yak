@@ -6,6 +6,7 @@ import {
     renderMarkdown,
     renderStreamingMarkdown,
     stripClarificationBlock,
+    withoutInternalLines,
 } from './streamingMarkdown.ts';
 
 const directory = new URL('../../../../tests/Fixtures/markdown-parity/', import.meta.url);
@@ -94,4 +95,16 @@ test('never formats a marker that cannot open, and never adds a closer the sourc
     assert.equal(renderStreamingMarkdown('Then a*b sta'), '<p>Then a*b sta</p>');
     assert.match(renderStreamingMarkdown('and ~~stru'), /<del>stru<\/del>/);
     assert.match(renderStreamingMarkdown('and **bol'), /<strong>bol<\/strong>/);
+});
+
+test('the lines the agent writes for itself never show while a reply arrives', () => {
+    const full = 'Fixed the export.\n\nVisual capture: done\n\n\u{1F916} Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Agent <noreply@example.com>\nClaude-Session: https://claude.ai/code/session_01AbC\nhttps://claude.ai/code/session_01AbC\n\nThe tests pass.';
+
+    for (let length = 0; length <= full.length; length++) {
+        const shown = textOf(renderStreamingMarkdown(full.slice(0, length)));
+        assert.doesNotMatch(shown, /Visual|Generated|Co-Au|Claude|session_/, `@${length}`);
+    }
+
+    assert.equal(withoutInternalLines(full).replace(/\n+/g, ' '), 'Fixed the export. The tests pass.');
+    assert.equal(withoutInternalLines('I turned the Visual capture: step off.'), 'I turned the Visual capture: step off.');
 });

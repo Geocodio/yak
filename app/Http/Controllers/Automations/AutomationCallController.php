@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Controllers\Automations;
+
+use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
+use App\Enums\AutomationTrigger;
+use App\Http\Controllers\Controller;
+use App\Models\Automation;
+use App\Services\Automations\AutomationRunner;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+
+/**
+ * The secret address of an automation that another tool calls. The body, up to 16 KB, reaches the agent as data from outside.
+ */
+class AutomationCallController extends Controller
+{
+    public const BODY_LIMIT_BYTES = 16384;
+
+    public const CALLS_PER_HOUR = 30;
+
+    public function __invoke(Request $request, string $token, AutomationRunner $runner): JsonResponse
+    {
+        $automation = Automation::query()
+            ->where('call_token_hash', hash('sha256', $token))
+            ->where('trigger', AutomationTrigger::Call)
+            ->where('is_active', true)
+            ->first();
+
+        abort_if($automation === null, 404);
+
+        if (strlen($request->getContent()) > self::BODY_LIMIT_BYTES) {
+            return response()->json(['message' => 'The body is larger than 16 KB.'], 413);
+        }
+
+        $key = "automation-call:{$automation->id}";
+
+        if (RateLimiter::tooManyAttempts($key, self::CALLS_PER_HOUR)) {
+            return response()->json(['message' => 'Too many calls this hour.'], 429);
+        }
+
+        RateLimiter::hit($key, 3600);
+
+        $body = $request->getContent();
+        $decoded = json_decode($body, true);
+        $incidentKey = is_array($decoded) && is_scalar($decoded['key'] ?? null) ? mb_substr((string) $decoded['key'], 0, 64) : null;
+        $run = $runner->start($automation, AutomationRunReason::Call, $body === '' ? null : $body, $incidentKey);
+
+        return response()->json(['run' => $run->id, 'state' => $run->state === AutomationRunState::Skipped ? 'skipped' : 'started'], 202);
+    }
+}

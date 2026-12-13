@@ -51,7 +51,7 @@ class StoppedTaskReplies
         }
 
         /** @var list<string> $activeSlugs */
-        $activeSlugs = Repository::where('is_active', true)->pluck('slug')->all();
+        $activeSlugs = Repository::selectable()->where('is_active', true)->pluck('slug')->all();
 
         if (! in_array($task->repo, $activeSlugs, true)) {
             return $this->chooseRepository($task, $message, $activeSlugs);

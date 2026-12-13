@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Http\Resources\Redesign;
+
+use App\Http\Resources\AutomationRowData;
+use App\Models\Automation;
+use App\Models\Connection;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Automations\AutomationAccess;
+use App\Services\Automations\ConnectionToolKind;
+use App\Services\Connections\ConnectionAccess;
+use Illuminate\Support\Str;
+
+/**
+ * The automation that this thread proposed. The array shape is the source of truth for `AutomationCard` in `resources/js/types/redesign.ts`.
+ *
+ * @phpstan-type AutomationCard array{id: string, name: string, trigger: string, triggerText: string, what: string, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, isAllowed: bool}>, url: string}
+ */
+final class ThreadAutomationData
+{
+    /**
+     * Null while the thread proposed no automation.
+     *
+     * @return AutomationCard|null
+     */
+    public static function for(Thread $thread, User $viewer): ?array
+    {
+        $automation = Automation::query()->where('thread_id', $thread->id)->latest('id')->first();
+
+        if ($automation === null) {
+            return null;
+        }
+
+        $access = app(AutomationAccess::class);
+        $canChange = $access->canChange($automation, $viewer);
+
+        // The card shows what the Automations page would show this person; a draft of this thread is theirs to see.
+        if (! $canChange && ! $access->visibleTo(Automation::query()->whereKey($automation->id), $viewer)->exists()) {
+            return null;
+        }
+
+        $canTurnOn = $canChange && ! $automation->is_active && ($automation->is_draft || $automation->paused_reason !== null);
+
+        return [
+            'id' => $automation->public_id,
+            'name' => $automation->name,
+            'trigger' => $automation->trigger->value,
+            'triggerText' => AutomationRowData::triggerText($automation),
+            'what' => $automation->prompt,
+            'isActive' => $automation->is_active,
+            'canTurnOn' => $canTurnOn,
+            'writeTools' => $canTurnOn ? self::writeTools($automation, $viewer) : [],
+            'url' => route('automations.index'),
+        ];
+    }
+
+    /**
+     * The tools of the connections the viewer may use that change something, so the card can let the person allow them by name.
+     *
+     * @return list<array{name: string, label: string, isAllowed: bool}>
+     */
+    private static function writeTools(Automation $automation, User $viewer): array
+    {
+        $access = app(ConnectionAccess::class);
+        $toolKind = app(ConnectionToolKind::class);
+        $tools = [];
+
+        foreach (Connection::query()->where('is_active', true)->orderBy('name')->get() as $connection) {
+            if (! $access->mayUse($viewer, $connection)) {
+                continue;
+            }
+
+            foreach ($connection->tools ?? [] as $tool) {
+                if ($toolKind->isRead($connection, $tool['name'])) {
+                    continue;
+                }
+
+                $name = ConnectionToolKind::writeName($connection, $tool['name']);
+                $tools[] = ['name' => $name, 'label' => Str::ucfirst(Str::lower(Str::headline($tool['name']))) . " in {$connection->name}", 'isAllowed' => in_array($name, $automation->allowed_writes, true)];
+            }
+        }
+
+        return $tools;
+    }
+}

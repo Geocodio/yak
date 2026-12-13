@@ -18,7 +18,7 @@ export const start = (extra = {}) => ({
 
 // Fake SDK surface: tool() and createSdkMcpServer() return plain descriptors the tests can inspect.
 // The real tool() takes a zod raw shape, so the fake wraps it into an object schema for parse().
-export const fakeTool = (name, description, shape, handler) => ({ name, description, schema: z.object(shape), handler });
+export const fakeTool = (name, description, shape, handler, extras = {}) => ({ name, description, schema: z.object(shape), handler, alwaysLoad: extras.alwaysLoad === true });
 export const fakeCreateSdkMcpServer = ({ name, tools }) => ({ type: 'sdk', name, instance: { tools } });
 
 export function createHarness({ messages = [], throwAfter = null, stopTask = async () => {}, supportedCommands = [], environment = { GH_TOKEN: SECRET }, yakTools, runnerOptions = {} } = {}) {

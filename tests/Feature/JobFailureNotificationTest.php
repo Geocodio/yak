@@ -41,11 +41,11 @@ test('the run finisher tells the source when the turn fails', function () {
 
     expect($task->refresh()->status)->toBe(TaskStatus::Failed);
     expect($task->refresh()->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($task->error_log)->toContain('without a result');
+        ->and($task->error_log)->toContain('without sending a result');
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error
         && $job->personalize === false
         && $job->stop?->kind === StopKind::YakStopped
-        && str_contains($job->stop->detail, 'without a result'));
+        && str_contains($job->stop->detail, 'without sending a result'));
 });
 
 test('the run finisher tells the source when an exception fails the turn', function () {

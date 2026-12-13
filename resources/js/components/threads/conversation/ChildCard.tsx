@@ -1,9 +1,11 @@
 import { Button } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { RunAgainDialog } from '@/components/threads/stack/RunAgainDialog';
 import { KindIcon } from '@/components/threads/stack/KindIcon';
 import { StatePill } from '@/components/threads/stack/StatePill';
 import { show } from '@/routes/threads';
+import { useSubThreadLinkClick } from '@/threads/dock/SubThreadPanel';
 import { childDisplayState } from '@/threads/panels/agents/agentsState';
 import { drop, split, takeOver } from '@/routes/threads/stack';
 import type { ConversationItem } from './conversationItem';
@@ -16,6 +18,8 @@ import { MergeDecisionFold } from './MergeDecisionFold';
 export function ChildCard({ item, canDrive }: { item: ConversationItem; canDrive: boolean }) {
     const child = item.child === undefined ? undefined : { ...item.child, state: childDisplayState(item.child.state, item.child.kind) };
     const [hasActed, setHasActed] = useState(false);
+    const [isRunningAgain, setIsRunningAgain] = useState(false);
+    const onOpenClick = useSubThreadLinkClick(item.child?.childThreadId ?? '');
 
     if (!child) {
         return null;
@@ -59,15 +63,17 @@ export function ChildCard({ item, canDrive }: { item: ConversationItem; canDrive
                         {child.filesChanged} {child.filesChanged === 1 ? 'file' : 'files'} <span className="text-ok">+{child.additions ?? 0}</span> <span className="text-fail">-{child.deletions ?? 0}</span>
                     </span>
                 )}
-                <Link href={show.url(child.childThreadId)} className="text-[12px] text-accent-text hover:underline" data-testid="child-card-open">Open</Link>
+                <Link href={show.url(child.childThreadId)} onClick={onOpenClick} className="text-[12px] text-accent-text hover:underline" data-testid="child-card-open">Open</Link>
                 {child.state === 'failed' && canDrive && !hasActed && (
                     <>
+                        <Button variant="secondary" onClick={() => setIsRunningAgain(true)} data-testid="child-run-again">Run again</Button>
                         <Button variant="secondary" onClick={() => act(takeOver)} data-testid="child-take-over">Take it over</Button>
                         <Button variant="secondary" onClick={() => act(split)} data-testid="child-split">Split it up</Button>
                         <Button variant="tertiary" onClick={() => act(drop)} data-testid="child-drop">Drop it</Button>
                     </>
                 )}
             </div>
+            {isRunningAgain && <RunAgainDialog childId={child.childThreadId} name={child.name} onClose={() => setIsRunningAgain(false)} />}
         </div>
     );
 }

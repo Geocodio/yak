@@ -184,13 +184,18 @@ class ThreadRecapData
         }
 
         $stored = TaskRun::query()->whereKey(array_column($candidates, 'runId'))->get(['id', 'turn_state', 'finished_at', 'started_at', 'last_result_event'])->keyBy('id');
-        ['asked' => $asked, 'late' => $items] = self::askedTexts($stored, $viewer, $since, $resolver);
+        ['asked' => $asked, 'followUps' => $followUps, 'late' => $items] = self::askedTexts($stored, $viewer, $since, $resolver);
 
         foreach ($candidates as $summary) {
             $run = $stored->get((int) $summary['runId']);
 
             if ($run === null) {
                 continue;
+            }
+
+            // Nobody asked for a turn that reads Yak's own text between threads: Yak followed up by itself.
+            if (in_array($run->id, $followUps, true)) {
+                $summary['requester'] = null;
             }
 
             $isNew = $startedAfter[$summary['runId']] || ($since !== null && $run->finished_at !== null && $run->finished_at->greaterThan($since));
@@ -220,11 +225,12 @@ class ThreadRecapData
      *
      * @param  Collection<int, TaskRun>  $stored  the runs keyed by id, with `finished_at`
      * @param  Closure(): Closure  $resolver  gives the thread's person resolver, built once for the whole recap
-     * @return array{asked: array<int, string>, late: list<RecapItem>}
+     * @return array{asked: array<int, string>, followUps: list<int>, late: list<RecapItem>} `followUps` are the runs that read Yak's own text between threads
      */
     private static function askedTexts(Collection $stored, User $viewer, ?CarbonImmutable $since, Closure $resolver): array
     {
         $asked = [];
+        $followUps = [];
         $late = [];
 
         $groups = ThreadTurnMessage::query()
@@ -236,6 +242,10 @@ class ThreadRecapData
         foreach ($groups as $runId => $messages) {
             $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
             $finishedAt = $stored->get($runId)?->finished_at;
+
+            if (TurnRequester::stackLineOf($messages) !== null) {
+                $followUps[] = (int) $runId;
+            }
 
             $message = TurnRequester::requestMessageOf($messages->reject(fn (ThreadTurnMessage $message): bool => $finishedAt !== null && $message->created_at?->greaterThan($finishedAt) === true)->values());
 
@@ -253,7 +263,7 @@ class ThreadRecapData
                 $isLate = $finishedAt !== null && $reply->created_at?->greaterThan($finishedAt) === true;
 
                 if ($reply->created_at === null || ! ($isLate || $reply->kind === TurnMessageKind::Steer) || $line === null || self::showsAsCard($reply)
-                    || in_array($reply->source, PendingSteeringMessage::YAK_SOURCES, true)
+                    || in_array($reply->source, PendingSteeringMessage::INTERNAL_SOURCES, true)
                     || ($reply->author_user_id !== null && $reply->author_user_id === $viewer->id)
                     || ($since !== null && ! $reply->created_at->greaterThan($since))) {
                     continue;
@@ -269,7 +279,7 @@ class ThreadRecapData
             }
         }
 
-        return ['asked' => $asked, 'late' => $late];
+        return ['asked' => $asked, 'followUps' => $followUps, 'late' => $late];
     }
 
     private static function showsAsCard(ThreadTurnMessage $message): bool
@@ -305,8 +315,8 @@ class ThreadRecapData
         }
 
         return ($asked === null ? 'asked' : "asked for “{$asked}”") . '. ' . match (true) {
-            $isActive => 'Claude is working on it.',
-            $run->turn_state === TurnState::Completed => $closing === null ? 'Done.' : "Claude: “{$closing}”",
+            $isActive => 'Yak is working on it.',
+            $run->turn_state === TurnState::Completed => $closing === null ? 'Done.' : "Yak: “{$closing}”",
             $run->turn_state === TurnState::Failed => 'The turn failed.',
             $summary['stoppedBy'] === null => 'Stopped.',
             $summary['stoppedBy']['id'] === $viewer->id => 'Stopped by you.',
@@ -420,9 +430,10 @@ class ThreadRecapData
             [$who, $text] = match (true) {
                 $decision->state === DecisionState::Open => [$person(null, $decision->raised_by_name, $decision->raised_by_user_id), "raised a decision: {$clash}."],
                 $decision->state === DecisionState::Withdrawn => [$person(null, (string) $decision->getAttribute('withdrawer_name'), $decision->withdrawn_by_user_id), "withdrew the decision: {$clash}."],
+                $decision->state === DecisionState::Variants && $decision->kind === 'choice' => [null, "is waiting for a pick: A, {$decision->titleOf(DecisionPick::A)}, or B, {$decision->titleOf(DecisionPick::B)}."],
                 $decision->state === DecisionState::Variants => [null, "is waiting for a pick: variant A for {$first}, B for {$second}."],
                 $decision->pick === DecisionPick::Mix => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'asked for a mix of the two variants.'],
-                $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . strtoupper((string) $decision->pick->value) . '.'],
+                $isPick => [$person(null, (string) $decision->getAttribute('picker_name'), $decision->picked_by_user_id), 'picked ' . ($decision->titleOf($decision->pick) ?? strtoupper((string) $decision->pick->value)) . '.'],
                 default => [$person(null, (string) $decision->getAttribute('decider_name'), $decision->decided_by_user_id), match ($decision->choice) {
                     DecisionChoice::First => "chose {$first}'s first.",
                     DecisionChoice::Second => "chose {$second}'s first.",

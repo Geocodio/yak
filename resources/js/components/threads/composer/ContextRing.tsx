@@ -93,8 +93,8 @@ function StepsSection({ steps, turn, threadId }: { steps: NonNullable<ReturnType
             )}
             <p className="mt-1">
                 {steps.limit === null
-                    ? 'You started this turn, so Claude keeps going until it is done. Press Stop to end it.'
-                    : `Yak started this turn on its own, so it pauses at ${steps.limit} steps. Claude keeps everything it has done so far.`}
+                    ? 'You started this turn, so Yak keeps going until it is done. Press Stop to end it.'
+                    : `Yak started this turn on its own, so it pauses at ${steps.limit} steps. Yak keeps everything it has done so far.`}
             </p>
             {turn.canAddSteps && (
                 <>

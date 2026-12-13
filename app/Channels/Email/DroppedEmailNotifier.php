@@ -46,6 +46,21 @@ class DroppedEmailNotifier
         ));
     }
 
+    /**
+     * The sender forwarded a mail Yak already works on. The reply links the thread that exists.
+     */
+    public function duplicateForward(InboundEmail $email, string $fingerprint, string $threadUrl, string $inboundAddress): void
+    {
+        $this->send($email, "forward:{$fingerprint}", new EmailNotHandledMail(
+            reason: EmailNotHandledMail::REASON_DUPLICATE_FORWARD,
+            inboundAddress: $inboundAddress,
+            senderEmail: $email->fromEmail,
+            subjectLine: $email->subject,
+            replyToMessageId: $email->messageId,
+            threadUrl: $threadUrl,
+        ));
+    }
+
     private function send(InboundEmail $email, string $reason, EmailNotHandledMail $mail): void
     {
         try {

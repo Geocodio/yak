@@ -36,6 +36,8 @@ function outcomeChild($test, array $attributes = []): Thread
         'branch' => 'yak/parent/scout',
         'sandbox_container' => 'yak-thread-child',
         'sandbox_state' => ThreadSandboxState::Running,
+        // The automatic tries are used up, so a failure reaches the parent.
+        'failure_retries' => 2,
         ...$attributes,
     ]);
     YakTask::factory()->create(['thread_id' => $child->id]);
@@ -70,22 +72,20 @@ function queuePushResults($test, bool $pushSucceeds): void
     $test->sandbox->queueExecResult(Process::result(exitCode: 1));
 }
 
-it('queues a result with the branch and destroys an implement child sandbox', function () {
+it('queues a result with the branch and leaves the sandbox to the finisher', function () {
     $child = outcomeChild($this);
     queuePushResults($this, true);
 
     app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child));
 
     $row = StackThreadMessage::query()->sole();
-    $destroyed = collect($this->sandbox->calls)->contains(fn (array $call): bool => $call['operation'] === 'destroy' && $call['threadId'] === $child->id);
-
     expect($row->kind)->toBe(StackThreadMessageKind::Result)
         ->and($row->branch)->toBe('yak/parent/scout')
         ->and($row->text)->toBe('Built the widget.')
         ->and($row->queued_at)->not->toBeNull()
         ->and($child->fresh()->result_summary)->toBe('Built the widget.')
-        ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
-        ->and($destroyed)->toBeTrue()
+        ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and(collect($this->sandbox->calls)->where('operation', 'destroy'))->toBeEmpty()
         ->and(StackMessage::query()->where('thread_id', $this->parent->id)->sole()->kind)->toBe(StackMessageKind::Result);
 });
 
@@ -113,7 +113,7 @@ function queueExtraPush($test, bool $pushSucceeds): void
     $test->sandbox->queueExecResult(Process::result($pushSucceeds ? "def456\n" : ''));
 }
 
-it('pushes a dirty changes extra before destroying the child sandbox', function () {
+it('pushes a dirty changes extra before the finisher removes the child sandbox', function () {
     $child = outcomeChild($this);
     ThreadRepository::factory()->changes()->create(['thread_id' => $child->id, 'repo' => 'acme/lib', 'branch' => 'yak/parent/scout', 'sandbox_path' => '/workspace/extras/lib']);
     queuePushResults($this, true);
@@ -124,8 +124,35 @@ it('pushes a dirty changes extra before destroying the child sandbox', function 
     $pushedExtra = collect($this->sandbox->calls)->contains(fn (array $call): bool => in_array('/workspace/extras/lib', $call['arguments']['command'] ?? [], true));
 
     expect(StackThreadMessage::query()->sole()->kind)->toBe(StackThreadMessageKind::Result)
-        ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
         ->and($pushedExtra)->toBeTrue();
+});
+
+it('removes the sandbox of a finished implement child once the finisher asks', function () {
+    $child = outcomeChild($this);
+    $run = outcomeRun($child);
+
+    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, $run, $child->tasks()->first());
+
+    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
+it('a sandbox with commits that were not pushed stays when the finisher fails', function () {
+    $child = outcomeChild($this, ['unpushed_commits_error' => 'The push was refused.']);
+
+    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, outcomeRun($child, TurnState::Failed), $child->tasks()->first());
+
+    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and(StackThreadMessage::query()->sole()->kind)->toBe(StackThreadMessageKind::Failure)
+        ->and(StackThreadMessage::query()->sole()->text)->toContain('Only a person can drop it');
+});
+
+it('leaves the sandbox of a taken-over child to the person', function () {
+    $child = outcomeChild($this, ['taken_over_at' => now()]);
+
+    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, outcomeRun($child), $child->tasks()->first());
+
+    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
 });
 
 it('keeps the sandbox when the extra push fails', function () {
@@ -275,4 +302,14 @@ it('releases the claim when the recorder throws so a redispatch records', functi
 
     expect($run->fresh()->child_outcome_recorded_at)->not->toBeNull()
         ->and(StackThreadMessage::query()->where('from_thread_id', $child->id)->count())->toBe(1);
+});
+
+it('saves the result of a sub-thread without internal lines', function () {
+    $child = outcomeChild($this);
+    queuePushResults($this, true);
+
+    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child, result: "Built the widget.\n\nVisual capture: done (real flow)\nGenerated with Claude Code"));
+
+    expect($child->fresh()->result_summary)->toBe('Built the widget.')
+        ->and(StackThreadMessage::query()->sole()->text)->toBe('Built the widget.');
 });

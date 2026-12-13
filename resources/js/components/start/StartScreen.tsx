@@ -1,9 +1,9 @@
-import { cn } from '@geocodio/console-ui';
 import { Search, SquarePlus, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
 import { ContourField } from './ContourField';
+import { PromptExamples } from './PromptParts';
 import { StartFieldContext, type StartExample, type StartFieldHandle } from './StartFieldContext';
 
 const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[] = [
@@ -52,27 +52,7 @@ export function StartScreen({ testId, ...panelProps }: Props) {
                         </StartFieldContext>
                     </div>
 
-                    <p className="start-glow mt-[22px] text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Or start from an example</p>
-                    <div className="mt-2.5 flex flex-wrap justify-center gap-2" role="group" aria-label="Example requests" data-testid="start-examples">
-                        {EXAMPLES.map(({ icon: Icon, text, mode }) => (
-                            <button
-                                key={text}
-                                type="button"
-                                onClick={() => setExample({ id: ++exampleCount.current, text, mode })}
-                                className={cn(
-                                    'inline-flex h-9 items-center gap-2 rounded-[10px] border border-hair bg-panel pl-2.5 pr-[13px] text-[13px] font-medium text-body',
-                                    'shadow-[0_1px_0_rgba(26,26,31,0.04),0_1px_2px_rgba(26,26,31,0.06)] transition-[transform,box-shadow,border-color,background-color] duration-150',
-                                    'hover:-translate-y-px hover:border-[var(--accent-edge)] hover:bg-[var(--accent-tint)] hover:shadow-[0_2px_0_rgba(26,26,31,0.03),0_4px_10px_-2px_rgba(26,26,31,0.12)]',
-                                    'active:translate-y-px active:scale-[0.98] active:bg-[var(--accent-tint-strong)] active:shadow-none',
-                                    'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-                                )}
-                                data-testid="start-example"
-                            >
-                                <Icon size={14} className="text-accent-text" aria-hidden="true" />
-                                {text}
-                            </button>
-                        ))}
-                    </div>
+                    <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++exampleCount.current, text, mode })} testId="start-examples" />
                 </div>
             </div>
         </div>

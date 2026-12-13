@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\SandboxWake;
+use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
@@ -17,6 +18,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -379,23 +381,22 @@ class ThreadSandbox
             return SandboxWake::restoring();
         }
 
-        $needsSlot = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped], true);
+        $restore = function () use ($thread): SandboxWake {
+            $this->wakeForPreserve($thread);
 
-        if ($needsSlot && ! $this->makeRoom($thread)) {
-            return SandboxWake::waitingForSlot();
-        }
+            if (! $this->restorer->restore($thread)) {
+                return new SandboxWake(false, false, false);
+            }
 
-        $this->wakeForPreserve($thread);
+            $thread->update(['runner_state' => RunnerState::None]);
+            $this->runColdStart($thread);
+            $this->clearWaiting($thread);
 
-        if (! $this->restorer->restore($thread)) {
-            return new SandboxWake(false, false, false);
-        }
+            return SandboxWake::ready();
+        };
+        $needsPlace = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped], true);
 
-        $thread->update(['runner_state' => RunnerState::None]);
-        $this->runColdStart($thread);
-        $this->clearWaiting($thread);
-
-        return SandboxWake::ready();
+        return $needsPlace ? $this->inPlace($thread, $restore) : $restore();
     }
 
     /**
@@ -421,27 +422,48 @@ class ThreadSandbox
 
     private function startStopped(Thread $thread): SandboxWake
     {
-        if (! $this->makeRoom($thread)) {
+        return $this->inPlace($thread, function () use ($thread): SandboxWake {
+            $this->sandboxes->start($thread);
+            $this->record($thread, ThreadSandboxState::Running);
+            $thread->update(['runner_state' => RunnerState::None]);
+            $this->runColdStart($thread);
+            $this->clearWaiting($thread);
+
+            return SandboxWake::ready();
+        });
+    }
+
+    /**
+     * Starts the sandbox inside a place, or leaves the thread waiting for one.
+     *
+     * @param  Closure(): SandboxWake  $start
+     */
+    private function inPlace(Thread $thread, Closure $start): SandboxWake
+    {
+        if (! $this->takePlace($thread)) {
+            $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now(), 'place_taken_at' => null])->save();
+
             return SandboxWake::waitingForSlot();
         }
 
-        $this->sandboxes->start($thread);
-        $this->record($thread, ThreadSandboxState::Running);
-        $thread->update(['runner_state' => RunnerState::None]);
-        $this->runColdStart($thread);
-        $this->clearWaiting($thread);
-
-        return SandboxWake::ready();
+        try {
+            return $start();
+        } finally {
+            $this->capacity->leavePlace($thread);
+        }
     }
 
-    /** Evicts idle sandboxes until the thread fits; false when it has to wait for a slot. */
-    private function makeRoom(Thread $thread): bool
+    /**
+     * Takes a place for the sandbox, and stops idle sandboxes until there is one. False when the thread has to wait. The
+     * caller gives the place back when the start is over.
+     */
+    public function takePlace(Thread $thread): bool
     {
-        while (($reason = $this->capacity->needsEviction($thread)) !== null) {
+        while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
             $candidate = $this->capacity->evictionCandidate($thread, $reason);
 
             if ($candidate === null) {
-                return $this->waitForSlot($thread);
+                return false;
             }
 
             $this->stop($candidate, true);
@@ -449,26 +471,20 @@ class ThreadSandbox
 
             if ($candidate->sandbox_state !== ThreadSandboxState::Stopped) {
                 // The candidate could not be stopped; do not loop on it.
-                return $this->waitForSlot($thread);
+                return false;
             }
 
             SandboxEviction::query()->create(['reason' => $reason, 'created_at' => now()]);
         }
 
-        return true;
+        return $reason;
     }
 
-    private function waitForSlot(Thread $thread): bool
-    {
-        $thread->update(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now()]);
-
-        return false;
-    }
-
+    /** The sandbox is awake: the thread leaves the line, and the rank it had there goes with it. */
     private function clearWaiting(Thread $thread): void
     {
-        if (in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForRepository], true)) {
-            $thread->update(['blocked_reason' => null, 'blocked_at' => null]);
+        if (in_array($thread->blocked_reason, [null, ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForRepository], true)) {
+            $thread->update(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null]);
         }
     }
 

@@ -8,7 +8,7 @@ use Tests\Support\StackWorld;
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
 });
 
 it('shows a busy stack to its owner', function () {

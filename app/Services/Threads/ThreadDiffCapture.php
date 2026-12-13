@@ -63,7 +63,10 @@ class ThreadDiffCapture
 
     private function captureWithIndex(Thread $thread, string $index): ThreadDiff
     {
-        $snapshot = $this->inspect($thread, $index, (string) $thread->repo, null);
+        // The workspace holds files, not changes: the thread's own diff stays empty.
+        $snapshot = $thread->isWorkspaceOnly()
+            ? ['baseSha' => '', 'headSha' => '', 'rows' => [], 'isTruncated' => false]
+            : $this->inspect($thread, $index, (string) $thread->repo, null);
         ['baseSha' => $baseSha, 'headSha' => $headSha, 'rows' => $rows, 'isTruncated' => $isTruncated] = $snapshot;
 
         return DB::transaction(function () use ($thread, $baseSha, $headSha, $rows, $isTruncated): ThreadDiff {
@@ -99,6 +102,8 @@ class ThreadDiffCapture
         $env = ['GIT_INDEX_FILE' => $index];
 
         $headSha = trim($this->git($thread, $directory, ['rev-parse', 'HEAD'])->output());
+        // A failed fetch keeps the old copy of the default branch as the base.
+        $this->sandboxes->exec($thread, ['git', ...$this->directoryArguments($directory), 'fetch', '--no-tags', 'origin', "+refs/heads/{$defaultBranch}:refs/remotes/origin/{$defaultBranch}"]);
         $mergeBase = $this->sandboxes->exec($thread, ['git', ...$this->directoryArguments($directory), 'merge-base', 'HEAD', "origin/{$defaultBranch}"]);
         $baseSha = $mergeBase->successful() && trim($mergeBase->output()) !== '' ? trim($mergeBase->output()) : $headSha;
 

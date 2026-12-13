@@ -8,6 +8,9 @@ use App\Models\Repository;
 
 class RepoDetector
 {
+    /** Said as `--repo=none`, they start a thread in the workspace. */
+    private const NO_REPOSITORY_WORDS = ['none', 'no-repo', Repository::WORKSPACE_SLUG];
+
     public function __construct(
         private readonly RepoRouter $router = new RepoRouter,
     ) {}
@@ -17,8 +20,12 @@ class RepoDetector
         // 1. Explicit mention: parsed by input driver or --repo= in body
         $explicitSlug = $description->repository ?? $this->detectRepoFlag($description->body);
 
+        if ($explicitSlug !== null && in_array(strtolower($explicitSlug), self::NO_REPOSITORY_WORDS, true)) {
+            return RepoDetectionResult::resolved([Repository::workspace()]);
+        }
+
         if ($explicitSlug !== null) {
-            $repo = Repository::where('slug', $explicitSlug)
+            $repo = Repository::selectable()->where('slug', $explicitSlug)
                 ->where('is_active', true)
                 ->first();
 
@@ -46,7 +53,7 @@ class RepoDetector
         }
 
         // 3. Fallback logic
-        $activeRepos = Repository::where('is_active', true)->get();
+        $activeRepos = Repository::selectable()->where('is_active', true)->get();
 
         if ($activeRepos->count() === 0) {
             return RepoDetectionResult::unresolved();
@@ -100,7 +107,7 @@ class RepoDetector
      */
     private function detectMultipleRepos(string $text): array
     {
-        $activeRepos = Repository::where('is_active', true)->get();
+        $activeRepos = Repository::selectable()->where('is_active', true)->get();
         $foundSlugs = [];
 
         foreach ($activeRepos as $repo) {
@@ -111,7 +118,7 @@ class RepoDetector
 
         if (count($foundSlugs) > 1) {
             return array_values(
-                Repository::where('is_active', true)
+                Repository::selectable()->where('is_active', true)
                     ->whereIn('slug', $foundSlugs)
                     ->get()
                     ->all(),

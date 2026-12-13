@@ -9,7 +9,7 @@ test('it imports query, tool and createSdkMcpServer from the pinned SDK', () => 
 });
 
 test('it builds the yak server with the real createSdkMcpServer and tool', () => {
-  const { server } = createYakTools({ write: () => {}, tool: sdk.tool, createSdkMcpServer: sdk.createSdkMcpServer });
+  const server = createYakTools({ write: () => {}, tool: sdk.tool, createSdkMcpServer: sdk.createSdkMcpServer }).createServer();
   assert.equal(server.type, 'sdk');
   assert.equal(server.name, 'yak');
 });

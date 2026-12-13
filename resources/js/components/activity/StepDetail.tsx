@@ -13,7 +13,8 @@ export function stepPrefix(step: Pick<StepView, 'category' | 'tool'>): string | 
         return '$';
     }
 
-    return step.tool === 'WebFetch' ? 'Fetch' : step.tool;
+    // A tool of a connected service says its name in the label.
+    return step.tool === 'WebFetch' ? 'Fetch' : step.tool || null;
 }
 
 const ERROR_LINE = /\b(error|errors|fail|failed|failure|fatal|exception|denied|unauthori[sz]ed|forbidden|cannot|can't|missing|not found|expected)\b/i;

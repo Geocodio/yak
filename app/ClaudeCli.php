@@ -35,9 +35,8 @@ class ClaudeCli
 
     /**
      * Builds the same shell command string `exec()` runs, without running
-     * it. Used by callers that need to drive the process themselves (e.g.
-     * McpLoginJob, which needs a PTY and an interactive stdin) instead of
-     * going through Process::run().
+     * it, for callers that drive the process themselves instead of going
+     * through Process::run().
      */
     public function interactiveCommand(string $args): string
     {

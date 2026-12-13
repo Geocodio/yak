@@ -48,3 +48,32 @@ test('two targets with a url give a step of targets, one target gives a plain ru
     assert.equal(single.steps, undefined);
     assert.equal(typeof single.run, 'function');
 });
+
+test('open all is bound to G O, opens only live pull requests and is unavailable without any', () => {
+    const live = { url: 'https://github.com/a/b/pull/1', state: 'open' };
+    const merged = { url: 'https://github.com/a/b/pull/2', state: 'merged' };
+    const withLive = find(threadDataActions(thread({ familyPullRequests: [merged, live] })), 'thread-open-all-pull-requests');
+    assert.equal(withLive.shortcut, 'openAllPullRequests');
+    assert.equal(withLive.unavailable, undefined);
+    const none = find(threadDataActions(thread({ familyPullRequests: [merged] })), 'thread-open-all-pull-requests');
+    assert.equal(none.unavailable, 'This thread has no open pull requests');
+});
+
+test('a search result carries neither the open all action nor the board keys', () => {
+    const ids = threadDataActions(thread()).map((action) => action.id);
+    assert.ok(!ids.includes('thread-open-all-pull-requests'));
+    assert.ok(!ids.includes('thread-start-plan'));
+});
+
+test('board keys are unavailable without a board and tell the board what to do through a window event', () => {
+    const noBoard = threadDataActions(thread({ board: null }));
+    assert.equal(find(noBoard, 'thread-next-board-row').unavailable, 'This thread has no board');
+    const sent = [];
+    globalThis.window = { dispatchEvent: (event) => sent.push(event.detail.command) };
+    globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init.detail; } };
+    const withBoard = threadDataActions(thread({ board: { canStart: true } }));
+    find(withBoard, 'thread-start-plan').run();
+    find(withBoard, 'thread-previous-board-row').run();
+    assert.deepEqual(sent, ['start', 'previous']);
+    assert.equal(find(threadDataActions(thread({ board: { canStart: false } })), 'thread-start-plan').unavailable, 'The plan has nothing to start');
+});

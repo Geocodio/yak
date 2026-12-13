@@ -5,11 +5,13 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import type { PaletteAction } from '@/commandPalette/types';
 import { IconRail } from '@/components/shell/IconRail';
 import { SectionPanel } from '@/components/shell/SectionPanel';
-import { sectionForUrl, type RailSection } from '@/components/shell/sections';
+import { isAutomationsUrl, sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { useThreadDocked } from '@/components/shell/useThreadDocked';
+import { panelLayout } from '@/threads/dock/panelLayout';
+import { useViewportWidth } from '@/threads/dock/useViewportWidth';
 
 const COLLAPSED_KEY = 'yak:shell-collapsed';
 
@@ -29,16 +31,19 @@ function writeCollapsed(isCollapsed: boolean): void {
     }
 }
 
-/** Icon rail plus the panel of the active section; hidden below `lg`. A docked thread panel leaves only the rail. */
+/** Icon rail plus the panel of the active section, which Automations has none of; hidden below `lg`. An open thread panel keeps the list from 1440 px and folds it below that. */
 export function ShellSidebar() {
     const { url } = usePage();
     const [picked, setPicked] = useState<RailSection | null>(null);
     const [isCollapsed, setIsCollapsed] = useState(readCollapsed);
     const isDocked = useThreadDocked();
-    // A docked thread panel hides the sidebar until the person asks for it with the rail.
+    const isListBesidePanel = panelLayout(useViewportWidth(), { isListOpen: true, isPanelOpen: isDocked }).list;
+    // A thread panel that leaves no room folds the list until the person asks for it with the rail.
     const [isOpenedOverDock, setIsOpenedOverDock] = useState(false);
     const active = picked ?? sectionForUrl(url);
-    const isPanelHidden = isCollapsed || (isDocked && !isOpenedOverDock);
+    // Automations is one page with its own rail entry, so it opens without a section panel.
+    const isAutomations = picked === null && isAutomationsUrl(url);
+    const isPanelHidden = isAutomations || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
 
     useMarkThreadSeen(url);
 
@@ -51,7 +56,7 @@ export function ShellSidebar() {
     }, [url, isDocked]);
 
     const open = () => {
-        setIsOpenedOverDock(isDocked);
+        setIsOpenedOverDock(isDocked && !isListBesidePanel);
         if (isCollapsed) {
             setIsCollapsed(false);
             writeCollapsed(false);
@@ -73,8 +78,12 @@ export function ShellSidebar() {
         open();
     };
 
+    const showThreads = () => select('threads');
+
     const togglePanel = () => {
-        if (isPanelHidden) {
+        if (isAutomations) {
+            showThreads();
+        } else if (isPanelHidden) {
             open();
         } else {
             collapse();
@@ -91,7 +100,7 @@ export function ShellSidebar() {
 
     return (
         <aside className="hidden shrink-0 border-r border-hair bg-sidebar lg:flex" data-testid="sidebar">
-            <IconRail active={active} onSelect={select} onShowThreads={isPanelHidden ? open : undefined} />
+            <IconRail active={isAutomations ? null : active} isAutomations={isAutomations} onSelect={select} onShowThreads={isPanelHidden && !isAutomations ? open : undefined} />
             <div
                 className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px]')}
                 aria-hidden={isPanelHidden || undefined}

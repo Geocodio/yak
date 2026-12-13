@@ -686,7 +686,7 @@ test('Drop a sub-thread asks first, keeps it on Cancel and closes it after confi
         'delivered_at' => now(),
     ]);
 
-    $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="stack-child-' . $child->public_id . '"]');
+    $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="work-row-' . $child->public_id . '"]');
     openPalette($page);
 
     $page->type('[data-testid="app-palette"]', 'drop a sub')
@@ -720,7 +720,7 @@ test('Take over a sub-thread asks first and marks it taken over after confirm', 
         'delivered_at' => now(),
     ]);
 
-    $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="stack-child-' . $child->public_id . '"]');
+    $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="work-row-' . $child->public_id . '"]');
     openPalette($page);
 
     $page->type('[data-testid="app-palette"]', 'take over')

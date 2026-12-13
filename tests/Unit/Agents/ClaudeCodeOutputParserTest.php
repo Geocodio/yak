@@ -162,3 +162,9 @@ it('tolerates a malformed ci_diagnosis block', function () {
     expect($result->ciDiagnosis)->toBeNull()
         ->and($result->resultSummary)->toBe('Done.');
 });
+
+it('drops the internal lines from the result summary', function () {
+    $result = ClaudeCodeOutputParser::parse(json_encode(['result' => "Fixed the bug.\n\nVisual capture: done (real flow)\n\nGenerated with [Claude Code](https://claude.com/claude-code)", 'session_id' => 's']));
+
+    expect($result->resultSummary)->toBe('Fixed the bug.');
+});

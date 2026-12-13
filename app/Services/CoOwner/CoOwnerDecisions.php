@@ -7,14 +7,17 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SendCoOwnerMessagesJob;
+use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\FollowUpTaskFactory;
 use App\Services\PullRequestFinisher;
 use App\Services\TaskLogger;
+use App\Services\Threads\Repos\JoinedRepositoryGate;
 use Closure;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
@@ -54,10 +57,11 @@ class CoOwnerDecisions
 
         $request->refresh();
         $previousPrUrl = $task->pr_url;
+        $rowIdsToJudgeAgain = [];
 
         try {
             $isLargeChange = $request->additions + $request->deletions > $repository->settings()->largeChangeLines();
-            CreatePullRequestJob::dispatchSync($task, $isLargeChange, $request);
+            $rowIdsToJudgeAgain = $this->openApprovedPullRequest($task, $repository, $isLargeChange, $request);
             $task->refresh();
         } catch (Throwable $exception) {
             // The approval stands only when this call saved a new PR URL.
@@ -77,7 +81,40 @@ class CoOwnerDecisions
         $this->finisher->finish($task, "Approved by {$approver->name}. ");
         $this->announce($request);
 
+        foreach ($rowIdsToJudgeAgain as $rowId) {
+            OpenRepositoryPullRequestJob::dispatch($rowId);
+        }
+
         return $task;
+    }
+
+    /**
+     * A repository that joined the thread opens its own pull request, and only while its branch is still the commit
+     * that was judged. Returns the rows without a pull request that must go through the gate again.
+     *
+     * @return list<int>
+     */
+    private function openApprovedPullRequest(YakTask $task, Repository $repository, bool $isLargeChange, CoOwnerRequest $request): array
+    {
+        if ($task->repo === $repository->slug) {
+            CreatePullRequestJob::dispatchSync($task, $isLargeChange, $request);
+
+            return [];
+        }
+
+        $rowIdsToJudgeAgain = [];
+        $gate = app(JoinedRepositoryGate::class);
+        $rows = ThreadRepository::query()->where('thread_id', $task->thread_id)->whereNull('pull_request_url')->get()->filter(fn (ThreadRepository $row): bool => $gate->appliesTo($row));
+
+        foreach ($rows as $row) {
+            if ($gate->isStillJudged($request, $row, $repository)) {
+                OpenRepositoryPullRequestJob::dispatchSync($row->id, isApprovedByCoOwner: true);
+            } else {
+                $rowIdsToJudgeAgain[] = $row->id;
+            }
+        }
+
+        return $rowIdsToJudgeAgain;
     }
 
     /**

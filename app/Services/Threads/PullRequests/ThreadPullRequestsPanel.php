@@ -121,7 +121,7 @@ class ThreadPullRequestsPanel
     private function banner(string $state, ?ThreadRepository $failing, int $endedCount, int $totalCount, array $openRows): array
     {
         return match ($state) {
-            'none' => ['title' => 'No pull requests yet', 'body' => 'Claude opens one pull request for each repository it changes.', 'tone' => 'info'],
+            'none' => ['title' => 'No pull requests yet', 'body' => 'Yak opens one pull request for each repository it changes.', 'tone' => 'info'],
             'waiting_for_ci' => ['title' => 'Waiting for CI', 'body' => 'One pull request is still running checks. Merge in the order below once they pass.', 'tone' => 'info'],
             'blocked' => [
                 'title' => 'Blocked: CI is failing in ' . Repository::githubNameFor((string) $failing?->repo),
@@ -221,7 +221,7 @@ class ThreadPullRequestsPanel
                 'reason' => $reason,
                 'note' => match ($reason) {
                     'context' => ($scratchCounts[$row->repo] ?? 0) > 0
-                        ? "No pull request. Claude left {$scratchCounts[$row->repo]} scratch files there, and they go away with the sandbox."
+                        ? "No pull request. Yak left {$scratchCounts[$row->repo]} scratch files there, and they go away with the sandbox."
                         : 'No pull request.',
                     'pending' => 'The pull request opens once CI passes.',
                     default => 'No commits here, so no pull request.',

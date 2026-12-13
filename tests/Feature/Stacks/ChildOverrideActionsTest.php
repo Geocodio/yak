@@ -198,7 +198,7 @@ it('refuses a closed child and a closed parent', function () {
     $child->refresh();
 
     expect(fn () => app(StackActions::class)->split($child, $this->person))
-        ->toThrow(fn (ThreadActionRefused $refusal) => expect($refusal->getMessage())->toBe('The parent thread is closed, so it cannot split this work.'));
+        ->toThrow(fn (ThreadActionRefused $refusal) => expect($refusal->getMessage())->toBe('The main thread is closed, so it cannot split this work.'));
 });
 
 it('answers busy when the root lock wait runs out', function (string $action) {

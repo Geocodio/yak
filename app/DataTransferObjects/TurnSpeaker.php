@@ -91,7 +91,7 @@ final readonly class TurnSpeaker
 
     /**
      * The speaker of a waiting request: its author when that is a Yak user (verified); else the stored name with the
-     * row's source (unverified). Text Yak wrote itself has nobody.
+     * row's source (unverified). Text Yak wrote itself has nobody, and text between threads only the person it is for.
      */
     public static function forRequest(PendingSteeringMessage $message): self
     {
@@ -101,7 +101,11 @@ final readonly class TurnSpeaker
 
         $author = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->first();
 
-        return $author !== null ? self::person($author) : self::outside($message->author_name, (string) ($message->source ?? 'thread'));
+        return match (true) {
+            $author !== null => self::person($author),
+            $message->isStackReport() => self::nobody(),
+            default => self::outside($message->author_name, (string) ($message->source ?? 'thread')),
+        };
     }
 
     /**

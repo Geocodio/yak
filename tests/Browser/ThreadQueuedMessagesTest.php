@@ -157,14 +157,14 @@ it('shows a person the private thread is shared with the queue list with its act
     expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();
 });
 
-it('answers not found to a person the private thread with a queue is not shared with', function () {
+it('says the thread is private to a person the private thread with a queue is not shared with', function () {
     [$thread] = threadWithWaitingMessage();
     $thread->forceFill(['visibility' => 'private'])->save();
     $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
 
     visit(route('threads.show', $thread))
         ->assertMissing('[data-testid="thread-queued-messages"]')
-        ->assertSee('404');
+        ->assertSee('This thread is private');
 });
 
 it('keeps the composer on a phone screen with the list above it', function () {

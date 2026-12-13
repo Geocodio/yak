@@ -16,5 +16,5 @@ Other repositories Yak can work in:
 
 @endforeach
 
-Do not use this block when the change belongs here but is hard. Use it only when you are confident the request targets another codebase.
+Do not use this block when the change belongs here but is hard, or when only a part of it lives in another repository: then call `add_repository` and do both parts. Use it only when you are confident the whole request targets another codebase.
 @endif

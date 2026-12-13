@@ -24,7 +24,7 @@ How a preview starts: Yak clones the repository's template container, runs `cold
 
 ## Decide where the fault is
 
-You are on a new branch made from the default branch. Read the failure, the recipe, `docker-compose.yml` and anything else the recipe uses, and the recent history of the default branch (`git log -p` on the files the recipe touches). Then check out the failing branch and compare.
+You are on a new branch made from the default branch. Read the failure, the recipe, `docker-compose.yml` and anything else the recipe uses, and the recent history of the default branch (`git log -p` on the files the recipe touches). Then check out the failing branch and compare: this task may switch `/workspace` between the two branches, which BRANCH DISCIPLINE otherwise forbids. Finish on your own branch with a clean tree.
 
 The fault is in one of these places:
 

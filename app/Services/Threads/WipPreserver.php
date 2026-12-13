@@ -87,6 +87,10 @@ class WipPreserver
             $this->mustGit($thread, [...$this->identityArguments($thread), 'commit', '-m', $message], 'commit');
         }
 
+        if (ThreadPublishGuard::holdsBack($thread)) {
+            return new WipResult($isDirty, false, null);
+        }
+
         $this->push($thread);
 
         $sha = trim($this->mustGit($thread, ['rev-parse', 'HEAD'], 'rev-parse')->output());

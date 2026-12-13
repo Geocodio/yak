@@ -9,10 +9,10 @@ const agent = (id, extra = {}) => ({
 });
 
 test('the running summary pluralizes agents and workflows', () => {
-    assert.equal(runningSummary({ agents: 2, workflows: 1 }), '2 agents and 1 workflow running');
-    assert.equal(runningSummary({ agents: 1, workflows: 0 }), '1 agent running');
+    assert.equal(runningSummary({ agents: 2, workflows: 1 }), '2 helpers and 1 workflow running');
+    assert.equal(runningSummary({ agents: 1, workflows: 0 }), '1 helper running');
     assert.equal(runningSummary({ agents: 0, workflows: 3 }), '3 workflows running');
-    assert.equal(runningSummary({ agents: 1, workflows: 2 }), '1 agent and 2 workflows running');
+    assert.equal(runningSummary({ agents: 1, workflows: 2 }), '1 helper and 2 workflows running');
     assert.equal(runningSummary({ agents: 0, workflows: 0 }), null);
 });
 
@@ -65,8 +65,8 @@ test('the row subtitle names who started the agent', () => {
     const parent = agent('p', { description: 'Build mockups' });
     const now = Date.now();
 
-    assert.equal(rowSubtitle(agent('c', { description: 'Check tokens', durationMs: 62000, startedAt: new Date(now - 62000).toISOString() }), parent, now), 'Agent · started by Build mockups · 1m 02s');
-    assert.equal(rowSubtitle(agent('s', { status: 'stopped', durationMs: 260000 }), null, now), 'Agent · stopped · 4m 20s · started by Claude');
+    assert.equal(rowSubtitle(agent('c', { description: 'Check tokens', durationMs: 62000, startedAt: new Date(now - 62000).toISOString() }), parent, now), 'Helper · started by Build mockups · 1m 02s');
+    assert.equal(rowSubtitle(agent('s', { status: 'stopped', durationMs: 260000 }), null, now), 'Helper · stopped · 4m 20s · started by Yak');
 });
 
 test('workflow phases tile done, running and waiting', () => {
@@ -82,19 +82,19 @@ test('workflow phases tile done, running and waiting', () => {
 
     assert.deepEqual(workflowPhases(progress), [
         { title: 'Capture', state: 'done', label: 'done' },
-        { title: 'Review', state: 'running', label: '2 of 3 agents' },
+        { title: 'Review', state: 'running', label: '2 of 3 helpers' },
         { title: 'Report', state: 'waiting', label: 'waiting' },
     ]);
     assert.deepEqual(workflowPhases(null), []);
 });
 
-test('the tab count is what runs, or everything once nothing does', () => {
-    assert.equal(agentsTabCount([agent('a'), agent('b', { status: 'completed' })], 1), 1);
-    assert.equal(agentsTabCount([agent('b', { status: 'completed' })], 2), 3);
-    assert.equal(agentsTabCount([], 0), 0);
+test('the tab count is what runs, or every helper once nothing does, and leaves sub-threads out', () => {
+    assert.equal(agentsTabCount([agent('a'), agent('b', { status: 'completed' })]), 1);
+    assert.equal(agentsTabCount([agent('b', { status: 'completed' })]), 1);
+    assert.equal(agentsTabCount([]), 0);
 });
 
-test('agents that woke Claude are grouped by the run they started', () => {
+test('agents that woke Yak are grouped by the run they started', () => {
     const byRun = continuedByRun([agent('a', { followUpTurnId: 7 }), agent('b', { followUpTurnId: 7 }), agent('c')]);
 
     assert.deepEqual([...byRun.keys()], [7]);

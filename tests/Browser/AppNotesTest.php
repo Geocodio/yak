@@ -45,7 +45,7 @@ it('pins a note on the running app', function () {
     $page->type('[data-testid="note-editor-body"]', 'Add the call date here.')->click('[data-testid="note-editor-save"]')->wait(1);
 
     $page->assertPresent('[data-testid="note-pin"][data-note-number="1"]')
-        ->assertSeeIn('[data-testid="notes-tray"]', '1 note for Claude')
+        ->assertSeeIn('[data-testid="notes-tray"]', '1 note for Yak')
         ->assertSeeIn('[data-testid="notes-tray"]', 'on the running app')
         ->assertNoJavaScriptErrors();
 
@@ -139,7 +139,7 @@ it('sends app notes to Claude with the others and jumps from Show pin to the pin
     $page->click('[data-testid="preview-target-picker"]')->click("[data-testid=\"preview-target-file:{$file->public_id}\"]")->wait(1.5);
     pinSharedPreviewNote($page);
 
-    $page->assertSeeIn('[data-testid="notes-tray"]', '2 notes for Claude')
+    $page->assertSeeIn('[data-testid="notes-tray"]', '2 notes for Yak')
         ->assertSeeIn('[data-testid="notes-tray"]', '1 on the running app, 1 on board.html');
 
     $page->click('[data-testid="notes-tray-send"]')->wait(1.5);

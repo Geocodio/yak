@@ -154,7 +154,7 @@ class ThreadQueue
                 if ($climbed > $furthest) {
                     $furthest = $climbed;
                     $isOwn = $request->author_user_id === $user->id;
-                    $moved = ['authorUserId' => $isOwn ? null : $request->author_user_id, 'authorName' => $isOwn ? null : $request->author_name, 'text' => (string) $request->text];
+                    $moved = ['authorUserId' => $isOwn ? null : $request->author_user_id, 'authorName' => $isOwn ? null : $request->author_name, 'text' => $request->shownText()];
                 }
             }
 
@@ -194,7 +194,6 @@ class ThreadQueue
     private function announce(Thread $thread, string $kind, User $actor, array $extra = []): void
     {
         try {
-            app(ThreadParticipants::class)->recordQuietly($thread, $actor);
             app(ThreadActions::class)->record($thread, $kind, $actor, $extra);
         } catch (\Throwable $exception) {
             report($exception);

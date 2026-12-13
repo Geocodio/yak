@@ -3,6 +3,7 @@
 namespace App\Services\Threads\PullRequests;
 
 use App\Enums\RepositoryRole;
+use App\Enums\ThreadStatus;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\Repository;
@@ -10,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
 
 /**
@@ -41,6 +43,14 @@ class ThreadPullRequestSync
 
         RefreshSiblingBlocksJob::dispatch($row->thread_id);
         RefreshPullRequestMergeabilityJob::dispatch(Repository::githubNameFor($row->repo), $number);
+
+        try {
+            if ($row->thread !== null) {
+                app(WalkthroughTurn::class)->startAfterPullRequest($row->thread);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
@@ -55,7 +65,8 @@ class ThreadPullRequestSync
         ThreadRepository::query()
             ->where('thread_id', $task->thread_id)
             ->where('role', RepositoryRole::Primary->value)
-            ->update(['ci_status' => $status]);
+            ->get()
+            ->each(fn (ThreadRepository $row) => $row->forceFill(['ci_status' => $status])->save());
     }
 
     public function recordOutcome(ThreadRepository $row, bool $merged, ?CarbonInterface $at = null): void
@@ -99,17 +110,16 @@ class ThreadPullRequestSync
             return;
         }
 
-        $awaitsPullRequest = ThreadRepository::query()
-            ->where('thread_id', $thread->id)
-            ->where('role', '!=', 'context')
-            ->whereNotNull('last_pushed_sha')
-            ->whereNull('pull_request_state')
-            ->exists();
+        $reason = $states->contains('merged') ? 'pr_merged' : 'pr_closed';
 
-        if ($awaitsPullRequest) {
-            return;
+        $this->closer->close($thread, $reason);
+
+        // The family closes when its last pull request ends, wherever in the family that is. Each close asks the
+        // family guard again, so a thread whose family still has work stays open.
+        $root = $thread->isChild() ? $thread->rootThread() : $thread;
+
+        foreach (Thread::query()->withoutGlobalScopes()->where('status', ThreadStatus::Open)->where(fn ($family) => $family->whereKey($root->id)->orWhere('root_thread_id', $root->id))->get() as $member) {
+            $this->closer->close($member, $reason);
         }
-
-        $this->closer->close($thread, $states->contains('merged') ? 'pr_merged' : 'pr_closed');
     }
 }

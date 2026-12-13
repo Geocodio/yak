@@ -46,7 +46,7 @@ class ScanCiCommand extends Command
 
         $repositories = $repoSlug !== null
             ? Repository::where('slug', $repoSlug)->where('is_active', true)->get()
-            : Repository::where('is_active', true)->get();
+            : Repository::selectable()->where('is_active', true)->get();
 
         if ($repositories->isEmpty()) {
             $this->components->warn('No active repositories found.');

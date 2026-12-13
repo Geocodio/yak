@@ -44,8 +44,8 @@ it('shows live updates and catches up after a reconnect', function () {
         publishAssistantText($publisher, $thread->id, 'm4');
         $page->wait(1)->assertScript(threadEventStateScript('data-item-keys'), 'm1:0,m2:0,m3:0,m4:0');
 
-        $page->script('window.Echo.connector.pusher.disconnect()');
-        $page->wait(1)->assertScript(threadEventStateScript('data-status'), 'offline');
+        // The next poll over HTTP, at most three seconds away, makes the feed live again, so the page itself watches for the change.
+        $page->assertScript('(async () => { window.Echo.connector.pusher.disconnect(); for (let attempt = 0; attempt < 100 && ' . threadEventStateScript('data-status') . ' !== "offline"; attempt++) { await new Promise((resolve) => setTimeout(resolve, 5)); } return ' . threadEventStateScript('data-status') . '; })()', 'offline');
 
         foreach (['m5', 'm6', 'm7'] as $messageId) {
             publishAssistantText($publisher, $thread->id, $messageId);

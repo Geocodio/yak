@@ -1,10 +1,13 @@
 {
     "canDelete": true,
     "children": [],
+    "failureCount": 1,
     "group": "today",
     "hasRepository": true,
     "id": "<volatile:string>",
+    "isFailed": false,
     "isPrivate": false,
+    "isQueued": false,
     "isShared": false,
     "isStarred": false,
     "isUnattended": false,
@@ -14,6 +17,7 @@
     "needsYouLabel": null,
     "needsYouReason": null,
     "ownerInitials": null,
+    "pullRequests": [],
     "repo": "example/api",
     "source": {
         "key": "dashboard",

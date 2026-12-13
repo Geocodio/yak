@@ -127,7 +127,11 @@ class RenderWalkthroughJob implements ShouldQueue
 
             $chapters->write($outputPath, $timeline);
 
+            $size = $renderer->probeSize($outputPath);
+
             $cutArtifact = $this->replaceArtifact($task, 'cut', [
+                'width' => $size['width'] ?? null,
+                'height' => $size['height'] ?? null,
                 'type' => 'video_cut',
                 'filename' => $outputFilename,
                 'disk_path' => $outputDiskPath,

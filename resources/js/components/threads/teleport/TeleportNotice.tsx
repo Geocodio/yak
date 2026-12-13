@@ -92,13 +92,13 @@ export function TeleportNotice({
                         </>
                     }
                 >
-                    You ran <code className="font-mono">{teleport.command}</code>. Claude is finishing its turn, started {since ? timeAgo(teleport.since as string) : 'a moment ago'}, and the thread moves on its own after that. Stopping now keeps the work done so far.
+                    You ran <code className="font-mono">{teleport.command}</code>. Yak is finishing its turn, started {since ? timeAgo(teleport.since as string) : 'a moment ago'}, and the thread moves on its own after that. Stopping now keeps the work done so far.
                 </Banner>
                 <ConfirmDialog
                     open={confirmingStop}
                     onOpenChange={setConfirmingStop}
                     title="Stop now and teleport?"
-                    body="Claude stops mid-turn and the thread moves to the computer. The work done so far is kept."
+                    body="Yak stops mid-turn and the thread moves to the computer. The work done so far is kept."
                     confirmLabel="Stop now and teleport"
                     confirmTestId="teleport-stop-now-confirm"
                     onConfirm={stopNow}

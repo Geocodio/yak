@@ -1,8 +1,8 @@
 **USE `yak-browser`, NEVER `agent-browser` DIRECTLY.** `yak-browser` is a superset: every `agent-browser` command works through it, plus the walkthrough commands below. If the `agent-browser` skill is loaded, ignore its CLI references in the context of Yak walkthroughs.
 
-   **Two distinct phases — do not mix them.** Phase A is you making the feature work. Phase B is a scripted, shot-by-shot capture that Yak edits into one cut. **The capture must happen on the REAL feature surface — the actual page or flow a user will see. A standalone demo page is a last resort, not a shortcut.**
+   **Two distinct phases — do not mix them.** Phase A checks that the feature works. Phase B is a scripted, shot-by-shot capture that Yak edits into one cut. **The capture must happen on the REAL feature surface — the actual page or flow a user will see. A standalone demo page is a last resort, not a shortcut.**
 
-   **PHASE A — Implement and verify (nothing is recorded).**
+   **PHASE A — Check the feature (nothing is recorded).**
    a. Start the dev server (read CLAUDE.md/README for how).
    b. If authentication is needed, read CLAUDE.md/README or seeder files for test credentials. Log in using `yak-browser`.
    c. Navigate to the real feature surface, interact with it, and confirm it works end-to-end. Apply any stubs/scaffolding here (stub external calls with `Http::fake`, swap a service binding, seed a test record, add a dev-only auth shortcut). Ad-hoc screenshots (`yak-browser screenshot /tmp/check.png`) are throwaway — do NOT put them in `.yak-artifacts/`.
@@ -72,9 +72,9 @@
    Confirm `script.json`, `manifest.json`, one `shots/<id>.webm` per shot, and your `screenshots/*.png` are present.
 
    **Rules that apply to both phases:**
-   - If something blocks a *full* capture (dev server won't start, auth genuinely can't be bypassed, an external dependency truly can't be reached), capture what you CAN reach. Never silently skip. Never fall back to a standalone demo page without first trying: (1) stub external calls (`Http::fake`, service bindings, canned responses); (2) seed test data or add a dev-only auth bypass. Keep scaffolding in place for the shoot; revert only after the shoot and before `git commit`.
-   - Run `git diff --stat` before committing; confirm only intended files are staged. Yak's sandbox `.gitignore` excludes `.yak-artifacts/`, so do NOT `git add` capture files — Yak collects them out-of-band and attaches them to the PR automatically.
-   - Stop the dev server when done — background processes prevent the task from completing.
+   - If something blocks a *full* capture (dev server won't start, auth genuinely can't be bypassed, an external dependency truly can't be reached), capture what you CAN reach. Never silently skip. Never fall back to a standalone demo page without first trying: (1) stub external calls (`Http::fake`, service bindings, canned responses); (2) seed test data or add a dev-only auth bypass. Keep scaffolding in place for the shoot, and revert it after the shoot: this turn commits nothing.
+   - Run `git status` at the end: the working tree must be clean. `.yak-artifacts/` is ignored by git, so do NOT `git add` capture files; Yak collects them and attaches them automatically.
+   - Stop the dev server when done.
    - REQUIRED STATUS LINE: End the result summary with exactly one of these lines — no exceptions:
       - `Visual capture: done (real flow)` — shot on the actual feature surface, including when external calls were stubbed.
       - `Visual capture: done (isolated harness) — <why the real surface was not capturable>`

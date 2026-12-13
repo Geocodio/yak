@@ -22,6 +22,7 @@ use App\Services\Threads\Preview\ThreadPreviewPanelState;
 use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadChangeTotals;
 
 /**
  * Props of the `Threads/Show` page. The array shape below is the source of
@@ -149,9 +150,15 @@ final class ThreadPageData
      */
     private static function diffTotals(Thread $thread): ?array
     {
-        $totals = ThreadDiffData::totals($thread);
+        $diffTotals = ThreadDiffData::totals($thread);
 
-        return $totals === null ? null : ['additions' => $totals['additions'], 'deletions' => $totals['deletions'], 'filesCount' => $totals['filesCount']];
+        if ($diffTotals === null) {
+            return null;
+        }
+
+        $totals = ThreadChangeTotals::forThread($thread);
+
+        return ['additions' => $totals['additions'], 'deletions' => $totals['deletions'], 'filesCount' => $totals['changedFiles'] + $diffTotals['filesCount'] - $diffTotals['pullRequestFilesCount']];
     }
 
     /**

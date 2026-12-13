@@ -3,6 +3,7 @@
 use App\Enums\TaskMode;
 use App\Models\Prompt;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\YakTask;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
@@ -13,14 +14,12 @@ use Illuminate\Support\Facades\DB;
 |--------------------------------------------------------------------------
 */
 
-test('system prompt contains all required rules', function () {
+test('the system prompt of a thread contains all required rules', function () {
     $task = YakTask::factory()->pending()->create(['external_id' => 'TASK-123']);
 
-    $prompt = YakPromptBuilder::systemPrompt($task);
+    $prompt = YakPromptBuilder::systemPrompt($task, thread: new Thread);
 
-    // Verify all 12 rules are present
     expect($prompt)->toContain('SCOPE')
-        ->toContain('MINIMAL CHANGES')
         ->toContain('UNDERSTAND FIRST')
         ->toContain('TEST LOCALLY')
         ->toContain('COMMIT FORMAT')
@@ -37,7 +36,7 @@ test('system prompt contains all required rules', function () {
 test('system prompt tells the agent which tools every sandbox has', function (bool $isThread) {
     $task = YakTask::factory()->pending()->create();
 
-    expect(YakPromptBuilder::systemPrompt($task, isThread: $isThread))
+    expect(YakPromptBuilder::systemPrompt($task, thread: $isThread ? new Thread : null))
         ->toContain('`duckdb`')
         ->toContain('`uv run --with pandas script.py`')
         ->toContain('`hyperfine`')
@@ -63,13 +62,13 @@ test('only a thread prompt lets Claude edit its own pull request', function () {
     expect(YakPromptBuilder::systemPrompt($task))
         ->not->toContain('gh pr edit');
 
-    expect(YakPromptBuilder::systemPrompt($task, isThread: true))
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))
         ->toContain('gh pr edit')
         ->toContain('<!-- yak:description -->');
 });
 
-test('every prompt lets the agent write to GitHub only when asked and never merge', function (bool $isThread) {
-    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), isThread: $isThread);
+test('a thread prompt lets the agent write to GitHub only when asked and never merge', function () {
+    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
     expect($prompt)
         ->toContain('The `gh` CLI acts as the Yak bot')
@@ -83,31 +82,36 @@ test('every prompt lets the agent write to GitHub only when asked and never merg
         ->toContain('Without an explicit OK, make none of those writes.')
         ->not->toContain('Its token is read-only.')
         ->not->toContain('Never edit, comment on, review, or close any other pull request.');
-})->with(['task' => false, 'thread' => true]);
+});
+
+test('a run without a thread reads GitHub and writes nothing there', function () {
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create()))
+        ->toContain('The `gh` CLI acts as the Yak bot. Use it only to read')
+        ->toContain('Never comment, label, close, review or merge.')
+        ->toContain('Commit nothing, push nothing');
+});
 
 test('only a thread prompt lets Claude push another branch, through a separate worktree', function () {
     $task = YakTask::factory()->pending()->create();
 
-    expect(YakPromptBuilder::systemPrompt($task))
-        ->toContain('Do not create additional branches or modify other branches.')
-        ->not->toContain('git worktree');
+    expect(YakPromptBuilder::systemPrompt($task))->not->toContain('git worktree');
 
-    expect(YakPromptBuilder::systemPrompt($task, isThread: true))
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))
         ->toContain('use a separate `git worktree` outside this checkout')
-        ->toContain("Never push the repository's default branch, and never force push.")
-        ->not->toContain('Do not create additional branches or modify other branches.');
+        ->toContain("Never push the repository's default branch, and never force push.");
 });
 
 test('system prompt sends same-branch parallel work to the Agent tool and separate work to sub-threads', function () {
-    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create());
+    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
     expect($prompt)
         ->toContain('use your own Agent tool')
-        ->toContain('its own branch, another repository, its own pull request or its own preview');
+        ->toContain('only for one helper that needs a place of its own')
+        ->toContain('without `repo` you merge its branch into yours when its result arrives');
 });
 
 test('system prompt tells Claude what each sub-thread kind sees and that results come back on their own', function () {
-    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create());
+    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
     expect($prompt)
         ->toContain('`research` is read-only with no branch or pull request')
@@ -120,20 +124,20 @@ test('system prompt tells Claude what each sub-thread kind sees and that results
 test('system prompt lets Claude run its own agents in the background when subagents are on', function () {
     config(['yak.threads.subagents' => true]);
 
-    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create());
+    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
     expect($prompt)
         ->toContain('Your own Agent and Workflow tools are different')
         ->toContain('run_in_background: true` on the Agent tool')
         ->toContain('(in the background when the pieces are independent)')
-        ->toContain('(for shell commands) set `run_in_background: true` on Bash calls')
-        ->toContain('`nohup`/`disown`/`setsid`');
+        ->toContain('no `run_in_background: true` on Bash calls')
+        ->toContain('`nohup`, `disown` or `setsid`');
 });
 
 test('system prompt keeps the synchronous rule unchanged when subagents are off', function () {
     config(['yak.threads.subagents' => false]);
 
-    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create());
+    $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
     expect($prompt)
         ->not->toContain('Your own Agent and Workflow tools')
@@ -144,7 +148,7 @@ test('system prompt keeps the synchronous rule unchanged when subagents are off'
 test('system prompt includes task id in commit format rule', function () {
     $task = YakTask::factory()->pending()->create(['external_id' => 'YAK-42']);
 
-    $prompt = YakPromptBuilder::systemPrompt($task);
+    $prompt = YakPromptBuilder::systemPrompt($task, thread: new Thread);
 
     expect($prompt)->toContain('[YAK-42] Short description');
 });
@@ -182,10 +186,10 @@ test('system prompt omits the test command line when none is stored', function (
     expect(YakPromptBuilder::systemPrompt($task))->not->toContain('Setup detected');
 });
 
-test('system prompt asks for a note in the PR description when tests were not run', function () {
+test('system prompt asks for a note in the final summary when tests were not run', function () {
     $task = YakTask::factory()->pending()->create();
 
-    expect(YakPromptBuilder::systemPrompt($task))
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))
         ->toContain('Tests were not run locally; CI is the check.');
 });
 
@@ -194,7 +198,7 @@ test('system prompt notes block is unchanged when only agent_instructions is set
     $task = YakTask::factory()->pending()->create(['repo' => $repo->slug]);
 
     expect(YakPromptBuilder::systemPrompt($task))
-        ->toContain("rule 4's \"Test locally\").\n\nBe careful.");
+        ->toContain("wins over any rule that says to run the tests).\n\nBe careful.");
 });
 
 test('system prompt never renders a stored test command that spans lines or has backticks', function (string $command) {
@@ -258,10 +262,8 @@ test('prompt builder never emits Director\'s Cut instructions', function () {
         ->and($prompt)->not->toContain('directorCut');
 });
 
-test('system prompt teaches the v3 capture flow and drops every v2 command', function () {
-    $task = YakTask::factory()->pending()->create();
-
-    $prompt = YakPromptBuilder::systemPrompt($task);
+test('the recording prompt teaches the v3 capture flow and drops every v2 command', function () {
+    $prompt = YakPromptBuilder::recordWalkthroughPrompt();
 
     expect($prompt)
         ->toContain('script.json')
@@ -280,10 +282,8 @@ test('system prompt teaches the v3 capture flow and drops every v2 command', fun
         ->not->toContain('storyboard.json');
 });
 
-test('system prompt keeps the generic rebuild rule and names no repository', function () {
-    $task = YakTask::factory()->pending()->create();
-
-    $prompt = YakPromptBuilder::systemPrompt($task);
+test('the recording prompt keeps the generic rebuild rule and names no repository', function () {
+    $prompt = YakPromptBuilder::recordWalkthroughPrompt();
 
     expect($prompt)
         ->toContain('rebuild the frontend assets')
@@ -692,7 +692,8 @@ test('retry prompt tells the agent its summary becomes the whole PR body', funct
     expect($prompt)
         ->toContain('replaces the **entire** pull request body')
         ->toContain('The original task is the headline.')
-        ->toContain('Do not complain about the CI failure');
+        ->toContain('Do not complain about the CI failure')
+        ->toContain('pull request headings of FINAL SUMMARY FORMAT');
 });
 
 test('retry prompt handles null failure output', function () {
@@ -841,7 +842,7 @@ test('system prompt uses AGENTS.md from the repo files over the stored agent_ins
 it('writes a short repo and number commit reference for a review task and its follow-ups', function (string $externalId, string $reference) {
     $task = YakTask::factory()->create(['external_id' => $externalId]);
 
-    expect(YakPromptBuilder::systemPrompt($task))->toContain("[{$reference}] Short description");
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))->toContain("[{$reference}] Short description");
 })->with([
     'review' => ['https://github.com/Acme/internal-landing/pull/11', 'internal-landing#11'],
     'review follow-up' => ['https://github.com/Acme/internal-landing/pull/11-followup-27', 'internal-landing#11'],
@@ -911,4 +912,12 @@ test('the task prompt leaves out the answers the resume prompt is about to send'
     expect($taskPrompt)->toContain('Which format?')->not->toContain('Which delimiter?')
         ->and($resumePrompt)->toContain('Which delimiter?')->not->toContain('Which format?')
         ->and(substr_count($taskPrompt . $resumePrompt, 'Which delimiter?'))->toBe(1);
+});
+
+test('a thread system prompt tells the agent to ask people with the question tool', function () {
+    config(['yak.threads.ask_user_question' => true]);
+    $task = YakTask::factory()->pending()->create();
+
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))->toContain('Use the question tool (AskUserQuestion) for every question to a person');
+    expect(YakPromptBuilder::systemPrompt($task))->not->toContain('AskUserQuestion');
 });

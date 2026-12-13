@@ -14,7 +14,7 @@ require_once __DIR__ . '/../Support/NewPageFixtures.php';
 function phonePage(Thread $thread, int $width = 390, int $height = 844): mixed
 {
     $page = visit(route('threads.show', $thread));
-    $page->resize($width, $height)->assertVisible('[data-testid="thread-composer"]');
+    $page->resize($width, $height)->assertVisible('[data-testid="thread-composer"], [data-testid="thread-closed-card"]');
 
     return $page;
 }
@@ -49,8 +49,10 @@ it('says what the thread is waiting for or why it stopped in the pill', function
     expect($pill($failed))->toBe('Stopped, CI failed');
 
     [$closed] = seedConversationThread(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
-    withPullRequest($closed, 'merged');
     expect($pill($closed))->toBe('Closed');
+
+    withPullRequest($closed, 'merged');
+    expect($pill($closed))->toBe('Merged');
 });
 
 it('never prints "unknown" for a thread without a repository', function () {

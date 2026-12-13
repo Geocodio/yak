@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadSharedFileController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:19
+* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:20
 * @route '/threads/{thread}/files/{sharedFile}/team-share'
 */
 const ThreadSharedFileController710695647f4774a9d76666147cb858d1 = (args: { thread: string | { public_id: string }, sharedFile: string | number } | [thread: string | { public_id: string }, sharedFile: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ ThreadSharedFileController710695647f4774a9d76666147cb858d1.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSharedFileController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:19
+* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:20
 * @route '/threads/{thread}/files/{sharedFile}/team-share'
 */
 ThreadSharedFileController710695647f4774a9d76666147cb858d1.url = (args: { thread: string | { public_id: string }, sharedFile: string | number } | [thread: string | { public_id: string }, sharedFile: string | number ], options?: RouteQueryOptions) => {
@@ -44,7 +44,7 @@ ThreadSharedFileController710695647f4774a9d76666147cb858d1.url = (args: { thread
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSharedFileController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:19
+* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:20
 * @route '/threads/{thread}/files/{sharedFile}/team-share'
 */
 ThreadSharedFileController710695647f4774a9d76666147cb858d1.put = (args: { thread: string | { public_id: string }, sharedFile: string | number } | [thread: string | { public_id: string }, sharedFile: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -54,7 +54,7 @@ ThreadSharedFileController710695647f4774a9d76666147cb858d1.put = (args: { thread
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSharedFileController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:19
+* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:20
 * @route '/api/app/v1/threads/{thread}/files/{sharedFile}/team-share'
 */
 const ThreadSharedFileControllere9b454bda0140d157f79813e6c190694 = (args: { thread: string | { public_id: string }, sharedFile: string | number } | [thread: string | { public_id: string }, sharedFile: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -69,7 +69,7 @@ ThreadSharedFileControllere9b454bda0140d157f79813e6c190694.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSharedFileController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:19
+* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:20
 * @route '/api/app/v1/threads/{thread}/files/{sharedFile}/team-share'
 */
 ThreadSharedFileControllere9b454bda0140d157f79813e6c190694.url = (args: { thread: string | { public_id: string }, sharedFile: string | number } | [thread: string | { public_id: string }, sharedFile: string | number ], options?: RouteQueryOptions) => {
@@ -97,7 +97,7 @@ ThreadSharedFileControllere9b454bda0140d157f79813e6c190694.url = (args: { thread
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSharedFileController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:19
+* @see app/Http/Controllers/Threads/ThreadSharedFileController.php:20
 * @route '/api/app/v1/threads/{thread}/files/{sharedFile}/team-share'
 */
 ThreadSharedFileControllere9b454bda0140d157f79813e6c190694.put = (args: { thread: string | { public_id: string }, sharedFile: string | number } | [thread: string | { public_id: string }, sharedFile: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({

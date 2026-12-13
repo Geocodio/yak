@@ -45,6 +45,12 @@ class PullRequestFacts
                 $row->pull_request_opened_at = $pullRequest['created_at'];
             }
 
+            foreach (['additions', 'deletions', 'changed_files'] as $column) {
+                if (is_int($pullRequest[$column] ?? null)) {
+                    $row->{$column} = $pullRequest[$column];
+                }
+            }
+
             $row->save();
         }
     }

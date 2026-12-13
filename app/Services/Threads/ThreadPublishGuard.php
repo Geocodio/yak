@@ -23,6 +23,28 @@ class ThreadPublishGuard
     }
 
     /**
+     * A sub-thread of a private family publishes nothing until its owner confirmed the publish once, on the thread itself
+     * or on the main thread for the whole family. A main thread is held back by having no branch, not by this.
+     */
+    public static function holdsBack(Thread $thread): bool
+    {
+        return $thread->isChild()
+            && self::requiresAcknowledgement($thread)
+            && $thread->publish_acknowledged_at === null
+            && $thread->rootThread()->publish_acknowledged_at === null;
+    }
+
+    /**
+     * Records the owner's confirmation so the sub-threads it covers may push.
+     */
+    public static function acknowledge(Thread $thread): void
+    {
+        if (self::requiresAcknowledgement($thread) && $thread->publish_acknowledged_at === null) {
+            $thread->forceFill(['publish_acknowledged_at' => now(), 'unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
+        }
+    }
+
+    /**
      * @throws ValidationException
      */
     public static function assertAcknowledged(Thread $thread, bool $acknowledged): void

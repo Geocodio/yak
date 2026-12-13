@@ -253,6 +253,8 @@ class OneShotRuns
                 'placeholder' => $placeholder,
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'],
+                // Nothing answers Yak's tools in a run without a thread; each call would wait for its timeout.
+                'yakTools' => false,
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 ...($agents === [] ? [] : ['agents' => $agents]),
             ],

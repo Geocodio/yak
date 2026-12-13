@@ -5,19 +5,20 @@ namespace App\Services\Threads;
 use App\Http\Resources\PersonRefData;
 use App\Models\Thread;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Publishes the stored `action` thread event that says who stopped Claude or changed the
- * queue, and for whom. Call it after the changing transaction has committed and the actor
- * was recorded as a participant: a thread with one person stores no action. The kinds are `turn.stopped`,
- * `queue.removed`, `queue.steered`, `queue.queued`, `queue.resumed`, `queue.reordered` and `queue.started`.
+ * Publishes the stored `action` thread event that says who stopped Claude or changed the queue, and for whom. The
+ * actor joins the thread's people first: the first act of a second person leaves their name, and a thread with one
+ * person stores no action. The kinds are `turn.stopped`, `queue.removed`, `queue.steered`, `queue.queued`,
+ * `queue.resumed`, `queue.reordered` and `queue.started`.
  */
 class ThreadActions
 {
     private const TEXT_LENGTH = 80;
 
-    public function __construct(private readonly ThreadEventPublisher $publisher) {}
+    public function __construct(private readonly ThreadEventPublisher $publisher, private readonly ThreadParticipants $participants) {}
 
     /**
      * Whether a second person has worked in the thread. Read fresh, and set on `$thread`, so a person alone gets no
@@ -63,19 +64,32 @@ class ThreadActions
     }
 
     /**
-     * Nothing is recorded for a null actor or while only one person has acted in the thread.
+     * Nothing is recorded for a null actor or while only one person has acted in the thread. Inside a transaction the
+     * action waits for the commit.
      *
      * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
      */
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
+        if ($actor !== null) {
+            DB::afterCommit(fn () => $this->recordNow($thread, $kind, $actor, $extra));
+        }
+    }
+
+    /**
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
+     */
+    private function recordNow(Thread $thread, string $kind, User $actor, array $extra): void
+    {
+        $this->participants->recordQuietly($thread, $actor);
+
         if (! $this->hasSharedWork($thread)) {
             return;
         }
 
         $actorRef = PersonRefData::for($thread, $actor);
 
-        if ($actor === null || $actorRef === null) {
+        if ($actorRef === null) {
             return;
         }
 

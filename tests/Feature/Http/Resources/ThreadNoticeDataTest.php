@@ -46,7 +46,7 @@ it('reads a turns guard stop from the log row', function () {
     config(['yak.max_turns' => 150]);
 
     expect(ThreadNoticeData::for(stoppedByGuard(RunawayGuard::ASSISTANT_TURNS)))
-        ->toMatchArray(['kind' => 'guard_turns', 'title' => 'Paused at 150 steps', 'body' => 'Claude keeps everything it has done so far. Keep going picks up exactly where it stopped, in this thread.', 'canContinue' => true]);
+        ->toMatchArray(['kind' => 'guard_turns', 'title' => 'Paused at 150 steps', 'body' => 'Yak keeps everything it has done so far. Keep going picks up exactly where it stopped, in this thread.', 'canContinue' => true]);
 });
 
 it('reads a wall clock guard stop from the log row', function () {
@@ -109,7 +109,7 @@ it('labels restore steps with the mockup wording and detail lines', function () 
 
     $steps = ThreadNoticeData::for($thread)['restoreSteps'];
 
-    expect(array_column($steps, 'label'))->toBe(['Clone the repo template', 'Check out the thread branch', 'Run .yak/setup.sh', 'Run the refresh triggers', 'Restore the conversation', 'Start Claude'])
+    expect(array_column($steps, 'label'))->toBe(['Clone the repo template', 'Check out the thread branch', 'Run .yak/setup.sh', 'Run the refresh triggers', 'Restore the conversation', 'Start Yak'])
         ->and(collect($steps)->every(fn (array $step): bool => $step['detail'] !== ''))->toBeTrue();
 });
 
@@ -145,7 +145,7 @@ it('titles a rebuild failure with the failed step number', function () {
 
     expect(ThreadNoticeData::for($thread))->toMatchArray([
         'title' => 'Rebuilding the sandbox stopped at step 3',
-        'body' => 'Your message is saved. Claude reads it once the sandbox is back.',
+        'body' => 'Your message is saved. Yak reads it once the sandbox is back.',
     ]);
 });
 
@@ -263,6 +263,7 @@ it('offers the viewer a paused sandbox to stop when their own share is full', fu
     $viewer = User::factory()->create();
     $paused = Thread::factory()->paused()->create(['owner_user_id' => $viewer->id, 'last_activity_at' => now()->subHour()]);
     $thread = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now(), 'owner_user_id' => $viewer->id]);
+    Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now(), 'owner_user_id' => User::factory()->create()->id]);
 
     expect(ThreadNoticeData::for($thread, $viewer)['waiting'])->toMatchArray(['ownSlotsUsed' => 1, 'ownSlotsCap' => 1, 'stoppableThreadId' => $paused->public_id])
         ->and(ThreadNoticeData::for($thread, User::factory()->create())['waiting']['stoppableThreadId'])->toBeNull();

@@ -28,7 +28,7 @@ function toggled(picked: string[], key: string): string[] {
 function Group({ title, options, picked, onChange, testIdPrefix }: { title: string; options: Option[]; picked: string[]; onChange: (next: string[]) => void; testIdPrefix: string }) {
     return (
         <div role="group" aria-label={title} className="py-1">
-            <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-faint">{title}</div>
+            <div className="px-2 pb-1 text-[11px] font-medium text-muted">{title}</div>
             {options.map((option) => (
                 <div
                     key={option.key}

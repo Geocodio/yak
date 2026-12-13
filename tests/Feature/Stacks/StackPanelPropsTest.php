@@ -42,6 +42,18 @@ it('stack show includes limit awake and waiting counts', function () {
         ->assertJsonPath('limit.waiting', 1);
 });
 
+it('stack show gives a sub-thread the state of its siblings in the words of the board', function () {
+    $root = Thread::factory()->create();
+    $child = Thread::factory()->child($root)->create();
+    $waiting = Thread::factory()->child($root)->create(['queued_for_slot_at' => now()]);
+    $this->actingAs(User::factory()->create());
+
+    $this->getJson(route('threads.stack.show', $child))
+        ->assertJsonPath("boardStates.{$waiting->public_id}", ['state' => 'waiting', 'text' => 'Waits for a free place'])
+        ->assertJsonPath("boardStates.{$child->public_id}.state", 'starting');
+    $this->getJson(route('threads.stack.show', $root))->assertJsonPath('boardStates', null);
+});
+
 it('stack show reports zero awake and waiting for a stack with no children', function () {
     $root = Thread::factory()->create();
 

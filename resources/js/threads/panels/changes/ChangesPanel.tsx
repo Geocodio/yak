@@ -204,11 +204,11 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                             {isWorking && (
                                 <span className="mb-2 inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-[12px] font-medium text-accent-text" data-testid="changes-working">
                                     <span className="activity-pulse size-2 rounded-full bg-accent" aria-hidden />
-                                    Claude is working
+                                    Yak is working
                                 </span>
                             )}
                             <p className="text-[14px] font-medium text-body">No changes yet</p>
-                            <p className="text-[12.5px] text-muted">{isWorking ? 'Files Claude edits in the sandbox show up here when this turn ends.' : 'Files Claude edits in the sandbox show up here after each turn.'}</p>
+                            <p className="text-[12.5px] text-muted">{isWorking ? 'Files Yak edits in the sandbox show up here when this turn ends.' : 'Files Yak edits in the sandbox show up here after each turn.'}</p>
                             {isWorking && (
                                 <div className="mt-3 flex w-full flex-col gap-1.5" aria-hidden>
                                     {[1, 0.6, 0.3].map((opacity) => (
@@ -313,7 +313,7 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                     {selectedRepository?.isThrowaway === true && childId === null && <ContextRepoCallout thread={thread} repo={selectedRepository.repo} canDrive={canDrive} onPromoted={reload} />}
                     {diff.isTurnRunning && (
                         <p className="rounded-card bg-panel-2 px-3 py-2 text-[12px] text-muted" data-testid="changes-working-note">
-                            Claude is still working, showing the diff from the last finished turn.
+                            Yak is still working, showing the diff from the last finished turn.
                         </p>
                     )}
                     {diff.isTruncated && <p className="text-[12px] text-muted">This diff is large, so some files are listed without their changes.</p>}
@@ -396,16 +396,13 @@ export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = nu
                     </>
                 ) : (
                     <>
-                        <span className="min-w-0 flex-1 text-muted">{isNarrow ? 'Ready for review?' : 'Reviewed the diff? Open a PR for your team to review and merge.'}</span>
-                        {isNarrow && canOpenPullRequest ? (
-                            <OpenPullRequestButton thread={thread} publishWarning={publishWarning} />
-                        ) : (
-                            !isNarrow && onSelectView !== undefined && (
-                                <Button variant="secondary" className="h-7 shrink-0" icon={<Globe size={12} />} onClick={() => onSelectView('preview')} data-testid="changes-check-preview">
-                                    Check preview
-                                </Button>
-                            )
+                        <span className="min-w-0 flex-1 text-muted">{!canOpenPullRequest ? 'Check the result in the preview.' : isNarrow ? 'Ready for review?' : 'Reviewed the diff? Open a pull request for your team to review and merge.'}</span>
+                        {!isNarrow && onSelectView !== undefined && (
+                            <Button variant="secondary" className="h-7 shrink-0" icon={<Globe size={12} />} onClick={() => onSelectView('preview')} data-testid="changes-check-preview">
+                                Check preview
+                            </Button>
                         )}
+                        {canOpenPullRequest && <OpenPullRequestButton thread={thread} publishWarning={publishWarning} />}
                     </>
                 )}
             </div>

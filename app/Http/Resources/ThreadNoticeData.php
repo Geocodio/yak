@@ -59,11 +59,11 @@ final class ThreadNoticeData
                 ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName),
                 ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
                 ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
-                ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after 5 idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
+                ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository => ['Waiting for repository setup', "Yak is still setting up {$thread->repo}. This thread starts by itself as soon as setup finishes, and your description is saved."],
                 ThreadBlockReason::RepositorySetupFailed => ["Setup failed for {$thread->repo}", 'Yak could not set the repository up, so this thread has not started. Open the repository to see why and re-run setup. This thread starts by itself once setup succeeds.'],
                 ThreadBlockReason::CredentialExposure => ['A credential was exposed', 'A secret showed up where it should not, so Yak stopped this thread. Replace the secret and ask an admin to check the thread before it continues.'],
-                ThreadBlockReason::RestoreFailed => ['Rebuilding the sandbox stopped' . ($failedIndex !== false ? ' at step ' . ($failedIndex + 1) : ''), 'Your message is saved. Claude reads it once the sandbox is back.'],
+                ThreadBlockReason::RestoreFailed => ['Rebuilding the sandbox stopped' . ($failedIndex !== false ? ' at step ' . ($failedIndex + 1) : ''), 'Your message is saved. Yak reads it once the sandbox is back.'],
             };
 
             $notice = self::notice($thread->blocked_reason->value, $title, $body, $isOwnerOfAccount, false, $steps, $thread->blocked_reason === ThreadBlockReason::UsageLimit ? self::usageResetsAt($thread) : null, self::waiting($thread, $viewer, $accountName));
@@ -86,7 +86,7 @@ final class ThreadNoticeData
                 ? 'Paused at ' . (int) TaskRun::query()->where('thread_id', $thread->id)->latest('id')->value('assistant_turns') . ' steps'
                 : 'Paused after ' . self::duration((int) config('yak.threads.turn_wall_clock_minutes'));
 
-            return self::notice($guardKind, $title, 'Claude keeps everything it has done so far. Keep going picks up exactly where it stopped, in this thread.', $isOwnerOfAccount, true, $steps);
+            return self::notice($guardKind, $title, 'Yak keeps everything it has done so far. Keep going picks up exactly where it stopped, in this thread.', $isOwnerOfAccount, true, $steps);
         }
 
         if ($thread->sandbox_state === ThreadSandboxState::Starting && $steps !== [] && collect($steps)->contains(fn (array $step): bool => $step['status'] !== 'done')) {
@@ -291,8 +291,8 @@ final class ThreadNoticeData
             RestoreStepName::RunSetupScript => ['label' => 'Run .yak/setup.sh', 'detail' => 'Installs what the repository needs to run.'],
             RestoreStepName::RunRefreshTriggers => ['label' => 'Run the refresh triggers', 'detail' => 'Refreshes dependencies when their lock files changed.'],
             RestoreStepName::SetUpExtraRepositories => ['label' => 'Set up the extra repositories', 'detail' => 'Clones the other repositories of this thread.'],
-            RestoreStepName::RestoreSessionFiles => ['label' => 'Restore the conversation', 'detail' => 'Gives Claude its saved session back.'],
-            RestoreStepName::PrepareEnvironment => ['label' => 'Start Claude', 'detail' => 'Starts the runner so your message can be read.'],
+            RestoreStepName::RestoreSessionFiles => ['label' => 'Restore the conversation', 'detail' => 'Gives Yak its saved session back.'],
+            RestoreStepName::PrepareEnvironment => ['label' => 'Start Yak', 'detail' => 'Starts the runner so your message can be read.'],
         };
     }
 
@@ -340,10 +340,11 @@ final class ThreadNoticeData
         $ownerId = $thread->effectiveOwnerUserId();
         $ownCap = (int) config('yak.threads.person_awake_cap');
         $ownUsed = $ownerId !== null ? $capacity->awakeCountFor($ownerId) : null;
-        $isShareFull = $ownUsed !== null && $ownCap > 0 && $ownUsed >= $ownCap;
+        $reason = $capacity->needsEviction($thread);
+        $isShareFull = $reason === EvictionReason::PersonShare && $ownUsed !== null && $ownCap > 0 && $ownUsed >= $ownCap;
         $stoppable = $isShareFull && $viewer !== null && $ownerId === $viewer->id ? $capacity->evictionCandidate($thread, EvictionReason::PersonShare) : null;
 
-        return self::waitingProps($position, $turnsRunning, $turnsLimit, $accountName, $slots, $isShareFull ? $ownUsed : null, $isShareFull ? $ownCap : null, $stoppable?->public_id, $capacity->needsEviction($thread));
+        return self::waitingProps($position, $turnsRunning, $turnsLimit, $accountName, $slots, $isShareFull ? $ownUsed : null, $isShareFull ? $ownCap : null, $stoppable?->public_id, $reason);
     }
 
     /**

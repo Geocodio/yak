@@ -6,6 +6,7 @@ use App\Exceptions\StackRuleViolation;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCloser;
 
 /**
@@ -18,6 +19,7 @@ class ChildOverrides
         private readonly StackMessenger $messenger,
         private readonly ThreadCloser $closer,
         private readonly ChildCardPublisher $cards,
+        private readonly ThreadActions $actions,
     ) {}
 
     /**
@@ -35,20 +37,23 @@ class ChildOverrides
             ->update(['delivered_at' => now()]);
 
         $this->cards->publish($child);
+        $this->actions->record($child->rootThread(), 'stack.taken_over', $user, ['text' => $child->name]);
     }
 
     public function split(Thread $child, User $user): void
     {
-        $this->messenger->sendFromPerson($child, $this->parentOf($child), "The person asked you to split the work of sub-thread \"{$child->name}\" into smaller sub-threads or steps.", $user);
+        $this->messenger->sendFromPerson($child, $this->parentOf($child), "{$user->name} asked you to split the work of sub-thread \"{$child->name}\" into smaller sub-threads or steps.", $user);
+        $this->actions->record($child->rootThread(), 'stack.split', $user, ['text' => $child->name]);
     }
 
     public function drop(Thread $child, User $user): void
     {
         $this->closer->close($child, 'dropped');
         $this->cards->publish($child);
+        $this->actions->record($child->rootThread(), 'stack.dropped', $user, ['text' => $child->name]);
 
         try {
-            $this->messenger->sendFromPerson($child, $this->parentOf($child), "The person dropped sub-thread \"{$child->name}\". Do not wait for its result.", $user);
+            $this->messenger->sendFromPerson($child, $this->parentOf($child), "{$user->name} dropped sub-thread \"{$child->name}\". Do not wait for its result.", $user);
         } catch (StackRuleViolation) {
             // A closed parent needs no note.
         }

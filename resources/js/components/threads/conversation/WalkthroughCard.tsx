@@ -1,6 +1,6 @@
 import { Button, Menu, toast } from '@geocodio/console-ui';
 import { Check, ChevronDown, Clock, Link2, Play, Sparkles, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { openingFragment } from '@/lib/initialFragment';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { retryRender, show } from '@/routes/threads';
@@ -39,8 +39,17 @@ function useIsLinkedTo(threadId: string, number: number): boolean {
     return isLinked;
 }
 
-function ClaudeAvatar() {
-    return <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-accent-soft text-[11px] font-medium text-accent-text">C</div>;
+const VIDEO_MAX_HEIGHT = 'min(60vh, 420px)';
+
+/** The recording's own shape, so a portrait or square video has no bars; 16:9 until its size is known. */
+function videoShape(video: NonNullable<ThreadWalkthrough['video']>): CSSProperties {
+    const ratio = video.width !== null && video.height !== null && video.width > 0 && video.height > 0 ? video.width / video.height : 16 / 9;
+
+    return { aspectRatio: String(ratio), width: `min(100%, calc(${VIDEO_MAX_HEIGHT} * ${ratio}))` };
+}
+
+function YakAvatar() {
+    return <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />;
 }
 
 function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause }: { number: number; video: ThreadWalkthrough['video']; screenshots: ThreadWalkthrough['screenshots']; startAt?: number | null; onPause?: (seconds: number) => void }) {
@@ -71,7 +80,18 @@ function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause 
         <>
             {video !== null && (
                 <div className="mt-2 overflow-hidden rounded-[10px] border border-hair bg-panel" data-testid="walkthrough-video">
-                    <video ref={ref} onPause={(event) => onPause?.(event.currentTarget.currentTime)} src={video.url} poster={video.thumbnailUrl ?? undefined} controls preload="metadata" aria-label={`Walkthrough ${number}`} className="aspect-video max-h-[320px] w-full bg-black" />
+                    <video
+                        ref={ref}
+                        onPause={(event) => onPause?.(event.currentTarget.currentTime)}
+                        src={video.url}
+                        poster={video.thumbnailUrl ?? undefined}
+                        controls
+                        preload="metadata"
+                        aria-label={`Walkthrough ${number}`}
+                        style={videoShape(video)}
+                        className="mx-auto block bg-panel-2 object-contain"
+                    />
+                    {(video.durationSeconds > 0 || video.chapters.length > 0) && (
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-2.5 text-[12.5px]">
                         <span>{video.durationSeconds > 0 && <span className="tabular-nums text-muted">{clock(video.durationSeconds)}</span>}</span>
                         <span className="flex flex-wrap gap-1.5">
@@ -80,6 +100,7 @@ function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause 
                             ))}
                         </span>
                     </div>
+                    )}
                 </div>
             )}
             {screenshots.length > 0 && (
@@ -100,12 +121,12 @@ function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause 
 export function WalkthroughRecordingRow({ number }: { number: number }) {
     return (
         <div className="flex gap-3" data-testid="thread-walkthrough-recording">
-            <ClaudeAvatar />
+            <YakAvatar />
             <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-medium text-body">Walkthrough {number}</div>
                 <div className="mt-1 flex items-center gap-2 rounded-[8px] bg-panel-2 px-3 py-2 text-[12.5px] text-body" data-testid="walkthrough-recording">
                     <span className="h-2 w-2 shrink-0 animate-pulse rounded-pill bg-info motion-reduce:animate-none" aria-hidden="true" />
-                    Claude is recording a walkthrough
+                    Yak is recording a walkthrough
                 </div>
             </div>
         </div>
@@ -169,7 +190,7 @@ export function WalkthroughCard({ walkthrough, threadId, canRetryRender, canReco
 
     return (
         <div id={`walkthrough-${number}`} className="flex gap-3 rounded-[10px]" data-testid="thread-walkthrough" data-number={number}>
-            <ClaudeAvatar />
+            <YakAvatar />
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-body">
                     Walkthrough {number}
@@ -215,7 +236,7 @@ export function WalkthroughCard({ walkthrough, threadId, canRetryRender, canReco
                 <WalkthroughMedia number={number} video={video} screenshots={screenshots} startAt={startAt} onPause={setPausedAt} />
                 {isOutdated && hasMedia && !isRecording && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[8px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn" data-testid="walkthrough-outdated">
-                        <span>Claude changed code after this recording. The video does not show those changes.</span>
+                        <span>The code changed after this recording. The video does not show those changes.</span>
                         {canRecordAgain && (
                             <Button variant="tertiary" onClick={() => requestWalkthrough(threadId, 'record_walkthrough', false)} data-testid="walkthrough-record-again">
                                 Record again
@@ -223,10 +244,10 @@ export function WalkthroughCard({ walkthrough, threadId, canRetryRender, canReco
                         )}
                     </div>
                 )}
-                {hasMedia && (
+                {hasMedia && (isInPullRequest || walkthrough.canOpenPullRequest) && (
                     <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] text-muted" data-testid="walkthrough-pr-note">
                         {isInPullRequest ? <Check className="size-3.5 text-ok" aria-hidden /> : null}
-                        {isInPullRequest ? `In the pull request description.${number > 1 ? ` Replaced walkthrough ${number - 1}.` : ''}` : 'Will be added when you open the PR'}
+                        {isInPullRequest ? `In the pull request description.${number > 1 ? ` Replaced walkthrough ${number - 1}.` : ''}` : 'Will be added when you open the pull request.'}
                     </p>
                 )}
             </div>

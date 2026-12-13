@@ -1,4 +1,4 @@
-Fix the following issue reported via Slack by {{ $requesterName }}:
+Work on the following request from {{ $requesterName }}:
 
 {{ $description }}
 

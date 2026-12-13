@@ -1,10 +1,11 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Button, ConfirmDialog, Toggle } from '@geocodio/console-ui';
-import { CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { redirect } from '@/routes/auth/linear';
+import { index as connections } from '@/routes/connections';
 import { disconnect, update } from '@/routes/settings/linear';
 import type { PageProps } from '@/types/shared';
 import type { LinearConnectionData } from '@/types/settings';
@@ -37,6 +38,7 @@ export default function Linear({ linear }: Props) {
     return (
         <>
             <Head title="Linear connection" />
+            <Link href={connections.url()} className="mb-4 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-body"><ArrowLeft className="size-3.5" aria-hidden />All connections</Link>
 
             <div className="flex flex-col gap-4">
                 {!linear.oauthConfigured && (
@@ -135,4 +137,4 @@ export default function Linear({ linear }: Props) {
     );
 }
 
-Linear.layout = (page: ReactNode) => <SettingsLayout slug="linear">{page}</SettingsLayout>;
+Linear.layout = (page: ReactNode) => <SettingsLayout slug="connections">{page}</SettingsLayout>;

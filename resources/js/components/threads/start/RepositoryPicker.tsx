@@ -8,6 +8,9 @@ import { CHIP_TAG, CHIP_TAG_ACCENT, CHIP_TRIGGER } from './chipStyles';
 
 export const MAX_REPOSITORIES = 6;
 
+/** The `repo` value that starts a thread without a repository. */
+export const NO_REPOSITORY = 'workspace';
+
 /** An extra repository on the start form; `blocked` holds the reason Yak cannot reach it and is never sent. */
 export type PickerRepository = StartRepository & { blocked?: string };
 
@@ -34,7 +37,55 @@ function RepositoryName({ slug }: { slug: string }) {
     );
 }
 
+/** The chip that picks one repository. Its first choice is to pick none, which `noneTag` explains. */
+export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available, disabled, label, onChange }: {
+    value: string;
+    /** The value that stands for no repository. */
+    none: string;
+    noneTag: string;
+    noneLabel: string;
+    /** A tag next to the picked repository, e.g. "Primary". */
+    tag?: string;
+    available: string[];
+    disabled: boolean;
+    label: string;
+    onChange: (slug: string) => void;
+}) {
+    return (
+        <Menu
+            aria-label={label}
+            disabled={disabled}
+            className={CHIP_TRIGGER}
+            trigger={
+                <span className="flex min-w-0 items-center gap-1.5" data-testid="start-thread-repo">
+                    {value === none ? (
+                        <>
+                            <span className="pl-1.5">{noneLabel}</span>
+                            <span className={CHIP_TAG}>{noneTag}</span>
+                        </>
+                    ) : value === '' ? (
+                        <span className="pl-1.5">Pick a repo</span>
+                    ) : (
+                        <>
+                            <RepositoryAvatar repo={value} variant="owner" />
+                            <RepositoryName slug={value} />
+                            {tag !== undefined && <span className={CHIP_TAG_ACCENT}>{tag}</span>}
+                        </>
+                    )}
+                    <ChevronDown size={13} className="shrink-0 text-faint" aria-hidden="true" />
+                </span>
+            }
+            popupClassName="max-h-72 overflow-y-auto"
+            items={[
+                { key: 'none', label: `${noneLabel}, ${noneTag.toLowerCase()}`, checked: value === none, onSelect: () => onChange(none) },
+                ...available.map((slug, index) => ({ key: slug, label: slug, checked: slug === value, dividerAbove: index === 0, onSelect: () => onChange(slug) })),
+            ]}
+        />
+    );
+}
+
 const ROLE_LABELS: Record<StartRepositoryRole, string> = { changes: 'Changes', context: 'Context' };
+const ROLE_CHOICES: Record<StartRepositoryRole, string> = { changes: 'Changes, with a pull request', context: 'Context, Yak only reads it' };
 
 /**
  * The repositories of a new thread: the primary chip (no role menu), one chip
@@ -65,6 +116,7 @@ export function RepositoryPicker({
     const [checking, setChecking] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const candidates = available.filter((slug) => slug !== primary && !extras.some((extra) => extra.repo === slug));
+    const isWithoutRepository = primary === NO_REPOSITORY;
 
     const blockedRepo = extras.find((extra) => extra.blocked !== undefined);
     const isAtLimit = extras.length + 1 >= MAX_REPOSITORIES;
@@ -92,19 +144,16 @@ export function RepositoryPicker({
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span className="mr-0.5 text-[12.5px] text-muted">Repositories</span>
                 <span className="inline-flex" data-testid="repo-chip">
-                    <Menu
-                        aria-label="Primary repository"
+                    <RepositoryMenu
+                        label="Primary repository"
+                        value={primary}
+                        none={NO_REPOSITORY}
+                        noneLabel="None"
+                        noneTag="Added when needed"
+                        tag="Primary"
+                        available={available}
                         disabled={disabled}
-                        className={CHIP_TRIGGER}
-                        trigger={
-                            <span className="flex items-center gap-1.5" data-testid="start-thread-repo">
-                                {primary !== '' && <RepositoryAvatar repo={primary} variant="owner" />}
-                                {primary ? <RepositoryName slug={primary} /> : <span className="pl-1.5">Pick a repo</span>}
-                                {primary !== '' && <span className={CHIP_TAG_ACCENT}>Primary</span>}
-                                <ChevronDown size={13} className="text-faint" aria-hidden="true" />
-                            </span>
-                        }
-                        items={available.map((slug) => ({ key: slug, label: slug, checked: slug === primary, onSelect: () => onPrimaryChange(slug) }))}
+                        onChange={onPrimaryChange}
                     />
                 </span>
                 {extras.map((extra) => {
@@ -132,7 +181,7 @@ export function RepositoryPicker({
                                     }
                                     items={(Object.keys(ROLE_LABELS) as StartRepositoryRole[]).map((value) => ({
                                         key: value,
-                                        label: ROLE_LABELS[value],
+                                        label: ROLE_CHOICES[value],
                                         checked: role === value,
                                         onSelect: () => setRole(extra.repo, value),
                                     }))}
@@ -143,7 +192,8 @@ export function RepositoryPicker({
                 })}
                 <Menu
                     aria-label="Add repo"
-                    disabled={disabled || checking !== null || candidates.length === 0 || isAtLimit}
+                    popupClassName="max-h-72 overflow-y-auto"
+                    disabled={disabled || primary === '' || checking !== null || candidates.length === 0 || isAtLimit}
                     trigger={
                         <span
                             className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-dashed border-hair-strong pl-2 pr-2.5 text-[12.5px] font-medium text-muted transition-[color,border-color,background-color,transform] duration-150 hover:border-[var(--accent-edge)] hover:bg-[var(--accent-tint)] hover:text-accent-text active:scale-[0.97] motion-reduce:transition-none"
@@ -153,7 +203,7 @@ export function RepositoryPicker({
                             {checking ? `Checking access to ${checking}` : 'Add repo'}
                         </span>
                     }
-                    items={candidates.map((slug) => ({ key: slug, label: slug, onSelect: () => void add(slug) }))}
+                    items={candidates.map((slug) => ({ key: slug, label: slug, onSelect: () => (isWithoutRepository ? onPrimaryChange(slug) : void add(slug)) }))}
                 />
                 {isAtLimit && (
                     <span className="text-[12px] text-muted" data-testid="repo-limit">
@@ -161,23 +211,21 @@ export function RepositoryPicker({
                     </span>
                 )}
             </div>
-            {extras.length > 0 && !isResearch && (
-                <p className="text-[12px] text-muted" data-testid="repo-role-help">
-                    Changes: Yak edits it and opens a pull request. Context: Yak reads it, and anything it writes there is thrown away.
-                </p>
-            )}
             {blockedRepo && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-fail-soft px-3 py-2 text-[12.5px] text-body" role="alert" data-testid="repo-error">
-                    <TriangleAlert size={13} className="shrink-0 text-fail" aria-hidden="true" />
-                    <span>
-                        <strong>Yak cannot reach {blockedRepo.repo}.</strong> {blockedRepo.blocked}
+                <div className="flex items-start gap-2 rounded-control bg-fail-soft px-3 py-2 text-[12.5px] text-body" role="alert" data-testid="repo-error">
+                    <TriangleAlert size={14} className="mt-[2.5px] shrink-0 text-fail" aria-hidden="true" />
+                    <span className="min-w-0">
+                        <strong className="font-semibold">Yak cannot reach {blockedRepo.repo}.</strong> {blockedRepo.blocked}{' '}
+                        <span data-testid="start-thread-blocked">Remove {blockedRepo.repo} or fix its access to start.</span>
+                        <span className="mt-0.5 flex gap-3">
+                            <button type="button" className="font-medium underline underline-offset-2" onClick={() => onChange(extras.filter((extra) => extra.repo !== blockedRepo.repo))} data-testid="repo-remove-blocked">
+                                Remove it
+                            </button>
+                            <a href={docsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                                How Yak gets access
+                            </a>
+                        </span>
                     </span>
-                    <button type="button" className="underline" onClick={() => onChange(extras.filter((extra) => extra.repo !== blockedRepo.repo))} data-testid="repo-remove-blocked">
-                        Remove it
-                    </button>
-                    <a href={docsUrl} target="_blank" rel="noreferrer" className="underline">
-                        How Yak gets access
-                    </a>
                 </div>
             )}
             {error && (

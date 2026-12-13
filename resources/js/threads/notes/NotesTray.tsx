@@ -35,7 +35,7 @@ type Props = {
     isRaised?: boolean;
 };
 
-/** The pill at the foot of the dock that collects notes, sends them as one request and follows them until Claude answers. */
+/** The pill at the foot of the dock that collects notes, sends them as one request and follows them until Yak answers. */
 export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, isLayerOn, onSend, onStop, isRaised = false }: Props) {
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
 
     return (
         <div className={`absolute left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5 ${isRaised ? 'bottom-[50px]' : 'bottom-4'}`}>
-            {error !== null && (
+            {error !== null && tray.state === 'notes' && (
                 <p className="rounded-control border border-hair bg-panel px-2.5 py-1 text-[12px] text-fail shadow-overlay" role="alert" data-testid="notes-tray-error">
                     {error}
                 </p>
@@ -74,9 +74,9 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
                         {writingCount === 0 ? (
                             <>
                                 <span>
-                                    <b className="font-semibold">{tray.count}</b> {tray.count === 1 ? 'note' : 'notes'} for Claude
+                                    <b className="font-semibold">{tray.count}</b> {tray.count === 1 ? 'note' : 'notes'} for Yak
                                 </span>
-                                <span className="text-muted max-sm:hidden">· {trayWhere(tray.notes)}</span>
+                                <span className="-ml-1 text-muted max-sm:hidden">{trayWhere(tray.notes)}</span>
                             </>
                         ) : (
                             <span data-testid="notes-tray-writing">
@@ -84,7 +84,7 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
                             </span>
                         )}
                         <Button variant="primary" className="-mr-2 h-[30px]" icon={<ArrowUp size={13} />} disabled={isSending} onClick={() => void send()} data-testid="notes-tray-send">
-                            Send to Claude
+                            Send to Yak
                         </Button>
                     </>
                 )}
@@ -100,7 +100,7 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
                     <>
                         <LoaderCircle size={14} className="activity-spin text-muted" aria-hidden />
                         <span>
-                            Claude is working on <b className="font-semibold">{notesCountLabel(tray.count)}</b>
+                            Yak is working on <b className="font-semibold">{notesCountLabel(tray.count)}</b>
                         </span>
                         <Minis notes={tray.notes} isLayerOn={isLayerOn} />
                         <Button variant="secondary" className="-mr-2 h-[30px]" icon={<Square size={11} />} onClick={onStop ?? (() => router.post(stop.url(threadId), {}, { preserveScroll: true }))} data-testid="notes-tray-stop">
@@ -110,11 +110,10 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
                 )}
                 {tray.state === 'done' && (
                     <>
-                        <Check size={14} className="text-ok" aria-hidden />
+                        <Minis notes={tray.notes} isLayerOn={isLayerOn} />
                         <span>
                             <b className="font-semibold">{notesCountLabel(tray.count)}</b> done
                         </span>
-                        <Minis notes={tray.notes} isLayerOn={isLayerOn} />
                     </>
                 )}
             </div>
@@ -127,7 +126,7 @@ export function NotesHint({ kind }: { kind: 'idle' | 'mode' }) {
     return (
         <div className="pointer-events-none absolute bottom-[50px] left-1/2 z-30 flex -translate-x-1/2 justify-center max-sm:w-[calc(100vw-24px)]">
             <p className="rounded-[10px] border border-hair bg-panel px-3.5 py-2.5 text-[12.5px] text-muted shadow-overlay" data-testid="notes-hint" data-hint={kind}>
-                {kind === 'idle' ? 'Turn on Add note or press N, then click anything to leave a note for Claude' : 'Click anything to pin a note. Esc cancels.'}
+                {kind === 'idle' ? 'Turn on Add note or press N, then click anything to leave a note for Yak' : 'Click anything to pin a note. Esc cancels.'}
             </p>
         </div>
     );

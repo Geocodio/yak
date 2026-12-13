@@ -1,19 +1,26 @@
 <?php
 
+use App\Enums\DecisionPick;
 use App\Enums\QueuePauseReason;
 use App\Enums\SteeringMode;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
+use App\Http\Resources\ThreadRecapData;
+use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
 use App\Models\ThreadParticipant;
 use App\Models\User;
+use App\Services\Plans\ChoiceOffers;
 use App\Services\Push\ThreadPresence;
 use App\Services\Push\ThreadPushNotification;
+use App\Services\Threads\ClearCommand;
+use App\Services\Threads\Decisions\ThreadDecisions;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadQueue;
 use Illuminate\Support\Facades\DB;
@@ -245,3 +252,42 @@ it('refuses the phone app a text edit of the held request', function () {
 
     expect($held->refresh()->text)->toBe('Group the board by owner');
 });
+
+it('a choice that Yak offers while a clash is open leaves the clash in charge of the queue', function () {
+    [$thread, $priya, , $sam] = decisionWorld();
+    $held = heldDecisionRequest($thread);
+    raiseByHand($thread, $sam, $held)->assertOk();
+    offerBoardChoice($thread);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+
+    $row = collect(ThreadQueuedMessagesData::for($thread->refresh(), $sam))->firstWhere('id', $held->id);
+    $items = collect(ThreadRecapData::for(recapFresh($thread), $elena, recapRuns($thread))['items'])->where('kind', 'decision')->pluck('text');
+
+    expect([$row['canRemove'], $row['canEditText'], $row['canSwitch']])->toBe([false, false, false])
+        ->and(ThreadDecisions::openFor($thread)?->kind)->toBe('conflict')
+        ->and(ClearCommand::isBlockedByDecision($thread))->toBeTrue()
+        ->and($items->all())->toContain('is waiting for a pick: A, List, or B, Cards.');
+});
+
+it('the recap and the push name the page that a person picked', function () {
+    Notification::fake();
+    test()->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnFalse()->byDefault();
+    [$thread, $priya, $jonas] = decisionWorld();
+    FakePushEndpoint::install()->subscription($priya);
+    offerBoardChoice($thread);
+    $elena = User::factory()->create(['name' => 'Elena Costa']);
+
+    app(ThreadDecisions::class)->pick($thread->refresh(), ThreadDecision::query()->sole(), $jonas, DecisionPick::B, null);
+
+    expect(collect(ThreadRecapData::for(recapFresh($thread), $elena, recapRuns($thread))['items'])->where('kind', 'decision')->pluck('text')->all())->toBe(['picked Cards.'])
+        ->and(Notification::sent($priya, ThreadPushNotification::class)->pluck('payload.body')->all())->toContain('Jonas picked Cards');
+});
+
+function offerBoardChoice(Thread $thread): void
+{
+    foreach (['list.html', 'cards.html'] as $name) {
+        Artifact::factory()->shared()->create(['yak_task_id' => $thread->headTask()->id, 'filename' => $name]);
+    }
+
+    app(ChoiceOffers::class)->offer($thread->refresh(), ['question' => 'Which board?', 'first' => ['title' => 'List', 'path' => 'list.html'], 'second' => ['title' => 'Cards', 'path' => 'cards.html']]);
+}

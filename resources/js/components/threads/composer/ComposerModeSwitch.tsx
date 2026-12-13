@@ -6,7 +6,7 @@ import type { ComposerMode } from '@/threads/comments/composerMode';
 export type { ComposerMode };
 
 const OPTIONS: { id: ComposerMode; label: string; icon: typeof Sparkles }[] = [
-    { id: 'ask', label: 'Ask Claude', icon: Sparkles },
+    { id: 'ask', label: 'Ask Yak', icon: Sparkles },
     { id: 'comment', label: 'Comment', icon: MessageSquare },
 ];
 

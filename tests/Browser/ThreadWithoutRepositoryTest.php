@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -106,14 +107,14 @@ it('shows a person the private thread is shared with the card with working contr
     expect($thread->fresh()->hasRepository())->toBeTrue();
 });
 
-it('answers not found to a person the private thread without a repository is not shared with', function () {
+it('says the thread is private to a person the private thread without a repository is not shared with', function () {
     $thread = threadWithoutRepository();
     $thread->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id])->save();
     $this->actingAs(User::factory()->create(['name' => 'Sam Example']));
 
     visit("/threads/{$thread->public_id}")
         ->assertMissing('[data-testid="card-repository-question"]')
-        ->assertSee('404');
+        ->assertSee('This thread is private');
 });
 
 it('cancels the request from the card', function () {
@@ -226,4 +227,23 @@ it('scrolls a long repository list so the start button stays reachable on a shor
 
     expect($startBottom)->toBeLessThanOrEqual(720);
     $page->assertNoJavaScriptErrors();
+});
+
+it('starts in several repositories: the first pick is the main one and the others join as changes', function () {
+    Queue::fake();
+    $thread = threadWithoutRepository(['acme/web', 'acme/api']);
+    $this->actingAs(User::factory()->create());
+
+    visit("/threads/{$thread->public_id}")
+        ->click('[data-testid="repository-option"]:nth-child(2)')
+        ->click('[data-testid="repository-option"]:nth-child(1)')
+        ->assertSeeIn('[data-testid="repository-start"]', 'Start in acme/api and 1 more')
+        ->assertSeeIn('[data-testid="repository-hint"]', 'acme/api is the main repository')
+        ->click('[data-testid="repository-start"]')
+        ->assertMissing('[data-testid="card-repository-question"]')
+        ->assertNoJavaScriptErrors();
+
+    $thread = $thread->fresh();
+    expect($thread->repo)->toBe('acme/api')
+        ->and($thread->repositories()->where('repo', 'acme/web')->value('role'))->toBe(RepositoryRole::Changes);
 });

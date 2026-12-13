@@ -19,7 +19,9 @@ use Throwable;
  * ChildSpawner::requestStart stamps start_requested_at on the child before it
  * queues this job, and no second job is queued while the stamp is set. The
  * stamp is durable, so it holds however long the job lives. The job clears it
- * when it finishes or fails for good, and keeps it while it is released.
+ * when it finishes or fails for good. A child that gets no place stays queued
+ * and its job ends: each place that becomes free and the minute sweep ask again,
+ * so waiting is never a failure.
  * ChildSpawner::start also holds a per-child cache lock, so a redelivered job
  * never builds the same sandbox twice at once.
  */
@@ -27,7 +29,9 @@ class StartChildThreadJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 60;
+    public int $tries = 3;
+
+    public int $backoff = 30;
 
     public function __construct(public readonly int $childThreadId) {}
 
@@ -39,15 +43,7 @@ class StartChildThreadJob implements ShouldQueue
             try {
                 $spawner->start($child);
             } catch (ThreadBusy) {
-                $this->release(30);
-
-                return;
-            }
-
-            if ($child->fresh()?->queued_for_slot_at !== null) {
-                $this->release(30);
-
-                return;
+                $child->refresh()->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
             }
         }
 

@@ -45,6 +45,8 @@ test('a thread on the computer has no Open PR button and says so in the sandbox 
 
     visit(route('threads.show', $thread))->resize(1440, 900)
         ->assertMissing('[data-testid="thread-header-open-pr"]')
+        ->wait(1)
+        ->click('[data-testid="overview-fold-summary"]')
         ->assertSeeIn('[data-testid="environment-sandbox-state"]', 'the Yak sandbox is not running it')
         ->assertDontSee('awake and ready')
         ->assertNoJavaScriptErrors();
@@ -71,7 +73,7 @@ test('Files opens in Changed mode as a full-width view, the rail steps aside and
         ->wait(0.4)
         ->assertNoJavaScriptErrors();
 
-    expect($page->script('document.querySelector(\'[data-testid="thread-sidebar"]\').getBoundingClientRect().width'))->toBe(0);
+    expect($page->script('document.querySelector(\'[data-testid="thread-sidebar"]\').dataset.open'))->toBe('false');
     expect($page->script('document.querySelector(\'[data-testid="files-view"]\').getBoundingClientRect().width > 700'))->toBeTrue();
 });
 
@@ -223,7 +225,7 @@ test('the phone shows six tabs and never scrolls sideways', function () {
 
     expect($page->script('window.innerWidth'))->toBe(390);
     expect($page->script('[...document.querySelectorAll(\'[data-testid^="thread-phone-tab-"]\')].map((tab) => tab.textContent.trim()).filter((text) => text !== "").join(",")'))
-        ->toBe('Chat,Overview,Preview,Files1,Terminal,Agents');
+        ->toBe('Chat,Overview,Preview,Files1,Terminal,Helpers');
 
     foreach (['files', 'terminal', 'agents', 'overview', 'preview', 'chat'] as $tab) {
         $page->click("[data-testid=\"thread-phone-tab-{$tab}\"]")->wait(0.5);
@@ -244,12 +246,12 @@ test('the phone shows six tabs and never scrolls sideways', function () {
         ->assertNoJavaScriptErrors();
 });
 
-test('the Overview Review changes link opens Files in Changed mode', function () {
+test('the Files tab opens in Changed mode and the Overview has no separate review link', function () {
     $thread = layoutThread();
 
     visit(route('threads.show', $thread))->resize(1440, 900)
-        ->assertVisible('[data-testid="environment-review-changes"]')
-        ->click('[data-testid="environment-review-changes"]')
+        ->assertMissing('[data-testid="environment-review-changes"]')
+        ->click('[data-testid="thread-dock-toggle-files"]')
         ->assertAttribute('[data-testid="files-view"]', 'data-mode', 'changed')
         ->assertVisible('[data-testid="changes-panel"]')
         ->assertNoJavaScriptErrors();

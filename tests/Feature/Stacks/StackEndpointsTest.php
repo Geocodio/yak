@@ -37,7 +37,7 @@ it('returns the stack for a root and for a child', function () {
         ->assertJsonPath('children.0.id', $this->child->public_id)
         ->assertJsonPath('children.0.name', 'builder')
         ->assertJsonPath('children.0.state', 'starting')
-        ->assertJsonPath('limit.current', 3)
+        ->assertJsonPath('limit.current', 0)
         ->assertJsonPath('canDrive', true)
         ->assertJsonPath('canStop', true);
     expect(mb_strlen($fromRoot->json('messages.0.text')))->toBeLessThanOrEqual(500)

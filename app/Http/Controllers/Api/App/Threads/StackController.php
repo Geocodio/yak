@@ -55,14 +55,14 @@ class StackController extends Controller
         abort_unless(Gate::allows('view', $thread), 404);
         Gate::authorize('drive', $thread->rootThread());
 
-        $actions->stop($thread);
+        $actions->stop($thread, $request->user());
 
         return response()->json(['status' => 'stopping']);
     }
 
     public function limit(UpdateAppStackLimitRequest $request, Thread $thread, StackActions $actions): JsonResponse
     {
-        $actions->setLimit($thread, (int) $request->validated('limit'));
+        $actions->setLimit($thread, (int) $request->validated('limit'), $request->user());
 
         return response()->json(['status' => 'updated', 'limit' => StackData::limit($thread->rootThread()->refresh())]);
     }

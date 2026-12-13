@@ -11,17 +11,17 @@ test('no hint when the layer is off', () => {
 });
 
 test('names the requester and who is here', () => {
-    assert.deepEqual(stopHint({ requester: jonas, others: [jonas, priya], myId: 3, isLayerOn: true }), ["Stops Claude's work for Jonas", 'Jonas and Priya are here']);
+    assert.deepEqual(stopHint({ requester: jonas, others: [jonas, priya], myId: 3, isLayerOn: true }), ["Stops Yak's work for Jonas", 'Jonas and Priya are here']);
 });
 
 test('says it is my own work', () => {
-    assert.deepEqual(stopHint({ requester: priya, others: [jonas], myId: 1, isLayerOn: true }), ["Stops Claude's work for you", 'Jonas is here']);
+    assert.deepEqual(stopHint({ requester: priya, others: [jonas], myId: 1, isLayerOn: true }), ["Stops Yak's work for you", 'Jonas is here']);
 });
 
 test('names the requester when nobody else is here', () => {
-    assert.deepEqual(stopHint({ requester: jonas, others: [], myId: 1, isLayerOn: true }), ["Stops Claude's work for Jonas"]);
+    assert.deepEqual(stopHint({ requester: jonas, others: [], myId: 1, isLayerOn: true }), ["Stops Yak's work for Jonas"]);
 });
 
 test('falls back when the requester is unknown', () => {
-    assert.deepEqual(stopHint({ requester: null, others: [priya], myId: 3, isLayerOn: true }), ["Stops Claude's current work", 'Priya is here']);
+    assert.deepEqual(stopHint({ requester: null, others: [priya], myId: 3, isLayerOn: true }), ["Stops Yak's current work", 'Priya is here']);
 });

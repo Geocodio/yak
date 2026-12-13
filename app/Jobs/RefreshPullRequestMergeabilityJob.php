@@ -34,6 +34,8 @@ class RefreshPullRequestMergeabilityJob implements ShouldQueue
     {
         $pullRequest = $github->getPullRequest((int) config('yak.channels.github.installation_id'), $this->repoFullName, $this->prNumber);
 
+        $facts->recordPullRequest($pullRequest + ['number' => $this->prNumber], $this->repoFullName);
+
         if (($pullRequest['mergeable'] ?? null) === null) {
             if ($this->attempts() < $this->tries) {
                 $this->release($this->backoff()[$this->attempts() - 1]);

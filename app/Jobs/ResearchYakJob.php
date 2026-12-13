@@ -121,7 +121,7 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
      */
     private function failForUnresolvedRepository(): void
     {
-        $activeSlugList = array_values(Repository::where('is_active', true)->get()->map(fn (Repository $repository): string => $repository->slug)->all());
+        $activeSlugList = array_values(Repository::selectable()->where('is_active', true)->get()->map(fn (Repository $repository): string => $repository->slug)->all());
         $activeSlugs = implode(', ', $activeSlugList);
         $message = $this->task->repo === 'unknown'
             ? "Could not determine which repo to use. Add `repo: <slug>` to the task description, or mark a repo as default. Active repos: {$activeSlugs}."
@@ -190,7 +190,7 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
             TaskRunKind::Research,
             fn (): string => $this->promptFor(fn (): string => $riskProfile ? app(PromptResolver::class)->render('tasks-risk-profile') : YakPromptBuilder::taskPrompt($this->task)),
             function (SandboxShell $shell, Thread $thread) use ($repository, $riskProfile): void {
-                if ($riskProfile || $thread->runs()->doesntExist()) {
+                if (! $repository->is_workspace && ($riskProfile || $thread->runs()->doesntExist())) {
                     $this->syncDefaultBranch($shell, $repository);
                 }
             },
@@ -226,7 +226,7 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
             SendNotificationJob::dispatch(
                 $this->task,
                 NotificationType::Progress,
-                "Diving into `{$this->task->repo}` -- researching now, no code changes.",
+                $repository->is_workspace ? 'Researching now, no code changes.' : "Diving into `{$this->task->repo}` -- researching now, no code changes.",
             );
         }
 

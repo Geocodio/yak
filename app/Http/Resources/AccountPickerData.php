@@ -48,7 +48,7 @@ final class AccountPickerData
         $resolver = app(ClaudeAccountResolver::class);
         $configuredDefaults = $user === null ? collect() : UserRepositorySetting::query()->where('user_id', $user->id)->whereNotNull('claude_account_id')->pluck('claude_account_id', 'repo');
 
-        $defaultsByRepo = Repository::query()->where('is_active', true)->orderBy('slug')->get()
+        $defaultsByRepo = Repository::selectable()->where('is_active', true)->orderBy('slug')->get()
             ->mapWithKeys(function (Repository $repository) use ($resolver, $user, $configuredDefaults): array {
                 $resolved = $resolver->forNewThread($user, $repository->slug, null, null);
                 $configured = $configuredDefaults->has($repository->slug) ? ClaudeAccount::query()->whereKey((int) $configuredDefaults[$repository->slug])->first() : null;

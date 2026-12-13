@@ -2,6 +2,7 @@
 
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -835,17 +836,30 @@ function pushedMcpConfig(array $hostConfig): array
     return $pushed;
 }
 
-it('adds a linear MCP server that authenticates as the Yak app', function () {
+it('does not write Linear into the sandbox file, because the connection serves it', function () {
     LinearOauthConnection::factory()->create(['access_token' => 'lin_app_token']);
 
     $config = pushedMcpConfig(['mcpServers' => ['context7' => ['command' => 'npx']]]);
 
-    expect($config['mcpServers']['context7'])->toBe(['command' => 'npx'])
-        ->and($config['mcpServers']['linear'])->toBe([
-            'type' => 'http',
-            'url' => 'https://mcp.linear.app/mcp',
-            'headers' => ['Authorization' => 'Bearer lin_app_token'],
-        ]);
+    expect($config)->toBe(['mcpServers' => ['context7' => ['command' => 'npx']]])
+        ->and(json_encode($config))->not->toContain('lin_app_token');
+});
+
+it('leaves out a server with the same name as an active connection', function () {
+    Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
+    Connection::factory()->create(['name' => 'Docs', 'slug' => 'docs', 'is_active' => false]);
+
+    $config = pushedMcpConfig(['mcpServers' => ['analytics' => ['type' => 'http', 'url' => 'https://a.test'], 'docs' => ['command' => 'npx'], 'context7' => ['command' => 'npx']]]);
+
+    expect(array_keys($config['mcpServers']))->toBe(['docs', 'context7']);
+});
+
+it('keeps a server whose connection has not read its tools yet', function () {
+    Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics', 'tools' => null, 'tools_checked_at' => null]);
+
+    $config = pushedMcpConfig(['mcpServers' => ['analytics' => ['type' => 'http', 'url' => 'https://a.test']]]);
+
+    expect(array_keys($config['mcpServers']))->toBe(['analytics']);
 });
 
 it('pushes the host MCP config unchanged when Linear is not connected', function () {
@@ -860,9 +874,15 @@ it('hands the pushed MCP config to the yak user', function () {
     Process::assertRan(fn (PendingProcess $process) => str_contains((string) $process->command, 'chown yak:yak /home/yak/mcp-config.json'));
 });
 
-it('keeps a linear server already defined in the host MCP config', function () {
+it('leaves out a linear server of the host MCP config once Linear is connected', function () {
     LinearOauthConnection::factory()->create();
 
+    $config = pushedMcpConfig(['mcpServers' => ['linear' => ['type' => 'http', 'url' => 'https://example.test']]]);
+
+    expect($config['mcpServers'])->toBe([]);
+});
+
+it('keeps a linear server of the host MCP config while Linear is not connected', function () {
     $config = pushedMcpConfig(['mcpServers' => ['linear' => ['type' => 'http', 'url' => 'https://example.test']]]);
 
     expect($config['mcpServers']['linear'])->toBe(['type' => 'http', 'url' => 'https://example.test']);

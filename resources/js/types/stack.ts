@@ -1,4 +1,5 @@
 import type { ModelFamily } from '@/types/claudeAccounts';
+import type { BoardRowState } from '@/types/redesign';
 
 /** Mirrors the array shape in `App\Http\Resources\StackData`. */
 
@@ -49,4 +50,6 @@ export type StackData = {
     canStop: boolean;
     stoppedAt: string | null;
     addChild: { allowed: boolean; error: string | null; message: string | null };
+    /** By thread id, in the words of the board; only on the page of a sub-thread. */
+    boardStates?: Record<string, { state: BoardRowState; text: string }> | null;
 };

@@ -27,7 +27,7 @@ export function ResearchReportCard({ report }: { report: ThreadResearchReport })
 
     return (
         <div className="flex gap-3" data-testid="thread-research-report">
-            <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-accent-soft text-[11px] font-medium text-accent-text">C</div>
+            <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />
             <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-medium text-body">Research report</div>
                 <div className="mt-2 overflow-hidden rounded-[10px] border border-hair bg-panel">

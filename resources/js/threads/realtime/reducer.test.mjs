@@ -276,3 +276,10 @@ test('a decision settled without variants has neither later sequence', () => {
 
     assert.deepEqual([state.decisions[0].variantsSequence, state.decisions[0].pickSequence], [null, null]);
 });
+
+test('keeps each stack.message line once, in order', () => {
+    const line = (sequence, kind) => ({ sequence, type: 'stack.message', createdAt: at, data: { threadId: 'abc', name: 'api', direction: 'sent', kind, text: 'Do it', at, seconds: null } });
+    const state = apply(initialEventState(), line(1, 'brief'), line(2, 'question'));
+
+    assert.deepEqual(state.stackMessages.map((entry) => entry.data.kind), ['brief', 'question']);
+});

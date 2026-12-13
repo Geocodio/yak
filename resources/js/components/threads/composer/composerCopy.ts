@@ -3,16 +3,16 @@ import type { TeleportData, ThreadComposer, ThreadNotice } from '@/types/threads
 /** Composer copy while a teleport is requested or the thread is on a computer. */
 export const teleportComposerHint = {
     waiting: 'Yak keeps working until you run the command on your computer.',
-    onDevice: (name: string) => `This thread is on ${name}. Teleport it to Yak to message Claude here.`,
+    onDevice: (name: string) => `This thread is on ${name}. Teleport it to Yak to message here.`,
 };
 
 export const DEFAULT_HINT = 'Enter to send, Shift+Enter for a new line';
-const DEFAULT = { placeholder: 'Message Claude', hint: DEFAULT_HINT, isDefaultHint: true };
+const DEFAULT = { placeholder: 'Message Yak', hint: DEFAULT_HINT, isDefaultHint: true };
 
 const savedFor = (when: string) => ({
     isDefaultHint: false,
-    placeholder: `Message Claude. It reads this ${when}.`,
-    hint: `Enter to send. Claude reads it ${when}.`,
+    placeholder: `Message Yak. It reads this ${when}.`,
+    hint: `Enter to send. Yak reads it ${when}.`,
 });
 
 /** The composer placeholder and the hint line beside the attach button for the thread's current state. `isDefaultHint` is true while the hint is the plain send hint, which a channel hint may replace. */
@@ -27,7 +27,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
         case 'restoring':
             return savedFor('once the sandbox is back');
         case 'usage_limit':
-            return { ...DEFAULT, placeholder: 'Message Claude. It reads this after the limit resets.' };
+            return { ...DEFAULT, placeholder: 'Message Yak. It reads this after the limit resets.' };
         case 'waiting_for_account':
             return savedFor('when its turn starts');
         case 'waiting_for_repository':
@@ -37,13 +37,13 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
             return savedFor('when the sandbox is up');
     }
     if (state === 'legacy') {
-        return { placeholder: 'Message Claude', hint: 'This work is from before threads. Send a message to continue it in a new thread.', isDefaultHint: false };
+        return { placeholder: 'Message Yak', hint: 'This work is from before threads. Send a message to continue it in a new thread.', isDefaultHint: false };
     }
     if (state === 'stopped') {
-        return { placeholder: 'Write a note for Yak…', hint: `Send a note and Yak tries again with it. Or press Retry above.${isOwnerless ? ' Your first message makes you the owner.' : ''}`, isDefaultHint: false };
+        return { placeholder: 'Write a note for Yak…', hint: `Send a note and Yak tries again with it.${isOwnerless ? ' Your first message makes you the owner.' : ''}`, isDefaultHint: false };
     }
     if (state === 'working') {
-        return { ...DEFAULT, placeholder: 'Add a message. Claude reads it as soon as it can.' };
+        return { ...DEFAULT, placeholder: 'Add a message. Yak reads it as soon as it can.' };
     }
     return DEFAULT;
 }

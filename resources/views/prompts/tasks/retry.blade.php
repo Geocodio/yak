@@ -29,7 +29,7 @@ No CI output was captured. Investigate the test/build failures by running the re
 
 ## How to write your final summary
 
-Your final summary replaces the **entire** pull request body — not just the part about this retry. Reviewers read it to understand the whole branch, and most of them do not care that CI needed a second pass.
+Your final summary replaces the **entire** pull request body — not just the part about this retry. Reviewers read it to understand the whole branch, and most of them do not care that CI needed a second pass. Write it with the pull request headings of FINAL SUMMARY FORMAT, although the pull request is already open.
 
 - Summarize everything on the branch (`git log main..HEAD`), not only what you changed in this attempt. Merge the previous attempt's summary above with your own work.
 - The original task is the headline. `## Summary` must describe the problem the branch solves, in the terms of the original task.

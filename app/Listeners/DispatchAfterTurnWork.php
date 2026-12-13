@@ -15,6 +15,7 @@ use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Models\TaskRun;
 use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Stacks\StackProgress;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadSandbox;
@@ -71,11 +72,15 @@ class DispatchAfterTurnWork
             }
 
             app(QueuedMessageRunner::class)->afterTurn($run);
+            app(StackProgress::class)->check($run->thread_id);
 
             return;
         }
 
+        // A turn that was stopped has no finisher to ask what its stack does next.
         if (in_array($run->turn_state, [TurnState::StoppedByGuard, TurnState::Interrupted], true)) {
+            app(StackProgress::class)->check($run->thread_id);
+
             return;
         }
 

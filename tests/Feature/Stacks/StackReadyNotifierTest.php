@@ -1,0 +1,140 @@
+<?php
+
+use App\Enums\JointTestState;
+use App\Enums\RepositoryRole;
+use App\Enums\TurnState;
+use App\Events\TurnCompleted;
+use App\Listeners\PushTurnFinished;
+use App\Mail\HeldEventMail;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadPlan;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Push\PullRequestPush;
+use App\Services\Push\PushEvent;
+use App\Services\Push\PushRecipients;
+use App\Services\Push\ThreadPush;
+use App\Services\Stacks\StackReadyNotifier;
+use Illuminate\Support\Facades\Mail;
+
+/**
+ * A main thread with two sub-threads that open their own pull requests, asked for by two people.
+ *
+ * @return array{0: Thread, 1: list<Thread>, 2: list<User>, 3: list<ThreadRepository>}
+ */
+function readyStack(): array
+{
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    $sam = User::factory()->create(['name' => 'Sam Lee']);
+    $root = Thread::factory()->create(['owner_user_id' => $priya->id, 'repo' => 'acme/app']);
+    YakTask::factory()->create(['thread_id' => $root->id, 'started_by_user_id' => $priya->id]);
+    $children = [];
+    $rows = [];
+
+    foreach ([[$priya, 'acme/website', 11], [$sam, 'acme/docs', 12]] as [$asker, $repo, $number]) {
+        $child = Thread::factory()->child($root)->create(['repo' => $repo, 'opens_pull_request' => true]);
+        YakTask::factory()->create(['thread_id' => $child->id, 'started_by_user_id' => $asker->id]);
+        $children[] = $child;
+        $rows[] = ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => $repo, 'role' => RepositoryRole::Primary, 'pull_request_number' => $number, 'pull_request_url' => "https://github.com/{$repo}/pull/{$number}", 'pull_request_state' => 'open', 'ci_status' => 'passing']);
+    }
+
+    return [$root, $children, [$priya, $sam], $rows];
+}
+
+it('one all-ready message when the last pull request is open and green', function () {
+    Mail::fake();
+    $push = Mockery::mock(ThreadPush::class);
+    $push->shouldReceive('send')->once()->withArgs(fn (PushEvent $event, Thread $thread, array $people, string $body): bool => $event === PushEvent::PullRequest && collect($people)->pluck('name')->sort()->values()->all() === ['Priya Shah', 'Sam Lee'] && str_contains($body, 'All of it is ready'))->andReturn(2);
+    app()->instance(ThreadPush::class, $push);
+    [$root, , , $rows] = readyStack();
+    $rows[1]->update(['ci_status' => 'running']);
+
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->toBeNull();
+
+    $rows[1]->update(['ci_status' => 'passing']);
+    app(StackReadyNotifier::class)->check($root);
+    app(StackReadyNotifier::class)->check($root);
+
+    expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+    Mail::assertSent(HeldEventMail::class, 2);
+});
+
+it('not before the joint test passed', function () {
+    app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));
+    [$root] = readyStack();
+    $plan = ThreadPlan::factory()->create(['thread_id' => $root->id, 'needs_joint_test' => true, 'joint_test_state' => JointTestState::Running]);
+
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->toBeNull();
+
+    $plan->update(['joint_test_state' => JointTestState::Passed]);
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+});
+
+it('new work can trigger it again', function () {
+    $push = Mockery::mock(ThreadPush::class);
+    $push->shouldReceive('send')->twice()->andReturn(1);
+    app()->instance(ThreadPush::class, $push);
+    [$root, $children, , $rows] = readyStack();
+
+    app(StackReadyNotifier::class)->check($root);
+    // A new correction runs in a sub-thread, so it is not ready, and its end makes it ready again.
+    $run = TaskRun::factory()->create(['thread_id' => $children[0]->id, 'turn_state' => TurnState::Running]);
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->toBeNull();
+
+    $run->update(['turn_state' => TurnState::Completed]);
+    app(StackReadyNotifier::class)->check($root);
+
+    expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+});
+
+it('a pull request saved with green CI checks the stack by itself', function () {
+    $push = Mockery::mock(ThreadPush::class);
+    $push->shouldReceive('send')->once()->andReturn(1);
+    app()->instance(ThreadPush::class, $push);
+    [$root, , , $rows] = readyStack();
+    $rows[1]->update(['ci_status' => 'running']);
+    $rows[1]->update(['ci_status' => 'passing']);
+
+    expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+});
+
+it('a sub-thread sends no finished message of its own', function () {
+    $push = Mockery::mock(ThreadPush::class);
+    $push->shouldReceive('send')->never();
+    app()->instance(ThreadPush::class, $push);
+    [, $children] = readyStack();
+    $task = $children[0]->tasks()->first();
+    $run = TaskRun::factory()->create(['thread_id' => $children[0]->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed, 'driver_user_id' => $task->started_by_user_id]);
+
+    app(PushTurnFinished::class)->handleCompleted(new TurnCompleted($run));
+    app(PullRequestPush::class)->opened($task);
+    app(PullRequestPush::class)->ciPassed($task);
+});
+
+it('a thread without sub-threads sends the same messages as before', function () {
+    $push = Mockery::mock(ThreadPush::class);
+    $push->shouldReceive('send')->twice()->andReturn(1);
+    app()->instance(ThreadPush::class, $push);
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['owner_user_id' => $owner->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed, 'driver_user_id' => $owner->id]);
+
+    app(PushTurnFinished::class)->handleCompleted(new TurnCompleted($run));
+    app(PullRequestPush::class)->opened($task);
+});
+
+it('each asker gets needs-you for their own request only', function () {
+    [$root, $children, [$priya, $sam]] = readyStack();
+    $recipients = app(PushRecipients::class);
+
+    expect(collect($recipients->forChildEscalation($children[0]))->pluck('id')->all())->toBe([$priya->id])
+        ->and(collect($recipients->forChildEscalation($children[1]))->pluck('id')->all())->toBe([$sam->id])
+        ->and(collect($recipients->forClarification($children[1]))->pluck('id')->all())->toBe([$sam->id]);
+});

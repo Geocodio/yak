@@ -106,7 +106,7 @@ it('ends a final CI failure with an error and cancels the CI step', function ():
         'status' => TaskStatus::AwaitingCi,
         'source' => 'linear',
         'linear_agent_session_id' => 'session-red',
-        'attempts' => 1,
+        'attempts' => 2,
     ]);
 
     SessionPlan::build($task, SessionPlanStage::AwaitingCi);

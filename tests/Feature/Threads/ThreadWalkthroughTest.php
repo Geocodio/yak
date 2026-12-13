@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\Artifact;
 use App\Models\Repository;
@@ -98,6 +99,7 @@ it('gives the thread page its recording and artifacts', function () {
     $this->actingAs($this->user)->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
         ->where('walkthrough.isRecording', false)
         ->where('walkthrough.isInPullRequest', true)
+        ->where('walkthrough.canOpenPullRequest', false)
         ->where('walkthrough.video', null)
         ->where('walkthrough.screenshots.0.caption', 'The form'));
 });
@@ -140,4 +142,19 @@ it('never opens a pull request from a refresh when none is open', function () {
     $github->shouldNotReceive('createPullRequest');
 
     (new CreatePullRequestJob($task, refreshOnly: true))->handle($github);
+});
+
+it('offers to open the pull request only for an open thread with a branch and no pull request', function () {
+    Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'form.png', 'disk_path' => "{$this->task->id}/form.png", 'size_bytes' => 1]);
+
+    expect(ThreadWalkthroughData::for($this->thread->fresh())['canOpenPullRequest'])->toBeTrue();
+
+    $this->thread->update(['branch' => null]);
+    expect(ThreadWalkthroughData::for($this->thread->fresh())['canOpenPullRequest'])->toBeFalse();
+});
+
+it('gives the video its pixel size', function () {
+    Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$this->task->id}/walkthrough.mp4", 'size_bytes' => 1, 'width' => 390, 'height' => 844]);
+
+    expect(ThreadWalkthroughData::for($this->thread->fresh())['video'])->toMatchArray(['width' => 390, 'height' => 844]);
 });

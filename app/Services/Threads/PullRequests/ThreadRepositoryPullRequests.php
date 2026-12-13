@@ -9,8 +9,11 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Support\LocalLinkFiles;
 use App\Support\SecretFilePatterns;
+use App\Support\SecretRedactor;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Log;
 
@@ -70,14 +73,24 @@ class ThreadRepositoryPullRequests
             return;
         }
 
+        if ($row->branch === null && ThreadPublishGuard::requiresAcknowledgement($thread)) {
+            return;
+        }
+
         if ($row->branch === null) {
-            $row->forceFill(['branch' => $thread->branch ?? 'thread-' . $thread->id])->save();
+            $row->forceFill(['branch' => $thread->branch ?? ThreadRepositoryBranches::nameFor($thread)])->save();
         }
 
         $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
 
         if ($push->failed()) {
             Log::channel('yak')->warning('Pushing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $push->errorOutput()]);
+
+            $thread->forceFill([
+                'unpushed_commits_error' => mb_substr(SecretRedactor::redact("Could not push {$row->repo}: " . trim($push->errorOutput())), 0, 500),
+                'unpushed_commits_attempts' => min(255, $thread->unpushed_commits_attempts + 1),
+                'unpushed_commits_at' => now(),
+            ])->save();
 
             return;
         }

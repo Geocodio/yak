@@ -30,6 +30,10 @@ class RepositoryTemplateDrift
      */
     public function mustWait(Repository $repository): bool
     {
+        if ($repository->is_workspace) {
+            return false;
+        }
+
         if (! $this->sandbox->isTemplateUpToDate($repository)) {
             $this->invalidateAndSetUp($repository);
 

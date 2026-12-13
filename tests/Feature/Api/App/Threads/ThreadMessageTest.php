@@ -160,7 +160,7 @@ it('refuses an intent and a clear while a turn runs', function () {
     $headers = phoneHeadersFor($user);
 
     $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Fix it', 'send_key' => APP_SEND_KEY, 'intent' => 'fix_preview'], $headers)
-        ->assertStatus(409)->assertJsonPath('error', 'turn_running')->assertJsonPath('message', 'Claude is already working on this thread.');
+        ->assertStatus(409)->assertJsonPath('error', 'turn_running')->assertJsonPath('message', 'Yak is already working on this thread.');
     $this->postJson(appThreadPath($thread, '/messages'), ['message' => '/clear', 'send_key' => '4d1f3c0a-2b6e-4f3a-8a55-0c8f1a9b7d22'], $headers)
         ->assertStatus(409)->assertJsonPath('error', 'turn_running')->assertJsonPath('message', 'Stop the running turn before clearing.');
 });

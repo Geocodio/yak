@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -40,11 +41,13 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['askUserQuestion'])->toBeTrue()
         ->and($command['start']['resume'])->toBe('session-1')
         ->and($command['start']['partial'])->toBeTrue()
+        ->and($command['start']['connections'])->toBe([])
         ->and($command['start']['settingSources'])->toBe(['user', 'project', 'local'])
         ->and($command['start']['claudeConfigDir'])->toBe($thread->claude_config_dir)
         ->and($command['start']['placeholder'])->toBe('yakph-test')
         ->and($command['start']['anthropicBaseUrl'])->toBe(config('yak.threads.auth_proxy_url'))
-        ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'])
+        ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
+        ->and($command['start']['hiddenYakTools'])->toBe(['finish_run'])
         ->and(json_encode($command))->not->toContain('supersecret');
 
     $thread->refresh();
@@ -52,6 +55,29 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($thread->getAttribute('runner_model'))->toBe('opus')
         ->and($thread->getAttribute('append_system_prompt'))->toBe('Be brief.');
 });
+
+it('hides the Yak tools that refuse every call in this kind of thread', function (Closure $makeThread, array $hidden) {
+    $thread = $makeThread();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['hiddenYakTools'])->toBe($hidden);
+})->with([
+    'main thread' => [fn () => commandsThread(), ['finish_run']],
+    'automation run' => [function () {
+        $thread = commandsThread();
+        $thread->forceFill(['automation_run_id' => AutomationRun::factory()->create()->id])->save();
+
+        return $thread;
+    }, []],
+    'sub-thread' => [function () {
+        $thread = commandsThread();
+        $parent = Thread::factory()->create();
+        $thread->forceFill(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id])->save();
+
+        return $thread;
+    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run']],
+]);
 
 it('starts the runner without partial messages when streaming is switched off', function () {
     config(['yak.threads.stream_replies' => false]);

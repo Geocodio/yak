@@ -6,13 +6,13 @@ import { preferences } from '@/routes/settings/notifications';
 import type { PushEventKey } from '@/types/notifications';
 
 const EVENTS: { key: PushEventKey; title: string; body: string }[] = [
-    { key: 'needs_you', title: 'Needs you', body: 'Claude asked a question, a thread is blocked, an unattended event is waiting for approval, or a child thread escalated.' },
-    { key: 'turn_finished', title: 'Turn finished', body: 'Claude finished a turn on a thread while you were looking at something else.' },
-    { key: 'stack_usage', title: 'Stack usage alerts', body: 'A stack of threads you own passes a turn, active-hours or sub-thread mark.' },
-    { key: 'request_started', title: 'Your request started', body: 'Claude started a request you had waiting in a thread that more than one person works in.' },
+    { key: 'needs_you', title: 'Needs you', body: 'Yak asks you something, or a thread cannot go on without you.' },
+    { key: 'turn_finished', title: 'Turn finished', body: 'Yak finished while you were looking at something else.' },
+    { key: 'stack_usage', title: 'High usage', body: 'One of your main threads used many turns, hours or sub-threads.' },
+    { key: 'request_started', title: 'Your request started', body: 'Yak began something you had waiting in a thread with other people.' },
     { key: 'mention', title: 'Mentions', body: 'A teammate mentioned you in a comment.' },
-    { key: 'decision', title: 'Decisions', body: 'A request of yours is held on a decision, or the team settled one about your work.' },
-    { key: 'pull_request', title: 'Pull request and CI events', body: 'A pull request opened, or CI failed or passed, on a thread you own.' },
+    { key: 'decision', title: 'Decisions', body: 'Your work waits for a decision, or the team made one about it.' },
+    { key: 'pull_request', title: 'Pull requests and checks', body: 'A pull request opened in a thread of yours, or its checks passed or failed.' },
 ];
 
 export function EventToggles({ events, isDisabled }: { events: Record<PushEventKey, boolean>; isDisabled: boolean }) {

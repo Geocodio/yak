@@ -7,36 +7,39 @@ const MAX_BODY_CHARACTERS = 2000;
 type Props = {
     /** The place in words, such as `New note · lines 22 to 24`. */
     label: string;
-    onSave: (body: string) => Promise<void>;
+    /** `isSentNow` is true for Send now: the note goes to the thread at once instead of waiting on the list. */
+    onSave: (body: string, isSentNow: boolean) => Promise<void>;
     onCancel: () => void;
     initialBody?: string;
     saveLabel?: string;
+    /** Offers Send now next to the save button. */
+    canSendNow?: boolean;
     /** Called with the whole text on every change. */
     onBodyChange?: (body: string) => void;
 };
 
 /** The box a person writes a note in. Nothing is stored until it is saved. */
-export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabel = 'Add note', onBodyChange }: Props) {
+export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabel = 'Add to list', canSendNow = false, onBodyChange }: Props) {
     const [body, setBody] = useState(initialBody);
-    const [isSaving, setIsSaving] = useState(false);
+    const [saving, setSaving] = useState<'list' | 'now' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const field = useRef<HTMLTextAreaElement>(null);
-    const canSave = body.trim() !== '' && !isSaving;
+    const canSave = body.trim() !== '' && saving === null;
 
     useEffect(() => field.current?.focus(), []);
 
-    const save = async (): Promise<void> => {
+    const save = async (isSentNow = false): Promise<void> => {
         if (!canSave) {
             return;
         }
-        setIsSaving(true);
+        setSaving(isSentNow ? 'now' : 'list');
         setError(null);
 
         try {
-            await onSave(body.trim());
+            await onSave(body.trim(), isSentNow);
         } catch (failure) {
             setError(failure instanceof Error ? failure.message : 'The note was not saved. Try again.');
-            setIsSaving(false);
+            setSaving(null);
         }
     };
 
@@ -64,8 +67,8 @@ export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabe
                 }}
                 maxLength={MAX_BODY_CHARACTERS}
                 rows={3}
-                placeholder="Leave a note for Claude"
-                aria-label="Note for Claude"
+                placeholder="Leave a note for Yak"
+                aria-label="Note for Yak"
                 className="w-full resize-none rounded-control border border-hair bg-panel px-2 py-1.5 text-[12.5px] text-body outline-none placeholder:text-faint focus:border-accent"
                 data-testid="note-editor-body"
             />
@@ -78,7 +81,12 @@ export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabe
                 <Button variant="secondary" className="h-7" onClick={onCancel} data-testid="note-editor-cancel">
                     Cancel
                 </Button>
-                <Button variant="primary" className="h-7" disabled={!canSave} onClick={() => void save()} data-testid="note-editor-save">
+                {canSendNow && (
+                    <Button variant="secondary" className="h-7" disabled={!canSave} pending={saving === 'now'} onClick={() => void save(true)} data-testid="note-editor-send-now">
+                        Send now
+                    </Button>
+                )}
+                <Button variant="primary" className="h-7" disabled={!canSave} pending={saving === 'list'} onClick={() => void save()} data-testid="note-editor-save">
                     {saveLabel}
                 </Button>
             </div>

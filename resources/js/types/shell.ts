@@ -1,3 +1,5 @@
+import type { PullRequestLink } from './redesign';
+
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed' | 'review';
 
 export type ThreadSource = { key: string; label: string; reference: string | null; url: string | null };
@@ -22,6 +24,8 @@ export type ThreadListRow = {
     repo: string;
     step: string | null;
     status: 'running' | 'blocked' | 'paused' | 'stopped' | 'closed' | 'waiting_for_repository';
+    /** The thread waits for a free sandbox or for its turn on an account, and goes on by itself. Absent from an older server. */
+    isQueued?: boolean;
     needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | null;
     needsYouLabel: string | null;
     needsYouDetail: string | null;
@@ -37,6 +41,14 @@ export type ThreadListRow = {
     lastActivityAt: string | null;
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
+    /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
+    pullRequests: PullRequestLink[];
+    /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
+    isFailed: boolean;
+    /** How many threads of the same title this row stands for. */
+    failureCount: number;
+    /** Sub-thread rows only, and absent from an older server: the short name of its part of the work. */
+    name?: string;
     /** Sub-thread rows only, and absent from an older server. */
     stackState?: 'closed' | 'failed' | 'done' | 'queued' | 'starting' | 'working' | 'waiting';
     takenOver?: boolean;

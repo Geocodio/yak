@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
 import { useState } from 'react';
+import { Disclosure } from '@/components/Disclosure';
 import limitsRoutes from '@/routes/settings/limits';
 import type { CapacitySuggestion } from '@/types/limits';
 import { CapacityChart } from './CapacityChart';
@@ -30,7 +31,7 @@ const TONES: Record<CapacitySuggestion['state'], { surface: string; dot: string;
     up: { surface: 'bg-ok-soft', dot: 'bg-ok', title: 'The server can take more awake sandboxes' },
     down: { surface: 'bg-fail-soft', dot: 'bg-fail', title: 'The limit may be too high for this server' },
     fits: { surface: 'bg-panel', dot: 'bg-muted', title: 'The limit fits this server' },
-    wait: { surface: 'bg-panel', dot: 'bg-warn', title: 'No suggestion yet' },
+    wait: { surface: 'bg-panel', dot: 'bg-faint', title: 'No suggestion yet' },
 };
 
 function explanation(suggestion: CapacitySuggestion, memoryFloorGb: number): string {
@@ -141,16 +142,15 @@ export function CapacitySuggestionCard({ suggestion, memoryFloorGb }: { suggesti
             ) : null}
             {error ? <p role="alert" className="text-[12px] text-fail">{error}</p> : null}
 
-            <details className="text-[12px] text-muted">
-                <summary className="cursor-pointer text-accent-text">How Yak works this out</summary>
-                <ol className="mt-1.5 flex list-decimal flex-col gap-0.5 pl-[18px]">
+            <Disclosure label="How Yak works this out">
+                <ol className="mt-1.5 text-[12px] text-muted flex list-decimal flex-col gap-0.5 pl-[18px]">
                     <li>Every 5 minutes, Yak records the number of awake sandboxes next to the server&rsquo;s memory and CPU use.</li>
                     <li>It looks only at the checks from the last 7 days where the number reached the limit.</li>
                     <li>It takes the highest memory and CPU use from those checks.</li>
                     <li>If both stay under 50%, it suggests a limit that would bring the higher of the two to about 70%, at most double the current limit.</li>
                     <li>If either goes over 90%, or Yak had to stop a sandbox to keep memory free, it suggests a lower limit in the same way.</li>
                 </ol>
-            </details>
+            </Disclosure>
         </div>
     );
 }

@@ -315,4 +315,25 @@ class VideoRenderer
 
         return $duration > 0 ? $duration : null;
     }
+
+    /**
+     * The pixel size of the first video stream, or null when ffprobe cannot read it.
+     *
+     * @return ?array{width: int, height: int}
+     */
+    public function probeSize(string $videoPath): ?array
+    {
+        $result = Process::run([
+            'ffprobe', '-v', 'error', '-select_streams', 'v:0',
+            '-show_entries', 'stream=width,height',
+            '-of', 'csv=s=x:p=0',
+            $videoPath,
+        ]);
+
+        if (! $result->successful() || ! preg_match('/^(\d+)x(\d+)/', trim($result->output()), $matches)) {
+            return null;
+        }
+
+        return ['width' => (int) $matches[1], 'height' => (int) $matches[2]];
+    }
 }

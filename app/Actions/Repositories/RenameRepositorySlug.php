@@ -20,6 +20,7 @@ class RenameRepositorySlug
         'threads',
         'thread_repositories',
         'thread_diff_repositories',
+        'thread_plan_parts',
         'pr_reviews',
         'user_repository_settings',
         'task_runs',

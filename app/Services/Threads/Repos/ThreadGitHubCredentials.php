@@ -44,6 +44,11 @@ class ThreadGitHubCredentials
 
         $names = $this->repositoryNames($thread);
 
+        // A thread that works only in the workspace has no repository to give tokens for.
+        if ($names === []) {
+            return;
+        }
+
         $gitPermissions = ['contents' => 'write', 'metadata' => 'read'];
 
         // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
@@ -107,11 +112,10 @@ class ThreadGitHubCredentials
      */
     private function repositoryNames(Thread $thread): array
     {
-        $slugs = $thread->repositories()->pluck('repo')->all();
-
-        if ($slugs === []) {
-            $slugs = [$thread->repo];
-        }
+        $slugs = array_values(array_filter(
+            $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
+            fn (string $slug): bool => $slug !== Repository::WORKSPACE_SLUG,
+        ));
 
         return array_values(array_unique(array_map(fn (string $slug): string => Str::afterLast(Repository::githubNameFor($slug), '/'), $slugs)));
     }

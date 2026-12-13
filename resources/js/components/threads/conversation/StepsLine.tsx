@@ -1,0 +1,94 @@
+import { Check, LoaderCircle } from 'lucide-react';
+import { Fragment, useId, type ReactNode } from 'react';
+import { Prose } from '@/components/Prose';
+import { CurrentStep } from '@/components/activity/CurrentStep';
+import { Elapsed } from '@/components/activity/Elapsed';
+import { OpenKeysProvider } from '@/components/activity/openKeys';
+import { StepList } from '@/components/activity/StepGroup';
+import { stepPrefix } from '@/components/activity/StepDetail';
+import { StepRow } from '@/components/activity/StepRow';
+import type { ConversationItem } from './conversationItem';
+import { FoldLine, turnTime } from './FoldLine';
+
+/** What a running turn does now: the words it writes, the newest step, or that it thinks. */
+function LiveWords({ item }: { item: ConversationItem }) {
+    const newest = item.members?.at(-1);
+    const step = newest?.kind === 'tools' ? newest.steps?.at(-1) : undefined;
+
+    if (item.isWriting) {
+        return 'Writing…';
+    }
+    if (step !== undefined) {
+        const prefix = stepPrefix(step);
+
+        return (
+            <>
+                {prefix && <span className="font-mono text-[12px] text-faint">{prefix} </span>}
+                <span className="activity-sheen font-mono text-[12px]">{step.label}</span>
+            </>
+        );
+    }
+    if (newest?.kind === 'edits' && newest.files !== undefined && newest.files.length > 0) {
+        return (
+            <>
+                Edited <span className="font-mono text-[12px]">{newest.files.at(-1)!.split('/').at(-1)}</span>
+            </>
+        );
+    }
+
+    return newest?.kind === 'agent' ? `Asked a helper: ${newest.text ?? ''}` : 'Thinking…';
+}
+
+/**
+ * All steps of one turn as one line: what Yak did, how many steps and how long. While the turn runs the line shows the
+ * newest step and a clock. It opens to the steps and the short words between them, in order.
+ */
+export function StepsLine({ item, prefix = '', onToggle, renderMember, children }: { item: ConversationItem; prefix?: string; onToggle: () => void; renderMember: (member: ConversationItem, isLast: boolean) => ReactNode; children?: ReactNode }) {
+    const bodyId = useId();
+    const members = item.members ?? [];
+    const isLive = item.isLive === true;
+    const isOpen = item.isOpen === true;
+    const stepCount = item.stepCount ?? 0;
+
+    return (
+        <div className="min-w-0 @min-[34rem]:ml-9" data-testid="thread-steps" data-live={isLive || undefined} data-open={isOpen}>
+            <FoldLine
+                isOpen={isOpen}
+                onToggle={onToggle}
+                bodyId={bodyId}
+                testId="thread-steps-toggle"
+                icon={isLive ? <LoaderCircle size={16} className="activity-spin mx-0.5 shrink-0 text-accent-text" aria-label="Working" /> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                meta={
+                    <>
+                        {stepCount > 0 && (
+                            <span className="max-sm:sr-only">
+                                {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+                            </span>
+                        )}
+                        {isLive ? <Elapsed since={item.at ?? null} /> : item.durationSeconds !== undefined && item.durationSeconds > 0 && <span>{turnTime(item.durationSeconds)}</span>}
+                    </>
+                }
+            >
+                {isLive ? <LiveWords item={item} /> : `${prefix}${item.text}`}
+            </FoldLine>
+            {isOpen && (
+                <div id={bodyId} className="mt-1 mb-2 ml-2.5 flex flex-col gap-2.5 border-l border-hair pl-4 *:ml-0!" data-testid="thread-steps-body">
+                    <OpenKeysProvider>
+                        {members.map((member, index) =>
+                            member.kind === 'text' || member.kind === 'thinking' ? (
+                                <div key={member.key} id={`message-${member.key}`} className="rounded-[10px] text-muted" data-testid="thread-steps-words">
+                                    {member.html ? <Prose html={member.html} className="text-[13px] text-muted" /> : <p className="text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word">{member.text}</p>}
+                                </div>
+                            ) : member.kind === 'tools' ? (
+                                <StepList key={member.key}>{member.steps?.map((step) => (step.running ? <CurrentStep key={step.key} step={step} /> : <StepRow key={step.key} step={step} />))}</StepList>
+                            ) : (
+                                <Fragment key={member.key}>{renderMember(member, index === members.length - 1)}</Fragment>
+                            ),
+                        )}
+                    </OpenKeysProvider>
+                    {children}
+                </div>
+            )}
+        </div>
+    );
+}

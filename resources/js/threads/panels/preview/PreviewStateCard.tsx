@@ -131,7 +131,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
             <Card
                 testId="preview-state-setup-running"
                 icon={<span className="h-3.5 w-3.5 animate-spin rounded-pill border-2 border-hair border-t-info" aria-hidden="true" />}
-                title={isAdding ? 'Claude is setting up the preview' : 'Claude is fixing the preview'}
+                title={isAdding ? 'Yak is setting up the preview' : 'Yak is fixing the preview'}
                 subtitle={isAdding ? 'Writing .yak/preview.yml, then starting the app to check that it answers.' : 'Looking at the dev server and checking that the app answers.'}
             >
                 <div role="progressbar" aria-label="Preview setup running" className="h-1.5 overflow-hidden rounded-pill bg-panel-2">
@@ -217,7 +217,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                         </Button>
                         {canDrive && (
                             <Button variant="secondary" onClick={() => askClaude(ASK_FIX_MESSAGE, 'fix_preview')} data-testid="preview-ask-claude">
-                                Ask Claude to fix it
+                                Ask Yak to fix it
                             </Button>
                         )}
                         <a href="#panel=files" className="inline-flex items-center text-[13px] text-accent-text hover:underline" data-testid="preview-edit-manifest">
@@ -236,7 +236,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <Card
                         testId="preview-state-setup-ended"
                         icon={<AlertTriangle size={16} className="text-fail" />}
-                        title="Claude did not finish the preview file"
+                        title="Yak did not finish the preview file"
                         subtitle="The turn ended and .yak/preview.yml is still missing."
                     >
                         <pre className="overflow-auto rounded-chip border border-hair bg-app p-2 font-mono text-[11.5px] leading-5 text-body" data-testid="preview-sample-manifest">
@@ -245,12 +245,12 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                         <div className="flex flex-wrap items-center gap-3">
                             {canDrive && (
                                 <Button variant="primary" onClick={() => askClaude(ASK_ADD_MANIFEST_MESSAGE, 'add_preview_manifest')} data-testid="preview-ask-claude-add">
-                                    Ask Claude again
+                                    Ask Yak again
                                 </Button>
                             )}
                             {onShowConversation !== undefined && (
                                 <Button variant="secondary" onClick={onShowConversation} data-testid="preview-show-conversation">
-                                    See what Claude said
+                                    See what Yak said
                                 </Button>
                             )}
                         </div>
@@ -271,7 +271,7 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                     <div className="flex flex-wrap items-center gap-3">
                         {canDrive && (
                             <Button variant="primary" onClick={() => askClaude(ASK_ADD_MANIFEST_MESSAGE, 'add_preview_manifest')} data-testid="preview-ask-claude-add">
-                                Ask Claude to add it
+                                Ask Yak to add it
                             </Button>
                         )}
                         <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">

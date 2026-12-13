@@ -54,7 +54,7 @@ final class ThreadQueueData
 
     /**
      * Who the running turn is for and what it was asked: the turn's prompt row, else its first drained message that
-     * Yak did not write itself.
+     * Yak did not write itself. A turn that reads Yak's own text between threads says what that text is.
      *
      * @return array{person: ?PersonRef, text: string}
      */
@@ -63,7 +63,7 @@ final class ThreadQueueData
         $messages = ThreadTurnMessage::query()->where('task_run_id', $turn->id)->orderBy('id')->get(['kind', 'text', 'author_user_id', 'author_name', 'source']);
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
         $asked = TurnRequester::requestMessageOf($messages);
-        $text = (string) strtok((string) ($asked->text ?? ''), "\n");
+        $text = TurnRequester::stackLineOf($messages) ?? (string) strtok((string) ($asked->text ?? ''), "\n");
         $person = null;
 
         if ($thread->hasSharedWork() && $prompt !== null && ($prompt->author_user_id !== null || filled($prompt->author_name))) {

@@ -55,8 +55,15 @@ class EnsureRepoReady
                 $job,
                 $task,
                 "Repository '{$task->repo}' not found",
-                TaskStop::repositoryUnknown(array_values(Repository::where('is_active', true)->get()->map(fn (Repository $active): string => $active->slug)->all()), "Repository '{$task->repo}' not found"),
+                TaskStop::repositoryUnknown(array_values(Repository::selectable()->where('is_active', true)->get()->map(fn (Repository $active): string => $active->slug)->all()), "Repository '{$task->repo}' not found"),
             );
+
+            return;
+        }
+
+        // The workspace has no template to build: its sandbox starts from the base image.
+        if ($repository->is_workspace) {
+            $next($job);
 
             return;
         }

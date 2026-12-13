@@ -274,6 +274,14 @@ test('rows sort by last activity with null last and bucket into today, this week
         ->and($rows[3]['lastActivityAt'])->toBeNull();
 });
 
+test('a thread that was just started comes before threads with older activity', function () {
+    $user = User::factory()->create();
+    $earlier = Thread::factory()->create(['created_by_user_id' => $user->id, 'last_activity_at' => now()->subHour()]);
+    $started = Thread::factory()->create(['created_by_user_id' => $user->id, 'last_activity_at' => null]);
+
+    expect(array_column(ThreadList::for($user)['threads'], 'id'))->toBe([$started->public_id, $earlier->public_id]);
+});
+
 test('a thread with no runs and no activity renders as stopped', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'last_activity_at' => null]);

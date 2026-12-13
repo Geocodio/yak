@@ -9,7 +9,7 @@ export function clashTitle(decision: ThreadDecision): string {
 
 /** Who stopped the queue for this card: the person who raised it by hand, else Claude. */
 export function raisedByLabel(decision: ThreadDecision): string {
-    return decision.raisedBy === null ? 'Claude raised this' : `Raised by ${decision.raisedBy.firstName}`;
+    return decision.raisedBy === null ? 'Yak raised this' : `Raised by ${decision.raisedBy.firstName}`;
 }
 
 /** The button for a choice: `first` and `second` name whose request goes first. */
@@ -48,9 +48,17 @@ export function withdrawnLabel(decision: ThreadDecision): string | null {
     return decision.withdrawnBy !== null ? `Withdrawn by ${decision.withdrawnBy.firstName}` : 'Withdrawn';
 }
 
-/** The line that stands for a pick or a mix; null until one was made. `viewVariant` is the variant that stays in the history. */
-export function outcomeSentence(decision: ThreadDecision): { text: string; viewVariant: VariantKey | null } | null {
+/** The line that stands for a pick or a mix; null until one was made. `viewVariant` is the variant that stays in the history. A person who works alone is not named. */
+export function outcomeSentence(decision: ThreadDecision, isShared = true): { text: string; viewVariant: VariantKey | null } | null {
     const name = decision.pickedBy?.firstName ?? 'Someone';
+
+    if (decision.kind === 'choice' && decision.pick !== null) {
+        if (decision.pick === 'mix') {
+            return { text: `${isShared ? `${name} asked` : 'Asked'} for a mix: “${decision.mixText ?? ''}”.`, viewVariant: null };
+        }
+
+        return { text: `${isShared ? `${name} picked` : 'Picked'} ${decision.pick.toUpperCase()}: ${variantTitle(decision, decision.pick)}.`, viewVariant: decision.pick === 'a' ? 'b' : 'a' };
+    }
 
     if (decision.pick === 'a' || decision.pick === 'b') {
         const other = decision.pick === 'a' ? 'B' : 'A';
@@ -87,9 +95,19 @@ export function variantPerson(decision: ThreadDecision, variant: VariantKey): Pe
     return (variant === 'a' ? decision.first : decision.second).person;
 }
 
-/** The request a variant answers, as the one line the rows show. */
+/** What both variants are about: the question of a choice, or the file two people asked to change. */
+export function variantsHead(decision: ThreadDecision): string {
+    return decision.kind === 'choice' ? decision.reason : `2 variants of ${decision.file?.fileName ?? ''}`;
+}
+
+/** Whether a file opens both variants side by side: the file of a conflict, or either page of a choice. */
+export function showsVariantsFor(decision: ThreadDecision, file: Pick<SharedFile, 'id' | 'name'>): boolean {
+    return decision.state === 'variants' && (decision.file?.artifactId === file.id || (decision.kind === 'choice' && (decision.variants?.a === file.name || decision.variants?.b === file.name)));
+}
+
+/** The request a variant answers, or the title a choice gives it, as the one line the rows show. */
 export function variantTitle(decision: ThreadDecision, variant: VariantKey): string {
-    const text = (variant === 'a' ? decision.first : decision.second).text;
+    const text = decision.titles?.[variant] ?? (variant === 'a' ? decision.first : decision.second).text;
 
     return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 }

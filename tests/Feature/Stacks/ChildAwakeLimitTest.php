@@ -25,6 +25,7 @@ beforeEach(function () {
         'sandbox_container' => 'yak-thread-parent',
         'sandbox_state' => ThreadSandboxState::Running,
         'claude_account_id' => $account->id,
+        'child_awake_limit' => 3,
     ]);
     ThreadRepository::factory()->create(['thread_id' => $this->parent->id, 'repo' => $this->parent->repo]);
 });
@@ -42,7 +43,7 @@ function spawnAndStart(Thread $parent, string $name, ThreadKind $kind): Thread
     return $child->fresh();
 }
 
-it('queues the fourth implement child behind the default limit of three', function () {
+it('queues the fourth implement child behind a limit of three', function () {
     awakeChildren($this->parent, 3);
 
     $child = spawnAndStart($this->parent, 'fourth', ThreadKind::Implement);
@@ -75,14 +76,14 @@ it('starts the queued child when a slot frees', function () {
 });
 
 it('clamps the stepper to the person awake cap', function () {
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
     $limit = app(ChildAwakeLimit::class);
 
     $limit->set($this->parent, 99);
     expect($this->parent->fresh()->child_awake_limit)->toBe(4);
 
-    $limit->set($this->parent, 0);
-    expect($this->parent->fresh()->child_awake_limit)->toBe(1);
+    $limit->set($this->parent, -2);
+    expect($this->parent->fresh()->child_awake_limit)->toBe(0);
 });
 
 it('updates the limit through the route', function () {

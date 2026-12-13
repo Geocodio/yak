@@ -34,6 +34,18 @@ class ChildOverrideController extends Controller
     }
 
     /**
+     * "Run again": the same sub-thread gets a new turn on its branch and pull request, with a changed brief when one is sent.
+     */
+    public function rerun(Request $request, Thread $thread, StackActions $actions): RedirectResponse
+    {
+        $brief = $request->validate(['brief' => ['nullable', 'string', 'max:20000']])['brief'] ?? null;
+
+        return $this->run($request, $thread, function (User $user) use ($actions, $thread, $brief): void {
+            $actions->rerun($thread, $user, $brief, isPersonRequest: true);
+        });
+    }
+
+    /**
      * @param  Closure(User): void  $action
      */
     private function run(Request $request, Thread $thread, Closure $action): RedirectResponse

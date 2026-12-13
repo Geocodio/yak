@@ -119,7 +119,7 @@ test('Everyone on the team flips the badge to Shared', function () {
         ->assertMissing('[data-testid="share-dialog"]')
         ->assertSeeIn('[data-testid="visibility-badge"]', 'Shared')
         ->assertMissing('[data-testid="private-banner"]')
-        ->assertSeeIn('[data-testid="environment-visibility"]', 'Everyone on the team can work in this thread.')
+        ->assertSeeIn('[data-testid="environment-visibility"]', 'Shared with the team')
         ->assertNoJavaScriptErrors();
 
     expect($thread->fresh()->visibility->value)->toBe('team');

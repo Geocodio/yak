@@ -74,17 +74,15 @@ class ResearchChildRunner
     }
 
     /**
-     * Recreates the worktree at the parent's current HEAD for a later message
-     * to a finished research child, restoring the parent's sandbox first.
+     * Recreates the worktree at the parent's current HEAD for a later turn of a research child, restoring the
+     * parent's sandbox first. Returns false while that sandbox cannot wake.
      */
-    public function refreshWorktree(Thread $child): void
+    public function refreshWorktree(Thread $child): bool
     {
         $parent = $this->parentOf($child);
 
         if (! $this->wake($parent)) {
-            $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
-
-            return;
+            return false;
         }
 
         $path = self::worktreePath($child);
@@ -97,10 +95,11 @@ class ResearchChildRunner
             'sandbox_container' => $parent->sandbox_container,
             'sandbox_state' => $parent->sandbox_state,
             'sandbox_state_changed_at' => now(),
-            'queued_for_slot_at' => null,
         ])->save();
 
         $this->sessions->restoreIntoSandbox($child);
+
+        return true;
     }
 
     private function addWorktree(Thread $parent, Thread $child): void

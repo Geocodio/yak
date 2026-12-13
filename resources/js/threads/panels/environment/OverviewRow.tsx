@@ -7,7 +7,7 @@ export function OverviewGroup({ title, icon, aside, testId, children }: { title?
     return (
         <section className="border-b border-hair px-4 py-3.5 last:border-b-0" data-testid={testId}>
             {title !== undefined && (
-                <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                <h3 className="mt-0 mb-2 flex min-h-5 items-center gap-1.5 text-[13px] font-semibold text-body">
                     {icon}
                     {title}
                     {aside}

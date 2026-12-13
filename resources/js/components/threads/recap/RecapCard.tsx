@@ -1,5 +1,5 @@
 import { Button } from '@geocodio/console-ui';
-import { RotateCcwClock, Sparkles } from 'lucide-react';
+import { RotateCcwClock } from 'lucide-react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { formatWhen } from '@/lib/format';
 import { recapSubject, recapTitle } from '@/threads/recap/recapWords';
@@ -14,7 +14,7 @@ export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, 
     const rowClass = 'flex items-start gap-2.5 px-3.5 py-[5px] text-[13px]';
 
     return (
-        <div className="presence-enter overflow-hidden rounded-[10px] border border-hair bg-panel shadow-overlay" data-testid="thread-recap">
+        <div className="presence-enter overflow-hidden rounded-card border border-hair bg-panel shadow-overlay" data-testid="thread-recap">
             <div className="flex items-center gap-2 bg-panel-2 px-3.5 py-2.5 text-[12.5px]">
                 <RotateCcwClock size={14} aria-hidden />
                 <span className="font-semibold">{title}</span>
@@ -24,7 +24,7 @@ export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, 
                 {recap.items.map((item) => (
                     <div key={`${item.kind}-${item.sequence}`} className={rowClass} data-testid="thread-recap-item" data-kind={item.kind}>
                         <span className="mt-px shrink-0">
-                            {item.person === null ? <Sparkles size={18} aria-hidden /> : <PersonAvatar name={item.person.name} avatarUrl={item.person.avatarUrl} size={18} colour={item.person.colour} initials={item.person.initials} />}
+                            {item.person === null ? <img src="/mascot-avatar.png" alt="" className="size-[18px] rounded-pill" /> : <PersonAvatar name={item.person.name} avatarUrl={item.person.avatarUrl} size={18} colour={item.person.colour} initials={item.person.initials} />}
                         </span>
                         <span className="min-w-0 break-words">
                             <b className="font-medium">{recapSubject(item.person, myId)}</b> {item.text}
@@ -38,9 +38,7 @@ export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, 
                     </p>
                 )}
                 <div className={rowClass} data-testid="thread-recap-now">
-                    <span className="mt-px shrink-0">
-                        <Sparkles size={18} aria-hidden />
-                    </span>
+                    <img src="/mascot-avatar.png" alt="" className="mt-px size-[18px] shrink-0 rounded-pill" />
                     <span className="min-w-0 break-words">{nowLine}</span>
                 </div>
             </div>

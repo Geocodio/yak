@@ -120,7 +120,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         $repository = Repository::where('slug', $this->task->repo)->first();
 
         if ($repository === null) {
-            $activeSlugList = array_values(Repository::where('is_active', true)->get()->map(fn (Repository $repository): string => $repository->slug)->all());
+            $activeSlugList = array_values(Repository::selectable()->where('is_active', true)->get()->map(fn (Repository $repository): string => $repository->slug)->all());
             $activeSlugs = implode(', ', $activeSlugList);
             $message = $this->task->repo === 'unknown'
                 ? "Could not determine which repo to use. Add `repo: <slug>` to the task description, or mark a repo as default. Active repos: {$activeSlugs}."
@@ -160,7 +160,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
             SendNotificationJob::dispatch(
                 $this->task,
                 NotificationType::Progress,
-                "Starting on `{$this->task->repo}` — exploring the codebase now.",
+                $repository->is_workspace ? 'Starting work now.' : "Starting on `{$this->task->repo}` — exploring the codebase now.",
             );
         }
 
@@ -182,6 +182,11 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
                 return $thread->runs()->exists() && ! $thread->fresh_session_pending ? $answersPrompt : $this->assemblePrompt() . "\n\n" . $answersPrompt;
             },
             function (SandboxShell $shell, Thread $thread) use ($repository, $resuming): void {
+                // The workspace holds files without a remote: no branch, no reset.
+                if ($repository->is_workspace) {
+                    return;
+                }
+
                 // A continuing thread's working tree is as its last turn left it.
                 if ($thread->runs()->exists() && ! $thread->fresh_session_pending) {
                     return;

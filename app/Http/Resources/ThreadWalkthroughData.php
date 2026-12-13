@@ -29,7 +29,7 @@ final class ThreadWalkthroughData
     /**
      * Null when the thread has no recording and none is being made.
      *
-     * @return ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool}
+     * @return ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, canOpenPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool}
      */
     public static function for(Thread $thread): ?array
     {
@@ -81,6 +81,8 @@ final class ThreadWalkthroughData
                 'url' => $currentCut->signedUrl(),
                 'thumbnailUrl' => $thumbnail?->publicUrl() ?? $thumbnail?->signedUrl(),
                 'durationSeconds' => $durationSeconds,
+                'width' => $currentCut->width,
+                'height' => $currentCut->height,
                 'chapters' => array_values(array_map(
                     fn (array $chapter): array => ['title' => $chapter['title'], 'startSeconds' => $chapter['startSeconds']],
                     WalkthroughPrSection::chaptersForTask($task),
@@ -91,6 +93,7 @@ final class ThreadWalkthroughData
                 'caption' => $artifact->caption,
             ])->all()),
             'isInPullRequest' => $task->pr_url !== null,
+            'canOpenPullRequest' => $thread->isOpen() && $task->pr_url === null && $thread->branch !== null && ! $thread->isPrivate(),
             'isRenderFailed' => $isRenderFailed,
             'renderError' => $isRenderFailed ? ($renderStatus->error ?? 'The render failed without a recorded reason.') : null,
             'canRetryRender' => $thread->isOpen() && $task->artifacts()->rawFootage()->exists(),
@@ -100,7 +103,7 @@ final class ThreadWalkthroughData
     /**
      * The archived versions, oldest first.
      *
-     * @return list<array{number: int, anchorSequence: ?int, recordedAt: ?string, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>}>
+     * @return list<array{number: int, anchorSequence: ?int, recordedAt: ?string, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>}>
      */
     public static function earlier(Thread $thread): array
     {
@@ -118,6 +121,8 @@ final class ThreadWalkthroughData
                     'url' => $cut->signedUrl(),
                     'thumbnailUrl' => $thumbnail?->signedUrl(),
                     'durationSeconds' => (float) $walkthrough->duration_seconds,
+                    'width' => $cut->width,
+                    'height' => $cut->height,
                     'chapters' => $walkthrough->chapters ?? [],
                 ],
                 'screenshots' => array_values($walkthrough->artifacts->where('role', 'archived_screenshot')->map(fn (Artifact $artifact): array => [

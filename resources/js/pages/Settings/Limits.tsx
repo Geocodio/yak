@@ -1,5 +1,5 @@
 import { Deferred, Head, useForm } from '@inertiajs/react';
-import { Button, TextInput, Toggle } from '@geocodio/console-ui';
+import { Button, cn, TextInput, Toggle } from '@geocodio/console-ui';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Card } from '@/components/accounts/AccountsSection';
 import { CapacitySuggestionCard, CapacitySuggestionSkeleton } from '@/components/settings/limits/CapacitySuggestionCard';
@@ -35,19 +35,14 @@ function SettingRow({ setting, value, error, onChange }: { setting: LimitSetting
     const describedBy = error ? `${setting.id}-error` : undefined;
 
     return (
-        <div className="grid gap-x-4 gap-y-2 px-3.5 py-3 sm:grid-cols-[1fr_auto] sm:items-center" data-testid={`limit-${setting.id}`}>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-3.5 py-3" data-testid={`limit-${setting.id}`}>
             <div className="min-w-0">
                 <div className="font-medium">{setting.label}</div>
                 {setting.help ? <div className="text-[12px] text-muted">{setting.help}</div> : null}
-                {setting.type !== 'bool' ? (
-                    <div className="text-[11px] text-muted">
-                        Default {formatDefault(setting)}
-                        {isChanged ? <span className="ml-1.5 font-medium text-accent-text">Changed</span> : null}
-                    </div>
-                ) : null}
+                {isChanged ? <div className="text-[12px] text-accent-text">Changed. The default is {formatDefault(setting)}.</div> : null}
                 {error ? <p id={describedBy} role="alert" className="mt-1 text-[12px] text-fail">{error}</p> : null}
             </div>
-            <div className="flex items-center gap-1.5 sm:justify-end">
+            <div className="flex items-center justify-end gap-1.5">
                 {setting.type === 'bool' ? (
                     <Toggle checked={value === true} onCheckedChange={onChange} label={setting.label} />
                 ) : (
@@ -59,7 +54,7 @@ function SettingRow({ setting, value, error, onChange }: { setting: LimitSetting
                             aria-label={setting.label}
                             aria-invalid={error ? true : undefined}
                             aria-describedby={describedBy}
-                            className="w-20 text-right tabular-nums"
+                            className="w-16 text-right tabular-nums sm:w-20"
                         />
                         <span className="min-w-[34px] text-[12px] text-muted">{setting.unit}</span>
                     </>
@@ -123,7 +118,11 @@ export default function Limits({ groups, suggestion }: Props) {
                     </section>
                 ))}
 
-                <div className="flex items-center gap-1.5">
+                <p className="text-[12px] text-muted">
+                    Defaults come from the server&rsquo;s environment, and so do secrets, addresses and timeouts.
+                </p>
+
+                <div className={cn('flex items-center gap-1.5', form.isDirty && 'sticky bottom-0 z-10 -mx-4 border-t border-hair bg-app/95 px-4 py-3 backdrop-blur-sm max-lg:pb-8')}>
                     <Button type="submit" variant="primary" pending={form.processing} disabled={!form.isDirty} data-testid="limits-save">Save changes</Button>
                     <Button
                         type="button"
@@ -135,10 +134,6 @@ export default function Limits({ groups, suggestion }: Props) {
                         Reset all to defaults
                     </Button>
                 </div>
-
-                <p className="text-[12px] text-muted">
-                    Secrets, addresses, the Incus setup, timeouts and polling intervals stay in the server&rsquo;s environment. A value saved here replaces the one from the environment. &ldquo;Default&rdquo; shows the value from the environment.
-                </p>
             </form>
         </>
     );

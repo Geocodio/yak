@@ -7,7 +7,7 @@ const actor = { id: 2, name: 'Priya Nair', firstName: 'Priya', initials: 'PN', a
 const line = (kind, forPerson) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson, text: null })}`;
 
 const expected = {
-    'turn.stopped': ['Priya stopped Claude', 'Priya stopped Claude', 'Priya stopped Claude'],
+    'turn.stopped': ['Priya stopped Yak', 'Priya stopped Yak', 'Priya stopped Yak'],
     'queue.removed': ["Priya removed a waiting request", "Priya removed Jonas's waiting request", "Priya removed Lars's waiting request"],
     'queue.steered': ['Priya added a waiting request to the current work', "Priya added Jonas's waiting request to the current work", "Priya added Lars's waiting request to the current work"],
     'queue.resumed': ['Priya resumed the queue', 'Priya resumed the queue', 'Priya resumed the queue'],
@@ -22,3 +22,19 @@ for (const [kind, [none, jonas, lars]] of Object.entries(expected)) {
         assert.equal(line(kind, person('Lars')), lars);
     });
 }
+
+test('plan and checklist sentences name the part or the line', () => {
+    const planLine = (kind, text) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson: null, text })}`;
+
+    assert.equal(planLine('plan.started', null), 'Priya started the plan');
+    assert.equal(planLine('plan.part_changed', 'Website'), 'Priya changed Website in the plan');
+    assert.equal(planLine('plan.part_left_out', 'Website'), 'Priya left Website out of the plan');
+    assert.equal(planLine('plan.part_retried', 'Website'), 'Priya started Website again');
+    assert.equal(planLine('checklist.ticked', 'Read the diff'), 'Priya checked “Read the diff”');
+    assert.equal(planLine('checklist.cleared', 'Read the diff'), 'Priya unchecked “Read the diff”');
+});
+
+test('stack.limit 0 reads as as many as fit', () => {
+    assert.equal(actionSentence({ kind: 'stack.limit', actor, forPerson: null, text: '0' }), 'set the sub-threads at once to as many as fit');
+    assert.equal(actionSentence({ kind: 'stack.limit', actor, forPerson: null, text: '3' }), 'set the sub-threads at once to 3');
+});

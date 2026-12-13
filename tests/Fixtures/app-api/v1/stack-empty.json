@@ -10,7 +10,7 @@
     "isRoot": true,
     "limit": {
         "awake": 0,
-        "current": 3,
+        "current": 0,
         "max": 4,
         "waiting": 0
     },

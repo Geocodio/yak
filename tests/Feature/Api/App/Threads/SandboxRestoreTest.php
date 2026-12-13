@@ -203,7 +203,7 @@ it('waits for a removal that still holds the sandbox', function () {
 function slotlessRestore(): void
 {
     $capacity = test()->mock(SandboxCapacity::class);
-    $capacity->shouldReceive('needsEviction')->andReturn(EvictionReason::GlobalCap);
+    $capacity->shouldReceive('takePlace')->andReturn(EvictionReason::GlobalCap);
     $capacity->shouldReceive('evictionCandidate')->andReturnNull();
 }
 

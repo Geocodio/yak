@@ -532,7 +532,7 @@ class TaskActions
         }
 
         return [
-            'outcome' => new TaskActionOutcome('queued', 'Task re-queued.'),
+            'outcome' => new TaskActionOutcome('queued', 'Yak tries again.'),
             'after' => function () use ($task, $mode, $jobClass, $isAutomatic): void {
                 if ($jobClass === RunYakJob::class) {
                     app(ThreadRetryReset::class)->prepare($task);
@@ -576,7 +576,7 @@ class TaskActions
         );
 
         return [
-            'outcome' => new TaskActionOutcome('queued', "Retrying on {$task->branch_name}."),
+            'outcome' => new TaskActionOutcome('queued', "Yak tries again on {$task->branch_name}."),
             'after' => function () use ($task, $failureOutput, $original, $isAutomatic): void {
                 if (! $isAutomatic) {
                     Telemetry::feature('dashboard.retry', ['mode' => TaskMode::Fix->value, 'resumed_branch' => true], task: $task);

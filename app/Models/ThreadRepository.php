@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
+use App\Models\Concerns\RecordsCheckTimes;
+use App\Services\Stacks\StackProgress;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -12,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -46,6 +49,11 @@ use Illuminate\Support\Str;
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
+ * @property int|null $additions the lines GitHub counts on the open pull request
+ * @property int|null $deletions
+ * @property int|null $changed_files
+ * @property CarbonImmutable|null $ci_started_at
+ * @property CarbonImmutable|null $ci_finished_at
  */
 class ThreadRepository extends Model
 {
@@ -55,6 +63,8 @@ class ThreadRepository extends Model
     /** @use HasFactory<ThreadRepositoryFactory> */
     use HasFactory;
 
+    use RecordsCheckTimes;
+
     protected $guarded = [];
 
     /** @var array<string, mixed> */
@@ -63,6 +73,18 @@ class ThreadRepository extends Model
         'setup_status' => 'pending',
         'ci_retry_count' => 0,
     ];
+
+    /**
+     * A push, and a pull request that opens, ends or changes its CI result, can move the whole stack on.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $row): void {
+            if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
+                DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
+            }
+        });
+    }
 
     /**
      * @return array<string, string>
@@ -78,6 +100,8 @@ class ThreadRepository extends Model
             'pull_request_is_draft' => 'boolean',
             'pull_request_reviews' => 'array',
             'pull_request_opened_at' => 'datetime',
+            'ci_started_at' => 'datetime',
+            'ci_finished_at' => 'datetime',
         ];
     }
 
@@ -144,9 +168,15 @@ class ThreadRepository extends Model
         return in_array($this->pull_request_state, ['merged', 'closed'], true);
     }
 
+    /** The workspace is scratch space for files: it has no branch, no pull request and no change totals. */
+    public function isWorkspace(): bool
+    {
+        return $this->repo === Repository::WORKSPACE_SLUG;
+    }
+
     public function isChangesRepo(): bool
     {
-        return $this->role !== RepositoryRole::Context;
+        return $this->role !== RepositoryRole::Context && ! $this->isWorkspace();
     }
 
     /**

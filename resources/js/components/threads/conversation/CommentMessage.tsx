@@ -29,7 +29,7 @@ export function CommentMessage({ comment, at }: { comment: ThreadEventDataMap['c
             {comment.isFirst && (
                 <p className="mt-1.5 ml-9 flex items-center gap-1.5 text-[11.5px] text-faint" data-testid="thread-comment-explained">
                     <Eye className="size-3 shrink-0" aria-hidden />
-                    Claude reads this as context and does not act on it
+                    Yak reads this as context and does not act on it
                 </p>
             )}
         </div>

@@ -23,6 +23,8 @@ use App\Services\Devices\ShortLockWait;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +74,7 @@ class ThreadMessageSender
 
         if ($input->intent === null && $input->noteSet === null) {
             ThreadDraft::forget($user, $thread);
+            app(ThreadOpenQuestions::class)->answeredInPrompt($thread, $user);
         }
 
         return $result;
@@ -226,7 +229,7 @@ class ThreadMessageSender
             }
 
             if ($input->intent !== null && $isRunning) {
-                throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'Claude is already working on this thread.');
+                throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'Yak is already working on this thread.');
             }
 
             if (! $isRunning) {
@@ -267,6 +270,8 @@ class ThreadMessageSender
 
             // Only the person Claude works for steers and answers its questions; anyone else's message waits as its own request.
             $mayRedirect = TurnRequester::mayRedirect($activeTurn, $user);
+            $walkthrough = app(WalkthroughTurn::class);
+            $isRecording = $walkthrough->isRecording($activeTurn);
 
             if ($mayRedirect && $input->intent === null && $input->noteSet === null && $this->answersLiveQuestion($task, $user, $input->text)) {
                 return $this->sendAttachmentsAfterAnswer($thread, $user, $input);
@@ -281,10 +286,15 @@ class ThreadMessageSender
                 'thread',
                 $input->sendKey,
                 // A slash command runs as its own turn: the steering preamble in front of it would stop Claude seeing the slash.
-                ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
+                $isRecording || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text),
                 $input->effort,
                 noteSet: $input->noteSet,
             );
+
+            // The recording gives way to a person: it stops, and the request starts its own turn.
+            if ($isRecording) {
+                $walkthrough->giveWay($thread);
+            }
 
             return new ThreadMessageResult($message->mode === SteeringMode::Steer ? 'sent' : 'queued', $message->uuid, null);
         } catch (ThreadBusy) {
@@ -308,7 +318,7 @@ class ThreadMessageSender
 
         $isSent = $message->mode === SteeringMode::Steer;
 
-        return new ThreadMessageResult($isSent ? 'sent' : 'queued', $message->uuid, null, $isSent ? null : 'Your files go to Claude with the next message.');
+        return new ThreadMessageResult($isSent ? 'sent' : 'queued', $message->uuid, null, $isSent ? null : 'Your files go to Yak with the next message.');
     }
 
     /**

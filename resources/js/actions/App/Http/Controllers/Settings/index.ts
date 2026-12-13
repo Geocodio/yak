@@ -1,5 +1,6 @@
 import McpServerController from './McpServerController'
-import McpLoginController from './McpLoginController'
+import ConnectionController from './ConnectionController'
+import ConnectionSignInController from './ConnectionSignInController'
 import ProfileController from './ProfileController'
 import EmailAddressController from './EmailAddressController'
 import GitHubAccountController from './GitHubAccountController'
@@ -17,7 +18,8 @@ import SshKeyController from './SshKeyController'
 
 const Settings = {
     McpServerController: Object.assign(McpServerController, McpServerController),
-    McpLoginController: Object.assign(McpLoginController, McpLoginController),
+    ConnectionController: Object.assign(ConnectionController, ConnectionController),
+    ConnectionSignInController: Object.assign(ConnectionSignInController, ConnectionSignInController),
     ProfileController: Object.assign(ProfileController, ProfileController),
     EmailAddressController: Object.assign(EmailAddressController, EmailAddressController),
     GitHubAccountController: Object.assign(GitHubAccountController, GitHubAccountController),

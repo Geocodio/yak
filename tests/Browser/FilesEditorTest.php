@@ -74,7 +74,7 @@ it('tells the person Claude is told about their edits while Claude works', funct
     $page = openFilesPanel($this, $thread);
 
     $page->assertPresent('[data-testid="editor-working-notice"]')
-        ->assertSeeIn('[data-testid="editor-told-line"]', 'Claude gets a note listing the files you save')
+        ->assertSeeIn('[data-testid="editor-told-line"]', 'Yak gets a note listing the files you save')
         ->assertPresent('[data-testid="editor-notice-dismiss"]')
         ->click('[data-testid="editor-notice-dismiss"]')
         ->assertMissing('[data-testid="editor-working-notice"]');
@@ -113,7 +113,7 @@ it('notes the edit under the editor after a save while Claude works', function (
     $page->click('[data-testid="file-editor"] .cm-content')
         ->keys('[data-testid="file-editor"] .cm-content', 'x')
         ->keys('[data-testid="file-editor"] .cm-content', 'ControlOrMeta+s')
-        ->assertSeeIn('[data-testid="editor-saved-note"]', 'Claude reads the change at its next step');
+        ->assertSeeIn('[data-testid="editor-saved-note"]', 'Yak reads the change at its next step');
 });
 
 it('keeps the edit and says so when the thread closed meanwhile', function () {

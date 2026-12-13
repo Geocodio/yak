@@ -93,7 +93,7 @@ class PullRequestBodyBuilder
             $posterUrl ??= $this->images->existingPoster($cutOwner)['light'] ?? null;
             $blocks[PullRequestBodySections::WALKTHROUGH] = WalkthroughPrSection::readyFor($cutOwner, $posterUrl);
         } elseif (! $onlyReady) {
-            $blocks[PullRequestBodySections::WALKTHROUGH] = $this->hasRenderableCapture($task) ? WalkthroughPrSection::pending() : WalkthroughPrSection::unavailable();
+            $blocks[PullRequestBodySections::WALKTHROUGH] = $this->hasRenderableCapture($task) || $task->thread?->walkthrough_requested_at !== null ? WalkthroughPrSection::pending() : WalkthroughPrSection::unavailable();
         }
 
         $blocks[PullRequestBodySections::SCREENSHOTS] = DescriptionSections::screenshots(
@@ -146,7 +146,7 @@ class PullRequestBodyBuilder
      * The v3 pipeline needs both a script and a manifest artifact; the legacy
      * v2 pipeline renders from raw footage alone.
      */
-    private function hasRenderableCapture(YakTask $task): bool
+    public function hasRenderableCapture(YakTask $task): bool
     {
         if ($task->artifacts()->rawFootage()->exists()) {
             return true;

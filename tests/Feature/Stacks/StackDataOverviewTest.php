@@ -22,7 +22,7 @@ function runningTurn(Thread $thread, TurnState $state = TurnState::Running): Tas
 }
 
 beforeEach(function () {
-    config(['yak.threads.person_awake_cap' => 4]);
+    config(['yak.threads.person_awake_cap' => 4, 'yak.threads.awake_cap' => 4]);
     $this->owner = User::factory()->create();
     $this->root = Thread::factory()->create(['child_awake_limit' => 2]);
 });
@@ -48,7 +48,7 @@ it('says whether a child can be added', function () {
         ->and(StackData::for($child, $this->owner)['addChild'])->toBe([
             'allowed' => false,
             'error' => 'sub_thread_cannot_spawn',
-            'message' => 'A sub-thread cannot start sub-threads of its own. Add it to the parent thread instead.',
+            'message' => 'A sub-thread cannot start sub-threads of its own. Add it to the main thread instead.',
         ])
         ->and(StackData::for($private, $guest)['addChild'])->toBe(['allowed' => true, 'error' => null, 'message' => null]);
 });

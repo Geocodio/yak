@@ -159,6 +159,20 @@ test('it passes the yak server in options.mcpServers', async () => {
   await finish(run);
 });
 
+test('it offers only the Yak tools the start line leaves in, and none in a run without a thread', async () => {
+  const thread = createHarness();
+  thread.send(start({ hiddenYakTools: ['finish_run'] }));
+  await thread.tick();
+  assert.equal(thread.calls.options.mcpServers.yak.instance.tools.some((entry) => entry.name === 'finish_run'), false);
+  await finish(thread);
+
+  const oneShot = createHarness();
+  oneShot.send(start({ yakTools: false }));
+  await oneShot.tick();
+  assert.equal(oneShot.calls.options.mcpServers, undefined);
+  await finish(oneShot);
+});
+
 test('it routes a tool_result command to the pending call', async () => {
   const run = createHarness();
   run.send(start());
@@ -437,5 +451,14 @@ test('it reports the slash commands with their descriptions when the session sta
     skills: ['greet'],
     terminal: ['doctor'],
   });
+  await finish(run);
+});
+
+test('it offers each start-line connection as its own MCP server next to yak', async () => {
+  const run = createHarness();
+  run.send(start({ connections: [{ slug: 'analytics', name: 'Analytics', tools: [] }] }));
+  await run.tick();
+  assert.deepEqual(Object.keys(run.calls.options.mcpServers).sort(), ['analytics', 'yak']);
+  assert.equal(run.calls.options.mcpServers.analytics.type, 'sdk');
   await finish(run);
 });

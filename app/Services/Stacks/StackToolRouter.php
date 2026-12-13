@@ -10,6 +10,8 @@ use App\Enums\ThreadKind;
 use App\Exceptions\StackRuleViolation;
 use App\Models\Thread;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -24,6 +26,7 @@ class StackToolRouter implements YakToolRouter
         private readonly ChildSpawner $spawner,
         private readonly StackMessenger $messenger,
         private readonly HeldEvents $heldEvents,
+        private readonly ActiveRequester $requesters,
     ) {}
 
     public function handle(Thread $thread, YakToolCall $call): YakToolResult
@@ -60,7 +63,7 @@ class StackToolRouter implements YakToolRouter
 
         $model = isset($input['model']) && is_string($input['model']) && $input['model'] !== '' ? $input['model'] : null;
         $effort = isset($input['effort']) && is_string($input['effort']) ? EffortLevel::tryFrom($input['effort'])?->value : null;
-        $child = $this->spawner->spawn($thread, $name, (string) ($input['brief'] ?? ''), $kind, $model, null, isset($input['repo']) && is_string($input['repo']) ? $input['repo'] : null, effort: $effort);
+        $child = $this->spawner->spawn($thread, $name, (string) ($input['brief'] ?? ''), $kind, $model, ThreadTurns::activeTurn($thread), isset($input['repo']) && is_string($input['repo']) ? $input['repo'] : null, effort: $effort, requester: $this->requesters->for($thread));
         $this->spawner->requestStart($child);
 
         return new YakToolResult(false, "Started sub-thread {$child->name} ({$kind->value}).");

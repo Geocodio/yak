@@ -30,12 +30,12 @@ class ThreadShowChanged
 
     /**
      * One short string that changes whenever the question, repository, early warning,
-     * co-owner, stop or CI checks cards, the slash commands, the list or order of queued messages, the queue's pause, the open access requests or, once
+     * co-owner, stop or CI checks cards, the slash commands, the list or order of queued messages, the queue's pause, the open access requests, the page revision that cards with their own data bump or, once
      * the thread has shared work, its latest run change, the same for every viewer.
      */
     public static function key(int $threadId): string
     {
-        $thread = DB::table('threads')->where('id', $threadId)->first(['repo', 'status', 'slash_commands_captured_at', 'queue_paused_reason', 'queue_paused_by_user_id', 'shared_work_started_at']);
+        $thread = DB::table('threads')->where('id', $threadId)->first(['repo', 'status', 'slash_commands_captured_at', 'queue_paused_reason', 'queue_paused_by_user_id', 'shared_work_started_at', 'page_revision']);
         $head = DB::table('tasks')->where('thread_id', $threadId)->orderByDesc('id')->first(['id', 'status', 'stop_kind', 'stop_summary', 'resume_after_setup_at']);
         $root = DB::table('tasks')->where('thread_id', $threadId)->orderBy('id')->first(['early_warning', 'tagged_co_owner_user_id']);
         $request = DB::table('co_owner_requests')
@@ -73,7 +73,7 @@ class ThreadShowChanged
             $thread?->queue_paused_reason, $thread?->queue_paused_by_user_id,
             $thread?->shared_work_started_at === null ? null : DB::table('task_runs')->where('thread_id', $threadId)->max('id'),
             ThreadCiChecks::fingerprint($threadId),
-            $sharedFiles?->file, $sharedFiles?->version, $accessRequestIds,
+            $sharedFiles?->file, $sharedFiles?->version, $accessRequestIds, $thread?->page_revision,
         ], JSON_THROW_ON_ERROR)), 0, 12);
     }
 }

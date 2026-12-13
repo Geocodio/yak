@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:151
+* @see routes/web.php:159
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:151
+* @see routes/web.php:159
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:151
+* @see routes/web.php:159
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:151
+* @see routes/web.php:159
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -207,7 +207,7 @@ login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:102
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
 * @route '/tasks'
 */
 export const tasks = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -222,7 +222,7 @@ tasks.definition = {
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:102
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
 * @route '/tasks'
 */
 tasks.url = (options?: RouteQueryOptions) => {
@@ -231,7 +231,7 @@ tasks.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:102
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
 * @route '/tasks'
 */
 tasks.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -241,7 +241,7 @@ tasks.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:102
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
 * @route '/tasks'
 */
 tasks.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -625,7 +625,7 @@ skills.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 export const mcp = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -640,7 +640,7 @@ mcp.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 mcp.url = (options?: RouteQueryOptions) => {
@@ -649,7 +649,7 @@ mcp.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 mcp.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -659,7 +659,7 @@ mcp.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\McpServerController::mcp
-* @see app/Http/Controllers/Settings/McpServerController.php:25
+* @see app/Http/Controllers/Settings/McpServerController.php:19
 * @route '/mcp'
 */
 mcp.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

@@ -3,20 +3,21 @@
 namespace App\Services;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
-use App\Channels\Linear\OAuthService as LinearOAuthService;
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\TemplateSnapshotRef;
+use App\Enums\ConnectionKind;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
-use App\Exceptions\LinearOAuthRefreshFailedException;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
-use App\Models\LinearOauthConnection;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Connections\LinearConnectionRow;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -890,10 +891,8 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * Push the host MCP config into the sandbox. When Linear is connected,
-     * a `linear` server is added that authenticates with the Yak app's
-     * actor=app token, so agents act in Linear as Yak and only see the
-     * teams the app can see. The token is valid for 24 hours from push.
+     * Push the host MCP config into the sandbox. A server with the same name as an active connection is left out once
+     * that connection has read its tools: only then does the connection serve it without a token in the sandbox. Linear is always left out, because its host entry holds a token. Linear is a connection, so it is never written here.
      */
     public function pushMcpConfig(string $containerName): void
     {
@@ -903,16 +902,21 @@ class IncusSandboxManager implements SandboxShell
             return;
         }
 
+        app(LinearConnectionRow::class)->ensure();
         $config = json_decode((string) file_get_contents($mcpConfigPath), true);
-        $linearServer = is_array($config) && ! isset($config['mcpServers']['linear']) ? $this->linearMcpServer() : null;
+        $replaced = Connection::query()->where('is_active', true)->get(['name', 'slug', 'kind', 'tools'])
+            ->filter(fn (Connection $connection): bool => $connection->kind === ConnectionKind::Linear || ($connection->tools ?? []) !== [])
+            ->flatMap(fn (Connection $connection): array => [Str::lower($connection->name), Str::lower($connection->slug)]);
+        $servers = is_array($config) && is_array($config['mcpServers'] ?? null) ? $config['mcpServers'] : [];
+        $kept = array_filter($servers, fn (string $name): bool => ! $replaced->contains(Str::lower($name)), ARRAY_FILTER_USE_KEY);
 
-        if ($linearServer === null) {
+        if (count($kept) === count($servers)) {
             $this->pushMcpConfigFile($containerName, $mcpConfigPath);
 
             return;
         }
 
-        $config['mcpServers']['linear'] = $linearServer;
+        $config['mcpServers'] = $kept === [] ? new \stdClass : $kept;
         $temporaryPath = (string) tempnam(sys_get_temp_dir(), 'yak-mcp-');
 
         try {
@@ -939,32 +943,6 @@ class IncusSandboxManager implements SandboxShell
             timeout: 10,
             asRoot: true,
         );
-    }
-
-    /**
-     * @return array{type: string, url: string, headers: array{Authorization: string}}|null
-     */
-    private function linearMcpServer(): ?array
-    {
-        $connection = LinearOauthConnection::active();
-
-        if ($connection === null) {
-            return null;
-        }
-
-        try {
-            $token = $connection->freshAccessToken(app(LinearOAuthService::class));
-        } catch (LinearOAuthRefreshFailedException $exception) {
-            Log::channel('yak')->warning('Linear MCP skipped: token refresh failed', ['error' => $exception->getMessage()]);
-
-            return null;
-        }
-
-        return [
-            'type' => 'http',
-            'url' => 'https://mcp.linear.app/mcp',
-            'headers' => ['Authorization' => 'Bearer ' . $token],
-        ];
     }
 
     /**

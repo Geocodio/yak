@@ -18,9 +18,12 @@ import {
     Server,
     Settings as SettingsIcon,
     Type,
+    Zap,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { analytics, channels, costs, deployments, health, logout, mcp, observations, prReviews, prompts, repos, skills, system } from '@/routes';
+import { analytics, channels, costs, deployments, health, logout, observations, prReviews, prompts, repos, skills, system } from '@/routes';
+import { index as automationsIndex } from '@/routes/automations';
+import { index as connectionsIndex } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { log as threadLog } from '@/routes/threads';
 import { ShellSidebar } from '@/components/shell/ShellSidebar';
@@ -35,6 +38,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
     { label: 'Thread log', icon: ClipboardList, url: threadLog.url() },
     { label: 'Observations', icon: Eye, url: observations.url() },
+    { label: 'Automations', icon: Zap, url: automationsIndex.url() },
     { label: 'Repositories', icon: Code2, url: repos.url() },
     { label: 'Deployments', icon: Rocket, url: deployments.url() },
     { label: 'PR reviews', icon: MessageSquare, url: prReviews.url() },
@@ -42,7 +46,7 @@ export const NAV_ITEMS: NavItem[] = [
     { label: 'Costs', icon: DollarSign, url: costs.url() },
     { label: 'Analytics', icon: BarChart3, url: analytics.url() },
     { label: 'Skills', icon: Puzzle, url: skills.url() },
-    { label: 'MCP servers', icon: Server, url: mcp.url() },
+    { label: 'Connections', icon: Server, url: connectionsIndex.url() },
     { label: 'Health', icon: Heart, url: health.url() },
     { label: 'System', icon: Activity, url: system.url() },
 ];

@@ -1,0 +1,136 @@
+import { Popover } from '@base-ui/react/popover';
+import { Button, Kbd, cn, toast } from '@geocodio/console-ui';
+import { ChevronDown, Copy, ExternalLink, GitMerge, GitPullRequest } from 'lucide-react';
+import { useState } from 'react';
+import { keycapsFor } from '@/commandPalette/shortcuts';
+import { isMacPlatform } from '@/commandPalette/platform';
+import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatusText, pullRequestSummary } from '@/lib/pullRequests';
+import type { PullRequestLink } from '@/types/redesign';
+
+const DOT_CLASS: Record<PullRequestLink['state'], string> = {
+    open: 'bg-ok',
+    draft: 'border border-idle',
+    merged: 'bg-merged',
+    closed: 'bg-faint',
+};
+
+function StateDot({ pullRequest }: { pullRequest: PullRequestLink }) {
+    const checks = isPullRequestLive(pullRequest) ? pullRequest.ciStatus : 'none';
+
+    return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-pill', checks === 'failing' ? 'bg-fail' : checks === 'pending' ? 'bg-info' : DOT_CLASS[pullRequest.state])} />;
+}
+
+/**
+ * The header button of a family with several pull requests: the count, one dot for each, and a list in merge order
+ * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
+ * `missingCount` is how many parts of the work have no pull request yet.
+ */
+export function PullRequestsButton({ pullRequests, missingCount = 0, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; missingCount?: number; className?: string; testId?: string }) {
+    const [isBlocked, setIsBlocked] = useState(false);
+    const liveCount = pullRequests.filter(isPullRequestLive).length;
+    const repositories = new Set(pullRequests.map((pullRequest) => pullRequest.repo));
+    const firstLiveUrl = pullRequests.find(isPullRequestLive)?.url ?? null;
+
+    const total = pullRequests.length + missingCount;
+    const isAllMerged = missingCount === 0 && pullRequests.every((pullRequest) => pullRequest.state === 'merged');
+    const count = isAllMerged ? `${total} merged` : missingCount > 0 ? `${pullRequests.length} of ${total} pull requests` : `${total} pull requests`;
+    const [number, noun] = count.split(/ (?=pull requests$)/);
+    const Icon = isAllMerged ? GitMerge : GitPullRequest;
+
+    const openAll = () => {
+        const { blocked } = openPullRequests(pullRequests);
+        setIsBlocked(blocked > 0);
+    };
+    const copyLinks = () => {
+        navigator.clipboard.writeText(pullRequests.map((pullRequest) => pullRequest.url).join('\n')).then(
+            () => toast.success('Copied the pull request links'),
+            () => toast.error('Could not copy the links.'),
+        );
+    };
+
+    return (
+        <Popover.Root onOpenChange={(open) => open && setIsBlocked(false)}>
+            <Popover.Trigger
+                aria-label={`${count}${isAllMerged ? '' : `, ${pullRequestSummary(pullRequests)}`}. Show the list`}
+                data-testid={testId}
+                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
+            >
+                <Icon size={13} aria-hidden />
+                <span className="tnum whitespace-nowrap">
+                    {number}
+                    {/* A narrow header keeps its room for the title. */}
+                    {noun !== undefined && <span className="sm:@max-[50rem]:hidden"> {noun}</span>}
+                </span>
+                <span className="inline-flex items-center gap-1" aria-hidden>
+                    {pullRequests.slice(0, 8).map((pullRequest) => (
+                        <StateDot key={pullRequest.url} pullRequest={pullRequest} />
+                    ))}
+                    {Array.from({ length: Math.min(missingCount, 4) }, (_, index) => (
+                        <span key={index} className="inline-block size-2 shrink-0 rounded-pill border border-idle" />
+                    ))}
+                </span>
+                <ChevronDown size={13} aria-hidden className="text-muted" />
+            </Popover.Trigger>
+            <Popover.Portal>
+                <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
+                    <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
+                        <div className="flex items-baseline gap-2 px-3.5 pb-2 pt-3">
+                            <Popover.Title className="m-0 text-[13px] font-semibold" data-testid="pull-requests-heading">
+                                {isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} pull requests open`}
+                            </Popover.Title>
+                            <span className="ml-auto text-[12px] text-muted">In merge order</span>
+                        </div>
+                        <ol className="m-0 flex list-none flex-col px-1.5 pb-1.5">
+                            {pullRequests.map((pullRequest, index) => (
+                                <li key={pullRequest.url}>
+                                    <a
+                                        href={pullRequest.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-2 py-1.5 hover:bg-panel-2"
+                                        data-testid={`pull-request-line-${pullRequest.number}`}
+                                    >
+                                        <span className="tnum text-[12px] text-faint" aria-label={`Number ${index + 1} in merge order`}>{index + 1}</span>
+                                        <span className="min-w-0">
+                                            <span className="flex items-center gap-1.5">
+                                                <StateDot pullRequest={pullRequest} />
+                                                <span className="tnum truncate font-mono text-[12.5px]">{pullRequestLabel(pullRequest, repositories.size > 1)}</span>
+                                            </span>
+                                            <span className="block truncate pl-3.5 text-[12px] text-muted">
+                                                {pullRequestStatusText(pullRequest)}
+                                                {pullRequest.url === firstLiveUrl && liveCount > 1 ? ' · merge this one first' : ''}
+                                            </span>
+                                        </span>
+                                        <ExternalLink size={13} aria-hidden className="text-faint" />
+                                    </a>
+                                </li>
+                            ))}
+                        </ol>
+                        {missingCount > 0 && <p className="m-0 px-3.5 pb-2.5 text-[12px] text-muted">{missingCount === 1 ? '1 part has no pull request yet.' : `${missingCount} parts have no pull request yet.`}</p>}
+                        {isBlocked ? (
+                            <p className="m-0 border-t border-hair px-3.5 py-2 text-[12px] text-warn" role="status" data-testid="pull-requests-blocked">
+                                Your browser blocked some tabs. Allow pop-ups for Yak and press the button again, or open the links one by one.
+                            </p>
+                        ) : null}
+                        <div className="flex flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">
+                            {liveCount > 0 && (
+                                <Button variant="primary" icon={<ExternalLink size={13} />} onClick={openAll} data-testid="open-all-pull-requests">
+                                    {liveCount === 1 ? 'Open in GitHub' : `Open all ${liveCount} in GitHub`}
+                                </Button>
+                            )}
+                            <Button variant="secondary" icon={<Copy size={13} />} onClick={copyLinks} data-testid="copy-pull-request-links">
+                                Copy links
+                            </Button>
+                            {liveCount > 0 && (
+                                <span className="ml-auto hidden items-center gap-1 text-[12px] text-muted sm:inline-flex">
+                                    <span className="sr-only">Shortcut</span>
+                                    <Kbd keys={keycapsFor('openAllPullRequests', isMacPlatform())} />
+                                </span>
+                            )}
+                        </div>
+                    </Popover.Popup>
+                </Popover.Positioner>
+            </Popover.Portal>
+        </Popover.Root>
+    );
+}

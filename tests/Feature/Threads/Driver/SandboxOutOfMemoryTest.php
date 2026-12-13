@@ -229,10 +229,10 @@ it('shows memory notices in the conversation and hides recovery prompts', functi
     expect($notices)->toHaveCount(3)
         ->and($notices[0]['sandboxMemory']['title'])->toBe('The sandbox is close to its memory limit')
         ->and($notices[0]['sandboxMemory']['body'])->toBe('It is using 7.0 of 8 GB.')
-        ->and($notices[0]['sandboxMemory']['footer'])->toBe('Yak asked Claude to stop processes it no longer needs.')
+        ->and($notices[0]['sandboxMemory']['footer'])->toBe('Yak was asked to stop processes it no longer needs.')
         ->and($notices[0]['sandboxMemory']['processes'])->toBe([['command' => 'node', 'count' => 75, 'memory' => '5.7 GB']])
         ->and($notices[1]['sandboxMemory']['title'])->toBe('The sandbox ran out of memory, so Yak restarted it')
-        ->and($notices[1]['sandboxMemory']['footer'])->toBe('Claude picks up where it left off.')
+        ->and($notices[1]['sandboxMemory']['footer'])->toBe('Yak picks up where it left off.')
         ->and($notices[2]['sandboxMemory']['title'])->toBe('The sandbox ran out of memory again, so Yak gave it 12 GB')
         ->and(array_column($rows, 'uuid'))->not->toContain('00000000-0000-4000-8000-000000000010');
 });

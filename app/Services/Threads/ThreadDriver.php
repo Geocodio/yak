@@ -506,7 +506,8 @@ class ThreadDriver
 
     /**
      * Runs a Yak tool once per call id and sends the result to the runner. A
-     * redelivered call that was already answered gets nothing.
+     * redelivered call that was already answered, or whose answer is still
+     * pending, runs nothing.
      *
      * @param  array<string, mixed>  $line
      */
@@ -529,7 +530,7 @@ class ThreadDriver
 
         $record = DB::table('thread_tool_calls')->where('thread_id', $thread->id)->where('call_id', $call->callId);
 
-        if ((clone $record)->value('answered_at') !== null) {
+        if ((clone $record)->value('answered_at') !== null || (clone $record)->value('pending_at') !== null) {
             return;
         }
 
@@ -540,8 +541,13 @@ class ThreadDriver
             $result = new YakToolResult(true, $this->redactor::redact($exception->getMessage()));
         }
 
-        $this->commands->toolResult($thread, $call->callId, $result->isError, $result->content);
-        $record->update(['answered_at' => now()]);
+        if ($result->isPending) {
+            $record->update(['pending_at' => now()]);
+
+            return;
+        }
+
+        app(YakToolAnswers::class)->answer($thread, $call->callId, $result);
     }
 
     /**

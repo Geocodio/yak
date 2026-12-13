@@ -31,7 +31,7 @@ Each thread has one runner process in its sandbox. Yak starts it with a start me
 | Setting sources | `user`, `project`, `local`, so `CLAUDE.md` and the repo's `.claude/` settings load |
 | Resume | The thread's active session id, so a restarted runner continues the same conversation |
 | Model | The thread's model, see [Model selection](#model-selection) |
-| Disallowed tools | `ScheduleWakeup`, `CronCreate`, `CronDelete`, `CronList`, because they would outlive the turn |
+| Disallowed tools | `ScheduleWakeup`, `CronCreate`, `CronDelete`, `CronList`, because they would outlive the turn. `TodoWrite` and the `Task...` list tools, because people see only the steps Claude keeps with `update_steps` |
 | Environment | A minimal environment. `CLAUDE_CONFIG_DIR` points at the thread's config directory. The CLI authenticates with a placeholder against Yak's auth proxy, which swaps in the real token |
 | Hooks | A `SessionStart` hook for resumed sessions that prints the environment note once |
 
@@ -60,7 +60,7 @@ Yak's own helper prompts (task titles, repo routing, notification wording) use s
 
 ## The Yak Tools
 
-Claude gets one extra tool server named `yak`, running inside the runner. Each call goes to Yak, which does the work and returns the result. A call that Yak does not answer within 120 seconds returns an error to Claude. A session running on your own machine (not in a sandbox) answers these tools with "teleport this session to Yak first".
+Claude gets one extra tool server named `yak`, running inside the runner. Each call goes to Yak, which does the work and returns the result. A call that Yak does not answer within 120 seconds returns an error to Claude. A session running on your own machine (not in a sandbox) answers with "teleport this session to Yak first". `propose_plan`, `update_steps`, `set_checklist` and `request_walkthrough` are loaded at the start; Claude looks up the others when it needs them.
 
 | Tool | What it does |
 |---|---|
@@ -71,30 +71,38 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `set_merge_order` | Sets the order to merge the thread's pull requests, first to merge first |
 | `request_refresh` | Asks Yak to refresh the sandbox environment |
 | `report_note_outcome` | Reports, per pinned note of a note set, whether it was done and what was done |
+| `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
+| `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`) |
+| `set_checklist` | Leaves at most three things for a person to check before merging |
+| `report_joint_test` | Reports whether the parts of a plan work together, and which part must change |
+| `offer_choice` | Puts two shared pages side by side, so a person can pick one. See [Choose between two pages](threads.md#choose-between-two-pages) |
+| `request_walkthrough` | Asks for a walkthrough video once the PR is open. See [Visual capture](#visual-capture) |
+| `propose_automation`, `finish_run` | Drafts or changes an automation, and ends one of its runs. See [Automations](automations.md) |
+| `find_threads`, `read_thread` | Finds earlier threads by words of the title, pull request or issue key, and reads one. See [Yak's own tools](connections.md#yaks-own-tools) |
 
-Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, and `report_note_outcome` for a running turn that reads a note set. A tool Yak cannot serve returns "not available yet".
+Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, `report_note_outcome` for a running turn that reads a note set, and the plan tools for a thread with a turn that runs. Claude does not see the tools that its kind of thread cannot use: a sub-thread has no `spawn_thread`, `propose_plan`, `set_checklist` or `report_joint_test`, only a thread of an automation has `finish_run`, and a one-shot run has no Yak tools.
 
 ## The Yak System Prompt
 
-The system prompt is the `system` prompt at `/prompts` (**System Rules**). It starts "You are Yak, an autonomous coding agent" and holds numbered rules. In summary:
+The system prompt is the `system` prompt at `/prompts` (**System Rules**). It starts "You are Yak, an autonomous coding agent" and holds a list of rules, each with a name that other prompts refer to. In a thread they are, in summary:
 
 | Rule | What it tells Claude |
 |---|---|
-| 1-3 | Stay in scope, make minimal changes, read the code before changing it |
-| 4 | Run the project's tests before committing |
-| 5 | Commit with `[<task id>] Short description` |
-| 6 | Visual capture for UI changes, see [Visual capture](#visual-capture) |
-| 7-8 | Stop and report when the task is ambiguous or Claude is stuck after three attempts |
-| 9 | Use Context7 for library docs |
-| 10 | Dev environment instructions for the repo |
-| 11 | Work on the current branch only |
-| 12 | Commit before exiting. A dirty tree with no commit counts as a failed task |
-| 13 | No pushes, no PRs, no merges, no reviews. `gh` acts as the Yak bot: read freely; comment on, label or close issues and PRs only when asked; ask before bulk, destructive or widely visible writes. Yak does the remote git work |
-| 14-15 | No secrets in commits. Kill background processes before finishing |
-| 16 | Run long commands synchronously. No background jobs, no wakeup tools |
-| 17 | Final summary format. The summary fills the PR body: `## Summary` is the description, `## What to check` and `## Verified` become the review notes, and `## Changes` goes in a collapsed list |
+| SCOPE, UNDERSTAND FIRST, SCOPE CHECK | Do what was asked and no more, read the code before changing it, and ask only when the answer changes the result |
+| TEST LOCALLY | Run the project's tests before committing |
+| COMMIT FORMAT, COMMIT BEFORE EXIT | Commit with `[<task id>] Short description`. A dirty tree with no commit counts as a failed task |
+| BRANCH DISCIPLINE, NO GIT REMOTE OPS | Work on the current branch. No pushes, no PRs, no merges, no reviews. `gh` acts as the Yak bot: read freely; comment on, label or close issues and PRs only when asked; ask before bulk, destructive or widely visible writes. Yak does the remote git work |
+| VISUAL CAPTURE | Look at your own change in a browser, and ask for a walkthrough instead of recording one. See [Visual capture](#visual-capture) |
+| IF STUCK | Stop and report after three attempts |
+| CONTEXT7, DEV ENVIRONMENT | Use Context7 for library docs. Dev environment instructions for the repo |
+| NO SECRETS, SYNCHRONOUS EXECUTION, CLEANUP | No secrets in commits. Run commands in the foreground; a dev server is the one exception, and Claude stops it before it finishes |
+| FINAL SUMMARY FORMAT | When Claude changed code and no PR is open yet, the summary fills the PR body: `## Summary` is the description, `## What to check` and `## Verified` become the review notes, and `## Changes` goes in a collapsed list. Otherwise it is a plain answer |
+
+The rules differ by kind of run. A one-shot run (PR review, setup) writes no code, so it gets a short version without commits, people, plans and the Yak tools. A sub-thread gets no rules about plans, and one without its own PR is told that its result goes to the main thread.
 
 Two blocks follow the rules when they apply: the Sentry channel rules (the `channels-sentry` prompt, only when the Sentry channel is enabled) and the repository's agent instructions. Linear has no extra rules, because Yak posts Linear updates itself.
+
+Yak also adds a "Plans, steps and questions" block in code, so a customized system prompt carries it too. It says when to split a job (only when the parts are better done side by side; otherwise the thread works on every repository itself), to keep a list of steps when there are more than three, to ask through the question tool and never at the end of a reply, and when to leave a checklist or offer a choice.
 
 For a multi-repo thread, Yak adds a "Repositories in this thread" section after the rules. It lists each repo with its path and role (`changes` or `context`). See [Multi-repo threads](multi-repo.md).
 
@@ -128,7 +136,11 @@ When a task has other active repositories, the Sentry, Flaky Test, Linear and Sl
 
 ### Sub-Thread Briefs
 
-A sub-thread's first turn is not a template. Yak wraps the brief Claude wrote: "You are a sub-thread named ... of the thread ...", a note that the parent is an agent and cannot approve anything for a person, and then the brief. Its system prompt is the same Yak system prompt.
+A sub-thread's first turn is not a template. Yak wraps the brief Claude wrote: "You are a sub-thread named ... of the thread ...", a note that the parent is an agent and cannot approve anything for a person, and then the brief. The note also says what happens with its work: its own pull request, a branch the main thread merges, or a result to read. Its system prompt is the Yak system prompt for sub-threads.
+
+### Automation Runs And Joint Tests
+
+A run of an automation gets the automation's task in a frame of its own: nobody is watching, so ask nothing, propose no plan, change nothing in other systems unless the automation allows that tool, and end with `finish_run`. The joint test of a plan gets the branch and pull request of every part and the recording rules. Neither can be edited at `/prompts`.
 
 ### Editing Prompts In The Dashboard
 
@@ -143,14 +155,14 @@ Adding a new prompt or a new variable needs code. See [Development](development.
 
 ## Visual Capture
 
-Rule 6 of the system prompt makes Claude record a walkthrough video and screenshots when a task changes the UI. Research, setup and review turns capture nothing.
+A coding turn records nothing. When the change can be seen in a browser, Claude calls `request_walkthrough` after it commits. Yak opens the PR and then starts a separate turn that records the video and the screenshots and changes no code. The joint test of a plan records in its own turn. Research, setup and review turns capture nothing.
 
 Claude uses `yak-browser`, never `agent-browser` directly. `yak-browser` is installed in the sandbox image and accepts every `agent-browser` command, plus the walkthrough commands. The capture has two phases:
 
-1. **Implement and verify.** Nothing is recorded. Claude starts the dev server (from `CLAUDE.md` or the README), logs in, and confirms the feature works on the real page. Temporary scaffolding (stubbed external calls, seeded data, a dev-only auth bypass) is allowed here.
+1. **Check the feature.** Nothing is recorded. Claude starts the dev server (from `CLAUDE.md` or the README), logs in, and confirms the feature works on the real page. Temporary scaffolding (stubbed external calls, seeded data, a dev-only auth bypass) is allowed here.
 2. **Script and shoot.** Claude writes `.yak-artifacts/script.json` (shots, narration, screenshots), runs `yak-browser script ... --review` to lint it, then `yak-browser shoot` to record one clip per shot. Yak edits the clips into one video. See [Video walkthroughs](video-walkthroughs.md).
 
-Claude must revert scaffolding before committing and must end its summary with one status line:
+Claude must leave a clean tree and must end its summary with one status line:
 
 - `Visual capture: done (real flow)`
 - `Visual capture: done (isolated harness) -- <why the real surface was not capturable>`
@@ -166,9 +178,9 @@ Because Claude finds the dev server command, URL and test login in `CLAUDE.md`, 
 MCP servers give Claude extra tools. Where they come from depends on the kind of run.
 
 - **Thread turns** always get the `yak` server described above. Yak's start message passes no other server list. Other servers come from Claude's own configuration in the thread's config directory and from the repo's `.mcp.json`, through the setting sources.
-- **One-shot runs** (PR review and setup) load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 and GitHub always, Linear and Sentry when those channels are enabled. The sandbox sees it at `/home/yak/mcp-config.json`.
+- **One-shot runs** (PR review and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when that channel is enabled. The sandbox sees it at `/home/yak/mcp-config.json`.
 
-The **MCP servers** page in the dashboard shows the servers Yak knows about and their login state.
+**Connections** (Settings > Connections) are the preferred way to give Yak a remote tool. Yak calls them from the server with the account of the person who asked, and no token reaches a sandbox. See [Connections](connections.md). Servers outside connections are listed at the bottom of the same page.
 
 Yak has no connection to production databases, customer data, Intercom or deployment tools, and Slack access is limited to its own threads.
 

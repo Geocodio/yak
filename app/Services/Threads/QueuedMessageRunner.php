@@ -137,27 +137,34 @@ class QueuedMessageRunner
         return TaskRun::query()->where('thread_id', $run->thread_id)->max('id') === $run->id;
     }
 
+    /**
+     * Whether a waiting request could start now: the thread is open, has a repository, is not blocked, runs no turn,
+     * waits on no answer, and its head is no follow-up task that is about to start its own turn.
+     */
+    public function isFree(Thread $thread): bool
+    {
+        $head = $thread->headTask();
+
+        return $head !== null
+            && $thread->hasRepository()
+            && $thread->status === ThreadStatus::Open
+            && $thread->blocked_reason === null
+            && ThreadTurns::activeTurn($thread) === null
+            && $head->status !== TaskStatus::AwaitingClarification
+            && ($head->parent_task_id === null
+                || ! in_array($head->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true)
+                || TaskRun::query()->where('yak_task_id', $head->id)->exists());
+    }
+
     private function startLocked(int $threadId, bool $ignoresPause, ?int $requestId, ?string $resumedBecause): ?TaskRun
     {
         $thread = Thread::query()->find($threadId);
+        $head = $thread?->headTask();
 
         if ($thread === null
-            || ! $thread->hasRepository()
-            || $thread->status !== ThreadStatus::Open
-            || $thread->blocked_reason !== null
-            || ($thread->queue_paused_reason !== null && $thread->queue_paused_reason !== QueuePauseReason::Decision && ! $ignoresPause)
-            || ThreadTurns::activeTurn($thread) !== null) {
-            return null;
-        }
-
-        $head = $thread->headTask();
-
-        // A follow-up task that has no run yet is about to start its own turn, unless it ended before it started.
-        $isWaitingToStart = in_array($head?->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true);
-
-        if ($head === null
-            || $head->status === TaskStatus::AwaitingClarification
-            || ($head->parent_task_id !== null && $isWaitingToStart && ! TaskRun::query()->where('yak_task_id', $head->id)->exists())) {
+            || $head === null
+            || ! $this->isFree($thread)
+            || ($thread->queue_paused_reason !== null && $thread->queue_paused_reason !== QueuePauseReason::Decision && ! $ignoresPause)) {
             return null;
         }
 
@@ -213,6 +220,10 @@ class QueuedMessageRunner
      */
     private function handOver(Thread $thread, PendingSteeringMessage $request, ?string $resumedBecause): void
     {
+        if (in_array($request->source, [PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AUTOMATION_SOURCE], true)) {
+            return;
+        }
+
         rescue(function () use ($thread, $request, $resumedBecause): void {
             $actions = app(ThreadActions::class);
 
@@ -225,7 +236,7 @@ class QueuedMessageRunner
             $actions->recordHandover($thread, $requester, $request->author_name, $waitedSeconds, $resumedBecause);
 
             if ($requester !== null) {
-                app(ThreadPush::class)->send(PushEvent::RequestStarted, $thread, [$requester], 'Claude started your request: ' . Str::limit((string) $request->text, 80, ''), 'request-' . ($request->uuid ?? "row-{$request->id}"));
+                app(ThreadPush::class)->send(PushEvent::RequestStarted, $thread, [$requester], 'Yak started your request: ' . Str::limit((string) $request->text, 80, ''), 'request-' . ($request->uuid ?? "row-{$request->id}"));
             }
         });
     }

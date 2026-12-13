@@ -6,8 +6,11 @@ use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -40,13 +43,90 @@ class EnsurePushedBranch
     public function pushPrimaryIfBehind(Thread $thread): bool
     {
         $primary = $thread->repositories()->where('role', RepositoryRole::Primary)->first();
-        $branch = blank($primary?->branch) ? $thread->branch : $primary->branch;
 
-        if ($primary === null || blank($branch)) {
+        if ($primary === null || $primary->isWorkspace()) {
+            return false;
+        }
+
+        $branch = blank($primary->branch) ? $thread->branch : $primary->branch;
+
+        if (blank($branch) && ! ThreadPublishGuard::requiresAcknowledgement($thread)) {
+            $branch = $this->startBranchForCommits($thread, $primary);
+        }
+
+        if (blank($branch)) {
             return false;
         }
 
         return $this->pushIfBehind($thread, $primary->sandbox_path, (string) $branch);
+    }
+
+    /**
+     * A private thread with commits and no branch: nothing is created or pushed until its owner opens the pull request.
+     */
+    public function isWaitingForPrivatePublish(Thread $thread): bool
+    {
+        return (blank($thread->branch) || ThreadPublishGuard::holdsBack($thread)) && ThreadPublishGuard::requiresAcknowledgement($thread) && $this->primaryHasCommitsAhead($thread);
+    }
+
+    /**
+     * Gives a thread that made commits without a branch its `yak/thread-{id}` branch. Called after the publish gate.
+     *
+     * @throws SandboxCommandFailed When the branch cannot be created in the sandbox.
+     */
+    public function startBranchIfCommitsAhead(Thread $thread): ?string
+    {
+        $primary = $thread->repositories()->where('role', RepositoryRole::Primary)->first();
+
+        if ($primary === null || blank($primary->sandbox_path) || $thread->isWorkspaceOnly()) {
+            return null;
+        }
+
+        return $this->startBranchForCommits($thread, $primary);
+    }
+
+    /**
+     * Whether the primary repository has commits the default branch lacks.
+     */
+    public function primaryHasCommitsAhead(Thread $thread): bool
+    {
+        $primary = $thread->repositories()->where('role', RepositoryRole::Primary)->first();
+
+        if ($primary === null || blank($primary->sandbox_path) || $thread->isWorkspaceOnly()) {
+            return false;
+        }
+
+        $defaultBranch = Repository::query()->where('slug', $thread->repo)->value('default_branch') ?: 'main';
+        $ahead = $this->sandboxes->exec($thread, ['git', '-C', $primary->sandbox_path, 'rev-list', '--count', "origin/{$defaultBranch}..HEAD"]);
+
+        return $ahead->successful() && (int) trim($ahead->output()) > 0;
+    }
+
+    /**
+     * A thread that made commits without ever naming a branch (a research thread that grew changes) gets `yak/thread-{id}`
+     * on the thread, its primary row, the task that owns the pull request and its extra repositories.
+     *
+     * @throws SandboxCommandFailed When the branch cannot be created in the sandbox.
+     */
+    private function startBranchForCommits(Thread $thread, ThreadRepository $primary): ?string
+    {
+        if (! $this->primaryHasCommitsAhead($thread)) {
+            return null;
+        }
+
+        $branch = ThreadRepositoryBranches::nameFor($thread);
+        $checkout = $this->sandboxes->exec($thread, ['git', '-C', $primary->sandbox_path, 'checkout', '-B', $branch]);
+
+        if ($checkout->failed()) {
+            throw new SandboxCommandFailed('Could not create the branch ' . $branch . ': ' . mb_substr(trim($checkout->errorOutput()), 0, 300), (int) $checkout->exitCode());
+        }
+
+        $thread->forceFill(['branch' => $branch])->save();
+        $primary->forceFill(['branch' => $branch])->save();
+        $thread->pullRequestTask()?->forceFill(['branch_name' => $branch])->save();
+        app(ThreadRepositoryBranches::class)->assign($thread);
+
+        return $branch;
     }
 
     /**
@@ -59,6 +139,10 @@ class EnsurePushedBranch
      */
     public function pushIfBehind(Thread $thread, string $path, string $branch): bool
     {
+        if (ThreadPublishGuard::holdsBack($thread)) {
+            return false;
+        }
+
         $current = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'rev-parse', '--abbrev-ref', 'HEAD'])->output());
         $head = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'rev-parse', 'HEAD'])->output());
 
@@ -86,6 +170,8 @@ class EnsurePushedBranch
         $remoteHead = $remote->exitCode() === 0 ? (string) strtok(trim($remote->output()), "\t ") : '';
 
         if ($remoteHead === $head) {
+            $this->isContainedInDefaultBranch($thread, $path, $defaultBranches) || $this->recordPushed($thread, $head);
+
             return false;
         }
 
@@ -100,8 +186,26 @@ class EnsurePushedBranch
         }
 
         $this->push($thread, $path, $branch);
+        $this->recordPushed($thread, $head);
 
         return true;
+    }
+
+    /**
+     * Keeps the commit that GitHub has on the primary row, whoever pushed it: Yak now, or Claude during the turn. A row
+     * with such a commit waits for a pull request, so a sub-thread whose parent takes its branch in gets none.
+     */
+    private function recordPushed(Thread $thread, string $sha): void
+    {
+        if ($thread->isChild() && ! $thread->opens_pull_request) {
+            return;
+        }
+
+        $primary = $thread->repositories()->where('role', RepositoryRole::Primary)->first();
+
+        if ($primary !== null && $primary->last_pushed_sha !== $sha) {
+            $primary->forceFill(['last_pushed_sha' => $sha])->save();
+        }
     }
 
     /**

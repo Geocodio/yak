@@ -77,6 +77,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'components/shared/TranscriptOverlay.tsx',
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
+    'threads/dock/PanelFrameBridge.tsx',
     'threads/output/useNoteModeKeys.ts',
     'threads/panels/changes/DiffViewer.tsx',
 ];

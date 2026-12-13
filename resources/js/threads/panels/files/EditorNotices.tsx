@@ -14,9 +14,9 @@ export function EditorNotices({ working, hasConflict, onDismiss }: { working: bo
         <div className="flex items-center gap-2 border-b border-hair bg-sidebar px-4 py-2 text-[12px] text-muted" data-testid="editor-working-notice">
             <Loader2 size={13} className="shrink-0 animate-spin" />
             <span data-testid="editor-told-line">
-                Claude is working in this thread. You can edit any time. Claude gets a note listing the files you save.{' '}
+                Yak is working in this thread. You can edit any time. Yak gets a note listing the files you save.{' '}
                 <a href={docsUrl} target="_blank" rel="noreferrer" className="underline" data-testid="editor-notice-link">
-                    How edits and Claude fit together
+                    How edits and Yak fit together
                 </a>
             </span>
             <button type="button" onClick={onDismiss} aria-label="Dismiss" data-testid="editor-notice-dismiss" className="ml-auto shrink-0 text-muted">

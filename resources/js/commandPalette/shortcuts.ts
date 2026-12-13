@@ -6,11 +6,17 @@ export const SHORTCUTS = {
     toggleSidebar: { keys: ['['], label: 'Toggle the sidebar', group: 'General' },
     goHome: { keys: ['G', 'H'], label: 'Go to Home', group: 'General' },
     nextNeedsYou: { keys: ['G', 'N'], label: 'Next thread that needs you', group: 'General' },
+    nextQuestion: { keys: ['G', 'Q'], label: 'Next thread with a question for you', group: 'General' },
     openPreview: { keys: ['G', 'P'], label: 'Open preview in a new window', group: 'Thread' },
     showFiles: { keys: ['G', 'F'], label: 'Show files', group: 'Thread' },
     showTerminal: { keys: ['G', 'T'], label: 'Show terminal', group: 'Thread' },
     showConversation: { keys: ['G', 'C'], label: 'Show conversation', group: 'Thread' },
     openPullRequest: { keys: ['G', 'R'], label: 'Open pull request on GitHub', group: 'Thread' },
+    openAllPullRequests: { keys: ['G', 'O'], label: 'Open all pull requests in merge order', group: 'Thread' },
+    startPlan: { keys: ['G', 'S'], label: 'Start the plan', group: 'Board' },
+    showBoard: { keys: ['G', 'A'], label: 'Show the board', group: 'Board' },
+    nextBoardRow: { keys: ['J'], label: 'Next row', group: 'Board' },
+    previousBoardRow: { keys: ['K'], label: 'Previous row', group: 'Board' },
     filterChangedFiles: { keys: ['/'], label: 'Filter changed files', group: 'Changes' },
     addNote: { keys: ['N'], label: 'Add note', group: 'Preview' },
 } as const;
@@ -24,6 +30,9 @@ export const PALETTE_KEYS: { keys: string[]; label: string }[] = [
     { keys: ['Backspace'], label: 'Go back one step' },
     { keys: ['Esc'], label: 'Close' },
 ];
+
+/** Keys the focused board row handles itself, because the global listener reads single characters only. */
+export const BOARD_ROW_KEYS: { keys: string[]; label: string }[] = [{ keys: ['Enter'], label: 'Open the row' }];
 
 /** The keycaps to render for a shortcut, with `mod` resolved for the platform. */
 export function keycapsFor(id: ShortcutId, isMac: boolean): string[] {

@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { Bot, Folder, Globe, Terminal, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bot, Files, Terminal, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
@@ -7,7 +7,7 @@ import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { FollowChip } from '@/threads/panels/preview/FollowChip';
 import type { ThreadData } from '@/types/threads';
 
-const ICONS: Record<string, LucideIcon> = { preview: Globe, files: Folder, terminal: Terminal, agents: Bot };
+const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot };
 
 type TogglesProps = {
     thread: ThreadData;
@@ -34,6 +34,8 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         key={panel.id}
                         type="button"
                         aria-pressed={isActive}
+                        aria-label={panel.label}
+                        title={panel.label}
                         data-testid={`thread-dock-toggle-${panel.id}`}
                         onClick={() => onSelect(isActive ? null : panel.id)}
                         className={cn(
@@ -42,7 +44,8 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         )}
                     >
                         {Icon !== undefined && <Icon size={13} aria-hidden />}
-                        {panel.label}
+                        {/* Where the header is narrow the icons stay and the words go, so the title keeps its room. */}
+                        <span className="hidden @min-[62rem]:inline">{panel.label}</span>
                         {panel.badge !== undefined && (
                             <span
                                 className={cn('inline-grid h-[17px] min-w-[17px] place-items-center rounded-pill px-1.5 text-[11px] font-medium tabular-nums empty:hidden', isActive ? 'bg-(--accent-tint) text-accent-text' : 'bg-panel-2 text-muted')}

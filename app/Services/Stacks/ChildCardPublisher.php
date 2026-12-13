@@ -5,6 +5,7 @@ namespace App\Services\Stacks;
 use App\Enums\StackThreadMessageKind;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
+use App\Services\Threads\ThreadChangeTotals;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Support\Markdown;
 use App\Support\SecretRedactor;
@@ -31,7 +32,7 @@ class ChildCardPublisher
 
         try {
             $child->refresh();
-            $diff = $child->diff;
+            $totals = $child->diff === null ? null : ThreadChangeTotals::forThread($child);
 
             $this->events->append($parentId, 'child', [
                 'childThreadId' => $child->public_id,
@@ -45,9 +46,9 @@ class ChildCardPublisher
                 'messagesPaused' => $child->messages_paused_at !== null,
                 'mergedAt' => null,
                 'question' => $this->openQuestion($child),
-                'filesChanged' => $diff?->files_count,
-                'additions' => $diff?->additions,
-                'deletions' => $diff?->deletions,
+                'filesChanged' => $totals['changedFiles'] ?? null,
+                'additions' => $totals['additions'] ?? null,
+                'deletions' => $totals['deletions'] ?? null,
                 'conflictResolved' => false,
                 'decision' => null,
             ]);

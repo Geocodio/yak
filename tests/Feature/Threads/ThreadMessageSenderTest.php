@@ -168,7 +168,7 @@ it('refuses each state with its code', function (Closure $arrange, string $code,
         $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForRepository])->save();
     }, 'thread_blocked', 'This thread has not started yet. It starts when its repository is set up.', ['reason' => 'waiting_for_repository']],
     'no tasks' => [fn (Thread $thread) => $thread->tasks()->delete(), 'thread_blocked', 'This thread has not started yet. It starts when its repository is set up.', ['reason' => 'no_task']],
-    'intent while running' => [fn () => senderInput(key: null, intent: 'fix_preview'), 'turn_running', 'Claude is already working on this thread.', []],
+    'intent while running' => [fn () => senderInput(key: null, intent: 'fix_preview'), 'turn_running', 'Yak is already working on this thread.', []],
     'busy' => [function () {
         test()->mock(ThreadTurns::class)->shouldReceive('steer')->andThrow(new ThreadBusy);
     }, 'turn_running', 'This thread is already starting a turn. Give it a moment.', []],

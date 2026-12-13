@@ -1,5 +1,5 @@
 import { Button } from '@geocodio/console-ui';
-import { OctagonX, Wrench } from 'lucide-react';
+import { ChevronRight, OctagonX, RotateCcw } from 'lucide-react';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { retry } from '@/routes/threads';
@@ -33,26 +33,29 @@ export function StopCard({ threadId, stopped, actions, onMove, onShowLog, title 
             </h2>
             <p className="mt-1 text-[13px] leading-normal" data-testid="stop-summary">{stopped.summary}</p>
             <p className="mt-1 text-[12.5px] leading-normal text-muted" data-testid="stop-next-step">{stopped.nextStep}</p>
-            {stopped.detail !== null && (
+            {onShowLog !== null && stopped.detail !== null && (
                 <details className="mt-2 text-[12px]" data-testid="stop-detail">
-                    <summary className="w-fit cursor-pointer text-muted">Technical detail</summary>
+                    <summary className="flex w-fit cursor-pointer items-center gap-1 text-muted hover:text-body">
+                        <ChevronRight size={14} className="activity-chevron shrink-0 transition-transform duration-150" aria-hidden />
+                        Technical detail
+                    </summary>
                     <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-panel-2 p-2 font-mono text-[11px]">{stopped.detail}</pre>
                 </details>
             )}
             {onShowLog === null && isDetailShown && (
-                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-panel-2 p-2 font-mono text-[11px]" data-testid="stop-inline-detail">{stopped.detail ?? stopped.summary}</pre>
+                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-panel-2 p-2 font-mono text-[11px]" data-testid="stop-inline-detail">{stopped.detail}</pre>
             )}
             {error !== null && <p role="alert" id="stop-error" className="mt-3 rounded-control bg-fail-soft px-3 py-2 text-[13px]" data-testid="stop-error">{error}</p>}
             <div className="mt-3 flex flex-wrap gap-2 max-sm:flex-col">
                 {actions.canRetry && (
-                    <Button variant="primary" className="max-sm:h-11 max-sm:w-full" icon={<Wrench size={13} />} pending={action.isPending('retry')} pendingLabel="Retrying…" disabled={action.busy} onClick={retryNow} aria-describedby={error !== null ? 'stop-error' : undefined} data-testid="stop-retry">
+                    <Button variant="primary" className="max-sm:h-11 max-sm:w-full" icon={<RotateCcw size={13} />} pending={action.isPending('retry')} pendingLabel="Retrying…" disabled={action.busy} onClick={retryNow} aria-describedby={error !== null ? 'stop-error' : undefined} data-testid="stop-retry">
                         {stopped.isSandboxOutOfMemory ? 'Retry in a fresh sandbox' : 'Retry'}
                     </Button>
                 )}
                 {actions.canMove && (
                     <Button className="max-sm:h-11 max-sm:w-full" onClick={onMove} disabled={action.busy} data-testid="stop-move">Move to another repository</Button>
                 )}
-                {stopped.kind !== 'cancelled' && (
+                {stopped.kind !== 'cancelled' && (onShowLog !== null || stopped.detail !== null) && (
                     <Button className="max-sm:h-11 max-sm:w-full" onClick={onShowLog ?? (() => setIsDetailShown((shown) => !shown))} data-testid="stop-show-log">
                         {onShowLog !== null ? 'Show the failing step' : isDetailShown ? 'Hide the details' : 'Show the details'}
                     </Button>

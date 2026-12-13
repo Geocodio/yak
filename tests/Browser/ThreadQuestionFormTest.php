@@ -30,7 +30,7 @@ it('answers a question from the form in the conversation', function () {
         ->assertSee('I need one decision.')
         ->assertDontSee('multi_select')
         ->assertSeeIn('[data-testid="questions-form"]', 'Mark failed')
-        ->assertSeeIn('[data-testid="questions-form"]', 'Answers go to Claude as the next message.')
+        ->assertSeeIn('[data-testid="questions-form"]', 'Your answers are sent as your next message.')
         ->click('[data-testid="questions-form"] [role="radio"] >> nth=0')
         ->click('[data-testid="questions-submit"]')
         ->assertMissing('[data-testid="questions-form"]');

@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -25,7 +26,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly int $threadRepositoryId)
+    public function __construct(public readonly int $threadRepositoryId, public readonly bool $isApprovedByCoOwner = false)
     {
         $this->onQueue('default');
     }
@@ -44,6 +45,11 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         }
 
         $repository = Repository::query()->where('slug', $row->repo)->first();
+
+        if ($this->isHeldByCoOwnerGate($thread, $row, $repository)) {
+            return;
+        }
+
         $fullName = Repository::githubNameFor($row->repo);
         $installationId = (int) config('yak.channels.github.installation_id');
         $summary = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->value('result_summary');
@@ -68,6 +74,13 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         } catch (\Throwable $exception) {
             Log::channel('yak')->warning('OpenRepositoryPullRequestJob: could not queue the description sync', ['repo' => $row->repo, 'error' => $exception->getMessage()]);
         }
+    }
+
+    private function isHeldByCoOwnerGate(Thread $thread, ThreadRepository $row, ?Repository $repository): bool
+    {
+        $gate = app(JoinedRepositoryGate::class);
+
+        return ! $this->isApprovedByCoOwner && $repository !== null && $gate->appliesTo($row) && $gate->holds($thread, $row, $repository);
     }
 
     /**

@@ -35,6 +35,7 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="YAK_THREADS_FIND_OPEN_QUESTIONS" value="false"/>
         <env name="TELEMETRY_STORE" value="array"/>
         <env name="QUEUE_METRICS_ENABLED" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
@@ -44,5 +45,6 @@
         <env name="YAK_INTENT_CLASSIFIER_ENABLED" value="false"/>
         <env name="YAK_DESCRIPTION_SUMMARIZER_ENABLED" value="false"/>
         <env name="YAK_PR_TITLE_WRITER_ENABLED" value="false"/>
+        <env name="YAK_THREAD_TITLE_WRITER_ENABLED" value="false"/>
     </php>
 </phpunit>

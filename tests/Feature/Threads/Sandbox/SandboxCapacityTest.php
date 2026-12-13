@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\EvictionReason;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Models\TaskRun;
@@ -67,14 +68,23 @@ test('eviction grace protects a recently paused sandbox', function () {
     expect(capacity()->canWake(Thread::factory()->stopped()->create()))->toBeFalse();
 });
 
-test('person share blocks even when global slots are free', function () {
+test('person share blocks while another person waits, even when global slots are free', function () {
     $owner = User::factory()->create();
     runningThread(['owner_user_id' => $owner->id]);
     runningThread(['owner_user_id' => $owner->id]);
+    Thread::factory()->create(['owner_user_id' => User::factory()->create()->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
 
     $thread = Thread::factory()->stopped()->create(['owner_user_id' => $owner->id]);
 
     expect(capacity()->needsEviction($thread))->toBe(EvictionReason::PersonShare)->and(capacity()->canWake($thread))->toBeFalse();
+});
+
+test('person share does not count when nobody else waits', function () {
+    $owner = User::factory()->create();
+    runningThread(['owner_user_id' => $owner->id]);
+    runningThread(['owner_user_id' => $owner->id]);
+
+    expect(capacity()->needsEviction(Thread::factory()->stopped()->create(['owner_user_id' => $owner->id])))->toBeNull();
 });
 
 test('person share evicts the owners own oldest paused sandbox first', function () {

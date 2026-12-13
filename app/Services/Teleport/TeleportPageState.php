@@ -89,7 +89,8 @@ class TeleportPageState
             'accountName' => $thread->claudeAccount?->name,
             'continuedFromThreadId' => $thread->continued_from_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->continued_from_thread_id, ['id', 'public_id'])?->public_id,
             'continuedFromTitle' => $thread->continued_from_thread_id === null ? null : Thread::query()->whereKey($thread->continued_from_thread_id)->value('title'),
-            'canTeleport' => $onDevice ? $viewerIsOwner : $canDrive,
+            // A thread without a repository has no checkout to move to.
+            'canTeleport' => $onDevice ? $viewerIsOwner : $canDrive && ! $thread->isWorkspaceOnly(),
         ];
     }
 

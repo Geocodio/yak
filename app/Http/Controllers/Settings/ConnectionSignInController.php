@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Controllers\Settings;
+
+use App\Enums\ConnectionAccountMode;
+use App\Enums\ConnectionAuth;
+use App\Enums\ConnectionKind;
+use App\Exceptions\ConnectionRefused;
+use App\Http\Controllers\Controller;
+use App\Models\Connection;
+use App\Models\ConnectionCredential;
+use App\Models\ThreadConnectionRequest;
+use App\Models\User;
+use App\Services\Connections\ConnectionAccess;
+use App\Services\Connections\ConnectionOAuth;
+use App\Services\Connections\ConnectionToolsChecker;
+use App\Services\Threads\ThreadPageRevision;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Laravel\Mcp\Client\Exceptions\OAuthException;
+use Throwable;
+
+/**
+ * OAuth sign-in and sign-out of a connection. The pending sign-in is bound to the session and the person who started it.
+ */
+class ConnectionSignInController extends Controller
+{
+    private const SESSION_KEY = 'connections.sign-in';
+
+    public function __construct(private readonly ConnectionOAuth $oauth) {}
+
+    public function start(Request $request, Connection $connection): RedirectResponse
+    {
+        $viewer = $request->user() ?? abort(401);
+        abort_unless($this->maySignIn($viewer, $connection), 403);
+
+        if ($connection->kind === ConnectionKind::Linear) {
+            return redirect()->route('auth.linear.redirect');
+        }
+
+        abort_unless($connection->auth === ConnectionAuth::Oauth, 422);
+
+        try {
+            $response = $this->oauth->begin($connection, $this->localPath($request->query('return')));
+        } catch (ConnectionRefused|OAuthException $exception) {
+            return redirect()->route('connections.index')->with('error', $connection->name . ' could not start the sign-in: ' . $this->safeSentence($exception));
+        }
+
+        $request->session()->put(self::SESSION_KEY, ['connection' => $connection->id, 'user' => $viewer->id]);
+
+        return $response;
+    }
+
+    public function callback(Request $request, ConnectionToolsChecker $checker): RedirectResponse
+    {
+        $viewer = $request->user() ?? abort(401);
+        $pending = $request->session()->pull(self::SESSION_KEY);
+        $connection = is_array($pending) && ($pending['user'] ?? null) === $viewer->id ? Connection::query()->find((int) $pending['connection']) : null;
+
+        if ($connection === null || ! $this->maySignIn($viewer, $connection)) {
+            return redirect()->route('connections.index')->with('error', 'That sign-in did not start here. Start it again.');
+        }
+
+        try {
+            ['token' => $token, 'returnTo' => $returnTo] = $this->oauth->finish($connection);
+        } catch (ConnectionRefused|OAuthException $exception) {
+            return redirect()->route('connections.index')->with('error', $connection->name . ' did not accept the sign-in: ' . $this->safeSentence($exception));
+        }
+
+        ConnectionCredential::query()->updateOrCreate(
+            ['connection_id' => $connection->id, 'user_id' => $connection->account_mode === ConnectionAccountMode::Personal ? $viewer->id : null],
+            [
+                'secret' => ['access_token' => $token->accessToken, 'refresh_token' => $token->refreshToken, 'client_id' => $token->clientId, 'client_secret' => $token->clientSecret],
+                'expires_at' => $token->expiresAt === null ? null : now()->setTimestamp($token->expiresAt),
+                'broken_at' => null,
+            ],
+        );
+
+        $this->closeSignInCards($connection, $viewer);
+
+        if ($checker->check($connection, $viewer) && $connection->allowed_tools === null) {
+            $checker->allowReadOnly($connection);
+        }
+
+        return redirect($this->localPath($returnTo) ?? route('connections.index', absolute: false))->with('success', 'Signed in to ' . $connection->name . '.');
+    }
+
+    public function destroy(Request $request, Connection $connection): RedirectResponse
+    {
+        $viewer = $request->user() ?? abort(401);
+        $isPersonal = $connection->account_mode === ConnectionAccountMode::Personal;
+        abort_unless($isPersonal || $viewer->isAdmin(), 403);
+
+        $connection->credentials()->where('user_id', $isPersonal ? $viewer->id : null)->delete();
+
+        return back()->with('success', 'Signed out of ' . $connection->name . '.');
+    }
+
+    private function maySignIn(User $viewer, Connection $connection): bool
+    {
+        if ($connection->account_mode === ConnectionAccountMode::Personal && $connection->kind !== ConnectionKind::Linear) {
+            return app(ConnectionAccess::class)->mayUse($viewer, $connection);
+        }
+
+        return $viewer->isAdmin();
+    }
+
+    private function closeSignInCards(Connection $connection, User $viewer): void
+    {
+        $cards = ThreadConnectionRequest::query()->where('connection_id', $connection->id)->where('kind', 'sign_in')->where('state', 'open')
+            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $viewer->id))->get();
+
+        foreach ($cards as $card) {
+            $card->forceFill(['state' => 'done'])->save();
+            ThreadPageRevision::bump($card->thread_id);
+        }
+    }
+
+    /**
+     * Only a path on this site: a sign-in must not send the person anywhere else.
+     */
+    private function localPath(mixed $path): ?string
+    {
+        return is_string($path) && preg_match('#^/(?![/\\\\])[^\x00-\x1f]*$#', $path) === 1 ? $path : null;
+    }
+
+    private function safeSentence(Throwable $exception): string
+    {
+        return $exception instanceof ConnectionRefused ? $exception->getMessage() : 'the server did not follow the sign-in steps.';
+    }
+}

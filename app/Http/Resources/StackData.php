@@ -13,6 +13,7 @@ use App\Services\Stacks\StackRules;
 use App\Services\Stacks\StackUsage;
 use App\Services\Stacks\StopStack;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadChangeTotals;
 use App\Services\Threads\ThreadTurns;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
@@ -75,7 +76,7 @@ final class StackData
                 'repo' => $isOtherRepo ? $child->repo : null,
                 'pullRequestUrl' => $isOtherRepo ? $child->primaryRepository?->pull_request_url : null,
                 'ciStatus' => $isOtherRepo ? $child->primaryRepository?->ci_status : null,
-                'filesChanged' => $child->diff?->files_count,
+                'filesChanged' => $child->diff === null ? null : ThreadChangeTotals::forThread($child)['changedFiles'],
                 'queued' => $child->queued_for_slot_at !== null,
                 'messagesPaused' => $child->messages_paused_at !== null,
                 'takenOver' => $child->taken_over_at !== null,
@@ -139,7 +140,7 @@ final class StackData
     {
         return [
             'current' => $root->child_awake_limit,
-            'max' => (int) config('yak.threads.person_awake_cap'),
+            'max' => app(ChildAwakeLimit::class)->maximum($root),
             'awake' => app(ChildAwakeLimit::class)->awakeCount($root),
             'waiting' => Thread::query()->withoutGlobalScopes()
                 ->where('parent_thread_id', $root->id)

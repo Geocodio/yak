@@ -32,7 +32,7 @@ export function AgentMessageList({ agent, local }: { agent: AgentRowData; local:
                     <p className="whitespace-pre-wrap break-words text-body">{message.text}</p>
                     <p className="mt-1 text-[12px] text-muted">
                         {message.authorName ?? 'You'} · {formatWhen(message.sentAt)} ·{' '}
-                        {message.forwardedAt === null ? <span data-testid="agent-message-waiting">Waiting for Claude to pass it on</span> : <span data-testid="agent-message-passed">Claude passed it on</span>}
+                        {message.forwardedAt === null ? <span data-testid="agent-message-waiting">Waiting for Yak to pass it on</span> : <span data-testid="agent-message-passed">Yak passed it on</span>}
                     </p>
                 </li>
             ))}
@@ -98,7 +98,7 @@ export function AgentMessageBox({ threadId, agent, onSent }: { threadId: string;
     return (
         <form onSubmit={submit} className="flex flex-col gap-1.5 border-t border-hair px-5 pb-4 pt-3" data-testid="agent-message-form">
             <label htmlFor={`agent-message-${agent.id}`} className="text-[12px] text-muted">
-                Message this agent (Claude passes it on)
+                Message this helper (Yak passes it on)
             </label>
             <div className="flex gap-2">
                 <TextInput

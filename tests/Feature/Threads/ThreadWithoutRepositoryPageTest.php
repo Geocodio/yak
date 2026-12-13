@@ -167,3 +167,28 @@ it('adds no head task query to the page of a thread that has a repository', func
         ->and(ThreadCardsData::webRepositoryQuestion($thread, $this->user))->toBeNull()
         ->and(DB::getQueryLog())->toBeEmpty();
 });
+
+it('accepts several repositories: the first is primary, the others join as changes', function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => true]);
+
+    $this->post("/threads/{$this->thread->public_id}/repository-answer", ['repos' => ['acme/api', 'acme/web', 'acme/docs']])->assertSessionHasNoErrors();
+
+    $repositories = $this->thread->fresh()->repositories()->orderBy('id')->get();
+    expect($this->thread->fresh()->repo)->toBe('acme/api')
+        ->and($repositories->pluck('repo')->all())->toBe(['acme/api', 'acme/web', 'acme/docs'])
+        ->and($repositories->pluck('role')->map->value->all())->toBe(['primary', 'changes', 'changes'])
+        ->and($repositories->pluck('added_by')->all())->toBe([null, 'start', 'start']);
+});
+
+it('starts nothing when one of several repositories is not active', function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true]);
+    Repository::factory()->create(['slug' => 'acme/old', 'is_active' => false]);
+
+    $this->post("/threads/{$this->thread->public_id}/repository-answer", ['repos' => ['acme/api', 'acme/old']])->assertSessionHas('error');
+
+    expect($this->thread->fresh()->hasRepository())->toBeFalse();
+    Queue::assertNothingPushed();
+});

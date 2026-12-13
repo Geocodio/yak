@@ -72,7 +72,7 @@ class ThreadRequesters
         $editorIds = ThreadFileEdit::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
         $teleporterIds = Teleport::query()->whereIn('thread_id', $threadIds)->distinct()->pluck('user_id');
         $drained = DB::table('drained_send_keys')->whereIn('root_task_id', $tasks->pluck('id'))
-            ->where(fn ($query) => $query->whereNotNull('author_user_id')->orWhere(fn ($outside) => $outside->whereNotNull('source')->whereNotIn('source', PendingSteeringMessage::YAK_SOURCES)))
+            ->where(fn ($query) => $query->whereNotNull('author_user_id')->orWhere(fn ($outside) => $outside->whereNotNull('source')->whereNotIn('source', [...PendingSteeringMessage::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE])))
             ->distinct()
             ->get(['author_user_id', 'author_name', 'source']);
         $userIds = $tasks->pluck('author_user_id')->merge($tasks->pluck('started_by_user_id'))->merge($editorIds)->merge($teleporterIds)->merge($drained->pluck('author_user_id'))->filter()->unique()->values();
@@ -197,7 +197,8 @@ class ThreadRequesters
         return ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
             ->where(fn ($query) => $query->whereNull('source')->orWhereNotIn('source', PendingSteeringMessage::YAK_SOURCES))
-            ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhereNotNull('source')),
+            // A hand-over between threads that names nobody is Yak's own text: the people behind it are counted by what they asked.
+            ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhere('source', '!=', PendingSteeringMessage::STACK_SOURCE)),
                 fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
             ->whereHas('taskRun', fn ($query) => $query->withoutGlobalScopes()->whereIn('thread_id', $threadIds))
             ->when($after !== null, fn ($query) => $query->where('created_at', '>', $after))

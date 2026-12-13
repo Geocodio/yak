@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Enums\ConnectionAccess;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Http\Resources\ThreadSharedFilesData;
@@ -8,9 +9,11 @@ use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
@@ -343,6 +346,21 @@ describe('team share toggle', function () {
 
         $this->actingAs(User::factory()->create())->putJson($this->url, ['shared' => true])->assertOk();
         expect($this->file->fresh()->shared_with_team)->toBeTrue();
+    });
+
+    it('files of a thread that read a sensitive connection stay with the people who may use it', function () {
+        $stranger = User::factory()->create();
+        $connection = Connection::factory()->sensitive()->create(['access' => ConnectionAccess::Chosen]);
+        $connection->users()->attach($this->owner->id);
+        ThreadConnectionUse::factory()->create(['root_thread_id' => $this->thread->id, 'connection_id' => $connection->id, 'first_used_by_user_id' => $this->owner->id]);
+        $this->file->update(['shared_with_team' => true]);
+
+        $this->actingAs($this->owner)->putJson($this->url, ['shared' => true])->assertStatus(422);
+        $this->actingAs($stranger)->get("/files/{$this->file->public_id}")->assertNotFound();
+        $this->actingAs($this->owner)->get("/files/{$this->file->public_id}")->assertOk();
+
+        $connection->update(['access' => ConnectionAccess::Everyone]);
+        $this->actingAs($stranger)->get("/files/{$this->file->public_id}")->assertOk();
     });
 
     it('404s a file that is not on the thread', function () {

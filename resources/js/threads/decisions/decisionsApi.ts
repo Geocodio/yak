@@ -19,7 +19,7 @@ async function send(url: string, method: 'POST' | 'PUT', body: Record<string, un
             return { decision: data.decision };
         }
 
-        return { error: data.message ?? 'Could not save that. Try again.' };
+        return { error: (response.status < 500 ? data.message : undefined) ?? 'Could not save that. Try again.' };
     } catch {
         return { error: 'Could not reach Yak. Try again.' };
     }

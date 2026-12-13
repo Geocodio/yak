@@ -24,7 +24,7 @@ export function TeleportToYakDialog({ thread, teleport, open, onClose }: { threa
                 <div className="flex flex-col gap-1.5">
                     <p className="font-medium">In the Claude Code session on {device}</p>
                     <CommandBlock command="/yak:yak teleport" testId="teleport-command" prefix="" />
-                    <p className="text-[12px] text-muted">Claude waits on Yak for your next message.</p>
+                    <p className="text-[12px] text-muted">The thread waits on Yak for your next message.</p>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -35,7 +35,7 @@ export function TeleportToYakDialog({ thread, teleport, open, onClose }: { threa
                 {hasHeld && (
                     <label className="flex items-start gap-2">
                         <input type="checkbox" checked={sendHeld} onChange={(event) => setSendHeld(event.target.checked)} />
-                        <span>Send the held events to Claude as the first message ({teleport.heldEvents.length} waiting)</span>
+                        <span>Send the held events to Yak as the first message ({teleport.heldEvents.length} waiting)</span>
                     </label>
                 )}
 

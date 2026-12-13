@@ -223,7 +223,7 @@ it('shows a person the private thread is shared with the card with its decision 
         ->assertNoJavaScriptErrors();
 });
 
-it('answers not found to a person the private co-owner thread is not shared with', function () {
+it('says the thread is private to a person the private co-owner thread is not shared with', function () {
     $stranger = User::factory()->withGitHub(4242, 'mhansen')->create(['name' => 'Sam Example']);
     [$thread, $request] = heldThreadForCoOwner(User::factory()->create(), [$stranger->id]);
     grantThreadWriteAccess($request, $stranger);
@@ -232,7 +232,7 @@ it('answers not found to a person the private co-owner thread is not shared with
 
     visit("/threads/{$thread->public_id}")
         ->assertMissing('[data-testid="card-co-owner"]')
-        ->assertSee('404');
+        ->assertSee('This thread is private');
 });
 
 it('explains who asked, when and who is next, with approve first', function () {

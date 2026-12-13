@@ -81,7 +81,7 @@ test('a turn that ended without a result records an error outcome', function () 
     [, $run] = finishTurnWith(false);
 
     expect($run->outcome)->toBe(TaskRunOutcome::Error)
-        ->and($run->error_message)->toContain('without a result');
+        ->and($run->error_message)->toContain('without sending a result');
 });
 
 test('an exception after the agent records an exception outcome with the class name', function () {

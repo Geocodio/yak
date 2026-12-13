@@ -1,13 +1,20 @@
+import { ConnectionRequestCards } from '@/components/threads/cards/ConnectionRequestCards';
+import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
+import { AutomationCard } from '@/components/threads/cards/AutomationCard';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
+import { QuestionsForm } from '@/components/tasks/QuestionsForm';
 import { CoOwnerCard } from '@/components/threads/cards/CoOwnerCard';
 import { EarlyWarningCard } from '@/components/threads/cards/EarlyWarningCard';
 import { RepositoryQuestionCard } from '@/components/threads/cards/RepositoryQuestionCard';
 import { StopCard } from '@/components/threads/cards/StopCard';
 import { edit as editRepository } from '@/routes/repos';
+import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { request?: ThreadPageData['request'] };
+    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    /** Sign-in and sensitive-connection cards; they sit above the one card. */
+    connectionRequests?: ConnectionRequest[];
     onOpenChanges: () => void;
     onMove: () => void;
     /** Opens the log of the latest run; null when the thread has no run. */
@@ -16,13 +23,17 @@ type Props = {
     isInline?: boolean;
 };
 
-/** The one card above the composer: the repository question, the early warning, the co-owner decision or the stop. The question form lives in the conversation. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
-export function ThreadCards({ page, onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
-    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks } = page;
+/** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
+export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
+    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, question = null, composer } = page;
+    const proposal = automationCard && (automationCard.canTurnOn || automationCard.isActive) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     let content = null;
     let anchor = '';
 
-    if (card === 'repository_question' && repositoryQuestion !== null) {
+    if (question !== null && composer?.state !== 'readonly') {
+        const isLive = composer?.state === 'working';
+        content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} isLive={isLive} footer={isLive ? 'The time limit pauses while Yak waits. If the sandbox has to sleep, the question stays here and your answer wakes it.' : undefined} />;
+    } else if (card === 'repository_question' && repositoryQuestion !== null) {
         anchor = 'card-repository-question';
         content = <RepositoryQuestionCard threadId={thread.id} question={repositoryQuestion} sourceKey={request?.source.key} canCancel={actions.canCancel} />;
     } else if (card === 'early_warning' && earlyWarning !== null) {
@@ -30,7 +41,7 @@ export function ThreadCards({ page, onOpenChanges, onMove, onShowLog, isInline =
         content = <EarlyWarningCard threadId={thread.id} warning={earlyWarning} />;
     } else if (card === 'co_owner' && coOwner !== null) {
         anchor = 'card-co-owner';
-        content = <CoOwnerCard threadId={thread.id} coOwner={coOwner} repoUrl={thread.repo === 'unknown' ? null : editRepository.url(thread.repo)} onOpenChanges={onOpenChanges} />;
+        content = <CoOwnerCard threadId={thread.id} coOwner={coOwner} repoUrl={thread.repo === 'unknown' || thread.repo === WORKSPACE_SLUG ? null : editRepository.url(thread.repo)} onOpenChanges={onOpenChanges} />;
     } else if (card === 'ci_checks' && ciChecks !== null) {
         anchor = 'card-ci-checks';
         content = <CiChecksCard threadId={thread.id} ciChecks={ciChecks} actions={actions} onShowLog={onShowLog} />;
@@ -39,13 +50,17 @@ export function ThreadCards({ page, onOpenChanges, onMove, onShowLog, isInline =
         content = <StopCard threadId={thread.id} stopped={stopped} actions={actions} onMove={onMove} onShowLog={onShowLog} title={isExpiredCoOwnerStop ? 'The co-owner request expired' : undefined} />;
     }
 
-    if (content === null) {
+    if (content === null && proposal === null && connectionRequests.length === 0) {
         return null;
     }
 
     return (
-        <div className={isInline ? 'pt-4' : 'max-h-[60dvh] shrink-0 overflow-y-auto bg-app px-4 pt-3 sm:px-8'} data-testid="thread-cards">
-            <div id={anchor} className="mx-auto max-w-[820px]">{content}</div>
+        <div className={isInline ? 'pt-4' : 'max-h-[60dvh] shrink-0 overflow-y-auto bg-app px-4 py-3 sm:px-8'} data-testid="thread-cards">
+            <div className="mx-auto flex max-w-[820px] flex-col gap-3">
+                <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
+                {proposal}
+                {content !== null && <div id={anchor === '' ? undefined : anchor}>{content}</div>}
+            </div>
         </div>
     );
 }

@@ -30,12 +30,12 @@ test('the environment rows show the pull request badge and the deployment host',
         ->assertSeeIn('[data-testid="environment-branch"]', 'yak/importer');
 });
 
-test('the environment rows explain empty values', function () {
+test('the environment leaves out rows that have no value', function () {
     $thread = Thread::factory()->create();
 
     visit(route('threads.show', $thread))
-        ->assertSeeIn('[data-testid="environment-pull-request"]', 'Not opened yet')
-        ->assertSeeIn('[data-testid="environment-deployment"]', 'None for this branch');
+        ->assertMissing('[data-testid="environment-pull-request"]')
+        ->assertMissing('[data-testid="environment-deployment"]');
 });
 
 test('a shared thread says whose Claude account it runs on', function () {
@@ -43,6 +43,7 @@ test('a shared thread says whose Claude account it runs on', function () {
     $thread = Thread::factory()->create(['shared_work_started_at' => now(), 'claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $priya->id])->id]);
 
     visit(route('threads.show', $thread))->wait(1)
+        ->click('[data-testid="overview-fold-summary"]')
         ->assertSeeIn('[data-testid="environment-account"]', "Runs on Priya's Claude account.")
         ->assertSeeIn('[data-testid="environment-account"]', 'Requests from everyone use it.')
         ->screenshot(filename: 'task-8-account-note')

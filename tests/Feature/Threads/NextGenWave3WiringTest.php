@@ -40,7 +40,7 @@ it('walks a spawned child from tool call to batched result, stack panel, preview
     $stranger = User::factory()->create();
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id]);
     Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
-    $parent = Thread::factory()->private($owner)->create(['repo' => 'org/my-repo', 'claude_account_id' => $account->id, 'model' => 'sonnet', 'branch' => 'yak/parent']);
+    $parent = Thread::factory()->private($owner)->create(['repo' => 'org/my-repo', 'claude_account_id' => $account->id, 'model' => 'sonnet', 'branch' => 'yak/parent', 'publish_acknowledged_at' => now()]);
     $parent->repositories()->create(['repo' => 'org/my-repo', 'role' => 'primary', 'sandbox_path' => '/workspace', 'branch' => 'yak/parent']);
     $parentTask = YakTask::factory()->create(['thread_id' => $parent->id, 'repo' => 'org/my-repo']);
 
@@ -69,7 +69,7 @@ it('walks a spawned child from tool call to batched result, stack panel, preview
     // The parent's runner asks Yak to spawn an implement child.
     $driver->handle($streams->pushOut('threads:' . $parent->id, 1, 1, ['type' => 'runner', 'event' => 'started', 'pid' => 1]));
     $driver->handle($streams->pushOut('threads:' . $parent->id, 1, 2, [
-        'type' => 'yak.tool_call', 'call_id' => 'call-1', 'tool' => 'spawn_thread',
+        'type' => 'yak.tool_call', 'call_id' => '11111111-1111-4111-8111-111111111111', 'tool' => 'spawn_thread',
         'input' => ['name' => 'docs', 'brief' => 'Write the docs.', 'kind' => 'implement'],
     ]));
 

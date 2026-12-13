@@ -24,6 +24,8 @@ class EmailNotHandledMail extends Mailable implements ShouldQueue
 
     public const string REASON_UNVERIFIED = 'unverified';
 
+    public const string REASON_DUPLICATE_FORWARD = 'duplicate_forward';
+
     public function __construct(
         public string $reason,
         public string $inboundAddress,
@@ -31,6 +33,7 @@ class EmailNotHandledMail extends Mailable implements ShouldQueue
         public ?string $subjectLine = null,
         public ?string $sentTo = null,
         public ?string $replyToMessageId = null,
+        public ?string $threadUrl = null,
     ) {}
 
     public function envelope(): Envelope
@@ -38,9 +41,10 @@ class EmailNotHandledMail extends Mailable implements ShouldQueue
         $replyTo = (string) config('yak.channels.email.reply_to') ?: 'no-reply@' . SendEmailAcknowledgmentJob::domain();
 
         return new Envelope(
-            subject: $this->reason === self::REASON_WRONG_RECIPIENT
-                ? 'Re: ' . ($this->subjectLine ?? 'your email')
-                : 'Yak could not verify an email sent from your address',
+            subject: match ($this->reason) {
+                self::REASON_WRONG_RECIPIENT, self::REASON_DUPLICATE_FORWARD => 'Re: ' . ($this->subjectLine ?? 'your email'),
+                default => 'Yak could not verify an email sent from your address',
+            },
             replyTo: [new Address($replyTo)],
         );
     }
@@ -62,6 +66,8 @@ class EmailNotHandledMail extends Mailable implements ShouldQueue
             text: 'mail.email-not-handled-text',
             with: [
                 'isWrongRecipient' => $this->reason === self::REASON_WRONG_RECIPIENT,
+                'isDuplicateForward' => $this->reason === self::REASON_DUPLICATE_FORWARD,
+                'threadUrl' => $this->threadUrl,
                 'inboundAddress' => $this->inboundAddress,
                 'senderEmail' => $this->senderEmail,
                 'subjectLine' => $this->subjectLine,

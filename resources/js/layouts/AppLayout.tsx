@@ -9,10 +9,25 @@ import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
 import { SetupBar } from '@/components/setup/SetupBar';
+import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
+import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 import { Sidebar } from '@/components/Sidebar';
 import { NewThreadDialogHost } from '@/components/threads/start/NewThreadDialogHost';
 import { YAK_ACTIVITY_PIP, YAK_BRAND_COLOR, YAK_MARK } from '@/lib/brand';
 import type { SharedProps } from '@/types/shared';
+
+/** A thread page inside the frame of the side panel: the page alone, with its own header, no sidebar. */
+function PanelFrameShell({ url, children }: { url: string; children: ReactNode }) {
+    useMarkThreadSeen(url);
+
+    return (
+        <div className="flex h-dvh w-full flex-col bg-app" data-testid="panel-frame-shell">
+            {children}
+            <FlashToasts />
+            <ToastHost />
+        </div>
+    );
+}
 
 export function AppLayout({ children }: { children: ReactNode }) {
     const { props, url } = usePage<SharedProps>();
@@ -34,6 +49,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <ToastHost />
             </div>
         );
+    }
+
+    if (threadIdOfUrl(url) !== null && isPanelFrameUrl(url)) {
+        return <PanelFrameShell url={url}>{children}</PanelFrameShell>;
     }
 
     // Below `lg` there is no app bar: each page's own header is the top row,

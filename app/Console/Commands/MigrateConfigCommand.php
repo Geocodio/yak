@@ -21,7 +21,7 @@ class MigrateConfigCommand extends Command
     {
         $slug = $this->stringOption('repo');
 
-        $repositories = Repository::query()
+        $repositories = Repository::selectable()
             ->where('is_active', true)
             ->when(filled($slug), fn ($query) => $query->where('slug', $slug))
             ->get();

@@ -120,7 +120,7 @@ test('while Claude sets up the preview the card shows progress and a way to the 
 
     visit('/threads/' . $thread->public_id)
         ->click('[data-testid="thread-dock-toggle-preview"]')
-        ->assertSee('Claude is setting up the preview')
+        ->assertSee('Yak is setting up the preview')
         ->assertMissing('[data-testid="preview-ask-claude-add"]')
         ->assertVisible('[data-testid="preview-show-conversation"]')
         ->assertNoJavaScriptErrors();
@@ -137,7 +137,7 @@ test('a setup turn that ended without a manifest lets you ask again', function (
 
     visit('/threads/' . $thread->public_id)
         ->click('[data-testid="thread-dock-toggle-preview"]')
-        ->assertSee('Claude did not finish the preview file')
+        ->assertSee('Yak did not finish the preview file')
         ->assertVisible('[data-testid="preview-ask-claude-add"]')
         ->assertVisible('[data-testid="preview-show-conversation"]')
         ->assertNoJavaScriptErrors();

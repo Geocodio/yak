@@ -62,7 +62,7 @@ export function countRunning(rows: ThreadAgent[]): { agents: number; workflows: 
 
 /** "2 agents and 1 workflow running"; null when nothing runs. */
 export function runningSummary({ agents, workflows }: { agents: number; workflows: number }): string | null {
-    const parts = [agents > 0 ? `${agents} ${agents === 1 ? 'agent' : 'agents'}` : null, workflows > 0 ? `${workflows} ${workflows === 1 ? 'workflow' : 'workflows'}` : null].filter((part) => part !== null);
+    const parts = [agents > 0 ? `${agents} ${agents === 1 ? 'helper' : 'helpers'}` : null, workflows > 0 ? `${workflows} ${workflows === 1 ? 'workflow' : 'workflows'}` : null].filter((part) => part !== null);
 
     return parts.length === 0 ? null : `${parts.join(' and ')} running`;
 }
@@ -135,7 +135,7 @@ export function matchChild(entry: { subject?: string; agentToolUseIds?: string[]
 }
 
 export function agentTitle(agent: ThreadAgent): string {
-    return agent.kind === 'workflow' ? `Workflow: ${agent.workflowName ?? agent.description ?? 'workflow'}` : (agent.description ?? agent.agentType ?? 'Agent');
+    return agent.kind === 'workflow' ? `Workflow: ${agent.workflowName ?? agent.description ?? 'workflow'}` : (agent.description ?? agent.agentType ?? 'Helper');
 }
 
 const STATUS_WORD = { running: 'Running', completed: 'Finished', failed: 'Failed', stopped: 'Stopped' } as const;
@@ -170,7 +170,7 @@ export function workflowPhases(progress: Record<string, unknown>[] | null): Work
             return { title: phase.title, state: 'done', label: 'done' };
         }
 
-        return { title: phase.title, state: 'running', label: done === 0 ? `${open.length} ${open.length === 1 ? 'agent' : 'agents'} running` : `${done} of ${inPhase.length} agents` };
+        return { title: phase.title, state: 'running', label: done === 0 ? `${open.length} ${open.length === 1 ? 'helper' : 'helpers'} running` : `${done} of ${inPhase.length} helpers` };
     });
 }
 
@@ -184,7 +184,7 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 /** The subtitle of a card: type, background or foreground, status, and what it is doing or has used. */
 export function cardSubtitle(agent: ThreadAgent, now: number, isExpanded: boolean): string {
     const count = workflowAgentCount(agent.workflowProgress);
-    const kindParts = agent.kind === 'workflow' ? [count > 0 ? plural(count, 'agent') : 'workflow'] : [agent.agentType ?? 'agent', agent.isBackground ? 'background' : 'foreground'];
+    const kindParts = agent.kind === 'workflow' ? [count > 0 ? plural(count, 'helper') : 'workflow'] : [agent.agentType ?? 'helper', agent.isBackground ? 'background' : 'foreground'];
     const nowText = nowLabel(agent);
     const activity = isRunning(agent) && !isExpanded && nowText !== null ? [`now: ${nowText}`] : [agent.totalTokens > 0 ? formatTokens(agent.totalTokens) : null, agent.toolUses > 0 && agent.kind === 'agent' ? plural(agent.toolUses, 'tool use') : null].filter((part) => part !== null);
 
@@ -193,13 +193,13 @@ export function cardSubtitle(agent: ThreadAgent, now: number, isExpanded: boolea
 
 /** The subtitle of a panel row: kind, who started it and how it is going. */
 export function rowSubtitle(agent: ThreadAgent, parent: AgentRowData | null, now: number): string {
-    const kind = agent.kind === 'workflow' ? 'Workflow' : 'Agent';
-    const startedBy = `started by ${parent === null ? 'Claude' : agentTitle(parent)}`;
+    const kind = agent.kind === 'workflow' ? 'Workflow' : 'Helper';
+    const startedBy = `started by ${parent === null ? 'Yak' : agentTitle(parent)}`;
     const duration = formatAgentDuration(agentDurationMs(agent, now));
 
     if (isRunning(agent)) {
         const count = workflowAgentCount(agent.workflowProgress);
-        const doing = agent.kind === 'workflow' ? (count > 0 ? plural(count, 'agent') : null) : nowLabel(agent);
+        const doing = agent.kind === 'workflow' ? (count > 0 ? plural(count, 'helper') : null) : nowLabel(agent);
 
         return [kind, startedBy, duration, doing].filter((part) => part !== null && part !== '').join(' · ');
     }
@@ -216,11 +216,11 @@ export function descendantCount(rows: AgentRowData[], agent: ThreadAgent): numbe
     return direct.length + direct.reduce((total, row) => total + descendantCount(rows, row), 0);
 }
 
-/** The number beside "Agents": what is running, or everything the thread has started once nothing runs. */
-export function agentsTabCount(rows: ThreadAgent[], subThreadCount: number): number {
+/** The number beside "Helpers": what is running, or every helper the thread has started once nothing runs. Sub-threads are counted apart. */
+export function agentsTabCount(rows: ThreadAgent[]): number {
     const running = rows.filter(isRunning).length;
 
-    return running > 0 ? running : rows.length + subThreadCount;
+    return running > 0 ? running : rows.length;
 }
 
 /** The agents whose end made Claude take a turn, by the run that turn started. */

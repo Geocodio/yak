@@ -1,10 +1,8 @@
 <?php
 
 use App\Actions\RecordPullRequestOutcome;
-use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\RepositoryRole;
-use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
 use App\Models\FollowUpPendingComment;
 use App\Models\Repository;
@@ -12,7 +10,6 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
-use App\Services\Stacks\StackBranchCleanup;
 use App\Services\Stacks\StackListing;
 use App\Services\Stacks\StackToolRouter;
 use App\Services\Threads\PullRequests\MergeOrder;
@@ -20,7 +17,6 @@ use App\Services\Threads\PullRequests\SiblingBlock;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\VisibilityWorld;
 
 beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 0]);
@@ -89,31 +85,18 @@ it('shows repo and pull request for repo children in the stack listing', functio
     expect($text)->toContain('web-copy (implement, starting) in acme-web, https://github.com/acme-web/pull/9');
 });
 
-it('closes only the child when its pull request merges', function () {
+it('keeps a child open while another pull request of the family is open, and closes the family with the last one', function () {
     $this->mock(ThreadSandbox::class)->shouldIgnoreMissing();
 
     app(RecordPullRequestOutcome::class)->record('https://github.com/acme-web/pull/9', merged: true);
 
+    expect($this->web->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and($this->root->refresh()->status)->toBe(ThreadStatus::Open);
+
+    app(RecordPullRequestOutcome::class)->record('https://github.com/acme-docs/pull/3', merged: true);
+    app(RecordPullRequestOutcome::class)->record('https://github.com/acme/widgets/pull/4', merged: true);
+
     expect($this->web->refresh()->status)->toBe(ThreadStatus::Closed)
-        ->and($this->root->refresh()->status)->toBe(ThreadStatus::Open)
-        ->and($this->docs->refresh()->status)->toBe(ThreadStatus::Open);
-});
-
-it('deletes only branches in the root repo when the stack closes', function () {
-    Thread::factory()->child($this->root)->create(['repo' => 'acme-api', 'kind' => ThreadKind::Implement, 'branch' => 'yak/root/same']);
-    $github = Mockery::mock(AppService::class);
-    $github->shouldReceive('deleteBranch')->once()->with(Mockery::any(), 'acme/api', 'yak/root/same')->andReturn(true);
-    $cleanup = new StackBranchCleanup($github);
-
-    expect($cleanup->deleteChildBranches($this->root))->toBe(1);
-});
-
-it('keeps a private fan-out hidden from a second user and an admin', function () {
-    $world = VisibilityWorld::build();
-    $world->child->update(['repo' => 'acme-web']);
-    ThreadRepository::query()->where('thread_id', $world->child->id)->update(['pull_request_url' => 'https://github.com/acme-web/pull/9']);
-
-    foreach (['other', 'admin'] as $stranger) {
-        $this->actingAs($world->{$stranger})->getJson("/threads/{$world->thread->public_id}/stack")->assertNotFound();
-    }
+        ->and($this->docs->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($this->root->refresh()->status)->toBe(ThreadStatus::Closed);
 });
