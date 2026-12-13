@@ -31,6 +31,15 @@ use Tests\Support\SavedPage;
 beforeEach(function (): void {
     SavedPage::start();
     Queue::fake();
+    Process::fake([
+        '*mcp list*' => Process::result(output: "Checking MCP server health…\n\nplaywright: npx @playwright/mcp@latest - ✔ Connected\n"),
+        'pgrep *' => Process::result(output: '4242'),
+        'incus *' => Process::result(output: "yak-base\n"),
+        'df *' => Process::result(output: "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1000000000 400000000 600000000 40% /\n"),
+        'claude *' => Process::result(output: '2.1.346 (Claude Code)'),
+    ]);
+    // The system page asks for its metrics; here nobody answers, as on a fresh installation.
+    Http::fake(['localhost:9090/*' => Http::failedConnection()]);
     config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@yak.example.test']);
     $this->jane = User::factory()->admin()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     $this->priya = User::factory()->create(['name' => 'Priya Shah', 'email' => 'priya@example.com']);

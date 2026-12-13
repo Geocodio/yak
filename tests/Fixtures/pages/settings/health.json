@@ -196,8 +196,8 @@
         ],
         "systemResults": {
             "queue-worker": {
-                "status": "fail",
-                "message": "Not running",
+                "status": "ok",
+                "message": "Running, PID 4242",
                 "checkedAgo": null,
                 "actionLabel": null,
                 "actionUrl": null
@@ -231,22 +231,22 @@
                 "actionUrl": null
             },
             "incus-daemon": {
-                "status": "fail",
-                "message": "Cannot reach Incus daemon — check that /var/lib/incus/unix.socket is mounted and the worker is in the incus-admin group",
+                "status": "ok",
+                "message": "Reachable — 1 containers",
                 "checkedAgo": null,
                 "actionLabel": null,
                 "actionUrl": null
             },
             "disk-space": {
                 "status": "ok",
-                "message": "Root: 4% used, 345.3 GB free",
+                "message": "Root: 40% used, 572.2 GB free",
                 "checkedAgo": null,
                 "actionLabel": null,
                 "actionUrl": null
             },
             "sandbox-base-template": {
                 "status": "fail",
-                "message": "Base template 'yak-base' not found — run the `incus` Ansible role to build it",
+                "message": "Base template 'yak-base' has no 'ready' snapshot — re-run the `incus` Ansible role",
                 "checkedAgo": null,
                 "actionLabel": null,
                 "actionUrl": null

@@ -144,7 +144,7 @@
         },
         "automations": [
             {
-                "id": "6sqp6qxa",
+                "id": "s2dvr0f7",
                 "revision": "4ee73f27586e4f8940c3ce02c94a550e059c05c2",
                 "name": "Weekly report",
                 "prompt": "Read the numbers and tell me what changed.",
@@ -186,7 +186,7 @@
                 "canEdit": true
             },
             {
-                "id": "z172sqd9",
+                "id": "m7cdmadr",
                 "revision": "06e5aeaa7d376e5e1aee93d499aa30bb981210cf",
                 "name": "A very long name for an automation that watches a number and tells the whole team",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -232,7 +232,7 @@
                 "canEdit": true
             },
             {
-                "id": "1wd23t4m",
+                "id": "brpjbzyb",
                 "revision": "9effc11d2afb30b2c8a842b6f1249f3060fe2a8b",
                 "name": "Monday digest",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -269,7 +269,7 @@
                 "canEdit": true
             },
             {
-                "id": "3wbr23p6",
+                "id": "aahm4rn3",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",

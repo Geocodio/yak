@@ -127,7 +127,7 @@
         },
         "connections": [
             {
-                "id": "9e0sd0z2",
+                "id": "039482ak",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -163,7 +163,7 @@
                 "uses": []
             },
             {
-                "id": "5ebmy12g",
+                "id": "msf6384a",
                 "name": "A connection with a long name that goes on and on",
                 "slug": "long",
                 "description": "Reads numbers from a dashboard.",
@@ -207,18 +207,18 @@
         "docsUrl": "https://geocodio.github.io/yak/connections/",
         "legacyServers": [
             {
-                "name": "laravel-boost",
-                "displayName": "laravel-boost",
-                "target": "php artisan boost:mcp",
+                "name": "playwright",
+                "displayName": "playwright",
+                "target": "npx @playwright/mcp@latest",
                 "transport": "stdio",
                 "source": "user",
                 "pluginName": null,
-                "status": "pending_approval",
+                "status": "connected",
                 "detail": null,
                 "canConnect": false,
                 "canLogout": false,
                 "canRemove": true,
-                "loginCommand": "yak-mcp login laravel-boost"
+                "loginCommand": "yak-mcp login playwright"
             }
         ]
     },

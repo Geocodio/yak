@@ -3,6 +3,8 @@
 namespace Tests\Support;
 
 use App\Models\Thread;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Assert;
 
@@ -17,6 +19,9 @@ class SavedPage
     {
         test()->travelTo('2026-03-02 09:30:00');
         fake()->seed(1);
+        // A page that asks a program or a server of this computer would be another page on the next computer.
+        Process::preventStrayProcesses();
+        Http::preventStrayRequests();
     }
 
     /**
