@@ -143,7 +143,7 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "73mcxy1w",
+            "id": "n1t44bnm",
             "hostname": "commodi-fugiat-at-quia.yak.example.com",
             "url": "https://commodi-fugiat-at-quia.yak.example.com",
             "repoSlug": "acme/site",
@@ -176,7 +176,7 @@
         "logs": [],
         "pollInterval": 15000
     },
-    "url": "/deployments/73mcxy1w",
+    "url": "/deployments/n1t44bnm",
     "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",

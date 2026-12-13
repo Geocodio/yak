@@ -91,7 +91,7 @@ it('saves the thread log with threads of several sources', function (): void {
     $running = Thread::factory()->create(['public_id' => 'sentry01', 'title' => 'Sentry thread', 'source' => 'sentry', 'repo' => 'acme/api', 'last_activity_at' => now()->subHour()]);
     YakTask::factory()->running()->create(['thread_id' => $running->id]);
     Thread::factory()->create(['public_id' => 'linear01', 'title' => 'Linear thread', 'source' => 'linear', 'source_reference' => 'ENG-7', 'repo' => 'acme/app', 'last_activity_at' => now()]);
-    Thread::factory()->create(['public_id' => 'longname', 'title' => str_repeat('A very long thread title ', 12), 'repo' => 'acme/site', 'last_activity_at' => now()->subHours(2)]);
+    Thread::factory()->create(['public_id' => 'longname', 'title' => str_repeat('A very long thread title ', 10), 'repo' => 'acme/site', 'last_activity_at' => now()->subHours(2)]);
     Thread::factory()->private(User::factory()->create(['name' => 'Priya Shah']))->create(['title' => 'Priya private thread']);
     Thread::factory()->count(50)->create(['repo' => 'acme/site', 'last_activity_at' => now()->subDays(2)]);
     $this->actingAs($this->jane);
@@ -191,7 +191,7 @@ it('saves the automations page', function (): void {
 it('saves the answers of the command palette search', function (): void {
     $repository = readyToStart($this->jane);
     Repository::factory()->create(['slug' => 'acme/site', 'name' => 'website']);
-    foreach (['Rework invoice export' => 'invoice01', 'Alpha report' => 'alpha001', 'Beta report' => 'beta0001', 'Gamma report' => 'gamma001'] as $title => $publicId) {
+    foreach (['Rework invoice export' => 'invoice1', 'Alpha report' => 'alpha001', 'Beta report' => 'beta0001', 'Gamma report' => 'gamma001'] as $title => $publicId) {
         Thread::factory()->private($this->jane)->create(['public_id' => $publicId, 'title' => $title, 'repo' => $repository->slug, 'created_by_user_id' => $this->jane->id]);
     }
     Thread::factory()->private($this->jane)->closed()->create(['public_id' => 'legacy01', 'title' => 'Retire the legacy exporter', 'repo' => $repository->slug, 'created_by_user_id' => $this->jane->id]);

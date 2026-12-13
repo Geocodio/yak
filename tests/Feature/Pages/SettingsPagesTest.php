@@ -127,11 +127,12 @@ it('saves the review settings of a repository with a fallback owner', function (
 it('saves the automations of a team', function (): void {
     Automation::factory()->time()->create(['name' => 'Weekly report', 'prompt' => 'Read the numbers and tell me what changed.', 'is_draft' => true, 'is_active' => false, 'created_by_user_id' => $this->jane->id, 'tell_user_ids' => [$this->jane->id]]);
     Automation::factory()->active()->time()->create(['name' => 'Monday digest', 'created_by_user_id' => $this->jane->id, 'repository' => 'acme/app']);
-    Automation::factory()->active()->check()->create(['name' => 'A very long name for an automation that watches a number and tells the whole team', 'created_by_user_id' => $this->jane->id]);
+    $analytics = Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
+    $watching = Automation::factory()->active()->check()->create(['name' => 'A very long name for an automation that watches a number and tells the whole team', 'created_by_user_id' => $this->jane->id]);
+    $watching->update(['check' => ['connectionId' => $analytics->id] + $watching->check]);
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->priya->id]);
     Automation::factory()->active()->time()->create(['name' => 'My review list', 'prompt' => 'A private prompt', 'created_by_user_id' => $this->priya->id, 'claude_account_id' => $personal->id]);
     Repository::factory()->create(['slug' => 'acme/app']);
-    Connection::factory()->create(['name' => 'Analytics', 'slug' => 'analytics']);
 
     SavedPage::matches('settings/automations', $this->get(route('automations.index')));
 });

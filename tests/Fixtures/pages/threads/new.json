@@ -449,7 +449,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "quod et",
+                    "name": "quia at",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",

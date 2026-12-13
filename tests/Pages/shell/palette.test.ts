@@ -105,7 +105,7 @@ test.describe('search results', () => {
 
         await palette(page).fill('invoice');
         await expect(page.getByRole('dialog')).toContainText('Threads');
-        await expect(action(page, 'thread:invoice01')).toContainText('Rework invoice export');
+        await expect(action(page, 'thread:invoice1')).toContainText('Rework invoice export');
 
         await palette(page).fill('legacy');
         await expect(action(page, 'thread:legacy01')).toContainText('acme/app · closed');
@@ -116,7 +116,7 @@ test.describe('search results', () => {
         answerPaletteSearch(yak);
         await openPalette(page);
         await palette(page).fill('invoice');
-        await expect(action(page, 'thread:invoice01')).toBeVisible();
+        await expect(action(page, 'thread:invoice1')).toBeVisible();
 
         await page.keyboard.press('Tab');
 
@@ -138,7 +138,7 @@ test.describe('search results', () => {
         await expect(page.getByTestId('palette-step')).toHaveCount(0);
         await expect(palette(page)).toBeFocused();
         await expect(palette(page)).toHaveValue('invoice');
-        await expect(action(page, 'thread:invoice01')).toBeVisible();
+        await expect(action(page, 'thread:invoice1')).toBeVisible();
     });
 
     test('Escape in a step returns to the root list with the input focused', async ({ yak, page }) => {
@@ -146,7 +146,7 @@ test.describe('search results', () => {
         answerPaletteSearch(yak);
         await openPalette(page);
         await palette(page).fill('invoice');
-        await expect(action(page, 'thread:invoice01')).toBeVisible();
+        await expect(action(page, 'thread:invoice1')).toBeVisible();
         await page.keyboard.press('Tab');
         await expect(page.getByTestId('palette-step')).toBeVisible();
 

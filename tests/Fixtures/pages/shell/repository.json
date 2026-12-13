@@ -145,7 +145,7 @@
         "header": {
             "slug": "acme/site",
             "name": "site",
-            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "githubUrl": "https://github.com/acme/velit-quod-eum",
             "isActive": true,
             "prReviewEnabled": true,
             "deploymentsEnabled": false,
@@ -212,7 +212,7 @@
             "commitUrl": null,
             "readAt": null,
             "readError": null,
-            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+            "directoryUrl": "https://github.com/acme/velit-quod-eum/tree/main/.yak",
             "configPullRequest": null,
             "files": [],
             "values": {

@@ -176,7 +176,7 @@
                     "children": []
                 },
                 {
-                    "id": "invoice01",
+                    "id": "invoice1",
                     "title": "Rework invoice export",
                     "repo": "acme/app",
                     "step": null,
@@ -465,7 +465,7 @@
         "/palette/search?query=invoice": {
             "threads": [
                 {
-                    "id": "invoice01",
+                    "id": "invoice1",
                     "title": "Rework invoice export",
                     "repo": "acme/app",
                     "branch": null,

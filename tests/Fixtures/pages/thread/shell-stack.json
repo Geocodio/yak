@@ -218,7 +218,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "est-corporis-consequatur",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -722,8 +722,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "a582b7cc1e9063193685ba2d76a998530437d160",
-                "headSha": "b8b94265c12fa41a3ff250b7f39982b48bc40634",
+                "baseSha": "90c3bd95c925a5ebe83855ccdf52781a25c1e38d",
+                "headSha": "e4e585e7a307f7b503508cca6ca76aa949229f56",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 2,
@@ -736,8 +736,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "a582b7cc1e9063193685ba2d76a998530437d160",
-                        "headSha": "b8b94265c12fa41a3ff250b7f39982b48bc40634",
+                        "baseSha": "90c3bd95c925a5ebe83855ccdf52781a25c1e38d",
+                        "headSha": "e4e585e7a307f7b503508cca6ca76aa949229f56",
                         "filesCount": 2,
                         "additions": 6,
                         "deletions": 2,
@@ -747,9 +747,9 @@
                 ],
                 "files": [
                     {
-                        "id": 2,
+                        "id": 1,
                         "repo": "acme/app",
-                        "path": "src/culpa-odio.php",
+                        "path": "src/consequuntur-aliquam.php",
                         "oldPath": null,
                         "status": "modified",
                         "additions": 3,
@@ -758,9 +758,9 @@
                         "isTooLarge": false
                     },
                     {
-                        "id": 1,
+                        "id": 2,
                         "repo": "acme/app",
-                        "path": "src/delectus-in.php",
+                        "path": "src/sit-ratione.php",
                         "oldPath": null,
                         "status": "modified",
                         "additions": 3,
@@ -882,7 +882,7 @@
                 {
                     "id": 1,
                     "fromName": "builder",
-                    "toName": "est-corporis-consequatur",
+                    "toName": "quibusdam-itaque-ut-quia",
                     "kind": "failure",
                     "text": "Sub-thread builder failed before finishing.",
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -918,8 +918,8 @@
             ],
             "root": "/workspace",
             "changedPaths": [
-                "src/culpa-odio.php",
-                "src/delectus-in.php"
+                "src/consequuntur-aliquam.php",
+                "src/sit-ratione.php"
             ],
             "addedPaths": []
         }

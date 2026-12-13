@@ -127,7 +127,7 @@
         },
         "connections": [
             {
-                "id": "039482ak",
+                "id": "pwdw5nb9",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -163,7 +163,7 @@
                 "uses": []
             },
             {
-                "id": "msf6384a",
+                "id": "m8kcqpq7",
                 "name": "A connection with a long name that goes on and on",
                 "slug": "long",
                 "description": "Reads numbers from a dashboard.",
