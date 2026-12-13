@@ -37,8 +37,10 @@ php artisan test --compact
 # Run a specific test file
 php artisan test --filter=YakTaskTest
 
-# Run browser tests (requires Playwright)
-npm install playwright && npx playwright install chromium
+# Run the tests of the pages and the browser journeys
+npx playwright install chromium
+npm run build:test
+npm run test:pages
 php artisan test tests/Browser
 ```
 

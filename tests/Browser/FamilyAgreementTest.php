@@ -1,12 +1,10 @@
 <?php
 
-use App\Enums\CoOwnerRequestStatus;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadKind;
 use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
-use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -119,71 +117,8 @@ it('says the same about a sub-thread in every place after an answer and after an
     $page->assertNoJavaScriptErrors();
 });
 
-it('names the person who took a sub-thread over and the co-owner another one waits for', function () {
-    [$jane, $priya, $parent, $website, $docs] = familyOfTwoPeople(TaskStatus::AwaitingCoOwner);
-    $website->update(['open_questions' => null]);
-    $held = $website->tasks()->sole();
-    CoOwnerRequest::factory()->create(['task_id' => $held->id, 'root_task_id' => $held->id, 'status' => CoOwnerRequestStatus::Pending, 'asked_user_ids' => [$priya->id]]);
-    $this->actingAs($jane);
-
-    $page = visit(route('threads.show', $parent))->resize(1440, 900);
-    waitUntilPresent($page, '[data-testid="work-row-' . $website->public_id . '"]');
-    expectAllSay($page, $website, 'waiting', ['board', 'work', 'sidebar']);
-    $row = fn (Thread $child, string $inside): string => "[data-testid=\"board-row-{$child->public_id}\"] {$inside}";
-    $page->assertSeeIn($row($website, '[data-testid="board-row-line"]'), 'Waits for a co-owner: Priya')
-        ->assertSeeIn('[data-testid="board-title"]', '0 of 2 done')
-        ->click($row($docs, '[data-testid="board-row-more"]'))
-        ->click('[data-testid="board-take-over"]');
-    waitUntilPresent($page, '[data-testid="sub-thread-frame"]');
-    waitUntilSeen($page, 'You drive this now');
-
-    $page->assertSeeIn($row($docs, '[data-testid="board-row-line"]'), 'You drive this now')
-        ->click($row($docs, '[data-testid="board-row-more"]'))
-        ->assertVisible('[data-testid="board-open-page"]')
-        ->assertMissing('[data-testid="board-take-over"]')
-        ->assertMissing('[data-testid="board-split"]')
-        ->assertMissing('[data-testid="board-leave-out"]')
-        ->assertNoJavaScriptErrors();
-    $headerOfFrame = "document.querySelector('[data-testid=\"sub-thread-frame\"]')?.contentDocument?.querySelector('[data-testid=\"panel-frame-header\"]')?.textContent ?? ''";
-    expect(settledWithin($page, "({$headerOfFrame}).includes('You drive this now')", $headerOfFrame))->toContain('You drive this now');
-});
-
-it('keeps the title readable next to a long state, and says Failed on the page that failed', function () {
-    [, $priya, $parent, $website, $docs] = familyOfTwoPeople(TaskStatus::AwaitingCoOwner);
-    $website->update(['name' => 'customer-notifications', 'open_questions' => null]);
-    $held = $website->tasks()->sole();
-    CoOwnerRequest::factory()->create(['task_id' => $held->id, 'root_task_id' => $held->id, 'status' => CoOwnerRequestStatus::Pending, 'asked_user_ids' => [$priya->id]]);
-    // With the button for the pull requests the header has little room left at this width.
-    app(ThreadPullRequestSync::class)->recordOpened($docs->repositories()->sole(), 19, 'https://github.com/acme/docs/pull/19', 'Build the docs part');
-    $this->actingAs($priya);
-
-    $page = visit(route('threads.show', $parent))->resize(1024, 768);
-    waitUntilPresent($page, '[data-testid="board-row-' . $website->public_id . '"]');
-    // Next to the title there is no room for words this long, so they stand on the line below it.
-    $page->assertSeeIn('[data-testid="thread-status-pill-below"]', 'Customer notifications: Decide as co-owner')
-        ->assertMissing('[data-testid="thread-status-pill"]')
-        ->assertSeeIn('[data-testid="thread-title-' . $parent->public_id . '"]', 'Add team invites');
-    $measure = <<<'JS'
-        (() => {
-            const box = (id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
-            const [title, pill, tools] = [box('thread-title'), box('thread-status-pill-below'), box('thread-dock-toggles')];
-            const shown = document.querySelector('[data-testid="thread-status-pill-below"]');
-            return { titleIsReadable: title.width >= 64, isClearOfTitle: title.bottom <= pill.top, isClearOfTools: pill.right <= tools.left, isWhole: shown.scrollWidth <= shown.clientWidth };
-        })()
-    JS;
-    expect($page->script($measure))->toBe(['titleIsReadable' => true, 'isClearOfTitle' => true, 'isClearOfTools' => true, 'isWhole' => true]);
-
-    $page = visit(route('threads.show', $docs))->resize(1440, 900);
-    waitUntilPresent($page, '[data-testid="sibling-tab-' . $docs->public_id . '"]');
-    $page->assertSeeIn('[data-testid="thread-status-pill"]', 'Failed')->assertNoJavaScriptErrors();
-    expectAllSay($page, $docs, 'failed', ['sidebar']);
-});
-
 it('brings an answer and a merge to the page of the other person, with the name', function () {
-    if (! realtimeBundleIsBuilt()) {
-        test()->markTestSkipped('The frontend bundle was not built with the realtime E2E variables (see tests/Browser/RealtimeReverb.php).');
-    }
-
+    needRealtimeBundle();
     useThrowawayRedis();
     $reverb = useRealtimeReverb();
 

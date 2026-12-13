@@ -92,7 +92,12 @@ final class SubThreadState
             $isQueued, $stackState === 'queued' => ['waiting', 'Waits for a free place'],
             $isWorking => ['working', $child->current_step ?: 'Working'],
             ! $isHeld && ThreadRequestStatus::isFailedTask($child, $headTask) => ['failed', 'Failed'],
-            $stackState === 'failed' => ['failed', $hasNoAnswer ? self::NO_ANSWER : 'Failed'],
+            $stackState === 'failed' => ['failed', match (true) {
+                $hasNoAnswer => self::NO_ANSWER,
+                // The turn ended well and only the checks stay red: the page of the sub-thread does not say Failed either.
+                $live->contains('ciStatus', 'failing') && ! ThreadRequestStatus::hasFailed($child) => 'Checks failed',
+                default => 'Failed',
+            }],
             $child->blocked_reason === ThreadBlockReason::WaitingForRepository => ['waiting', 'Waits for the repository setup'],
             $child->blocked_reason !== null => ['failed', $child->blocked_reason === ThreadBlockReason::RepositorySetupFailed ? 'Repository setup failed' : 'Blocked'],
             $wait !== null => ['waiting', $wait['text']],

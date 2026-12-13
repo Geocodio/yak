@@ -16,6 +16,7 @@ use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Collection;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -74,7 +75,8 @@ final class OpenPullRequest
     public function open(Thread $thread, User $user, bool $acknowledgedPrivatePublish): string
     {
         $this->assertMayPublish($thread, $user);
-        $isPublishing = $this->publishHeldWork($thread, $acknowledgedPrivatePublish);
+        $published = $this->publishHeldWork($thread, $acknowledgedPrivatePublish);
+        $isPublishing = $published->isNotEmpty();
 
         if (ThreadPageData::pullRequest($thread) !== null) {
             return $isPublishing ? 'opening' : 'open';
@@ -94,7 +96,10 @@ final class OpenPullRequest
             $branch = $this->startBranchAfterGate($thread);
         }
 
-        if ($isPublishing && ($task === null || blank($branch))) {
+        // A main thread that only planned has a branch name and nothing on it, so its click is for the sub-threads alone.
+        $hasOwnWork = $published->contains($thread) || (ThreadDiffData::totals($thread)['pullRequestFilesCount'] ?? 0) > 0;
+
+        if ($isPublishing && ($task === null || blank($branch) || ! $hasOwnWork)) {
             return 'opening';
         }
 
@@ -119,14 +124,16 @@ final class OpenPullRequest
     }
 
     /**
-     * Records the confirmation and publishes every thread of the family that waited for it. False when none did.
+     * Records the confirmation and publishes every thread of the family that waited for it.
+     *
+     * @return Collection<int, Thread> those threads
      */
-    private function publishHeldWork(Thread $thread, bool $acknowledgedPrivatePublish): bool
+    private function publishHeldWork(Thread $thread, bool $acknowledgedPrivatePublish): Collection
     {
         $waiting = $this->heldWork->waitingFor($thread);
 
         if ($waiting->isEmpty()) {
-            return false;
+            return $waiting;
         }
 
         ThreadPublishGuard::assertAcknowledged($thread, $acknowledgedPrivatePublish);
@@ -136,7 +143,7 @@ final class OpenPullRequest
             PublishHeldWorkJob::dispatch($held->id);
         }
 
-        return true;
+        return $waiting;
     }
 
     /**

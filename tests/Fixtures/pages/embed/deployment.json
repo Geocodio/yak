@@ -1,0 +1,73 @@
+{
+    "component": "Deployments/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": {
+            "bridge": 1
+        },
+        "threadList": null,
+        "nav": null,
+        "operationsPanel": null,
+        "setup": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "deployment": {
+            "id": "branch01",
+            "hostname": "quibusdam-quia-at.yak.example.com",
+            "url": "https://quibusdam-quia-at.yak.example.com",
+            "repoSlug": "debitis-voluptatum-occaecati",
+            "branch": "yak/retry-uploads",
+            "status": "running",
+            "statusLabel": "Running",
+            "tone": "ok",
+            "commit": null,
+            "commitUrl": null,
+            "templateVersion": 1,
+            "repoTemplateVersion": 0,
+            "lastAccessedAgo": null,
+            "failure": null
+        },
+        "logs": [],
+        "pollInterval": 15000
+    },
+    "url": "/app/embed/deployments/branch01",
+    "version": "599ca782f2de266a93310ff2174b1627",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

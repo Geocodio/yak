@@ -98,7 +98,7 @@ export default function General({ header, repository, options, sandbox, docsLink
                             ? `${lockedCount} of ${SETTING_COUNT} settings here come from ${lockedFiles.join(' and ')}. Those change through a pull request.`
                             : 'How Yak identifies this repository, what it reads before a task, and what it does on its own.'}{' '}
                         See the{' '}
-                        <a href={docsLinks.guide} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">repositories guide</a> for details.
+                        <a href={docsLinks.guide} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">repositories guide</a> for details.
                     </>
                 }
             />

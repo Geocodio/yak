@@ -1,0 +1,1395 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Fix the login redirect",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": true,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 2,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "qui-itaque-voluptatem-quis",
+            "title": "Fix the login redirect",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Fix the login redirect",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "text": "Fix the login redirect",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T06:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Fix the login redirect</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-2",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "4364294c-0876-3b54-a38f-e086e88612f1",
+                "text": "Also the logout",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T07:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Also the logout</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-3",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "0074d0cd-f6cc-3b94-9ecc-2cc26cc2c070",
+                "text": "Message 1\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:31:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 1</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 1,
+                        "name": "shot-1.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "mimeType": "image/png",
+                        "size": 1304876,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                    }
+                ],
+                "attachmentIds": [
+                    1
+                ]
+            },
+            {
+                "id": "turn-message-4",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "6e09c20c-3bc3-394c-b05b-dae142fc2c9e",
+                "text": "Message 2\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:32:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 2</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 2,
+                        "name": "shot-2.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/2?expires=1772532000&signature=71005db91860a2a0374ab10c1164412514a4b18024bbfe449904c944d5842aa1",
+                        "mimeType": "image/png",
+                        "size": 1893444,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/2?download=1&expires=1772532000&signature=c212361a386666039bb673b9600d47265b769f36095b7da2441c07a7ab8c384c"
+                    }
+                ],
+                "attachmentIds": [
+                    2
+                ]
+            },
+            {
+                "id": "turn-message-5",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "0fe9699e-d4d5-3d76-bca7-84f2fc4af163",
+                "text": "Message 3\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:33:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 3</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 3,
+                        "name": "shot-3.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/3?expires=1772532000&signature=57e04608085bf6fda0056d9ed0d3d75c4ad65548df16fd7e416f3fec8b06668c",
+                        "mimeType": "image/png",
+                        "size": 952454,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/3?download=1&expires=1772532000&signature=1822a98fd33230a45b3a7c93ba2287b35e769e8a3f4206beab876e216d30d916"
+                    }
+                ],
+                "attachmentIds": [
+                    3
+                ]
+            },
+            {
+                "id": "turn-message-6",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "05b28e2c-b061-398b-97d1-d921995b9d7e",
+                "text": "Message 4\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:34:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 4</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 4,
+                        "name": "shot-4.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/4?expires=1772532000&signature=b97ae6e1ec07c75f362e34c1d9c17798faa26f91dd5c5a44b35947085e28fa00",
+                        "mimeType": "image/png",
+                        "size": 1637011,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/4?download=1&expires=1772532000&signature=8c71461590ab97fd818a854982db035f3a13a16fa928d756650fe09cf9e09e81"
+                    }
+                ],
+                "attachmentIds": [
+                    4
+                ]
+            },
+            {
+                "id": "turn-message-7",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "72aa6504-5c94-363b-8b0e-4b8d3d9896ed",
+                "text": "Message 5\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:35:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 5</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 5,
+                        "name": "shot-5.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/5?expires=1772532000&signature=1ca22169d9aabaf5961c1bc21f3e4f0cf3d61f18041f41f4b905e4af8899e06d",
+                        "mimeType": "image/png",
+                        "size": 1806047,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/5?download=1&expires=1772532000&signature=4fbf19b052ca6638c3c4ab498bc8898d9a3a48a4cd255c06884f921d20db1215"
+                    }
+                ],
+                "attachmentIds": [
+                    5
+                ]
+            },
+            {
+                "id": "turn-message-8",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "cf5ad668-75b6-3e9c-9a2b-61ab1cd856d3",
+                "text": "Message 6\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:36:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 6</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 6,
+                        "name": "shot-6.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/6?expires=1772532000&signature=820398a0b402379d7dad6b8539f3abf37022f5d0448a2950461961bfdeede7c5",
+                        "mimeType": "image/png",
+                        "size": 1796061,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/6?download=1&expires=1772532000&signature=05a716cc05584e7f6482b49bbecbf5ea4056e04cb541b0a2d93b83368970fbe6"
+                    }
+                ],
+                "attachmentIds": [
+                    6
+                ]
+            },
+            {
+                "id": "turn-message-9",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "26746477-d126-3a4b-8f35-c27ae21b68e9",
+                "text": "Message 7\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:37:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 7</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 7,
+                        "name": "shot-7.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/7?expires=1772532000&signature=d40ca73731c8bbbc18edef2ad24bbea0676baade77b43e626bda29613a5d2788",
+                        "mimeType": "image/png",
+                        "size": 1449721,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/7?download=1&expires=1772532000&signature=59d6987d81f6c3e3d6e515b8646d85da33b451e4597844bd4596a6ab06e2a6e7"
+                    }
+                ],
+                "attachmentIds": [
+                    7
+                ]
+            },
+            {
+                "id": "turn-message-10",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "a6a41e78-3cb9-3003-b19b-8392733fe8b0",
+                "text": "Message 8\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:38:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 8</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 8,
+                        "name": "shot-8.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/8?expires=1772532000&signature=402caf7aaefe77053fa238335580e28bcb4d3d158f2f91652f55ca94ab3882ed",
+                        "mimeType": "image/png",
+                        "size": 121088,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/8?download=1&expires=1772532000&signature=63deea4e70045db54b2795abe0c08cf651a77397e43c3289c0335761303d2a27"
+                    }
+                ],
+                "attachmentIds": [
+                    8
+                ]
+            },
+            {
+                "id": "turn-message-11",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "18a03773-e5e3-353d-9a0a-e7117becad63",
+                "text": "Message 9\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:39:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 9</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 9,
+                        "name": "shot-9.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/9?expires=1772532000&signature=d8af26a24c6310a03159a7e5d14e38284afa5fd37257c11498ace2e22ae8bff4",
+                        "mimeType": "image/png",
+                        "size": 556936,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/9?download=1&expires=1772532000&signature=ec4b5b154646922160e97788360c0a6e66f649ff754e4d0f291fb3a937e1bde5"
+                    }
+                ],
+                "attachmentIds": [
+                    9
+                ]
+            },
+            {
+                "id": "turn-message-12",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "2cb127e9-f8d4-3111-b72a-bb646b908af0",
+                "text": "Message 10\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:40:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 10</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 10,
+                        "name": "shot-10.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/10?expires=1772532000&signature=bda1c95cd4ab4043e00af1ccb2348ed3175ef4824ccfb95ef804af4f62e55a55",
+                        "mimeType": "image/png",
+                        "size": 1142599,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/10?download=1&expires=1772532000&signature=aac0391263348a0f90f7465b139caa045996460c7dc275ed896a09b994e7c4cf"
+                    }
+                ],
+                "attachmentIds": [
+                    10
+                ]
+            },
+            {
+                "id": "turn-message-13",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "e992bcc9-3230-3383-ad91-b881a917fa76",
+                "text": "Message 11\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:41:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 11</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 11,
+                        "name": "shot-11.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/11?expires=1772532000&signature=f85b777f2ea58bb2b10ba861ca7fb4d5c14d45569ada2aa6d9065f1353ed0c04",
+                        "mimeType": "image/png",
+                        "size": 1567682,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/11?download=1&expires=1772532000&signature=1786e86d550a1511deb6f5c9454f69a6acf15e4972dec9ca427af5186c384512"
+                    }
+                ],
+                "attachmentIds": [
+                    11
+                ]
+            },
+            {
+                "id": "turn-message-14",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "15cc2103-c864-3316-994b-4855f396af8f",
+                "text": "Message 12\n\nA line of text.\n\nA line of text.\n\nA line of text.\n\n",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T08:42:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Message 12</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n<p>A line of text.</p>\n",
+                "attachments": [
+                    {
+                        "id": 12,
+                        "name": "shot-12.png",
+                        "reference": null,
+                        "url": "http://yak.test/task-attachments/12?expires=1772532000&signature=4392a74dc3862ba13c4bc584808e0e63fd2fa0be40899a2e53ab18abcdc0691d",
+                        "mimeType": "image/png",
+                        "size": 889027,
+                        "isImage": true,
+                        "previewKind": "image",
+                        "downloadUrl": "http://yak.test/task-attachments/12?download=1&expires=1772532000&signature=a2896a25f380be1b54f1c5025fbd17e115476dabd97d7781d9c1b5ecf611f391"
+                    }
+                ],
+                "attachmentIds": [
+                    12
+                ]
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 13,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "working",
+                "label": "Working",
+                "tone": "info"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "current"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 2,
+            "stepCount": 108,
+            "attempts": null,
+            "durationSeconds": 1588,
+            "costUsd": 1.3226,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:10:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": true,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+            "task0002": "message-4364294c-0876-3b54-a38f-e086e88612f1"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [],
+            "latestSequence": 0,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 2,
+                "costUsd": 0,
+                "activeHours": 0.33,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

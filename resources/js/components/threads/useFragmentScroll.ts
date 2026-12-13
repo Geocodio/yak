@@ -1,17 +1,7 @@
 import { useEffect } from 'react';
 import { sendToApp } from '@/embed/bridge';
 import { decodeFragment, openingFragment } from '@/lib/initialFragment';
-
-const OLD_FRAGMENTS: Record<string, string> = { questions: 'card-question', 'co-owner': 'card-co-owner' };
-
-/** The element id an address fragment points at; the names old task links used map to the thread's own ids. */
-export function resolveFragment(fragment: string, turnAnchors: Record<string, string>): string {
-    if (fragment.startsWith('turn-')) {
-        return turnAnchors[fragment.slice('turn-'.length)] ?? fragment;
-    }
-
-    return OLD_FRAGMENTS[fragment] ?? fragment;
-}
+import { resolveFragment } from './resolveFragment';
 
 /** How long the target keeps its mark. */
 const HIGHLIGHT_MS = 1600;

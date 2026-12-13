@@ -55,11 +55,15 @@ function startReverb(): mixed
     test()->fail('Reverb did not start.');
 }
 
-function realtimeBundleIsBuilt(): bool
+/** A live test needs the bundle of `npm run build:test`. The workflow on GitHub builds it, so a missing one fails there. */
+function needRealtimeBundle(): void
 {
     $bundle = implode('', array_map('file_get_contents', glob(public_path('build/assets/*.js')) ?: []));
 
-    return str_contains($bundle, REALTIME_E2E_KEY);
+    if (! str_contains($bundle, REALTIME_E2E_KEY)) {
+        $message = 'This bundle has no live connection. Run `npm run build:test` first.';
+        getenv('CI') ? test()->fail($message) : test()->markTestSkipped($message);
+    }
 }
 
 /**

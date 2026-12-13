@@ -1,0 +1,729 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "qui-itaque-voluptatem-quis",
+            "title": "Remove the old importer",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": "yak/LINEAR-ENG-42",
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Remove the old importer",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "text": "Delete the importer and the code only it used.",
+                "authorName": "Sam Lee",
+                "authorInitials": "SL",
+                "via": {
+                    "key": "linear",
+                    "label": "Linear",
+                    "reference": "ENG-42",
+                    "url": "http://www.white.com/ipsum-possimus-consequuntur-aliquam-fugiat-sit-ratione"
+                },
+                "isReply": false,
+                "author": {
+                    "id": 1,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 1,
+                "bodyHtml": "<p>Delete the importer and the code only it used.</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [
+            {
+                "key": "pushed",
+                "label": "Pushed yak/LINEAR-ENG-42",
+                "tone": "ok",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 4
+            },
+            {
+                "key": "ci_passed",
+                "label": "CI passed",
+                "tone": "ok",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 4
+            },
+            {
+                "key": "pull_request_opened",
+                "label": "Pull request #3105",
+                "tone": "ok",
+                "url": "https://github.com/acme/app/pull/3105",
+                "runId": "1",
+                "afterSequence": 4
+            }
+        ],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "linear",
+                "label": "Linear",
+                "reference": "ENG-42",
+                "url": "https://linear.example.test/acme/issue/ENG-42"
+            },
+            "starter": {
+                "key": "name:Sam Lee",
+                "name": "Sam Lee",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "done",
+                "label": "Done",
+                "tone": "ok"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 1,
+            "stepCount": 56,
+            "attempts": null,
+            "durationSeconds": 835,
+            "costUsd": 0.4852,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:25:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": false,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 4,
+                "durationSeconds": 835,
+                "stepCount": 56,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:25:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": false
+            }
+        ],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "everyone",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_1",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "git rm app/Importer.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "toolu_1",
+                        "isError": false,
+                        "text": "rm app/Importer.php"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "I removed the importer.",
+                                "html": "<p>I removed the importer.</p>"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 4,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": "yak/LINEAR-ENG-42",
+            "pullRequest": {
+                "number": 3105,
+                "url": "https://github.com/acme/app/pull/3105",
+                "state": "open"
+            },
+            "deployment": null,
+            "account": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": null,
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 1,
+                "costUsd": 0,
+                "activeHours": 0.08,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/thread01/runs/1/log": {
+            "entries": [
+                {
+                    "id": 2,
+                    "badge": "Bash",
+                    "text": "Bash git rm app/Importer.php",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "git rm app/Importer.php",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "git rm app/Importer.php",
+                    "output": "rm app/Importer.php",
+                    "number": 1
+                },
+                {
+                    "id": 4,
+                    "badge": null,
+                    "text": "I removed the importer.",
+                    "at": "9:30:00 AM",
+                    "kind": "assistant",
+                    "error": false,
+                    "milestone": false,
+                    "html": "<p>I removed the importer.</p>\n",
+                    "fullText": "I removed the importer.",
+                    "number": 2
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

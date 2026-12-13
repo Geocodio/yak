@@ -34,7 +34,7 @@ export function GithubKeysSection({ keys, github }: { keys: SshKeysPageData['git
                         {github.linked && github.login ? (
                             <>
                                 Yak trusts the public keys on{' '}
-                                <a href={github.profileUrl ?? undefined} target="_blank" rel="noreferrer" className="font-mono text-accent-text hover:underline">
+                                <a href={github.profileUrl ?? undefined} target="_blank" rel="noreferrer" className="font-mono text-accent-text underline">
                                     github.com/{github.login}.keys
                                 </a>{' '}
                                 and refreshes the list each time you connect. Add or remove keys on GitHub.

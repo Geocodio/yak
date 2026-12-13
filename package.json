@@ -4,7 +4,9 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "build:test": "VITE_REVERB_APP_KEY=yak-e2e-key VITE_REVERB_HOST=127.0.0.1 VITE_REVERB_PORT=18080 VITE_REVERB_SCHEME=http vite build",
+        "dev": "vite",
+        "test:pages": "playwright test"
     },
     "dependencies": {
         "@base-ui/react": "1.7.0",

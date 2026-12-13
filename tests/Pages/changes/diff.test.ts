@@ -1,0 +1,104 @@
+import { expect, test } from '../support/yak.ts';
+
+test.describe('a thread with a stored diff', () => {
+    test.beforeEach(async ({ yak, page }) => {
+        await yak.open('thread/changes/diff');
+        await page.getByTestId('thread-dock-toggle-files').click();
+        await expect(page.getByTestId('changes-summary')).toContainText('4 files changed');
+    });
+
+    test('counts the files on the Changes tab and opens a diff from the list', async ({ page }) => {
+        await expect(page.getByTestId('thread-dock-count-files')).toHaveText('4');
+
+        await page.getByTestId('changes-file-resources/js/board/DealCard.tsx').getByRole('button').first().click();
+
+        await expect(page.getByTestId('changes-diff-viewer').filter({ hasText: 'toLocaleDateString' })).toBeVisible();
+    });
+
+    test('leads each file with a status tile, shows the viewed progress and takes the filter shortcut', async ({ page }) => {
+        await expect(page.getByTestId('changes-file-app/Format.php').getByTestId('changes-status-tile')).toBeVisible();
+        await expect(page.getByTestId('changes-viewed-progress')).toHaveText('0 of 4 viewed');
+        await expect(page.getByTestId('changes-filter-hint')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeVisible();
+
+        await page.keyboard.press('/');
+
+        await expect(page.getByLabel('Filter files')).toBeFocused();
+    });
+
+    test('draws every changed file as a card, with a renamed banner only where the old path is known', async ({ page }) => {
+        await expect(page.getByTestId('changes-file-card')).toHaveCount(4);
+        await expect(page.getByTestId('changes-renamed-banner')).toHaveCount(1);
+        await expect(page.getByTestId('changes-renamed-banner')).toHaveText('Renamed from src/old-name.php');
+        await expect(page.getByTestId('changes-pane')).not.toContainText('Renamed from null');
+    });
+
+    test('labels the stack select and counts the files of each sub-thread, leaving the count off when unknown', async ({ page }) => {
+        await page.getByTestId('files-mode-changed').click();
+        await expect(page.getByText('Showing')).toBeVisible();
+
+        await page.getByTestId('changes-child-switch').click();
+
+        await expect(page.getByRole('option', { name: 'This thread' })).toBeVisible();
+        await expect(page.getByRole('option', { name: 'scout (3 files)' })).toBeVisible();
+        await expect(page.getByRole('option', { name: 'builder', exact: true })).toBeVisible();
+    });
+});
+
+test('says the diff is the last finished turn while a turn runs', async ({ yak, page }) => {
+    await yak.open('thread/changes/diff');
+    yak.answers['/threads/thread01/diff'].diff.isTurnRunning = true;
+
+    await page.getByTestId('thread-dock-toggle-files').click();
+
+    await expect(page.getByTestId('changes-working-note')).toBeVisible();
+});
+
+test.describe('a thread without a diff', () => {
+    test('shows the empty state', async ({ yak, page }) => {
+        await yak.open('thread/changes/empty');
+        await page.getByTestId('thread-dock-toggle-files').click();
+        await page.getByTestId('files-mode-changed').click();
+
+        await expect(page.getByTestId('changes-empty')).toBeVisible();
+        await expect(page.getByTestId('changes-working')).toHaveCount(0);
+    });
+
+    test('says Yak is working while the runner is busy', async ({ yak, page }) => {
+        await yak.open('thread/changes/empty', (props) => {
+            props.thread.runnerState = 'busy';
+        });
+        await page.getByTestId('thread-dock-toggle-files').click();
+        await page.getByTestId('files-mode-changed').click();
+
+        await expect(page.getByTestId('changes-working')).toContainText('Yak is working');
+        await expect(page.getByTestId('changes-empty')).toContainText('when this turn ends');
+    });
+
+    test('has no tabs in the Overview rail and lists the Terminal row', async ({ yak, page }) => {
+        await yak.open('thread/changes/empty');
+
+        await expect(page.getByTestId('thread-sidebar')).toBeVisible();
+        await expect(page.getByTestId('thread-sidebar').getByRole('tablist')).toHaveCount(0);
+
+        await page.getByTestId('overview-fold-summary').click();
+
+        await expect(page.getByTestId('environment-terminal')).toContainText('yak ssh thread01');
+        await expect(page.getByTestId('environment-terminal')).toContainText('Set up SSH');
+    });
+});
+
+test('shows the totals, the pull request and the brief of a sub-thread in its header', async ({ yak, page }) => {
+    await yak.open('thread/changes/child');
+
+    await expect(page.getByTestId('thread-header-diff')).toContainText('+7');
+    await expect(page.getByTestId('thread-header-pr')).toContainText('#9');
+    await expect(page.getByTestId('thread-breadcrumb-parent')).toContainText('Ship the importer');
+    await expect(page.getByTestId('child-brief-toggle')).toContainText('Brief: Build the API client.');
+    await expect(page.getByTestId('child-brief-body')).toHaveCount(0);
+
+    await page.getByTestId('child-brief-toggle').click();
+
+    await expect(page.getByTestId('child-brief-body')).toContainText('From Ship the importer');
+    await expect(page.getByTestId('child-brief-body')).toContainText('Works on yak/imp/client');
+});

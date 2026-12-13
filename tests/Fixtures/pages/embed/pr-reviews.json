@@ -1,0 +1,145 @@
+{
+    "component": "PrReviews/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": {
+            "bridge": 1
+        },
+        "threadList": null,
+        "nav": null,
+        "operationsPanel": null,
+        "setup": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "comments": {
+            "current_page": 1,
+            "data": [
+                {
+                    "id": 1,
+                    "repoSlug": "acme/app",
+                    "prNumber": 17,
+                    "prUrl": "https://github.com/acme/app/pull/17",
+                    "filePath": "app/Services/Example.php",
+                    "lineNumber": 112,
+                    "severity": "must_fix",
+                    "category": "Simplicity",
+                    "thumbsUp": 0,
+                    "thumbsDown": 0
+                }
+            ],
+            "first_page_url": "http://yak.test/app/embed/pr-reviews?page=1",
+            "from": 1,
+            "last_page": 1,
+            "last_page_url": "http://yak.test/app/embed/pr-reviews?page=1",
+            "links": [
+                {
+                    "url": null,
+                    "label": "&laquo; Previous",
+                    "page": null,
+                    "active": false
+                },
+                {
+                    "url": "http://yak.test/app/embed/pr-reviews?page=1",
+                    "label": "1",
+                    "page": 1,
+                    "active": true
+                },
+                {
+                    "url": null,
+                    "label": "Next &raquo;",
+                    "page": null,
+                    "active": false
+                }
+            ],
+            "next_page_url": null,
+            "path": "http://yak.test/app/embed/pr-reviews",
+            "per_page": 50,
+            "prev_page_url": null,
+            "to": 1,
+            "total": 1
+        },
+        "inProgress": [],
+        "stats": {
+            "reviews": 1,
+            "suggestions": 0,
+            "thumbsUpRate": 0,
+            "mostDownvotedCategory": null
+        },
+        "reviewerStats": [],
+        "filters": {
+            "repo": "",
+            "severity": "",
+            "category": "",
+            "scope": "",
+            "reviewer": "",
+            "reactions": false,
+            "sort": "submitted_at",
+            "dir": "desc",
+            "tab": "all",
+            "options": {
+                "repos": [
+                    "acme/app"
+                ],
+                "categories": [
+                    "Simplicity"
+                ],
+                "reviewers": []
+            }
+        }
+    },
+    "url": "/app/embed/pr-reviews",
+    "version": "599ca782f2de266a93310ff2174b1627",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "mergeProps": [
+        "comments.data"
+    ],
+    "matchPropsOn": [
+        "comments.data.id"
+    ],
+    "scrollProps": {
+        "comments": {
+            "pageName": "page",
+            "previousPage": null,
+            "nextPage": null,
+            "currentPage": 1,
+            "reset": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

@@ -1,0 +1,715 @@
+{
+    "component": "Analytics/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "filters": {
+            "period": "30d",
+            "repo": "",
+            "source": "",
+            "event": "",
+            "repos": [
+                "a-repository-with-a-deliberately-long-slug-name"
+            ],
+            "sources": [
+                "manual",
+                "sentry"
+            ],
+            "periods": [
+                "7d",
+                "30d",
+                "90d"
+            ],
+            "range": {
+                "start": "2026-02-01",
+                "end": "2026-03-02",
+                "days": 30
+            },
+            "enabled": true,
+            "retentionDays": 90
+        },
+        "headline": {
+            "tasks": 2,
+            "prsOpened": 2,
+            "merged": 0,
+            "closedUnmerged": 0,
+            "openPrs": 2,
+            "mergeRate": null,
+            "oneShotRate": null,
+            "humanTouchRate": null,
+            "failureRate": 0,
+            "timeToPr": {
+                "p50": null,
+                "p90": null,
+                "p99": null,
+                "n": 0
+            },
+            "timeToMerge": {
+                "p50": null,
+                "p90": null,
+                "p99": null,
+                "n": 0
+            },
+            "costPerMergedPr": null,
+            "totalCost": 6.85,
+            "reviews": 0,
+            "reviewActedRate": null
+        },
+        "funnel": [
+            {
+                "stage": "created",
+                "label": "Requested",
+                "count": 2
+            },
+            {
+                "stage": "started",
+                "label": "Picked up",
+                "count": 2
+            },
+            {
+                "stage": "pr_opened",
+                "label": "PR opened",
+                "count": 2
+            },
+            {
+                "stage": "merged",
+                "label": "Merged",
+                "count": 0
+            }
+        ],
+        "throughput": {
+            "days": [
+                "2026-02-01",
+                "2026-02-02",
+                "2026-02-03",
+                "2026-02-04",
+                "2026-02-05",
+                "2026-02-06",
+                "2026-02-07",
+                "2026-02-08",
+                "2026-02-09",
+                "2026-02-10",
+                "2026-02-11",
+                "2026-02-12",
+                "2026-02-13",
+                "2026-02-14",
+                "2026-02-15",
+                "2026-02-16",
+                "2026-02-17",
+                "2026-02-18",
+                "2026-02-19",
+                "2026-02-20",
+                "2026-02-21",
+                "2026-02-22",
+                "2026-02-23",
+                "2026-02-24",
+                "2026-02-25",
+                "2026-02-26",
+                "2026-02-27",
+                "2026-02-28",
+                "2026-03-01",
+                "2026-03-02"
+            ],
+            "series": [
+                {
+                    "key": "manual",
+                    "values": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1
+                    ]
+                },
+                {
+                    "key": "sentry",
+                    "values": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1
+                    ]
+                }
+            ]
+        },
+        "latency": {
+            "days": [
+                "2026-02-01",
+                "2026-02-02",
+                "2026-02-03",
+                "2026-02-04",
+                "2026-02-05",
+                "2026-02-06",
+                "2026-02-07",
+                "2026-02-08",
+                "2026-02-09",
+                "2026-02-10",
+                "2026-02-11",
+                "2026-02-12",
+                "2026-02-13",
+                "2026-02-14",
+                "2026-02-15",
+                "2026-02-16",
+                "2026-02-17",
+                "2026-02-18",
+                "2026-02-19",
+                "2026-02-20",
+                "2026-02-21",
+                "2026-02-22",
+                "2026-02-23",
+                "2026-02-24",
+                "2026-02-25",
+                "2026-02-26",
+                "2026-02-27",
+                "2026-02-28",
+                "2026-03-01",
+                "2026-03-02"
+            ],
+            "p50": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+            ],
+            "p90": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+            ],
+            "p99": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+            ],
+            "n": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        },
+        "stages": [
+            {
+                "stage": "queue_wait_ms",
+                "label": "Queue wait",
+                "p50": 34950,
+                "p90": 34950,
+                "p99": 34950,
+                "n": 1
+            },
+            {
+                "stage": "sandbox_create_ms",
+                "label": "Sandbox",
+                "p50": 10888,
+                "p90": 10888,
+                "p99": 10888,
+                "n": 1
+            },
+            {
+                "stage": "git_prepare_ms",
+                "label": "Git prep",
+                "p50": 8849,
+                "p90": 8849,
+                "p99": 8849,
+                "n": 1
+            },
+            {
+                "stage": "agent_ms",
+                "label": "Agent",
+                "p50": 720465,
+                "p90": 720465,
+                "p99": 720465,
+                "n": 1
+            },
+            {
+                "stage": "post_agent_ms",
+                "label": "Push & artifacts",
+                "p50": 12710,
+                "p90": 12710,
+                "p99": 12710,
+                "n": 1
+            },
+            {
+                "stage": "teardown_ms",
+                "label": "Teardown",
+                "p50": 2665,
+                "p90": 2665,
+                "p99": 2665,
+                "n": 1
+            },
+            {
+                "stage": "ci_wait_ms",
+                "label": "CI wait",
+                "p50": null,
+                "p90": null,
+                "p99": null,
+                "n": 0
+            }
+        ],
+        "outliers": [
+            {
+                "runId": 1,
+                "taskId": 1,
+                "taskUrl": "/threads/dz11sn3w",
+                "externalId": "PQC-4750",
+                "repo": "acme/widgets",
+                "kind": "initial",
+                "outcome": "success",
+                "totalMs": 780465,
+                "agentMs": 720465,
+                "toolMs": 69910,
+                "numTurns": 23,
+                "costUsd": 3.71,
+                "startedAt": "2026-03-02T09:10:00+00:00"
+            }
+        ],
+        "failures": [],
+        "runsByKind": [
+            {
+                "kind": "initial",
+                "runs": 1,
+                "success": 1,
+                "error": 0,
+                "costUsd": 3.71,
+                "avgCostUsd": 3.71,
+                "avgTurns": 23,
+                "avgAgentMs": 720465
+            }
+        ],
+        "tokens": {
+            "input": 28335,
+            "output": 3210,
+            "cacheRead": 477720,
+            "cacheCreation": 8993,
+            "cacheHitRate": 92.8,
+            "apiRetries": 0,
+            "synthesizedResults": 0,
+            "permissionDenials": 0
+        },
+        "tools": [
+            {
+                "tool": "Read",
+                "calls": 20,
+                "errors": 0,
+                "ms": 2000,
+                "avgMs": 100
+            },
+            {
+                "tool": "Bash",
+                "calls": 10,
+                "errors": 1,
+                "ms": 120000,
+                "avgMs": 12000
+            }
+        ],
+        "features": [
+            {
+                "feature": "follow_up",
+                "count": 3,
+                "sources": {
+                    "slack": 3
+                }
+            },
+            {
+                "feature": "unknown",
+                "count": 1,
+                "sources": {
+                    "slack": 1
+                }
+            }
+        ],
+        "webhooks": {
+            "byChannel": [],
+            "reasons": []
+        },
+        "reviews": {
+            "reviews": 0,
+            "incremental": 0,
+            "findings": 0,
+            "lgtmRate": null,
+            "bySeverity": {
+                "must_fix": 0,
+                "should_fix": 0,
+                "consider": 0
+            },
+            "thumbsUp": 0,
+            "thumbsDown": 0,
+            "resolution": {
+                "fixed": 0,
+                "still_outstanding": 0,
+                "untouched": 0,
+                "withdrawn": 0
+            },
+            "timeToReview": {
+                "p50": null,
+                "p90": null,
+                "p99": null,
+                "n": 0
+            },
+            "byCategory": []
+        },
+        "explorer": {
+            "names": [
+                "feature.used"
+            ],
+            "rows": [
+                {
+                    "id": 4,
+                    "occurredAt": "2026-03-02T09:30:00+00:00",
+                    "name": "feature.used",
+                    "repo": "acme/widgets",
+                    "source": "slack",
+                    "taskId": 1,
+                    "taskUrl": "/threads/dz11sn3w",
+                    "durationMs": null,
+                    "value": null,
+                    "properties": {
+                        "stages": {
+                            "clone": 1200,
+                            "install": 48000
+                        },
+                        "error": "Process exited with code 1: vendor/bin/pest --filter=NotifyPlanChangedToSlackTest"
+                    }
+                },
+                {
+                    "id": 3,
+                    "occurredAt": "2026-03-02T09:30:00+00:00",
+                    "name": "feature.used",
+                    "repo": "acme/widgets",
+                    "source": "slack",
+                    "taskId": 1,
+                    "taskUrl": "/threads/dz11sn3w",
+                    "durationMs": null,
+                    "value": null,
+                    "properties": {
+                        "feature": "follow_up"
+                    }
+                },
+                {
+                    "id": 2,
+                    "occurredAt": "2026-03-02T09:30:00+00:00",
+                    "name": "feature.used",
+                    "repo": "acme/widgets",
+                    "source": "slack",
+                    "taskId": 1,
+                    "taskUrl": "/threads/dz11sn3w",
+                    "durationMs": null,
+                    "value": null,
+                    "properties": {
+                        "feature": "follow_up"
+                    }
+                },
+                {
+                    "id": 1,
+                    "occurredAt": "2026-03-02T09:30:00+00:00",
+                    "name": "feature.used",
+                    "repo": "acme/widgets",
+                    "source": "slack",
+                    "taskId": 1,
+                    "taskUrl": "/threads/dz11sn3w",
+                    "durationMs": null,
+                    "value": null,
+                    "properties": {
+                        "feature": "follow_up"
+                    }
+                }
+            ]
+        }
+    },
+    "url": "/analytics",
+    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

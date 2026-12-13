@@ -38,7 +38,7 @@ function shortDate(iso: string): string {
 
 function LoadingRows() {
     return (
-        <Card className="divide-y divide-hair" aria-busy="true" aria-label="Loading devices" data-testid="devices-loading">
+        <Card className="divide-y divide-hair" role="status" aria-busy="true" aria-label="Loading devices" data-testid="devices-loading">
             {[0, 1].map((index) => (
                 <div key={index} className="flex items-center gap-3 px-4 py-3.5">
                     <Skeleton className="size-8 rounded-control" />

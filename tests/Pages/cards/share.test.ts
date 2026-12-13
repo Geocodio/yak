@@ -1,0 +1,162 @@
+import { expect, test } from '../support/yak.ts';
+
+const secretPath = '/repo/.env';
+
+test.describe('a private thread of its owner', () => {
+    test('shows the Private badge, the banner and the Share button, and a team thread shows none', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+
+        await expect(page.getByTestId('visibility-badge')).toHaveText('Private');
+        await expect(page.getByTestId('private-banner')).toContainText('Only you can read this thread');
+        await expect(page.getByTestId('share-button')).toBeVisible();
+        await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
+        await expect(page.getByTestId('visibility-row-share')).toHaveText('Share');
+        await expect(page.getByTestId('shared-people')).toHaveCount(0);
+
+        await yak.open('thread/working');
+
+        await expect(page.getByTestId('thread-header')).toBeVisible();
+        await expect(page.getByTestId('visibility-badge')).toHaveCount(0);
+        await expect(page.getByTestId('private-banner')).toHaveCount(0);
+    });
+
+    test('lists the people and the secret warning from the transcript in the share dialog', async ({ yak, page }) => {
+        const saved = await yak.open('thread/cards/private-owner');
+        const share = saved.answers!['/threads/thread01/share'];
+        const owner = share.people.find((person: { role: string | null }) => person.role !== null);
+        const teammate = share.people.find((person: { role: string | null }) => person.role === null);
+
+        await page.getByTestId('share-button').click();
+
+        await expect(page.getByTestId('share-dialog')).toContainText('A thread started on your computer is private to you until you share it.');
+        await expect(page.getByTestId('share-dialog')).toContainText('Anyone with a Yak account on this team can work in it like you.');
+        await expect(page.getByTestId('share-dialog')).not.toContainText('can read it.');
+        await expect(page.getByTestId('share-secret-warning')).toContainText(secretPath);
+        await page.getByTestId('share-mode-people').check();
+        await expect(page.getByTestId(`share-role-${owner.id}`)).toHaveText('Owner');
+        await expect(page.getByTestId(`share-person-${teammate.id}`)).toBeVisible();
+        await expect(page.getByTestId('share-people')).toContainText(teammate.name);
+    });
+
+    test('shares with the people picked, and the badge says so', async ({ yak, page }) => {
+        const saved = await yak.open('thread/cards/private-owner');
+        const teammates = saved.answers!['/threads/thread01/share'].people.filter((person: { role: string | null }) => person.role === null);
+        yak.answer('PUT', '/threads/thread01/share', () => {
+            yak.props.thread.sharedWithCount = 2;
+        });
+
+        await page.getByTestId('share-button').click();
+        await page.getByTestId('share-mode-people').check();
+        for (const teammate of teammates.slice(0, 2)) {
+            await page.getByTestId(`share-person-${teammate.id}`).check();
+        }
+        await page.getByTestId('share-submit').click();
+
+        expect((await yak.waitForSent('PUT', '/threads/thread01/share')).body).toEqual({ mode: 'people', user_ids: teammates.slice(0, 2).map((teammate: { id: number }) => teammate.id) });
+        await expect(page.getByTestId('share-dialog')).toBeHidden();
+        await expect(page.getByTestId('visibility-badge')).toHaveText('Shared with 2 people');
+    });
+
+    test('Everyone on the team turns the thread into a team thread', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+        yak.answer('PUT', '/threads/thread01/share', () => {
+            yak.props.thread.visibility = 'team';
+        });
+
+        await page.getByTestId('share-button').click();
+        await page.getByTestId('share-mode-everyone').check();
+        await page.getByTestId('share-submit').click();
+
+        expect((await yak.waitForSent('PUT', '/threads/thread01/share')).body).toEqual({ mode: 'everyone', user_ids: [] });
+        await expect(page.getByTestId('share-dialog')).toBeHidden();
+        await expect(page.getByTestId('private-banner')).toHaveCount(0);
+        await expect(page.getByTestId('environment-visibility')).toContainText('Shared with the team');
+    });
+
+    test('shows the error of a failed save and keeps Private', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+        yak.answer('PUT', '/threads/thread01/share', { status: 500, json: {} });
+
+        await page.getByTestId('share-button').click();
+        await page.getByTestId('share-mode-everyone').check();
+        await page.getByTestId('share-submit').click();
+
+        await expect(page.getByTestId('share-error')).toContainText('This thread is still private');
+        await expect(page.getByTestId('share-error')).toHaveAttribute('data-tone', 'fail');
+        await expect(page.getByTestId('share-dialog')).toBeVisible();
+        await expect(page.getByTestId('visibility-badge')).toHaveText('Private');
+    });
+
+    test.describe('on a phone', () => {
+        test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+        test('fits the share dialog and its button on the screen', async ({ yak, page }) => {
+            await yak.open('thread/cards/private-owner');
+
+            await page.getByTestId('thread-menu').click();
+            await page.getByTestId('thread-menu-share').click();
+            await page.getByTestId('share-mode-people').check();
+
+            await expect(page.getByTestId('share-submit')).toBeVisible();
+            await expect(page.getByTestId('share-dialog')).toBeInViewport({ ratio: 1 });
+        });
+    });
+});
+
+test.describe('a thread that is shared with people', () => {
+    test('shows who it is shared with, and Remove narrows them down to Private', async ({ yak, page }) => {
+        const saved = await yak.open('thread/cards/shared-with-people');
+        const state = saved.answers!['/threads/thread01/share'];
+        const [first, second] = state.userIds as number[];
+        await expect(page.getByTestId('visibility-badge')).toHaveText('Shared with 2 people');
+        await expect(page.getByTestId('visibility-row-state')).toHaveText('Shared with 2 people');
+
+        yak.answer('PUT', '/threads/thread01/share', ({ body }) => {
+            yak.props.thread.sharedWithCount = body.user_ids.length;
+            state.mode = body.mode;
+            state.userIds = body.user_ids;
+        });
+        await page.getByTestId(`share-remove-${first}`).click();
+
+        expect((await yak.waitForSent('PUT', '/threads/thread01/share')).body).toEqual({ mode: 'people', user_ids: [second] });
+        await expect(page.getByTestId('visibility-row-state')).toHaveText('Shared with 1 person');
+        await expect(page.getByTestId(`share-remove-${first}`)).toHaveCount(0);
+
+        await page.getByTestId(`share-remove-${second}`).click();
+
+        await expect.poll(() => yak.sentTo('PUT', '/threads/thread01/share').at(-1)?.body).toEqual({ mode: 'only_me', user_ids: [] });
+        await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
+        await expect(page.getByTestId('shared-people')).toHaveCount(0);
+    });
+
+    test('shows a person it is shared with the thread without a Share button', async ({ yak, page }) => {
+        await yak.open('thread/cards/shared-with-people', ({ thread }) => {
+            Object.assign(thread, { isOwner: false, canShare: false, sharedWithCount: 2 });
+        });
+
+        await expect(page.getByTestId('thread-header')).toBeVisible();
+        await expect(page.getByTestId('share-button')).toHaveCount(0);
+    });
+});
+
+test.describe('a thread that does not open for the person', () => {
+    test('says the thread is private, and the request is sent and waits', async ({ yak, page }) => {
+        await yak.open('thread/cards/unavailable-private');
+        await expect(page.getByRole('heading', { name: 'This thread is private' })).toBeVisible();
+        await expect(page.getByText('Add rate limit headers')).toHaveCount(0);
+        yak.answer('POST', '/threads/thread01/access-request', () => {
+            yak.props.request = 'pending';
+        });
+
+        await page.getByTestId('request-access').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/access-request');
+        await expect(page.getByRole('heading', { name: 'Request sent' })).toBeVisible();
+    });
+
+    test('says when a thread does not exist', async ({ yak, page }) => {
+        await yak.open('thread/cards/unavailable-missing');
+
+        await expect(page.getByRole('heading', { name: 'Yak cannot find this thread' })).toBeVisible();
+    });
+});

@@ -1,0 +1,978 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 3,
+                "name": "Jane Cooper",
+                "email": "hahn.frankie@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Fix the login redirect",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "running",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:3",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:30:31+00:00",
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:3",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "sint-aut-iure-voluptates",
+            "title": "Fix the login redirect",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "idle",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": "2026-03-02T09:30:31+00:00",
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Fix the login redirect",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": {
+            "additions": 3,
+            "deletions": 0,
+            "filesCount": 1
+        },
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": true,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": "non quibusdam",
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": {
+            "turns": {
+                "used": 0,
+                "limit": 16
+            },
+            "sandboxes": {
+                "used": 0,
+                "limit": 8
+            },
+            "share": {
+                "used": 0,
+                "limit": 4
+            }
+        },
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "9ac9c738-65e5-43ff-bffd-ad76dc1496d0",
+                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": null,
+                "isReply": false,
+                "author": {
+                    "id": 3,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 3,
+                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-2",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": {
+                    "notes": [
+                        {
+                            "id": 1,
+                            "number": 1,
+                            "surface": "code",
+                            "path": "resources/js/board/DealCard.tsx",
+                            "side": "new",
+                            "startLine": 22,
+                            "endLine": 24,
+                            "where": "DealCard.tsx, lines 22 to 24",
+                            "quote": "const stamp = toLocaleDateString('en-US', {",
+                            "body": "Use the shared helper.",
+                            "author": null
+                        },
+                        {
+                            "id": 2,
+                            "number": 2,
+                            "surface": "code",
+                            "path": "resources/js/board/DealCard.tsx",
+                            "side": "new",
+                            "startLine": 25,
+                            "endLine": 25,
+                            "where": "DealCard.tsx, line 25",
+                            "quote": "const third = 3;",
+                            "body": "Rename this.",
+                            "author": null
+                        }
+                    ]
+                },
+                "decision": null,
+                "uuid": "dc41faa3-aaa4-4dff-abe4-03db808bc4dc",
+                "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": null,
+                "isReply": false,
+                "author": {
+                    "id": 3,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "pending",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": "5114d704-d4b5-4b07-81c2-0f85b12370be",
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:31+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Notes for Yak</p>\n<ol>\n<li>resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.</li>\n<li>resources/js/board/DealCard.tsx, line 25: Rename this.</li>\n</ol>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "working",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": "non quibusdam",
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": {
+                "steps": 0,
+                "limit": null,
+                "canAddSteps": false,
+                "stepsToAdd": 300
+            },
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:3",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "working",
+                "label": "Working",
+                "tone": "info"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 2,
+            "stepCount": 0,
+            "attempts": null,
+            "durationSeconds": 31,
+            "costUsd": 0,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:30:00+00:00",
+            "completedAt": null,
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": true,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "vzrhxmf3": "message-9ac9c738-65e5-43ff-bffd-ad76dc1496d0"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 13,
+                "durationSeconds": 31,
+                "stepCount": 0,
+                "isRetry": false,
+                "model": "sonnet",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": false
+            }
+        ],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "working",
+                "stepsThisTurn": 0,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "599ca782f2de266a93310ff2174b1627",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "7d01fb6996db"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "9ac9c738-65e5-43ff-bffd-ad76dc1496d0",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "subtype": "success",
+                        "isError": false,
+                        "text": "Renamed it.",
+                        "costUsd": null,
+                        "durationMs": null,
+                        "numTurns": null,
+                        "html": "<p>Renamed it.</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "4c9393cd8f03"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e71e54c34797"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "9ac9c738-65e5-43ff-bffd-ad76dc1496d0",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "3a9693138776"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "3a9693138776"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                }
+            ],
+            "latestSequence": 13,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": {
+                "name": "non quibusdam",
+                "kind": "setup_token",
+                "isYours": false,
+                "ownerName": null,
+                "isShared": false
+            },
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": {
+                "baseSha": "fa7fa9711025223ffd3e4ec0f9077c85c0bc59fb",
+                "headSha": "6f3168f8e2482f78da473b3ba493fb4b19c6a552",
+                "capturedAt": "2026-03-02T09:30:31+00:00",
+                "isTruncated": false,
+                "filesCount": 1,
+                "additions": 3,
+                "deletions": 0,
+                "throwawayFilesCount": 0,
+                "isTurnRunning": true,
+                "repositories": [
+                    {
+                        "repo": "acme/app",
+                        "role": "primary",
+                        "isThrowaway": false,
+                        "baseSha": "fa7fa9711025223ffd3e4ec0f9077c85c0bc59fb",
+                        "headSha": "6f3168f8e2482f78da473b3ba493fb4b19c6a552",
+                        "filesCount": 1,
+                        "additions": 3,
+                        "deletions": 0,
+                        "branch": null,
+                        "pullRequestUrl": null
+                    }
+                ],
+                "files": [
+                    {
+                        "id": 1,
+                        "repo": "acme/app",
+                        "path": "resources/js/board/DealCard.tsx",
+                        "oldPath": null,
+                        "status": "modified",
+                        "additions": 3,
+                        "deletions": 0,
+                        "isBinary": false,
+                        "isTooLarge": false
+                    }
+                ]
+            }
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": "non quibusdam",
+            "usage": {
+                "turnCount": 2,
+                "costUsd": 0,
+                "activeHours": 0.01,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": true,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/thread01/diff/files/1": {
+            "path": "resources/js/board/DealCard.tsx",
+            "oldPath": null,
+            "status": "modified",
+            "isBinary": false,
+            "isTooLarge": false,
+            "patch": "@@ -20,5 +20,8 @@\n const first = 1;\n const second = 2;\n+const stamp = toLocaleDateString('en-US', {\n+  month: 'short',\n+});\n const third = 3;\n const fourth = 4;\n const fifth = 5;\n"
+        },
+        "/threads/thread01/notes": {
+            "notes": [
+                {
+                    "id": 1,
+                    "number": 1,
+                    "state": "sent",
+                    "surface": "code",
+                    "anchor": {
+                        "repo": "acme/app",
+                        "path": "resources/js/board/DealCard.tsx",
+                        "side": "new",
+                        "startLine": 22,
+                        "endLine": 24,
+                        "lines": [
+                            "const stamp = toLocaleDateString('en-US', {",
+                            "  month: 'short',",
+                            "});"
+                        ]
+                    },
+                    "body": "Use the shared helper.",
+                    "isMine": true,
+                    "canEdit": false,
+                    "author": null,
+                    "sendKey": "5114d704-d4b5-4b07-81c2-0f85b12370be",
+                    "sentAt": "2026-03-02T09:30:31+00:00",
+                    "answeredAt": null,
+                    "outcome": null,
+                    "outcomeSummary": null,
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "id": 2,
+                    "number": 2,
+                    "state": "sent",
+                    "surface": "code",
+                    "anchor": {
+                        "repo": "acme/app",
+                        "path": "resources/js/board/DealCard.tsx",
+                        "side": "new",
+                        "startLine": 25,
+                        "endLine": 25,
+                        "lines": [
+                            "const third = 3;"
+                        ]
+                    },
+                    "body": "Rename this.",
+                    "isMine": true,
+                    "canEdit": false,
+                    "author": null,
+                    "sendKey": "5114d704-d4b5-4b07-81c2-0f85b12370be",
+                    "sentAt": "2026-03-02T09:30:31+00:00",
+                    "answeredAt": null,
+                    "outcome": null,
+                    "outcomeSummary": null,
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                }
+            ],
+            "waitingSendKeys": []
+        }
+    },
+    "savedAt": "2026-03-02T09:30:31Z"
+}

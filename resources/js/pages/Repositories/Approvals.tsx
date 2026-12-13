@@ -78,7 +78,7 @@ export default function Approvals({ header, yakConfig: loadedYakConfig, reposito
                                 {repositoryHolds.map((hold) => <li key={hold}>{hold}</li>)}
                             </ul>
                             {concerns.state !== 'ready' && github?.concernsPullRequest && (
-                                <a href={github.concernsPullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold hover:underline">
+                                <a href={github.concernsPullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold underline">
                                     Review PR #{github.concernsPullRequest.number} <ExternalLink size={13} aria-hidden="true" />
                                 </a>
                             )}

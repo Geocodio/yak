@@ -2,25 +2,20 @@
 
 use App\Models\User;
 
-it('saves a notification toggle across a reload and offers the install prompt', function () {
-    $user = User::factory()->create();
-    $this->actingAs($user);
+require_once __DIR__ . '/../Helpers/BrowserHelpers.php';
+
+it('saves a notification toggle across a reload', function () {
+    $this->actingAs(User::factory()->create());
+    $toggle = '[data-testid="event-toggle-turn_finished"]';
 
     $page = visit(route('settings.notifications'))
-        ->assertSee('Yak can tap your phone or desktop when a thread needs you')
-        ->assertSee('Push is not set up on this server')
-        ->assertSee('Turn finished')
-        ->assertVisible('[data-testid="event-toggles"]');
+        ->assertAttribute($toggle, 'aria-checked', 'true')
+        ->click($toggle)
+        ->assertAttribute($toggle, 'aria-checked', 'false');
 
-    $toggle = '[data-testid="event-toggle-turn_finished"]';
-    $before = $page->attribute($toggle, 'aria-checked');
-    $page->click($toggle)->wait(1);
-
+    // The toggle shows the new value before the server has it.
+    waitUntilQuiet($page);
     $page->refresh();
-    expect($page->attribute($toggle, 'aria-checked'))->not->toBe($before);
 
-    $page->assertMissing('[data-testid="install-button"]')
-        ->script("window.dispatchEvent(new Event('beforeinstallprompt'))");
-    $page->assertVisible('[data-testid="install-button"]')
-        ->assertNoJavaScriptErrors();
+    $page->assertAttribute($toggle, 'aria-checked', 'false')->assertNoJavaScriptErrors();
 });

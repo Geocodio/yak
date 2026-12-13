@@ -1,0 +1,90 @@
+{
+    "component": "PrReviews/ForPr",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": {
+            "bridge": 1
+        },
+        "threadList": null,
+        "nav": null,
+        "operationsPanel": null,
+        "setup": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "pr": {
+            "repoSlug": "acme/app",
+            "number": 17,
+            "title": "Et autem sint laboriosam et.",
+            "url": "https://github.com/acme/app/pull/17"
+        },
+        "runs": [],
+        "pullRequest": {
+            "repository": "acme/app",
+            "author": null,
+            "state": "open",
+            "branch": null,
+            "preview": null,
+            "runCount": 0,
+            "failedCount": 0,
+            "totalCostUsd": 0,
+            "helpfulCount": 0,
+            "notHelpfulCount": 0,
+            "thread": {
+                "id": "thread01",
+                "title": "Retry failed uploads"
+            },
+            "source": null
+        },
+        "description": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        }
+    },
+    "url": "/app/embed/pr-reviews/acme/app/17",
+    "version": "599ca782f2de266a93310ff2174b1627",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

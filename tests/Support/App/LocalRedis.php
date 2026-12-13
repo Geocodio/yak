@@ -14,7 +14,7 @@ function startLocalRedis(): ?array
     $binary = trim((string) shell_exec('command -v redis-server'));
 
     if ($binary === '') {
-        return null;
+        return getenv('CI') ? test()->fail('redis-server is not installed. The workflow installs it, so that these tests are never skipped there.') : null;
     }
 
     // The probed port can be taken before redis-server binds it, so a few ports are tried.

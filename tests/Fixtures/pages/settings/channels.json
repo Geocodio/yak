@@ -1,0 +1,220 @@
+{
+    "component": "Channels/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "channels": [
+            {
+                "name": "GitHub",
+                "slug": "github",
+                "status": "warn",
+                "statusLabel": "Required",
+                "message": null,
+                "description": "Required. Yak opens PRs against your GitHub org via a GitHub App. CI check runs trigger retries.",
+                "docsUrl": "https://geocodio.github.io/yak/channels/#github-required",
+                "enabled": false,
+                "required": true,
+                "address": null
+            },
+            {
+                "name": "Slack",
+                "slug": "slack",
+                "status": "idle",
+                "statusLabel": "Not connected",
+                "message": null,
+                "description": "Users mention @yak in a channel or thread; Yak replies with a Block Kit card and opens a PR.",
+                "docsUrl": "https://geocodio.github.io/yak/channels/#slack-optional",
+                "enabled": false,
+                "required": false,
+                "address": null
+            },
+            {
+                "name": "Linear",
+                "slug": "linear",
+                "status": "idle",
+                "statusLabel": "Not connected",
+                "message": null,
+                "description": "Yak installs as a Linear Agent. Assign any issue to Yak and it takes over in the agent session.",
+                "docsUrl": "https://geocodio.github.io/yak/channels/#linear-optional",
+                "enabled": false,
+                "required": false,
+                "address": null
+            },
+            {
+                "name": "Sentry",
+                "slug": "sentry",
+                "status": "idle",
+                "statusLabel": "Not connected",
+                "message": null,
+                "description": "Sentry alerts routed to Yak by an issue alert rule become fix tasks.",
+                "docsUrl": "https://geocodio.github.io/yak/channels/#sentry-optional",
+                "enabled": false,
+                "required": false,
+                "address": null
+            },
+            {
+                "name": "Email",
+                "slug": "email",
+                "status": "ok",
+                "statusLabel": "Ok",
+                "message": "Receiving at yak@yak.example.test, sending with postmark",
+                "description": "Forward an email with a note on top and Yak starts a task. Accepted from your sign-in address and the extra addresses on your profile.",
+                "docsUrl": "https://geocodio.github.io/yak/channels/#email-optional",
+                "enabled": true,
+                "required": false,
+                "address": "yak@yak.example.test"
+            },
+            {
+                "name": "Drone CI",
+                "slug": "drone",
+                "status": "idle",
+                "statusLabel": "Not connected",
+                "message": null,
+                "description": "Polled for CI results when a repo uses Drone instead of GitHub Actions. No webhooks needed.",
+                "docsUrl": "https://geocodio.github.io/yak/channels/#drone-ci-optional",
+                "enabled": false,
+                "required": false,
+                "address": null
+            }
+        ]
+    },
+    "url": "/channels",
+    "version": "3f322957f2620b272ca3464846e258e9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

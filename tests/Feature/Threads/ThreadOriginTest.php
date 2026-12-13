@@ -14,12 +14,12 @@ use App\Services\Threads\ThreadOrigin;
 use Illuminate\Support\Facades\Queue;
 
 it('resolves a linear request', function () {
-    $task = YakTask::factory()->create(['source' => 'linear', 'external_id' => 'LINEAR-ENG-1576', 'external_url' => 'https://linear.app/x/issue/ENG-1576', 'author_name' => 'Ada']);
+    $task = YakTask::factory()->create(['source' => 'linear', 'external_id' => 'LINEAR-ENG-42', 'external_url' => 'https://linear.app/x/issue/ENG-42', 'author_name' => 'Ada']);
 
     expect(app(ThreadOrigin::class)->forRequest($task))->toMatchArray([
         'source' => ThreadSource::Linear,
-        'source_reference' => 'ENG-1576',
-        'source_url' => 'https://linear.app/x/issue/ENG-1576',
+        'source_reference' => 'ENG-42',
+        'source_url' => 'https://linear.app/x/issue/ENG-42',
         'starter_name' => 'Ada',
     ]);
 });

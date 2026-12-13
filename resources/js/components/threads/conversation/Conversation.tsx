@@ -36,8 +36,8 @@ import { DayDivider } from './DayDivider';
 import { UnreadDivider } from './UnreadDivider';
 import { unreadPosition } from '@/threads/recap/unreadPosition';
 import { EditsBlock } from './EditsBlock';
-import { createReadTracker, type ConversationEntry } from './mergeConversation';
-import { mergeConversation, useConversation } from './useConversation';
+import type { ConversationEntry } from './mergeConversation';
+import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
 import { SandboxMemoryNotice } from './SandboxMemoryNotice';
 import { PullRequestChips } from './PullRequestChip';
@@ -63,9 +63,6 @@ import { continuedByRun } from '@/threads/panels/agents/agentsState';
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { ThreadEventState } from '@/types/thread-events';
 import type { ThreadNote } from '@/types/thread-notes';
-
-// Browser tests drive the pure merge through this hook.
-Object.assign(window, { __mergeConversation: mergeConversation, __createReadTracker: createReadTracker });
 
 /** What the decision rows of the conversation need from the page: the files, who may answer, and the answers themselves. */
 type DecisionRows = {
@@ -428,7 +425,7 @@ export function Conversation({ working = false, isQueued = false, modelLabels = 
     return (
         <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
-        <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
+        <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
             <div ref={content} className="@container mx-auto flex max-w-[760px] flex-col gap-4">
                 {openingStints.map((stint) => (
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />

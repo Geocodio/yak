@@ -49,15 +49,17 @@ export default function Index({ channels }: Props) {
                                         </div>
                                     </StackedTd>
                                     <StackedTd label="Description" className="align-top text-[12.5px] leading-relaxed text-muted">
-                                        {channel.description}
-                                        {channel.address && (
-                                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="email-channel-address">
-                                                <CopyableAddress address={channel.address} />
-                                                <Link href={profileEdit.url()} className="text-accent-text hover:underline">
-                                                    Manage your addresses
-                                                </Link>
-                                            </div>
-                                        )}
+                                        <div className="min-w-0">
+                                            {channel.description}
+                                            {channel.address && (
+                                                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="email-channel-address">
+                                                    <CopyableAddress address={channel.address} />
+                                                    <Link href={profileEdit.url()} className="text-accent-text hover:underline">
+                                                        Manage your addresses
+                                                    </Link>
+                                                </div>
+                                            )}
+                                        </div>
                                     </StackedTd>
                                     <StackedTd label="Docs" className="pr-4 align-top">
                                         <a

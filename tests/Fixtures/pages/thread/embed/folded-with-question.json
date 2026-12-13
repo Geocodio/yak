@@ -1,0 +1,1094 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 4,
+                "name": "Jane Cooper",
+                "email": "jane.phone@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": {
+            "bridge": 1
+        },
+        "threadList": null,
+        "nav": null,
+        "operationsPanel": null,
+        "setup": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "qui-itaque-voluptatem-quis",
+            "title": "Fix the importer",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Fix the importer",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": true,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "97c12983-926c-390e-beb9-9d7c2e972908",
+                "text": "Why did the import stop?",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 4,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 1,
+                "bodyHtml": "<p>Why did the import stop?</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-2",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "8f2931e5-2318-331b-859c-b2fc5515f94c",
+                "text": "What should we change?",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": null,
+                "isReply": false,
+                "author": {
+                    "id": 4,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 17,
+                "bodyHtml": "<p>What should we change?</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [
+            {
+                "key": "pushed",
+                "label": "Pushed",
+                "tone": "ok",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 16
+            },
+            {
+                "key": "pushed",
+                "label": "Pushed",
+                "tone": "ok",
+                "url": null,
+                "runId": "2",
+                "afterSequence": 32
+            }
+        ],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:4",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "working",
+                "label": "Working",
+                "tone": "info"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "current"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 2,
+            "stepCount": 75,
+            "attempts": null,
+            "durationSeconds": 1002,
+            "costUsd": 1.7215,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:25:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": true,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "task0001": "message-97c12983-926c-390e-beb9-9d7c2e972908"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 16,
+                "durationSeconds": 680,
+                "stepCount": 46,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:25:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": false
+            },
+            {
+                "runId": "2",
+                "afterSequence": 32,
+                "durationSeconds": 321,
+                "stepCount": 29,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:25:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": false
+            }
+        ],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [
+            {
+                "id": "01JX0000000000000000000001",
+                "kind": "reply",
+                "threadId": "thread01",
+                "from": null,
+                "forName": null,
+                "questions": [
+                    {
+                        "text": "Should I also change the export of the accounts that use the old address format?",
+                        "options": [
+                            "Yes, change it",
+                            "No, leave the export as it is today"
+                        ]
+                    }
+                ],
+                "canAnswer": true
+            }
+        ],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": 32,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/app/embed/threads/thread01",
+    "version": "3d1c1d81d3beec93bb47e1e1fc900ae1",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "lead1",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "First I read the code of turn 1.",
+                                "html": "<p>First I read the code of turn 1.</p>\n"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1-1",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1-1",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo 1"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1-1",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1-2",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1-2",
+                                "name": "Read",
+                                "input": {
+                                    "file_path": "app/File2.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1-2",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1-3",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1-3",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo 3"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1-3",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1-4",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1-4",
+                                "name": "Read",
+                                "input": {
+                                    "file_path": "app/File4.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 10,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1-4",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1-5",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1-5",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo 5"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1-5",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1-6",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1-6",
+                                "name": "Read",
+                                "input": {
+                                    "file_path": "app/File6.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1-6",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "reply1",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "The import ran out of memory on the largest file.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.",
+                                "html": "<p>The import ran out of memory on the largest file.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p>"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 17,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 18,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "lead2",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "First I read the code of turn 2.",
+                                "html": "<p>First I read the code of turn 2.</p>\n"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 19,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2-1",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t2-1",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo 1"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 20,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t2-1",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 21,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2-2",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t2-2",
+                                "name": "Read",
+                                "input": {
+                                    "file_path": "app/File2.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 22,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t2-2",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 23,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2-3",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t2-3",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo 3"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 24,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t2-3",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 25,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2-4",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t2-4",
+                                "name": "Read",
+                                "input": {
+                                    "file_path": "app/File4.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 26,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t2-4",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 27,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2-5",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t2-5",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo 5"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 28,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t2-5",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 29,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m2-6",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t2-6",
+                                "name": "Read",
+                                "input": {
+                                    "file_path": "app/File6.php"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 30,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t2-6",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 31,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "reply2",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "Read the file in chunks of 5,000 rows.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.\n\nThe importer reads the whole file before it writes the first row, so a large file fills the memory of the job.",
+                                "html": "<p>Read the file in chunks of 5,000 rows.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p><p>The importer reads the whole file before it writes the first row, so a large file fills the memory of the job.</p>"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 32,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 32,
+            "source": "database"
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 2,
+                "costUsd": 0,
+                "activeHours": 0.08,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

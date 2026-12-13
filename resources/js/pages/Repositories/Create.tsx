@@ -52,7 +52,7 @@ export default function Create({ options, docsLinks }: Props) {
                     <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repository</h1>
                     <p className="mb-6 text-[13px] leading-relaxed text-muted">
                         Pick the repository Yak should clone. See the{' '}
-                        <a href={docsLinks.adding} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">adding guide</a> for details.
+                        <a href={docsLinks.adding} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">adding guide</a> for details.
                     </p>
 
                     <SettingsCard title="GitHub repository" description="Pick the repository Yak should clone.">

@@ -1,0 +1,133 @@
+import { expect, test } from '../support/yak.ts';
+
+const openPullRequest = (page: import('playwright/test').Page) => page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request');
+
+test.describe('the Open PR button', () => {
+    test('a private thread asks before it opens a pull request, and cancel sends nothing', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+
+        await openPullRequest(page).click();
+        await expect(page.getByTestId('private-publish-dialog')).toContainText('Opening a pull request publishes its branch');
+        await page.getByRole('button', { name: 'Cancel' }).click();
+
+        await expect(page.getByTestId('private-publish-dialog')).toBeHidden();
+        expect(yak.sentTo('POST', '/threads/thread01/pull-request')).toHaveLength(0);
+
+        await openPullRequest(page).click();
+        await page.getByTestId('private-publish-confirm').click();
+
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
+        await expect(page.getByTestId('private-publish-dialog')).toBeHidden();
+    });
+
+    test('a team thread opens the pull request with no dialog and says so at once', async ({ yak, page }) => {
+        await yak.open('thread/cards/ready-for-pull-request');
+        yak.answer('POST', '/threads/thread01/pull-request', () => {
+            yak.props.thread.pullRequestOpening = { state: 'opening', error: null, at: '2026-03-02T09:30:01+00:00' };
+        });
+
+        await openPullRequest(page).click();
+
+        await expect(page.getByText('Opening the pull request')).toBeVisible();
+        await expect(page.getByTestId('private-publish-dialog')).toHaveCount(0);
+        await expect(openPullRequest(page)).toContainText('Opening PR…');
+        await expect(openPullRequest(page)).toBeDisabled();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).not.toHaveProperty('acknowledged_private_publish');
+    });
+
+    test('a failed opening frees the button and says why', async ({ yak, page }) => {
+        await yak.open('thread/cards/ready-for-pull-request');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        yak.answer('POST', '/threads/thread01/pull-request', () => {
+            yak.props.thread.pullRequestOpening = { state: 'opening', error: null, at: '2026-03-02T09:30:01+00:00' };
+        });
+        await openPullRequest(page).click();
+        await expect(openPullRequest(page)).toContainText('Opening PR…');
+
+        yak.props.thread.pullRequestOpening = { state: 'failed', error: 'GitHub said: Validation Failed', at: '2026-03-02T09:30:05+00:00' };
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, pullRequestOpening: 'failed', showKey: 'second' });
+
+        await expect(page.getByText('GitHub said: Validation Failed').first()).toBeVisible();
+        await expect(openPullRequest(page)).toHaveText('Open PR');
+        await expect(openPullRequest(page)).toBeEnabled();
+    });
+
+    test('the arrow offers to record a walkthrough, with or without opening the PR', async ({ yak, page }) => {
+        await yak.open('thread/cards/ready-for-pull-request');
+
+        await page.getByTestId('open-pull-request-menu').click();
+
+        await expect(page.getByTestId('open-pull-request-menu-open')).toBeVisible();
+        await expect(page.getByTestId('record-walkthrough')).toBeVisible();
+        await expect(page.getByTestId('record-walkthrough-and-open-pull-request')).toBeVisible();
+    });
+
+    test('a thread with an open pull request keeps Record walkthrough in the arrow menu', async ({ yak, page }) => {
+        await yak.open('thread/cards/with-pull-request');
+        await expect(page.getByTestId('thread-header-pr')).toContainText('#12');
+
+        await page.getByTestId('view-pull-request-menu').click();
+
+        await expect(page.getByTestId('record-walkthrough')).toBeVisible();
+    });
+
+    test('a pull request held for a co-owner shows the wait instead of the button', async ({ yak, page }) => {
+        await yak.open('thread/cards/co-owner');
+
+        await expect(page.getByTestId('pull-request-held')).toContainText('Held for a co-owner');
+        await expect(page.getByTestId('open-pull-request')).toHaveCount(0);
+    });
+});
+
+test.describe('the pull request chip in the header', () => {
+    test('says Merged for a merged pull request and Closed for one closed without merging', async ({ yak, page }) => {
+        await yak.open('thread/cards/pull-request-merged');
+        await expect(page.getByTestId('thread-header-pr-state')).toHaveText('Merged');
+
+        await yak.open('thread/cards/pull-request-merged', (props) => {
+            props.pullRequest!.state = 'closed';
+        });
+        await expect(page.getByTestId('thread-header-pr-state')).toHaveText('Closed');
+    });
+});
+
+test.describe('managing a thread from the header', () => {
+    test('the star toggles', async ({ yak, page }) => {
+        await yak.open('thread/working');
+        await expect(page.getByTestId('thread-star')).toHaveAttribute('aria-pressed', 'false');
+        yak.answer('POST', '/threads/thread01/star', () => {
+            yak.props.thread.isStarred = true;
+        });
+
+        await page.getByTestId('thread-star').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/star');
+        await expect(page.getByTestId('thread-star')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('closing asks first and sends nothing until it is confirmed', async ({ yak, page }) => {
+        await yak.open('thread/working');
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-close').click();
+
+        await expect(page.getByText('Close this thread?')).toBeVisible();
+        expect(yak.sentTo('POST', '/threads/thread01/close')).toHaveLength(0);
+        await page.getByTestId('thread-close-confirm').click();
+
+        await yak.waitForSent('POST', '/threads/thread01/close');
+    });
+
+    test('deleting asks first, then removes the thread', async ({ yak, page }) => {
+        await yak.open('thread/working');
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-delete').click();
+
+        await expect(page.getByText('Delete this thread?')).toBeVisible();
+        expect(yak.sentTo('DELETE', '/threads/thread01')).toHaveLength(0);
+        await page.getByTestId('thread-delete-confirm').click();
+
+        await yak.waitForSent('DELETE', '/threads/thread01');
+    });
+});

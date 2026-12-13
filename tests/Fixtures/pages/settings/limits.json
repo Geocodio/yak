@@ -1,0 +1,471 @@
+{
+    "component": "Settings/Limits",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "groups": [
+            {
+                "id": "sandboxes",
+                "title": "Sandboxes",
+                "description": "Every awake sandbox holds memory on this server, even when it is paused.",
+                "settings": [
+                    {
+                        "id": "awake_cap",
+                        "label": "Awake sandboxes on this server",
+                        "help": "Running and paused sandboxes together. More than this and the oldest idle one stops.",
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 500,
+                        "default": 8,
+                        "value": 8,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "person_awake_cap",
+                        "label": "Awake sandboxes per person",
+                        "help": "Counts only while somebody else waits for a sandbox. Sub-threads count too.",
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 500,
+                        "default": 4,
+                        "value": 4,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "memory_floor_gb",
+                        "label": "Memory to keep free",
+                        "help": "Below this, Yak stops an idle sandbox before it starts another.",
+                        "unit": "GB",
+                        "type": "int",
+                        "min": 1,
+                        "max": 4096,
+                        "default": 8,
+                        "value": 8,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "sandbox_memory_gb",
+                        "label": "Memory per sandbox",
+                        "help": "The most memory one sandbox may use. New sandboxes only.",
+                        "unit": "GB",
+                        "type": "int",
+                        "min": 1,
+                        "max": 4096,
+                        "default": 8,
+                        "value": 8,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "sandbox_cpu",
+                        "label": "CPU per sandbox",
+                        "help": "New sandboxes only.",
+                        "unit": "cores",
+                        "type": "int",
+                        "min": 1,
+                        "max": 256,
+                        "default": 4,
+                        "value": 4,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "pause_to_stop_minutes",
+                        "label": "Stop a paused sandbox after",
+                        "help": "The thread keeps its history. The next message rebuilds the sandbox.",
+                        "unit": "min",
+                        "type": "int",
+                        "min": 1,
+                        "max": 10080,
+                        "default": 30,
+                        "value": 30,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "stop_to_destroy_hours",
+                        "label": "Remove a stopped sandbox after",
+                        "help": "Frees its disk. Uncommitted files in it are lost.",
+                        "unit": "hours",
+                        "type": "int",
+                        "min": 1,
+                        "max": 8760,
+                        "default": 72,
+                        "value": 72,
+                        "isOverridden": false
+                    }
+                ]
+            },
+            {
+                "id": "sub-threads",
+                "title": "Sub-threads",
+                "description": null,
+                "settings": [
+                    {
+                        "id": "max_children",
+                        "label": "Sub-threads per thread",
+                        "help": null,
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 100,
+                        "default": 12,
+                        "value": 12,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "child_awake_limit",
+                        "label": "Awake sub-threads per thread",
+                        "help": "0 means as many as fit. People can set it lower in a thread.",
+                        "unit": null,
+                        "type": "int",
+                        "min": 0,
+                        "max": 500,
+                        "default": 0,
+                        "value": 0,
+                        "isOverridden": false
+                    }
+                ]
+            },
+            {
+                "id": "previews",
+                "title": "Previews",
+                "description": null,
+                "settings": [
+                    {
+                        "id": "running_cap",
+                        "label": "Running previews",
+                        "help": "More than this and the preview idle longest goes to sleep.",
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 200,
+                        "default": 6,
+                        "value": 6,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "preview_idle_minutes",
+                        "label": "Put a preview to sleep after",
+                        "help": null,
+                        "unit": "min",
+                        "type": "int",
+                        "min": 1,
+                        "max": 10080,
+                        "default": 15,
+                        "value": 15,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "preview_destroy_days",
+                        "label": "Remove a preview after",
+                        "help": null,
+                        "unit": "days",
+                        "type": "int",
+                        "min": 1,
+                        "max": 365,
+                        "default": 7,
+                        "value": 7,
+                        "isOverridden": false
+                    }
+                ]
+            },
+            {
+                "id": "spend",
+                "title": "Tasks and spend",
+                "description": null,
+                "settings": [
+                    {
+                        "id": "daily_budget_usd",
+                        "label": "Daily budget",
+                        "help": "Yak stops starting tasks for the day when it reaches this.",
+                        "unit": "USD",
+                        "type": "decimal",
+                        "min": 1,
+                        "max": 100000,
+                        "default": 50,
+                        "value": 50,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "max_budget_per_task",
+                        "label": "Budget per task",
+                        "help": null,
+                        "unit": "USD",
+                        "type": "decimal",
+                        "min": 0.5,
+                        "max": 10000,
+                        "default": 5,
+                        "value": 5,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "max_attempts",
+                        "label": "Attempts per task",
+                        "help": null,
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 20,
+                        "default": 2,
+                        "value": 2,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "max_turns",
+                        "label": "Turns per task",
+                        "help": null,
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 5000,
+                        "default": 300,
+                        "value": 300,
+                        "isOverridden": false
+                    }
+                ]
+            },
+            {
+                "id": "reviews",
+                "title": "PR reviews",
+                "description": null,
+                "settings": [
+                    {
+                        "id": "pr_review_enabled",
+                        "label": "Review pull requests",
+                        "help": "Repositories can still turn it off one at a time.",
+                        "unit": null,
+                        "type": "bool",
+                        "min": null,
+                        "max": null,
+                        "default": true,
+                        "value": true,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "pr_review_self_enabled",
+                        "label": "Review Yak's own pull requests",
+                        "help": null,
+                        "unit": null,
+                        "type": "bool",
+                        "min": null,
+                        "max": null,
+                        "default": true,
+                        "value": true,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "max_findings",
+                        "label": "Findings per review",
+                        "help": null,
+                        "unit": null,
+                        "type": "int",
+                        "min": 1,
+                        "max": 100,
+                        "default": 10,
+                        "value": 10,
+                        "isOverridden": false
+                    }
+                ]
+            },
+            {
+                "id": "retention",
+                "title": "Keeping data",
+                "description": null,
+                "settings": [
+                    {
+                        "id": "session_retention_days",
+                        "label": "Thread sessions",
+                        "help": null,
+                        "unit": "days",
+                        "type": "int",
+                        "min": 1,
+                        "max": 3650,
+                        "default": 30,
+                        "value": 30,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "video_retention_days",
+                        "label": "Raw walkthrough video",
+                        "help": null,
+                        "unit": "days",
+                        "type": "int",
+                        "min": 1,
+                        "max": 3650,
+                        "default": 30,
+                        "value": 30,
+                        "isOverridden": false
+                    },
+                    {
+                        "id": "telemetry_retention_days",
+                        "label": "Telemetry",
+                        "help": null,
+                        "unit": "days",
+                        "type": "int",
+                        "min": 1,
+                        "max": 3650,
+                        "default": 90,
+                        "value": 90,
+                        "isOverridden": false
+                    }
+                ]
+            }
+        ],
+        "suggestion": {
+            "state": "wait",
+            "cap": 8,
+            "suggested": null,
+            "samplesAtLimit": 0,
+            "totalSamples": 0,
+            "memoryPeak": 0,
+            "cpuPeak": 0,
+            "memoryTotalGb": 64,
+            "memoryUsedGbAtPeak": 0,
+            "cores": 8,
+            "evictions": 0,
+            "highestAwake": 0,
+            "from": "2026-02-23T09:30:00+00:00",
+            "to": "2026-03-02T09:30:00+00:00",
+            "series": []
+        }
+    },
+    "url": "/settings/limits",
+    "version": "3f322957f2620b272ca3464846e258e9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

@@ -1,0 +1,403 @@
+{
+    "component": "Automations/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/app",
+                    "initials": "EC",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "automations": [
+            {
+                "id": "819h60js",
+                "revision": "4ee73f27586e4f8940c3ce02c94a550e059c05c2",
+                "name": "Weekly report",
+                "prompt": "Read the numbers and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "day",
+                    "at": "08:00"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "isPrivate": false,
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [
+                    {
+                        "id": 1,
+                        "name": "Jane Cooper"
+                    }
+                ],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": false,
+                "isDraft": true,
+                "pausedReason": null,
+                "nextRunAt": null,
+                "triggerText": "Every day at 08:00 (UTC)",
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "vnvpqc8v",
+                "revision": "06e5aeaa7d376e5e1aee93d499aa30bb981210cf",
+                "name": "A very long name for an automation that watches a number and tells the whole team",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "check",
+                "schedule": null,
+                "timezone": "UTC",
+                "check": {
+                    "connectionId": 1,
+                    "tool": "read_report",
+                    "arguments": [],
+                    "path": "total",
+                    "everyMinutes": 60,
+                    "rule": {
+                        "kind": "above",
+                        "value": 100,
+                        "window": 5
+                    },
+                    "connectionName": "Analytics"
+                },
+                "repository": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "isPrivate": false,
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": "Every hour, checks if a number from Analytics is above 100",
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "1hvehv57",
+                "revision": "9effc11d2afb30b2c8a842b6f1249f3060fe2a8b",
+                "name": "Monday digest",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "day",
+                    "at": "08:00"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": "acme/app",
+                "claudeAccountId": null,
+                "runsOn": {
+                    "isPrivate": false,
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": "Every day at 08:00 (UTC)",
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "v5a337yf",
+                "name": "My review list",
+                "isActive": true,
+                "createdBy": "Priya Shah",
+                "isNameOnly": true
+            }
+        ],
+        "picker": {
+            "accounts": [],
+            "defaultsByRepo": {
+                "acme/app": {
+                    "accountId": null,
+                    "brokenDefaultAccountId": null,
+                    "model": "opus",
+                    "effort": null
+                }
+            },
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ]
+        },
+        "repositories": [
+            "acme/app"
+        ],
+        "connections": [
+            {
+                "id": 1,
+                "name": "Analytics",
+                "slug": "analytics",
+                "tools": [
+                    {
+                        "name": "read_report",
+                        "description": "Reads a report.",
+                        "isRead": false
+                    }
+                ]
+            }
+        ],
+        "people": [
+            {
+                "id": 1,
+                "name": "Jane Cooper"
+            },
+            {
+                "id": 2,
+                "name": "Priya Shah"
+            }
+        ],
+        "sentryUrl": "/channels",
+        "callUrl": null
+    },
+    "url": "/automations",
+    "version": "3f322957f2620b272ca3464846e258e9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

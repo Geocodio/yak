@@ -1,0 +1,1602 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 3,
+                "name": "Priya Nair",
+                "email": "hahn.frankie@example.com",
+                "initials": "PN",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [
+                {
+                    "id": "thread01",
+                    "title": "Libero cupiditate laudantium itaque.",
+                    "repo": "acme/widgets",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "blocked",
+                    "needsYouLabel": "Failed",
+                    "needsYouDetail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+                    "isFailed": true,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": true,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:3",
+                        "name": "Priya Nair",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:33:02+00:00",
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "threads": [
+                {
+                    "id": "thread02",
+                    "title": "Another thread",
+                    "repo": "acme/widgets",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:3",
+                        "name": "Priya Nair",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": []
+                }
+            ],
+            "needsYouCount": 1,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 2
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:3",
+                        "name": "Priya Nair",
+                        "avatarUrl": null,
+                        "count": 2
+                    }
+                ]
+            }
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 1
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "sint-aut-iure-voluptates",
+            "title": "Libero cupiditate laudantium itaque.",
+            "repo": "acme/widgets",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "idle",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": "2026-03-02T09:33:02+00:00",
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": "2026-03-02T09:32:31+00:00",
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/widgets",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Libero cupiditate laudantium itaque.",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": "non quibusdam",
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": {
+            "turns": {
+                "used": 0,
+                "limit": 16
+            },
+            "sandboxes": {
+                "used": 0,
+                "limit": 8
+            },
+            "share": {
+                "used": 0,
+                "limit": 4
+            }
+        },
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "34dc3f57-fc43-4176-b20a-6cadf533907a",
+                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "authorName": "Priya Nair",
+                "authorInitials": "PN",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 3,
+                    "name": "Priya Nair",
+                    "firstName": "Priya",
+                    "initials": "PN",
+                    "avatarUrl": null,
+                    "colour": 1
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 3,
+                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-2",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "32f1bd17-8843-41c8-90fa-aae591789366",
+                "text": "Change something",
+                "authorName": "Jonas Lund",
+                "authorInitials": "JL",
+                "via": null,
+                "isReply": false,
+                "author": {
+                    "id": 4,
+                    "name": "Jonas Lund",
+                    "firstName": "Jonas",
+                    "initials": "JL",
+                    "avatarUrl": null,
+                    "colour": 2
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:32:31+00:00",
+                "readAfterSequence": 12,
+                "bodyHtml": "<p>Change something</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "stopped",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": "non quibusdam",
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:3",
+                "name": "Priya Nair",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "stopped",
+                "label": "Stopped",
+                "tone": "bad"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "done"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "done"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "current"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 2,
+            "stepCount": 0,
+            "attempts": null,
+            "durationSeconds": 62,
+            "costUsd": 0,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:30:00+00:00",
+            "completedAt": "2026-03-02T09:33:02+00:00",
+            "errorLog": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": {
+            "kind": "yak_stopped",
+            "summary": "Yak ran into a problem on its side and stopped before finishing.",
+            "detail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "nextStep": "Press Retry and Yak will try again.",
+            "isWaitingForSetup": false,
+            "isSandboxOutOfMemory": false
+        },
+        "actions": {
+            "canStop": false,
+            "canRetry": true,
+            "canCancel": false,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": "stopped",
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "np5p0qqb": "message-34dc3f57-fc43-4176-b20a-6cadf533907a"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 10,
+                "durationSeconds": 31,
+                "stepCount": 0,
+                "isRetry": false,
+                "model": "sonnet",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "requester": {
+                    "id": 3,
+                    "name": "Priya Nair",
+                    "firstName": "Priya",
+                    "initials": "PN",
+                    "avatarUrl": null,
+                    "colour": 1
+                },
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": false
+            },
+            {
+                "runId": "2",
+                "afterSequence": 40,
+                "durationSeconds": 31,
+                "stepCount": 0,
+                "isRetry": false,
+                "model": "sonnet",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:32:31+00:00",
+                "requester": {
+                    "id": 4,
+                    "name": "Jonas Lund",
+                    "firstName": "Jonas",
+                    "initials": "JL",
+                    "avatarUrl": null,
+                    "colour": 2
+                },
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": true
+            }
+        ],
+        "recap": {
+            "since": "2026-03-02T09:30:31+00:00",
+            "afterSequence": 8,
+            "items": [
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 18 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 33
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 19 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 34
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 20 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 35
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 21 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 36
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 22 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 37
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 23 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 38
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 24 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 39
+                },
+                {
+                    "kind": "comment",
+                    "at": "2026-03-02T09:33:02+00:00",
+                    "person": {
+                        "id": 4,
+                        "name": "Jonas Lund",
+                        "firstName": "Jonas",
+                        "initials": "JL",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "commented: “Comment 25 for the team, long enough to take some room in the conversation so that the page needs to scroll.”",
+                    "sequence": 40
+                }
+            ],
+            "hasEarlier": true
+        },
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": true,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": 8,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "7d01fb6996db"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "34dc3f57-fc43-4176-b20a-6cadf533907a",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "subtype": "success",
+                        "isError": false,
+                        "text": "Renamed it.",
+                        "costUsd": null,
+                        "durationMs": null,
+                        "numTurns": null,
+                        "html": "<p>Renamed it.</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "4c9393cd8f03"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e71e54c34797"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "34dc3f57-fc43-4176-b20a-6cadf533907a",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f945d397f80d"
+                    },
+                    "createdAt": "2026-03-02T09:32:31+00:00"
+                },
+                {
+                    "sequence": 10,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "f945d397f80d"
+                    },
+                    "createdAt": "2026-03-02T09:32:31+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:32:31+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "32f1bd17-8843-41c8-90fa-aae591789366",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:32:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "subtype": "success",
+                        "isError": false,
+                        "text": "Renamed the column.\n\nThe Won column is now Closed.",
+                        "costUsd": null,
+                        "durationMs": null,
+                        "numTurns": null,
+                        "html": "<p>Renamed the column.</p>\n<p>The Won column is now Closed.</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:32:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "32f1bd17-8843-41c8-90fa-aae591789366",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "comment",
+                    "data": {
+                        "id": 1,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 1 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": true
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 17,
+                    "type": "comment",
+                    "data": {
+                        "id": 2,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 2 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 18,
+                    "type": "comment",
+                    "data": {
+                        "id": 3,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 3 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 19,
+                    "type": "comment",
+                    "data": {
+                        "id": 4,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 4 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 20,
+                    "type": "comment",
+                    "data": {
+                        "id": 5,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 5 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 21,
+                    "type": "comment",
+                    "data": {
+                        "id": 6,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 6 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 22,
+                    "type": "comment",
+                    "data": {
+                        "id": 7,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 7 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 23,
+                    "type": "comment",
+                    "data": {
+                        "id": 8,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 8 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 24,
+                    "type": "comment",
+                    "data": {
+                        "id": 9,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 9 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 25,
+                    "type": "comment",
+                    "data": {
+                        "id": 10,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 10 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 26,
+                    "type": "comment",
+                    "data": {
+                        "id": 11,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 11 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 27,
+                    "type": "comment",
+                    "data": {
+                        "id": 12,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 12 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 28,
+                    "type": "comment",
+                    "data": {
+                        "id": 13,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 13 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 29,
+                    "type": "comment",
+                    "data": {
+                        "id": 14,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 14 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 30,
+                    "type": "comment",
+                    "data": {
+                        "id": 15,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 15 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 31,
+                    "type": "comment",
+                    "data": {
+                        "id": 16,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 16 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 32,
+                    "type": "comment",
+                    "data": {
+                        "id": 17,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 17 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 33,
+                    "type": "comment",
+                    "data": {
+                        "id": 18,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 18 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 34,
+                    "type": "comment",
+                    "data": {
+                        "id": 19,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 19 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 35,
+                    "type": "comment",
+                    "data": {
+                        "id": 20,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 20 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 36,
+                    "type": "comment",
+                    "data": {
+                        "id": 21,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 21 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 37,
+                    "type": "comment",
+                    "data": {
+                        "id": 22,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 22 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 38,
+                    "type": "comment",
+                    "data": {
+                        "id": 23,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 23 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 39,
+                    "type": "comment",
+                    "data": {
+                        "id": 24,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 24 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                },
+                {
+                    "sequence": 40,
+                    "type": "comment",
+                    "data": {
+                        "id": 25,
+                        "author": {
+                            "id": 4,
+                            "name": "Jonas Lund",
+                            "firstName": "Jonas",
+                            "initials": "JL",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "html": "<p>Comment 25 for the team, long enough to take some room in the conversation so that the page needs to scroll.</p>\n",
+                        "mentions": [],
+                        "isFirst": false
+                    },
+                    "createdAt": "2026-03-02T09:33:02+00:00"
+                }
+            ],
+            "latestSequence": 40,
+            "source": "window"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": {
+                "name": "non quibusdam",
+                "kind": "setup_token",
+                "isYours": false,
+                "ownerName": "Genesis Gottlieb V",
+                "isShared": true
+            },
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Priya Nair",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": "non quibusdam",
+            "usage": {
+                "turnCount": 2,
+                "costUsd": 0,
+                "activeHours": 0.05,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        }
+    },
+    "savedAt": "2026-03-02T09:33:02Z"
+}

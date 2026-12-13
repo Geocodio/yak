@@ -1,0 +1,1460 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 4,
+                "name": "Sam Lee",
+                "email": "sam.lee@example.com",
+                "initials": "SL",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "quaerat-odit-qui-maiores",
+            "title": "Group the deal board",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "running",
+            "runnerState": "idle",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": "2026-03-02T09:31:33+00:00",
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": false,
+            "canShare": false,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": "2026-03-02T09:30:31+00:00",
+            "preview": {
+                "state": "starting_dev_server",
+                "url": "https://t-c47gdsbjvd.yak.example.com/",
+                "host": "t-c47gdsbjvd.yak.example.com",
+                "repoLabel": "acme/app",
+                "canRestore": false,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Group the deal board",
+                        "kind": "general",
+                        "url": "https://t-c47gdsbjvd.yak.example.com/",
+                        "state": "starting_dev_server",
+                        "canRestore": false
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": {
+            "additions": 0,
+            "deletions": 0,
+            "filesCount": 0
+        },
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": "consequatur dolor",
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": {
+            "turns": {
+                "used": 0,
+                "limit": 16
+            },
+            "sandboxes": {
+                "used": 1,
+                "limit": 8
+            },
+            "share": {
+                "used": 1,
+                "limit": 4
+            }
+        },
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "fbd23303-0407-42af-84f4-82bc4c6f09e3",
+                "text": "Omnis ex est esse alias porro aspernatur sunt.",
+                "authorName": "Priya Shah",
+                "authorInitials": "PS",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": 2,
+                    "name": "Priya Shah",
+                    "firstName": "Priya",
+                    "initials": "PS",
+                    "avatarUrl": null,
+                    "colour": 1
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 3,
+                "bodyHtml": "<p>Omnis ex est esse alias porro aspernatur sunt.</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-2",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "20f0507c-0f64-420b-888b-19ccac6a6a1d",
+                "text": "Group the board by owner",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": null,
+                "isReply": false,
+                "author": {
+                    "id": 3,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": 2
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": "05ba5da0-045c-43a4-8e16-9a4e158dec84",
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:31+00:00",
+                "readAfterSequence": 11,
+                "bodyHtml": "<p>Group the board by owner</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            },
+            {
+                "id": "turn-message-3",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": {
+                    "id": 1,
+                    "role": "both"
+                },
+                "uuid": "85a4082b-0e68-4aa6-84a4-af4596e4f1a0",
+                "text": "Group the board by owner",
+                "authorName": "Jane Cooper",
+                "authorInitials": "JC",
+                "via": null,
+                "isReply": false,
+                "author": {
+                    "id": 3,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": 2
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "sonnet",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:31+00:00",
+                "readAfterSequence": 29,
+                "bodyHtml": "<p>Group the board by owner</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [
+            {
+                "id": "01M9QYX9SV7PAVY3ATKKFQHN5A",
+                "name": "board.html",
+                "kind": "report",
+                "sizeBytes": 2289,
+                "url": "http://localhost/files/01M9QYX9SV7PAVY3ATKKFQHN5A",
+                "sharedWithTeam": false,
+                "anchorSequence": 11,
+                "createdAt": "2026-12-13T15:04:01+00:00",
+                "updatedAt": null,
+                "keptFromVersion": 1,
+                "askedBy": [],
+                "firstAskedBy": [],
+                "versions": []
+            },
+            {
+                "id": "01M9QYXA5CJSKKYS27XXRBRZ5D",
+                "name": "board.variant-a.html",
+                "kind": "report",
+                "sizeBytes": 2289,
+                "url": "http://localhost/files/01M9QYXA5CJSKKYS27XXRBRZ5D",
+                "sharedWithTeam": false,
+                "anchorSequence": 27,
+                "createdAt": "2026-12-13T15:04:01+00:00",
+                "updatedAt": null,
+                "keptFromVersion": 1,
+                "askedBy": [
+                    {
+                        "id": 3,
+                        "name": "Jane Cooper",
+                        "firstName": "Jane",
+                        "initials": "JC",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    {
+                        "id": 2,
+                        "name": "Priya Shah",
+                        "firstName": "Priya",
+                        "initials": "PS",
+                        "avatarUrl": null,
+                        "colour": 1
+                    }
+                ],
+                "firstAskedBy": [
+                    {
+                        "id": 3,
+                        "name": "Jane Cooper",
+                        "firstName": "Jane",
+                        "initials": "JC",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    {
+                        "id": 2,
+                        "name": "Priya Shah",
+                        "firstName": "Priya",
+                        "initials": "PS",
+                        "avatarUrl": null,
+                        "colour": 1
+                    }
+                ],
+                "versions": []
+            },
+            {
+                "id": "01M9QYXA6NJWY1W0G38YW1HNZN",
+                "name": "board.variant-b.html",
+                "kind": "report",
+                "sizeBytes": 2289,
+                "url": "http://localhost/files/01M9QYXA6NJWY1W0G38YW1HNZN",
+                "sharedWithTeam": false,
+                "anchorSequence": 27,
+                "createdAt": "2026-12-13T15:04:01+00:00",
+                "updatedAt": null,
+                "keptFromVersion": 1,
+                "askedBy": [
+                    {
+                        "id": 3,
+                        "name": "Jane Cooper",
+                        "firstName": "Jane",
+                        "initials": "JC",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    {
+                        "id": 2,
+                        "name": "Priya Shah",
+                        "firstName": "Priya",
+                        "initials": "PS",
+                        "avatarUrl": null,
+                        "colour": 1
+                    }
+                ],
+                "firstAskedBy": [
+                    {
+                        "id": 3,
+                        "name": "Jane Cooper",
+                        "firstName": "Jane",
+                        "initials": "JC",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    {
+                        "id": 2,
+                        "name": "Priya Shah",
+                        "firstName": "Priya",
+                        "initials": "PS",
+                        "avatarUrl": null,
+                        "colour": 1
+                    }
+                ],
+                "versions": []
+            }
+        ],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": "consequatur dolor",
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:2",
+                "name": "Priya Shah",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "done",
+                "label": "Done",
+                "tone": "ok"
+            }
+        },
+        "progress": null,
+        "runDetails": {
+            "runCount": 3,
+            "stepCount": 0,
+            "attempts": null,
+            "durationSeconds": 93,
+            "costUsd": 0,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:30:00+00:00",
+            "completedAt": "2026-03-02T09:31:33+00:00",
+            "errorLog": "Repository 'occaecati-dignissimos-nam' not found or not configured in Yak.",
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": false,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "task0001": "message-fbd23303-0407-42af-84f4-82bc4c6f09e3"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 9,
+                "durationSeconds": 31,
+                "stepCount": 0,
+                "isRetry": false,
+                "model": "sonnet",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "requester": {
+                    "id": 2,
+                    "name": "Priya Shah",
+                    "firstName": "Priya",
+                    "initials": "PS",
+                    "avatarUrl": null,
+                    "colour": 1
+                },
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": false
+            },
+            {
+                "runId": "2",
+                "afterSequence": 27,
+                "durationSeconds": 31,
+                "stepCount": 0,
+                "isRetry": false,
+                "model": "sonnet",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:30:31+00:00",
+                "requester": {
+                    "id": 3,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": 2
+                },
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": true
+            },
+            {
+                "runId": "3",
+                "afterSequence": 36,
+                "durationSeconds": 31,
+                "stepCount": 0,
+                "isRetry": false,
+                "model": "sonnet",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:31:02+00:00",
+                "requester": {
+                    "id": 3,
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
+                    "avatarUrl": null,
+                    "colour": 2
+                },
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": true
+            }
+        ],
+        "recap": {
+            "since": null,
+            "afterSequence": null,
+            "items": [
+                {
+                    "kind": "request",
+                    "at": "2026-03-02T09:30:31+00:00",
+                    "person": {
+                        "id": 2,
+                        "name": "Priya Shah",
+                        "firstName": "Priya",
+                        "initials": "PS",
+                        "avatarUrl": null,
+                        "colour": 1
+                    },
+                    "text": "asked. Yak: “Renamed it.”",
+                    "sequence": 9
+                },
+                {
+                    "kind": "request",
+                    "at": "2026-03-02T09:31:02+00:00",
+                    "person": {
+                        "id": 3,
+                        "name": "Jane Cooper",
+                        "firstName": "Jane",
+                        "initials": "JC",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "asked for “Group the board by owner”. Yak: “Raised a decision.”",
+                    "sequence": 27
+                },
+                {
+                    "kind": "decision",
+                    "at": "2026-03-02T09:31:02+00:00",
+                    "person": null,
+                    "text": "is waiting for a pick: variant A for Priya, B for Jane.",
+                    "sequence": 22
+                },
+                {
+                    "kind": "request",
+                    "at": "2026-03-02T09:31:33+00:00",
+                    "person": {
+                        "id": 3,
+                        "name": "Jane Cooper",
+                        "firstName": "Jane",
+                        "initials": "JC",
+                        "avatarUrl": null,
+                        "colour": 2
+                    },
+                    "text": "asked. Yak: “Built both.”",
+                    "sequence": 36
+                }
+            ],
+            "hasEarlier": false
+        },
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "everyone",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "599ca782f2de266a93310ff2174b1627",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "7d01fb6996db"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "fbd23303-0407-42af-84f4-82bc4c6f09e3",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "subtype": "success",
+                        "isError": false,
+                        "text": "Renamed it.",
+                        "costUsd": null,
+                        "durationMs": null,
+                        "numTurns": null,
+                        "html": "<p>Renamed it.</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "4c9393cd8f03"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e71e54c34797"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "fbd23303-0407-42af-84f4-82bc4c6f09e3",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "dfa4b576352e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 10,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 11,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "20f0507c-0f64-420b-888b-19ccac6a6a1d",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 12,
+                    "type": "decision",
+                    "data": {
+                        "id": 1,
+                        "state": "open",
+                        "raisedBy": null,
+                        "first": {
+                            "person": {
+                                "id": 2,
+                                "name": "Priya Shah",
+                                "firstName": "Priya",
+                                "initials": "PS",
+                                "avatarUrl": null,
+                                "colour": 1
+                            },
+                            "text": "Omnis ex est esse alias porro aspernatur sunt.",
+                            "isDone": true,
+                            "version": 1
+                        },
+                        "second": {
+                            "person": {
+                                "id": 3,
+                                "name": "Jane Cooper",
+                                "firstName": "Jane",
+                                "initials": "JC",
+                                "avatarUrl": null,
+                                "colour": 2
+                            },
+                            "text": "Group the board by owner"
+                        },
+                        "reason": "Both change the board.",
+                        "outputKind": "shared_file",
+                        "file": {
+                            "artifactId": "01M9QYX9SV7PAVY3ATKKFQHN5A",
+                            "fileName": "board.html"
+                        },
+                        "variants": {
+                            "a": "board.variant-a.html",
+                            "b": "board.variant-b.html"
+                        },
+                        "choice": null,
+                        "decidedBy": null,
+                        "decidedAt": null,
+                        "preferences": [],
+                        "pick": null,
+                        "mixText": null,
+                        "pickedBy": null,
+                        "pickedAt": null,
+                        "withdrawnBy": null,
+                        "withdrawnAt": null,
+                        "kind": "conflict",
+                        "titles": null
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 13,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "busy",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 14,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "busy",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 15,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "busy",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 16,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "busy",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 17,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "subtype": "success",
+                        "isError": false,
+                        "text": "Raised a decision.",
+                        "costUsd": null,
+                        "durationMs": null,
+                        "numTurns": null,
+                        "html": "<p>Raised a decision.</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 18,
+                    "type": "diff.updated",
+                    "data": [],
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 19,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 20,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "20f0507c-0f64-420b-888b-19ccac6a6a1d",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 21,
+                    "type": "diff.updated",
+                    "data": [],
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 22,
+                    "type": "decision",
+                    "data": {
+                        "id": 1,
+                        "state": "variants",
+                        "raisedBy": null,
+                        "first": {
+                            "person": {
+                                "id": 2,
+                                "name": "Priya Shah",
+                                "firstName": "Priya",
+                                "initials": "PS",
+                                "avatarUrl": null,
+                                "colour": 1
+                            },
+                            "text": "Omnis ex est esse alias porro aspernatur sunt.",
+                            "isDone": true,
+                            "version": 1
+                        },
+                        "second": {
+                            "person": {
+                                "id": 3,
+                                "name": "Jane Cooper",
+                                "firstName": "Jane",
+                                "initials": "JC",
+                                "avatarUrl": null,
+                                "colour": 2
+                            },
+                            "text": "Group the board by owner"
+                        },
+                        "reason": "Both change the board.",
+                        "outputKind": "shared_file",
+                        "file": {
+                            "artifactId": "01M9QYX9SV7PAVY3ATKKFQHN5A",
+                            "fileName": "board.html"
+                        },
+                        "variants": {
+                            "a": "board.variant-a.html",
+                            "b": "board.variant-b.html"
+                        },
+                        "choice": "both",
+                        "decidedBy": {
+                            "id": 4,
+                            "name": "Sam Lee",
+                            "firstName": "Sam",
+                            "initials": "SL",
+                            "avatarUrl": null,
+                            "colour": 3
+                        },
+                        "decidedAt": "2026-03-02T09:31:02+00:00",
+                        "preferences": [],
+                        "pick": null,
+                        "mixText": null,
+                        "pickedBy": null,
+                        "pickedAt": null,
+                        "withdrawnBy": null,
+                        "withdrawnAt": null,
+                        "kind": "conflict",
+                        "titles": null
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 23,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 24,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 25,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "58e430116f4e"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 26,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "running",
+                        "runnerState": "idle",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "9bd4b6d5917c"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 27,
+                    "type": "action",
+                    "data": {
+                        "kind": "queue.started",
+                        "actor": {
+                            "id": 3,
+                            "name": "Jane Cooper",
+                            "firstName": "Jane",
+                            "initials": "JC",
+                            "avatarUrl": null,
+                            "colour": 2
+                        },
+                        "forPerson": null,
+                        "text": null,
+                        "waitedSeconds": 31
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 28,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 3,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 29,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "85a4082b-0e68-4aa6-84a4-af4596e4f1a0",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 30,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "3e72bfe2-fac8-4a29-a4eb-98ab6c5f506e",
+                        "state": "started"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 31,
+                    "type": "entry",
+                    "data": {
+                        "role": "result",
+                        "subtype": "success",
+                        "isError": false,
+                        "text": "Built both.",
+                        "costUsd": null,
+                        "durationMs": null,
+                        "numTurns": null,
+                        "html": "<p>Built both.</p>\n"
+                    },
+                    "createdAt": "2026-03-02T09:31:02+00:00"
+                },
+                {
+                    "sequence": 32,
+                    "type": "diff.updated",
+                    "data": [],
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 33,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 3,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 34,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "85a4082b-0e68-4aa6-84a4-af4596e4f1a0",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 35,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "3e72bfe2-fac8-4a29-a4eb-98ab6c5f506e",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                },
+                {
+                    "sequence": 36,
+                    "type": "diff.updated",
+                    "data": [],
+                    "createdAt": "2026-03-02T09:31:33+00:00"
+                }
+            ],
+            "latestSequence": 36,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "running",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": {
+                "name": "consequatur dolor",
+                "kind": "setup_token",
+                "isYours": false,
+                "ownerName": "Leopoldo McGlynn",
+                "isShared": true
+            },
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Priya Shah",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": {
+                "baseSha": "",
+                "headSha": "",
+                "capturedAt": "2026-03-02T09:31:33+00:00",
+                "isTruncated": false,
+                "filesCount": 0,
+                "additions": 0,
+                "deletions": 0,
+                "throwawayFilesCount": 0,
+                "isTurnRunning": false,
+                "repositories": [
+                    {
+                        "repo": "acme/app",
+                        "role": "primary",
+                        "isThrowaway": false,
+                        "baseSha": "",
+                        "headSha": "",
+                        "filesCount": 0,
+                        "additions": 0,
+                        "deletions": 0,
+                        "branch": null,
+                        "pullRequestUrl": null
+                    }
+                ],
+                "files": []
+            }
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": "consequatur dolor",
+            "usage": {
+                "turnCount": 3,
+                "costUsd": 0,
+                "activeHours": 0.03,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        }
+    },
+    "savedAt": "2026-03-02T09:31:33Z"
+}

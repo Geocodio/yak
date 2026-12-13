@@ -1,0 +1,190 @@
+import { expect, savedPage, test } from '../support/yak.ts';
+
+/** The server answers a request for the new-thread dialog's data with what the start screen holds. */
+function dialogData(props: Record<string, unknown>): void {
+    const { repos, picker, defaultRepo } = savedPage('home/start').props;
+    props.newThread = { repos, picker, defaultRepo };
+}
+
+test.describe('on a wide screen', () => {
+    test('the rail switches between the thread list and the section drawers', async ({ yak, page }) => {
+        await yak.open('shell/repositories');
+
+        await expect(page.getByTestId('icon-rail')).toBeVisible();
+        for (const section of ['threads', 'operations', 'insights', 'settings']) {
+            await expect(page.getByTestId(`rail-${section}`)).toBeVisible();
+        }
+        await expect(page.getByTestId('app-brand')).toBeVisible();
+        await expect(page.getByTestId('mobile-nav-trigger')).toBeHidden();
+
+        // The drawer of the open page shows the running previews that the server counted.
+        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await expect(page.getByTestId('ops-repo-acme/app')).toBeVisible();
+        await expect(page.getByTestId('section-panel-operations')).toContainText('3 running');
+
+        const drawers = {
+            operations: ['Repositories', 'Deployments', 'PR reviews'],
+            insights: ['Analytics', 'Costs', 'Health'],
+            settings: ['Prompts', 'Skills', 'Connections', 'System', 'Account', 'Agent', 'Workspace'],
+        };
+        for (const [section, labels] of Object.entries(drawers)) {
+            await page.getByTestId(`rail-${section}`).click();
+            const panel = page.getByTestId(`section-panel-${section}`);
+            await expect(panel).toBeVisible();
+            for (const label of labels) {
+                await expect(panel.getByText(label, { exact: true }).first()).toBeVisible();
+            }
+        }
+        await expect(page.getByTestId('section-panel-settings').locator('a[href="/channels"]')).toBeVisible();
+        await expect(page.getByText('Your profile, prompts')).toHaveCount(0);
+
+        await page.getByTestId('rail-threads').click();
+        await expect(page.getByTestId('thread-list-panel')).toBeVisible();
+
+        await page.getByTestId('rail-operations').click();
+        await page.getByTestId('section-panel-collapse').click();
+        await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('the settings pages sit inside the shell with a Settings breadcrumb', async ({ yak, page }) => {
+        await yak.open('shell/claude-accounts');
+
+        await expect(page.getByTestId('rail-settings')).toBeVisible();
+        await expect(page.getByTestId('section-panel-settings')).toBeVisible();
+        await expect(page.getByTestId('page-header-crumbs')).toContainText('Claude accounts');
+        await expect(page.getByText('Back to Yak')).toHaveCount(0);
+    });
+
+    test('Automations has its own place in the rail and needs no section panel', async ({ yak, page }) => {
+        await yak.open('shell/automations');
+
+        await expect(page.getByTestId('rail-automations')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('automation-prompt-box')).toBeVisible();
+    });
+
+    test('the sidebar button opens the new thread dialog and keeps the page', async ({ yak, page }) => {
+        await yak.open('home/start', dialogData);
+
+        await page.getByTestId('new-thread').click();
+
+        await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+        expect(new URL(page.url()).pathname).toBe('/');
+    });
+
+    test('the search button opens the command palette', async ({ yak, page }) => {
+        await yak.open('threads/new');
+
+        await expect(page.getByTestId('thread-search')).toHaveCount(0);
+        await page.getByTestId('thread-search-button').click();
+
+        await expect(page.getByTestId('app-palette')).toBeVisible();
+    });
+
+    test('a private row leads with the lock and a shared row carries the Shared badge', async ({ yak, page }) => {
+        await yak.open('threads/new');
+
+        await expect(page.getByTestId('thread-visibility-alone01')).toHaveText(/Private/);
+        await expect(page.getByTestId('thread-visibility-shared01')).toHaveText(/Shared/);
+        expect(await page.getByTestId('thread-title-alone01').evaluate((title) => title.firstElementChild?.tagName.toLowerCase())).toBe('svg');
+    });
+
+    test('a collapsed thread panel reopens from the rail and with the bracket key', async ({ yak, page }) => {
+        await yak.open('threads/new');
+        const panel = page.getByTestId('sidebar-panel');
+
+        await expect(page.getByTestId('show-threads')).toHaveCount(0);
+        await page.getByTestId('collapse-thread-list').click();
+        await expect(panel).toHaveAttribute('aria-hidden', 'true');
+        await page.getByTestId('show-threads').click();
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+
+        await page.keyboard.press('[');
+        await expect(panel).toHaveAttribute('aria-hidden', 'true');
+        await page.keyboard.press('[');
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+    });
+});
+
+test.describe('beside a thread', () => {
+    test('a docked panel leaves only the rail', async ({ yak, page }) => {
+        await yak.open('thread/shell-stack');
+        const panel = page.getByTestId('sidebar-panel');
+
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+        await page.getByTestId('thread-dock-toggle-preview').click();
+
+        await expect(page.getByTestId('icon-rail')).toBeVisible();
+        await expect(panel).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    for (const section of ['threads', 'operations']) {
+        test(`the ${section} rail button opens the sidebar over a docked panel`, async ({ yak, page }) => {
+            await yak.open('thread/shell-stack');
+            const panel = page.getByTestId('sidebar-panel');
+
+            await page.getByTestId('thread-dock-toggle-preview').click();
+            await expect(panel).toHaveAttribute('aria-hidden', 'true');
+            await page.getByTestId(`rail-${section}`).click();
+
+            await expect(panel).toBeVisible();
+            await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+        });
+    }
+
+    test.describe('at laptop width', () => {
+        test.use({ viewport: { width: 1100, height: 800 } });
+
+        test('the overview rail floats over the open view behind a header toggle', async ({ yak, page }) => {
+            await yak.open('thread/shell-stack');
+
+            await page.getByTestId('thread-dock-toggle-preview').click();
+            await expect(page.getByTestId('thread-sidebar')).toHaveJSProperty('inert', true);
+            await page.getByTestId('thread-rail-toggle').click();
+
+            await expect(page.getByTestId('thread-sidebar')).toBeVisible();
+            await expect(page.getByTestId('thread-sidebar')).toHaveJSProperty('inert', false);
+        });
+    });
+});
+
+test.describe('on a phone', () => {
+    test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+
+    test('the sidebar folds into a tab bar and a navigation drawer', async ({ yak, page }) => {
+        // The tab bar loads its pages in the background when it mounts, so the page it leads to must be there first.
+        yak.serve('shell/repositories');
+        await yak.open('threads/new');
+
+        await expect(page.getByTestId('sidebar')).toBeHidden();
+        await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
+        await expect(page.getByTestId('mobile-tab-tasks')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('mobile-tab-reviews')).toBeVisible();
+        await expect(page.getByTestId('mobile-tab-repos')).toBeVisible();
+        await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
+
+        await page.getByTestId('mobile-nav-trigger').click();
+        const drawer = page.getByTestId('mobile-nav');
+        await expect(page.getByTestId('mobile-section-switcher')).toBeVisible();
+        await expect(drawer.getByTestId('thread-list-panel')).toBeVisible();
+        await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
+        await page.getByTestId('mobile-section-insights').click();
+        await expect(drawer.locator('a[href="/health"]')).toBeVisible();
+        await page.getByTestId('mobile-section-operations').click();
+        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await drawer.locator('a[href="/repos"]').click();
+
+        await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
+        await expect(page.getByTestId('mobile-tab-repos')).toHaveAttribute('aria-current', 'page');
+        expect(new URL(page.url()).pathname).toBe('/repos');
+    });
+
+    test('the round button opens the new thread dialog from any page', async ({ yak, page }) => {
+        await yak.open('shell/repositories', dialogData);
+
+        await page.getByTestId('tab-new-task').click();
+
+        await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+        await expect(page.getByTestId('start-thread-description')).toBeVisible();
+    });
+});

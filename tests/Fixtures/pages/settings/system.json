@@ -1,0 +1,1126 @@
+{
+    "component": "System/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "telemetryBase": "/telemetry-ui",
+        "path": "p/system",
+        "awakeSlots": {
+            "total": 8,
+            "used": 4,
+            "perPersonCap": 4,
+            "people": [
+                {
+                    "name": "Priya Shah",
+                    "initials": "PS",
+                    "awake": 4
+                }
+            ]
+        }
+    },
+    "url": "/system",
+    "version": "3f322957f2620b272ca3464846e258e9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/telemetry-ui/api/v2/bootstrap": {
+            "app": {
+                "name": "Telemetry",
+                "logo": null,
+                "accent": null,
+                "copyLink": true,
+                "credit": true,
+                "version": "2.0"
+            },
+            "nav": [
+                {
+                    "group": "Overview",
+                    "pages": [
+                        {
+                            "slug": "dashboard",
+                            "label": "Dashboard"
+                        },
+                        {
+                            "slug": "traces",
+                            "label": "Traces"
+                        },
+                        {
+                            "slug": "events",
+                            "label": "Events"
+                        }
+                    ]
+                },
+                {
+                    "group": "Activity",
+                    "pages": [
+                        {
+                            "slug": "requests",
+                            "label": "Requests"
+                        },
+                        {
+                            "slug": "jobs",
+                            "label": "Jobs"
+                        },
+                        {
+                            "slug": "commands",
+                            "label": "Commands"
+                        },
+                        {
+                            "slug": "schedule",
+                            "label": "Scheduled Tasks"
+                        },
+                        {
+                            "slug": "exceptions",
+                            "label": "Exceptions"
+                        },
+                        {
+                            "slug": "queries",
+                            "label": "Queries"
+                        },
+                        {
+                            "slug": "cache",
+                            "label": "Cache"
+                        },
+                        {
+                            "slug": "storage",
+                            "label": "Storage"
+                        },
+                        {
+                            "slug": "livewire",
+                            "label": "Livewire"
+                        },
+                        {
+                            "slug": "features",
+                            "label": "Feature Flags"
+                        },
+                        {
+                            "slug": "reverb",
+                            "label": "Reverb"
+                        },
+                        {
+                            "slug": "outgoing",
+                            "label": "Outgoing HTTP"
+                        },
+                        {
+                            "slug": "mail",
+                            "label": "Mail & Notifications"
+                        },
+                        {
+                            "slug": "ai",
+                            "label": "AI"
+                        }
+                    ]
+                },
+                {
+                    "group": "Queues",
+                    "pages": [
+                        {
+                            "slug": "queues",
+                            "label": "Queues"
+                        },
+                        {
+                            "slug": "autoscale",
+                            "label": "Autoscale"
+                        },
+                        {
+                            "slug": "horizon",
+                            "label": "Horizon"
+                        }
+                    ]
+                },
+                {
+                    "group": "Frontend",
+                    "pages": [
+                        {
+                            "slug": "analytics",
+                            "label": "Analytics"
+                        },
+                        {
+                            "slug": "frontend",
+                            "label": "Web Vitals"
+                        },
+                        {
+                            "slug": "users",
+                            "label": "Users"
+                        }
+                    ]
+                },
+                {
+                    "group": "Infrastructure",
+                    "pages": [
+                        {
+                            "slug": "hosts",
+                            "label": "Hosts"
+                        },
+                        {
+                            "slug": "logs",
+                            "label": "Logs"
+                        },
+                        {
+                            "slug": "system",
+                            "label": "System"
+                        }
+                    ]
+                },
+                {
+                    "group": "Statamic",
+                    "pages": [
+                        {
+                            "slug": "statamic-cache",
+                            "label": "Static Cache"
+                        },
+                        {
+                            "slug": "statamic-stache",
+                            "label": "Stache"
+                        },
+                        {
+                            "slug": "statamic-glide",
+                            "label": "Glide"
+                        },
+                        {
+                            "slug": "statamic-forms",
+                            "label": "Forms"
+                        },
+                        {
+                            "slug": "statamic-content",
+                            "label": "Content"
+                        },
+                        {
+                            "slug": "statamic-inventory",
+                            "label": "Inventory"
+                        }
+                    ]
+                }
+            ],
+            "pages": {
+                "dashboard": {
+                    "label": "Dashboard",
+                    "group": null,
+                    "hidden": false
+                },
+                "traces": {
+                    "label": "Traces",
+                    "group": null,
+                    "hidden": false
+                },
+                "events": {
+                    "label": "Events",
+                    "group": null,
+                    "hidden": false
+                },
+                "requests": {
+                    "label": "Requests",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "request-detail": {
+                    "label": "Request",
+                    "group": null,
+                    "hidden": true
+                },
+                "jobs": {
+                    "label": "Jobs",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "job-detail": {
+                    "label": "Job",
+                    "group": null,
+                    "hidden": true
+                },
+                "queues": {
+                    "label": "Queues",
+                    "group": "Queues",
+                    "hidden": false
+                },
+                "queue-detail": {
+                    "label": "Queue",
+                    "group": null,
+                    "hidden": true
+                },
+                "autoscale": {
+                    "label": "Autoscale",
+                    "group": "Queues",
+                    "hidden": false
+                },
+                "horizon": {
+                    "label": "Horizon",
+                    "group": "Queues",
+                    "hidden": false
+                },
+                "commands": {
+                    "label": "Commands",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "schedule": {
+                    "label": "Scheduled Tasks",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "exceptions": {
+                    "label": "Exceptions",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "exception-detail": {
+                    "label": "Exception",
+                    "group": null,
+                    "hidden": true
+                },
+                "error-detail": {
+                    "label": "Issue",
+                    "group": null,
+                    "hidden": true
+                },
+                "queries": {
+                    "label": "Queries",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "query-detail": {
+                    "label": "Query",
+                    "group": null,
+                    "hidden": true
+                },
+                "cache": {
+                    "label": "Cache",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "storage": {
+                    "label": "Storage",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "livewire": {
+                    "label": "Livewire",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "features": {
+                    "label": "Feature Flags",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "reverb": {
+                    "label": "Reverb",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "outgoing": {
+                    "label": "Outgoing HTTP",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "outgoing-detail": {
+                    "label": "Host",
+                    "group": null,
+                    "hidden": true
+                },
+                "mail": {
+                    "label": "Mail & Notifications",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "ai": {
+                    "label": "AI",
+                    "group": "Activity",
+                    "hidden": false
+                },
+                "ai-model-detail": {
+                    "label": "AI model",
+                    "group": null,
+                    "hidden": true
+                },
+                "ai-agent-detail": {
+                    "label": "Agent",
+                    "group": null,
+                    "hidden": true
+                },
+                "ai-usage-detail": {
+                    "label": "AI usage",
+                    "group": null,
+                    "hidden": true
+                },
+                "analytics": {
+                    "label": "Analytics",
+                    "group": "Frontend",
+                    "hidden": false
+                },
+                "page-detail": {
+                    "label": "Page",
+                    "group": null,
+                    "hidden": true
+                },
+                "frontend": {
+                    "label": "Web Vitals",
+                    "group": "Frontend",
+                    "hidden": false
+                },
+                "hosts": {
+                    "label": "Hosts",
+                    "group": "Infrastructure",
+                    "hidden": false
+                },
+                "host-detail": {
+                    "label": "Host",
+                    "group": null,
+                    "hidden": true
+                },
+                "users": {
+                    "label": "Users",
+                    "group": "Frontend",
+                    "hidden": false
+                },
+                "logs": {
+                    "label": "Logs",
+                    "group": "Infrastructure",
+                    "hidden": false
+                },
+                "system": {
+                    "label": "System",
+                    "group": "Infrastructure",
+                    "hidden": false
+                },
+                "statamic-cache": {
+                    "label": "Static Cache",
+                    "group": "Statamic",
+                    "hidden": false
+                },
+                "statamic-stache": {
+                    "label": "Stache",
+                    "group": "Statamic",
+                    "hidden": false
+                },
+                "statamic-glide": {
+                    "label": "Glide",
+                    "group": "Statamic",
+                    "hidden": false
+                },
+                "statamic-forms": {
+                    "label": "Forms",
+                    "group": "Statamic",
+                    "hidden": false
+                },
+                "statamic-content": {
+                    "label": "Content",
+                    "group": "Statamic",
+                    "hidden": false
+                },
+                "statamic-inventory": {
+                    "label": "Inventory",
+                    "group": "Statamic",
+                    "hidden": false
+                }
+            },
+            "explore": [
+                {
+                    "signal": "requests",
+                    "label": "Requests"
+                },
+                {
+                    "signal": "traces",
+                    "label": "Traces"
+                },
+                {
+                    "signal": "logs",
+                    "label": "Logs"
+                },
+                {
+                    "signal": "errors",
+                    "label": "Errors"
+                }
+            ],
+            "entities": [
+                {
+                    "type": "route",
+                    "key": "http.route",
+                    "label": "Route",
+                    "plural": "Routes",
+                    "custom": false,
+                    "group": "Request"
+                },
+                {
+                    "type": "path",
+                    "key": "url.path",
+                    "label": "Path",
+                    "plural": "Paths",
+                    "custom": false,
+                    "group": "Request"
+                },
+                {
+                    "type": "user",
+                    "key": "user.id",
+                    "label": "User",
+                    "plural": "Users",
+                    "custom": false,
+                    "group": "Identity"
+                },
+                {
+                    "type": "ip",
+                    "key": "client.address",
+                    "label": "Client IP",
+                    "plural": "Client IPs",
+                    "custom": false,
+                    "group": "Identity"
+                },
+                {
+                    "type": "service",
+                    "key": "service.name",
+                    "label": "Service",
+                    "plural": "Services",
+                    "custom": false,
+                    "group": "Infrastructure"
+                },
+                {
+                    "type": "host",
+                    "key": "host.name",
+                    "label": "Host",
+                    "plural": "Hosts",
+                    "custom": false,
+                    "group": "Infrastructure"
+                },
+                {
+                    "type": "query",
+                    "key": "db.query.text",
+                    "label": "Query",
+                    "plural": "Queries",
+                    "custom": false,
+                    "group": "Database"
+                },
+                {
+                    "type": "view",
+                    "key": "view.name",
+                    "label": "View",
+                    "plural": "Views",
+                    "custom": false,
+                    "group": "Rendering"
+                },
+                {
+                    "type": "job",
+                    "key": "laravel.job.class",
+                    "label": "Job",
+                    "plural": "Jobs",
+                    "custom": false,
+                    "group": "Queue"
+                },
+                {
+                    "type": "queue",
+                    "key": "messaging.destination.name",
+                    "label": "Queue",
+                    "plural": "Queues",
+                    "custom": false,
+                    "group": "Queue"
+                },
+                {
+                    "type": "outgoing",
+                    "key": "server.address",
+                    "label": "Outgoing host",
+                    "plural": "Outgoing hosts",
+                    "custom": false,
+                    "group": "Outgoing"
+                },
+                {
+                    "type": "command",
+                    "key": "laravel.command",
+                    "label": "Command",
+                    "plural": "Commands",
+                    "custom": false,
+                    "group": "Console"
+                },
+                {
+                    "type": "ai-model",
+                    "key": "gen_ai.request.model",
+                    "label": "AI model",
+                    "plural": "AI models",
+                    "custom": false,
+                    "group": "AI"
+                },
+                {
+                    "type": "ai-agent",
+                    "key": "gen_ai.agent.name",
+                    "label": "Agent",
+                    "plural": "Agents",
+                    "custom": false,
+                    "group": "AI"
+                }
+            ],
+            "dimensions": [
+                {
+                    "key": "status",
+                    "label": "Span status",
+                    "group": "Request",
+                    "entity": "status",
+                    "scope": "intrinsic",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Statuses",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "http.response.status_code",
+                    "label": "Status code",
+                    "group": "Request",
+                    "entity": "http.response.status_code",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": "status",
+                    "plural": "Status codes",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "http.request.method",
+                    "label": "Method",
+                    "group": "Request",
+                    "entity": "http.request.method",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Methods",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "http.route",
+                    "label": "Route",
+                    "group": "Request",
+                    "entity": "route",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Routes",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "url.path",
+                    "label": "Path",
+                    "group": "Request",
+                    "entity": "path",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Paths",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "user.id",
+                    "label": "User",
+                    "group": "Identity",
+                    "entity": "user",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Users",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "client.address",
+                    "label": "Client IP",
+                    "group": "Identity",
+                    "entity": "ip",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Client IPs",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "geo.country.iso_code",
+                    "label": "Country",
+                    "group": "Identity",
+                    "entity": "geo.country.iso_code",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests"
+                    ],
+                    "format": null,
+                    "plural": "Countries",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "device.type",
+                    "label": "Device",
+                    "group": "Identity",
+                    "entity": "device.type",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [
+                        "requests"
+                    ],
+                    "format": null,
+                    "plural": "Devices",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "service.name",
+                    "label": "Service",
+                    "group": "Infrastructure",
+                    "entity": "service",
+                    "scope": "resource",
+                    "builtin": true,
+                    "signals": [
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Services",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "deployment.environment.name",
+                    "label": "Environment",
+                    "group": "Infrastructure",
+                    "entity": "deployment.environment.name",
+                    "scope": "resource",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Environments",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "host.name",
+                    "label": "Host",
+                    "group": "Infrastructure",
+                    "entity": "host",
+                    "scope": "resource",
+                    "builtin": true,
+                    "signals": [
+                        "requests",
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Hosts",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "deployment.id",
+                    "label": "Deploy",
+                    "group": "Infrastructure",
+                    "entity": "deployment.id",
+                    "scope": "resource",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Deploys",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "db.query.text",
+                    "label": "Query",
+                    "group": "Database",
+                    "entity": "query",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": "sql",
+                    "plural": "Queries",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "db.system.name",
+                    "label": "DB system",
+                    "group": "Database",
+                    "entity": "db.system.name",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "DB systems",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "view.name",
+                    "label": "View",
+                    "group": "Rendering",
+                    "entity": "view",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Views",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "laravel.job.class",
+                    "label": "Job",
+                    "group": "Queue",
+                    "entity": "job",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Jobs",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "messaging.destination.name",
+                    "label": "Queue",
+                    "group": "Queue",
+                    "entity": "queue",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Queues",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "server.address",
+                    "label": "Outgoing host",
+                    "group": "Outgoing",
+                    "entity": "outgoing",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Outgoing hosts",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "laravel.command",
+                    "label": "Command",
+                    "group": "Console",
+                    "entity": "command",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Commands",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "gen_ai.request.model",
+                    "label": "AI model",
+                    "group": "AI",
+                    "entity": "ai-model",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "AI models",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "gen_ai.agent.name",
+                    "label": "Agent",
+                    "group": "AI",
+                    "entity": "ai-agent",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Agents",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "name",
+                    "label": "Span name",
+                    "group": "Span",
+                    "entity": "name",
+                    "scope": "intrinsic",
+                    "builtin": true,
+                    "signals": [
+                        "traces"
+                    ],
+                    "format": null,
+                    "plural": "Span names",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                },
+                {
+                    "key": "telemetry.directive",
+                    "label": "Monitor",
+                    "group": "Telemetry",
+                    "entity": "telemetry.directive",
+                    "scope": "span",
+                    "builtin": true,
+                    "signals": [],
+                    "format": null,
+                    "plural": "Monitors",
+                    "linksOut": false,
+                    "resolvable": false,
+                    "derivedFrom": null
+                }
+            ],
+            "navLinks": [],
+            "connections": [],
+            "currentConnection": "",
+            "scope": {
+                "services": [],
+                "environments": [],
+                "servicesLocked": false,
+                "environmentsLocked": false,
+                "error": null
+            },
+            "state": {
+                "period": "1h",
+                "from": "",
+                "to": "",
+                "refresh": 0,
+                "service": "",
+                "env": ""
+            },
+            "periods": [
+                {
+                    "value": "15m",
+                    "label": "15M"
+                },
+                {
+                    "value": "1h",
+                    "label": "1H"
+                },
+                {
+                    "value": "24h",
+                    "label": "24H"
+                },
+                {
+                    "value": "7d",
+                    "label": "7D"
+                },
+                {
+                    "value": "14d",
+                    "label": "14D"
+                },
+                {
+                    "value": "30d",
+                    "label": "30D"
+                }
+            ],
+            "refreshIntervals": [
+                0,
+                10,
+                30,
+                60
+            ],
+            "abilities": {
+                "manage": true,
+                "createIssues": false
+            },
+            "capabilities": {
+                "issues": false,
+                "exactAggregation": false
+            },
+            "monitors": {
+                "services": [
+                    "Yak"
+                ],
+                "page": true
+            },
+            "traces": {
+                "groupThreshold": 3
+            },
+            "user": {
+                "name": "Jane Cooper",
+                "email": "jane@example.com"
+            }
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

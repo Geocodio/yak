@@ -1,0 +1,880 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": {
+            "bridge": 1
+        },
+        "threadList": null,
+        "nav": null,
+        "operationsPanel": null,
+        "setup": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "quia-at-quia",
+            "title": "Add a retry to the import job",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": "yak/retry",
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": true,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Add a retry to the import job",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": true,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "bc95a1ab-2553-3190-b9c1-2661a9aea85d",
+                "text": "Read [File #1] first",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "slack",
+                    "label": "Slack",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": null,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "read",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": 1,
+                "bodyHtml": "<p>Read <span class=\"attachment-ref\" data-attachment-ref=\"File #1\">[File #1]</span> first</p>\n",
+                "attachments": [
+                    {
+                        "id": 1,
+                        "name": "archive.zip",
+                        "reference": "File #1",
+                        "url": "http://yak.test/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "mimeType": "application/zip",
+                        "size": 1938649,
+                        "isImage": false,
+                        "previewKind": null,
+                        "downloadUrl": "http://yak.test/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                    }
+                ],
+                "attachmentIds": [
+                    1
+                ]
+            },
+            {
+                "id": "queued-message-1",
+                "noteSet": null,
+                "decision": null,
+                "uuid": "8d1d9a4e-5d46-4b0e-9f3e-2f2b5f6a7c11",
+                "text": "Queued on the server",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": null,
+                "isReply": false,
+                "author": null,
+                "isRetry": false,
+                "retryNumber": null,
+                "model": null,
+                "effort": null,
+                "state": "pending",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": "key-queued",
+                "mode": "queue",
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Queued on the server</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": {
+            "number": 1,
+            "nextNumber": 2,
+            "anchorSequence": 2,
+            "recordedAt": "2026-03-02T09:30:00+00:00",
+            "isOutdated": false,
+            "isRecording": false,
+            "isRendering": false,
+            "video": {
+                "url": "http://yak.test/artifacts/hn19x87s/walkthrough.mp4?expires=1773050400&signature=9a1d8a5a839bddf239867c456aee5d7ffa3573ed3922b6b1f8fce4ae0f50454c",
+                "thumbnailUrl": null,
+                "durationSeconds": 0,
+                "width": null,
+                "height": null,
+                "chapters": []
+            },
+            "screenshots": [],
+            "isInPullRequest": false,
+            "canOpenPullRequest": true,
+            "isRenderFailed": false,
+            "renderError": null,
+            "canRetryRender": false
+        },
+        "earlierWalkthroughs": [],
+        "sharedFiles": [
+            {
+                "id": "01M9QX6J6J3PTPJ969TEBVCF3E",
+                "name": "research-report.html",
+                "kind": "report",
+                "sizeBytes": 212000,
+                "url": "http://yak.test/files/01M9QX6J6J3PTPJ969TEBVCF3E",
+                "sharedWithTeam": false,
+                "anchorSequence": null,
+                "createdAt": "2026-03-02T09:30:00+00:00",
+                "updatedAt": null,
+                "keptFromVersion": null,
+                "askedBy": [],
+                "firstAskedBy": [],
+                "versions": []
+            }
+        ],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 2,
+            "context": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": {
+            "taskId": "hakvpjbw",
+            "expiresAt": "2026-03-09T09:30:00+00:00",
+            "questions": [
+                {
+                    "id": "scope",
+                    "header": "Scope",
+                    "question": "Which scope?",
+                    "multiSelect": false,
+                    "context": [],
+                    "options": [
+                        {
+                            "label": "Small",
+                            "description": "Only the import job",
+                            "attachments": [],
+                            "previewHtml": null
+                        },
+                        {
+                            "label": "Large",
+                            "description": "Every job",
+                            "attachments": [],
+                            "previewHtml": null
+                        }
+                    ]
+                }
+            ]
+        },
+        "milestones": [
+            {
+                "key": "pushed",
+                "label": "Pushed yak/retry",
+                "tone": "ok",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 8
+            },
+            {
+                "key": "walkthrough_ready",
+                "label": "Walkthrough ready",
+                "tone": "neutral",
+                "url": null,
+                "runId": "1",
+                "afterSequence": 8
+            }
+        ],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "needs_you",
+                "label": "Needs you",
+                "tone": "warn"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "done"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "done"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "current"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 1,
+            "stepCount": 3,
+            "attempts": null,
+            "durationSeconds": 60,
+            "costUsd": 0.9314,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:20:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": true,
+            "canMove": true,
+            "moveTargets": [],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": "question",
+        "accessRequests": null,
+        "ciChecks": null,
+        "turnAnchors": {
+            "hn19x87s": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
+        },
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [
+            {
+                "id": 1,
+                "text": "Queued on the server",
+                "mode": "queue",
+                "source": "thread",
+                "sourceLabel": null,
+                "authorName": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "canSteer": true,
+                "canSwitch": true,
+                "canRemove": true,
+                "canEditText": false,
+                "canRaise": true,
+                "attachments": [],
+                "author": null,
+                "position": 1
+            }
+        ],
+        "queue": {
+            "state": "waiting",
+            "workingFor": null,
+            "hasAgentsRunning": false,
+            "pause": null,
+            "canResume": true,
+            "accountNote": null
+        },
+        "runs": [
+            {
+                "runId": "1",
+                "afterSequence": 8,
+                "durationSeconds": 60,
+                "stepCount": 3,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": false,
+                "startedAt": "2026-03-02T09:20:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": true,
+                "showsAttribution": false
+            }
+        ],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [
+                {
+                    "id": "aone",
+                    "kind": "agent",
+                    "parentTaskId": null,
+                    "toolUseId": "toolu_agent",
+                    "depth": 1,
+                    "agentType": "general-purpose",
+                    "description": "Build company mockups",
+                    "prompt": null,
+                    "workflowName": null,
+                    "model": null,
+                    "isBackground": true,
+                    "status": "completed",
+                    "lastTool": null,
+                    "lastToolTarget": null,
+                    "summary": "Company pages are done.",
+                    "totalTokens": 0,
+                    "toolUses": 0,
+                    "durationMs": 0,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "finishedAt": "2026-03-02T09:30:00+00:00",
+                    "stopRequestedAt": null,
+                    "stopError": null,
+                    "workflowProgress": null,
+                    "startedByTurnId": null,
+                    "followUpTurnId": null,
+                    "messages": []
+                }
+            ],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/app/embed/threads/thread01",
+    "version": "599ca782f2de266a93310ff2174b1627",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m1",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1",
+                                "name": "Edit",
+                                "input": {
+                                    "file_path": "app/Jobs/ImportJob.php",
+                                    "old_string": "a",
+                                    "new_string": "b"
+                                }
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_agent",
+                                "name": "Agent",
+                                "input": {
+                                    "description": "Build company mockups"
+                                }
+                            },
+                            {
+                                "type": "text",
+                                "text": "The retry is in.",
+                                "html": "<p>The retry is in.</p>"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "toolUseId": "t1",
+                        "isError": false,
+                        "text": "ok"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "entry",
+                    "data": {
+                        "role": "user",
+                        "agentId": "aone",
+                        "kind": "prompt",
+                        "text": "Build the company list page."
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "a1",
+                        "agentId": "aone",
+                        "blocks": [
+                            {
+                                "type": "tool_use",
+                                "id": "toolu_step1",
+                                "name": "Bash",
+                                "input": {
+                                    "command": "echo agent-step-one"
+                                }
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "entry",
+                    "data": {
+                        "role": "tool_result",
+                        "agentId": "aone",
+                        "toolUseId": "toolu_step1",
+                        "isError": false,
+                        "text": "agent-step-one"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "b4f5cb9650ac"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 8,
+            "source": "database"
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 1,
+                "costUsd": 0,
+                "activeHours": 0.17,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/threads/thread01/agents/aone/log": {
+            "entries": [
+                {
+                    "id": 4,
+                    "badge": "prompt",
+                    "text": "Build the company list page.",
+                    "at": "9:30:00 AM",
+                    "kind": "prompt",
+                    "error": false,
+                    "milestone": false,
+                    "prompt": {
+                        "user": "Build the company list page.",
+                        "system": "",
+                        "meta": []
+                    },
+                    "number": 1
+                },
+                {
+                    "id": 5,
+                    "badge": "Bash",
+                    "text": "Bash echo agent-step-one",
+                    "at": "9:30:00 AM",
+                    "kind": "tool",
+                    "error": false,
+                    "milestone": false,
+                    "tool": "Bash",
+                    "agentToolUseIds": [],
+                    "subject": "echo agent-step-one",
+                    "isShellCommand": true,
+                    "durationSeconds": 0,
+                    "input": "echo agent-step-one",
+                    "output": "agent-step-one",
+                    "number": 2
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

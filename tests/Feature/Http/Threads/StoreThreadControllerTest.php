@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ThreadBlockReason;
 use App\Http\Resources\ThreadMessagesData;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
@@ -109,4 +110,26 @@ it('shows the first message as pending before the first turn writes its own', fu
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Fix the bug']);
 
     expect(array_column(ThreadMessagesData::for($thread), 'id'))->not->toContain('initial-message')->toHaveCount(1);
+});
+
+it('queues the thread of a repository that is still being set up', function () {
+    Repository::factory()->pendingSetup()->create(['slug' => 'acme/pending']);
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
+
+    $this->actingAs($this->user)->post(route('threads.store'), [
+        'repo' => 'acme/pending', 'mode' => 'fix', 'description' => 'Fix the bug', 'claude_account_id' => $account->id,
+    ])->assertSessionHasNoErrors();
+
+    expect(Thread::query()->latest('id')->firstOrFail()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
+});
+
+it('refuses to start in a repository whose setup failed', function () {
+    Repository::factory()->pendingSetup()->create(['slug' => 'acme/broken', 'setup_status' => 'failed']);
+    $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
+
+    $this->actingAs($this->user)->post(route('threads.store'), [
+        'repo' => 'acme/broken', 'mode' => 'fix', 'description' => 'Fix the bug', 'claude_account_id' => $account->id,
+    ])->assertSessionHasErrors(['repo' => 'Setup failed for acme/broken. Open the repository and re-run setup first.']);
+
+    expect(Thread::query()->count())->toBe(0);
 });

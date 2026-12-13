@@ -134,6 +134,12 @@ class TaskRun extends Model
         return $this->belongsTo(User::class, 'driver_user_id');
     }
 
+    /** Whether a person ended this turn with Stop. */
+    public function wasStoppedByPerson(): bool
+    {
+        return $this->turn_state === TurnState::Interrupted && $this->stopped_by_user_id !== null;
+    }
+
     /**
      * The person who stopped the turn; null when it ended another way.
      *

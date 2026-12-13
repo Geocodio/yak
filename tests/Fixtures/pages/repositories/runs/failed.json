@@ -1,0 +1,353 @@
+{
+    "component": "Repositories/Runs",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/site",
+                    "initials": "SI",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "header": {
+            "slug": "acme/site",
+            "name": "Site",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "isActive": true,
+            "prReviewEnabled": false,
+            "deploymentsEnabled": false,
+            "approval": {
+                "level": 1,
+                "mode": "off"
+            },
+            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "sections": [
+                {
+                    "slug": "general",
+                    "label": "General",
+                    "url": "/repos/acme/site/edit"
+                },
+                {
+                    "slug": "review",
+                    "label": "PR review",
+                    "url": "/repos/acme/site/settings/review"
+                },
+                {
+                    "slug": "approvals",
+                    "label": "Auto-approval",
+                    "url": "/repos/acme/site/approvals"
+                },
+                {
+                    "slug": "previews",
+                    "label": "Previews",
+                    "url": "/repos/acme/site/settings/previews"
+                },
+                {
+                    "slug": "sandbox",
+                    "label": "Sandbox",
+                    "url": "/repos/acme/site/settings/sandbox"
+                },
+                {
+                    "slug": "runs",
+                    "label": "Runs",
+                    "url": "/repos/acme/site/runs"
+                },
+                {
+                    "slug": "accounts",
+                    "label": "Accounts",
+                    "url": "/repos/acme/site/settings/accounts"
+                },
+                {
+                    "slug": "danger",
+                    "label": "Danger zone",
+                    "url": "/repos/acme/site/settings/danger"
+                }
+            ]
+        },
+        "runs": [
+            {
+                "id": "fa11ed01",
+                "kind": "setup",
+                "status": "failed",
+                "resultLine": "Failed: port 8000 never answered within 90 seconds",
+                "prNumber": null,
+                "prTitle": null,
+                "startedBy": "Yak",
+                "costUsd": 0,
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "url": "/repos/acme/site/runs/fa11ed01",
+                "isLive": false
+            },
+            {
+                "id": "rsrch001",
+                "kind": "repository_research",
+                "status": "done",
+                "resultLine": "Done",
+                "prNumber": null,
+                "prTitle": null,
+                "startedBy": "Yak",
+                "costUsd": 0,
+                "startedAt": "2026-03-01T09:30:00+00:00",
+                "url": "/repos/acme/site/runs/rsrch001",
+                "isLive": false
+            },
+            {
+                "id": "r3adyk01",
+                "kind": "setup",
+                "status": "ready",
+                "resultLine": "Ready, 16 steps, 2m",
+                "prNumber": null,
+                "prTitle": null,
+                "startedBy": "Yak",
+                "costUsd": 0,
+                "startedAt": "2026-02-28T09:30:00+00:00",
+                "url": "/repos/acme/site/runs/r3adyk01",
+                "isLive": false
+            }
+        ],
+        "totalCount": 3,
+        "selected": {
+            "id": "fa11ed01",
+            "kind": "setup",
+            "status": "failed",
+            "isLive": false,
+            "startedAt": "2026-03-02T09:30:00+00:00",
+            "startedBy": "Yak",
+            "model": null,
+            "stepCount": 0,
+            "durationSeconds": 0,
+            "costUsd": 0,
+            "resultLine": "Failed: port 8000 never answered within 90 seconds",
+            "answerHtml": null,
+            "remembered": null,
+            "waitingThreads": [],
+            "error": "port 8000 never answered within 90 seconds",
+            "errorIsTruncated": false,
+            "errorDetails": null,
+            "canRetry": true,
+            "logUrl": "/repos/acme/site/runs/fa11ed01/log",
+            "retryUrl": "/repos/acme/site/runs/fa11ed01/retry",
+            "threadUrl": null,
+            "concernsUrl": null,
+            "prNumber": null,
+            "prTitle": null,
+            "reviewScope": null,
+            "headSha": null,
+            "reviewUrl": null
+        },
+        "shouldPoll": false,
+        "selectedUrl": "/repos/acme/site/runs/fa11ed01",
+        "filters": {
+            "kind": null,
+            "status": null
+        },
+        "isRunOpen": false,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "rerunSetupUrl": "/repos/acme/site/rerun-setup",
+        "researchUrl": "/repos/acme/site/concerns/draft",
+        "settingsUrl": "/repos/acme/site/settings/sandbox",
+        "listUrl": "/repos/acme/site/runs",
+        "canResearch": true,
+        "yakConfig": {
+            "state": "read",
+            "setupStatus": "ready",
+            "setupRunUrl": null,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "readAt": "2026-03-02T09:30:00+00:00",
+            "readError": null,
+            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+            "configPullRequest": null,
+            "files": [],
+            "values": {
+                "description": null,
+                "agentInstructions": null,
+                "publicSiteUrl": null,
+                "ciSystem": null,
+                "prReviewEnabled": null,
+                "pathExcludes": null,
+                "reviewPolicy": null,
+                "reviewApproval": null,
+                "previewManifest": null,
+                "previewScript": false,
+                "hasConcernsFile": false
+            }
+        }
+    },
+    "url": "/repos/acme/site/runs",
+    "version": "8588e70d4880b61e55678dac66e704d6",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/repos/acme/site/runs/fa11ed01/log": {
+            "entries": [
+                {
+                    "id": 1,
+                    "badge": "info",
+                    "text": "Starting the app",
+                    "at": "2:38:22 PM",
+                    "kind": "level",
+                    "error": false,
+                    "milestone": true,
+                    "details": []
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

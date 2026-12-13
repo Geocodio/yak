@@ -1,0 +1,221 @@
+{
+    "component": "Costs/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "summary": {
+            "claudeCode": {
+                "amount": 5,
+                "tasks": 4
+            },
+            "apiSpend": {
+                "amount": 0,
+                "calls": 0
+            },
+            "taskCount": 4,
+            "avgCost": 1.25,
+            "avgDuration": "0m",
+            "successRate": 100,
+            "clarificationRate": 0
+        },
+        "videoSummary": {
+            "rendered": 0,
+            "failed": 0,
+            "avgRenderTime": "0s",
+            "outputMb": 0,
+            "voiceoverCredits": 0
+        },
+        "chart": {
+            "buckets": [],
+            "max": 1
+        },
+        "breakdown": [
+            {
+                "date": "Mar 1",
+                "tasks": 1,
+                "sources": {
+                    "linear": 1.25
+                },
+                "total": 1.25
+            },
+            {
+                "date": "Feb 27",
+                "tasks": 1,
+                "sources": {
+                    "manual": 1.25
+                },
+                "total": 1.25
+            },
+            {
+                "date": "Feb 20",
+                "tasks": 1,
+                "sources": {
+                    "manual": 1.25
+                },
+                "total": 1.25
+            },
+            {
+                "date": "Feb 10",
+                "tasks": 1,
+                "sources": {
+                    "linear": 1.25
+                },
+                "total": 1.25
+            }
+        ],
+        "apiSpend": [],
+        "mergeRate": [],
+        "filters": {
+            "period": "daily",
+            "repo": "",
+            "source": "",
+            "repos": [
+                "acme/app"
+            ],
+            "sources": [
+                "linear",
+                "manual",
+                "sentry"
+            ]
+        }
+    },
+    "url": "/costs",
+    "version": "3f322957f2620b272ca3464846e258e9",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

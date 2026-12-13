@@ -104,16 +104,3 @@ function appNotesPreviewWorld(string $variant = 'app', float $lateSeconds = 0): 
     return [enableAppPreview($thread, $variant, $lateSeconds), $priya, $jonas];
 }
 
-/**
- * Takes the note's picture the way the queued job does, with the sandbox's browser and the pull faked.
- */
-function runAppNoteScreenshot(Thread $thread, ThreadNote $note): void
-{
-    Storage::fake('artifacts');
-    Cache::put("thread-preview:ready:{$thread->id}", ['port' => 5173, 'at' => now()->getTimestamp()], 60);
-    app()->instance(SandboxManager::class, noteFakeSandboxes());
-    $shell = noteFakeShell(fn (): string => notePagePng());
-    app()->bind(ThreadShell::class, fn () => $shell);
-
-    app()->call([new CaptureAppNoteScreenshotJob($note->id), 'handle']);
-}

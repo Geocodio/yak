@@ -91,7 +91,7 @@ function CandidateTable({ pipeline, highlighted }: { pipeline: PrReviewPipeline;
                                 {candidate.line !== null && `:${candidate.line}`}
                             </td>
                             <td className={`${cell} break-words text-body wrap-anywhere`}>{candidate.claim}</td>
-                            <td className={`${cell} whitespace-nowrap`}>
+                            <td className={cell}>
                                 <span className="inline-flex items-center gap-1.5 text-body">
                                     <StatusIcon kind={outcome.icon} />
                                     {outcome.label}
