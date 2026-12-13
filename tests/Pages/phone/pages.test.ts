@@ -12,7 +12,7 @@ test.describe('the dashboard on a phone', () => {
         await expect(row).toBeVisible();
         await expect(row).toHaveCSS('display', 'block');
         await expect(row.locator('td').first()).toHaveAttribute('data-label', 'Slug');
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
         await row.click();
         await yak.waitForSent('GET', /^\/repos\/.+/);
@@ -48,7 +48,7 @@ test.describe('the dashboard on a phone', () => {
         await expect(page.getByTestId('refresh-marketplaces')).toBeHidden();
         await page.getByTestId('page-header-overflow-menu').click();
         await expect(page.getByRole('menuitem', { name: 'Refresh marketplaces' })).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 });
 

@@ -118,7 +118,7 @@ test.describe('the co-owner card', () => {
             for (const testId of ['thread-composer', 'thread-composer-input', 'thread-send']) {
                 await expect(page.getByTestId(testId)).toBeInViewport({ ratio: 1 });
             }
-            expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
+            await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
             await expect(page.getByTestId('co-owner-approve')).toBeVisible();
         });
     });

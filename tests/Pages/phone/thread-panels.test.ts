@@ -46,7 +46,7 @@ test.describe('sub-threads beside their parent', () => {
             const [shown, whole] = await title.evaluate((element) => [element.clientWidth, element.scrollWidth]);
             expect(shown).toBeGreaterThanOrEqual(Math.min(whole, titleWidth));
             const row = page.getByTestId('thread-header').locator('> :first-child');
-            expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+            await expect.poll(() => row.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
             if (notice !== null) {
                 await expect(page.getByTestId('thread-header')).toContainText('Waiting for repository setup');
             }

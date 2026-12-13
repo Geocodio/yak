@@ -138,6 +138,6 @@ test.describe('in the phone app', () => {
 
         await expect(page.getByTestId('thread-comment')).toHaveCount(2);
         await expect(page.getByTestId('thread-comment').first()).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 });

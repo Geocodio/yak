@@ -15,7 +15,7 @@ test.describe('a running thread on a phone', () => {
 
         await page.getByTestId('thread-phone-tab-overview').click();
         await expect(page.getByTestId('thread-sidebar')).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
     test('opens the steps of a long run without leaving the conversation', async ({ yak, page }) => {
@@ -23,8 +23,8 @@ test.describe('a running thread on a phone', () => {
         await expect(page.getByTestId('thread-steps-toggle')).toContainText('echo 120');
         await page.getByTestId('thread-steps-toggle').click();
         await expect(page.getByTestId('thread-steps-body')).toContainText('echo 77');
-        expect(await page.getByTestId('step-row').count()).toBeGreaterThan(100);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.getByTestId('step-row').count()).toBeGreaterThan(100);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
     test('shows the six tabs and none of them scrolls the page sideways, Files in Changed mode first', async ({ yak, page }) => {
@@ -36,7 +36,7 @@ test.describe('a running thread on a phone', () => {
         for (const tab of ['files', 'terminal', 'agents', 'overview', 'preview', 'chat']) {
             await page.getByTestId(`thread-phone-tab-${tab}`).click();
             await expect(page.getByTestId(`thread-phone-tab-${tab}`)).toHaveAttribute('aria-selected', 'true');
-            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${tab} scrolls sideways`).toBe(true);
+            await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), { message: `${tab} scrolls sideways` }).toBe(true);
         }
 
         await page.getByTestId('thread-phone-tab-files').click();

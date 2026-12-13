@@ -93,7 +93,7 @@ test('keeps the result line of a row in its column and shows it in full as a tit
 
     const line = page.getByTestId('run-row-fa11ed01').locator('span.truncate');
     await expect(line).toHaveAttribute('title', long);
-    expect(await line.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect.poll(() => line.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     const column = await page.getByTestId('run-row-fa11ed01').locator('td').nth(1).boundingBox();
     const box = await line.boundingBox();
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((column?.x ?? 0) + (column?.width ?? 0) + 1);

@@ -62,7 +62,7 @@ test.describe('the runs of a pull request', () => {
 
         const row = page.getByTestId('findings-table').getByText('BillingSummaryTable.tsx:12');
         await expect(row).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
     test('keeps the pull request description closed until it is opened', async ({ yak, page }) => {
@@ -191,7 +191,7 @@ test.describe('the review graph', () => {
 
             await expect(page.getByTestId('pipeline-node-check')).toBeVisible();
             expect((await page.getByTestId('sidebar-panel').boundingBox())?.width).toBeGreaterThan(0);
-            expect(await fits(page)).toBe(true);
+            await expect.poll(() => fits(page)).toBe(true);
         });
 
         test('fits the graph when the text renders wider than usual', async ({ yak, page }) => {

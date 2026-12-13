@@ -37,5 +37,5 @@ export function navigateTaskQuery(patch: Record<string, string | number | undefi
  */
 export function replaceTaskQuery(patch: Record<string, string | number | undefined | null>) {
     const url = patchedUrl(patch);
-    window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
 }

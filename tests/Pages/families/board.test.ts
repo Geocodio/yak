@@ -112,7 +112,7 @@ test.describe('on a phone', () => {
         await expect(row(page, api).getByTestId('board-row-content')).toBeVisible();
         await page.getByTestId('board-timeline-toggle').click();
         await expect(page.getByTestId('board-timeline-chart')).toBeVisible();
-        expect(await fits()).toBe(true);
+        await expect.poll(() => fits()).toBe(true);
     });
 });
 
@@ -149,7 +149,7 @@ test.describe('inside the app', () => {
         });
         const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-        expect(await fits()).toBe(true);
+        await expect.poll(() => fits()).toBe(true);
         await expect(page.getByTestId('thread-header')).toHaveCount(0);
         await expect(row(page, api)).toContainText('#12');
         await expect(page.getByTestId('board-open-all')).toHaveCount(0);
@@ -157,6 +157,6 @@ test.describe('inside the app', () => {
         await expect(row(page, api).getByTestId('board-row-content')).toBeVisible();
         await page.getByTestId('board-timeline-toggle').click();
         await expect(page.getByTestId('board-timeline-chart')).toBeVisible();
-        expect(await fits()).toBe(true);
+        await expect.poll(() => fits()).toBe(true);
     });
 });

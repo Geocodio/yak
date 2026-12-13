@@ -182,6 +182,6 @@ test('a long list of sub-threads scrolls inside the sidebar and never makes the 
     const last = page.getByTestId('thread-row-child059');
     await expect(last).toBeAttached();
 
-    expect(await last.evaluate((row) => (row.closest('.overflow-y-auto') as HTMLElement).scrollHeight > window.innerHeight)).toBe(true);
+    await expect.poll(() => last.evaluate((row) => (row.closest('.overflow-y-auto') as HTMLElement).scrollHeight > window.innerHeight)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0);
 });

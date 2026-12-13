@@ -33,7 +33,7 @@ test.describe('the approvals of a repository', () => {
         await expect(page.locator('[data-testid="open-pr-row-4"] [aria-live]')).toContainText('Yak is reviewing');
     });
 
-    test('polls while a check is pending, then stops', async ({ yak, page }) => {
+    test('polls while a check is pending, goes on while Yak reviews, and stops when nothing is left to wait for', async ({ yak, page }) => {
         await yak.open('settings/approvals', (props) => {
             Object.assign(props.openPullRequests.rows[0], { status: 'pending', changeKind: null, holds: [] });
             props.openPullRequests.pending = 1;
@@ -46,9 +46,22 @@ test.describe('the approvals of a repository', () => {
         await page.clock.fastForward(3500);
         await expect(page.getByTestId('open-pr-row-1')).toContainText('Would approve');
 
-        const requests = yak.sent.length;
-        await page.clock.fastForward(60_000);
-        expect(yak.sent.length).toBe(requests);
+        // Yak still reviews pull request 6, so the page keeps asking until that review has ended.
+        yak.props.openPullRequests.rows[4].reviewing = false;
+        await expect(async () => {
+            await page.clock.fastForward(10_000);
+            await expect(page.getByTestId('open-pr-review-6')).toBeVisible({ timeout: 500 });
+        }).toPass();
+
+        // One more poll may be on its way while the page takes in the last answer. After it, a minute brings none.
+        const pollsInAMinute = async () => {
+            const before = yak.sentTo('GET', '/repos/acme/app/approvals').length;
+            await page.clock.fastForward(60_000);
+            await page.evaluate(() => fetch('/up'));
+
+            return yak.sentTo('GET', '/repos/acme/app/approvals').length - before;
+        };
+        await expect.poll(pollsInAMinute).toBe(0);
     });
 
     test('shows the concerns', async ({ yak, page }) => {

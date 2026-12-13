@@ -37,12 +37,12 @@ test.describe('the cards and the composer on a phone', () => {
         await yak.open('thread/phone/stopped');
         await expect(page.locator('[data-testid^="thread-phone-tab-"]:not([data-testid$="dot"])').first()).toHaveText('Chat');
         await expect(page.getByTestId('thread-phone-tab-overview')).toHaveText('Overview');
-        expect(await page.getByTestId('thread-conversation-scroller').evaluate((scroller) => scroller.contains(document.querySelector('[data-testid="card-stop"]')))).toBe(true);
+        await expect.poll(() => page.getByTestId('thread-conversation-scroller').evaluate((scroller) => scroller.contains(document.querySelector('[data-testid="card-stop"]')))).toBe(true);
         expect((await boxOf(page.getByTestId('thread-composer'))).height).toBeLessThan(110);
         await expect(page.getByTestId('thread-composer-tools-row')).toBeHidden();
         await expect(page.getByTestId('mobile-tab-bar')).toBeHidden();
         await expect(page.getByTestId('thread-phone-pill')).toHaveText('CI failed');
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
         await page.getByTestId('thread-composer-input').click();
         await expect(page.getByTestId('composer-model')).toBeVisible();
@@ -56,7 +56,7 @@ test.describe('the cards and the composer on a phone', () => {
 
         await page.getByTestId('thread-composer-input').focus();
         await expect(tools).toBeVisible();
-        expect(await tools.locator('button').count()).toBeGreaterThan(0);
+        await expect.poll(() => tools.locator('button').count()).toBeGreaterThan(0);
 
         await page.getByTestId('thread-composer-input').fill('x');
         await page.keyboard.press('Tab');
@@ -142,7 +142,7 @@ test.describe('on the short phone', () => {
         for (const testId of ['thread-composer', 'thread-composer-input', 'thread-send']) {
             await expect.poll(() => isOnScreen(page.getByTestId(testId)), { message: testId }).toBe(true);
         }
-        expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
         await expect(page.getByTestId('stop-retry')).toBeVisible();
     });
 
@@ -176,7 +176,7 @@ test.describe('on the short phone', () => {
         const composer = await boxOf(page.getByTestId('thread-composer'));
         expect(box.y + box.height).toBeLessThanOrEqual(composer.y + 1);
         expect(composer.y + composer.height).toBeLessThanOrEqual(400 + 1);
-        expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
         // The button is the topmost thing at its own centre: nothing floats over it.
         expect(await submit.evaluate((button) => {
             const rect = button.getBoundingClientRect();
@@ -194,7 +194,7 @@ test.describe('on the short phone', () => {
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(375);
         }
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 });
 
@@ -204,7 +204,7 @@ test.describe('a wider screen', () => {
         await yak.open('thread/phone/stopped');
         await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
         await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
     test('puts the card above the composer instead of in the scroller', async ({ yak, page }) => {

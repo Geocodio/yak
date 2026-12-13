@@ -27,7 +27,7 @@ test('a sub-thread row is one line with the name of its part and says when it as
     await expect(page.getByTestId('thread-title-cd000001')).toContainText('Widget API');
     await expect(page.getByTestId('thread-title-cd000002')).toContainText('Widget page');
     await expect(page.getByTestId('thread-title-cd000002')).toContainText('asks you');
-    expect(await page.getByTestId('thread-row-cd000002').evaluate((element) => (element as HTMLElement).offsetHeight)).toBeLessThan(34);
+    await expect.poll(() => page.getByTestId('thread-row-cd000002').evaluate((element) => (element as HTMLElement).offsetHeight)).toBeLessThan(34);
 });
 
 test('a closed thread opens the Closed tab and Back to Mine returns', async ({ yak, page }) => {

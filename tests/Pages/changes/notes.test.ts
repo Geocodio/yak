@@ -104,12 +104,12 @@ test('keeps every pin beside the code, in split and unified view', async ({ yak,
     }));
 
     await expect(page.getByTestId('note-pin')).toBeVisible();
-    expect(await isBesideTheCode()).toBe(true);
+    await expect.poll(() => isBesideTheCode()).toBe(true);
 
     await page.getByTestId('changes-mode-unified').click();
 
     await expect(page.getByTestId('note-pin')).toBeVisible();
-    expect(await isBesideTheCode()).toBe(true);
+    await expect.poll(() => isBesideTheCode()).toBe(true);
 });
 
 test('keeps the Add note button inside the diff', async ({ yak, page }) => {

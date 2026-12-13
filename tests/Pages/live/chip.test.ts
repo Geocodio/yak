@@ -75,13 +75,13 @@ test('keeps the end of the conversation clear of the Join them chip', async ({ y
 
         return (document.querySelector('[data-testid="live-join-chip"]') as HTMLElement).getBoundingClientRect().top - above.getBoundingClientRect().bottom;
     });
-    expect(await gap()).toBeGreaterThanOrEqual(0);
+    await expect.poll(() => gap()).toBeGreaterThanOrEqual(0);
 
     await other.page.getByTestId('thread-composer-input').pressSequentially('a question');
 
     await expect(page.getByTestId('thread-typing')).toBeVisible();
     await expect(chip(page)).toBeVisible();
-    expect(await gap()).toBeGreaterThanOrEqual(0);
+    await expect.poll(() => gap()).toBeGreaterThanOrEqual(0);
 });
 
 test.describe('on a phone', () => {

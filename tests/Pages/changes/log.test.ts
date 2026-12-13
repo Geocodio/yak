@@ -225,6 +225,49 @@ test('disables Previous step and Next step on a run with one step', async ({ yak
     await expect(page.getByTestId('log-next')).toBeDisabled();
 });
 
+test('keeps the open step in the address, and takes it out on close, when a refresh that started before answers late', async ({ yak, page }) => {
+    serveLog(yak);
+    await yak.open('thread/changes/log', openAt(4), '/threads/thread01?run=2#panel=files');
+    await expect(page.getByTestId('run-next')).toBeEnabled();
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+
+    /** Holds the answer to the page's next refresh until it is let go. */
+    const holdRefresh = async () => {
+        let answer!: () => void;
+        const gate = new Promise<void>((resolve) => (answer = resolve));
+        const before = yak.sentTo('GET', '/threads/thread01').length;
+        yak.answer('GET', '/threads/thread01', async () => void (await gate));
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: `refresh-${before}` });
+        await yak.waitForSent('GET', '/threads/thread01', before + 1);
+
+        return async () => {
+            const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/threads/thread01');
+            answer();
+            await answered;
+        };
+    };
+    const stepInAddress = () => new URL(page.url()).searchParams.get('log');
+    const panelInAddress = () => new URL(page.url()).hash;
+
+    const answerFirst = await holdRefresh();
+    await page.getByTestId('run-next').click();
+    await expect.poll(stepInAddress).toBe('120');
+    expect(panelInAddress()).toBe('#panel=files');
+    yak.props.thread.title = 'Renamed by the first refresh';
+    await answerFirst();
+    await expect(page.getByTestId('thread-title')).toContainText('Renamed by the first refresh');
+    await expect.poll(stepInAddress).toBe('120');
+
+    const answerSecond = await holdRefresh();
+    await page.keyboard.press('Escape');
+    await expect(overlay(page)).toHaveCount(0);
+    yak.props.thread.title = 'Renamed by the second refresh';
+    await answerSecond();
+    await expect(page.getByTestId('thread-title')).toContainText('Renamed by the second refresh');
+    await expect.poll(stepInAddress).toBeNull();
+    expect(panelInAddress()).toBe('#panel=files');
+});
+
 test('keeps Next step disabled until the log has loaded', async ({ yak, page }) => {
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));

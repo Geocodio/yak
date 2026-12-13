@@ -45,7 +45,7 @@ test.describe('the thread page on a desktop', () => {
 
         await page.getByTestId('thread-rail-toggle').click();
         await expect.poll(async () => (await boxOf(rail)).width).toBe(0);
-        expect(await rail.evaluate((element: HTMLElement) => element.inert)).toBe(true);
+        await expect.poll(() => rail.evaluate((element: HTMLElement) => element.inert)).toBe(true);
         await expect(rail).toHaveAttribute('aria-hidden', 'true');
 
         await page.getByTestId('thread-rail-toggle').click();

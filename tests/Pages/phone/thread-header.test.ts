@@ -12,11 +12,11 @@ test.describe('the header of a thread on a phone', () => {
         const meta = await boxOf(page.getByTestId('thread-header-phone-meta'));
         const pillBox = await boxOf(pill);
         expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(meta.x + meta.width + 0.5);
-        expect(await pill.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await expect.poll(() => pill.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
         const source = page.getByTestId('thread-phone-source');
         await expect(source).toContainText('a-deliberately-long-channel-name');
-        expect(await source.evaluate((element) => element.scrollWidth > element.clientWidth || getComputedStyle(element).textOverflow === 'ellipsis')).toBe(true);
+        await expect.poll(() => source.evaluate((element) => element.scrollWidth > element.clientWidth || getComputedStyle(element).textOverflow === 'ellipsis')).toBe(true);
         await expect(page.getByTestId('thread-phone-branch')).toHaveCount(0);
     });
 
@@ -70,7 +70,7 @@ test.describe('the header of a thread on a phone', () => {
         const row = await boxOf(page.getByTestId('thread-progress-row'));
         const last = await boxOf(labels.last());
         expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
-        expect(await page.getByTestId('thread-progress-row').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+        await expect.poll(() => page.getByTestId('thread-progress-row').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
 
         await yak.open('thread/phone/running');
         await expect(page.getByTestId('thread-progress-row').locator('li:visible', { hasText: 'Working' })).toBeVisible();
@@ -89,7 +89,7 @@ test.describe('the header of a thread on a phone', () => {
         await page.setViewportSize(phone.viewport);
         await yak.open('thread/phone/stopped');
         const row = page.getByTestId('thread-progress-row');
-        expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+        await expect.poll(() => row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     });
 });
 

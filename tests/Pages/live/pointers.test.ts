@@ -207,7 +207,7 @@ test('keeps the Preview bar on one line at 1280 px with two people on the runnin
 
     await expect(pointerToggle(page)).toBeVisible();
     const toolbar = page.getByTestId('preview-toolbar');
-    expect(await toolbar.evaluate((element) => (element as HTMLElement).offsetHeight)).toBeLessThan(52);
-    expect(await toolbar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    expect(await page.getByTestId('preview-path').evaluate((element) => element.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24);
+    await expect.poll(() => toolbar.evaluate((element) => (element as HTMLElement).offsetHeight)).toBeLessThan(52);
+    await expect.poll(() => toolbar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect.poll(() => page.getByTestId('preview-path').evaluate((element) => element.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24);
 });
