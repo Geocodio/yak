@@ -90,7 +90,7 @@
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": true,
-            "latestDeviceName": "aut-laptop",
+            "latestDeviceName": "ratione-laptop",
             "needsYakAccount": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
@@ -554,7 +554,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

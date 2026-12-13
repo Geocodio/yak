@@ -273,15 +273,15 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5945a0c8-7ac6-3d68-a484-9b43fb64b6fb",
+                "uuid": "2b9150e5-e384-3b29-950e-28d2a1087f43",
                 "text": "Fix the login redirect",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "linear",
-                    "label": "Linear",
-                    "reference": "ATL-2537",
-                    "url": "http://www.dach.biz/error-rerum-et-autem"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -580,10 +580,10 @@
         },
         "runDetails": {
             "runCount": 2,
-            "stepCount": 118,
+            "stepCount": 99,
             "attempts": null,
-            "durationSeconds": 1143,
-            "costUsd": 4.6796,
+            "durationSeconds": 478,
+            "costUsd": 5.3295,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -612,7 +612,7 @@
             "repositorySlug": null
         },
         "turnAnchors": {
-            "task0001": "message-5945a0c8-7ac6-3d68-a484-9b43fb64b6fb"
+            "task0001": "message-2b9150e5-e384-3b29-950e-28d2a1087f43"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -621,8 +621,8 @@
             {
                 "runId": "1",
                 "afterSequence": 3,
-                "durationSeconds": 821,
-                "stepCount": 89,
+                "durationSeconds": 261,
+                "stepCount": 91,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -643,8 +643,8 @@
             {
                 "runId": "2",
                 "afterSequence": 5,
-                "durationSeconds": 321,
-                "stepCount": 29,
+                "durationSeconds": 216,
+                "stepCount": 8,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -735,7 +735,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

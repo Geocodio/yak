@@ -111,10 +111,10 @@ npm run build:test                             # the bundle with the test Reverb
 npm run test:pages                             # or: npx playwright test tests/Pages/cards
 ```
 
-The saved answers come from `tests/Feature/Pages/`. Those tests ask the real server for each page and fail when its shape is no longer the saved one, so a page test never runs on data that the server does not send. After a change on the server, save the pages again and look at the difference:
+The saved answers come from `tests/Feature/Pages/`. Those tests ask the real server for each page and fail when its shape is no longer the saved one, so a page test never runs on data that the server does not send. After a change on the server, save the pages of the test that fails again and look at the difference:
 
 ```bash
-UPDATE_PAGE_FIXTURES=1 vendor/bin/pest tests/Feature/Pages
+UPDATE_PAGE_FIXTURES=1 vendor/bin/pest tests/Feature/Pages/CardsPagesTest.php
 ```
 
 `tests/Pages/every-page.test.ts` opens every saved page in light, in dark and on a phone. It fails on an error in the console, on a serious accessibility fault and on content that is wider than the phone. A new saved page is in that test without further work.

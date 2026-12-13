@@ -173,7 +173,7 @@
                 "n": 0
             },
             "costPerMergedPr": null,
-            "totalCost": 6.85,
+            "totalCost": 2.15,
             "reviews": 0,
             "reviewActedRate": null
         },
@@ -471,49 +471,49 @@
             {
                 "stage": "queue_wait_ms",
                 "label": "Queue wait",
-                "p50": 34950,
-                "p90": 34950,
-                "p99": 34950,
+                "p50": 7588,
+                "p90": 7588,
+                "p99": 7588,
                 "n": 1
             },
             {
                 "stage": "sandbox_create_ms",
                 "label": "Sandbox",
-                "p50": 10888,
-                "p90": 10888,
-                "p99": 10888,
+                "p50": 5309,
+                "p90": 5309,
+                "p99": 5309,
                 "n": 1
             },
             {
                 "stage": "git_prepare_ms",
                 "label": "Git prep",
-                "p50": 8849,
-                "p90": 8849,
-                "p99": 8849,
+                "p50": 9352,
+                "p90": 9352,
+                "p99": 9352,
                 "n": 1
             },
             {
                 "stage": "agent_ms",
                 "label": "Agent",
-                "p50": 720465,
-                "p90": 720465,
-                "p99": 720465,
+                "p50": 344658,
+                "p90": 344658,
+                "p99": 344658,
                 "n": 1
             },
             {
                 "stage": "post_agent_ms",
                 "label": "Push & artifacts",
-                "p50": 12710,
-                "p90": 12710,
-                "p99": 12710,
+                "p50": 10918,
+                "p90": 10918,
+                "p99": 10918,
                 "n": 1
             },
             {
                 "stage": "teardown_ms",
                 "label": "Teardown",
-                "p50": 2665,
-                "p90": 2665,
-                "p99": 2665,
+                "p50": 2269,
+                "p90": 2269,
+                "p99": 2269,
                 "n": 1
             },
             {
@@ -529,16 +529,16 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/dz11sn3w",
-                "externalId": "PQC-4750",
+                "taskUrl": "/threads/k9sf32ey",
+                "externalId": "OSP-4242",
                 "repo": "acme/widgets",
                 "kind": "initial",
                 "outcome": "success",
-                "totalMs": 780465,
-                "agentMs": 720465,
-                "toolMs": 69910,
-                "numTurns": 23,
-                "costUsd": 3.71,
+                "totalMs": 404658,
+                "agentMs": 344658,
+                "toolMs": 278414,
+                "numTurns": 59,
+                "costUsd": 1.1353,
                 "startedAt": "2026-03-02T09:10:00+00:00"
             }
         ],
@@ -549,18 +549,18 @@
                 "runs": 1,
                 "success": 1,
                 "error": 0,
-                "costUsd": 3.71,
-                "avgCostUsd": 3.71,
-                "avgTurns": 23,
-                "avgAgentMs": 720465
+                "costUsd": 1.14,
+                "avgCostUsd": 1.14,
+                "avgTurns": 59,
+                "avgAgentMs": 344658
             }
         ],
         "tokens": {
-            "input": 28335,
-            "output": 3210,
-            "cacheRead": 477720,
-            "cacheCreation": 8993,
-            "cacheHitRate": 92.8,
+            "input": 19307,
+            "output": 12879,
+            "cacheRead": 230635,
+            "cacheCreation": 45722,
+            "cacheHitRate": 78,
             "apiRetries": 0,
             "synthesizedResults": 0,
             "permissionDenials": 0
@@ -639,7 +639,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/dz11sn3w",
+                    "taskUrl": "/threads/k9sf32ey",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -657,7 +657,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/dz11sn3w",
+                    "taskUrl": "/threads/k9sf32ey",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -671,7 +671,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/dz11sn3w",
+                    "taskUrl": "/threads/k9sf32ey",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -685,7 +685,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/dz11sn3w",
+                    "taskUrl": "/threads/k9sf32ey",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -696,7 +696,7 @@
         }
     },
     "url": "/analytics",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

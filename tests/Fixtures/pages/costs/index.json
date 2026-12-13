@@ -127,7 +127,7 @@
         },
         "summary": {
             "claudeCode": {
-                "amount": 6.85,
+                "amount": 2.15,
                 "tasks": 2
             },
             "apiSpend": {
@@ -135,7 +135,7 @@
                 "calls": 0
             },
             "taskCount": 2,
-            "avgCost": 3.43,
+            "avgCost": 1.08,
             "avgDuration": "4m",
             "successRate": 100,
             "clarificationRate": 0
@@ -156,10 +156,10 @@
                 "date": "Mar 2",
                 "tasks": 2,
                 "sources": {
-                    "manual": 3.1,
-                    "sentry": 3.75
+                    "manual": 1.62,
+                    "sentry": 0.54
                 },
-                "total": 6.85
+                "total": 2.15
             }
         ],
         "apiSpend": [],
@@ -187,7 +187,7 @@
         }
     },
     "url": "/costs",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

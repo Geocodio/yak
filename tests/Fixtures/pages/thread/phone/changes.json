@@ -281,14 +281,14 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Tempore error rerum et autem sint.",
+                "text": "Et autem sint laboriosam et.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "sentry",
-                    "label": "Sentry",
-                    "reference": "RCI-5652",
-                    "url": "https://brakus.net/dicta-accusamus-non-laboriosam-ad.html"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -310,7 +310,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Tempore error rerum et autem sint.</p>\n",
+                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -559,7 +559,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -628,8 +628,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "c61bc130332dba1861033daf7ff0911de3707999",
-                "headSha": "ea9319199e7022315964f1546ac410c17ea5e20c",
+                "baseSha": "90c3bd95c925a5ebe83855ccdf52781a25c1e38d",
+                "headSha": "e4e585e7a307f7b503508cca6ca76aa949229f56",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -642,8 +642,8 @@
                         "repo": "acme/widgets",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "c61bc130332dba1861033daf7ff0911de3707999",
-                        "headSha": "ea9319199e7022315964f1546ac410c17ea5e20c",
+                        "baseSha": "90c3bd95c925a5ebe83855ccdf52781a25c1e38d",
+                        "headSha": "e4e585e7a307f7b503508cca6ca76aa949229f56",
                         "filesCount": 1,
                         "additions": 1,
                         "deletions": 1,

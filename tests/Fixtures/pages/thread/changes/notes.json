@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Jane Cooper",
-                "email": "silas19@example.net",
+                "email": "shaylee52@example.org",
                 "initials": "JC",
                 "isAdmin": false
             }
@@ -32,7 +32,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'aperiam-molestiae' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -176,7 +176,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "facilis-omnis",
+            "name": "sint-aut-iure-voluptates",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -284,8 +284,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5812778a-2d9e-4828-adb8-7fc0a11ec21e",
-                "text": "Qui quae vitae rerum et possimus praesentium ad.",
+                "uuid": "e8c19aab-7874-4a93-934f-6e2bbb7181c4",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": null,
@@ -309,7 +309,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Qui quae vitae rerum et possimus praesentium ad.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -496,7 +496,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'aperiam-molestiae' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -505,7 +505,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'aperiam-molestiae' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -523,7 +523,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "khjhffsm": "message-5812778a-2d9e-4828-adb8-7fc0a11ec21e"
+            "wd774mz6": "message-e8c19aab-7874-4a93-934f-6e2bbb7181c4"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -583,7 +583,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -628,7 +628,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5812778a-2d9e-4828-adb8-7fc0a11ec21e",
+                        "uuid": "e8c19aab-7874-4a93-934f-6e2bbb7181c4",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -689,7 +689,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5812778a-2d9e-4828-adb8-7fc0a11ec21e",
+                        "uuid": "e8c19aab-7874-4a93-934f-6e2bbb7181c4",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -725,8 +725,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "f6255987e58135af7e7f99b83e07263666670f65",
-                "headSha": "0cb03e83d88efa4a7861d5efc4f92f00a9e71f20",
+                "baseSha": "c47fe0016208c94a44552047362e5b89cb406315",
+                "headSha": "9154ee718b20f4a6d77b81742fd6b41abfb96439",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -739,8 +739,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "f6255987e58135af7e7f99b83e07263666670f65",
-                        "headSha": "0cb03e83d88efa4a7861d5efc4f92f00a9e71f20",
+                        "baseSha": "c47fe0016208c94a44552047362e5b89cb406315",
+                        "headSha": "9154ee718b20f4a6d77b81742fd6b41abfb96439",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,

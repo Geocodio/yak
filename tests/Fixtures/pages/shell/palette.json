@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "importer1",
+                    "id": "importer",
                     "title": "Speed up the importer",
                     "repo": "acme/app",
                     "step": null,
@@ -350,7 +350,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "at quia",
+                    "name": "quia at",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -446,7 +446,7 @@
         "defaultRepo": "acme/app"
     },
     "url": "/",
-    "version": "d55b55588ecf526fbefd39a9bce32863",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -501,7 +501,7 @@
                     "slug": "acme/site",
                     "name": "website",
                     "url": "http://localhost/repos/acme/site/edit",
-                    "githubUrl": "https://github.com/acme/nihil-enim-dolorem",
+                    "githubUrl": "https://github.com/acme/adipisci-nihil",
                     "isActive": true
                 }
             ],
@@ -510,7 +510,7 @@
         "/palette/search?query=importer": {
             "threads": [
                 {
-                    "id": "importer1",
+                    "id": "importer",
                     "title": "Speed up the importer",
                     "repo": "acme/app",
                     "branch": null,
@@ -527,7 +527,7 @@
                     "title": "Speed up the importer",
                     "repo": "acme/app",
                     "url": "https://github.com/acme/app/pull/12",
-                    "threadId": "importer1",
+                    "threadId": "importer",
                     "reviewUrl": null
                 }
             ]

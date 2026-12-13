@@ -8,7 +8,7 @@ test('lists threads from several sources and marks the log as the current page',
     await expect(page.getByTestId('thread-log-row-linear01')).toContainText('Linear thread');
     await expect(page.getByTestId('thread-log-row-linear01')).toContainText('Linear ENG-7');
     await expect(page.getByTestId('thread-log-row-sentry01')).toContainText('Sentry thread');
-    await expect(page.getByTestId('thread-log-row-longtitle')).toContainText('A very long thread title');
+    await expect(page.getByTestId('thread-log-row-longname')).toContainText('A very long thread title');
     await expect(page.getByLabel('Operations').getByRole('link', { name: 'Thread log' })).toHaveAttribute('aria-current', 'page');
 });
 

@@ -176,7 +176,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "omnis-sequi-ut-eius",
+            "name": "qui-itaque-voluptatem-quis",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -267,7 +267,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "d81ca488-9379-351f-90a6-eb6d7e4b9c0e",
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
                 "text": "Fix the login redirect",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -485,10 +485,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 74,
+            "stepCount": 56,
             "attempts": null,
-            "durationSeconds": 853,
-            "costUsd": 3.3706,
+            "durationSeconds": 835,
+            "costUsd": 0.4852,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -520,7 +520,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-d81ca488-9379-351f-90a6-eb6d7e4b9c0e"
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -529,8 +529,8 @@
             {
                 "runId": "1",
                 "afterSequence": 3,
-                "durationSeconds": 853,
-                "stepCount": 74,
+                "durationSeconds": 835,
+                "stepCount": 56,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -614,7 +614,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

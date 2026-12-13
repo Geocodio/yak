@@ -134,43 +134,43 @@
             },
             {
                 "slug": "acme/cli",
-                "name": "Quaerat Ipsum Earum",
+                "name": "Occaecati Nihil Quam",
                 "setupStatus": "ready",
                 "setupStep": null
             },
             {
                 "slug": "acme/docs",
-                "name": "Quia Quibusdam Commodi",
+                "name": "At Quia",
                 "setupStatus": "ready",
                 "setupStep": null
             },
             {
                 "slug": "acme/ops",
-                "name": "Accusamus Non Laboriosam",
-                "setupStatus": "ready",
-                "setupStep": null
-            },
-            {
-                "slug": "acme/sdk",
                 "name": "Itaque Voluptatem Quis",
                 "setupStatus": "ready",
                 "setupStep": null
             },
             {
+                "slug": "acme/sdk",
+                "name": "Ipsum Earum Vel",
+                "setupStatus": "ready",
+                "setupStep": null
+            },
+            {
                 "slug": "acme/secret",
-                "name": "Tempore Error",
+                "name": "Dicta Accusamus",
                 "setupStatus": "ready",
                 "setupStep": null
             },
             {
                 "slug": "acme/web",
-                "name": "Voluptatum Occaecati",
+                "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
                 "setupStep": null
             },
             {
                 "slug": "beta/docs",
-                "name": "Autem Sint",
+                "name": "Laboriosam Ad",
                 "setupStatus": "ready",
                 "setupStep": null
             }
@@ -179,7 +179,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "et aut",
+                    "name": "eius tempore",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -312,7 +312,7 @@
         "follows": null
     },
     "url": "/threads/new",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

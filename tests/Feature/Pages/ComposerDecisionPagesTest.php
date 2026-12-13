@@ -8,6 +8,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\SavedPage;
 
 require_once __DIR__ . '/../../Support/DecisionHelpers.php';
@@ -29,14 +30,14 @@ function neutralNames(Thread $thread): void
     $names = ['Priya Nair' => 'Priya Shah', 'Jonas Lund' => 'Jane Cooper', 'Sam Example' => 'Sam Lee', 'Jonas' => 'Jane', '"initials":"PN"' => '"initials":"PS"', '"initials":"JL"' => '"initials":"JC"', '"initials":"SE"' => '"initials":"SL"'];
 
     // Names are kept in the users and again inside the texts and payloads that the helper worlds wrote.
-    foreach (DB::select("select name from sqlite_master where type = 'table' and name not in ('migrations', 'sqlite_sequence')") as $table) {
-        foreach (DB::select("pragma table_info({$table->name})") as $column) {
-            if (! in_array(strtolower($column->type), ['varchar', 'text', 'json'], true)) {
+    foreach (Schema::getTables(Schema::getCurrentSchemaListing()) as ['name' => $table]) {
+        foreach (Schema::getColumns($table) as ['name' => $column, 'type_name' => $type]) {
+            if (! in_array($type, ['varchar', 'text', 'mediumtext', 'longtext', 'json'], true)) {
                 continue;
             }
 
             foreach ($names as $old => $new) {
-                DB::table($table->name)->where($column->name, 'like', "%{$old}%")->update([$column->name => DB::raw('replace("' . $column->name . '", ' . DB::getPdo()->quote($old) . ', ' . DB::getPdo()->quote($new) . ')')]);
+                DB::table($table)->where($column, 'like', "%{$old}%")->update([$column => DB::raw('replace(' . DB::getQueryGrammar()->wrap($column) . ', ' . DB::getPdo()->quote($old) . ', ' . DB::getPdo()->quote($new) . ')')]);
             }
         }
     }

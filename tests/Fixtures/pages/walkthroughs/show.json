@@ -126,13 +126,13 @@
             "maxFileBytes": 10485760
         },
         "title": "Add the coverage map to the repository page",
-        "videoUrl": "http://yak.test/walkthroughs/mm8fa6ke/video",
+        "videoUrl": "/walkthroughs/g5ra2vqg/video",
         "posterUrl": null,
         "pullRequestUrl": "https://github.com/acme/app/pull/7",
         "durationLabel": "1:28"
     },
-    "url": "/walkthroughs/mm8fa6ke",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "url": "/walkthroughs/g5ra2vqg",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

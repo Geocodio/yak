@@ -385,12 +385,12 @@
                         "id": 1,
                         "name": "shot-1.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
                         "mimeType": "image/png",
                         "size": 1304876,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
                     }
                 ],
                 "attachmentIds": [
@@ -440,12 +440,12 @@
                         "id": 2,
                         "name": "shot-2.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/2?expires=1772532000&signature=71005db91860a2a0374ab10c1164412514a4b18024bbfe449904c944d5842aa1",
+                        "url": "/task-attachments/2?expires=1772532000&signature=71005db91860a2a0374ab10c1164412514a4b18024bbfe449904c944d5842aa1",
                         "mimeType": "image/png",
                         "size": 1893444,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/2?download=1&expires=1772532000&signature=c212361a386666039bb673b9600d47265b769f36095b7da2441c07a7ab8c384c"
+                        "downloadUrl": "/task-attachments/2?download=1&expires=1772532000&signature=c212361a386666039bb673b9600d47265b769f36095b7da2441c07a7ab8c384c"
                     }
                 ],
                 "attachmentIds": [
@@ -495,12 +495,12 @@
                         "id": 3,
                         "name": "shot-3.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/3?expires=1772532000&signature=57e04608085bf6fda0056d9ed0d3d75c4ad65548df16fd7e416f3fec8b06668c",
+                        "url": "/task-attachments/3?expires=1772532000&signature=57e04608085bf6fda0056d9ed0d3d75c4ad65548df16fd7e416f3fec8b06668c",
                         "mimeType": "image/png",
                         "size": 952454,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/3?download=1&expires=1772532000&signature=1822a98fd33230a45b3a7c93ba2287b35e769e8a3f4206beab876e216d30d916"
+                        "downloadUrl": "/task-attachments/3?download=1&expires=1772532000&signature=1822a98fd33230a45b3a7c93ba2287b35e769e8a3f4206beab876e216d30d916"
                     }
                 ],
                 "attachmentIds": [
@@ -550,12 +550,12 @@
                         "id": 4,
                         "name": "shot-4.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/4?expires=1772532000&signature=b97ae6e1ec07c75f362e34c1d9c17798faa26f91dd5c5a44b35947085e28fa00",
+                        "url": "/task-attachments/4?expires=1772532000&signature=b97ae6e1ec07c75f362e34c1d9c17798faa26f91dd5c5a44b35947085e28fa00",
                         "mimeType": "image/png",
                         "size": 1637011,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/4?download=1&expires=1772532000&signature=8c71461590ab97fd818a854982db035f3a13a16fa928d756650fe09cf9e09e81"
+                        "downloadUrl": "/task-attachments/4?download=1&expires=1772532000&signature=8c71461590ab97fd818a854982db035f3a13a16fa928d756650fe09cf9e09e81"
                     }
                 ],
                 "attachmentIds": [
@@ -605,12 +605,12 @@
                         "id": 5,
                         "name": "shot-5.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/5?expires=1772532000&signature=1ca22169d9aabaf5961c1bc21f3e4f0cf3d61f18041f41f4b905e4af8899e06d",
+                        "url": "/task-attachments/5?expires=1772532000&signature=1ca22169d9aabaf5961c1bc21f3e4f0cf3d61f18041f41f4b905e4af8899e06d",
                         "mimeType": "image/png",
                         "size": 1806047,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/5?download=1&expires=1772532000&signature=4fbf19b052ca6638c3c4ab498bc8898d9a3a48a4cd255c06884f921d20db1215"
+                        "downloadUrl": "/task-attachments/5?download=1&expires=1772532000&signature=4fbf19b052ca6638c3c4ab498bc8898d9a3a48a4cd255c06884f921d20db1215"
                     }
                 ],
                 "attachmentIds": [
@@ -660,12 +660,12 @@
                         "id": 6,
                         "name": "shot-6.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/6?expires=1772532000&signature=820398a0b402379d7dad6b8539f3abf37022f5d0448a2950461961bfdeede7c5",
+                        "url": "/task-attachments/6?expires=1772532000&signature=820398a0b402379d7dad6b8539f3abf37022f5d0448a2950461961bfdeede7c5",
                         "mimeType": "image/png",
                         "size": 1796061,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/6?download=1&expires=1772532000&signature=05a716cc05584e7f6482b49bbecbf5ea4056e04cb541b0a2d93b83368970fbe6"
+                        "downloadUrl": "/task-attachments/6?download=1&expires=1772532000&signature=05a716cc05584e7f6482b49bbecbf5ea4056e04cb541b0a2d93b83368970fbe6"
                     }
                 ],
                 "attachmentIds": [
@@ -715,12 +715,12 @@
                         "id": 7,
                         "name": "shot-7.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/7?expires=1772532000&signature=d40ca73731c8bbbc18edef2ad24bbea0676baade77b43e626bda29613a5d2788",
+                        "url": "/task-attachments/7?expires=1772532000&signature=d40ca73731c8bbbc18edef2ad24bbea0676baade77b43e626bda29613a5d2788",
                         "mimeType": "image/png",
                         "size": 1449721,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/7?download=1&expires=1772532000&signature=59d6987d81f6c3e3d6e515b8646d85da33b451e4597844bd4596a6ab06e2a6e7"
+                        "downloadUrl": "/task-attachments/7?download=1&expires=1772532000&signature=59d6987d81f6c3e3d6e515b8646d85da33b451e4597844bd4596a6ab06e2a6e7"
                     }
                 ],
                 "attachmentIds": [
@@ -770,12 +770,12 @@
                         "id": 8,
                         "name": "shot-8.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/8?expires=1772532000&signature=402caf7aaefe77053fa238335580e28bcb4d3d158f2f91652f55ca94ab3882ed",
+                        "url": "/task-attachments/8?expires=1772532000&signature=402caf7aaefe77053fa238335580e28bcb4d3d158f2f91652f55ca94ab3882ed",
                         "mimeType": "image/png",
                         "size": 121088,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/8?download=1&expires=1772532000&signature=63deea4e70045db54b2795abe0c08cf651a77397e43c3289c0335761303d2a27"
+                        "downloadUrl": "/task-attachments/8?download=1&expires=1772532000&signature=63deea4e70045db54b2795abe0c08cf651a77397e43c3289c0335761303d2a27"
                     }
                 ],
                 "attachmentIds": [
@@ -825,12 +825,12 @@
                         "id": 9,
                         "name": "shot-9.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/9?expires=1772532000&signature=d8af26a24c6310a03159a7e5d14e38284afa5fd37257c11498ace2e22ae8bff4",
+                        "url": "/task-attachments/9?expires=1772532000&signature=d8af26a24c6310a03159a7e5d14e38284afa5fd37257c11498ace2e22ae8bff4",
                         "mimeType": "image/png",
                         "size": 556936,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/9?download=1&expires=1772532000&signature=ec4b5b154646922160e97788360c0a6e66f649ff754e4d0f291fb3a937e1bde5"
+                        "downloadUrl": "/task-attachments/9?download=1&expires=1772532000&signature=ec4b5b154646922160e97788360c0a6e66f649ff754e4d0f291fb3a937e1bde5"
                     }
                 ],
                 "attachmentIds": [
@@ -880,12 +880,12 @@
                         "id": 10,
                         "name": "shot-10.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/10?expires=1772532000&signature=bda1c95cd4ab4043e00af1ccb2348ed3175ef4824ccfb95ef804af4f62e55a55",
+                        "url": "/task-attachments/10?expires=1772532000&signature=bda1c95cd4ab4043e00af1ccb2348ed3175ef4824ccfb95ef804af4f62e55a55",
                         "mimeType": "image/png",
                         "size": 1142599,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/10?download=1&expires=1772532000&signature=aac0391263348a0f90f7465b139caa045996460c7dc275ed896a09b994e7c4cf"
+                        "downloadUrl": "/task-attachments/10?download=1&expires=1772532000&signature=aac0391263348a0f90f7465b139caa045996460c7dc275ed896a09b994e7c4cf"
                     }
                 ],
                 "attachmentIds": [
@@ -935,12 +935,12 @@
                         "id": 11,
                         "name": "shot-11.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/11?expires=1772532000&signature=f85b777f2ea58bb2b10ba861ca7fb4d5c14d45569ada2aa6d9065f1353ed0c04",
+                        "url": "/task-attachments/11?expires=1772532000&signature=f85b777f2ea58bb2b10ba861ca7fb4d5c14d45569ada2aa6d9065f1353ed0c04",
                         "mimeType": "image/png",
                         "size": 1567682,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/11?download=1&expires=1772532000&signature=1786e86d550a1511deb6f5c9454f69a6acf15e4972dec9ca427af5186c384512"
+                        "downloadUrl": "/task-attachments/11?download=1&expires=1772532000&signature=1786e86d550a1511deb6f5c9454f69a6acf15e4972dec9ca427af5186c384512"
                     }
                 ],
                 "attachmentIds": [
@@ -990,12 +990,12 @@
                         "id": 12,
                         "name": "shot-12.png",
                         "reference": null,
-                        "url": "http://yak.test/task-attachments/12?expires=1772532000&signature=4392a74dc3862ba13c4bc584808e0e63fd2fa0be40899a2e53ab18abcdc0691d",
+                        "url": "/task-attachments/12?expires=1772532000&signature=4392a74dc3862ba13c4bc584808e0e63fd2fa0be40899a2e53ab18abcdc0691d",
                         "mimeType": "image/png",
                         "size": 889027,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/12?download=1&expires=1772532000&signature=a2896a25f380be1b54f1c5025fbd17e115476dabd97d7781d9c1b5ecf611f391"
+                        "downloadUrl": "/task-attachments/12?download=1&expires=1772532000&signature=a2896a25f380be1b54f1c5025fbd17e115476dabd97d7781d9c1b5ecf611f391"
                     }
                 ],
                 "attachmentIds": [
@@ -1250,7 +1250,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

@@ -200,8 +200,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-0xvz00jqic.yak.example.com/",
-                "host": "t-0xvz00jqic.yak.example.com",
+                "url": "https://t-vgtrtzqtep.yak.example.com/",
+                "host": "t-vgtrtzqtep.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -210,7 +210,7 @@
                         "threadId": "thread01",
                         "title": "Fix the login redirect",
                         "kind": "general",
-                        "url": "https://t-0xvz00jqic.yak.example.com/",
+                        "url": "https://t-vgtrtzqtep.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false
                     }
@@ -459,7 +459,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

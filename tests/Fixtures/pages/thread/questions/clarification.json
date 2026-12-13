@@ -176,7 +176,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
+            "name": "architecto-est-et-sit",
             "title": "Plan the contacts screens",
             "repo": "acme/app",
             "kind": "general",
@@ -251,7 +251,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "eius vero",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -279,7 +279,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "text": "Perferendis totam rerum aperiam.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -308,7 +308,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Perferendis totam rerum aperiam.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -388,7 +388,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "eius vero",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -418,7 +418,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "c51xm97a",
+            "taskId": "zdpb332t",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -625,7 +625,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -655,7 +655,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "eius vero",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -753,7 +753,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "eius vero",
             "usage": {
                 "turnCount": 0,
                 "costUsd": 0,

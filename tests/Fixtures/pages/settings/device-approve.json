@@ -126,7 +126,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "THG4-FXV9",
+        "code": "W8SS-QBWJ",
         "name": "work-mac",
         "kind": "computer",
         "model": null,
@@ -137,8 +137,8 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=THG4-FXV9",
-    "version": "3f322957f2620b272ca3464846e258e9",
+    "url": "/device?code=W8SS-QBWJ",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

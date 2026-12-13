@@ -143,16 +143,16 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "35qyjpsh",
-            "hostname": "debitis-voluptatum-quia-quibusdam-commodi.yak.example.com",
-            "url": "https://debitis-voluptatum-quia-quibusdam-commodi.yak.example.com",
+            "id": "73mcxy1w",
+            "hostname": "commodi-fugiat-at-quia.yak.example.com",
+            "url": "https://commodi-fugiat-at-quia.yak.example.com",
             "repoSlug": "acme/site",
-            "branch": "quia-quibusdam-commodi",
+            "branch": "at-quia",
             "status": "running",
             "statusLabel": "Running",
             "tone": "ok",
-            "commit": "51158b8dd7",
-            "commitUrl": "https://github.com/acme/site/commit/51158b8dd7cdd0baee059e80ab1f2d7b032a55b8",
+            "commit": "57501e204f",
+            "commitUrl": "https://github.com/acme/site/commit/57501e204f5c9b74d3fe0408b25fb44549dc3a08",
             "templateVersion": 1,
             "repoTemplateVersion": 0,
             "lastAccessedAgo": "less than a minute ago",
@@ -176,8 +176,8 @@
         "logs": [],
         "pollInterval": 15000
     },
-    "url": "/deployments/35qyjpsh",
-    "version": "d55b55588ecf526fbefd39a9bce32863",
+    "url": "/deployments/73mcxy1w",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

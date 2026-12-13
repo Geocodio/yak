@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Jane Cooper",
-                "email": "hahn.frankie@example.com",
+                "email": "shaylee52@example.org",
                 "initials": "JC",
                 "isAdmin": false
             }
@@ -284,8 +284,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "9ac9c738-65e5-43ff-bffd-ad76dc1496d0",
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "uuid": "388f8d96-c2f3-47ef-a361-57cfac407e3d",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": null,
@@ -309,7 +309,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -349,7 +349,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "dc41faa3-aaa4-4dff-abe4-03db808bc4dc",
+                "uuid": "7b062a9b-19d2-49e3-b727-419733d4ca29",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -370,7 +370,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "5114d704-d4b5-4b07-81c2-0f85b12370be",
+                "sendKey": "04ac5613-62eb-4348-97aa-2b2d02073832",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -541,7 +541,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "vzrhxmf3": "message-9ac9c738-65e5-43ff-bffd-ad76dc1496d0"
+            "1pvkeh19": "message-388f8d96-c2f3-47ef-a361-57cfac407e3d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -601,7 +601,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -646,7 +646,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "9ac9c738-65e5-43ff-bffd-ad76dc1496d0",
+                        "uuid": "388f8d96-c2f3-47ef-a361-57cfac407e3d",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -707,7 +707,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "9ac9c738-65e5-43ff-bffd-ad76dc1496d0",
+                        "uuid": "388f8d96-c2f3-47ef-a361-57cfac407e3d",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -771,8 +771,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "fa7fa9711025223ffd3e4ec0f9077c85c0bc59fb",
-                "headSha": "6f3168f8e2482f78da473b3ba493fb4b19c6a552",
+                "baseSha": "e31256e41c3cb6bc73ae8194f5f191566e7eea8a",
+                "headSha": "016f9aeab6810630e10dc5f8b34f7bfe23be2c01",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -785,8 +785,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "fa7fa9711025223ffd3e4ec0f9077c85c0bc59fb",
-                        "headSha": "6f3168f8e2482f78da473b3ba493fb4b19c6a552",
+                        "baseSha": "e31256e41c3cb6bc73ae8194f5f191566e7eea8a",
+                        "headSha": "016f9aeab6810630e10dc5f8b34f7bfe23be2c01",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -937,7 +937,7 @@
                     "isMine": true,
                     "canEdit": false,
                     "author": null,
-                    "sendKey": "5114d704-d4b5-4b07-81c2-0f85b12370be",
+                    "sendKey": "04ac5613-62eb-4348-97aa-2b2d02073832",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": null,
                     "outcome": null,
@@ -963,7 +963,7 @@
                     "isMine": true,
                     "canEdit": false,
                     "author": null,
-                    "sendKey": "5114d704-d4b5-4b07-81c2-0f85b12370be",
+                    "sendKey": "04ac5613-62eb-4348-97aa-2b2d02073832",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": null,
                     "outcome": null,

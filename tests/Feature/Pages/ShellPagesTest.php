@@ -91,7 +91,7 @@ it('saves the thread log with threads of several sources', function (): void {
     $running = Thread::factory()->create(['public_id' => 'sentry01', 'title' => 'Sentry thread', 'source' => 'sentry', 'repo' => 'acme/api', 'last_activity_at' => now()->subHour()]);
     YakTask::factory()->running()->create(['thread_id' => $running->id]);
     Thread::factory()->create(['public_id' => 'linear01', 'title' => 'Linear thread', 'source' => 'linear', 'source_reference' => 'ENG-7', 'repo' => 'acme/app', 'last_activity_at' => now()]);
-    Thread::factory()->create(['public_id' => 'longtitle', 'title' => str_repeat('A very long thread title ', 12), 'repo' => 'acme/site', 'last_activity_at' => now()->subHours(2)]);
+    Thread::factory()->create(['public_id' => 'longname', 'title' => str_repeat('A very long thread title ', 12), 'repo' => 'acme/site', 'last_activity_at' => now()->subHours(2)]);
     Thread::factory()->private(User::factory()->create(['name' => 'Priya Shah']))->create(['title' => 'Priya private thread']);
     Thread::factory()->count(50)->create(['repo' => 'acme/site', 'last_activity_at' => now()->subDays(2)]);
     $this->actingAs($this->jane);
@@ -195,7 +195,7 @@ it('saves the answers of the command palette search', function (): void {
         Thread::factory()->private($this->jane)->create(['public_id' => $publicId, 'title' => $title, 'repo' => $repository->slug, 'created_by_user_id' => $this->jane->id]);
     }
     Thread::factory()->private($this->jane)->closed()->create(['public_id' => 'legacy01', 'title' => 'Retire the legacy exporter', 'repo' => $repository->slug, 'created_by_user_id' => $this->jane->id]);
-    $importer = Thread::factory()->private($this->jane)->create(['public_id' => 'importer1', 'title' => 'Speed up the importer', 'repo' => $repository->slug, 'created_by_user_id' => $this->jane->id]);
+    $importer = Thread::factory()->private($this->jane)->create(['public_id' => 'importer', 'title' => 'Speed up the importer', 'repo' => $repository->slug, 'created_by_user_id' => $this->jane->id]);
     ThreadRepository::factory()->create(['thread_id' => $importer->id, 'repo' => $repository->slug, 'pull_request_url' => 'https://github.com/acme/app/pull/12', 'pull_request_number' => 12]);
     $this->actingAs($this->jane);
 

@@ -218,7 +218,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "est-corporis-consequatur",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -322,10 +322,10 @@
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "sentry",
-                    "label": "Sentry",
-                    "reference": "RCI-5652",
-                    "url": "https://brakus.net/dicta-accusamus-non-laboriosam-ad.html"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -666,7 +666,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "d55b55588ecf526fbefd39a9bce32863",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -722,8 +722,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "c61bc130332dba1861033daf7ff0911de3707999",
-                "headSha": "ea9319199e7022315964f1546ac410c17ea5e20c",
+                "baseSha": "a582b7cc1e9063193685ba2d76a998530437d160",
+                "headSha": "b8b94265c12fa41a3ff250b7f39982b48bc40634",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 2,
@@ -736,8 +736,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "c61bc130332dba1861033daf7ff0911de3707999",
-                        "headSha": "ea9319199e7022315964f1546ac410c17ea5e20c",
+                        "baseSha": "a582b7cc1e9063193685ba2d76a998530437d160",
+                        "headSha": "b8b94265c12fa41a3ff250b7f39982b48bc40634",
                         "filesCount": 2,
                         "additions": 6,
                         "deletions": 2,
@@ -749,7 +749,7 @@
                     {
                         "id": 2,
                         "repo": "acme/app",
-                        "path": "src/fugiat-sit.php",
+                        "path": "src/culpa-odio.php",
                         "oldPath": null,
                         "status": "modified",
                         "additions": 3,
@@ -760,7 +760,7 @@
                     {
                         "id": 1,
                         "repo": "acme/app",
-                        "path": "src/ipsum-possimus-consequuntur.php",
+                        "path": "src/delectus-in.php",
                         "oldPath": null,
                         "status": "modified",
                         "additions": 3,
@@ -882,7 +882,7 @@
                 {
                     "id": 1,
                     "fromName": "builder",
-                    "toName": "quibusdam-itaque-ut-quia",
+                    "toName": "est-corporis-consequatur",
                     "kind": "failure",
                     "text": "Sub-thread builder failed before finishing.",
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -918,8 +918,8 @@
             ],
             "root": "/workspace",
             "changedPaths": [
-                "src/fugiat-sit.php",
-                "src/ipsum-possimus-consequuntur.php"
+                "src/culpa-odio.php",
+                "src/delectus-in.php"
             ],
             "addedPaths": []
         }

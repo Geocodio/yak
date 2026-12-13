@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Jane Cooper",
-                "email": "hahn.frankie@example.com",
+                "email": "shaylee52@example.org",
                 "initials": "JC",
                 "isAdmin": false
             }
@@ -32,7 +32,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -284,8 +284,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "c23b23c9-d9a8-44b2-805d-99d804e57149",
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "uuid": "44182387-da30-4fc8-b0af-81e01b874cb9",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": null,
@@ -309,7 +309,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -363,7 +363,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "a75f9e9a-1cf2-485f-b1f4-055cd12c3d1e",
+                "uuid": "a53a7eb7-e547-4ff1-a75a-ff580d9ae79a",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -384,7 +384,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "72a3e23f-7054-425f-9914-34372b3deeb2",
+                "sendKey": "6d3edd22-9fbc-4ff0-a7dc-3c36e7317e1a",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 16,
@@ -575,7 +575,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:31:02+00:00",
-            "errorLog": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -584,7 +584,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -602,7 +602,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "v0n992g7": "message-c23b23c9-d9a8-44b2-805d-99d804e57149"
+            "rnhe0mx9": "message-44182387-da30-4fc8-b0af-81e01b874cb9"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -725,7 +725,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -770,7 +770,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c23b23c9-d9a8-44b2-805d-99d804e57149",
+                        "uuid": "44182387-da30-4fc8-b0af-81e01b874cb9",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -831,7 +831,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c23b23c9-d9a8-44b2-805d-99d804e57149",
+                        "uuid": "44182387-da30-4fc8-b0af-81e01b874cb9",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -891,7 +891,7 @@
                     "sequence": 16,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a75f9e9a-1cf2-485f-b1f4-055cd12c3d1e",
+                        "uuid": "a53a7eb7-e547-4ff1-a75a-ff580d9ae79a",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -924,7 +924,7 @@
                     "sequence": 21,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a75f9e9a-1cf2-485f-b1f4-055cd12c3d1e",
+                        "uuid": "a53a7eb7-e547-4ff1-a75a-ff580d9ae79a",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -960,8 +960,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "f4b4c3538025ce7746c44e4eab4846b025fd47d2",
-                "headSha": "94ea09a58373e77711fa41b83fa946abca528580",
+                "baseSha": "35c148b272c6142abecc88231bb89316561d6777",
+                "headSha": "d18bbd311912eb8c6c339fc9d0c238d131751583",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -974,8 +974,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "f4b4c3538025ce7746c44e4eab4846b025fd47d2",
-                        "headSha": "94ea09a58373e77711fa41b83fa946abca528580",
+                        "baseSha": "35c148b272c6142abecc88231bb89316561d6777",
+                        "headSha": "d18bbd311912eb8c6c339fc9d0c238d131751583",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -1133,7 +1133,7 @@
                         "avatarUrl": null,
                         "colour": 2
                     },
-                    "sendKey": "72a3e23f-7054-425f-9914-34372b3deeb2",
+                    "sendKey": "6d3edd22-9fbc-4ff0-a7dc-3c36e7317e1a",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "done",
@@ -1166,7 +1166,7 @@
                         "avatarUrl": null,
                         "colour": 1
                     },
-                    "sendKey": "72a3e23f-7054-425f-9914-34372b3deeb2",
+                    "sendKey": "6d3edd22-9fbc-4ff0-a7dc-3c36e7317e1a",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "not_done",

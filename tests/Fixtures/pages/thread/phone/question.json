@@ -266,14 +266,14 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Tempore error rerum et autem sint.",
+                "text": "Et autem sint laboriosam et.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
-                    "key": "sentry",
-                    "label": "Sentry",
-                    "reference": "RCI-5652",
-                    "url": "https://brakus.net/dicta-accusamus-non-laboriosam-ad.html"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Tempore error rerum et autem sint.</p>\n",
+                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -405,7 +405,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "vbedrpv7",
+            "taskId": "91hy57nn",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -570,7 +570,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

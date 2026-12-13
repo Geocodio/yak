@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "hahn.frankie@example.com",
+                "email": "shaylee52@example.org",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -32,7 +32,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -316,8 +316,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "89efb3bc-b795-4df3-80c9-9f9d07db60c3",
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "uuid": "62643879-b590-488e-9030-8573a31da3e9",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -346,7 +346,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -357,7 +357,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ca65ef18-0c2d-479c-8dc8-f72889fed018",
+                "uuid": "4d7445b2-b75c-4fbe-a312-fb72e80c5c9d",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -569,7 +569,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:33:02+00:00",
-            "errorLog": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -578,7 +578,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -596,7 +596,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "pjptgtr7": "message-89efb3bc-b795-4df3-80c9-9f9d07db60c3"
+            "1tqjpf98": "message-62643879-b590-488e-9030-8573a31da3e9"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -719,7 +719,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -764,7 +764,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "89efb3bc-b795-4df3-80c9-9f9d07db60c3",
+                        "uuid": "62643879-b590-488e-9030-8573a31da3e9",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -825,7 +825,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "89efb3bc-b795-4df3-80c9-9f9d07db60c3",
+                        "uuid": "62643879-b590-488e-9030-8573a31da3e9",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -871,7 +871,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "ca65ef18-0c2d-479c-8dc8-f72889fed018",
+                        "uuid": "4d7445b2-b75c-4fbe-a312-fb72e80c5c9d",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -904,7 +904,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "ca65ef18-0c2d-479c-8dc8-f72889fed018",
+                        "uuid": "4d7445b2-b75c-4fbe-a312-fb72e80c5c9d",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"
@@ -1069,7 +1069,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],

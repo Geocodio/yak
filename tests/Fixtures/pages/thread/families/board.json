@@ -322,7 +322,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "non-enim-enim-cumque",
+            "name": "cupiditate-laudantium",
             "title": "Add the export",
             "repo": "acme/app",
             "kind": "general",
@@ -403,7 +403,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "debitis voluptatum",
+            "accountName": "quibusdam commodi",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -431,7 +431,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Quae ut sit illo facilis accusamus.",
+                "text": "Consequatur earum aut consectetur cupiditate quae ut sit.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -460,7 +460,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Quae ut sit illo facilis accusamus.</p>\n",
+                "bodyHtml": "<p>Consequatur earum aut consectetur cupiditate quae ut sit.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -540,7 +540,7 @@
                     "older": []
                 }
             ],
-            "accountName": "debitis voluptatum",
+            "accountName": "quibusdam commodi",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -966,7 +966,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -1002,7 +1002,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "1xv6ypdz",
+                        "childThreadId": "ygcxc6c6",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1025,7 +1025,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "7syhyzqm",
+                        "childThreadId": "t8vxx7cs",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1048,7 +1048,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "4sk2jmg5",
+                        "childThreadId": "0n7j3smz",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1122,7 +1122,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "debitis voluptatum",
+                "name": "quibusdam commodi",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -1295,7 +1295,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "debitis voluptatum",
+            "parentAccountName": "quibusdam commodi",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,
@@ -1306,7 +1306,7 @@
                 {
                     "id": 1,
                     "fromName": "api",
-                    "toName": "non-enim-enim-cumque",
+                    "toName": "cupiditate-laudantium",
                     "kind": "result",
                     "text": "The export route pages by cursor.",
                     "createdAt": "2026-03-02T09:22:00+00:00"
@@ -1314,7 +1314,7 @@
                 {
                     "id": 2,
                     "fromName": "docs",
-                    "toName": "non-enim-enim-cumque",
+                    "toName": "cupiditate-laudantium",
                     "kind": "failure",
                     "text": "The link checker found 3 broken links.",
                     "createdAt": "2026-03-02T09:18:00+00:00"

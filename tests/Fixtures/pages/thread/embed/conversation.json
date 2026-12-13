@@ -127,13 +127,13 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "bc95a1ab-2553-3190-b9c1-2661a9aea85d",
+                "uuid": "89079764-f041-395d-9c37-d1d2bed08f98",
                 "text": "Read [File #1] first",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "slack",
-                    "label": "Slack",
+                    "key": "cli",
+                    "label": "CLI",
                     "reference": null,
                     "url": null
                 },
@@ -163,12 +163,12 @@
                         "id": 1,
                         "name": "archive.zip",
                         "reference": "File #1",
-                        "url": "http://yak.test/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
                         "mimeType": "application/zip",
                         "size": 1938649,
                         "isImage": false,
                         "previewKind": null,
-                        "downloadUrl": "http://yak.test/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
                     }
                 ],
                 "attachmentIds": [
@@ -213,7 +213,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "http://yak.test/artifacts/hn19x87s/walkthrough.mp4?expires=1773050400&signature=9a1d8a5a839bddf239867c456aee5d7ffa3573ed3922b6b1f8fce4ae0f50454c",
+                "url": "/artifacts/heaqrkvz/walkthrough.mp4?expires=1773050400&signature=514b76343eee942f0acf94e7e759c43e2c7da821f0fbb4740afb9cca3c0866f6",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -230,11 +230,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9QX6J6J3PTPJ969TEBVCF3E",
+                "id": "01M9R21QEWAD5VS91DEDTHAWXX",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "http://yak.test/files/01M9QX6J6J3PTPJ969TEBVCF3E",
+                "url": "/files/01M9R21QEWAD5VS91DEDTHAWXX",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -345,7 +345,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "hakvpjbw",
+            "taskId": "cv4eqynw",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -460,7 +460,7 @@
             "stepCount": 3,
             "attempts": null,
             "durationSeconds": 60,
-            "costUsd": 0.9314,
+            "costUsd": 3.0346,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:20:00+00:00",
@@ -485,7 +485,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "hn19x87s": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
+            "heaqrkvz": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -599,7 +599,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

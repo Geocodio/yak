@@ -266,7 +266,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Tempore error rerum et autem sint.",
+                "text": "Et autem sint laboriosam et.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Tempore error rerum et autem sint.</p>\n",
+                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -306,11 +306,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R06YXWBWKM82P3V8QDXYCX",
+                "id": "01M9R21TBGZK8GVKTXDCTPGF4M",
                 "name": "report.html",
                 "kind": "report",
-                "sizeBytes": 569530,
-                "url": "/files/01M9R06YXWBWKM82P3V8QDXYCX",
+                "sizeBytes": 15594,
+                "url": "/files/01M9R21TBGZK8GVKTXDCTPGF4M",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -560,7 +560,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

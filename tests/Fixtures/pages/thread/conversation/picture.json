@@ -303,12 +303,12 @@
                         "id": 1,
                         "name": "bug.png",
                         "reference": "Image #1",
-                        "url": "http://yak.test/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
                         "mimeType": "image/png",
                         "size": 557170,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
                     }
                 ],
                 "attachmentIds": [
@@ -587,7 +587,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

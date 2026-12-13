@@ -267,7 +267,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1073173e-49f1-3387-9f23-6e6b30f1d2ba",
+                "uuid": "bc95a1ab-2553-3190-b9c1-2661a9aea85d",
                 "text": "It breaks like [Image #1], see [File #2] and [File #3]",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -303,34 +303,34 @@
                         "id": 1,
                         "name": "bug.png",
                         "reference": "Image #1",
-                        "url": "http://yak.test/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
                         "mimeType": "image/png",
-                        "size": 744201,
+                        "size": 1938649,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "http://yak.test/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
                     },
                     {
                         "id": 2,
                         "name": "worker.log",
                         "reference": "File #2",
-                        "url": "http://yak.test/task-attachments/2?expires=1772532000&signature=71005db91860a2a0374ab10c1164412514a4b18024bbfe449904c944d5842aa1",
+                        "url": "/task-attachments/2?expires=1772532000&signature=71005db91860a2a0374ab10c1164412514a4b18024bbfe449904c944d5842aa1",
                         "mimeType": "text/plain",
-                        "size": 1471017,
+                        "size": 749958,
                         "isImage": false,
                         "previewKind": "text",
-                        "downloadUrl": "http://yak.test/task-attachments/2?download=1&expires=1772532000&signature=c212361a386666039bb673b9600d47265b769f36095b7da2441c07a7ab8c384c"
+                        "downloadUrl": "/task-attachments/2?download=1&expires=1772532000&signature=c212361a386666039bb673b9600d47265b769f36095b7da2441c07a7ab8c384c"
                     },
                     {
                         "id": 3,
                         "name": "Invoice.php",
                         "reference": "File #3",
-                        "url": "http://yak.test/task-attachments/3?expires=1772532000&signature=57e04608085bf6fda0056d9ed0d3d75c4ad65548df16fd7e416f3fec8b06668c",
+                        "url": "/task-attachments/3?expires=1772532000&signature=57e04608085bf6fda0056d9ed0d3d75c4ad65548df16fd7e416f3fec8b06668c",
                         "mimeType": "text/x-php",
-                        "size": 749958,
+                        "size": 1657024,
                         "isImage": false,
                         "previewKind": "text",
-                        "downloadUrl": "http://yak.test/task-attachments/3?download=1&expires=1772532000&signature=1822a98fd33230a45b3a7c93ba2287b35e769e8a3f4206beab876e216d30d916"
+                        "downloadUrl": "/task-attachments/3?download=1&expires=1772532000&signature=1822a98fd33230a45b3a7c93ba2287b35e769e8a3f4206beab876e216d30d916"
                     }
                 ],
                 "attachmentIds": [
@@ -469,10 +469,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 1,
-            "stepCount": 50,
+            "stepCount": 105,
             "attempts": null,
-            "durationSeconds": 585,
-            "costUsd": 3.5936,
+            "durationSeconds": 859,
+            "costUsd": 0.9314,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:10:00+00:00",
@@ -497,7 +497,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "e1j8e431": "message-1073173e-49f1-3387-9f23-6e6b30f1d2ba"
+            "q4cjyq9v": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -541,7 +541,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

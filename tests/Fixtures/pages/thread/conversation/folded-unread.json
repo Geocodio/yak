@@ -344,7 +344,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "74aac989-16a8-3738-90c1-93b411da7753",
+                "uuid": "06baf8bb-7e70-342d-ae11-f603944fb749",
                 "text": "And the test?",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -573,10 +573,10 @@
         },
         "runDetails": {
             "runCount": 3,
-            "stepCount": 187,
+            "stepCount": 197,
             "attempts": null,
-            "durationSeconds": 1177,
-            "costUsd": 5.6567,
+            "durationSeconds": 1709,
+            "costUsd": 5.743600000000001,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -654,8 +654,8 @@
             {
                 "runId": "3",
                 "afterSequence": 48,
-                "durationSeconds": 140,
-                "stepCount": 95,
+                "durationSeconds": 672,
+                "stepCount": 105,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -732,7 +732,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

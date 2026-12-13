@@ -117,7 +117,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "voluptatem quis",
+            "accountName": "qui itaque",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -149,10 +149,10 @@
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "linear",
-                    "label": "Linear",
-                    "reference": "ABV-1452",
-                    "url": "http://dietrich.com/illo-facilis-accusamus-ex-voluptatem-et"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -254,7 +254,7 @@
                     "older": []
                 }
             ],
-            "accountName": "voluptatem quis",
+            "accountName": "qui itaque",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -680,7 +680,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -716,7 +716,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "qcw5pfhm",
+                        "childThreadId": "vwb99sx0",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -739,7 +739,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "6vqa027w",
+                        "childThreadId": "y7yzw2nv",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -762,7 +762,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0mvy7b9p",
+                        "childThreadId": "gde781a8",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -967,7 +967,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "voluptatem quis",
+            "parentAccountName": "qui itaque",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,

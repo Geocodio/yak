@@ -12,7 +12,7 @@ use PHPUnit\Framework\Assert;
  */
 class SavedPage
 {
-    /** Fixed time and fixed sample values, so that saving a page again changes only what really changed. */
+    /** Fixed time and fixed sample values, so that a page that is saved again differs only in its ids and in what really changed. */
     public static function start(): void
     {
         test()->travelTo('2026-03-02 09:30:00');

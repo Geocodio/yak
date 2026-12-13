@@ -266,14 +266,14 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "sentry",
-                    "label": "Sentry",
-                    "reference": "PNC-9031",
-                    "url": "http://www.kris.com/et-consequatur-enim-excepturi-quo-dolor-et-officiis"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -499,7 +499,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

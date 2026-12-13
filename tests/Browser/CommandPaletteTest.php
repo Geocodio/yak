@@ -9,6 +9,12 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadSandbox;
 
+require_once __DIR__ . '/../Feature/Threads/Realtime/RealtimeRedis.php';
+
+// Closing a thread tells the broker, which lives in redis.
+beforeEach(fn () => useThrowawayRedis());
+afterEach(fn () => stopThrowawayRedis());
+
 it('finds a thread by its title, opens it, and closes it from the palette after a question', function () {
     $owner = User::factory()->create();
     $this->actingAs($owner);
@@ -39,8 +45,9 @@ it('finds a thread by its title, opens it, and closes it from the palette after 
         ->keys('[data-testid="app-palette"]', 'Enter')
         ->assertSee('Close this thread?')
         ->click('[data-testid="palette-confirm-accept"]')
-        ->assertMissing('[data-testid="app-palette"]')
-        ->refresh()
+        ->assertSee('Thread closed.')
+        ->assertPathIs('/')
+        ->navigate(route('threads.show', $thread))
         ->assertPresent('[data-testid="thread-menu"]')
         ->keys('[data-testid="app-shell"]', ['Meta+k'])
         ->type('[data-testid="app-palette"]', 'thread')

@@ -146,13 +146,13 @@
             "current_page": 1,
             "data": [
                 {
-                    "id": "stpky9d4",
+                    "id": "xwmtx7mw",
                     "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
                     "branch": "yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14",
                     "status": "pending",
                     "statusLabel": "Pending",
                     "tone": "info",
-                    "hostname": "id-sint-repellat-repudiandae-velit.yak.example.com",
+                    "hostname": "deserunt-aut-neque.yak.example.com",
                     "lastAccessedAgo": null,
                     "longLived": true,
                     "hibernatesAfter": "3 days"
@@ -194,7 +194,7 @@
         }
     },
     "url": "/deployments",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

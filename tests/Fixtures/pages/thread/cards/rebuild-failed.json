@@ -200,8 +200,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "waking_sandbox",
-                "url": "https://t-dkghxjm0zt.yak.example.com/",
-                "host": "t-dkghxjm0zt.yak.example.com",
+                "url": "https://t-yssp9mq6ut.yak.example.com/",
+                "host": "t-yssp9mq6ut.yak.example.com",
                 "repoLabel": "acme/site",
                 "canRestore": false,
                 "safariFallback": true,
@@ -210,7 +210,7 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-dkghxjm0zt.yak.example.com/",
+                        "url": "https://t-yssp9mq6ut.yak.example.com/",
                         "state": "waking_sandbox",
                         "canRestore": false
                     }
@@ -538,7 +538,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

@@ -418,10 +418,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 1,
-            "stepCount": 50,
+            "stepCount": 105,
             "attempts": null,
-            "durationSeconds": 585,
-            "costUsd": 3.5936,
+            "durationSeconds": 859,
+            "costUsd": 0.9314,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:10:00+00:00",
@@ -488,7 +488,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

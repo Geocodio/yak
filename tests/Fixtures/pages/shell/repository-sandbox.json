@@ -6,7 +6,7 @@
             "user": {
                 "id": 2,
                 "name": "Priya Shah",
-                "email": "bruen.genesis@example.net",
+                "email": "yhoppe@example.org",
                 "initials": "PS",
                 "isAdmin": true
             }
@@ -209,9 +209,9 @@
             {
                 "status": "failed",
                 "id": "setup-row-link",
-                "url": "/repos/acme/api/runs/xyq74d84",
+                "url": "/repos/acme/api/runs/zgydske7",
                 "startedAgo": "0 seconds ago",
-                "duration": "2m"
+                "duration": "1m"
             }
         ],
         "stats": {
@@ -258,7 +258,7 @@
         }
     },
     "url": "/repos/acme/api/settings/sandbox",
-    "version": "d55b55588ecf526fbefd39a9bce32863",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

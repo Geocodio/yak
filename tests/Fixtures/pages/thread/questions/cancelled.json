@@ -17,7 +17,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "512f22d5-fa41-4364-8bec-ede34d0b3fc5"
+            "id": "823c0178-42a5-4c59-b49b-90fd83798e3d"
         },
         "embed": null,
         "threadList": {
@@ -322,7 +322,7 @@
                 },
                 "noteSet": null,
                 "decision": null,
-                "uuid": "4564b053-2db1-4954-9d09-0f0b35783661",
+                "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
                 "text": "Cancelled the questions",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -540,10 +540,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 56,
+            "stepCount": 29,
             "attempts": null,
-            "durationSeconds": 597,
-            "costUsd": 2.7708,
+            "durationSeconds": 321,
+            "costUsd": 1.2276,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -575,8 +575,8 @@
             {
                 "runId": "1",
                 "afterSequence": 5,
-                "durationSeconds": 597,
-                "stepCount": 56,
+                "durationSeconds": 321,
+                "stepCount": 29,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": true,
@@ -626,7 +626,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -670,7 +670,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "4564b053-2db1-4954-9d09-0f0b35783661",
+                        "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

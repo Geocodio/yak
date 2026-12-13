@@ -91,6 +91,8 @@ test.describe('a reader who has read the thread', () => {
 
             for (let click = 0; click < 2; click++) {
                 await button.click();
+                // The page reads its new height when it is drawn. Its own observers are older, so they have run when this one does.
+                await page.evaluate(() => new Promise<void>((resolve) => new ResizeObserver(() => resolve()).observe(document.body)));
                 // Let the follow of new content resume, as a reader would see it.
                 await page.clock.fastForward(1500);
                 expect(await top()).toBe(before);

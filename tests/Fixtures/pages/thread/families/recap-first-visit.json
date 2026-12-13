@@ -6,7 +6,7 @@
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "stone82@example.org",
+                "email": "elna.hauck@example.com",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -127,8 +127,8 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
-            "title": "Libero cupiditate laudantium itaque.",
+            "name": "ab-adipisci-veniam",
+            "title": "Totam necessitatibus soluta.",
             "repo": "acme/widgets",
             "kind": "general",
             "status": "open",
@@ -159,7 +159,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Libero cupiditate laudantium itaque.",
+                        "title": "Totam necessitatibus soluta.",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -231,8 +231,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "14866dec-3ad4-4c38-9278-b1b67ad4a432",
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "uuid": "daa29aa2-d95c-4cee-bdbb-c746e83b1579",
+                "text": "Adipisci quos iure non qui vitae quia consequatur.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -261,7 +261,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Adipisci quos iure non qui vitae quia consequatur.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -448,7 +448,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "errorLog": "Repository 'maxime-reprehenderit' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -457,7 +457,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "detail": "Repository 'maxime-reprehenderit' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -475,7 +475,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "fxhfch06": "message-14866dec-3ad4-4c38-9278-b1b67ad4a432"
+            "97by69aa": "message-daa29aa2-d95c-4cee-bdbb-c746e83b1579"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -576,7 +576,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -621,7 +621,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "14866dec-3ad4-4c38-9278-b1b67ad4a432",
+                        "uuid": "daa29aa2-d95c-4cee-bdbb-c746e83b1579",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -682,7 +682,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "14866dec-3ad4-4c38-9278-b1b67ad4a432",
+                        "uuid": "daa29aa2-d95c-4cee-bdbb-c746e83b1579",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

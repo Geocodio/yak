@@ -176,7 +176,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
+            "name": "quibusdam-laboriosam-ipsa-quia",
             "title": "Plan the contacts screens",
             "repo": "acme/app",
             "kind": "general",
@@ -251,7 +251,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "voluptatum eum",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -279,11 +279,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9QZ759TJ4DB2R72W0FCWJGC",
+                "id": "01M9R21M8XEP9SFBYRZWWYYSSK",
                 "name": "flow.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9QZ759TJ4DB2R72W0FCWJGC",
+                "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSK",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -294,11 +294,11 @@
                 "versions": []
             },
             {
-                "id": "01M9QZ759VA6XEN0062JACQH1D",
+                "id": "01M9R21M8XEP9SFBYRZWWYYSSM",
                 "name": "b.html",
                 "kind": "report",
                 "sizeBytes": 2048,
-                "url": "/files/01M9QZ759VA6XEN0062JACQH1D",
+                "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSM",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -309,11 +309,11 @@
                 "versions": []
             },
             {
-                "id": "01M9QZ759VA6XEN0062JACQH1E",
+                "id": "01M9R21M8YWAHDMW8GZ6TT30EN",
                 "name": "c.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01M9QZ759VA6XEN0062JACQH1E",
+                "url": "/files/01M9R21M8YWAHDMW8GZ6TT30EN",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -394,7 +394,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "voluptatum eum",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -429,7 +429,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "d2ea8gzc",
+            "taskId": "ca3fsr4h",
             "expiresAt": null,
             "questions": [
                 {
@@ -439,12 +439,12 @@
                     "multiSelect": false,
                     "context": [
                         {
-                            "id": "01M9QZ759TJ4DB2R72W0FCWJGC",
+                            "id": "01M9R21M8XEP9SFBYRZWWYYSSK",
                             "name": "flow.png",
                             "alt": "Flow today",
                             "kind": "image",
-                            "url": "/files/01M9QZ759TJ4DB2R72W0FCWJGC",
-                            "rawUrl": "/files/01M9QZ759TJ4DB2R72W0FCWJGC/raw"
+                            "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSK",
+                            "rawUrl": "/files/01M9R21M8XEP9SFBYRZWWYYSSK/raw"
                         }
                     ],
                     "options": [
@@ -459,12 +459,12 @@
                             "description": "A mockup",
                             "attachments": [
                                 {
-                                    "id": "01M9QZ759VA6XEN0062JACQH1D",
+                                    "id": "01M9R21M8XEP9SFBYRZWWYYSSM",
                                     "name": "b.html",
                                     "alt": "Bravo mockup",
                                     "kind": "report",
-                                    "url": "/files/01M9QZ759VA6XEN0062JACQH1D",
-                                    "rawUrl": "/files/01M9QZ759VA6XEN0062JACQH1D/raw"
+                                    "url": "/files/01M9R21M8XEP9SFBYRZWWYYSSM",
+                                    "rawUrl": "/files/01M9R21M8XEP9SFBYRZWWYYSSM/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -474,12 +474,12 @@
                             "description": "A chart",
                             "attachments": [
                                 {
-                                    "id": "01M9QZ759VA6XEN0062JACQH1E",
+                                    "id": "01M9R21M8YWAHDMW8GZ6TT30EN",
                                     "name": "c.png",
                                     "alt": "Charlie chart",
                                     "kind": "image",
-                                    "url": "/files/01M9QZ759VA6XEN0062JACQH1E",
-                                    "rawUrl": "/files/01M9QZ759VA6XEN0062JACQH1E/raw"
+                                    "url": "/files/01M9R21M8YWAHDMW8GZ6TT30EN",
+                                    "rawUrl": "/files/01M9R21M8YWAHDMW8GZ6TT30EN/raw"
                                 }
                             ],
                             "previewHtml": null
@@ -557,10 +557,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 56,
+            "stepCount": 113,
             "attempts": null,
-            "durationSeconds": 597,
-            "costUsd": 2.7708,
+            "durationSeconds": 345,
+            "costUsd": 1.0931,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -627,7 +627,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -688,7 +688,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "voluptatum eum",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -786,7 +786,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "voluptatum eum",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

@@ -6,7 +6,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "hahn.frankie@example.com",
+                "email": "shaylee52@example.org",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -32,7 +32,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -316,8 +316,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "34dc3f57-fc43-4176-b20a-6cadf533907a",
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "uuid": "f14809a3-3646-4634-8386-2d6108265924",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -346,7 +346,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -357,7 +357,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "32f1bd17-8843-41c8-90fa-aae591789366",
+                "uuid": "2da61510-0310-4aea-8b93-8c2760f92d82",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -569,7 +569,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:33:02+00:00",
-            "errorLog": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -578,7 +578,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -596,7 +596,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "np5p0qqb": "message-34dc3f57-fc43-4176-b20a-6cadf533907a"
+            "bqzyw6mf": "message-f14809a3-3646-4634-8386-2d6108265924"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -803,7 +803,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -848,7 +848,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "34dc3f57-fc43-4176-b20a-6cadf533907a",
+                        "uuid": "f14809a3-3646-4634-8386-2d6108265924",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -909,7 +909,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "34dc3f57-fc43-4176-b20a-6cadf533907a",
+                        "uuid": "f14809a3-3646-4634-8386-2d6108265924",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -955,7 +955,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "32f1bd17-8843-41c8-90fa-aae591789366",
+                        "uuid": "2da61510-0310-4aea-8b93-8c2760f92d82",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -988,7 +988,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "32f1bd17-8843-41c8-90fa-aae591789366",
+                        "uuid": "2da61510-0310-4aea-8b93-8c2760f92d82",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

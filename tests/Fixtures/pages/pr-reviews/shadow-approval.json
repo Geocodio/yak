@@ -193,16 +193,16 @@
         },
         "runs": [
             {
-                "id": "x57nz8gc",
+                "id": "92skjfkf",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:30:00+00:00",
-                "commit": "c2a4dd0",
+                "commit": "addea58",
                 "model": null,
                 "stepCount": 0,
                 "durationSeconds": 0,
                 "costUsd": 0,
-                "verdict": "<p>Dolor et officiis minima.</p>\n",
+                "verdict": "<p>Minima et consequatur earum aut consectetur.</p>\n",
                 "counts": {
                     "mustFix": 0,
                     "shouldFix": 0,
@@ -235,14 +235,14 @@
                         "shouldFix": 0,
                         "consider": 0
                     },
-                    "summaryHtml": "<p>Dolor et officiis minima.</p>\n",
+                    "summaryHtml": "<p>Minima et consequatur earum aut consectetur.</p>\n",
                     "comments": []
                 },
                 "error": null,
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "http://yak.test/pr-reviews/for/acme/api/50/runs/x57nz8gc/log",
+                "logUrl": "/pr-reviews/for/acme/api/50/runs/92skjfkf/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": null
@@ -275,7 +275,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/api/50",
-    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

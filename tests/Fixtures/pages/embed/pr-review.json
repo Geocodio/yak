@@ -37,7 +37,7 @@
         "pr": {
             "repoSlug": "acme/app",
             "number": 17,
-            "title": "Et autem sint laboriosam et.",
+            "title": "Sint laboriosam et aut.",
             "url": "https://github.com/acme/app/pull/17"
         },
         "runs": [],
@@ -71,7 +71,7 @@
         }
     },
     "url": "/app/embed/pr-reviews/acme/app/17",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

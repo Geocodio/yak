@@ -267,7 +267,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "dbd47e5f-4a79-42c6-90fc-c7357efe1ce5",
+                "uuid": "f87ceba2-18b6-44e8-b8b9-66ac67868795",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -308,12 +308,12 @@
             "number": 1,
             "nextNumber": 2,
             "anchorSequence": null,
-            "recordedAt": "2026-12-13T15:01:46+00:00",
+            "recordedAt": "2026-12-13T15:58:51+00:00",
             "isOutdated": false,
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "http://yak.test/artifacts/task0001/cut.mp4?expires=1773050400&signature=dd9af221d4c558945d45e0ef5c2951f4cec64e2bada8a9111a50728b994e059b",
+                "url": "/artifacts/task0001/cut.mp4?expires=1773050400&signature=dd9af221d4c558945d45e0ef5c2951f4cec64e2bada8a9111a50728b994e059b",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -526,7 +526,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-dbd47e5f-4a79-42c6-90fc-c7357efe1ce5"
+            "task0001": "message-f87ceba2-18b6-44e8-b8b9-66ac67868795"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -570,7 +570,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6803cf65a31c25e069eafdd2a5d2bea9",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

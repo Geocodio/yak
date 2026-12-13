@@ -176,7 +176,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quis-a-eius-sed-aut",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -251,7 +251,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "recusandae dicta",
+            "accountName": "aut ipsum",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -277,7 +277,7 @@
                 "id": "queued-message-1",
                 "noteSet": null,
                 "decision": null,
-                "uuid": "3530fa14-f484-4585-a795-d0e2184a98e3",
+                "uuid": "eb8c0e06-aff1-4807-a10c-fd0bac579d68",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -382,7 +382,7 @@
                     "older": []
                 }
             ],
-            "accountName": "recusandae dicta",
+            "accountName": "aut ipsum",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -441,10 +441,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 1,
-            "stepCount": 108,
+            "stepCount": 95,
             "attempts": null,
-            "durationSeconds": 734,
-            "costUsd": 3.9663,
+            "durationSeconds": 140,
+            "costUsd": 2.4837,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -539,7 +539,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -584,7 +584,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "recusandae dicta",
+                "name": "aut ipsum",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -682,7 +682,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "recusandae dicta",
+            "parentAccountName": "aut ipsum",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

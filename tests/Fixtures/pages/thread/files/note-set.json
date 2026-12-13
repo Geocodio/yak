@@ -257,7 +257,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "sit ratione",
+            "accountName": "aliquam fugiat",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -286,15 +286,15 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "01a9daaa-cdd9-3115-841c-d748dacaf9e5",
+                "uuid": "e230434e-9ea6-3df5-a8f1-f72a4266d565",
                 "text": "Fix the login redirect",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
-                    "key": "linear",
-                    "label": "Linear",
-                    "reference": "ATL-2537",
-                    "url": "http://www.dach.biz/error-rerum-et-autem"
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
                 },
                 "isReply": false,
                 "author": {
@@ -372,7 +372,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "cffd13b2-b979-442e-b11c-5e5a81f5ccf2",
+                "uuid": "d7657265-c9b3-4af4-83a8-e87392df0bf3",
                 "text": "Notes for Yak\n1. board.html, “Meridian Clinics”: Make this card wider.\n2. Running app /, “Call with Marta Visser”: Add the call date here.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -558,7 +558,7 @@
                     "older": []
                 }
             ],
-            "accountName": "sit ratione",
+            "accountName": "aliquam fugiat",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -679,10 +679,10 @@
         },
         "runDetails": {
             "runCount": 3,
-            "stepCount": 119,
+            "stepCount": 108,
             "attempts": null,
-            "durationSeconds": 446,
-            "costUsd": 4.214,
+            "durationSeconds": 1813,
+            "costUsd": 4.5457,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -711,7 +711,7 @@
             "repositorySlug": null
         },
         "turnAnchors": {
-            "task0001": "message-01a9daaa-cdd9-3115-841c-d748dacaf9e5"
+            "task0001": "message-e230434e-9ea6-3df5-a8f1-f72a4266d565"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -720,8 +720,8 @@
             {
                 "runId": "1",
                 "afterSequence": 3,
-                "durationSeconds": 261,
-                "stepCount": 58,
+                "durationSeconds": 924,
+                "stepCount": 24,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -742,8 +742,8 @@
             {
                 "runId": "2",
                 "afterSequence": 7,
-                "durationSeconds": 184,
-                "stepCount": 61,
+                "durationSeconds": 888,
+                "stepCount": 84,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -834,7 +834,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -929,10 +929,10 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "sit ratione",
+                "name": "aliquam fugiat",
                 "kind": "setup_token",
                 "isYours": false,
-                "ownerName": "Wilburn Nicolas",
+                "ownerName": "Soledad Olson",
                 "isShared": true
             },
             "model": "sonnet",
@@ -1041,7 +1041,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "sit ratione",
+            "parentAccountName": "aliquam fugiat",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,

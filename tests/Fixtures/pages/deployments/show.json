@@ -143,9 +143,9 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "stpky9d4",
-            "hostname": "id-sint-repellat-repudiandae-velit.yak.example.com",
-            "url": "https://id-sint-repellat-repudiandae-velit.yak.example.com",
+            "id": "xwmtx7mw",
+            "hostname": "deserunt-aut-neque.yak.example.com",
+            "url": "https://deserunt-aut-neque.yak.example.com",
             "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
             "branch": "yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14",
             "status": "pending",
@@ -176,8 +176,8 @@
         "logs": [],
         "pollInterval": 2000
     },
-    "url": "/deployments/stpky9d4",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "url": "/deployments/xwmtx7mw",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

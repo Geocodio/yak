@@ -36,8 +36,8 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-laboriosam-et-aut-wlbxjd",
-            "title": "Sint laboriosam et aut.",
+            "name": "tempore-error-rerum-et-autem-sint-bcg3kr",
+            "title": "Tempore error rerum et autem sint.",
             "repo": "acme/app",
             "kind": "general",
             "status": "open",
@@ -74,7 +74,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Sint laboriosam et aut.",
+                        "title": "Tempore error rerum et autem sint.",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -132,7 +132,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Sint laboriosam et aut.",
+                "text": "Tempore error rerum et autem sint.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": null,
@@ -156,7 +156,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Sint laboriosam et aut.</p>\n",
+                "bodyHtml": "<p>Tempore error rerum et autem sint.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -352,7 +352,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "CI failed twice on the same test.",
-            "detail": "Consequuntur aliquam fugiat sit ratione. Aut aut necessitatibus adipisci nihil. Dolorem aliquid sint aut iure voluptates fuga libero cupiditate. Itaque non enim enim cumque quasi corporis impedit.",
+            "detail": "Aut ipsum possimus consequuntur aliquam fugiat sit ratione. Aut aut necessitatibus adipisci nihil. Dolorem aliquid sint aut iure voluptates fuga libero cupiditate.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -414,7 +414,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "599ca782f2de266a93310ff2174b1627",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

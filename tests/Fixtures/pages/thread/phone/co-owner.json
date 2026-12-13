@@ -211,7 +211,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "ipsum-iusto-corrupti",
+            "name": "soluta-fugiat-excepturi",
             "title": "Held thread",
             "repo": "acme/app",
             "kind": "general",
@@ -306,7 +306,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "6951a5c9-7a4d-3dd4-809a-4b416be90087",
+                "uuid": "51f77d1a-4729-30c5-86b3-8debb08216b8",
                 "text": "Delete the importer and the code only it used. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. ",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -546,10 +546,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 101,
+            "stepCount": 34,
             "attempts": null,
-            "durationSeconds": 385,
-            "costUsd": 1.2603,
+            "durationSeconds": 628,
+            "costUsd": 1.0206,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T08:30:00+00:00",
@@ -621,7 +621,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "kxtxhqj0": "message-6951a5c9-7a4d-3dd4-809a-4b416be90087"
+            "8en5qxps": "message-51f77d1a-4729-30c5-86b3-8debb08216b8"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -630,8 +630,8 @@
             {
                 "runId": "2",
                 "afterSequence": 21,
-                "durationSeconds": 385,
-                "stepCount": 101,
+                "durationSeconds": 628,
+                "stepCount": 34,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -681,7 +681,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

@@ -6,7 +6,7 @@
             "user": {
                 "id": 4,
                 "name": "Jonas Lund",
-                "email": "beth.ebert@example.com",
+                "email": "carroll.ali@example.org",
                 "initials": "JL",
                 "isAdmin": false
             }
@@ -231,8 +231,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "58727ba8-e1d1-494c-8e4b-bbb6de5a88b2",
-                "text": "Et consequatur earum aut consectetur cupiditate quae.",
+                "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -261,7 +261,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Et consequatur earum aut consectetur cupiditate quae.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -272,7 +272,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "2f6a4819-5f1a-481d-87e1-6a5a2cf30d10",
+                "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -493,7 +493,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-cumque-quasi' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -511,7 +511,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "9g3che9d": "message-58727ba8-e1d1-494c-8e4b-bbb6de5a88b2"
+            "d0xpak41": "message-150a0e6c-b695-4fa3-819b-7c443e59f044"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -686,7 +686,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "0e6a786299258f4f7321b9fb1b6f50c7",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -731,7 +731,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "58727ba8-e1d1-494c-8e4b-bbb6de5a88b2",
+                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -792,7 +792,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "58727ba8-e1d1-494c-8e4b-bbb6de5a88b2",
+                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -871,7 +871,7 @@
                     "sequence": 14,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2f6a4819-5f1a-481d-87e1-6a5a2cf30d10",
+                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -917,7 +917,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "2f6a4819-5f1a-481d-87e1-6a5a2cf30d10",
+                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"

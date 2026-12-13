@@ -264,7 +264,7 @@
                 "id": "queued-message-1",
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f7ed2314-0085-4002-925e-21697f8ce04a",
+                "uuid": "ce43f94f-d90a-4dcb-91e7-5f15d43ffd6e",
                 "text": "add docs afterwards and a very long unbroken token b8dde56ba1ea5eaca13fa8299e701c14b8dde56ba1ea5eaca13fa8299e701c14",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -407,7 +407,7 @@
         "milestones": [
             {
                 "key": "pushed",
-                "label": "Pushed yak/et-aut",
+                "label": "Pushed yak/ipsum-possimus-consequuntur",
                 "tone": "ok",
                 "url": null,
                 "runId": "1",
@@ -482,10 +482,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 10,
+            "stepCount": 91,
             "attempts": null,
-            "durationSeconds": 405,
-            "costUsd": 3.0346,
+            "durationSeconds": 261,
+            "costUsd": 1.6605,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:20:00+00:00",
@@ -545,8 +545,8 @@
             {
                 "runId": "1",
                 "afterSequence": 243,
-                "durationSeconds": 405,
-                "stepCount": 10,
+                "durationSeconds": 261,
+                "stepCount": 91,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": true,
@@ -596,7 +596,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "b1f0b1b62ed08924a473c4623529e8b8",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
