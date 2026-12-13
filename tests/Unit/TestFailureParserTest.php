@@ -9,7 +9,7 @@ beforeEach(function () {
 test('parses the full Pest header with a class > description name', function () {
     $log = <<<'LOG'
     ......s.......
-       FAILED  Tests\Dash\Browser\MultipleSessionsTest > it can access change password
+       FAILED  Tests\Dash\Browser\PasswordSettingsTest > it can access change password
       Timeout 30000ms exceeded.
       Tests:    1 failed, 64 passed (225 assertions)
     LOG;
@@ -17,7 +17,7 @@ test('parses the full Pest header with a class > description name', function () 
     $failures = $this->parser->parse($log);
 
     expect($failures)->toHaveCount(1)
-        ->and($failures[0]['test'])->toBe('Tests\Dash\Browser\MultipleSessionsTest > it can access change password')
+        ->and($failures[0]['test'])->toBe('Tests\Dash\Browser\PasswordSettingsTest > it can access change password')
         ->and($failures[0]['output'])->toContain('Timeout 30000ms exceeded.');
 });
 
@@ -25,7 +25,7 @@ test('parses a truncated name followed by an exception class', function () {
     // Pest truncates to the terminal width, dropping the ` > description`
     // half and leaving the exception type in the trailing column.
     $log = <<<'LOG'
-       FAILED  Tests\Dash\Feature\OneOffInvoiceIssuanceTest…   RateLimitException
+       FAILED  Tests\Dash\Feature\MonthlyReportDownloadTest…   RateLimitException
       This object cannot be accessed right now.
       Tests:    1 failed, 7227 passed (16779 assertions)
     LOG;
@@ -33,7 +33,7 @@ test('parses a truncated name followed by an exception class', function () {
     $failures = $this->parser->parse($log);
 
     expect($failures)->toHaveCount(1)
-        ->and($failures[0]['test'])->toBe('Tests\Dash\Feature\OneOffInvoiceIssuanceTest…')
+        ->and($failures[0]['test'])->toBe('Tests\Dash\Feature\MonthlyReportDownloadTest…')
         ->and($failures[0]['output'])->toContain('cannot be accessed right now');
 });
 

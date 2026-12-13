@@ -471,7 +471,7 @@ function familyThreadWithoutRepository(array $options, TaskStatus $status = Task
     foreach ($options === [] ? [] : [...$options, 'acme/other'] as $slug) {
         Repository::factory()->create(['slug' => $slug, 'is_active' => true]);
     }
-    $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => $status, 'source' => 'slack', 'description' => "Show Emily in Cote d'Ivoire on the map", 'clarification_options' => $options, 'started_by_user_id' => test()->jane->id]);
+    $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => $status, 'source' => 'slack', 'description' => "Show Jane in Cote d'Ivoire on the map", 'clarification_options' => $options, 'started_by_user_id' => test()->jane->id]);
 
     $thread = app(ThreadFactory::class)->forRequestWithoutRepository($task);
     Thread::query()->whereKeyNot($thread->id)->delete();

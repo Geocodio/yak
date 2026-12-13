@@ -206,7 +206,7 @@ class PromptFixtures
                 [
                     'label' => 'Recipe builds a removed Dockerfile',
                     'data' => [
-                        'branchName' => 'update-pricing-page-design',
+                        'branchName' => 'update-contact-page-design',
                         'pullRequestNumber' => 92,
                         'headSha' => '4cd838f1e9e414d09ac1452aefabcc86d5cce58c',
                         'phase' => 'refresh',

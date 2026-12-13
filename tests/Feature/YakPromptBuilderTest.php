@@ -403,15 +403,15 @@ test('flaky test prompt lists every test when one commit broke several', functio
     $prompt = YakPromptBuilder::taskPrompt($task, [
         'tests' => [
             [
-                'test_name' => 'Tests\\Api\\AccuracyScoreAPITest > it scores',
-                'test_class' => 'Tests\\Api\\AccuracyScoreAPITest',
+                'test_name' => 'Tests\\Api\\WeeklyReportsAPITest > it reports',
+                'test_class' => 'Tests\\Api\\WeeklyReportsAPITest',
                 'failure_output' => 'Call to undefined method',
                 'failure_count' => 1,
                 'build_urls' => ['https://ci.example.com/builds/1'],
             ],
             [
-                'test_name' => 'Tests\\Api\\ParcelCentroidAPITest > it centroids',
-                'test_class' => 'Tests\\Api\\ParcelCentroidAPITest',
+                'test_name' => 'Tests\\Api\\InvoiceExportsAPITest > it exports',
+                'test_class' => 'Tests\\Api\\InvoiceExportsAPITest',
                 'failure_output' => 'Call to undefined method',
                 'failure_count' => 1,
                 'build_urls' => ['https://ci.example.com/builds/2'],
@@ -421,8 +421,8 @@ test('flaky test prompt lists every test when one commit broke several', functio
     ]);
 
     expect($prompt)->toContain('2 tests are all failing at the same commit')
-        ->toContain('AccuracyScoreAPITest')
-        ->toContain('ParcelCentroidAPITest');
+        ->toContain('WeeklyReportsAPITest')
+        ->toContain('InvoiceExportsAPITest');
 });
 
 test('flaky test prompt still renders tasks created before commit grouping', function () {
@@ -844,8 +844,8 @@ it('writes a short repo and number commit reference for a review task and its fo
 
     expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))->toContain("[{$reference}] Short description");
 })->with([
-    'review' => ['https://github.com/Acme/internal-landing/pull/11', 'internal-landing#11'],
-    'review follow-up' => ['https://github.com/Acme/internal-landing/pull/11-followup-27', 'internal-landing#11'],
+    'review' => ['https://github.com/Acme/product-landing/pull/11', 'product-landing#11'],
+    'review follow-up' => ['https://github.com/Acme/product-landing/pull/11-followup-27', 'product-landing#11'],
     'linear issue' => ['ENG-123', 'ENG-123'],
     'teleport' => ['TELEPORT-UD9UWYPH', 'TELEPORT-UD9UWYPH'],
 ]);

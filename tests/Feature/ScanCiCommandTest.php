@@ -521,7 +521,7 @@ test('groups tests failing at the same commit into one task', function () {
 
     fakeScannerWith(
         new CIBuildFailure(
-            testName: 'Tests\Api\Integration\Common\AccuracyScoreAPITest > it scores',
+            testName: 'Tests\Api\Integration\Common\WeeklyReportsAPITest > it reports',
             output: 'Call to undefined method',
             buildUrl: 'https://github.com/org/repo/actions/runs/900',
             buildId: '900',
@@ -529,7 +529,7 @@ test('groups tests failing at the same commit into one task', function () {
             commitSha: 'shared-sha',
         ),
         new CIBuildFailure(
-            testName: 'Tests\Api\Integration\US\ParcelCentroidAPITest > it centroids',
+            testName: 'Tests\Api\Integration\US\InvoiceExportsAPITest > it exports',
             output: 'Call to undefined method',
             buildUrl: 'https://github.com/org/repo/actions/runs/901',
             buildId: '901',
@@ -547,8 +547,8 @@ test('groups tests failing at the same commit into one task', function () {
     expect($context['tests'])->toHaveCount(2);
     expect($context['commit_sha'])->toBe('shared-sha');
     expect(collect($context['tests'])->pluck('test_class')->all())->toEqualCanonicalizing([
-        'Tests\Api\Integration\Common\AccuracyScoreAPITest',
-        'Tests\Api\Integration\US\ParcelCentroidAPITest',
+        'Tests\Api\Integration\Common\WeeklyReportsAPITest',
+        'Tests\Api\Integration\US\InvoiceExportsAPITest',
     ]);
 
     expect(FlakyTestClaim::where('repo', 'grouped-repo')->count())->toBe(2);
@@ -804,17 +804,17 @@ test('skips a test when an open pull request already changes its file', function
     $github = $this->mock(GitHubAppService::class);
     $github->shouldReceive('listOpenPullRequests')->andReturn([
         ['number' => 2794, 'title' => 'Point the renamed helper at its call sites',
-            'body' => '', 'html_url' => 'https://github.com/Acme/acme/pull/2794',
+            'body' => '', 'html_url' => 'https://github.com/Acme/acme/pull/1794',
             'updated_at' => now()->toIso8601String(), 'merged_at' => null],
     ]);
     $github->shouldReceive('listRecentlyMergedPullRequests')->andReturn([]);
     $github->shouldReceive('listPullRequestFiles')->andReturn([
-        ['filename' => 'tests/Api/Integration/Common/AccuracyScoreAPITest.php'],
+        ['filename' => 'tests/Api/Integration/Common/WeeklyReportsAPITest.php'],
     ]);
 
     fakeScannerWith(
         new CIBuildFailure(
-            testName: 'Tests\Api\Integration\Common\AccuracyScoreAPITest > it scores',
+            testName: 'Tests\Api\Integration\Common\WeeklyReportsAPITest > it reports',
             output: 'Call to undefined method',
             buildUrl: 'https://github.com/org/repo/actions/runs/34152970174',
             buildId: '34152970174',
@@ -831,9 +831,9 @@ test('skips a test when an open pull request already changes its file', function
     $observation = Observation::where('kind', 'flaky_test.existing_pr')->first();
     expect($observation)->not->toBeNull();
     expect($observation->outcome)->toBe('declined');
-    expect($observation->reference_url)->toBe('https://github.com/Acme/acme/pull/2794');
+    expect($observation->reference_url)->toBe('https://github.com/Acme/acme/pull/1794');
     expect($observation->metadata['match_reason'])
-        ->toBe('changes tests/Api/Integration/Common/AccuracyScoreAPITest.php');
+        ->toBe('changes tests/Api/Integration/Common/WeeklyReportsAPITest.php');
 
     expect(FlakyTestClaim::where('repo', 'pr-repo')->whereNotNull('skipped_pr_url')->count())->toBe(1);
 });

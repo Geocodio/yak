@@ -497,7 +497,7 @@
         "accessRequests": null,
         "ciChecks": {
             "state": "running",
-            "pullRequestUrl": "https://github.com/acme/app/pull/3134",
+            "pullRequestUrl": "https://github.com/acme/app/pull/1234",
             "defaultBranch": "main",
             "counts": {
                 "failing": 0,
@@ -610,8 +610,8 @@
             },
             "branch": null,
             "pullRequest": {
-                "number": 3134,
-                "url": "https://github.com/acme/app/pull/3134",
+                "number": 1234,
+                "url": "https://github.com/acme/app/pull/1234",
                 "state": "open"
             },
             "deployment": null,

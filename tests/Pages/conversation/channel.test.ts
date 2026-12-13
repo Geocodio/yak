@@ -10,8 +10,8 @@ test.describe('a thread that came from a channel', () => {
         await expect(page.getByTestId('thread-message-via')).toContainText('Linear ENG-42');
         await expect(page.getByTestId('milestone-row')).toContainText('Pushed yak/LINEAR-ENG-42');
         await expect(page.getByTestId('milestone-row')).toContainText('CI passed');
-        await expect(page.getByTestId('milestone-row')).toContainText('Pull request #3105');
-        await expect(page.getByTestId('milestone-review-pull-request')).toContainText('Review PR #3105');
+        await expect(page.getByTestId('milestone-row')).toContainText('Pull request #1205');
+        await expect(page.getByTestId('milestone-review-pull-request')).toContainText('Review PR #1205');
         await expect(page.getByTestId('thread-composer-hint')).toContainText('Replies here and in the Linear issue land in this thread.');
         await expect(page.getByTestId('request-source').getByRole('link')).toHaveAttribute('href', 'https://linear.example.test/acme/issue/ENG-42');
         await expect(page.getByTestId('overview-source')).toContainText('Sam Lee');

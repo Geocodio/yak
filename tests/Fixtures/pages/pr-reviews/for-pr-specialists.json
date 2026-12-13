@@ -145,7 +145,7 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 482,
-            "title": "Bill from cents",
+            "title": "Sort by due date",
             "url": "https://github.com/acme/widgets/pull/482"
         },
         "runs": [

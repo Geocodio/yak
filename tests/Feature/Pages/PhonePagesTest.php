@@ -40,7 +40,7 @@ use Tests\Support\SavedPage;
  */
 function phoneLongToken(): string
 {
-    return 'Tests\\Billing\\Integration\\Listeners\\NotifyPlanChangedToSlackTest';
+    return 'Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest';
 }
 
 /**
@@ -56,11 +56,11 @@ function phoneConversation(User $viewer, array $threadAttributes = [], array $ta
     $thread = Thread::factory()->create([
         'public_id' => 'thread01',
         'repo' => $repository->slug,
-        'title' => 'Fix flaky test ' . phoneLongToken() . ' on commit b8dde56ba1ea5eaca13fa8299e701c14',
+        'title' => 'Fix flaky test ' . phoneLongToken() . ' on commit a1b2c3d4e5f60718293a4b5c6d7e8f90',
         'source' => ThreadSource::Slack,
         'source_reference' => 'a-deliberately-long-channel-name-for-the-slack-source-line',
         'starter_name' => 'Jane Cooper',
-        'branch' => 'yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14',
+        'branch' => 'yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90',
         'created_by_user_id' => $viewer->id,
         'owner_user_id' => $viewer->id,
         ...$threadAttributes,
@@ -70,7 +70,7 @@ function phoneConversation(User $viewer, array $threadAttributes = [], array $ta
         'repo' => $repository->slug,
         'source' => 'slack',
         'author_name' => 'Jane Cooper',
-        'description' => 'Delete the importer and the code only it used. ' . str_repeat('This sentence makes the request long enough to fold. ', 10),
+        'description' => 'Remove the importer that nobody uses any more. ' . str_repeat('This sentence makes the request long enough to fold. ', 10),
         'branch_name' => $thread->branch,
         'pr_url' => 'https://github.com/acme/app/pull/42',
         'pr_number' => 42,
@@ -84,7 +84,7 @@ function phoneConversation(User $viewer, array $threadAttributes = [], array $ta
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 2, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'Bash', 'input' => ['command' => 'git rm app/Importer.php && vendor/bin/pest --filter=' . str_replace('\\', '\\\\', phoneLongToken())]]]]]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 3, 'type' => 'entry', 'payload' => ['role' => 'tool_result', 'toolUseId' => 'toolu_1', 'isError' => false, 'text' => 'rm app/Importer.php']]);
-    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => 'I removed the importer.', 'html' => '<p>I removed the importer. See https://github.com/acme/app/commit/b8dde56ba1ea5eaca13fa8299e701c14</p>']]]]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => 'I removed the importer.', 'html' => '<p>I removed the importer. See https://github.com/acme/app/commit/a1b2c3d4e5f60718293a4b5c6d7e8f90</p>']]]]);
 
     foreach (range(5, 20) as $sequence) {
         ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => "Step {$sequence}", 'html' => "<p>Step {$sequence} of the longer conversation that makes the page scroll.</p>"]]]]);
@@ -171,7 +171,7 @@ it('saves a thread that runs a long turn with a queued message', function (): vo
 
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'messageId' => 'answer', 'blocks' => [['type' => 'text', 'text' => 'Done', 'html' => '<p>' . str_repeat('A long answer that fills the width of the conversation. ', 6) . '</p>']]]]);
     $thread->forceFill(['event_sequence' => $sequence])->save();
-    app(ThreadTurns::class)->steer($thread, 'add docs afterwards and a very long unbroken token b8dde56ba1ea5eaca13fa8299e701c14b8dde56ba1ea5eaca13fa8299e701c14', $this->jane, null, source: 'thread', isQueueOnly: true);
+    app(ThreadTurns::class)->steer($thread, 'add docs afterwards and a very long unbroken token a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90', $this->jane, null, source: 'thread', isQueueOnly: true);
 
     SavedPage::thread('thread/phone/running', $thread);
 });
@@ -230,21 +230,21 @@ it('saves the pages of the dashboard with long unbroken text in every table', fu
         'repo' => $repository->slug,
         'source' => 'sentry',
         'external_url' => 'https://sentry.example.com/organizations/acme/issues/7012345678/',
-        'external_id' => 'flaky-test:commit:b8dde56ba1ea5eaca13fa8299e701c14',
-        'branch_name' => 'yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14',
+        'external_id' => 'flaky-test:commit:a1b2c3d4e5f60718293a4b5c6d7e8f90',
+        'branch_name' => 'yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90',
         'description' => 'Fix flaky test: ' . phoneLongToken() . ' > it posts the alert',
     ]);
     Observation::factory()->create(['repo' => $repository->slug]);
     Observation::factory()->create([
         'repo' => $repository->slug,
         'subject' => phoneLongToken() . '::test_it_posts_the_alert_with_the_customer_timezone',
-        'summary' => 'Flaky test ' . phoneLongToken() . ' failed on commit b8dde56ba1ea5eaca13fa8299e701c14',
-        'reference_url' => 'https://github.com/acme/api/actions/runs/17283746512/job/49055519384',
+        'summary' => 'Flaky test ' . phoneLongToken() . ' failed on commit a1b2c3d4e5f60718293a4b5c6d7e8f90',
+        'reference_url' => 'https://github.com/acme/api/actions/runs/10000000001/job/20000000001',
     ]);
-    $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'long_lived' => true, 'branch_name' => 'yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14']);
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'long_lived' => true, 'branch_name' => 'yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90']);
     DailyCost::factory()->create();
     TelemetryEvent::factory()->count(3)->create(['yak_task_id' => $task->id]);
-    TelemetryEvent::factory()->create(['yak_task_id' => $task->id, 'properties' => ['stages' => ['clone' => 1200, 'install' => 48000], 'error' => 'Process exited with code 1: vendor/bin/pest --filter=NotifyPlanChangedToSlackTest']]);
+    TelemetryEvent::factory()->create(['yak_task_id' => $task->id, 'properties' => ['stages' => ['clone' => 1200, 'install' => 48000], 'error' => 'Process exited with code 1: vendor/bin/pest --filter=SendMonthlyReportByEmailTest']]);
     // The outliers table only gets a row from a run that has a total time.
     TaskRun::factory()->create(['yak_task_id' => $task->id]);
 

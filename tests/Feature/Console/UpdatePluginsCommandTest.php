@@ -32,7 +32,7 @@ beforeEach(function () {
     ]);
 
     writeInstalledPlugins($this->pluginsDir, [
-        'geocodio@geocodio-skills' => '1.0.0',
+        'acme@acme-skills' => '1.0.0',
         'superpowers@claude-plugins-official' => '5.0.0',
     ]);
 });
@@ -48,14 +48,14 @@ it('refreshes the marketplaces and updates every installed plugin', function () 
     $this->artisan('yak:update-plugins')->assertSuccessful();
 
     Process::assertRan(fn ($process) => str_contains($process->command, 'plugins marketplace update'));
-    Process::assertRan(fn ($process) => str_contains($process->command, "plugins update 'geocodio@geocodio-skills' --yes"));
+    Process::assertRan(fn ($process) => str_contains($process->command, "plugins update 'acme@acme-skills' --yes"));
     Process::assertRan(fn ($process) => str_contains($process->command, "plugins update 'superpowers@claude-plugins-official' --yes"));
 });
 
 it('keeps updating the other plugins when one fails, and reports failure', function () {
     Http::fake();
     Process::fake([
-        '*geocodio@geocodio-skills*' => Process::result(errorOutput: 'clone failed', exitCode: 1),
+        '*acme@acme-skills*' => Process::result(errorOutput: 'clone failed', exitCode: 1),
         '*' => Process::result(output: 'ok', exitCode: 0),
     ]);
 
@@ -67,9 +67,9 @@ it('keeps updating the other plugins when one fails, and reports failure', funct
 it('posts the plugins whose installed version changed to the Slack alert channel', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     Process::fake([
-        '*geocodio@geocodio-skills*' => function () {
+        '*acme@acme-skills*' => function () {
             writeInstalledPlugins($this->pluginsDir, [
-                'geocodio@geocodio-skills' => '2.1.0',
+                'acme@acme-skills' => '2.1.0',
                 'superpowers@claude-plugins-official' => '5.0.0',
             ]);
 
@@ -82,16 +82,16 @@ it('posts the plugins whose installed version changed to the Slack alert channel
 
     Http::assertSentCount(1);
     Http::assertSent(fn ($request) => $request['channel'] === 'C0ALERTS'
-        && str_contains($request['text'], 'geocodio@geocodio-skills 1.0.0 → 2.1.0')
+        && str_contains($request['text'], 'acme@acme-skills 1.0.0 → 2.1.0')
         && ! str_contains($request['text'], 'superpowers'));
 });
 
 it('escapes Slack markup in plugin names and versions', function () {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     Process::fake([
-        '*geocodio@geocodio-skills*' => function () {
+        '*acme@acme-skills*' => function () {
             writeInstalledPlugins($this->pluginsDir, [
-                'geocodio@geocodio-skills' => '<!channel>',
+                'acme@acme-skills' => '<!channel>',
                 'superpowers@claude-plugins-official' => '5.0.0',
             ]);
 
@@ -119,7 +119,7 @@ it('reports a plugin without a commit SHA whose content changed under the same v
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     $writeWithLastUpdated = fn (string $lastUpdated) => File::put($this->pluginsDir . '/installed_plugins.json', json_encode([
         'version' => 2,
-        'plugins' => ['geocodio@geocodio-skills' => [[
+        'plugins' => ['acme@acme-skills' => [[
             'scope' => 'user',
             'installPath' => '/x',
             'version' => '1.0.0',
@@ -139,5 +139,5 @@ it('reports a plugin without a commit SHA whose content changed under the same v
 
     $this->artisan('yak:update-plugins')->assertSuccessful();
 
-    Http::assertSent(fn ($request) => str_contains($request['text'], 'geocodio@geocodio-skills'));
+    Http::assertSent(fn ($request) => str_contains($request['text'], 'acme@acme-skills'));
 });

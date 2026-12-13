@@ -647,7 +647,7 @@
                             "clone": 1200,
                             "install": 48000
                         },
-                        "error": "Process exited with code 1: vendor/bin/pest --filter=NotifyPlanChangedToSlackTest"
+                        "error": "Process exited with code 1: vendor/bin/pest --filter=SendMonthlyReportByEmailTest"
                     }
                 },
                 {

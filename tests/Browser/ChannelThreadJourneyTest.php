@@ -26,10 +26,10 @@ function channelThread(): Thread
         'source' => 'linear',
         'external_id' => 'LINEAR-ENG-42',
         'author_name' => 'Sam Lee',
-        'description' => 'Delete the importer and the code only it used.',
+        'description' => 'Remove the importer that nobody uses any more.',
         'branch_name' => 'yak/LINEAR-ENG-42',
-        'pr_url' => 'https://github.com/acme/app/pull/3105',
-        'pr_number' => 3105,
+        'pr_url' => 'https://github.com/acme/app/pull/1205',
+        'pr_number' => 1205,
         'pr_opened_at' => now(),
     ]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed', 'commits' => 2, 'started_at' => now()->subHour()]);
@@ -54,7 +54,7 @@ it('shows where a channel thread came from, what its run reached and its full lo
         ->assertSeeIn('[data-testid="thread-message-via"]', 'Linear ENG-42')
         ->assertSeeIn('[data-testid="milestone-row"]', 'Pushed yak/LINEAR-ENG-42')
         ->assertSeeIn('[data-testid="milestone-row"]', 'CI passed')
-        ->assertSeeIn('[data-testid="milestone-row"]', 'Pull request #3105')
+        ->assertSeeIn('[data-testid="milestone-row"]', 'Pull request #1205')
         ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Replies here and in the Linear issue land in this thread.')
         ->click('[data-testid="overview-fold-summary"]')
         ->assertSeeIn('[data-testid="overview-run-details"]', '1 run')

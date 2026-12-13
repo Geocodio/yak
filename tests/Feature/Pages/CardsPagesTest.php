@@ -203,9 +203,9 @@ it('saves a check that fails on the default branch too', function (): void {
     ], [savedCheckRun('CI / Security Audit', 'completed', 'failure')]);
     [$thread] = savedCardsThread([], 'failed', [
         'branch_name' => 'yak/ci-card',
-        'pr_url' => 'https://github.com/acme/app/pull/3134',
+        'pr_url' => 'https://github.com/acme/app/pull/1234',
         'stop_summary' => TaskStop::ciStillFailing(2, ['Security Audit'], 'detail')->summary,
-        'ci_diagnosis' => ['why' => 'web-auth/webauthn-lib 4.9 has two advisories, and the fix is a major version.', 'next' => 'Upgrade it in its own pull request, or merge this one as is.'],
+        'ci_diagnosis' => ['why' => 'acme/http-client 4.9 has two advisories, and the fix is a major version.', 'next' => 'Upgrade it in its own pull request, or merge this one as is.'],
     ]);
 
     SavedPage::thread('thread/cards/ci-failed', $thread);
@@ -213,7 +213,7 @@ it('saves a check that fails on the default branch too', function (): void {
 
 it('saves checks that run', function (): void {
     fakeSavedChecks([savedCheckRun('browser / browser (1)', 'in_progress', null), savedCheckRun('tests / tests', 'in_progress', null), savedCheckRun('linter / linter')]);
-    [$thread] = savedCardsThread([], 'awaitingCi', ['branch_name' => 'yak/ci-card', 'pr_url' => 'https://github.com/acme/app/pull/3134']);
+    [$thread] = savedCardsThread([], 'awaitingCi', ['branch_name' => 'yak/ci-card', 'pr_url' => 'https://github.com/acme/app/pull/1234']);
 
     SavedPage::thread('thread/cards/ci-running', $thread);
 });

@@ -15,7 +15,7 @@ function seedReviewRun(array $attributes = [], int $prNumber = 50, string $repo 
         'repo' => $repo,
         'pr_url' => "https://github.com/{$repo}/pull/{$prNumber}",
         'branch_name' => 'feature/billing',
-        'description' => "Review PR #{$prNumber}: Bill from cents",
+        'description' => "Review PR #{$prNumber}: Sort by due date",
         'context' => json_encode(['pr_number' => $prNumber, 'head_sha' => 'abc1234def', 'author' => 'imliam', 'review_scope' => 'full']),
         ...$attributes,
     ]);

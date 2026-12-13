@@ -588,7 +588,7 @@
                         "name": "docs",
                         "direction": "sent",
                         "kind": "brief",
-                        "text": "Add the country coverage.",
+                        "text": "Add the upload limits.",
                         "at": "2026-03-02T09:30:00+00:00",
                         "seconds": null
                     },

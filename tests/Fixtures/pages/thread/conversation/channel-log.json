@@ -219,7 +219,7 @@
                 "noteSet": null,
                 "decision": null,
                 "uuid": "2f7b24f9-098c-3632-b436-a7cc5c621425",
-                "text": "Delete the importer and the code only it used.",
+                "text": "Remove the importer that nobody uses any more.",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
                 "via": {
@@ -248,7 +248,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 1,
-                "bodyHtml": "<p>Delete the importer and the code only it used.</p>\n",
+                "bodyHtml": "<p>Remove the importer that nobody uses any more.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -377,9 +377,9 @@
             },
             {
                 "key": "pull_request_opened",
-                "label": "Pull request #3105",
+                "label": "Pull request #1205",
                 "tone": "ok",
-                "url": "https://github.com/acme/app/pull/3105",
+                "url": "https://github.com/acme/app/pull/1205",
                 "runId": "1",
                 "afterSequence": 4
             }
@@ -581,7 +581,7 @@
             "branch": "yak/LINEAR-ENG-42",
             "pullRequest": {
                 "number": 3105,
-                "url": "https://github.com/acme/app/pull/3105",
+                "url": "https://github.com/acme/app/pull/1205",
                 "state": "open"
             },
             "deployment": null,

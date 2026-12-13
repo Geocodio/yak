@@ -139,7 +139,7 @@ it('saves a pull request with a failed run, findings and a finished deep review'
     $failed = seedReviewRun(['public_id' => 'rvwc0003', 'status' => TaskStatus::Failed, 'created_at' => now()->subDay(), 'started_at' => now()->subDay(), 'error_log' => 'GitHub returned 404 for the pull request diff.', 'num_turns' => 3, 'cost_usd' => 0.02, 'duration_ms' => 20000], 482, 'acme/widgets');
     TaskLog::create(['yak_task_id' => $failed->id, 'level' => 'info', 'message' => 'Reading the diff']);
     TaskLog::create(['yak_task_id' => $middle->id, 'level' => 'info', 'message' => 'Reading the middle diff']);
-    seedPipelineRun('finished', ['body' => 'This moves billing off cents.'], 'rvwd0004');
+    seedPipelineRun('finished', ['body' => 'This sorts bills by due date.'], 'rvwd0004');
 
     SavedPage::matches('pr-reviews/for-pr', $this->get('/pr-reviews/for/acme/widgets/482'), array_map(fn (string $id): string => "/pr-reviews/for/acme/widgets/482/runs/{$id}/log", ['rvwa0001', 'rvwb0002', 'rvwc0003', 'rvwd0004']));
 });

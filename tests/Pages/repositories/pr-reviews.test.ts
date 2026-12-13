@@ -69,10 +69,10 @@ test.describe('the runs of a pull request', () => {
         await yak.open(forPr);
 
         await expect(page.getByTestId('pr-description-toggle')).toBeVisible();
-        await expect(page.getByText('This moves billing off cents.')).toBeHidden();
+        await expect(page.getByText('This sorts bills by due date.')).toBeHidden();
         await page.getByTestId('pr-description-toggle').click();
 
-        await expect(page.getByTestId('pr-description')).toContainText('This moves billing off cents.');
+        await expect(page.getByTestId('pr-description')).toContainText('This sorts bills by due date.');
     });
 
     test('has no description block when no run recorded one', async ({ yak, page }) => {

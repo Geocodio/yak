@@ -273,7 +273,7 @@ it('saves a thread with a running sandbox and a file in it', function (): void {
 
 it('saves the walkthrough page of a pull request', function (): void {
     $thread = Thread::factory()->private($this->jane)->create(['public_id' => 'thread01']);
-    ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/app', 'pull_request_url' => 'https://github.com/acme/app/pull/7', 'pull_request_number' => 7, 'pull_request_title' => 'Add the coverage map to the repository page']);
+    ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/app', 'pull_request_url' => 'https://github.com/acme/app/pull/7', 'pull_request_number' => 7, 'pull_request_title' => 'Add the status badge to the repository page']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'source' => 'github', 'pr_url' => 'https://github.com/acme/app/pull/7']);
     Artifact::factory()->for($task, 'task')->create(['type' => 'video_cut', 'role' => 'cut', 'filename' => 'reviewer-cut.mp4', 'disk_path' => "{$task->id}/reviewer-cut.mp4"]);
     VideoMetric::factory()->create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_RENDERED, 'duration_seconds' => 88.0]);

@@ -497,7 +497,7 @@
         "accessRequests": null,
         "ciChecks": {
             "state": "failed",
-            "pullRequestUrl": "https://github.com/acme/app/pull/3134",
+            "pullRequestUrl": "https://github.com/acme/app/pull/1234",
             "defaultBranch": "main",
             "counts": {
                 "failing": 1,
@@ -546,7 +546,7 @@
             "sharedWithDefaultBranch": true,
             "defaultBranchWait": null,
             "diagnosis": {
-                "why": "web-auth/webauthn-lib 4.9 has two advisories, and the fix is a major version.",
+                "why": "acme/http-client 4.9 has two advisories, and the fix is a major version.",
                 "next": "Upgrade it in its own pull request, or merge this one as is."
             },
             "canRerun": true
@@ -622,8 +622,8 @@
             },
             "branch": null,
             "pullRequest": {
-                "number": 3134,
-                "url": "https://github.com/acme/app/pull/3134",
+                "number": 1234,
+                "url": "https://github.com/acme/app/pull/1234",
                 "state": "open"
             },
             "deployment": null,

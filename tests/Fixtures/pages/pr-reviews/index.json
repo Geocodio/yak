@@ -218,7 +218,7 @@
                 "id": "jkc40ymt",
                 "status": "running",
                 "prNumber": 11,
-                "title": "Review PR #11: Bill from cents",
+                "title": "Review PR #11: Sort by due date",
                 "repoSlug": "acme/api",
                 "startedAt": "2026-03-02T09:30:00+00:00",
                 "createdAt": "2026-03-02T09:30:00+00:00",

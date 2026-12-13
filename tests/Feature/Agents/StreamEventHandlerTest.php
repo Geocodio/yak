@@ -309,11 +309,11 @@ test('formats mcp call with two priority params', function () {
     $this->handler->handle([
         'type' => 'tool_use',
         'tool' => 'mcp__linear__search_issues',
-        'input' => ['query' => 'Harden SSH operational limits', 'limit' => 1],
+        'input' => ['query' => 'Retry failed upload requests', 'limit' => 1],
     ]);
 
     $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔌 linear: search_issues(query: "Harden SSH operational limits", limit: 1)');
+    expect($log->message)->toBe('🔌 linear: search_issues(query: "Retry failed upload requests", limit: 1)');
 });
 
 test('formats mcp call prefers body over other params', function () {

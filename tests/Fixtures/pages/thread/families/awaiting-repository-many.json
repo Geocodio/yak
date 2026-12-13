@@ -25,7 +25,7 @@
             "needsYou": [
                 {
                     "id": "thread01",
-                    "title": "Show Emily in Cote d'Ivoire on the map",
+                    "title": "Show Jane in Cote d'Ivoire on the map",
                     "repo": "unknown",
                     "step": null,
                     "status": "stopped",
@@ -177,7 +177,7 @@
         "thread": {
             "id": "thread01",
             "name": "show-emily-in-cote-divoire-on-the-map-gsb3gr",
-            "title": "Show Emily in Cote d'Ivoire on the map",
+            "title": "Show Jane in Cote d'Ivoire on the map",
             "repo": "unknown",
             "kind": "general",
             "status": "open",
@@ -208,7 +208,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Show Emily in Cote d'Ivoire on the map",
+                        "title": "Show Jane in Cote d'Ivoire on the map",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -266,7 +266,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Show Emily in Cote d'Ivoire on the map",
+                "text": "Show Jane in Cote d'Ivoire on the map",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Show Emily in Cote d'Ivoire on the map</p>\n",
+                "bodyHtml": "<p>Show Jane in Cote d'Ivoire on the map</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }

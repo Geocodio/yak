@@ -125,7 +125,7 @@ test('shows what went to and came from the sub-threads as lines', async ({ yak, 
 
     await page.getByTestId('stack-message-toggle').first().click();
 
-    await expect(lines.nth(0)).toContainText('Add the country coverage.');
+    await expect(lines.nth(0)).toContainText('Add the upload limits.');
 });
 
 test.describe('in the web view of the app', () => {

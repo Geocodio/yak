@@ -34,7 +34,7 @@ function failedRunResponse(int $runId = 900): array
 }
 
 /** A realistic GitHub Actions job log: timestamp-prefixed, truncated name. */
-function pestJobLog(string $testName = 'Tests\Dash\Feature\OneOffInvoiceIssuanceTest…'): string
+function pestJobLog(string $testName = 'Tests\Dash\Feature\MonthlyReportDownloadTest…'): string
 {
     return implode("\n", [
         '2026-08-27T07:24:30.0000000Z   ────────────────────────────────────',
@@ -67,7 +67,7 @@ test('reads logs from failed test jobs and parses the flaky test out of them', f
 
     $failure = $failures->first();
 
-    expect($failure->testName)->toBe('Tests\Dash\Feature\OneOffInvoiceIssuanceTest…')
+    expect($failure->testName)->toBe('Tests\Dash\Feature\MonthlyReportDownloadTest…')
         ->and($failure->output)->toContain('RateLimitException')
         ->and($failure->buildId)->toBe('900')
         ->and($failure->buildUrl)->toBe('https://github.com/acme/app/actions/runs/900/job/11')
@@ -216,7 +216,7 @@ test('skips a job whose log has expired instead of abandoning the repository sca
     $failures = app(ActionsBuildScanner::class)->getRecentFailures($repo, 48);
 
     expect($failures)->toHaveCount(1)
-        ->and($failures->first()->testName)->toBe('Tests\Dash\Feature\OneOffInvoiceIssuanceTest…');
+        ->and($failures->first()->testName)->toBe('Tests\Dash\Feature\MonthlyReportDownloadTest…');
 });
 
 test('still raises when a log is refused for a reason other than expiry', function () {

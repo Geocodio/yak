@@ -147,7 +147,7 @@
             "hostname": "deserunt-aut-neque.yak.example.com",
             "url": "https://deserunt-aut-neque.yak.example.com",
             "repoSlug": "a-repository-with-a-deliberately-long-slug-name",
-            "branch": "yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14",
+            "branch": "yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
             "status": "pending",
             "statusLabel": "Pending",
             "tone": "info",

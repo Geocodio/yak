@@ -5,9 +5,9 @@ import { failedStepReason, isProgressShownOnPhone, isStepNearFocus, headerPill, 
 const base = { noticeStatus: null, isClosed: false, isLegacy: false, isHeldForCoOwner: false, isWorking: false, pullRequest: null, isStopped: false, failedStepLabel: null };
 
 test('the pill names the pull request state', () => {
-    assert.deepEqual(headerPill({ ...base, pullRequest: { number: 3105, state: 'open' } }), { label: '#3105 Open', tone: 'ok' });
-    assert.equal(headerPill({ ...base, pullRequest: { number: 3105, state: 'merged' } })?.label, '#3105 Merged');
-    assert.equal(headerPill({ ...base, pullRequest: { number: 3105, state: 'closed' } })?.label, '#3105 Closed');
+    assert.deepEqual(headerPill({ ...base, pullRequest: { number: 1205, state: 'open' } }), { label: '#1205 Open', tone: 'ok' });
+    assert.equal(headerPill({ ...base, pullRequest: { number: 1205, state: 'merged' } })?.label, '#1205 Merged');
+    assert.equal(headerPill({ ...base, pullRequest: { number: 1205, state: 'closed' } })?.label, '#1205 Closed');
 });
 
 test('a notice, closed and held outrank the pull request; stopped carries its reason', () => {

@@ -190,7 +190,7 @@ it('saves a thread with the lines to and from its sub-threads', function (): voi
     $line = fn (string $name, string $direction, string $kind, string $text): array => ['threadId' => 'abcd1234', 'name' => $name, 'direction' => $direction, 'kind' => $kind, 'text' => $text, 'at' => now()->toIso8601String(), 'seconds' => null];
     $publisher = app(ThreadEventPublisher::class);
     $publisher->append($this->thread->id, 'stack.message', $line('website', 'sent', 'brief', 'Replace the links to the removed page.'));
-    $publisher->append($this->thread->id, 'stack.message', $line('docs', 'sent', 'brief', 'Add the country coverage.'));
+    $publisher->append($this->thread->id, 'stack.message', $line('docs', 'sent', 'brief', 'Add the upload limits.'));
     $publisher->append($this->thread->id, 'stack.message', $line('website', 'received', 'question', 'Which page replaces it?'));
 
     SavedPage::thread('thread/conversation/stack-lines', $this->thread);
@@ -321,8 +321,8 @@ function conversationChannelThread(): void
 {
     $thread = test()->thread;
     $thread->forceFill(['created_by_user_id' => null, 'title' => 'Remove the old importer', 'source' => ThreadSource::Linear, 'source_reference' => 'ENG-42', 'starter_name' => 'Sam Lee', 'source_url' => 'https://linear.example.test/acme/issue/ENG-42', 'branch' => 'yak/LINEAR-ENG-42'])->save();
-    YakTask::query()->whereKey(test()->task->id)->update(['started_by_user_id' => null, 'source' => 'linear', 'external_id' => 'LINEAR-ENG-42', 'author_name' => 'Sam Lee', 'description' => 'Delete the importer and the code only it used.', 'branch_name' => 'yak/LINEAR-ENG-42', 'status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/app/pull/3105', 'pr_number' => 3105, 'pr_opened_at' => now()]);
-    $run = conversationRun(text: 'Delete the importer and the code only it used.');
+    YakTask::query()->whereKey(test()->task->id)->update(['started_by_user_id' => null, 'source' => 'linear', 'external_id' => 'LINEAR-ENG-42', 'author_name' => 'Sam Lee', 'description' => 'Remove the importer that nobody uses any more.', 'branch_name' => 'yak/LINEAR-ENG-42', 'status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/app/pull/1205', 'pr_number' => 1205, 'pr_opened_at' => now()]);
+    $run = conversationRun(text: 'Remove the importer that nobody uses any more.');
     $run->update(['commits' => 2]);
     TaskLog::create(['yak_task_id' => test()->task->id, 'level' => 'info', 'message' => 'CI result received', 'metadata' => ['passed' => true], 'created_at' => now()->subMinutes(30)]);
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 1, 'type' => 'turn', 'payload' => ['turnId' => $run->id, 'state' => 'running']]);

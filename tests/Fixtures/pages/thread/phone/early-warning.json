@@ -25,7 +25,7 @@
             "needsYou": [
                 {
                     "id": "thread01",
-                    "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\NotifyPlanChangedToSlackTest on commit b8dde56ba1ea5eaca13fa8299e701c...",
+                    "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest on commit a1b2c3d4e5f60718293a4b5c6d7e8f...",
                     "repo": "acme/app",
                     "step": null,
                     "status": "stopped",
@@ -177,12 +177,12 @@
         "thread": {
             "id": "thread01",
             "name": "at-quia",
-            "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\NotifyPlanChangedToSlackTest on commit b8dde56ba1ea5eaca13fa8299e701c14",
+            "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest on commit a1b2c3d4e5f60718293a4b5c6d7e8f90",
             "repo": "acme/app",
             "kind": "general",
             "status": "open",
             "visibility": "team",
-            "branch": "yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14",
+            "branch": "yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
             "sandboxState": "none",
             "runnerState": "none",
             "ownerSide": "yak",
@@ -208,7 +208,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\NotifyPlanChangedToSlackTest on commit b8dde56ba1ea5eaca13fa8299e701c14",
+                        "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest on commit a1b2c3d4e5f60718293a4b5c6d7e8f90",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -268,7 +268,7 @@
                 "noteSet": null,
                 "decision": null,
                 "uuid": "8289b3a6-3f3f-37f5-9f26-933f0cfceb48",
-                "text": "Delete the importer and the code only it used. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. ",
+                "text": "Remove the importer that nobody uses any more. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. ",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -297,7 +297,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 1,
-                "bodyHtml": "<p>Delete the importer and the code only it used. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold.</p>\n",
+                "bodyHtml": "<p>Remove the importer that nobody uses any more. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold. This sentence makes the request long enough to fold.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -410,7 +410,7 @@
         "milestones": [
             {
                 "key": "pushed",
-                "label": "Pushed yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14",
+                "label": "Pushed yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
                 "tone": "ok",
                 "url": null,
                 "runId": "1",
@@ -631,7 +631,7 @@
                                 "id": "toolu_1",
                                 "name": "Bash",
                                 "input": {
-                                    "command": "git rm app/Importer.php && vendor/bin/pest --filter=Tests\\\\Billing\\\\Integration\\\\Listeners\\\\NotifyPlanChangedToSlackTest"
+                                    "command": "git rm app/Importer.php && vendor/bin/pest --filter=Tests\\\\Billing\\\\Integration\\\\Listeners\\\\SendMonthlyReportByEmailTest"
                                 }
                             }
                         ]
@@ -658,7 +658,7 @@
                             {
                                 "type": "text",
                                 "text": "I removed the importer.",
-                                "html": "<p>I removed the importer. See https://github.com/acme/app/commit/b8dde56ba1ea5eaca13fa8299e701c14</p>"
+                                "html": "<p>I removed the importer. See https://github.com/acme/app/commit/a1b2c3d4e5f60718293a4b5c6d7e8f90</p>"
                             }
                         ]
                     },
@@ -913,7 +913,7 @@
                 "state": "none",
                 "stateChangedAt": null
             },
-            "branch": "yak/flaky-test-commit-b8dde56ba1ea5eaca13fa8299e701c14",
+            "branch": "yak/flaky-test-commit-a1b2c3d4e5f60718293a4b5c6d7e8f90",
             "pullRequest": null,
             "deployment": null,
             "account": null,

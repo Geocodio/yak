@@ -145,7 +145,7 @@
         "pr": {
             "repoSlug": "acme/widgets",
             "number": 482,
-            "title": "Bill from cents",
+            "title": "Sort by due date",
             "url": "https://github.com/acme/widgets/pull/482"
         },
         "runs": [
@@ -584,7 +584,7 @@
             "thread": null,
             "source": null
         },
-        "description": "<p>This moves billing off cents.</p>\n",
+        "description": "<p>This sorts bills by due date.</p>\n",
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
             "claude-opus-5-5": "Opus 5.5",

@@ -118,7 +118,7 @@ it('updates last_accessed_at on every successful call', function () {
 it('renders the host chip and elapsed timer on the waking page', function () {
     $deployment = BranchDeployment::factory()->hibernated()->create([
         'hostname' => 'foo.yak.example.com',
-        'branch_name' => 'update-pricing-page-design',
+        'branch_name' => 'update-contact-page-design',
     ]);
 
     $waker = Mockery::mock(DeploymentWaker::class);
@@ -131,7 +131,7 @@ it('renders the host chip and elapsed timer on the waking page', function () {
         ->assertSee('Waking up the preview')
         ->assertSee('class="hostchip" title="foo.yak.example.com"', false)
         ->assertSee($deployment->repository->name)
-        ->assertSee('update-pricing-page-design')
+        ->assertSee('update-contact-page-design')
         ->assertSee('<noscript><meta http-equiv="refresh"', false)
         ->assertSee('data-testid="elapsed"', false);
 });
