@@ -83,9 +83,9 @@ it('links an unlinked old deployment when its pull request is reopened', functio
         ->toBe($this->world->task->id);
 });
 
-it('leaves a fork pull request deployment unlinked even when a thread task carries the branch name', function () {
+it('creates no deployment for a pull request from a fork, even when a thread task carries the branch name', function () {
     postPullRequestEvent('opened', VisibilityWorld::BRANCH, 78, VisibilityWorld::REPO, 'forker/app')->assertOk();
 
-    $deployment = BranchDeployment::withoutGlobalScopes()->where('branch_name', VisibilityWorld::BRANCH)->sole();
-    expect($deployment->yak_task_id)->toBeNull();
+    Bus::assertNotDispatched(DeployBranchJob::class);
+    expect(BranchDeployment::withoutGlobalScopes()->count())->toBe(0);
 });

@@ -200,7 +200,7 @@ These runs differ from follow-ups on Yak's own PRs:
 - **Only a prefixed comment triggers work.** Yak reviews many human PRs; a plain review or comment without the prefix does nothing.
 - **Yak never rewrites your branch.** It adds new commits only. If you pushed while it worked, it rebases its commits onto yours and does a plain push. It never force-pushes, and it never edits the PR description.
 - **Yak replies and stops.** When the push lands it replies with a summary and a link to the commit. It does not wait for CI or retry on a CI failure. From there the branch is yours.
-- **Yak answers people it may act for.** If it cannot act, it replies with the reason: the PR is closed, the repository is not set up in Yak, or the branch name has characters Yak will not use in a shell. A second request while a run is in progress is queued, and Yak says so.
+- **Yak answers people it may act for.** If it cannot act, it replies with the reason: the PR comes from a fork, the PR is closed, the repository is not set up in Yak, or the branch name has characters Yak will not use in a shell. A second request while a run is in progress is queued, and Yak says so.
 - **Review triage must be on.** Inline summons arrive through the review event, so they need `YAK_FOLLOWUP_GITHUB_REVIEW_TRIAGE` (on by default).
 
 ---
