@@ -54,7 +54,7 @@ it('the follow-up finisher fails the task on an error turn', function () {
 it('the follow-up finisher consumes the answers it was started with', function () {
     [$task, $run] = endedTurn(kind: TaskRunKind::FollowUp);
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
 
     runFinisher($run, FinishFollowUpTurnJob::class);
 
@@ -85,7 +85,7 @@ it('a follow-up on its third round does not park and drops the clarification blo
     [$task, $run] = endedTurn(askingResult("## What changed in this run\n\nDid it."), kind: TaskRunKind::FollowUp);
     foreach (range(1, 3) as $round) {
         $task->recordClarificationRound([sampleQuestion("q{$round}")], 'Summary');
-        $task->recordClarificationAnswers(["q{$round}" => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+        $task->recordClarificationAnswers(["q{$round}" => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
         $task->markClarificationAnswersConsumed();
     }
 

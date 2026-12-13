@@ -42,7 +42,7 @@ class UserFactory extends Factory
         return $this->state(fn (): array => ['is_admin' => true]);
     }
 
-    public function withGitHub(int $id = 4242, string $login = 'mhansen'): static
+    public function withGitHub(int $id = 4242, string $login = 'amorgan'): static
     {
         return $this->state(fn (): array => [
             'github_id' => $id,

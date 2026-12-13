@@ -25,7 +25,7 @@ function decisionFakes(string $role = 'write', array $extra = []): void
 {
     Http::swap(new Factory);
     Http::fake(gitHubTokenFake() + $extra + [
-        'api.github.com/user/4242' => Http::response(['login' => 'mhansen']),
+        'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
         'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => $role]),
         'api.github.com/repos/o/r/pulls?*' => Http::response([]),
         'api.github.com/repos/o/r/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']),
@@ -41,7 +41,7 @@ beforeEach(function () {
     Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class, RunFollowUpJob::class]);
     $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r', 'default_branch' => 'main']);
     $this->requester = User::factory()->create(['name' => 'Rita Requester']);
-    $this->approver = User::factory()->withGitHub()->create(['name' => 'Mathias Hansen']);
+    $this->approver = User::factory()->withGitHub()->create(['name' => 'Alex Morgan']);
     $this->task = YakTask::factory()->awaitingCoOwner()->create([
         'repo' => 'o-r',
         'branch_name' => 'yak/x',
@@ -66,8 +66,8 @@ it('opens the PR with the co-owner sentence, label and reviewer on approve', fun
         && ! str_contains($r['body'], 'CI passed before a co-owner approved')
         && ! str_contains($r['body'], '**Co-owner:**'));
     Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/issues/7/labels') && in_array('yak-co-owned', $r['labels'], true));
-    Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/pulls/7/requested_reviewers') && $r['reviewers'] === ['mhansen']);
-    Bus::assertDispatched(SendNotificationJob::class, fn ($job): bool => $job->message === 'Approved by Mathias Hansen. PR created: https://github.com/o/r/pull/7');
+    Http::assertSent(fn ($r): bool => str_ends_with($r->url(), '/pulls/7/requested_reviewers') && $r['reviewers'] === ['amorgan']);
+    Bus::assertDispatched(SendNotificationJob::class, fn ($job): bool => $job->message === 'Approved by Alex Morgan. PR created: https://github.com/o/r/pull/7');
     Bus::assertDispatched(SendCoOwnerMessagesJob::class, fn ($job): bool => $job->event === 'resolved');
 });
 
@@ -156,7 +156,7 @@ it('creates a follow-up on request changes and asks the same person next time', 
 
     expect($followUp->parent_task_id)->toBe($this->task->id)
         ->and($followUp->source)->toBe('slack')
-        ->and($followUp->author_name)->toBe('Mathias Hansen')
+        ->and($followUp->author_name)->toBe('Alex Morgan')
         ->and($followUp->description)->toBe('Also cover the null case')
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::ChangesRequested)
         ->and($this->request->fresh()->feedback)->toBe('Also cover the null case')
@@ -267,7 +267,7 @@ it('reverts a failed approval even when the task carries a stale PR URL', functi
 it('records the approver login so the scope-widening comment mentions them', function () {
     $task = app(CoOwnerDecisions::class)->approve($this->request, $this->approver);
 
-    expect($this->request->fresh()->decided_by_login)->toBe('mhansen');
+    expect($this->request->fresh()->decided_by_login)->toBe('amorgan');
 
     $this->request->update(['hold_reasons' => ['concern'], 'matched_areas' => [['name' => 'Customer charges and Stripe writes', 'risk' => 'critical', 'rationale' => '', 'paths' => ['app/Http/Kernel.php']]]]);
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: enforce\n", 'risk-profile.yml' => concernsYaml()]);
@@ -288,7 +288,7 @@ it('records the approver login so the scope-widening comment mentions them', fun
     PostScopeWideningCommentJob::dispatchSync($task, 7);
 
     $bodies = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))->map(fn ($pair) => $pair[0]['body'])->values()->all();
-    expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('@mhansen');
+    expect($bodies)->toHaveCount(1)->and($bodies[0])->toContain('@amorgan');
 });
 
 it('clears the recorded login when a failed approval reverts', function () {

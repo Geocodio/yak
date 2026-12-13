@@ -13,29 +13,29 @@ it('resolves a Slack user id to a display name via users.info', function () {
     Http::fake([
         'slack.com/api/users.info*' => Http::response([
             'ok' => true,
-            'user' => ['real_name' => 'Mathias Hansen', 'profile' => ['display_name' => 'mathias']],
+            'user' => ['real_name' => 'Alex Morgan', 'profile' => ['display_name' => 'alex']],
         ]),
     ]);
 
-    expect(UserNameResolver::resolve('U123'))->toBe('mathias');
+    expect(UserNameResolver::resolve('U123'))->toBe('alex');
 });
 
 it('falls back to real_name when display_name is empty', function () {
     Http::fake([
         'slack.com/api/users.info*' => Http::response([
             'ok' => true,
-            'user' => ['real_name' => 'Mathias Hansen', 'profile' => ['display_name' => '']],
+            'user' => ['real_name' => 'Alex Morgan', 'profile' => ['display_name' => '']],
         ]),
     ]);
 
-    expect(UserNameResolver::resolve('U123'))->toBe('Mathias Hansen');
+    expect(UserNameResolver::resolve('U123'))->toBe('Alex Morgan');
 });
 
 it('caches lookups so repeat resolves make one API call', function () {
     Http::fake([
         'slack.com/api/users.info*' => Http::response([
             'ok' => true,
-            'user' => ['real_name' => 'Mathias Hansen', 'profile' => []],
+            'user' => ['real_name' => 'Alex Morgan', 'profile' => []],
         ]),
     ]);
 

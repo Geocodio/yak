@@ -17,43 +17,43 @@ it('adds an unconfirmed address and emails a confirmation link', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->post(route('profile.email-addresses.store'), ['email' => ' MHansen@hey.com '])
+        ->post(route('profile.email-addresses.store'), ['email' => ' AMorgan@example.com '])
         ->assertRedirect(route('profile.edit'));
 
     $address = $user->emailAddresses()->sole();
-    expect($address->email)->toBe('mhansen@hey.com')
+    expect($address->email)->toBe('amorgan@example.com')
         ->and($address->confirmed_at)->toBeNull()
         ->and($address->confirmation_sent_at)->not->toBeNull();
-    Mail::assertQueued(ConfirmEmailAddressMail::class, fn (ConfirmEmailAddressMail $mail) => $mail->hasTo('mhansen@hey.com'));
+    Mail::assertQueued(ConfirmEmailAddressMail::class, fn (ConfirmEmailAddressMail $mail) => $mail->hasTo('amorgan@example.com'));
 });
 
 it('rejects an address that is a sign-in address or another user\'s confirmed address', function (string $email) {
     Mail::fake();
-    User::factory()->create(['email' => 'taken@geocod.io']);
-    UserEmailAddress::factory()->confirmed()->create(['email' => 'claimed@hey.com']);
+    User::factory()->create(['email' => 'taken@example.org']);
+    UserEmailAddress::factory()->confirmed()->create(['email' => 'claimed@example.com']);
 
     $this->actingAs(User::factory()->create())
         ->post(route('profile.email-addresses.store'), ['email' => $email])
         ->assertSessionHasErrors('email');
 
     Mail::assertNothingQueued();
-})->with(['Taken@geocod.io', 'CLAIMED@hey.com', 'not-an-email']);
+})->with(['Taken@example.org', 'CLAIMED@example.com', 'not-an-email']);
 
 it('saves no address when the confirmation email cannot be queued', function () {
     Mail::shouldReceive('to')->andThrow(new RuntimeException('MISCONF Redis is unable to persist to disk'));
 
     $this->actingAs(User::factory()->create())
-        ->post(route('profile.email-addresses.store'), ['email' => 'mhansen@hey.com'])
+        ->post(route('profile.email-addresses.store'), ['email' => 'amorgan@example.com'])
         ->assertServerError();
 
     expect(UserEmailAddress::query()->count())->toBe(0);
 });
 
 it('rejects an address another user has pending instead of failing on the unique index', function () {
-    UserEmailAddress::factory()->unconfirmed()->create(['email' => 'pending@hey.com']);
+    UserEmailAddress::factory()->unconfirmed()->create(['email' => 'pending@example.com']);
 
     $this->actingAs(User::factory()->create())
-        ->post(route('profile.email-addresses.store'), ['email' => 'pending@hey.com'])
+        ->post(route('profile.email-addresses.store'), ['email' => 'pending@example.com'])
         ->assertSessionHasErrors('email');
 });
 
@@ -62,17 +62,17 @@ it('limits how many addresses one user can add per hour', function () {
     $user = User::factory()->create();
 
     foreach (range(1, 5) as $number) {
-        $this->actingAs($user)->post(route('profile.email-addresses.store'), ['email' => "address{$number}@hey.com"])->assertRedirect();
+        $this->actingAs($user)->post(route('profile.email-addresses.store'), ['email' => "address{$number}@example.com"])->assertRedirect();
     }
 
-    $this->actingAs($user)->post(route('profile.email-addresses.store'), ['email' => 'address6@hey.com'])->assertTooManyRequests();
+    $this->actingAs($user)->post(route('profile.email-addresses.store'), ['email' => 'address6@example.com'])->assertTooManyRequests();
 
     Mail::assertQueuedCount(5);
 });
 
 it('refuses to confirm an address that has since become someone\'s sign-in address', function () {
-    $address = UserEmailAddress::factory()->create(['email' => 'shared@geocod.io']);
-    User::factory()->create(['email' => 'Shared@geocod.io']);
+    $address = UserEmailAddress::factory()->create(['email' => 'shared@example.org']);
+    User::factory()->create(['email' => 'Shared@example.org']);
 
     $this->actingAs($address->user)->post(confirmationUrl($address))->assertStatus(409);
 
@@ -80,10 +80,10 @@ it('refuses to confirm an address that has since become someone\'s sign-in addre
 });
 
 it('rejects an address the user already added', function () {
-    $address = UserEmailAddress::factory()->create(['email' => 'mine@hey.com']);
+    $address = UserEmailAddress::factory()->create(['email' => 'mine@example.com']);
 
     $this->actingAs($address->user)
-        ->post(route('profile.email-addresses.store'), ['email' => 'mine@hey.com'])
+        ->post(route('profile.email-addresses.store'), ['email' => 'mine@example.com'])
         ->assertSessionHasErrors('email');
 });
 

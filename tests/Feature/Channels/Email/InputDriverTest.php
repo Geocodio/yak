@@ -27,7 +27,7 @@ it('reads an HTML-only forward', function () use ($note) {
 
 it('splits an HTML-only Outlook forward', function () use ($note) {
     $html = '<html><body><div>' . e($note) . '</div><div><br></div><hr style="display:inline-block;width:98%">'
-        . '<div id="divRplyFwdMsg" dir="ltr"><font face="Calibri"><b>From:</b> Sentry &lt;noreply@md.getsentry.com&gt;<br><b>Sent:</b> Sunday, November 9, 2026 8:31 PM<br><b>To:</b> Mathias Hansen<br><b>Subject:</b> Budget</font><div>&nbsp;</div></div>'
+        . '<div id="divRplyFwdMsg" dir="ltr"><font face="Calibri"><b>From:</b> Sentry &lt;noreply@md.getsentry.com&gt;<br><b>Sent:</b> Sunday, November 9, 2026 8:31 PM<br><b>To:</b> Alex Morgan<br><b>Subject:</b> Budget</font><div>&nbsp;</div></div>'
         . '<div><p>Your organization has consumed 82% of its budget.</p></div></body></html>';
 
     $email = app(InputDriver::class)->parsePayload(postmarkPayload(['TextBody' => '', 'HtmlBody' => $html]));
@@ -63,9 +63,9 @@ it('uses the default instruction when the note is empty', function () {
 });
 
 it('reads sender, subject, and the raw message', function () {
-    $email = app(InputDriver::class)->parsePayload(postmarkPayload(['FromFull' => ['Email' => ' MHansen@HEY.com ']]));
+    $email = app(InputDriver::class)->parsePayload(postmarkPayload(['FromFull' => ['Email' => ' AMorgan@EXAMPLE.com ']]));
 
-    expect($email->fromEmail)->toBe('mhansen@hey.com')
+    expect($email->fromEmail)->toBe('amorgan@example.com')
         ->and($email->subject)->toBe("Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors")
         ->and($email->rawEmail)->toContain('DKIM-Signature:')
         ->and($email->autoSubmitted)->toBeFalse();
@@ -83,12 +83,12 @@ it('detects auto-submitted and bulk mail', function (array $headers, bool $expec
 it('reads the RFC message id and every thread id without angle brackets', function () {
     $email = app(InputDriver::class)->parsePayload(postmarkPayload(headers: [
         'Message-ID' => '<reply-2@mail.gmail.com>',
-        'In-Reply-To' => '<forward-1@hey.com>',
-        'References' => "<root@sentry.io>\n <forward-1@hey.com>",
+        'In-Reply-To' => '<forward-1@example.com>',
+        'References' => "<root@sentry.io>\n <forward-1@example.com>",
     ]));
 
     expect($email->messageId)->toBe('reply-2@mail.gmail.com')
-        ->and($email->threadMessageIds)->toBe(['forward-1@hey.com', 'root@sentry.io']);
+        ->and($email->threadMessageIds)->toBe(['forward-1@example.com', 'root@sentry.io']);
 });
 
 it('keeps attachments with their base64 content and decoded size', function () {
@@ -105,28 +105,28 @@ it('keeps attachments with their base64 content and decoded size', function () {
 it('rejects a From that names more than one mailbox, however it is written', function (string $from, array $headers) {
     expect(app(InputDriver::class)->parsePayload(postmarkPayload(['From' => $from], $headers)))->toBeNull();
 })->with([
-    'plain list' => ['mhansen@hey.com, attacker@evil.test', []],
-    'quoted local part' => ['mhansen@hey.com, "x"@evil.test', []],
-    'group syntax' => ['team: mhansen@hey.com, x@evil.test;', []],
-    'second address only in the raw header' => ['mhansen@hey.com', ['From' => 'mhansen@hey.com, "x"@evil.test']],
-    'two raw From headers' => ['mhansen@hey.com', ['From' => 'mhansen@hey.com', 'from' => 'x@evil.test']],
-    'quote inside a comment' => ['mhansen@hey.com ("), x@evil.test, (")', []],
-    'escaped quote inside a quoted string' => ['"a\\" b" mhansen@hey.com, x@evil.test', []],
-    'unbalanced quote' => ['"mhansen@hey.com', []],
-    'unbalanced comment' => ['mhansen@hey.com (x', []],
-    'no address at all' => ['Mathias Hansen', []],
-    'domain literal hiding a comma' => ['x@[1.2.3.4], mhansen@hey.com', []],
-    'bracket hiding a mailbox' => ['Team [, x@evil.test] mhansen@hey.com', []],
+    'plain list' => ['amorgan@example.com, attacker@evil.test', []],
+    'quoted local part' => ['amorgan@example.com, "x"@evil.test', []],
+    'group syntax' => ['team: amorgan@example.com, x@evil.test;', []],
+    'second address only in the raw header' => ['amorgan@example.com', ['From' => 'amorgan@example.com, "x"@evil.test']],
+    'two raw From headers' => ['amorgan@example.com', ['From' => 'amorgan@example.com', 'from' => 'x@evil.test']],
+    'quote inside a comment' => ['amorgan@example.com ("), x@evil.test, (")', []],
+    'escaped quote inside a quoted string' => ['"a\\" b" amorgan@example.com, x@evil.test', []],
+    'unbalanced quote' => ['"amorgan@example.com', []],
+    'unbalanced comment' => ['amorgan@example.com (x', []],
+    'no address at all' => ['Alex Morgan', []],
+    'domain literal hiding a comma' => ['x@[1.2.3.4], amorgan@example.com', []],
+    'bracket hiding a mailbox' => ['Team [, x@evil.test] amorgan@example.com', []],
     'address differs from the parsed sender' => ['attacker@evil.test', []],
-    'display name that looks like the sender' => ['"mhansen@hey.com" <attacker@evil.test>', []],
-    'very long value' => [str_repeat('(', 5000) . 'mhansen@hey.com' . str_repeat(')', 5000), []],
+    'display name that looks like the sender' => ['"amorgan@example.com" <attacker@evil.test>', []],
+    'very long value' => [str_repeat('(', 5000) . 'amorgan@example.com' . str_repeat(')', 5000), []],
 ]);
 
 it('accepts a single mailbox whose display name contains an @ or a comma', function (string $from) {
     expect(app(InputDriver::class)->parsePayload(postmarkPayload(['From' => $from])))->not->toBeNull();
 })->with([
-    '"Hansen, Mathias (mhansen@hey.com)" <mhansen@hey.com>',
-    'Mathias Hansen <mhansen@hey.com> (work, laptop)',
+    '"Morgan, Alex (amorgan@example.com)" <amorgan@example.com>',
+    'Alex Morgan <amorgan@example.com> (work, laptop)',
 ]);
 
 it('returns null for payloads without a usable sender', function (array $payload) {

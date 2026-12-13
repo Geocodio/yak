@@ -11,7 +11,7 @@ beforeEach(function () {
     $this->user = User::factory()->withGitHub()->create();
 });
 
-function fakePermission(array|int $role, ?bool $push = null, string $login = 'mhansen'): void
+function fakePermission(array|int $role, ?bool $push = null, string $login = 'amorgan'): void
 {
     Http::fake(gitHubTokenFake() + [
         'api.github.com/user/4242' => Http::response(['login' => $login]),

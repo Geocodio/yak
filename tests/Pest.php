@@ -357,7 +357,7 @@ function fakeRiskMapGitHub(array $paths, bool $isTruncated = false, int $treeSta
         'api.github.com/repos/*/git/trees/*' => Http::response(['truncated' => $isTruncated, 'tree' => array_map(fn (string $path): array => ['path' => $path, 'type' => 'blob'], $paths)], $treeStatus),
         'api.github.com/repos/*/contents/*' => Http::response(['message' => 'Not Found'], 404),
         'api.github.com/repos/*/commits/*/pulls' => Http::response([['number' => 4801, 'title' => 'Add profile', 'html_url' => 'https://github.com/o/r/pull/4801', 'merged_at' => '2026-10-09T10:00:00Z']]),
-        'api.github.com/repos/*/commits*' => Http::response([['sha' => str_repeat('b', 40), 'commit' => ['author' => ['name' => 'Mathias Hansen', 'date' => '2026-10-09T10:00:00Z']]]]),
+        'api.github.com/repos/*/commits*' => Http::response([['sha' => str_repeat('b', 40), 'commit' => ['author' => ['name' => 'Alex Morgan', 'date' => '2026-10-09T10:00:00Z']]]]),
         '*' => Http::response([], 500),
     ]);
 }
@@ -446,17 +446,17 @@ function forwardedEmailBody(string $client, string $note = "Figure out why the e
     $subject = "You've consumed 82% of your monthly pay-as-you-go budget for errors";
 
     return match ($client) {
-        'gmail' => "{$note}\n\n---------- Forwarded message ---------\nFrom: Sentry <noreply@md.getsentry.com>\nDate: Sun, Nov 9, 2026 at 8:31 PM\nSubject: {$subject}\nTo: <mathias@geocod.io>\n\n\n{$original}\n",
-        'apple-mail', 'hey' => "{$note}\n\nBegin forwarded message:\n\nFrom: Sentry <noreply@md.getsentry.com>\nSubject: {$subject}\nDate: November 9, 2026 at 20:31:00 GMT+1\nTo: mathias@geocod.io\n\n{$original}\n",
-        'outlook' => "{$note}\n\n________________________________\nFrom: Sentry <noreply@md.getsentry.com>\nSent: Sunday, November 9, 2026 8:31 PM\nTo: Mathias Hansen <mathias@geocod.io>\nSubject: {$subject}\n\n{$original}\n",
-        'outlook-classic' => "{$note}\n\n-----Original Message-----\nFrom: Sentry <noreply@md.getsentry.com>\nSent: Sunday, November 9, 2026 8:31 PM\nTo: Mathias Hansen\nSubject: {$subject}\n\n{$original}\n",
+        'gmail' => "{$note}\n\n---------- Forwarded message ---------\nFrom: Sentry <noreply@md.getsentry.com>\nDate: Sun, Nov 9, 2026 at 8:31 PM\nSubject: {$subject}\nTo: <alex@example.org>\n\n\n{$original}\n",
+        'apple-mail', 'hey' => "{$note}\n\nBegin forwarded message:\n\nFrom: Sentry <noreply@md.getsentry.com>\nSubject: {$subject}\nDate: November 9, 2026 at 20:31:00 GMT+1\nTo: alex@example.org\n\n{$original}\n",
+        'outlook' => "{$note}\n\n________________________________\nFrom: Sentry <noreply@md.getsentry.com>\nSent: Sunday, November 9, 2026 8:31 PM\nTo: Alex Morgan <alex@example.org>\nSubject: {$subject}\n\n{$original}\n",
+        'outlook-classic' => "{$note}\n\n-----Original Message-----\nFrom: Sentry <noreply@md.getsentry.com>\nSent: Sunday, November 9, 2026 8:31 PM\nTo: Alex Morgan\nSubject: {$subject}\n\n{$original}\n",
         default => throw new InvalidArgumentException("Unknown client {$client}"),
     };
 }
 
 /**
- * A Postmark inbound webhook payload for a forward from mhansen@hey.com
- * that passed DKIM for hey.com.
+ * A Postmark inbound webhook payload for a forward from amorgan@example.com
+ * that passed DKIM for example.com.
  *
  * @param  array<string, mixed>  $overrides
  * @param  array<string, string>  $headers
@@ -466,13 +466,13 @@ function postmarkPayload(array $overrides = [], array $headers = []): array
 {
     $headers = [
         'X-Spam-Tests' => 'DKIM_SIGNED,DKIM_VALID,DKIM_VALID_AU,SPF_PASS',
-        'Message-ID' => '<forward-1@hey.com>',
+        'Message-ID' => '<forward-1@example.com>',
         ...$headers,
     ];
 
     $payload = [
-        'FromName' => 'Mathias Hansen',
-        'FromFull' => ['Email' => 'mhansen@hey.com', 'Name' => 'Mathias Hansen', 'MailboxHash' => ''],
+        'FromName' => 'Alex Morgan',
+        'FromFull' => ['Email' => 'amorgan@example.com', 'Name' => 'Alex Morgan', 'MailboxHash' => ''],
         'To' => 'yak@yak.example.test',
         'ToFull' => [['Email' => 'yak@yak.example.test', 'Name' => '', 'MailboxHash' => '']],
         'Subject' => "Fwd: You've consumed 82% of your monthly pay-as-you-go budget for errors",
@@ -498,7 +498,7 @@ function postmarkPayload(array $overrides = [], array $headers = []): array
 
     return [
         'From' => $sender,
-        'RawEmail' => "DKIM-Signature: v=1; a=rsa-sha256; d={$domain}; s=sel; h=from:to:cc:subject; bh=abc; b=def\r\nFrom: Mathias Hansen <{$sender}>\r\n{$addressHeaders}Subject: {$payload['Subject']}\r\n{$rawHeaders}\r\n\r\n" . (is_string($payload['TextBody']) ? $payload['TextBody'] : ''),
+        'RawEmail' => "DKIM-Signature: v=1; a=rsa-sha256; d={$domain}; s=sel; h=from:to:cc:subject; bh=abc; b=def\r\nFrom: Alex Morgan <{$sender}>\r\n{$addressHeaders}Subject: {$payload['Subject']}\r\n{$rawHeaders}\r\n\r\n" . (is_string($payload['TextBody']) ? $payload['TextBody'] : ''),
         ...$payload,
         ...array_intersect_key($overrides, ['From' => true, 'RawEmail' => true]),
     ];

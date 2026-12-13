@@ -147,7 +147,7 @@ test('a follow-up resumed with answers sends only the answers prompt into the ex
     $task = $context['task'];
     $task->update(['branch_name' => 'yak/CSV-1']);
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
 
     (new RunFollowUpJob($task->refresh()))->handle();
 

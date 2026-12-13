@@ -214,7 +214,7 @@ test('the reconciler backfills a merged PR the webhook missed and counts human c
     Http::fake([
         'api.github.com/repos/acme/widgets/pulls/1/commits*' => Http::response([
             ['author' => ['login' => 'yak-bot[bot]'], 'commit' => ['author' => ['email' => 'yak@noreply.github.com']]],
-            ['author' => ['login' => 'mathias'], 'commit' => ['author' => ['email' => 'm@example.com']]],
+            ['author' => ['login' => 'alex'], 'commit' => ['author' => ['email' => 'm@example.com']]],
         ]),
         'api.github.com/repos/acme/widgets/pulls/1' => Http::response(['state' => 'closed', 'merged' => true, 'merged_at' => '2026-09-15T10:00:00Z', 'closed_at' => '2026-09-15T10:00:00Z']),
         'api.github.com/repos/acme/widgets/pulls/2/commits*' => Http::response([
@@ -277,7 +277,7 @@ test('creating a follow-up records the conversation round as a feature event', f
     Queue::fake();
     $root = YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/widgets/pull/5', 'source' => 'slack']);
 
-    $child = app(FollowUpTaskFactory::class)->create($root, 'please also fix the tests', 'github', 'mathias');
+    $child = app(FollowUpTaskFactory::class)->create($root, 'please also fix the tests', 'github', 'alex');
 
     $event = telemetryEvent('feature.used');
     expect($event->yak_task_id)->toBe($child?->id)

@@ -25,10 +25,10 @@ function attachPreview(PreviewRepair $previewRepair, ?int $pullRequestNumber, st
 }
 
 it('groups previews by their pull request author', function () {
-    $author = User::factory()->withGitHub(1, 'Sylvester')->create();
+    $author = User::factory()->withGitHub(1, 'Robin')->create();
     attachPreview($this->previewRepair, 92, 'pricing');
     attachPreview($this->previewRepair, 97, 'gdpr');
-    $this->github->shouldReceive('getPullRequest')->andReturn(['user' => ['login' => 'sylvester']]);
+    $this->github->shouldReceive('getPullRequest')->andReturn(['user' => ['login' => 'robin']]);
 
     $recipients = app(PreviewRepairRecipients::class)->for($this->previewRepair);
 

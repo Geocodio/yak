@@ -21,11 +21,11 @@ it('stops returning pending questions once answered, and holds answers until con
     $task = YakTask::factory()->create();
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
 
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], 'Ship it', 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], 'Ship it', 'Dana');
 
     $task->refresh();
     expect($task->pendingClarificationQuestions())->toBe([])
-        ->and($task->clarificationAnswersAwaitingResume()['answered_by'])->toBe('Michele')
+        ->and($task->clarificationAnswersAwaitingResume()['answered_by'])->toBe('Dana')
         ->and($task->clarificationAnswersAwaitingResume()['note'])->toBe('Ship it');
 
     $task->markClarificationAnswersConsumed();

@@ -4,15 +4,15 @@ use App\Models\User;
 use App\Models\UserEmailAddress;
 
 it('finds a user by their sign-in address regardless of case and spaces', function () {
-    $user = User::factory()->create(['email' => 'mathias@geocod.io']);
+    $user = User::factory()->create(['email' => 'alex@example.org']);
 
-    expect(User::findBySenderEmail('  Mathias@GEOCOD.io '))->id->toBe($user->id);
+    expect(User::findBySenderEmail('  Alex@EXAMPLE.org '))->id->toBe($user->id);
 });
 
 it('finds a user by a confirmed extra address', function () {
-    $address = UserEmailAddress::factory()->confirmed()->create(['email' => 'mhansen@hey.com']);
+    $address = UserEmailAddress::factory()->confirmed()->create(['email' => 'amorgan@example.com']);
 
-    expect(User::findBySenderEmail('MHansen@HEY.com '))->id->toBe($address->user_id);
+    expect(User::findBySenderEmail('AMorgan@EXAMPLE.com '))->id->toBe($address->user_id);
 });
 
 it('ignores unconfirmed extra addresses', function () {

@@ -102,10 +102,10 @@ test('create() stores the author name on the child task', function () {
     Queue::fake();
 
     $child = app(FollowUpTaskFactory::class)
-        ->create($parent, 'More tweaks', 'dashboard', authorName: 'Mathias');
+        ->create($parent, 'More tweaks', 'dashboard', authorName: 'Alex');
 
     expect($child)->not->toBeNull()
-        ->and($child->author_name)->toBe('Mathias');
+        ->and($child->author_name)->toBe('Alex');
 });
 
 test('create() leaves author name null when not provided', function () {

@@ -118,7 +118,7 @@ test('sources must be an array of strings', function () {
 });
 
 test('the review filter groups threads by review state', function () {
-    $user = User::factory()->create(['github_login' => 'mathias']);
+    $user = User::factory()->create(['github_login' => 'alex']);
     $makeThread = function (array $repository) use ($user): Thread {
         $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
         ThreadRepository::factory()->create([
@@ -131,9 +131,9 @@ test('the review filter groups threads by review state', function () {
 
         return $thread;
     };
-    $backToYou = $makeThread(['pull_request_reviews' => ['mathias' => ['state' => 'commented', 'commitSha' => 'head1']]]);
+    $backToYou = $makeThread(['pull_request_reviews' => ['alex' => ['state' => 'commented', 'commitSha' => 'head1']]]);
     $notReviewed = $makeThread([]);
-    $approved = $makeThread(['pull_request_reviews' => ['mathias' => ['state' => 'approved', 'commitSha' => 'head1']]]);
+    $approved = $makeThread(['pull_request_reviews' => ['alex' => ['state' => 'approved', 'commitSha' => 'head1']]]);
     Thread::factory()->create(['created_by_user_id' => $user->id]);
 
     $this->actingAs($user)->getJson(route('threads.list', ['filter' => 'review']))
@@ -163,7 +163,7 @@ test('the review filter asks a viewer without a github login to link it', functi
 });
 
 test('reviewCount ignores the search box on every filter', function () {
-    $user = User::factory()->create(['github_login' => 'mathias']);
+    $user = User::factory()->create(['github_login' => 'alex']);
     foreach (['Alpha work', 'Beta work'] as $title) {
         $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'title' => $title]);
         ThreadRepository::factory()->create(['thread_id' => $thread->id, 'pull_request_state' => 'open', 'pull_request_number' => 1]);
@@ -177,7 +177,7 @@ test('reviewCount ignores the search box on every filter', function () {
 });
 
 test('the review count adds only a few queries and builds no rows', function () {
-    $user = User::factory()->create(['github_login' => 'mathias']);
+    $user = User::factory()->create(['github_login' => 'alex']);
     $countQueries = function () use ($user): int {
         DB::enableQueryLog();
         DB::flushQueryLog();
@@ -200,7 +200,7 @@ test('the review count adds only a few queries and builds no rows', function () 
 });
 
 test('only the review tab and the review count read pull request data, and callers can skip the count', function () {
-    $user = User::factory()->create(['github_login' => 'mathias']);
+    $user = User::factory()->create(['github_login' => 'alex']);
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'pull_request_state' => 'open', 'pull_request_number' => 1]);
     $reviewQueries = function (callable $load): int {
@@ -220,7 +220,7 @@ test('only the review tab and the review count read pull request data, and calle
 });
 
 test('a queued turn counts as with yak in the review tab and not as a review count entry', function () {
-    $user = User::factory()->create(['github_login' => 'mathias']);
+    $user = User::factory()->create(['github_login' => 'alex']);
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'pull_request_state' => 'open', 'pull_request_number' => 1]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);

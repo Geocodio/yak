@@ -18,7 +18,7 @@ beforeEach(function (): void {
     Process::fake(['*' => Process::result('["cc", "from", "subject", "to"]')]);
 
     $this->user = User::factory()->create();
-    UserEmailAddress::factory()->confirmed()->for($this->user)->create(['email' => 'mhansen@hey.com']);
+    UserEmailAddress::factory()->confirmed()->for($this->user)->create(['email' => 'amorgan@example.com']);
 });
 
 /**
@@ -41,10 +41,10 @@ it('emails a known sender back, in the same thread, naming the address to use', 
     postToTeamAddress();
 
     Mail::assertQueued(EmailNotHandledMail::class, function (EmailNotHandledMail $mail): bool {
-        return $mail->hasTo('mhansen@hey.com')
+        return $mail->hasTo('amorgan@example.com')
             && $mail->reason === EmailNotHandledMail::REASON_WRONG_RECIPIENT
             && $mail->envelope()->subject === 'Re: Fwd: Budget alert'
-            && $mail->headers()->text['In-Reply-To'] === '<forward-1@hey.com>'
+            && $mail->headers()->text['In-Reply-To'] === '<forward-1@example.com>'
             && $mail->headers()->text['Auto-Submitted'] === 'auto-replied'
             && str_contains($mail->render(), 'it went to team@yak.example.test. Yak only reads email sent to yak@yak.example.test');
     });
@@ -69,19 +69,19 @@ it('emails the verification notice when an email to Yak fails DKIM', function ()
 
     test()->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', postmarkPayload())->assertOk()->assertJson(['skipped' => 'dkim_failed']);
 
-    Mail::assertQueued(EmailNotHandledMail::class, fn (EmailNotHandledMail $mail): bool => $mail->hasTo('mhansen@hey.com')
+    Mail::assertQueued(EmailNotHandledMail::class, fn (EmailNotHandledMail $mail): bool => $mail->hasTo('amorgan@example.com')
         && $mail->reason === EmailNotHandledMail::REASON_UNVERIFIED
         && str_contains($mail->render(), 'Yak is in To or Cc, not Bcc'));
 });
 
 it('replies at most once per address and reason per hour', function () {
-    postToTeamAddress(headers: ['Message-ID' => '<one@hey.com>']);
-    postToTeamAddress(headers: ['Message-ID' => '<two@hey.com>']);
+    postToTeamAddress(headers: ['Message-ID' => '<one@example.com>']);
+    postToTeamAddress(headers: ['Message-ID' => '<two@example.com>']);
 
     Mail::assertQueuedCount(1);
 
     $this->travel(61)->minutes();
-    postToTeamAddress(headers: ['Message-ID' => '<three@hey.com>']);
+    postToTeamAddress(headers: ['Message-ID' => '<three@example.com>']);
 
     Mail::assertQueuedCount(2);
 });
@@ -91,7 +91,7 @@ it('stays silent for strangers, auto-replies, and addresses off Yak\'s domain', 
 
     Mail::assertNothingOutgoing();
 })->with([
-    'stranger' => [['FromFull' => ['Email' => 'stranger@hey.com']], []],
+    'stranger' => [['FromFull' => ['Email' => 'stranger@example.com']], []],
     'auto-reply to no-reply' => [['OriginalRecipient' => 'no-reply@yak.example.test', 'ToFull' => [['Email' => 'no-reply@yak.example.test']]], ['Auto-Submitted' => 'auto-replied']],
-    'not on Yak\'s domain' => [['OriginalRecipient' => '', 'ToFull' => [['Email' => 'someone@hey.com']]], []],
+    'not on Yak\'s domain' => [['OriginalRecipient' => '', 'ToFull' => [['Email' => 'someone@example.com']]], []],
 ]);

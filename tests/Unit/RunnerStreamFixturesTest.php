@@ -17,7 +17,7 @@ it('contains only valid scrubbed JSON lines', function (string $path) {
     foreach ($lines as $number => $line) {
         expect(json_decode($line, true))->toBeArray("line {$number} of " . basename($path));
         expect($line)->not->toMatch(
-            '/sk-ant-|yakph-|@geocod\.io|\/Users\/|\/home\/(?!yak\b)\w|ghp_|ghs_|Mathias/',
+            '/sk-ant-|yakph-|@geocod\.io|\/Users\/|\/home\/(?!yak\b)\w|ghp_|ghs_|Alex/',
             'line ' . $number . ' of ' . basename($path),
         );
     }

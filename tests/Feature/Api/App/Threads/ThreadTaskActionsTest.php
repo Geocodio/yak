@@ -266,7 +266,7 @@ function appActionReviewTask(User $user): YakTask
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
         'api.github.com/repos/acme/api/pulls/77' => Http::response([
             'html_url' => 'https://github.com/acme/api/pull/77', 'number' => 77, 'title' => 'Some PR', 'body' => '', 'state' => 'open', 'draft' => false,
-            'user' => ['login' => 'mathias'], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
+            'user' => ['login' => 'alex'], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
         ]),
     ]);
 
@@ -324,7 +324,7 @@ function appActionCoOwnerFakes(): void
 {
     Http::swap(new Factory);
     Http::fake(gitHubTokenFake() + [
-        'api.github.com/user/4242' => Http::response(['login' => 'mhansen']),
+        'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
         'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write']),
         'api.github.com/repos/o/r/pulls?*' => Http::response([]),
         'api.github.com/repos/o/r/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']),
@@ -341,7 +341,7 @@ describe('co-owner decisions', function () {
         config()->set('app.url', 'https://yak.example.com');
         Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class, RunFollowUpJob::class]);
         $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r', 'default_branch' => 'main']);
-        $this->coOwner = User::factory()->withGitHub()->create(['name' => 'Mathias Hansen']);
+        $this->coOwner = User::factory()->withGitHub()->create(['name' => 'Alex Morgan']);
         $this->coOwnerHeaders = phoneHeadersFor($this->coOwner);
         $this->task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'o-r', 'branch_name' => 'yak/x', 'source' => 'slack', 'started_by_user_id' => $this->user->id]);
         $this->thread = appActionThread($this->task);

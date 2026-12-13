@@ -45,7 +45,7 @@ function pullRequestPayload(string $action, array $overrides = []): array
     ];
 }
 
-function reviewPayload(string $action, string $state, string $login = 'Mathias'): array
+function reviewPayload(string $action, string $state, string $login = 'Alex'): array
 {
     return [
         'action' => $action,
@@ -87,7 +87,7 @@ it('updates head sha on synchronize', function () {
 it('stores an approval keyed by lowercased login', function () {
     postFactsWebhook('pull_request_review', reviewPayload('submitted', 'APPROVED'));
 
-    expect($this->row->refresh()->pull_request_reviews)->toBe(['mathias' => ['state' => 'approved', 'commitSha' => 'abc']]);
+    expect($this->row->refresh()->pull_request_reviews)->toBe(['alex' => ['state' => 'approved', 'commitSha' => 'abc']]);
 });
 
 it('a comment does not replace an approval', function () {
@@ -96,21 +96,21 @@ it('a comment does not replace an approval', function () {
     $comment['review']['commit_id'] = 'def';
     postFactsWebhook('pull_request_review', $comment);
 
-    expect($this->row->refresh()->pull_request_reviews['mathias'])->toBe(['state' => 'approved', 'commitSha' => 'abc']);
+    expect($this->row->refresh()->pull_request_reviews['alex'])->toBe(['state' => 'approved', 'commitSha' => 'abc']);
 });
 
 it('changes requested replaces an approval', function () {
     postFactsWebhook('pull_request_review', reviewPayload('submitted', 'APPROVED'));
     postFactsWebhook('pull_request_review', reviewPayload('submitted', 'CHANGES_REQUESTED'));
 
-    expect($this->row->refresh()->pull_request_reviews['mathias']['state'])->toBe('changes_requested');
+    expect($this->row->refresh()->pull_request_reviews['alex']['state'])->toBe('changes_requested');
 });
 
 it('dismissed marks the review dismissed', function () {
     postFactsWebhook('pull_request_review', reviewPayload('submitted', 'APPROVED'));
     postFactsWebhook('pull_request_review', reviewPayload('dismissed', 'DISMISSED'));
 
-    expect($this->row->refresh()->pull_request_reviews['mathias']['state'])->toBe('dismissed');
+    expect($this->row->refresh()->pull_request_reviews['alex']['state'])->toBe('dismissed');
 });
 
 it('ignores yak bot reviews', function () {
@@ -124,11 +124,11 @@ it('stores reviews when review triage is disabled', function () {
 
     postFactsWebhook('pull_request_review', reviewPayload('submitted', 'APPROVED'));
 
-    expect($this->row->refresh()->pull_request_reviews)->toHaveKey('mathias');
+    expect($this->row->refresh()->pull_request_reviews)->toHaveKey('alex');
 });
 
 it('lists a thread under approved after the viewer approves the head commit by webhook', function () {
-    $viewer = User::factory()->create(['github_login' => 'Mathias']);
+    $viewer = User::factory()->create(['github_login' => 'Alex']);
     $this->row->thread->forceFill(['created_by_user_id' => $viewer->id])->save();
     $this->row->forceFill(['pull_request_head_sha' => 'abc'])->save();
 

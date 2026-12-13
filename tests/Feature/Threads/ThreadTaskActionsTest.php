@@ -423,7 +423,7 @@ function threadActionReviewTask(): YakTask
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
         'api.github.com/repos/acme/api/pulls/77' => Http::response([
             'html_url' => 'https://github.com/acme/api/pull/77', 'number' => 77, 'title' => 'Some PR', 'body' => '', 'state' => 'open', 'draft' => false,
-            'user' => ['login' => 'mathias'], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
+            'user' => ['login' => 'alex'], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
         ]),
     ]);
 

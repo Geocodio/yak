@@ -160,7 +160,7 @@ it('ignores questions on the third round and finishes normally', function () {
     [$task, $run] = endedTurn(resultEvent("Answer only\n\n{$block}"));
     foreach (range(1, 3) as $round) {
         $task->recordClarificationRound([sampleQuestion("q{$round}")], 'Summary');
-        $task->recordClarificationAnswers(["q{$round}" => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+        $task->recordClarificationAnswers(["q{$round}" => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
         $task->markClarificationAnswersConsumed();
     }
 
@@ -175,7 +175,7 @@ it('ignores questions on the third round and finishes normally', function () {
 it('consumes the answers a clarification turn was started with', function () {
     [$task, $run] = endedTurn(kind: TaskRunKind::Clarification, taskAttributes: ['status' => TaskStatus::Running]);
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
 
     runFinisher($run);
 

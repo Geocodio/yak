@@ -9,7 +9,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
 use Laravel\Socialite\Two\User as SocialiteUser;
 
-function fakeGitHubUser(int $id = 4242, string $login = 'mhansen'): void
+function fakeGitHubUser(int $id = 4242, string $login = 'amorgan'): void
 {
     Socialite::fake('github', (new SocialiteUser)->map(['id' => $id, 'nickname' => $login, 'name' => 'Someone', 'token' => 'gho_secret']));
 }
@@ -27,11 +27,11 @@ it('links the GitHub account and returns to the profile', function () {
     $this->get(route('settings.github.connect'))->assertRedirect();
     $this->get(route('settings.github.callback'))
         ->assertRedirect(route('profile.edit'))
-        ->assertSessionHas('success', 'GitHub connected as mhansen.');
+        ->assertSessionHas('success', 'GitHub connected as amorgan.');
 
     $user->refresh();
     expect($user->github_id)->toBe(4242)
-        ->and($user->github_login)->toBe('mhansen')
+        ->and($user->github_login)->toBe('amorgan')
         ->and($user->github_linked_at)->not->toBeNull()
         ->and($user->hasLinkedGitHub())->toBeTrue();
 });
@@ -40,8 +40,8 @@ it('fetches the GitHub ssh keys as soon as the account is linked', function () {
     $user = User::factory()->create();
     fakeGitHubUser();
     Http::fake([
-        'api.github.com/user/4242' => Http::response(['login' => 'mhansen']),
-        'github.com/mhansen.keys' => Http::response("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq8Z1lKN0Cz3v8Ywq1z0Rk9yQ6m7bFQ3XzH2sJ4tN5p\n"),
+        'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
+        'github.com/amorgan.keys' => Http::response("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq8Z1lKN0Cz3v8Ywq1z0Rk9yQ6m7bFQ3XzH2sJ4tN5p\n"),
     ]);
     $this->actingAs($user);
 
@@ -99,14 +99,14 @@ it('shows the error when GitHub returns access_denied', function () {
 });
 
 it('refuses a GitHub account linked to another user', function () {
-    $owner = User::factory()->withGitHub(4242, 'mhansen')->create(['name' => 'Cory Mawhorter']);
+    $owner = User::factory()->withGitHub(4242, 'amorgan')->create(['name' => 'Casey Brown']);
     $user = User::factory()->create();
     fakeGitHubUser();
     $this->actingAs($user);
 
     $this->get(route('settings.github.callback'))
         ->assertRedirect(route('profile.edit'))
-        ->assertSessionHasErrors(['github_taken' => 'Cory Mawhorter', 'github_taken_login' => 'mhansen']);
+        ->assertSessionHasErrors(['github_taken' => 'Casey Brown', 'github_taken_login' => 'amorgan']);
 
     expect($owner->refresh()->github_id)->toBe(4242)
         ->and($user->refresh()->hasLinkedGitHub())->toBeFalse();
@@ -161,7 +161,7 @@ it('passes the linked account to the profile page', function () {
     $this->actingAs(User::factory()->withGitHub()->create());
 
     $this->get(route('profile.edit'))->assertInertia(fn ($page) => $page
-        ->where('profile.github.login', 'mhansen')
+        ->where('profile.github.login', 'amorgan')
         ->has('profile.github.linkedAt'));
 
     $this->actingAs(User::factory()->create());
@@ -170,20 +170,20 @@ it('passes the linked account to the profile page', function () {
 
 it('reports a taken account when another user links it between the check and the save', function () {
     $user = User::factory()->create();
-    User::factory()->create(['name' => 'Cory Mawhorter']);
+    User::factory()->create(['name' => 'Casey Brown']);
     fakeGitHubUser();
     $this->actingAs($user);
 
     // The racing user links the same GitHub id just before this user's save runs.
     User::saving(function (User $saving) use ($user) {
         if ($saving->is($user) && $saving->github_id !== null) {
-            User::query()->where('name', 'Cory Mawhorter')->update(['github_id' => 4242, 'github_login' => 'mhansen']);
+            User::query()->where('name', 'Casey Brown')->update(['github_id' => 4242, 'github_login' => 'amorgan']);
         }
     });
 
     $this->get(route('settings.github.callback'))
         ->assertRedirect(route('profile.edit'))
-        ->assertSessionHasErrors(['github_taken' => 'Cory Mawhorter', 'github_taken_login' => 'mhansen']);
+        ->assertSessionHasErrors(['github_taken' => 'Casey Brown', 'github_taken_login' => 'amorgan']);
 
     expect($user->fresh()->hasLinkedGitHub())->toBeFalse();
 });

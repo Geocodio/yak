@@ -633,7 +633,7 @@ test('review prompt renders the tasks-review template for a review task', functi
         'prNumber' => 42,
         'prTitle' => 'Add retry',
         'prBody' => 'Fixes GEO-1234',
-        'prAuthor' => 'mathias',
+        'prAuthor' => 'alex',
         'baseBranch' => 'main',
         'headBranch' => 'feat/retry',
         'diffSummary' => 'app/Foo.php | 3 +--',
@@ -782,14 +782,14 @@ it('renders answers, other text, skipped questions and the note', function () {
     $task = YakTask::factory()->withClarificationQuestions()->create(['description' => 'Add the credit email']);
     $task->recordClarificationAnswers([
         'scope' => ['choices' => ['Small'], 'other' => 'Only PAYG for now'],
-    ], 'Keep it short', 'Michele');
+    ], 'Keep it short', 'Dana');
 
     $prompt = YakPromptBuilder::clarificationAnswersPrompt($task->fresh());
 
     expect($prompt)->toContain('Add the credit email')
         ->toContain("Q: Which scope?\nA: Small\nOther: Only PAYG for now")
         ->toContain("Q: Which data?\nA: No answer. Use your judgment and say what you assumed.")
-        ->toContain('Additional instructions from Michele: Keep it short')
+        ->toContain('Additional instructions from Dana: Keep it short')
         ->toContain('Continue the task with these answers.')
         ->toContain('Your workspace is a fresh checkout of the task branch')
         ->toContain('```clarification')
@@ -800,7 +800,7 @@ it('tells the agent not to ask again on the third round', function () {
     $task = YakTask::factory()->create();
     foreach (range(1, 3) as $round) {
         $task->recordClarificationRound([sampleQuestion("q{$round}")], 'Summary');
-        $task->recordClarificationAnswers(["q{$round}" => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+        $task->recordClarificationAnswers(["q{$round}" => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
         if ($round < 3) {
             $task->markClarificationAnswersConsumed();
         }

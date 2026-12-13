@@ -23,7 +23,7 @@ function reviewThread(array $repository = [], ?Thread $thread = null): Thread
     return $thread->fresh();
 }
 
-function reviewViewer(string $login = 'mathias'): User
+function reviewViewer(string $login = 'alex'): User
 {
     return User::factory()->create(['github_login' => $login]);
 }
@@ -55,19 +55,19 @@ test('back to you after the viewer drives a turn that finished', function () {
 });
 
 test('back to you after a GitHub comment review', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('commented')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('commented')]]);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), false, null)['state'])->toBe(ReviewState::BackToYou->value);
 });
 
 test('with yak while a turn is running', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('commented')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('commented')]]);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), true, null)['state'])->toBe(ReviewState::WithYak->value);
 });
 
 test('approved when the viewer approved the head commit', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('approved')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('approved')]]);
 
     $summary = ReviewQueue::summarize($thread, reviewViewer(), true, null);
 
@@ -76,13 +76,13 @@ test('approved when the viewer approved the head commit', function () {
 });
 
 test('an approval counts as current when the head commit is unknown', function () {
-    $thread = reviewThread(['pull_request_head_sha' => null, 'pull_request_reviews' => ['mathias' => reviewOf('approved', 'old')]]);
+    $thread = reviewThread(['pull_request_head_sha' => null, 'pull_request_reviews' => ['alex' => reviewOf('approved', 'old')]]);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), false, null)['state'])->toBe(ReviewState::Approved->value);
 });
 
 test('back to you with new commits when the approval is on an older commit', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('approved', 'old')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('approved', 'old')]]);
 
     $summary = ReviewQueue::summarize($thread, reviewViewer(), false, null);
 
@@ -91,14 +91,14 @@ test('back to you with new commits when the approval is on an older commit', fun
 });
 
 test('matches the login case-insensitively', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('approved')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('approved')]]);
 
-    expect(ReviewQueue::summarize($thread, reviewViewer('Mathias'), false, null)['state'])->toBe(ReviewState::Approved->value);
+    expect(ReviewQueue::summarize($thread, reviewViewer('Alex'), false, null)['state'])->toBe(ReviewState::Approved->value);
 });
 
 test('only open PRs count', function () {
     $thread = reviewThread(['pull_request_state' => 'merged', 'pull_request_number' => 3, 'repo' => 'acme/old']);
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('approved')]], $thread);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('approved')]], $thread);
 
     $summary = ReviewQueue::summarize($thread, reviewViewer(), false, null);
 
@@ -107,13 +107,13 @@ test('only open PRs count', function () {
 });
 
 test('a missing opened time still counts GitHub reviews', function () {
-    $thread = reviewThread(['pull_request_opened_at' => null, 'pull_request_reviews' => ['mathias' => reviewOf('changes_requested')]]);
+    $thread = reviewThread(['pull_request_opened_at' => null, 'pull_request_reviews' => ['alex' => reviewOf('changes_requested')]]);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), false, null)['state'])->toBe(ReviewState::BackToYou->value);
 });
 
 test('approved needs every open PR approved', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('approved')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('approved')]]);
     $thread = reviewThread(['pull_request_number' => 8, 'repo' => 'acme/other'], $thread);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), false, null)['state'])->not->toBe(ReviewState::Approved->value);
@@ -144,7 +144,7 @@ test('flags drafts', function () {
 });
 
 test('counts other approvals', function () {
-    $thread = reviewThread(['pull_request_reviews' => ['mathias' => reviewOf('commented'), 'sam' => reviewOf('approved'), 'kim' => reviewOf('changes_requested')]]);
+    $thread = reviewThread(['pull_request_reviews' => ['alex' => reviewOf('commented'), 'sam' => reviewOf('approved'), 'kim' => reviewOf('changes_requested')]]);
 
     expect(ReviewQueue::summarize($thread, reviewViewer(), false, null)['otherApprovals'])->toBe(1);
 });

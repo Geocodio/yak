@@ -66,7 +66,7 @@ beforeEach(function () {
         'external_id' => 'https://github.com/acme/api/pull/42',
         'branch_name' => 'feat/retry',
         'context' => json_encode([
-            'pr_number' => 42, 'head_sha' => 'abc123', 'base_sha' => 'def456', 'author' => 'mathias',
+            'pr_number' => 42, 'head_sha' => 'abc123', 'base_sha' => 'def456', 'author' => 'alex',
             'title' => 'Retry', 'body' => 'Adds retry.', 'review_scope' => 'full', 'incremental_base_sha' => null,
         ]),
     ]);

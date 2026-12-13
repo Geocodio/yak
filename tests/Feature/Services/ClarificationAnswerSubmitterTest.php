@@ -16,7 +16,7 @@ it('stores answers, notifies the channel, and re-dispatches the job that asked',
     Queue::fake();
     $task = YakTask::factory()->withClarificationQuestions()->create(['source' => 'linear', 'mode' => TaskMode::Fix]);
 
-    $submitted = app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], 'Go', 'Michele', 'dashboard');
+    $submitted = app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], 'Go', 'Dana', 'dashboard');
 
     $task->refresh();
     expect($submitted)->toBeTrue()
@@ -32,7 +32,7 @@ it('dispatches RunFollowUpJob for a follow-up and ResearchYakJob for research', 
     $parent = YakTask::factory()->create();
     $task = YakTask::factory()->withClarificationQuestions()->create(array_merge($attributes, ($attributes['parent_task_id'] ?? false) ? ['parent_task_id' => $parent->id] : []));
 
-    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Michele', 'dashboard');
+    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Dana', 'dashboard');
 
     Queue::assertPushed($job);
 })->with([
@@ -68,7 +68,7 @@ it('lets yak:reap-lost-pending re-dispatch a resume whose job never ran', functi
     Queue::fake();
     $task = YakTask::factory()->withClarificationQuestions()->create(['mode' => $mode, 'started_at' => now()->subHour()]);
 
-    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Michele', 'slack');
+    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Dana', 'slack');
     expect($task->fresh()->started_at)->toBeNull();
 
     Queue::fake();
@@ -87,7 +87,7 @@ it('leaves a follow-up task out of the lost-pending sweep', function () {
     $startedAt = now()->subHour()->startOfSecond();
     $task = YakTask::factory()->withClarificationQuestions()->create(['parent_task_id' => $parent->id, 'started_at' => $startedAt, 'attempts' => 1]);
 
-    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Michele', 'slack');
+    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Dana', 'slack');
 
     expect($task->fresh()->started_at->equalTo($startedAt))->toBeTrue()
         ->and($task->fresh()->attempts)->toBe(1)
@@ -98,7 +98,7 @@ it('does not count a resume as a retry', function () {
     Queue::fake();
     $task = YakTask::factory()->withClarificationQuestions()->create(['attempts' => 1]);
 
-    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Michele', 'dashboard');
+    app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Dana', 'dashboard');
     expect((new RunYakJob($task->fresh()))->claimTask())->toBeTrue();
 
     $task->refresh();

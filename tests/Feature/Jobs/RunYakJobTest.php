@@ -136,7 +136,7 @@ it('a clarification resume in the same thread sends only the answers on the exis
     $task = $context['task'];
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $context['thread']->id, 'turn_state' => TurnState::Completed]);
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
 
     (new RunYakJob($task->fresh()))->handle();
 
@@ -152,7 +152,7 @@ it('a clarification resume in a new thread sends the task and the answers and ch
     $context = pendingRunYak(['branch_name' => 'yak/eng-1603', 'description' => 'Fix the flaky importer']);
     $task = $context['task'];
     $task->recordClarificationRound([sampleQuestion('scope')], 'Summary');
-    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Michele');
+    $task->recordClarificationAnswers(['scope' => ['choices' => ['Option A'], 'other' => null]], null, 'Dana');
 
     (new RunYakJob($task->fresh()))->handle();
 

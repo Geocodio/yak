@@ -14,7 +14,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Queue::fake();
-    $this->user = User::factory()->create(['name' => 'Mathias Hansen']);
+    $this->user = User::factory()->create(['name' => 'Alex Morgan']);
     $this->actingAs($this->user);
     $this->repository = Repository::factory()->create(['slug' => 'acme/site', 'sandbox_snapshot' => 'acme-site-v1', 'sandbox_base_version' => 6, 'test_command' => 'make test', 'preview_manifest' => ['port' => 8000, 'cold_start' => 'make serve']]);
 });
@@ -67,7 +67,7 @@ test('the tab lists setup and research runs newest first, and nothing else', fun
             ->where('runs.2.id', $older->public_id)
             ->where('runs.2.status', 'ready')
             ->where('runs.2.resultLine', 'Ready, 16 steps, 2m')
-            ->where('runs.2.startedBy', 'Mathias Hansen')
+            ->where('runs.2.startedBy', 'Alex Morgan')
             ->where('runs.2.costUsd', 0.3)
             ->where('selected.id', $failed->public_id));
 });
