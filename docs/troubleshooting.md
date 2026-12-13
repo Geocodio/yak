@@ -107,7 +107,7 @@ After the fix, press **Retry from this step** on the thread. The thread's messag
 
 ## A turn was stopped by the guard
 
-The pill reads "Stopped" and the thread says "Claude stopped after N steps" or "Claude stopped after N minutes". `RunawayGuard` ends a turn at `YAK_MAX_TURNS` assistant turns (default 300) or `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` minutes (default 240). The turn is `stopped_by_guard` and no push or PR work runs for it. Press **Continue** to start a new turn with fresh limits. If it keeps happening, the prompt is probably looping; read the thread's last events. Raise the limits in the container env only for work that really needs them. See [Threads](threads.md).
+The pill reads "Stopped" and the thread says "Paused at N steps" or "Paused after N hours". `RunawayGuard` ends a turn at `YAK_MAX_TURNS` assistant turns (default 300) or `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` minutes (default 240). The turn is `stopped_by_guard` and no push or PR work runs for it. Press **Keep going** to start a new turn with fresh limits. If it keeps happening, the prompt is probably looping; read the thread's last events. Raise the limits in the container env only for work that really needs them. See [Threads](threads.md).
 
 ## The thread page does not update live
 

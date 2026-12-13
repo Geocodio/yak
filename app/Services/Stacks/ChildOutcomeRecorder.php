@@ -2,7 +2,10 @@
 
 namespace App\Services\Stacks;
 
+use App\DataTransferObjects\TaskStop;
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\StackThreadMessageKind;
+use App\Enums\StopKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
@@ -16,16 +19,20 @@ use App\Services\IncusSandboxManager;
 use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
+use App\Services\Threads\TurnResult;
 use App\Services\Threads\WaitingPlace;
 use App\Services\Threads\WipPreserver;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\ReplyTrailers;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -56,26 +63,31 @@ class ChildOutcomeRecorder
         $summary = $this->summaryOf($run);
         $child->forceFill(['result_summary' => $summary])->save();
         $text = $summary;
+        $isHeld = false;
 
         if (in_array($child->kind, [ThreadKind::Implement, ThreadKind::Mockup], true)) {
             $artifacts = $child->kind === ThreadKind::Mockup ? $this->artifactNames($child) : [];
 
             if (! $this->pushWork($child)) {
-                $this->queueFailure($child, "Sub-thread {$child->name} finished, but its work could not be pushed to {$child->branch}. Its sandbox is kept. Summary: {$summary}");
+                $this->queueFailure($child, "Sub-thread {$child->name} finished, but its work could not be pushed to {$child->branch}. Its sandbox is kept. Summary: {$summary}", $run);
 
                 return;
             }
+
+            $isHeld = ThreadPublishGuard::hasHeldWork($child);
 
             if ($artifacts !== []) {
                 $text .= "\n\nArtifacts: " . implode(', ', $artifacts);
             }
         }
 
-        if ($this->opensOwnPullRequest($child)) {
+        if ($isHeld) {
+            $text .= "\n\nIts commits stay in its sandbox until the owner of this private thread publishes them, so there is no branch on GitHub to merge or review yet.";
+        } elseif ($this->opensOwnPullRequest($child)) {
             $text .= "\n\n" . $this->pullRequestLine($child);
         }
 
-        $this->queue($child, StackThreadMessageKind::Result, $text, now(), $this->opensOwnPullRequest($child) ? null : $child->branch);
+        $this->queue($child, StackThreadMessageKind::Result, $text, now(), $isHeld || $this->opensOwnPullRequest($child) ? null : $child->branch, $run);
 
         $parent = Thread::query()->withoutGlobalScopes()->find($child->parent_thread_id);
 
@@ -85,9 +97,21 @@ class ChildOutcomeRecorder
     }
 
     /**
+     * The owner published a held sub-thread. Its parent takes the branch in now; one with a pull request of its own needs nothing.
+     */
+    public function recordPublished(Thread $child): void
+    {
+        if ($this->isIgnored($child, null) || $this->opensOwnPullRequest($child) || blank($child->branch)) {
+            return;
+        }
+
+        $this->queue($child, StackThreadMessageKind::Result, "The owner published the work of sub-thread {$child->name}. Its branch is on GitHub now.", now(), $child->branch);
+        $this->tryDeliver(fn () => $this->batcher->deliverFor(Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id)));
+    }
+
+    /**
      * The finisher job calls this as its last step, after the branch is pushed and the pull request is on its way, so
-     * the sandbox never goes before the work that still needs it. Destroying keeps the work: it is pushed first, and a
-     * sandbox with a turn running or waiting is left alone.
+     * the sandbox never goes before the work that still needs it.
      */
     public function removeSandboxAfterTurn(Thread $child, TaskRun $run, ?YakTask $task): void
     {
@@ -97,8 +121,17 @@ class ChildOutcomeRecorder
             return;
         }
 
-        // Commits that are not on GitHub are the only copy of the work: only a person may drop that sandbox.
-        if ($child->unpushed_commits_error !== null) {
+        $this->removeSandbox($child);
+    }
+
+    /**
+     * Destroying keeps the work: it is pushed first, and a sandbox with a turn running or waiting is left alone. One with
+     * commits that wait for the owner of a private thread only stops, and gives its place away as well.
+     */
+    public function removeSandbox(Thread $child): void
+    {
+        // Commits that GitHub refused are the only copy of the work: only a person may drop that sandbox.
+        if ($child->unpushed_commits_error !== null && ! ThreadPublishGuard::hasHeldWork($child)) {
             $this->queueFailure($child, "Sub-thread {$child->name} finished, but its commits are not on GitHub yet. Its sandbox is kept and Yak tries the push again. Only a person can drop it.");
 
             return;
@@ -106,7 +139,7 @@ class ChildOutcomeRecorder
 
         $this->sandbox->destroy($child);
 
-        if ($child->refresh()->sandbox_state === ThreadSandboxState::Destroyed) {
+        if (in_array($child->refresh()->sandbox_state, [ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped], true)) {
             app(WaitingPlace::class)->handOut();
         }
     }
@@ -123,6 +156,7 @@ class ChildOutcomeRecorder
         $what = match (true) {
             $usageLimit => 'hit its Claude usage limit',
             $run->turn_state === TurnState::StoppedByGuard => 'was stopped by the runaway guard',
+            $run->turn_state === TurnState::Completed => 'stopped with an error: ' . Str::limit(rtrim($this->errorTextOf($child, $run), '. '), 300),
             default => 'failed before finishing; its runner stopped or crashed',
         };
         if (! $usageLimit && $this->startsAgain($child, $run)) {
@@ -132,7 +166,7 @@ class ChildOutcomeRecorder
         $last = $child->result_summary ?? $child->current_step ?? 'nothing yet';
         $branch = $child->branch === null ? '' : " Its branch is {$child->branch}.";
 
-        $this->queueFailure($child, "Sub-thread {$child->name} {$what}. Last progress: {$last}.{$branch} {$this->retryNote($child)}");
+        $this->queueFailure($child, "Sub-thread {$child->name} {$what}. Last progress: {$last}.{$branch} {$this->retryNote($child)}", $run);
 
         if ($usageLimit) {
             $this->notifier->notifyOwner($child->rootThread(), "sub-thread {$child->name} hit its usage limit");
@@ -140,6 +174,26 @@ class ChildOutcomeRecorder
             return;
         }
 
+        $this->askRequester($child, $run);
+    }
+
+    /**
+     * The work of a sub-thread stopped after its turn ended, for example because its checks stay red. Its parent hears
+     * the reason and the person who asked is told, unless the sub-thread already reported a failure since its last turn.
+     * A turn that failed itself is reported where it ends.
+     */
+    public function recordStopped(Thread $child, TaskStop $stop): void
+    {
+        $run = $child->runs()->latest('id')->first();
+
+        if ($run === null || $run->endedInError() || $this->isIgnored($child, null) || StackListing::hasFailed($child)) {
+            return;
+        }
+
+        $link = $child->primaryRepository->pull_request_url ?? (preg_match('/^## .+? \((https?:\/\/\S+)\)/m', $stop->detail, $check) === 1 ? $check[1] : null);
+        $pullRequest = $link === null ? '' : " See {$link}.";
+
+        $this->queueFailure($child, SecretRedactor::redact("Sub-thread {$child->name} stopped: {$stop->summary}{$pullRequest} A person decides what happens next."), $run);
         $this->askRequester($child, $run);
     }
 
@@ -157,7 +211,8 @@ class ChildOutcomeRecorder
 
         $needsPerson = [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit, ThreadBlockReason::WaitingForAccount];
 
-        if ($run->turn_state !== TurnState::Failed || in_array($child->blocked_reason, $needsPerson, true)) {
+        // A turn at its size limit gets there again.
+        if (! $run->endedInError() || in_array($child->blocked_reason, $needsPerson, true) || TurnResult::toAgentRunResult($run)->stop()->kind === StopKind::NeedsYou) {
             return false;
         }
 
@@ -168,7 +223,7 @@ class ChildOutcomeRecorder
         }
 
         try {
-            if (app(StackActions::class)->rerun($child, null, errorText: $this->errorTextOf($child, $run))) {
+            if (app(StackActions::class)->rerun($child, null, errorText: $this->errorTextOf($child, $run), speaker: TurnSpeaker::betweenThreads(ActiveRequester::ofSubThread($child, $run)))) {
                 return true;
             }
         } catch (Throwable $exception) {
@@ -191,6 +246,10 @@ class ChildOutcomeRecorder
     {
         $failure = is_array($run->runner_failure) ? trim(($run->runner_failure['summary'] ?? '') . ' ' . ($run->runner_failure['detail'] ?? '')) : '';
         $last = is_array($run->runner_errors) && $run->runner_errors !== [] ? (string) end($run->runner_errors)['error'] : '';
+
+        if ($run->turn_state === TurnState::Completed) {
+            return SecretRedactor::redact(TurnResult::toAgentRunResult($run)->failureMessage());
+        }
 
         return $failure !== '' ? $failure : ($last !== '' ? $last : 'The turn ended before the work was finished.');
     }
@@ -246,19 +305,21 @@ class ChildOutcomeRecorder
             || $child->rootThread()->stack_stopped_at !== null;
     }
 
-    private function queueFailure(Thread $child, string $text): void
+    private function queueFailure(Thread $child, string $text, ?TaskRun $run = null): void
     {
-        $message = $this->queue($child, StackThreadMessageKind::Failure, $text, null, $this->opensOwnPullRequest($child) ? null : $child->branch);
+        $message = $this->queue($child, StackThreadMessageKind::Failure, $text, null, $this->opensOwnPullRequest($child) ? null : $child->branch, $run);
 
         $this->tryDeliver(fn () => $this->batcher->deliverImmediate($message));
     }
 
-    private function queue(Thread $child, StackThreadMessageKind $kind, string $text, mixed $queuedAt, ?string $branch): StackThreadMessage
+    /** `$run` is the turn that the report is about; without one it is Yak's own word about the sub-thread. */
+    private function queue(Thread $child, StackThreadMessageKind $kind, string $text, mixed $queuedAt, ?string $branch, ?TaskRun $run = null): StackThreadMessage
     {
         return StackThreadMessage::query()->create([
             'root_thread_id' => $child->rootThread()->id,
             'from_thread_id' => $child->id,
             'to_thread_id' => $child->parent_thread_id,
+            'task_run_id' => $run?->id,
             'kind' => $kind,
             'text' => $text,
             'branch' => $branch,

@@ -6,15 +6,19 @@ use App\DataTransferObjects\WipResult;
 use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Teleport\RepositoryWip;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use Illuminate\Contracts\Process\ProcessResult;
 use Throwable;
 
 /**
  * Commits and pushes whatever is in the sandbox workspace to the thread
- * branch, so destroying or evicting the sandbox never loses work.
+ * branch, so destroying or evicting the sandbox never loses work. The work of
+ * a private thread that its owner has not published is committed and reported as held.
  */
 class WipPreserver
 {
@@ -30,27 +34,25 @@ class WipPreserver
     }
 
     /**
-     * The same commit and push for a teleport down, always signed with the Yak trailer.
-     */
-    /**
      * Preserves the primary workspace and every Changes extra. Every repository is attempted;
      * the first failure is rethrown afterwards so no push hides another.
+     *
+     * @return bool True when commits are held back, so this sandbox has the only copy of them.
      */
-    public function preserveAll(Thread $thread): void
+    public function preserveAll(Thread $thread): bool
     {
         $failure = null;
+        $isHeld = false;
 
         try {
-            $this->preserve($thread);
+            $isHeld = $this->preserve($thread)->isHeld;
         } catch (Throwable $exception) {
             $failure = $exception;
         }
 
-        $rows = $thread->repositories()->where('role', RepositoryRole::Changes)->whereNotNull('branch')->get();
-
-        foreach ($rows as $row) {
+        foreach ($thread->repositories()->where('role', RepositoryRole::Changes)->get() as $row) {
             try {
-                $this->repositoryWip->preserve($thread, $row);
+                $isHeld = $this->preserveExtra($thread, $row)->isHeld || $isHeld;
             } catch (Throwable $exception) {
                 $failure ??= $exception;
             }
@@ -59,8 +61,31 @@ class WipPreserver
         if ($failure !== null) {
             throw $failure;
         }
+
+        return $isHeld;
     }
 
+    /** A checkout without a branch name has work to keep only once it has commits; they get the name of the thread's branch. */
+    private function preserveExtra(Thread $thread, ThreadRepository $row): WipResult
+    {
+        if (blank($row->branch)) {
+            if (! $this->hasLocalCommits($thread, $row->sandbox_path)) {
+                return new WipResult(false, false, null);
+            }
+
+            if (ThreadPublishGuard::hold($thread)) {
+                return new WipResult(false, false, null, isHeld: true);
+            }
+
+            $row->forceFill(['branch' => $thread->branch ?? ThreadRepositoryBranches::nameFor($thread)])->save();
+        }
+
+        return $this->repositoryWip->preserve($thread, $row);
+    }
+
+    /**
+     * The same commit and push for a teleport down, always signed with the Yak trailer.
+     */
     public function preserveForTeleport(Thread $thread): WipResult
     {
         return $this->run($thread, self::TELEPORT_SUBJECT . "\n\n" . $this->trailer());
@@ -70,13 +95,23 @@ class WipPreserver
     {
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
-        // A thread without a branch has nowhere to push; nothing is preserved.
+        // A thread without a branch has work to keep only once it has commits.
         if (blank($thread->branch)) {
-            return new WipResult(false, false, null);
+            if ($thread->isWorkspaceOnly() || ! $this->hasLocalCommits($thread)) {
+                return new WipResult(false, false, null);
+            }
+
+            if (ThreadPublishGuard::hold($thread)) {
+                return new WipResult(false, false, null, isHeld: true);
+            }
+
+            if (app(EnsurePushedBranch::class)->startBranchIfCommitsAhead($thread) === null) {
+                return new WipResult(false, false, null);
+            }
         }
 
         $isDirty = trim($this->git($thread, ['status', '--porcelain'])->output()) !== '';
-        $isAhead = (int) trim($this->git($thread, ['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])->output()) > 0;
+        $isAhead = $this->hasLocalCommits($thread);
 
         if (! $isDirty && ! $isAhead) {
             return new WipResult(false, false, null);
@@ -87,11 +122,9 @@ class WipPreserver
             $this->mustGit($thread, [...$this->identityArguments($thread), 'commit', '-m', $message], 'commit');
         }
 
-        if (ThreadPublishGuard::holdsBack($thread)) {
-            return new WipResult($isDirty, false, null);
+        if (! $this->push($thread)) {
+            return new WipResult($isDirty, false, null, isHeld: true);
         }
-
-        $this->push($thread);
 
         $sha = trim($this->mustGit($thread, ['rev-parse', 'HEAD'], 'rev-parse')->output());
         $thread->forceFill(['wip_commit_sha' => $sha])->save();
@@ -99,9 +132,15 @@ class WipPreserver
         return new WipResult($isDirty, true, $sha);
     }
 
-    private function push(Thread $thread): void
+    /** Whether the checkout has commits that no branch on GitHub has. */
+    private function hasLocalCommits(Thread $thread, ?string $path = null): bool
     {
-        app(WipPush::class)->push(
+        return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])->output()) > 0;
+    }
+
+    private function push(Thread $thread): bool
+    {
+        return app(WipPush::class)->push(
             $thread,
             $thread->repo,
             (string) $thread->branch,

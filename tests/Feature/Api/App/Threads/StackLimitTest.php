@@ -24,7 +24,7 @@ it('updates the limit', function () {
 
     $response = $this->patchJson(limitPath($world->root), ['limit' => 3], phoneHeadersFor($world->owner))->assertOk();
 
-    expect($response->json())->toBe(['status' => 'updated', 'limit' => ['current' => 3, 'max' => 4, 'awake' => 1, 'waiting' => 0]])
+    expect($response->json())->toBe(['status' => 'updated', 'limit' => ['current' => 3, 'max' => 4, 'oneMore' => 4, 'awake' => 1, 'waiting' => 0]])
         ->and($world->root->fresh()->child_awake_limit)->toBe(3);
     ContractFixture::assertMatches('app', 'stack-limit-updated', $response->json());
 });

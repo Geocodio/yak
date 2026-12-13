@@ -16,6 +16,7 @@ use App\Prompts\PlanningRules;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadPublishGuard;
 
 class YakPromptBuilder
 {
@@ -37,6 +38,7 @@ class YakPromptBuilder
             'isThread' => $thread !== null,
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,
+            'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
@@ -319,7 +321,7 @@ class YakPromptBuilder
     }
 
     /**
-     * The request behind the preview card's "Ask Claude" buttons.
+     * The request behind the preview card's "Ask Yak" buttons.
      *
      * @param  'missing'|'failing'  $situation
      */

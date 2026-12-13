@@ -26,7 +26,7 @@ type Props = {
 /** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
 export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
     const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, question = null, composer } = page;
-    const proposal = automationCard && (automationCard.canTurnOn || automationCard.isActive) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
+    const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     let content = null;
     let anchor = '';
 

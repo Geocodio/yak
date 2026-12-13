@@ -240,6 +240,7 @@ it('pauses the step and wall-clock guards while a question is open', function ()
 });
 
 it('does not count the time of a question that timed out', function () {
+    $this->freezeSecond();
     [$thread, $run, $task] = threadWithRunningTurn();
     questionLineFor($thread, [widthQuestion()]);
 

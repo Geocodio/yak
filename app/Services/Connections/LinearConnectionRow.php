@@ -25,7 +25,7 @@ class LinearConnectionRow
 
         Connection::query()->create([
             'name' => 'Linear',
-            'slug' => Connection::query()->where('slug', 'linear')->exists() ? 'linear-' . Str::lower(Str::random(4)) : 'linear',
+            'slug' => Connection::withTrashed()->where('slug', 'linear')->exists() ? 'linear-' . Str::lower(Str::random(4)) : 'linear',
             'description' => 'Issues and projects in Linear.',
             'kind' => ConnectionKind::Linear,
             'url' => self::URL,

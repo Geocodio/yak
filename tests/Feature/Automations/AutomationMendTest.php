@@ -195,19 +195,31 @@ it('does not let an admin run instructions that the person it acts for never agr
     $this->actingAs($this->admin)->patch(route('automations.update', $this->automation), ['prompt' => 'Do something else'])->assertRedirect();
     expect($this->automation->refresh()->is_active)->toBeFalse();
 
-    $this->actingAs($this->admin)->post(route('automations.run-now', $this->automation))->assertSessionHasErrors();
+    $this->actingAs($this->admin)->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->revision()])->assertSessionHasErrors('automation');
 
     expect($this->automation->runs()->count())->toBe(0);
 });
 
 it('shows an admin only the name and the switch of an automation on a personal account', function () {
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id]);
-    $this->automation->update(['claude_account_id' => $personal->id, 'prompt' => 'My private prompt', 'name' => 'Weekly numbers']);
+    $this->automation->update(['claude_account_id' => $personal->id, 'prompt' => 'My private prompt', 'name' => 'Weekly numbers', 'paused_reason' => 'Analytics needs somebody to sign in again.']);
 
     $this->actingAs($this->admin)->get(route('automations.index'))
-        ->assertInertia(fn (Assert $page) => $page->has('automations', 1, fn (Assert $row) => $row->where('name', 'Weekly numbers')->where('isActive', true)->where('prompt', '')->where('canEdit', false)->where('runsOn', ['isPrivate' => true, 'account' => null, 'model' => null, 'effort' => null])->where('readings', [])->etc()));
+        ->assertInertia(fn (Assert $page) => $page->has('automations', 1, fn (Assert $row) => $row->where('id', $this->automation->public_id)->where('name', 'Weekly numbers')->where('isActive', true)->where('createdBy', $this->jane->name)->where('isNameOnly', true)));
     $this->actingAs($this->jane)->get(route('automations.index'))
         ->assertInertia(fn (Assert $page) => $page->has('automations', 1, fn (Assert $row) => $row->where('prompt', 'My private prompt')->where('canEdit', true)->etc()));
+});
+
+it('says what Try it now did, and why a run did not happen', function () {
+    $this->actingAs($this->jane);
+
+    $this->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->refresh()->revision()])->assertSessionHas('success', 'It started a run.');
+    $run = $this->automation->runs()->sole();
+    expect(session('flashLink'))->toBe(['label' => 'Open the thread', 'href' => route('threads.show', $run->thread)]);
+
+    $this->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->refresh()->revision()])->assertSessionHas('error', 'The last run is still working.');
+    $this->getJson(route('automations.runs', $this->automation))->assertJsonPath('runs.0.headline', 'The last run is still working.');
+    $this->actingAs($this->priya)->getJson(route('automations.runs', $this->automation))->assertJsonPath('runs.0.headline', 'The last run is still working.');
 });
 
 it('loads the page with the same number of queries for one automation as for many', function () {
@@ -220,7 +232,7 @@ it('loads the page with the same number of queries for one automation as for man
     };
     $connection = Connection::factory()->create(['access' => 'chosen']);
     $connection->users()->attach($this->jane->id);
-    $read = fn (Automation $automation) => AutomationRun::factory()->count(2)->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Quiet, 'reading' => 80]);
+    $read = fn (Automation $automation) => AutomationRun::factory()->count(2)->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Quiet, ...$automation->readingColumns(80)]);
     $read(checkAutomation($connection, $this->jane, $this->shared));
     $one = $queries();
     Automation::factory()->count(5)->active()->time()->create(['created_by_user_id' => $this->jane->id, 'claude_account_id' => $this->shared->id]);

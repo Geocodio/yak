@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $from_thread_id
  * @property int $to_thread_id
  * @property ?int $from_user_id
+ * @property ?int $task_run_id The turn that a result or a failure is about
+ * @property-read ?TaskRun $turn
  * @property StackThreadMessageKind $kind
  * @property string $text
  * @property string|null $branch
@@ -66,6 +68,14 @@ class StackThreadMessage extends Model
     public function to(): BelongsTo
     {
         return $this->belongsTo(Thread::class, 'to_thread_id')->withoutGlobalScopes();
+    }
+
+    /**
+     * @return BelongsTo<TaskRun, $this>
+     */
+    public function turn(): BelongsTo
+    {
+        return $this->belongsTo(TaskRun::class, 'task_run_id');
     }
 
     /**

@@ -107,7 +107,7 @@ it('clears the search with escape and closes with the next escape, and returns f
 
     $page = visit(route('threads.show', $thread));
     waitUntilPresent($page, '[data-testid="run-log-button"]');
-    $page->click('[data-testid="run-log-button"]')
+    clickWhenReady($page, '[data-testid="run-log-button"]')
         ->assertVisible(FULL_LOG)
         ->keys('[data-testid="transcript-overlay"]', ['/'])
         ->type('[data-testid="transcript-search"]', 'two')
@@ -160,7 +160,7 @@ it('disables Previous step and Next step until there is a step to go to', functi
 
     $page = visit(route('threads.show', $thread));
     waitUntilPresent($page, '[data-testid="run-log-button"]');
-    $page->click('[data-testid="run-log-button"]')
+    clickWhenReady($page, '[data-testid="run-log-button"]')
         ->assertSee('echo only')
         ->assertAttribute('[data-testid="log-prev"]', 'disabled', '')
         ->assertAttribute('[data-testid="log-next"]', 'disabled', '')

@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Log;
 trait FinishesAgentRuns
 {
     use CompletesTeleportTurns;
+    use EndsHeldTurns;
     use GuardsTerminalTaskStatus;
 
     /**
@@ -156,9 +157,7 @@ trait FinishesAgentRuns
                 return;
             }
 
-            if ($this->task->thread !== null && ThreadPublishGuard::holdsBack($this->task->thread)) {
-                $this->completeWithoutChanges($result, $recorder);
-
+            if ($this->endsHeld($result->resultSummary)) {
                 return;
             }
 
@@ -166,11 +165,13 @@ trait FinishesAgentRuns
 
             $this->task->update($this->postAgentUpdate($repository, $result));
 
-            $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
+            ThreadPublishGuard::publish($this->task->thread, function () use ($shell, $container, $workspacePath): void {
+                $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
 
-            if ($pushResult->exitCode() !== 0) {
-                throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
-            }
+                if ($pushResult->exitCode() !== 0) {
+                    throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
+                }
+            });
 
             app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
 

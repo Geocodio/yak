@@ -35,7 +35,7 @@ class StoreThreadController extends Controller
                 $attachments,
                 $validated['repositories'] ?? [],
                 effort: $validated['effort'] ?? null,
-                followsThreadId: $follows?->id,
+                follows: $follows,
                 visibility: $follows?->isPrivate() === true ? ThreadVisibility::Private : ThreadVisibility::Team,
             );
         } catch (Throwable $exception) {

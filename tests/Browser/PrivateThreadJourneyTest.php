@@ -21,8 +21,7 @@ test('journey 8: share a private thread, the teammate reads it, the owner takes 
         ->assertNoJavaScriptErrors();
 
     $this->actingAs($teammate);
-    visit('/threads/new')
-        ->click('[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
+    clickWhenReady(visit('/threads/new'), '[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
         ->assertVisible('[data-testid="thread-row-' . $thread->public_id . '"]')
         ->click('[data-testid="thread-row-' . $thread->public_id . '"]')
         ->assertPathIs($threadUrl)
@@ -30,8 +29,7 @@ test('journey 8: share a private thread, the teammate reads it, the owner takes 
         ->assertNoJavaScriptErrors();
 
     $this->actingAs($owner);
-    visit($threadUrl)
-        ->click('[data-testid="share-button"]')
+    clickWhenReady(visit($threadUrl), '[data-testid="share-button"]')
         ->click('[data-testid="share-mode-only_me"]')
         ->click('[data-testid="share-submit"]')
         ->assertMissing('[data-testid="share-dialog"]')

@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
@@ -190,6 +191,11 @@ class ThreadTurns
             if ($requestId !== null) {
                 $request = PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($requestId)->lockForUpdate()->with('attachments')->first()
                     ?? throw new NothingToStart("Request {$requestId} of thread {$thread->id} is no longer waiting.");
+
+                if (! app(ConnectionReadyTurn::class)->speaksForItsAuthor($request, $thread)) {
+                    $request->forceFill(['author_user_id' => null, 'author_name' => null])->save();
+                }
+
                 $driver = $request->author_user_id === null ? null : User::query()->find($request->author_user_id);
                 $speaker = TurnSpeaker::forRequest($request);
                 $model = $request->model;
@@ -250,7 +256,7 @@ class ThreadTurns
                 'yak_task_id' => $task->id,
                 'kind' => $kind ?? ($thread->runs()->exists() ? TaskRunKind::FollowUp : TaskRunKind::Initial),
                 'repo' => $task->repo,
-                'source' => $task->source,
+                'source' => $request?->source === PendingSteeringMessage::AUTOMATION_SOURCE ? $request->source : $task->source,
                 'mode' => $task->mode,
                 'thread_id' => $thread->id,
                 'claude_account_id' => $account->id,
@@ -274,7 +280,7 @@ class ThreadTurns
 
             app(ThreadComments::class)->markDelivered($comments, $run);
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->isNobody() ? null : ($speaker->user === null ? $speaker->source : 'thread')]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->source]);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);

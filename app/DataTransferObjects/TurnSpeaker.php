@@ -3,8 +3,10 @@
 namespace App\DataTransferObjects;
 
 use App\Models\PendingSteeringMessage;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ActiveRequester;
 
 /**
  * Who Claude is told is speaking in the prompt of a turn. A Yak user is verified; a name from outside Yak (a Slack
@@ -14,7 +16,7 @@ use App\Models\YakTask;
 final readonly class TurnSpeaker
 {
     /** Sources whose text comes from a person outside Yak. */
-    private const array OUTSIDE_SOURCES = ['slack', 'linear', 'github', 'github_review', 'email'];
+    public const array OUTSIDE_SOURCES = ['slack', 'linear', 'github', 'github_review', 'email'];
 
     /** Sources whose text Yak writes itself and that carry no person at all. */
     private const array NOBODY_SOURCES = PendingSteeringMessage::YAK_SOURCES;
@@ -28,9 +30,13 @@ final readonly class TurnSpeaker
         public ?string $source,
     ) {}
 
-    public static function person(User $user): self
+    /**
+     * `$source` is where the text came from. The turn keeps it when it is a channel or an automation, which writes in the
+     * person's name; every other text of a Yak user counts as typed in Yak.
+     */
+    public static function person(User $user, ?string $source = null): self
     {
-        return new self($user, $user->name, 'thread');
+        return new self($user, $user->name, in_array($source, [...self::OUTSIDE_SOURCES, PendingSteeringMessage::AUTOMATION_SOURCE], true) ? $source : 'thread');
     }
 
     public static function outside(?string $name, string $source): self
@@ -43,16 +49,26 @@ final readonly class TurnSpeaker
         return new self(null, null, null);
     }
 
+    /**
+     * Text between the threads of a stack: it speaks for the person whose turn wrote it. Without one it keeps its
+     * source, so the turn that reads it has no person either, and never counts as Yak's own text.
+     */
+    public static function betweenThreads(?User $person): self
+    {
+        return $person === null ? new self(null, null, PendingSteeringMessage::STACK_SOURCE) : self::person($person);
+    }
+
     public function isNobody(): bool
     {
-        return $this->user === null && $this->source === null;
+        return $this->user === null && in_array($this->source, [null, PendingSteeringMessage::STACK_SOURCE], true);
     }
 
     /**
      * The speaker, in this order: the task's author when a Yak user wrote it (verified); for a task from an outside
      * source, the name that source gave (unverified, or no name); the person who started it in Yak (verified); a bare
      * name with no user (unverified); else nobody. Yak's own text (system, CI) has nobody, a steering follow-up has
-     * only its author, and no other source Yak writes itself is ever given an outside speaker.
+     * only its author, the task of a sub-thread has the author of its brief, and no other source Yak writes itself is
+     * ever given an outside speaker.
      */
     public static function forTask(YakTask $task): self
     {
@@ -60,10 +76,16 @@ final readonly class TurnSpeaker
             return self::nobody();
         }
 
+        $child = $task->source === YakTask::SOURCE_STACK ? Thread::query()->withoutGlobalScopes()->find($task->thread_id) : null;
+
+        if ($child !== null) {
+            return self::betweenThreads(ActiveRequester::ofSubThread($child));
+        }
+
         $author = $task->author_user_id === null ? null : User::query()->whereKey($task->author_user_id)->first();
 
         if ($author !== null) {
-            return self::person($author);
+            return self::person($author, $task->source);
         }
 
         // A steering follow-up carries the queued messages folded together: it speaks for their one linked sender
@@ -79,7 +101,7 @@ final readonly class TurnSpeaker
         $starter = $task->started_by_user_id === null ? null : User::query()->whereKey($task->started_by_user_id)->first();
 
         if ($starter !== null) {
-            return self::person($starter);
+            return self::person($starter, $task->source);
         }
 
         if (filled($task->author_name) && ! in_array($task->source, self::YAK_SOURCES, true)) {
@@ -102,8 +124,8 @@ final readonly class TurnSpeaker
         $author = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->first();
 
         return match (true) {
-            $author !== null => self::person($author),
-            $message->isStackReport() => self::nobody(),
+            $author !== null => self::person($author, $message->source),
+            $message->isStackReport() => self::betweenThreads(null),
             default => self::outside($message->author_name, (string) ($message->source ?? 'thread')),
         };
     }

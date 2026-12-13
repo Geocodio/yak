@@ -151,7 +151,8 @@ class ThreadSharing
             ->get()
             ->each(function (Thread $thread): void {
                 try {
-                    SyncSandboxKeysJob::dispatch($thread);
+                    // A job that runs before the change is committed would keep the old keys and the old token.
+                    SyncSandboxKeysJob::dispatch($thread)->afterCommit();
                 } catch (\Throwable $exception) {
                     report($exception);
                 }

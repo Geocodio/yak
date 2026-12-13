@@ -43,7 +43,8 @@ class TurnRequester
 
     /**
      * The message that says what the run was asked: its Prompt row when its text is filled, else its first message
-     * with filled text that Yak did not write. Null for a turn that reads Yak's own text between threads.
+     * with filled text that Yak did not write. Null for a turn that reads Yak's own text between threads or the text
+     * of an automation.
      */
     public static function requestMessage(TaskRun $run): ?ThreadTurnMessage
     {
@@ -59,11 +60,11 @@ class TurnRequester
     {
         $opening = self::openingOf($messages);
 
-        return $opening?->source === PendingSteeringMessage::STACK_SOURCE ? null : $opening;
+        return in_array($opening?->source, PendingSteeringMessage::NAMED_SOURCES, true) ? null : $opening;
     }
 
     /**
-     * The line that says what Yak's own text started the turn (a report, a new try, the test of all parts), or null
+     * The line that says what Yak's own text started the turn (a report, a new try, a run of an automation), or null
      * for a turn that a person asked for. A task's first turn stores no prompt text, so a report that joins it later
      * does not make it a report turn.
      *
@@ -74,7 +75,7 @@ class TurnRequester
         $opening = self::openingOf($messages);
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
 
-        return $opening?->source === PendingSteeringMessage::STACK_SOURCE && $prompt?->text === '' ? StackText::line((string) $opening->text) : null;
+        return in_array($opening?->source, PendingSteeringMessage::NAMED_SOURCES, true) && $prompt?->text === '' ? StackText::line((string) $opening->text) : null;
     }
 
     /**
@@ -85,6 +86,48 @@ class TurnRequester
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
 
         return filled($prompt?->text) ? $prompt : $messages->first(fn (ThreadTurnMessage $message): bool => filled($message->text) && ! in_array($message->source, PendingSteeringMessage::YAK_SOURCES, true));
+    }
+
+    /**
+     * The message by which a person asked for the run: typed in Yak, or sent through a channel. Only what was stored up
+     * to the run's Prompt row asked for it; a message that came later was written into a turn that ran already. Null
+     * for a run that Yak started by itself and for a run that holds the text of an automation, also when it carries the
+     * name of a person.
+     */
+    public static function personsRequest(TaskRun $run): ?ThreadTurnMessage
+    {
+        $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->orderBy('id')->get();
+        $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->kind === TurnMessageKind::Prompt);
+
+        if ($prompt === null || $messages->contains('source', PendingSteeringMessage::AUTOMATION_SOURCE)) {
+            return null;
+        }
+
+        // The first turn of a sub-thread carries the person it works for and no text, because Yak wrote its brief.
+        return $messages->first(fn (ThreadTurnMessage $message): bool => $message->id <= $prompt->id
+            && (in_array($message->source, TurnSpeaker::OUTSIDE_SOURCES, true) || ($message->source === 'thread' && (filled($message->text) || $message->note_set !== null))));
+    }
+
+    /**
+     * Whether the run is work of an automation: a run of it, or a turn that Yak started in its thread. A turn that a
+     * person asked for in the same thread is not.
+     */
+    public static function isAutomationTurn(TaskRun $run): bool
+    {
+        return $run->source === PendingSteeringMessage::AUTOMATION_SOURCE && self::personsRequest($run) === null;
+    }
+
+    /**
+     * Whether the limits of an automation hold in the run: it is of an automation, or reads the message of one, and no
+     * person with a Yak account asked for it. Whoever Yak does not know never lifts them.
+     */
+    public static function keepsAutomationLimits(TaskRun $run): bool
+    {
+        $isOfAutomation = $run->source === PendingSteeringMessage::AUTOMATION_SOURCE
+            || $run->thread?->isOfAutomation() === true
+            || ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->exists();
+
+        return $isOfAutomation && self::personsRequest($run)?->author_user_id === null;
     }
 
     public static function userIdOf(TaskRun $run): ?int

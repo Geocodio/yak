@@ -17,8 +17,7 @@ function appNotesPage(mixed $thread, mixed $person, string $theme = 'light'): mi
     test()->actingAs($person);
     $pending = visit(route('threads.show', $thread));
 
-    return ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    return clickWhenReady(($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900), '[data-testid="thread-dock-toggle-preview"]')
         ->wait(1.5);
 }
 
@@ -212,8 +211,7 @@ it('says notes are not available in desktop Safari and offers the new tab', func
     $safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
 
     test()->actingAs($priya);
-    $page = visit(route('threads.show', $thread), ['userAgent' => $safari])->inLightMode()->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    $page = clickWhenReady(visit(route('threads.show', $thread), ['userAgent' => $safari])->inLightMode()->resize(1300, 900), '[data-testid="thread-dock-toggle-preview"]')
         ->wait(1.5);
 
     $page->assertMissing('[data-testid="output-stage"]')

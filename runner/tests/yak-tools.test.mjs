@@ -103,6 +103,14 @@ test('it validates inputs with zod', () => {
   assert.deepEqual(byName('request_refresh').schema.parse({}), {});
 });
 
+test('report_joint_test takes the keys of the parts that must change', () => {
+  const { byName } = setup();
+  const schema = byName('report_joint_test').schema;
+  assert.deepEqual(schema.parse({ passed: false, summary: 'x', must_change: ['site'] }).must_change, ['site']);
+  assert.equal(schema.parse({ passed: true, summary: 'x' }).must_change, undefined);
+  assert.throws(() => schema.parse({ passed: false, summary: 'x', must_change: 'site' }));
+});
+
 test('report_note_outcome takes a number, done or not_done, and a summary', () => {
   const { byName } = setup();
   const schema = byName('report_note_outcome').schema;

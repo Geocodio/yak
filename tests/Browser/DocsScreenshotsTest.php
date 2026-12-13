@@ -182,8 +182,7 @@ it('01 thread page', function () {
 it('02 new thread', function () {
     docsAllowGitHub();
     docsThread();
-    $page = docsPage(route('home'))
-        ->click('[data-testid="new-thread"]')
+    $page = clickWhenReady(docsPage(route('home')), '[data-testid="new-thread"]')
         ->type('[data-testid="start-thread-description"]', 'Add CSV export to the orders page. Reuse the filters from the list and stream the file so large exports do not time out.')
         ->click('[data-testid="add-repo"]')
         ->click('acme/api');
@@ -206,7 +205,7 @@ it('04 thread changes', function () {
         ['tests/checkout.spec.ts', 'modified', 3, 2, DOCS_CHECKOUT_PATCH],
         ['tests/helpers/wait-for-order.ts', 'modified', 6, 0, "@@ -1,3 +1,7 @@\n import { Page } from '@playwright/test';\n \n+export async function waitForOrderSummary(page: Page): Promise<void> {\n+  await page.waitForSelector('[data-testid=\"order-summary\"]', { state: 'visible' });\n+}\n+\n export const CHECKOUT_URL = '/checkout';\n"],
     ]);
-    $page = docsPage(route('threads.show', $thread))->click('[data-testid="thread-dock-toggle-files"]')
+    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="changes-file-tests/checkout.spec.ts"] button');
     docsShot($page, 'screenshot-thread-changes');
 });
@@ -214,8 +213,7 @@ it('04 thread changes', function () {
 it('05 thread share', function () {
     $thread = docsThread(['visibility' => 'private']);
     docsConversation($thread);
-    $page = docsPage(route('threads.show', $thread))
-        ->click('[data-testid="share-button"]')
+    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="share-button"]')
         ->click('[data-testid="share-mode-people"]')
         ->click('[data-testid="share-person-' . $this->grace->id . '"]');
     docsShot($page, 'screenshot-thread-share', '[data-testid="share-dialog"]', 1);
@@ -241,8 +239,7 @@ it('06 thread rebuild failed', function () {
 it('07 multi repo picker', function () {
     docsAllowGitHub();
     docsThread();
-    $page = docsPage(route('home'))
-        ->click('[data-testid="new-thread"]')
+    $page = clickWhenReady(docsPage(route('home')), '[data-testid="new-thread"]')
         ->type('[data-testid="start-thread-description"]', 'Add a bulk status endpoint to the API and use it from the storefront order list. Check the docs for the response conventions.')
         ->click('[data-testid="add-repo"]')
         ->click('acme/api')
@@ -286,7 +283,7 @@ it('09 multi repo changes', function () {
     $docs = $diff->repositories()->create(['repo' => 'acme/docs', 'role' => 'context', 'base_sha' => 'a', 'head_sha' => 'b', 'files_count' => 1, 'additions' => 3, 'is_throwaway' => true]);
     ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'notes/export-conventions.md', 'thread_diff_repository_id' => $docs->id, 'additions' => 3, 'deletions' => 0, 'patch' => "@@ -0,0 +1,3 @@\n+# Export notes\n+Streamed CSV files use a header row.\n+Dates are ISO 8601.\n"]);
 
-    $page = docsPage(route('threads.show', $thread))->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="changes-tab-acme/docs"]');
+    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')->click('[data-testid="changes-tab-acme/docs"]');
     docsShot($page, 'screenshot-multi-repo-changes');
 });
 
@@ -312,7 +309,7 @@ it('11 thread preview', function () {
     docsConversation($thread);
     Cache::put("thread-preview:state:{$thread->id}", 'ready');
 
-    $page = docsPage(route('threads.show', $thread))->click('[data-testid="thread-dock-toggle-preview"]')->assertVisible('[data-testid="preview-panel"]');
+    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-preview"]')->assertVisible('[data-testid="preview-panel"]');
     docsShot($page, 'screenshot-thread-preview');
 });
 
@@ -356,7 +353,7 @@ JS);
 });
 
 it('14 claude account add', function () {
-    $page = docsPage(route('settings.claude-accounts'))->click('[data-testid="add-account"]')->wait(1);
+    $page = clickWhenReady(docsPage(route('settings.claude-accounts')), '[data-testid="add-account"]')->wait(1);
     $page->type('[data-testid="account-secret"]', 'sk-ant-oat01-' . 'Hk3vQ9mT2xLpR7wZ4nBc8dYfJ6sUaE1gNoVt5iXrW0yKz');
     $page->type('[data-testid="account-name"]', 'Personal');
     $page->click('[data-testid="account-details-toggle"]');

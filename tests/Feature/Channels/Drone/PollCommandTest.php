@@ -25,7 +25,7 @@ function fakeDroneSuccessFor(string $repoSlug, string $branch, int $startedAt): 
                 'number' => 100,
                 'status' => 'success',
                 'started' => $startedAt,
-                'link' => "https://drone.example.com/{$repoSlug}/100",
+                'link' => "https://drone.example.com/{$repoSlug}/100", 'after' => 'abc123',
             ],
         ]),
     ]);
@@ -63,7 +63,7 @@ test('dispatches ProcessCIResultJob with output when build fails', function () {
                 'number' => 101,
                 'status' => 'failure',
                 'started' => now()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/101',
+                'link' => 'https://drone.example.com/acme/app/101', 'after' => 'abc123',
             ],
         ]),
         'drone.example.com/api/repos/acme/app/builds/101' => Http::response([
@@ -101,7 +101,7 @@ test('does not dispatch when build is still running', function () {
                 'number' => 50,
                 'status' => 'running',
                 'started' => now()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/50',
+                'link' => 'https://drone.example.com/acme/app/50', 'after' => 'abc123',
             ],
         ]),
     ]);

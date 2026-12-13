@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -23,14 +25,26 @@ class AutomationSwitch
         private readonly AutomationSchedule $schedule,
         private readonly ConnectionAccess $access,
         private readonly ConnectionToolKind $toolKind,
+        private readonly AutomationAccess $automationAccess,
     ) {}
 
     /**
+     * @param  string|null  $revision  the {@see Automation::revision()} that the card showed
+     * @param  list<string>  $allowedWrites  what the person allowed on the card; without it nothing is allowed
      * @return string|null the secret address token of a call automation; it is shown once, only its hash is kept
      *
-     * @throws ValidationException when the automation is not ready to run
+     * @throws AuthorizationException when the person may not change it
+     * @throws ValidationException when the automation is not ready to run, or is not what the person looked at
      */
-    public function turnOn(Automation $automation, User $actor): ?string
+    public function turnOn(Automation $automation, User $actor, ?string $revision, array $allowedWrites = []): ?string
+    {
+        $token = DB::transaction(fn (): ?string => $this->turnOnLocked($this->lockAsSeen($automation, $actor, $revision)->forceFill(['allowed_writes' => $allowedWrites]), $actor));
+        $this->bump($automation);
+
+        return $token;
+    }
+
+    private function turnOnLocked(Automation $automation, User $actor): ?string
     {
         $this->assertReady($automation, $actor);
 
@@ -45,9 +59,50 @@ class AutomationSwitch
         }
 
         $automation->forceFill($attributes)->save();
-        $this->bump($automation);
 
         return $token;
+    }
+
+    /**
+     * The automation as the person saw it, ready for one run that they start by hand. A run acts as the person who
+     * turned on exactly this version, so an automation that is off runs only for that person. A try of a draft that a
+     * thread proposed leaves the draft to everybody in the thread.
+     *
+     * @throws AuthorizationException|ValidationException
+     */
+    public function readyForTry(Automation $automation, User $actor, ?string $revision): Automation
+    {
+        return DB::transaction(function () use ($automation, $actor, $revision): Automation {
+            $locked = $this->lockAsSeen($automation, $actor, $revision);
+            $this->assertReady($locked, $actor);
+
+            if (! $locked->is_active && $locked->created_by_user_id !== null && $locked->created_by_user_id !== $actor->id) {
+                throw ValidationException::withMessages(['automation' => 'Only the person it acts for can run it while it is off. Turn it on yourself first.']);
+            }
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Locks the row, so nobody changes it between the look and the click: not the agent, not another person.
+     *
+     * @throws AuthorizationException when the person may not change it
+     * @throws ValidationException when it is no longer what the person looked at
+     */
+    private function lockAsSeen(Automation $automation, User $actor, ?string $revision): Automation
+    {
+        $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
+
+        if (! $this->automationAccess->canChange($locked, $actor)) {
+            throw new AuthorizationException('You may not change this automation.');
+        }
+
+        if ($revision !== $locked->revision()) {
+            throw ValidationException::withMessages(['revision' => 'This ' . ($locked->is_draft ? 'draft' : 'automation') . ' changed. Look at it again.']);
+        }
+
+        return $locked;
     }
 
     public function turnOff(Automation $automation): void

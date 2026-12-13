@@ -28,7 +28,7 @@ it('adds a tab per repository on the Everything files view', function () {
 
     $page = visit(route('threads.show', $thread) . '#panel=files');
     waitUntilPresent($page, '[data-testid="files-mode-everything"]');
-    $page->click('[data-testid="files-mode-everything"]');
+    clickWhenReady($page, '[data-testid="files-mode-everything"]');
     waitUntilPresent($page, '[data-testid="files-tab-acme-website"]');
     $page->assertPresent('[data-testid="files-tab-acme-app"]')
         ->click('[data-testid="files-tab-acme-website"]')
@@ -84,7 +84,7 @@ it('opens a sub-thread from its result row beside the parent from 1024 px', func
 
     $page = visit(route('threads.show', $parent))->resize(1440, 900);
     waitUntilPresent($page, '[data-testid="child-result-toggle"]');
-    $page->click('[data-testid="child-result-toggle"]');
+    clickWhenReady($page, '[data-testid="child-result-toggle"]');
     waitUntilPresent($page, '[data-testid="child-result-open"]');
     $page->click('[data-testid="child-result-open"]');
     waitUntilPresent($page, '[data-testid="sub-thread-frame"]');

@@ -9,7 +9,8 @@ export function firstError(errors: Record<string, string>): string {
 
 type Done = () => void;
 
-export function switchAutomation(id: string, on: boolean, extra: { allowedWrites?: string[] } = {}, done?: Done): void {
+/** `revision` is of the card the person looked at: the server refuses to turn on what changed since. */
+export function switchAutomation(id: string, on: boolean, extra: { revision?: string; allowedWrites?: string[] } = {}, done?: Done): void {
     router.post(toggle.url(id), { on, ...extra }, {
         preserveScroll: true,
         preserveState: true,
@@ -18,8 +19,8 @@ export function switchAutomation(id: string, on: boolean, extra: { allowedWrites
     });
 }
 
-export function tryNow(id: string, done?: Done): void {
-    router.post(runNow.url(id), {}, {
+export function tryNow(id: string, revision: string, done?: Done): void {
+    router.post(runNow.url(id), { revision }, {
         preserveScroll: true,
         preserveState: true,
         onError: (errors) => toast.error(firstError(errors)),

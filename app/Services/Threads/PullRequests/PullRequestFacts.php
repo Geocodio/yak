@@ -41,6 +41,11 @@ class PullRequestFacts
             $row->pull_request_is_draft = (bool) ($pullRequest['draft'] ?? false);
             $row->pull_request_head_sha = $pullRequest['head']['sha'] ?? $row->pull_request_head_sha;
 
+            // A person, or GitHub with a merge of the default branch, can push to the branch too.
+            if ($row->getOriginal('pull_request_head_sha') !== null && $row->isDirty('pull_request_head_sha')) {
+                $row->last_pushed_sha = $row->pull_request_head_sha;
+            }
+
             if ($row->pull_request_opened_at === null && isset($pullRequest['created_at'])) {
                 $row->pull_request_opened_at = $pullRequest['created_at'];
             }

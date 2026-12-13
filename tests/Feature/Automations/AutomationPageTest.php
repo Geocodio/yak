@@ -64,8 +64,8 @@ it('shows the numbers of a check only to a person who may use the connection', f
     $connection->users()->attach($this->person->id);
     $automation = Automation::factory()->active()->check()->create(['created_by_user_id' => $this->person->id]);
     $automation->update(['check' => [...$automation->check, 'connectionId' => $connection->id]]);
-    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Quiet, 'reading' => 80]);
-    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, 'reading' => 132]);
+    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Quiet, ...$automation->readingColumns(80)]);
+    AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Result, ...$automation->readingColumns(132)]);
 
     $readings = AutomationRowData::for($automation, $this->person)['readings'];
 

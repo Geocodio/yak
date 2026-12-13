@@ -4,6 +4,7 @@ namespace App\Services\Ssh;
 
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\ThreadBlockReason;
+use App\Exceptions\PushRightNotTaken;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\SandboxCapacity;
@@ -53,7 +54,11 @@ class TerminalSessions
             return TerminalSessionResult::refused($denial);
         }
 
-        $wake = $this->sandbox->ensureAwake($thread);
+        try {
+            $wake = $this->sandbox->ensureAwake($thread);
+        } catch (PushRightNotTaken) {
+            return TerminalSessionResult::refused(PushRightNotTaken::CODE);
+        }
 
         if ($wake->ready) {
             $token = $this->tokens->issue($user, $thread, $origin);

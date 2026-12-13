@@ -80,6 +80,18 @@ class ClaudeAccountResolver
     }
 
     /**
+     * Whether a thread of this person runs on a personal account, by the same order as {@see forNewThread()}. An
+     * account that can not be used right now counts too: it is the one that was meant.
+     */
+    public function isPersonal(?User $starter, string $repo, ?int $chosenAccountId): bool
+    {
+        $accountId = $chosenAccountId ?? ($starter === null ? null : $this->settingOf($starter, $repo)?->claude_account_id);
+        $account = $accountId !== null ? $this->find($accountId) : ($starter === null ? null : $this->defaultOf($starter->id));
+
+        return $account !== null && ! $account->isSystem();
+    }
+
+    /**
      * The repository's unattended account, else the global system account.
      */
     public function systemAccountFor(string $repo): ?ClaudeAccount

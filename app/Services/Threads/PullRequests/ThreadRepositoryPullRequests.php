@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
+use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -48,10 +49,6 @@ class ThreadRepositoryPullRequests
             ->get();
 
         foreach ($rows as $row) {
-            if ($row->hasEnded()) {
-                continue;
-            }
-
             try {
                 $this->publish($thread, $row);
             } catch (\Throwable $exception) {
@@ -69,19 +66,23 @@ class ThreadRepositoryPullRequests
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 
-        if ($ahead === 0) {
+        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
             return;
         }
 
-        if ($row->branch === null && ThreadPublishGuard::requiresAcknowledgement($thread)) {
+        $push = null;
+
+        ThreadPublishGuard::publish($thread, function () use ($thread, $row, &$push): void {
+            if ($row->branch === null) {
+                $row->forceFill(['branch' => $thread->branch ?? ThreadRepositoryBranches::nameFor($thread)])->save();
+            }
+
+            $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
+        });
+
+        if ($push === null) {
             return;
         }
-
-        if ($row->branch === null) {
-            $row->forceFill(['branch' => $thread->branch ?? ThreadRepositoryBranches::nameFor($thread)])->save();
-        }
-
-        $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
 
         if ($push->failed()) {
             Log::channel('yak')->warning('Pushing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $push->errorOutput()]);
@@ -95,16 +96,19 @@ class ThreadRepositoryPullRequests
             return;
         }
 
-        $head = $this->git($thread, $row, ['rev-parse', 'HEAD']);
-
-        $row->forceFill([
-            'ci_status' => 'running',
-            'last_pushed_sha' => $head->successful() ? trim($head->output()) : null,
-        ])->save();
+        $row->recordPush($thread, $this->head($thread, $row));
 
         if ($repository?->settings()->ciSystem() === 'none') {
             $this->ciRetry->handleResult($row, true, null, null);
+        } elseif ($row->ci_status === 'passing' && $row->pull_request_url === null) {
+            // GitHub had this commit already, so no new result comes to open the pull request that waited for the owner.
+            OpenRepositoryPullRequestJob::dispatch($row->id);
         }
+    }
+
+    private function head(Thread $thread, ThreadRepository $row): string
+    {
+        return trim($this->git($thread, $row, ['rev-parse', 'HEAD'])->output());
     }
 
     private function commitStrayWork(Thread $thread, ThreadRepository $row): void

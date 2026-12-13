@@ -39,7 +39,7 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         data-testid={`thread-dock-toggle-${panel.id}`}
                         onClick={() => onSelect(isActive ? null : panel.id)}
                         className={cn(
-                            'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 text-[13px]',
+                            'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] @min-[62rem]:px-2.5',
                             isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
                         )}
                     >
@@ -89,7 +89,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active
 
     return (
         <section
-            className={cn('dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-l border-hair bg-panel lg:flex', isPhoneVisible ? 'flex' : 'hidden')}
+            className={cn('dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-hair bg-panel lg:flex lg:border-l', isPhoneVisible ? 'flex' : 'hidden')}
             aria-label={active.label}
             data-testid="thread-dock"
             data-following-person-id={follow?.person.id ?? undefined}
@@ -101,7 +101,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active
                 </div>
             )}
             <active.component {...panelProps} />
-            {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} isRaised={active.id === 'preview'} />}
+            {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} />}
         </section>
     );
 }

@@ -15,7 +15,6 @@ use App\Models\User;
 use App\Services\Teleport\StackMessageInbox;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\QueuedMessageRunner;
-use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\RateLimiter;
@@ -121,9 +120,9 @@ class StackMessenger
     }
 
     /**
-     * Hands a framed text to a thread. With a person who asked, the text is that person's request: it joins their
-     * own running turn (or one nobody started) and otherwise waits in the queue under their name. Without one it
-     * reaches the thread as before. Either way the page shows `stack.message` lines, never the framed text.
+     * Hands a framed text to a thread as the request of the person whose turn wrote it, or of nobody. It joins a
+     * running turn only when that works in the same name, so it never runs with the accounts of somebody else, and
+     * waits in the queue otherwise. The page shows `stack.message` lines, never the framed text.
      */
     public function deliver(Thread $to, string $framed, Thread $from, ?User $asker = null): void
     {
@@ -133,28 +132,13 @@ class StackMessenger
             return;
         }
 
-        $author = $asker === null ? null : TurnSpeaker::person($asker);
         $active = ThreadTurns::activeTurn($to);
+        $person = $active === null ? null : $this->requesters->for($to);
+        $joins = $active !== null && ($person === null ? $asker === null || TurnRequester::of($active)->isNobody() : $person->id === $asker?->id);
+        $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($asker));
 
-        if ($active !== null) {
-            $requester = TurnRequester::of($active);
-            $joins = $asker === null || $requester->isNobody() || $requester->user?->id === $asker->id;
-            $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: ! $joins, author: $author);
-
-            return;
-        }
-
-        if ($asker !== null) {
-            $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $author);
+        if ($active === null) {
             $this->queue->startNext($to);
-
-            return;
-        }
-
-        try {
-            $this->turns->start($to->tasks()->latest('id')->firstOrFail(), $framed, null, null, shownText: '');
-        } catch (ThreadBusy) {
-            $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE);
         }
     }
 }

@@ -85,7 +85,7 @@ final class CoOwnerPanelData
             'decidedBy' => $request->decidedBy?->name,
             'feedback' => $request->feedback,
             'repoName' => $repository->github_full_name,
-            'branch' => $heldTask->branch_name,
+            'branch' => $request->judgedBranch(),
             'compareUrl' => CoOwnerBlocks::compareUrl($request),
             'prUrl' => $heldTask->pr_url,
             'areas' => array_values(array_map(fn (array $area): array => [

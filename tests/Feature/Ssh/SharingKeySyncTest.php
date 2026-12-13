@@ -3,14 +3,17 @@
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Jobs\SyncSandboxKeysJob;
+use App\Models\Connection;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SshPublicKey;
 use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Queue;
@@ -80,6 +83,25 @@ it('rewrites the sandbox without the key of a person who was removed', function 
     $calls = array_values(array_filter(app(SandboxManager::class)->calls, fn (array $call): bool => $call['operation'] === 'exec'));
 
     expect((string) end($calls)['arguments']['stdin'])->not->toContain($guestKey->public_key);
+});
+
+it('a person who was removed loses the key also when GitHub is away', function () {
+    [, , $thread] = sharedKeyThread();
+    $this->mock(ThreadGitHubCredentials::class)->shouldReceive('renew')->once()->andThrow(new RuntimeException('GitHub is away'));
+    $keys = $this->mock(SandboxAuthorizedKeys::class);
+    $keys->shouldReceive('sync')->once();
+
+    expect(fn () => (new SyncSandboxKeysJob($thread))->handle($keys))->toThrow(RuntimeException::class);
+});
+
+it('a connection that makes the thread private changes the keys only after the commit', function () {
+    Queue::fake();
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $thread = Thread::factory()->create(['owner_user_id' => $owner->id, 'sandbox_state' => ThreadSandboxState::Running]);
+
+    expect(app(ConnectionSensitivity::class)->guard($thread, Connection::factory()->sensitive()->create(), $owner))->toBeNull();
+
+    Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($thread) && $job->afterCommit === true);
 });
 
 it('leaves a sandbox that is not running alone', function () {

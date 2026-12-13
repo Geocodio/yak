@@ -4,6 +4,7 @@ import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
 import { outputTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
+import { FileText } from 'lucide-react';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { PanelProps } from '@/threads/panels';
 import type { SharedProps } from '@/types/shared';
@@ -11,7 +12,7 @@ import { FollowChip } from './FollowChip';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
 import { AppPreviewView } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
-import { PreviewStateCard } from './PreviewStateCard';
+import { PreviewCard, PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
 import { SharedFileView } from './SharedFileView';
@@ -111,7 +112,9 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
         }
     }, [variantsDecision]);
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
-    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial);
+    // Without a repository there is no app to run: the panel is for the pages that Yak shares.
+    const isEmpty = !hasRepository && selected.kind === 'app';
+    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty);
     const [path, setPath] = useState('/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
     const [reloadKey, setReloadKey] = useState(0);
@@ -186,6 +189,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     focusToken={previewRequest?.id ?? 0}
                     follow={follow}
                 />
+            ) : isEmpty ? (
+                <PreviewCard testId="preview-empty" icon={<FileText size={17} aria-hidden="true" />} title="No page yet" subtitle="Pages that Yak shares here open in this panel." />
             ) : (
                 <>
             <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />

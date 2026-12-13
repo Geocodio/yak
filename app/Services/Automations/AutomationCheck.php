@@ -14,7 +14,8 @@ use App\Services\Connections\ConnectionCheckReader;
 
 /**
  * Reads one number from a connection tool and wakes Yak when it breaks the rule, once for each incident:
- * the check stays quiet until the number was normal again.
+ * the check stays quiet until the number was normal again. What it remembers belongs to the check as it is now: a
+ * changed check starts with no earlier readings and no open incident.
  */
 class AutomationCheck
 {
@@ -48,14 +49,14 @@ class AutomationCheck
         }
 
         $reading = $this->reader->number($answer->text, (string) $check['path']);
-        $state = $automation->check_state ?? [];
+        $state = ($automation->check_state['key'] ?? null) === $automation->checkKey() ? ($automation->check_state ?? []) : [];
 
         if ($reading === null) {
             if (! ($state['unreadableNotified'] ?? false)) {
                 $this->notice->tellCreator($automation, 'Could not read a number from the check.');
             }
 
-            $automation->forceFill(['check_state' => [...$state, 'unreadableNotified' => true]])->save();
+            $automation->forceFill(['check_state' => [...$state, 'key' => $automation->checkKey(), 'unreadableNotified' => true]])->save();
 
             return $this->record($automation, AutomationRunState::Quiet, 'Could not read a number');
         }
@@ -64,6 +65,7 @@ class AutomationCheck
         $matches = $this->matches($check['rule'], $reading, $readings);
         $wasInIncident = (bool) ($state['inIncident'] ?? false);
         $automation->forceFill(['check_state' => [
+            'key' => $automation->checkKey(),
             'readings' => array_slice([...$readings, $reading], -self::READINGS_KEPT),
             'inIncident' => $matches,
             'unreadableNotified' => false,
@@ -133,7 +135,7 @@ class AutomationCheck
             'reason' => AutomationRunReason::Check,
             'state' => $state,
             'headline' => $headline,
-            'reading' => $reading,
+            ...$automation->readingColumns($reading),
             'started_at' => now(),
             'finished_at' => $state === AutomationRunState::Running ? null : now(),
         ]);

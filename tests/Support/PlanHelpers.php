@@ -3,11 +3,17 @@
 use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
+use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadPlan;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\YakToolRouter;
@@ -57,4 +63,15 @@ function planPart(string $key, array $overrides = []): array
 function proposePlan(Thread $thread, array $parts, array $extra = [], string $callId = 'c1'): YakToolResult
 {
     return app(YakToolRouter::class)->handle($thread, new YakToolCall($callId, 'propose_plan', ['headline' => 'Add the export', 'parts' => $parts, ...$extra]));
+}
+
+/** The running turn of the main thread in which Yak asks for the test of all parts. */
+function jointTestTurn(Thread $parent): TaskRun
+{
+    $plan = ThreadPlan::query()->where('thread_id', $parent->id)->sole();
+    $plan->forceFill(['joint_test_state' => JointTestState::Running])->save();
+    $run = TaskRun::factory()->create(['thread_id' => $parent->id, 'yak_task_id' => $parent->tasks()->value('id'), 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'source' => PendingSteeringMessage::STACK_SOURCE, 'send_key' => "joint-test-{$plan->id}-1"]);
+
+    return $run;
 }

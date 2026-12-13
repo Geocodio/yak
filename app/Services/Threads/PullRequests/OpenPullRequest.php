@@ -7,6 +7,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadDiffData;
 use App\Http\Resources\ThreadPageData;
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -23,7 +24,7 @@ use Throwable;
  */
 final class OpenPullRequest
 {
-    public function __construct(private readonly ThreadAccess $access, private readonly PullRequestOpening $opening) {}
+    public function __construct(private readonly ThreadAccess $access, private readonly PullRequestOpening $opening, private readonly HeldWork $heldWork) {}
 
     /**
      * GitHub refuses a pull request for a branch it has not got, so commits still only in the sandbox go out first.
@@ -51,7 +52,7 @@ final class OpenPullRequest
      */
     public function canOpen(Thread $thread, User $viewer): bool
     {
-        if (! $this->access->canDrive($viewer, $thread) || ! $thread->isOpen() || ThreadPageData::pullRequest($thread) !== null) {
+        if (! $this->access->canPublish($viewer, $thread) || ! $thread->isOpen() || ThreadPageData::pullRequest($thread) !== null) {
             return false;
         }
 
@@ -63,7 +64,8 @@ final class OpenPullRequest
     /**
      * Opens the pull request for the thread's latest branch once: a repeat while it opens, after it opened or while a
      * co-owner holds it starts nothing. The opening is claimed on the thread row, so a cache flush never lets a
-     * second job through.
+     * second job through. On the main thread of a private family one confirmation covers everybody: the commits that its
+     * sub-threads kept in their sandboxes are pushed and get their pull requests as well.
      *
      * @return 'opening'|'open'|'held'
      *
@@ -71,8 +73,11 @@ final class OpenPullRequest
      */
     public function open(Thread $thread, User $user, bool $acknowledgedPrivatePublish): string
     {
+        $this->assertMayPublish($thread, $user);
+        $isPublishing = $this->publishHeldWork($thread, $acknowledgedPrivatePublish);
+
         if (ThreadPageData::pullRequest($thread) !== null) {
-            return 'open';
+            return $isPublishing ? 'opening' : 'open';
         }
 
         if (($this->opening->stateFor($thread)['state'] ?? null) === 'held') {
@@ -80,7 +85,6 @@ final class OpenPullRequest
         }
 
         ThreadPublishGuard::assertAcknowledged($thread, $acknowledgedPrivatePublish);
-        ThreadPublishGuard::acknowledge($thread);
 
         // Threads started from the dashboard or by teleport keep their branch on the thread, not on the task.
         $task = $thread->pullRequestTask();
@@ -90,11 +94,49 @@ final class OpenPullRequest
             $branch = $this->startBranchAfterGate($thread);
         }
 
+        if ($isPublishing && ($task === null || blank($branch))) {
+            return 'opening';
+        }
+
         if ($task === null || blank($branch)) {
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
         }
 
+        // The agreement is for this work: a click that finds nothing to publish leaves the thread closed.
+        ThreadPublishGuard::acknowledge($thread);
+
         return $this->start($thread, $task, (string) $branch);
+    }
+
+    /**
+     * @throws ThreadActionRefused
+     */
+    public function assertMayPublish(Thread $thread, User $user): void
+    {
+        if (! $this->access->canPublish($user, $thread)) {
+            throw ThreadActionRefused::because(ThreadActionRefused::OWNER_PUBLISHES, ThreadPublishGuard::onlyOwnerCan($thread, 'publish it to GitHub'));
+        }
+    }
+
+    /**
+     * Records the confirmation and publishes every thread of the family that waited for it. False when none did.
+     */
+    private function publishHeldWork(Thread $thread, bool $acknowledgedPrivatePublish): bool
+    {
+        $waiting = $this->heldWork->waitingFor($thread);
+
+        if ($waiting->isEmpty()) {
+            return false;
+        }
+
+        ThreadPublishGuard::assertAcknowledged($thread, $acknowledgedPrivatePublish);
+        ThreadPublishGuard::acknowledge($thread);
+
+        foreach ($waiting as $held) {
+            PublishHeldWorkJob::dispatch($held->id);
+        }
+
+        return true;
     }
 
     /**
@@ -104,9 +146,7 @@ final class OpenPullRequest
      */
     public function openAfterTurn(Thread $thread): void
     {
-        $waitsForOwner = $thread->isPrivate() && (! $thread->isChild() || ThreadPublishGuard::holdsBack($thread));
-
-        if ($waitsForOwner || $thread->isWorkspaceOnly() || blank($thread->branch) || $thread->unpushed_commits_error !== null) {
+        if (ThreadPublishGuard::waitsForOwner($thread) || $thread->isWorkspaceOnly() || blank($thread->branch) || $thread->unpushed_commits_error !== null) {
             return;
         }
 
@@ -124,7 +164,7 @@ final class OpenPullRequest
     }
 
     /**
-     * A thread with commits and no branch gets its branch only now: the owner has confirmed the publish.
+     * A thread with commits and no branch gets its branch only now: the click of the owner confirms the publish.
      *
      * @throws ThreadActionRefused
      */

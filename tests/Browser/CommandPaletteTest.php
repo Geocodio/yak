@@ -614,7 +614,7 @@ test('Filter changed files from the palette leaves the filter input focused', fu
     ThreadDiff::factory()->for($thread)->withFiles(2)->create();
     $this->actingAs(User::factory()->create());
 
-    $page = visit(route('threads.show', $thread))->click('[data-testid="thread-dock-toggle-files"]')->assertPresent('[data-testid="changes-filter-hint"]');
+    $page = clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')->assertPresent('[data-testid="changes-filter-hint"]');
     openPalette($page);
 
     $page->type('[data-testid="app-palette"]', 'filter changed')
@@ -689,8 +689,9 @@ test('Drop a sub-thread asks first, keeps it on Cancel and closes it after confi
     $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="work-row-' . $child->public_id . '"]');
     openPalette($page);
 
-    $page->type('[data-testid="app-palette"]', 'drop a sub')
-        ->keys('[data-testid="app-palette"]', 'Enter')
+    $page->type('[data-testid="app-palette"]', 'drop a sub');
+    waitUntilPresent($page, '[data-testid="palette-action-thread-stack-drop"]');
+    $page->keys('[data-testid="app-palette"]', 'Enter')
         ->assertVisible('[data-testid="palette-action-thread-stack-drop-' . $child->public_id . '"]')
         ->keys('[data-testid="app-palette"]', 'Enter')
         ->assertSeeIn('[data-testid="palette-confirm"]', 'Drop builder?')
@@ -723,8 +724,9 @@ test('Take over a sub-thread asks first and marks it taken over after confirm', 
     $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="work-row-' . $child->public_id . '"]');
     openPalette($page);
 
-    $page->type('[data-testid="app-palette"]', 'take over')
-        ->keys('[data-testid="app-palette"]', 'Enter')
+    $page->type('[data-testid="app-palette"]', 'take over');
+    waitUntilPresent($page, '[data-testid="palette-action-thread-stack-take-over"]');
+    $page->keys('[data-testid="app-palette"]', 'Enter')
         ->assertVisible('[data-testid="palette-action-thread-stack-take-over-' . $child->public_id . '"]')
         ->keys('[data-testid="app-palette"]', 'Enter')
         ->assertSeeIn('[data-testid="palette-confirm"]', 'Take over builder?')

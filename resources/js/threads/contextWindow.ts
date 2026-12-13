@@ -47,14 +47,14 @@ export const NEAR_STEP_PERCENT = 80;
 
 export type StepMeter = { steps: number; limit: number | null; percent: number | null; label: string; tone: 'normal' | 'near' };
 
-/** "142 steps", or "262 / 300 steps" for a limited turn. Null when no turn runs. */
+/** "1 step", "142 steps", or "262 / 300 steps" for a limited turn. Null when no turn runs. */
 export function stepMeter(turn: ThreadComposer['turn']): StepMeter | null {
     if (turn === null) {
         return null;
     }
 
     if (turn.limit === null) {
-        return { steps: turn.steps, limit: null, percent: null, label: `${turn.steps} steps`, tone: 'normal' };
+        return { steps: turn.steps, limit: null, percent: null, label: `${turn.steps} ${turn.steps === 1 ? 'step' : 'steps'}`, tone: 'normal' };
     }
 
     const percent = Math.min(100, Math.round((turn.steps / turn.limit) * 100));

@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import { AppWindow, Clapperboard, Files, GitPullRequest, MessageCircleQuestion, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { update } from '@/routes/threads/checklist';
+import { leavePage } from '@/threads/dock/panelFrame';
 import type { ChecklistItem } from '@/types/redesign';
 
 const TARGETS: Record<ChecklistItem['target'], { icon: LucideIcon; label: string }> = {
@@ -53,7 +54,7 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
             target.scrollIntoView({ block: 'center' });
             target.querySelector<HTMLElement>('button, input, textarea, video, a')?.focus({ preventScroll: true });
         } else if (item.href !== null && !item.href.startsWith('#')) {
-            window.location.assign(item.href);
+            leavePage(item.href);
         }
     };
 

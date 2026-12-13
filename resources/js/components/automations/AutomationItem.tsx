@@ -73,7 +73,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                     title={row.canEdit ? undefined : `Only ${row.createdBy ?? 'the person who set it up'} or an admin can switch this`}
                     onCheckedChange={(on) => {
                         setSwitchingTo(on);
-                        switchAutomation(row.id, on, { allowedWrites: row.allowedWrites }, () => setSwitchingTo(null));
+                        switchAutomation(row.id, on, { revision: row.revision, allowedWrites: row.allowedWrites }, () => setSwitchingTo(null));
                     }}
                     data-testid="automation-switch"
                 />
@@ -148,7 +148,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                             disabled={!row.canEdit || row.isDraft}
                             onClick={() => {
                                 setIsTrying(true);
-                                tryNow(row.id, () => setIsTrying(false));
+                                tryNow(row.id, row.revision, () => setIsTrying(false));
                             }}
                             data-testid="automation-try"
                         >

@@ -24,6 +24,8 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
                 return { label: 'Token problem', tone: 'fail' };
             case 'push_failed':
                 return { label: 'Push failed', tone: 'warn' };
+            case 'publish_held':
+                return { label: 'Not published', tone: 'warn' };
             case 'usage_limit':
                 return { label: 'Usage limit', tone: 'fail' };
             case 'guard_turns':

@@ -27,7 +27,7 @@ class UpdateConnectionRequest extends FormRequest
         $connection = $this->route('connection');
 
         return [
-            'name' => ['sometimes', 'required', 'string', 'max:60', Rule::unique('connections', 'name')->ignore($connection)],
+            'name' => ['sometimes', 'required', 'string', 'max:60', Rule::unique('connections', 'name')->withoutTrashed()->ignore($connection)],
             'description' => ['sometimes', 'nullable', 'string', 'max:255'],
             'url' => ['sometimes', 'required', 'string', 'url:https', 'max:500'],
             'auth' => ['sometimes', Rule::enum(ConnectionAuth::class)],

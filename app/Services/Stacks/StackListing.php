@@ -7,6 +7,7 @@ use App\Enums\ThreadKind;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
 
@@ -64,14 +65,20 @@ class StackListing
     public static function state(Thread $thread): string
     {
         $isOpen = $thread->isOpen();
-        $hasFailed = $isOpen && self::failedThreadIds([$thread->id])->isNotEmpty();
+        $hasFailed = $isOpen && self::hasFailed($thread);
         $hasRuns = $isOpen && $thread->runs()->exists();
 
         return self::resolveState($isOpen, $hasFailed, $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns, $hasRuns && ThreadTurns::activeTurn($thread) !== null);
     }
 
+    /** Whether the last word of a sub-thread is a failure. */
+    public static function hasFailed(Thread $thread): bool
+    {
+        return self::failedThreadIds([$thread->id])->isNotEmpty();
+    }
+
     /**
-     * The threads whose last word is a failure. One that ran again after it has not failed.
+     * The threads whose last word is a failure. One that ran again after it, or whose checks passed since, has not failed.
      *
      * @param  array<int, int>  $ids
      * @return Collection<int, int>
@@ -82,6 +89,7 @@ class StackListing
             ->whereIn('from_thread_id', $ids)
             ->where('kind', StackThreadMessageKind::Failure)
             ->whereNotExists(TaskRun::query()->selectRaw('1')->whereColumn('task_runs.thread_id', 'stack_thread_messages.from_thread_id')->whereColumn('task_runs.started_at', '>', 'stack_thread_messages.created_at'))
+            ->whereNotExists(ThreadRepository::query()->selectRaw('1')->whereColumn('thread_repositories.thread_id', 'stack_thread_messages.from_thread_id')->where('thread_repositories.ci_status', 'passing')->whereColumn('thread_repositories.ci_finished_at', '>', 'stack_thread_messages.created_at'))
             ->distinct()
             ->pluck('from_thread_id');
     }

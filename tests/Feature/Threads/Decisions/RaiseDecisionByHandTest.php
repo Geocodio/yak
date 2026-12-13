@@ -71,17 +71,28 @@ it('refuses a second decision while one is open', function () {
     expect(ThreadDecision::query()->count())->toBe(1);
 });
 
-it('refuses a note set and a channel request', function () {
+it('refuses a note set, a channel request and a text of Yak itself', function () {
     [$thread, , $jonas, $sam] = decisionWorld();
     postNote($thread, $jonas)->assertCreated();
     sendNotes($thread, $jonas)->assertOk();
     $noteSet = PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('note_set')->sole();
     $channel = PendingSteeringMessage::queueFor($thread->headTask(), 'Please group by region', 'slack', authorName: 'Elena Costa');
+    $automation = PendingSteeringMessage::queueFor($thread->headTask(), 'Look at the failed jobs', PendingSteeringMessage::AUTOMATION_SOURCE, authorUserId: $jonas->id);
+    $news = PendingSteeringMessage::queueFor($thread->headTask(), 'The connection Metabase is ready.', 'system');
 
     raiseByHand($thread, $sam, $noteSet)->assertStatus(409)->assertJson(['error' => 'not_holdable', 'message' => 'This request cannot be held for a decision.']);
     raiseByHand($thread, $sam, $channel)->assertStatus(409)->assertJson(['error' => 'not_holdable']);
+    raiseByHand($thread, $sam, $automation)->assertStatus(409)->assertJson(['error' => 'not_holdable']);
+    raiseByHand($thread, $sam, $news)->assertStatus(409)->assertJson(['error' => 'not_holdable']);
 
-    expect($channel->starts_as)->toBe(PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK)
+    // The page offers the button only where the server says yes.
+    $canRaise = array_column(ThreadQueuedMessagesData::for($thread->refresh(), $sam), 'canRaise', 'id');
+    expect($canRaise[$noteSet->id])->toBeFalse()
+        ->and($canRaise[$channel->id])->toBeFalse()
+        ->and($canRaise[$automation->id])->toBeFalse()
+        ->and($canRaise[$news->id])->toBeFalse()
+        ->and($canRaise)->toContain(true)
+        ->and($channel->starts_as)->toBe(PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK)
         ->and(ThreadDecision::query()->count())->toBe(0)
         ->and($thread->refresh()->queue_paused_reason)->toBeNull();
 });

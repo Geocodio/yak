@@ -21,7 +21,7 @@ it('shows a busy stack to its owner', function () {
         ->assertJsonPath('children.0.canOverride', false)
         ->assertJsonPath('children.1.canOverride', true)
         ->assertJsonPath('children.2.canOverride', false)
-        ->assertJsonPath('limit', ['current' => 2, 'max' => 4, 'awake' => 1, 'waiting' => 0])
+        ->assertJsonPath('limit', ['current' => 2, 'max' => 4, 'oneMore' => 3, 'awake' => 1, 'waiting' => 0])
         ->assertJsonPath('stoppedAt', null)
         ->assertJsonPath('addChild.allowed', true)
         ->assertJsonPath('usage.turnCount', 7)

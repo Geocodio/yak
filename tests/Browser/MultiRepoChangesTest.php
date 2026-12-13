@@ -47,15 +47,13 @@ test('a single repo thread has no sub tabs', function () {
     $thread = Thread::factory()->create(['owner_user_id' => $this->owner->id]);
     ThreadDiff::factory()->for($thread)->withFiles(2)->create();
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->assertSeeIn('[data-testid="changes-summary"]', '2 files changed')
         ->assertMissing('[data-testid="changes-repository-tabs"]');
 });
 
 test('repo tabs show an avatar and a count pill', function () {
-    $page = visit(route('threads.show', $this->thread))
-        ->click('[data-testid="thread-dock-toggle-files"]');
+    $page = clickWhenReady(visit(route('threads.show', $this->thread)), '[data-testid="thread-dock-toggle-files"]');
     waitUntilPresent($page, '[data-testid="changes-tab-all"]');
     $page->assertSeeIn('[data-testid="changes-tab-all"]', 'All repos')
         ->assertSeeIn('[data-testid="changes-tab-all"] [data-testid="changes-tab-count"]', '2')
@@ -64,8 +62,7 @@ test('repo tabs show an avatar and a count pill', function () {
 });
 
 test('the all repos view shows one card per repo with badge and footer', function () {
-    visit(route('threads.show', $this->thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $this->thread)), '[data-testid="thread-dock-toggle-files"]')
         ->assertSeeIn('[data-testid="changes-repo-card-acme/app"]', 'Primary')
         ->assertSeeIn('[data-testid="changes-repo-card-acme/web"]', 'Changes')
         ->assertPresent('[data-testid="changes-repo-card-acme/web"] [data-testid="changes-file-web.php"]')

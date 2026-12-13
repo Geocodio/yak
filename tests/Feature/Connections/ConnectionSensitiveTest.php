@@ -4,12 +4,16 @@ use App\Enums\ConnectionAccess;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
+use App\Facades\Prompts;
+use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadSharing;
 use App\YakPromptBuilder;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -38,6 +42,24 @@ it('the first use makes the family private', function () {
         ->and($this->thread->fresh()->owner_user_id)->toBe($this->priya->id)
         ->and(ThreadConnectionUse::query()->where('root_thread_id', $this->thread->id)->where('connection_id', $connection->id)->exists())->toBeTrue();
 });
+
+it('the people who took part keep the thread when they may use the connection', function (bool $isChosen) {
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $this->thread->update(['owner_user_id' => $jane->id]);
+    $child = Thread::factory()->child($this->thread)->create();
+    app(ThreadParticipants::class)->record($child, $this->sam);
+    $bystander = User::factory()->create();
+    $connection = sensitiveConnection($isChosen ? User::query()->get()->all() : []);
+    $opens = fn (User $person): int => $this->actingAs($person)->get(route('threads.show', $this->thread))->status();
+    expect($opens($this->priya))->toBe(200);
+
+    expect(app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya))->toBeNull();
+
+    expect($this->thread->refresh()->visibility)->toBe(ThreadVisibility::Private)->and($this->thread->owner_user_id)->toBe($jane->id)
+        ->and($opens($this->priya))->toBe(200)->and($opens($this->sam))->toBe(200)->and($opens($jane))->toBe(200)
+        // Somebody who never took part keeps it only when the connection was chosen for them.
+        ->and($opens($bystander))->toBe($isChosen ? 200 : 403);
+})->with(['for everyone' => [false], 'for chosen people' => [true]]);
 
 it('a connection that is not sensitive changes nothing', function () {
     $connection = Connection::factory()->create();
@@ -167,4 +189,49 @@ it('the rule is in the prompt of a thread that used a sensitive connection', fun
     app(ConnectionSensitivity::class)->guard($thread, $connection, $this->priya);
 
     expect(YakPromptBuilder::threadSystemPrompt($task, $thread->fresh()))->toContain('SENSITIVE DATA:')->toContain('pull request title')->toContain('commit message');
+});
+
+it('a removed connection does not open what it closed', function () {
+    $connection = sensitiveConnection([$this->priya]);
+    $child = Thread::factory()->child($this->thread)->create();
+    app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya);
+    app(ConnectionSensitivity::class)->decide(ThreadConnectionRequest::query()->sole(), $this->priya, true);
+    $sensitivity = app(ConnectionSensitivity::class);
+    $prompt = fn (): string => YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $this->thread->id]), $this->thread->fresh());
+    $rule = trim(Prompts::render('partials-sensitive-connections'));
+    expect($prompt())->toContain($rule);
+
+    $this->actingAs(User::factory()->admin()->create())->delete(route('connections.destroy', $connection))->assertRedirect();
+
+    $openTeamThread = Thread::factory()->create(['visibility' => ThreadVisibility::Team]);
+    expect(ThreadConnectionUse::query()->where('root_thread_id', $this->thread->id)->exists())->toBeTrue()
+        ->and($sensitivity->mayOpenFilesOf($child, $this->sam))->toBeFalse()
+        ->and($sensitivity->mayOpenFilesOf($child, null))->toBeFalse()
+        ->and($sensitivity->mayOpenFilesOf($child, $this->priya))->toBeTrue()
+        ->and(fn () => app(ThreadSharing::class)->addPerson($this->thread->fresh(), $this->priya, $this->sam))->toThrow(ThreadActionRefused::class)
+        ->and($sensitivity->mayCarryInto($openTeamThread, $this->thread))->toBeFalse()
+        ->and($prompt())->toContain($rule);
+});
+
+it('asks before text of a thread that read a removed connection goes into an open thread', function () {
+    $connection = sensitiveConnection([$this->priya]);
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $this->thread->id, 'connection_id' => $connection->id]);
+    $this->actingAs(User::factory()->admin()->create())->delete(route('connections.destroy', $connection))->assertRedirect();
+    $current = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $this->priya->id]);
+
+    expect(app(ConnectionSensitivity::class)->carryInto($current, $this->thread, $this->priya))->toBeFalse();
+
+    $card = ThreadConnectionRequestsData::for($current->fresh(), $this->priya)[0];
+    expect($card['connection'])->toBe($connection->name)->and($card['canAllow'])->toBeTrue();
+    $this->actingAs($this->priya)->post(route('threads.connection-requests.decide', [$current, $card['id']]), ['allow' => true])->assertRedirect();
+    expect($current->fresh()->visibility)->toBe(ThreadVisibility::Private);
+});
+
+it('turning a sensitive connection off does not close the files for the people it is for', function () {
+    $connection = sensitiveConnection([$this->priya]);
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $this->thread->id, 'connection_id' => $connection->id]);
+    $connection->update(['is_active' => false]);
+
+    expect(app(ConnectionSensitivity::class)->mayOpenFilesOf($this->thread, $this->priya))->toBeTrue()
+        ->and(app(ConnectionSensitivity::class)->mayOpenFilesOf($this->thread, $this->sam))->toBeFalse();
 });

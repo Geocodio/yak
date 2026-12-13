@@ -17,6 +17,7 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\StackReadyNotifier;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -90,6 +91,21 @@ it('new work can trigger it again', function () {
     $run->update(['turn_state' => TurnState::Completed]);
     app(StackReadyNotifier::class)->check($root);
 
+    expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+});
+
+it('is not ready while commits of a sub-thread wait for the owner', function () {
+    app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));
+    [$root, $children, [$priya]] = readyStack();
+    // The pull requests are older than the privacy, so their CI is still green.
+    $root->update(['visibility' => 'private', 'owner_user_id' => $priya->id]);
+    expect(ThreadPublishGuard::hold($children[0]->fresh()))->toBeTrue();
+
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->toBeNull();
+
+    $children[0]->fresh()->forceFill(['unpushed_commits_error' => null])->save();
+    app(StackReadyNotifier::class)->check($root);
     expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
 });
 

@@ -23,6 +23,20 @@ it('http, private, loopback, link-local and metadata addresses are refused', fun
     'link-local ipv6' => ['https://tools.example.com/mcp', ['tools.example.com' => ['fe80::1']]],
     'shared space' => ['https://tools.example.com/mcp', ['tools.example.com' => ['100.64.0.1']]],
     'one private among public' => ['https://tools.example.com/mcp', ['tools.example.com' => ['93.184.216.34', '192.168.1.5']]],
+    'mapped loopback in full' => ['https://[0:0:0:0:0:ffff:7f00:1]/mcp', []],
+    'NAT64 of the metadata address' => ['https://[64:ff9b::a9fe:a9fe]/mcp', []],
+    'NAT64 of loopback' => ['https://tools.example.com/mcp', ['tools.example.com' => ['64:ff9b::7f00:1']]],
+    'local NAT64' => ['https://[64:ff9b:1::a9fe:a9fe]/mcp', []],
+    '6to4 of loopback' => ['https://[2002:7f00:1::]/mcp', []],
+    '6to4 of the metadata address' => ['https://[2002:a9fe:a9fe::1]/mcp', []],
+    'IPv4-compatible loopback' => ['https://[::7f00:1]/mcp', []],
+    'Teredo' => ['https://[2001::1]/mcp', []],
+    'site-local ipv6' => ['https://[fec0::1]/mcp', []],
+    'multicast ipv6' => ['https://[ff02::1]/mcp', []],
+    'protocol assignments' => ['https://192.0.0.1/mcp', []],
+    'benchmark network' => ['https://198.18.0.1/mcp', []],
+    '6to4 relay' => ['https://192.88.99.1/mcp', []],
+    'multicast' => ['https://224.0.0.1/mcp', []],
     'does not resolve' => ['https://nowhere.example.com/mcp', []],
 ]);
 
@@ -32,6 +46,10 @@ it('allows a public host and pins the call to its address', function () {
     expect($address->ip)->toBe('93.184.216.34')
         ->and($address->curlOptions())->toBe([CURLOPT_RESOLVE => ['tools.example.com:8443:93.184.216.34']]);
 });
+
+it('allows public addresses next to the refused ranges', function (string $address) {
+    expect(addressOf(['tools.example.com' => [$address]])->assertAllowed('https://tools.example.com/mcp')->ip)->toBe($address);
+})->with(['93.184.216.34', '100.63.255.255', '198.17.0.1', '192.0.1.1', '2606:2800:220:1::1', '2001:4860:4860::8888', '::ffff:93.184.216.34']);
 
 it('hosts in YAK_CONNECTIONS_PRIVATE_HOSTS are allowed', function () {
     config(['yak.connections.private_hosts' => ['tools.internal']]);

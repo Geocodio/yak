@@ -61,7 +61,7 @@ it('names a linked sibling repository commenter as their Yak user', function () 
 
     $turn = startSiblingCommentTurn($context, 'sam');
 
-    expect($turn['message']->only(['author_user_id', 'author_name', 'source']))->toBe(['author_user_id' => $sam->id, 'author_name' => 'Sam Example', 'source' => 'thread']);
+    expect($turn['message']->only(['author_user_id', 'author_name', 'source']))->toBe(['author_user_id' => $sam->id, 'author_name' => 'Sam Example', 'source' => 'github']);
 });
 
 it('stores a sibling commenter\'s steer into a running turn under their name', function (bool $isLinked) {

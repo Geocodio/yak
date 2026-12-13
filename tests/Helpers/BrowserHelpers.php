@@ -25,6 +25,18 @@ function waitUntilPresent(mixed $page, string $selector, bool $isPresent = true)
 }
 
 /**
+ * Clicks an element of a page that was just opened, after the element is there. The browser plugin gives every action
+ * one second and repeats it after that, so a click that starts with the page load can land at the end of that second
+ * and be sent twice: a toggle then opens and closes again.
+ */
+function clickWhenReady(mixed $page, string $selector): mixed
+{
+    waitUntilPresent($page, $selector);
+
+    return $page->click($selector);
+}
+
+/**
  * Waits until the text is somewhere on the page: the signal for an update that arrives over a live connection, whose
  * timing a fixed wait can only guess at.
  */

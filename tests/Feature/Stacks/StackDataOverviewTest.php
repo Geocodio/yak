@@ -34,9 +34,15 @@ it('counts awake as the limit does', function () {
     Thread::factory()->child($this->root)->create(['queued_for_slot_at' => now()]);
     runningTurn($this->root);
 
-    expect(StackData::for($this->root, $this->owner)['limit'])->toBe(['current' => 2, 'max' => 4, 'awake' => 1, 'waiting' => 1])
+    expect(StackData::for($this->root, $this->owner)['limit'])->toBe(['current' => 2, 'max' => 4, 'oneMore' => 3, 'awake' => 1, 'waiting' => 1])
         ->and(app(ChildAwakeLimit::class)->hasFreeSlot($this->root))->toBeTrue();
 });
+
+it('names the number for one more, and none when as many as fit may run or the largest number is set', function (int $current, ?int $oneMore) {
+    $this->root->update(['child_awake_limit' => $current]);
+
+    expect(StackData::limit($this->root->refresh())['oneMore'])->toBe($oneMore);
+})->with(['as many as fit' => [0, null], 'one' => [1, 2], 'the largest number' => [4, null]]);
 
 it('says whether a child can be added', function () {
     $child = Thread::factory()->child($this->root)->create();

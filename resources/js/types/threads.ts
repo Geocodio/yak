@@ -426,6 +426,8 @@ export type ThreadQueuedMessage = {
     canSwitch: boolean;
     canRemove: boolean;
     canEditText: boolean;
+    /** Whether a person can hold it for a decision. */
+    canRaise: boolean;
     attachments: AttachmentData[];
     /** Who wrote it; only once the thread has shared work. */
     author: PersonRef | null;
@@ -567,6 +569,7 @@ export type ThreadNoticeKind =
     | 'restoring'
     | 'moved'
     | 'push_failed'
+    | 'publish_held'
     | 'work_rescued';
 
 export type ThreadWaiting = {
@@ -605,6 +608,8 @@ export type ThreadNotice = {
     canContinueAfterSetup?: boolean;
     /** The page of the setup run that failed, when the repository's setup failed. */
     failedSetupRunUrl?: string | null;
+    /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
+    canPublish?: boolean;
     /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`. */
     repo?: string | null;
     threadId?: string | null;

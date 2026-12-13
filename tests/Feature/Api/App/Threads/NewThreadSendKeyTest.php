@@ -65,11 +65,11 @@ it('starts one thread for two requests at once', function () {
             parent::__construct($resolver, $dispatcher, $access);
         }
 
-        public function start(User $starter, string $repo, TaskMode $mode, string $description, ?int $accountId, ?string $model, Collection $attachments = new Collection, array $extraRepositories = [], ?string $sendKey = null, ?string $effort = null, ThreadSource $source = ThreadSource::Dashboard, ThreadVisibility $visibility = ThreadVisibility::Team, ?int $automationRunId = null, ?int $followsThreadId = null): Thread
+        public function start(User $starter, string $repo, TaskMode $mode, string $description, ?int $accountId, ?string $model, Collection $attachments = new Collection, array $extraRepositories = [], ?string $sendKey = null, ?string $effort = null, ThreadSource $source = ThreadSource::Dashboard, ThreadVisibility $visibility = ThreadVisibility::Team, ?int $automationRunId = null, ?Thread $follows = null): Thread
         {
             ($this->beforeStart)();
 
-            return parent::start($starter, $repo, $mode, $description, $accountId, $model, $attachments, $extraRepositories, $sendKey, $effort, $source, $visibility, $automationRunId, $followsThreadId);
+            return parent::start($starter, $repo, $mode, $description, $accountId, $model, $attachments, $extraRepositories, $sendKey, $effort, $source, $visibility, $automationRunId, $follows);
         }
     });
 

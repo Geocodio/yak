@@ -128,8 +128,7 @@ it('shows a refused decision in the card and keeps the request pending', functio
     $this->mock(CoOwnerDecisions::class, fn ($mock) => $mock->shouldReceive('approve')->once()->andThrow(CoOwnerDecisionException::alreadyResolved()));
     $this->actingAs($viewer);
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="co-owner-approve"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="co-owner-approve"]')
         ->assertSeeIn('[data-testid="co-owner-error"]', 'Someone already decided this request.')
         ->assertVisible('[data-testid="card-co-owner"]')
         ->assertNoJavaScriptErrors();
@@ -148,8 +147,7 @@ it('sends feedback from the card with request changes', function () {
     }));
     $this->actingAs($viewer);
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="co-owner-request-changes"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="co-owner-request-changes"]')
         ->fill('[data-testid="co-owner-feedback-text"]', 'Split the headers into separate tasks')
         ->click('[data-testid="co-owner-send-feedback"]')
         ->wait(2)
@@ -181,8 +179,7 @@ it('rejects after the confirm, and the requester can withdraw', function () {
     $this->mock(CoOwnerDecisions::class, fn ($mock) => $mock->shouldReceive('reject')->once()->andReturnUsing(fn (CoOwnerRequest $held) => $held->update(['status' => CoOwnerRequestStatus::Rejected, 'decided_at' => now()])));
     $this->actingAs($viewer);
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="co-owner-reject"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="co-owner-reject"]')
         ->assertSee('Reject this change?')
         ->click('[data-testid="co-owner-reject-confirm"]')
         ->wait(2)
@@ -196,8 +193,9 @@ it('rejects after the confirm, and the requester can withdraw', function () {
     $this->mock(CoOwnerDecisions::class, fn ($mock) => $mock->shouldReceive('withdraw')->once()->andReturnUsing(fn (CoOwnerRequest $held) => $held->update(['status' => CoOwnerRequestStatus::Withdrawn, 'decided_at' => now()])));
     $this->actingAs($requester);
 
-    visit("/threads/{$ownThread->public_id}")
-        ->click('[data-testid="card-co-owner"] button:has-text("Withdraw")')
+    $ownPage = visit("/threads/{$ownThread->public_id}");
+    waitUntilPresent($ownPage, '[data-testid="card-co-owner"]');
+    $ownPage->click('[data-testid="card-co-owner"] button:has-text("Withdraw")')
         ->wait(2)
         ->assertMissing('[data-testid="card-co-owner"]')
         ->assertNoJavaScriptErrors();
@@ -261,7 +259,7 @@ it('loads the candidates, picks one and the early warning card goes away', funct
 
     $page = visit('/threads/' . Thread::query()->findOrFail($task->thread_id)->public_id);
     waitUntilPresent($page, '[data-testid="early-warning-picker"] input[role="combobox"]');
-    $page->click('[data-testid="early-warning-picker"] input[role="combobox"]')
+    clickWhenReady($page, '[data-testid="early-warning-picker"] input[role="combobox"]')
         ->click('text=Cory Mawhorter, write access');
     waitUntilPresent($page, '[data-testid="card-early-warning"]', isPresent: false);
     $page->assertNoJavaScriptErrors();

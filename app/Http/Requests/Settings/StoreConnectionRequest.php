@@ -21,7 +21,7 @@ class StoreConnectionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:60', Rule::unique('connections', 'name')],
+            'name' => ['required', 'string', 'max:60', Rule::unique('connections', 'name')->withoutTrashed()],
             'description' => ['nullable', 'string', 'max:255'],
             'url' => ['required', 'string', 'url:https', 'max:500'],
             'auth' => ['required', Rule::enum(ConnectionAuth::class)],

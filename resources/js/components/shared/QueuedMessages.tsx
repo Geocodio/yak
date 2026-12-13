@@ -9,9 +9,9 @@ import type { ThreadQueue } from '@/types/threads';
 
 /**
  * A waiting message. `canEditText` is false when its text cannot be edited here, and absent where every message can be;
- * `canSwitch` and `canRemove` default to the list's `canEdit`.
+ * `canSwitch` and `canRemove` default to the list's `canEdit`. `canRaise` is false for what cannot wait for a decision.
  */
-export type QueuedRow = QueuedMessage & { canEditText?: boolean; canSwitch?: boolean; canRemove?: boolean };
+export type QueuedRow = QueuedMessage & { canEditText?: boolean; canSwitch?: boolean; canRemove?: boolean; canRaise?: boolean };
 
 export const STEERING_MODES: { mode: SteeringMode; label: string; waitingLabel: string; icon: typeof Clock; hint: string }[] = [
     { mode: 'queue', label: 'Queue', waitingLabel: 'Next', icon: Clock, hint: 'Give Yak a follow-up task after the current work is done.' },
@@ -324,7 +324,7 @@ export function QueuedMessages({
                                         <ArrowUp size={12} />
                                     </IconButton>
                                 )}
-                                {canRaiseDecision && onRaiseDecision && canEdit && message.position != null && message.source !== 'stack' && (
+                                {canRaiseDecision && onRaiseDecision && canEdit && message.position != null && message.canRaise && (
                                     <IconButton
                                         label="Raise a decision"
                                         onClick={() => (raisingId === message.id ? closeRaise() : (setRaisingId(message.id), setRaiseReason(''), setRaiseError(null)))}

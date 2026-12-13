@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConnectionAccess;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -32,6 +33,23 @@ it('makes the thread private from the sensitive connection card', function () {
         ->assertNoJavaScriptErrors();
 
     expect($request->refresh()->state)->not->toBe('open');
+});
+
+it('offers an owner who may not use the connection only the answer that works', function () {
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    [$thread, $request] = threadWithConnectionRequest('sensitive', $owner);
+    $request->connection->update(['access' => ConnectionAccess::Chosen]);
+    $this->actingAs($owner);
+
+    visit("/threads/{$thread->public_id}")
+        ->assertSeeIn('[data-testid="connection-who-can-allow"]', 'You own this thread, but you may not use Analytics. An admin can add you in Settings, Connections.')
+        ->assertMissing('[data-testid="connection-allow"]')
+        ->click('[data-testid="connection-decline"]')
+        ->wait(1)
+        ->assertMissing('[data-testid="card-connection-sensitive"]')
+        ->assertNoJavaScriptErrors();
+
+    expect($request->refresh()->state)->toBe('declined');
 });
 
 it('shows who must sign in, and the button only to that person', function () {

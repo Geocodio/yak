@@ -150,6 +150,8 @@ it('the test of all parts runs for the person who asked for the plan, and its te
     expect($plan->refresh()->joint_test_state)->toBe(JointTestState::Running)
         ->and($test->prompt)->toContain('report_joint_test')
         ->and($test->driver_user_id)->toBe($priya->id)
+        // The column holds 36 characters, also with the number of a plan years from now.
+        ->and(strlen((string) ThreadTurnMessage::query()->where('task_run_id', $test->id)->value('send_key')) - strlen((string) $plan->id) + 10)->toBeLessThanOrEqual(36)
         ->and(TurnRequester::stackLineOf(ThreadTurnMessage::query()->where('task_run_id', $test->id)->orderBy('id')->get()))->toBe('Test of all parts together')
         ->and(array_column(ThreadMessagesData::for($parent->refresh()), 'text'))->toBe($isBusy ? ['Add the export', 'Explain the export'] : ['Add the export']);
 })->with(['the thread is free' => false, 'a turn of somebody else runs' => true]);

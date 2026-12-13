@@ -90,7 +90,7 @@ class TeleportPageState
             'continuedFromThreadId' => $thread->continued_from_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->continued_from_thread_id, ['id', 'public_id'])?->public_id,
             'continuedFromTitle' => $thread->continued_from_thread_id === null ? null : Thread::query()->whereKey($thread->continued_from_thread_id)->value('title'),
             // A thread without a repository has no checkout to move to.
-            'canTeleport' => $onDevice ? $viewerIsOwner : $canDrive && ! $thread->isWorkspaceOnly(),
+            'canTeleport' => $onDevice ? $viewerIsOwner : $canDrive && ! $thread->isWorkspaceOnly() && $this->access->canPublish($viewer, $thread),
         ];
     }
 

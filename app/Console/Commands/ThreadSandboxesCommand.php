@@ -30,6 +30,7 @@ class ThreadSandboxesCommand extends Command
     public function handle(ThreadSandbox $sandboxes, SandboxCapacity $capacity, SandboxManager $manager): int
     {
         $this->reconcile($manager);
+        app(UnpushedCommits::class)->publishReleased();
         app(UnpushedCommits::class)->retryDue();
         $this->pauseWokenWithoutTurn($sandboxes);
         $this->stopIdlePaused($sandboxes);

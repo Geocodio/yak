@@ -112,8 +112,7 @@ it('resumes again after a second stop in the same visit', function () {
     $this->actingAs($priya)->post(route('threads.stop', $thread))->assertRedirect();
     $this->actingAs($jonas);
 
-    queuePage($thread, 'light')
-        ->click('[data-testid="thread-queue-resume"]')->wait(2)
+    clickWhenReady(queuePage($thread, 'light'), '[data-testid="thread-queue-resume"]')->wait(2)
         ->assertSeeIn('[data-testid="thread-queue-working"]', 'Jonas')
         ->click('[data-testid="thread-stop"]')->wait(2)
         ->assertSeeIn('[data-testid="thread-queue-paused"]', 'Paused by Jonas')
@@ -142,8 +141,7 @@ it('moves a request up', function () {
     ['thread' => $thread, 'priya' => $priya, 'first' => $first, 'second' => $second] = queuePageWithTwoWaiting();
     $this->actingAs($priya);
 
-    $page = queuePage($thread, 'light')
-        ->click("[data-testid=\"queued-message-up-{$second->id}\"]");
+    $page = clickWhenReady(queuePage($thread, 'light'), "[data-testid=\"queued-message-up-{$second->id}\"]");
     waitUntilSeen($page, "Priya moved Sam's request up the queue");
     $page->assertSeeIn('[data-testid="thread-conversation-scroller"]', "Priya moved Sam's request up the queue")
         ->assertNoJavaScriptErrors();

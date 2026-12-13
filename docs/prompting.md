@@ -74,7 +74,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
 | `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`) |
 | `set_checklist` | Leaves at most three things for a person to check before merging |
-| `report_joint_test` | Reports whether the parts of a plan work together, and which part must change |
+| `report_joint_test` | Reports whether the parts of a plan work together. `must_change` has the keys of the parts that go back to work |
 | `offer_choice` | Puts two shared pages side by side, so a person can pick one. See [Choose between two pages](threads.md#choose-between-two-pages) |
 | `request_walkthrough` | Asks for a walkthrough video once the PR is open. See [Visual capture](#visual-capture) |
 | `propose_automation`, `finish_run` | Drafts or changes an automation, and ends one of its runs. See [Automations](automations.md) |

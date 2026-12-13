@@ -3,6 +3,7 @@
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\User;
+use App\Services\IncusSandboxManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Testing\TestResponse;
@@ -50,7 +51,7 @@ it('lists user and plugin servers as legacy servers on the connections page, def
 
     $byName = collect(requestMcpServers()->json('props.legacyServers'))->keyBy('name');
 
-    expect($byName->keys()->all())->toContain('plugin:figma:figma')->not->toContain('linear')
+    expect($byName->keys()->all())->toBe(['linear', 'plugin:figma:figma'])
         ->and($byName['plugin:figma:figma']['source'])->toBe('plugin')
         ->and($byName['plugin:figma:figma']['status'])->toBe('needs_auth');
 });
@@ -84,6 +85,33 @@ it('leaves out a legacy server that an active connection replaces', function () 
     expect($names->all())->toContain('other')->not->toContain('analytics');
 
     File::deleteDirectory($tmp);
+});
+
+it('lists exactly the servers of the host file that a sandbox gets', function () {
+    $path = (string) tempnam(sys_get_temp_dir(), 'host-mcp-');
+    $servers = array_fill_keys(['linear', 'billing', 'docs', 'plain', 'removed'], ['type' => 'http', 'url' => 'https://mcp.example.com']);
+    File::put($path, json_encode(['mcpServers' => $servers]));
+    config()->set('yak.mcp_config_path', $path);
+    LinearOauthConnection::factory()->create();
+    Connection::factory()->sensitive()->create(['name' => 'Billing', 'slug' => 'billing', 'is_active' => false, 'tools' => null]);
+    Connection::factory()->create(['name' => 'Docs', 'slug' => 'docs', 'is_active' => false]);
+    $removed = Connection::factory()->sensitive()->create(['name' => 'Removed', 'slug' => 'removed']);
+    $this->actingAs(User::factory()->admin()->create())->delete(route('connections.destroy', $removed))->assertRedirect();
+    $pushed = [];
+    Process::fake(function ($process) use (&$pushed) {
+        if (preg_match("/incus file push '([^']+)'/", (string) $process->command, $matches) === 1) {
+            $pushed = array_keys(json_decode((string) file_get_contents($matches[1]), true)['mcpServers']);
+        }
+
+        return Process::result();
+    });
+
+    app(IncusSandboxManager::class)->pushMcpConfig('yak-task-1');
+
+    expect($pushed)->toBe(['linear', 'docs', 'plain'])
+        ->and(collect(requestMcpServers()->json('props.legacyServers'))->pluck('name')->all())->toBe($pushed);
+
+    File::delete($path);
 });
 
 it('flashes an error and omits user/plugin servers when claude mcp list fails', function () {

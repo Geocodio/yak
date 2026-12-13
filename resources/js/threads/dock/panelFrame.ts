@@ -1,6 +1,9 @@
 /** The query that makes a thread page draw itself for the frame of the side panel: no sidebar, no rail, a compact header. */
 export const PANEL_FRAME_QUERY = 'panel=1';
 
+/** The name of the frame's window. It stays when an action in the frame answers with an address that has no query. */
+export const PANEL_FRAME_NAME = 'yak-sub-thread';
+
 /** A sub-thread opens beside its parent from this width; below it the page opens in full. */
 export const PANEL_FRAME_MIN_WIDTH = 1024;
 
@@ -20,11 +23,16 @@ export function panelFrameUrl(pageUrl: string): string {
     return `${pageUrl}${pageUrl.includes('?') ? '&' : '?'}${PANEL_FRAME_QUERY}`;
 }
 
-/** True when an Inertia page url asks for the frame layout. */
-export function isPanelFrameUrl(url: string): boolean {
+/** True when an Inertia page url asks for the frame layout, or the page is drawn in the frame. */
+export function isPanelFrameUrl(url: string, windowName: string = typeof window === 'undefined' ? '' : window.name): boolean {
     const query = url.split('#')[0].split('?')[1] ?? '';
 
-    return new URLSearchParams(query).get('panel') === '1';
+    return windowName === PANEL_FRAME_NAME || new URLSearchParams(query).get('panel') === '1';
+}
+
+/** Goes to another page in the full window, also from the frame: another site refuses to be shown in one. */
+export function leavePage(url: string): void {
+    (window.top ?? window).location.assign(url);
 }
 
 /** What the page in the frame tells the page that holds it. */

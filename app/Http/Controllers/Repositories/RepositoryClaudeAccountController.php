@@ -16,7 +16,7 @@ class RepositoryClaudeAccountController extends Controller
         $accountId = $request->integer('claude_account_id') ?: null;
 
         if ($accountId === null) {
-            UserRepositorySetting::query()->where($criteria)->delete();
+            UserRepositorySetting::query()->where($criteria)->first()?->delete();
         } else {
             UserRepositorySetting::query()->updateOrCreate($criteria, [
                 'claude_account_id' => $accountId,

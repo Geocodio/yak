@@ -189,8 +189,7 @@ it('does not read a finished run again when a step has no output', function () {
 it('opens the full log from the working row of a running turn', function () {
     [$thread] = overlayThread(['bin/deploy.sh', 'bin/status.sh'], [null, 'ok'], 'running');
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-steps-toggle"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-steps-toggle"]')
         ->assertVisible('[data-testid="run-log-button-running"]')
         ->assertMissing('[data-testid="run-log-button"]')
         ->click('[data-testid="run-log-button-running"]')

@@ -52,8 +52,7 @@ it('moves a stopped thread to another repository from the header menu', function
     $thread = stoppedThread();
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="thread-menu"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="thread-menu"]')
         ->click('[data-testid="thread-menu-move"]')
         ->assertSee('Move to another repository')
         ->click('[data-testid="move-target"]')
@@ -75,8 +74,7 @@ it('moves from the stop card too', function () {
     $thread = stoppedThread();
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="stop-move"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="stop-move"]')
         ->click('[data-testid="move-target"]')
         ->click('[data-testid="move-confirm"]')
         ->wait(2)

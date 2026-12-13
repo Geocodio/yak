@@ -392,7 +392,7 @@ test('the stopped sandbox is picked up by the next sweep once the push works', f
     $thread = Thread::factory()->stopped()->create();
     $preserver = $this->mock(WipPreserver::class);
     $preserver->shouldReceive('preserveAll')->once()->andThrow(new RuntimeException('push rejected'));
-    $preserver->shouldReceive('preserveAll')->once()->andReturnNull();
+    $preserver->shouldReceive('preserveAll')->once()->andReturnFalse();
     app()->forgetInstance(ThreadSandbox::class);
 
     app(ThreadSandbox::class)->destroy($thread);

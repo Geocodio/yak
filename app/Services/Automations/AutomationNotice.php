@@ -4,6 +4,7 @@ namespace App\Services\Automations;
 
 use App\Channels\Slack\UserLookup;
 use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Push\PushEvent;
@@ -27,11 +28,11 @@ class AutomationNotice
     ) {}
 
     /**
-     * The result of a run goes to everybody in "Tell".
+     * The result of a run goes to everybody in "Tell", else to the person it ran for.
      */
-    public function tellResult(Automation $automation, Thread $thread, string $headline): void
+    public function tellResult(AutomationRun $run, Thread $thread, string $headline): void
     {
-        $this->send($this->recipients($automation), "{$automation->name}: {$headline}", $thread);
+        $this->send($this->recipients($run), "{$run->automation->name}: {$headline}", $thread);
     }
 
     /**
@@ -49,9 +50,9 @@ class AutomationNotice
     /**
      * @return list<User>
      */
-    private function recipients(Automation $automation): array
+    private function recipients(AutomationRun $run): array
     {
-        $ids = $automation->tell_user_ids !== [] ? $automation->tell_user_ids : array_filter([$automation->created_by_user_id]);
+        $ids = $run->automation->tell_user_ids !== [] ? $run->automation->tell_user_ids : array_filter([$run->acts_for_user_id]);
 
         return array_values(User::query()->whereIn('id', $ids)->get()->all());
     }

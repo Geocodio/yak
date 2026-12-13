@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Automations;
 
 use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Automations\UpdateAutomationRequest;
@@ -26,8 +27,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -55,7 +56,6 @@ class AutomationController extends Controller
             'people' => ConnectionsPageData::people(),
             'sentryUrl' => route('channels'),
             'callUrl' => $request->session()->get('callUrl'),
-            'startedThreadId' => $request->session()->get('startedThreadId'),
         ]);
     }
 
@@ -76,31 +76,35 @@ class AutomationController extends Controller
 
     public function update(UpdateAutomationRequest $request, Automation $automation, AutomationSwitch $switch, AutomationSchedule $schedule): RedirectResponse
     {
-        $this->authorizeChange($request, $automation);
-        $automation->fill($request->columns());
+        // Under the lock, so a change never lands on an automation that another person turned on a moment ago.
+        DB::transaction(function () use ($request, $automation, $switch, $schedule): void {
+            $automation = Automation::query()->lockForUpdate()->findOrFail($automation->id);
+            abort_unless($this->access->canChange($automation, $this->user($request)), 403);
+            $automation->fill($request->columns());
 
-        // Somebody else changing what it does withdraws the consent of the person it acts for: it stays off until a person turns it on again.
-        if ($automation->is_active && $automation->created_by_user_id !== $this->user($request)->id && $automation->isDirty(Automation::CONSENT_COLUMNS)) {
-            $automation->forceFill(['is_active' => false, 'next_run_at' => null]);
-        }
-
-        if ($automation->is_active) {
-            $creator = $automation->createdBy ?? $this->user($request);
-            $switch->assertReady($automation, $creator);
-
-            if ($automation->trigger === AutomationTrigger::Time) {
-                $automation->next_run_at = $schedule->next($automation, CarbonImmutable::now());
+            // Somebody else changing what it does withdraws the consent of the person it acts for: it stays off until a person turns it on again.
+            if ($automation->is_active && $automation->created_by_user_id !== $this->user($request)->id && $automation->isDirty(Automation::CONSENT_COLUMNS)) {
+                $automation->forceFill(['is_active' => false, 'next_run_at' => null]);
             }
-        }
 
-        $automation->save();
+            if ($automation->is_active) {
+                $creator = $automation->createdBy ?? $this->user($request);
+                $switch->assertReady($automation, $creator);
+
+                if ($automation->trigger === AutomationTrigger::Time) {
+                    $automation->next_run_at = $schedule->next($automation, CarbonImmutable::now());
+                }
+            }
+
+            $automation->save();
+        });
 
         return redirect()->route('automations.index');
     }
 
     public function destroy(Request $request, Automation $automation): RedirectResponse
     {
-        $this->authorizeChange($request, $automation);
+        $this->authorizeStop($request, $automation);
         $automation->delete();
 
         return redirect()->route('automations.index');
@@ -108,8 +112,8 @@ class AutomationController extends Controller
 
     public function toggle(Request $request, Automation $automation, AutomationSwitch $switch): RedirectResponse
     {
-        $this->authorizeChange($request, $automation);
-        $validated = $request->validate(['on' => ['required', 'boolean'], 'allowedWrites' => ['sometimes', 'array', 'max:50'], 'allowedWrites.*' => ['string', 'max:300']]);
+        $this->authorizeStop($request, $automation);
+        $validated = $request->validate(['on' => ['required', 'boolean'], 'revision' => ['nullable', 'string', 'max:40'], 'allowedWrites' => ['sometimes', 'array', 'max:50'], 'allowedWrites.*' => ['string', 'max:300']]);
 
         if (! $validated['on']) {
             $switch->turnOff($automation);
@@ -117,45 +121,35 @@ class AutomationController extends Controller
             return back();
         }
 
-        // The list that comes with the click is the consent of the person who turns it on; without one nothing is allowed.
-        $automation->forceFill(['allowed_writes' => $validated['allowedWrites'] ?? []]);
-
-        $token = $switch->turnOn($automation, $this->user($request));
+        $token = $switch->turnOn($automation, $this->user($request), $validated['revision'] ?? null, $validated['allowedWrites'] ?? []);
 
         return back()->with('callUrl', $token === null ? null : route('webhooks.automations', $token));
     }
 
     public function runNow(Request $request, Automation $automation, AutomationRunner $runner, AutomationSwitch $switch): RedirectResponse
     {
-        $this->authorizeChange($request, $automation);
-        $switch->assertReady($automation, $this->user($request));
+        $validated = $request->validate(['revision' => ['nullable', 'string', 'max:40']]);
+        $user = $this->user($request);
+        $run = $runner->start($switch->readyForTry($automation, $user, $validated['revision'] ?? null), AutomationRunReason::Manual, pressedBy: $user);
 
-        // A run acts as the person who turned on exactly this version; when somebody else changed it, that person turns it on again first.
-        if (! $automation->is_active && $automation->created_by_user_id !== null && $automation->created_by_user_id !== $this->user($request)->id) {
-            throw ValidationException::withMessages(['automation' => 'Only the person it acts for can run it while it is off. Turn it on yourself first.']);
-        }
-
-        if ($automation->created_by_user_id === null) {
-            $automation->forceFill(['created_by_user_id' => $this->user($request)->id])->save();
-        }
-
-        $run = $runner->start($automation, AutomationRunReason::Manual);
-
-        return back()->with('startedThreadId', $run->thread?->public_id);
+        return $run->state === AutomationRunState::Running && $run->thread !== null
+            ? back()->with('success', 'It started a run.')->with('flashLink', ['label' => 'Open the thread', 'href' => route('threads.show', $run->thread)])
+            : back()->with('error', $run->headline ?? 'The run did not start. Try again.');
     }
 
     public function runs(Request $request, Automation $automation): JsonResponse
     {
         abort_unless($this->access->visibleTo(Automation::query()->whereKey($automation->id), $this->user($request))->exists(), 404);
+        abort_unless($this->access->mayReadDetails($automation, $this->user($request)), 403);
 
         return response()->json([
             'runs' => $automation->runs()->with('thread')->latest('id')->limit(100)->get()->map(fn ($run): array => AutomationRowData::mark($run, $this->user($request)))->all(),
         ]);
     }
 
-    private function authorizeChange(Request $request, Automation $automation): void
+    private function authorizeStop(Request $request, Automation $automation): void
     {
-        abort_unless($this->access->canChange($automation, $this->user($request)), 403);
+        abort_unless($this->access->canStop($automation, $this->user($request)), 403);
     }
 
     private function user(Request $request): User

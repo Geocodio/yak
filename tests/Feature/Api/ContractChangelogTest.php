@@ -3,6 +3,16 @@
 use PHPUnit\Framework\ExpectationFailedException;
 use Tests\Support\ContractFixture;
 
+// These tests set the variable themselves. A run that rewrites the fixtures keeps its value for the other files.
+beforeEach(function () {
+    $this->updateFixtures = getenv('UPDATE_CONTRACT_FIXTURES');
+    putenv('UPDATE_CONTRACT_FIXTURES');
+});
+
+afterEach(function () {
+    putenv('UPDATE_CONTRACT_FIXTURES' . ($this->updateFixtures === false ? '' : "={$this->updateFixtures}"));
+});
+
 it('has a changelog entry for the current protocol of each client API', function (string $api, string $heading) {
     $changelog = file_get_contents(base_path('docs/api-changelog.md'));
     $protocol = (int) config("yak.{$api}.protocol");

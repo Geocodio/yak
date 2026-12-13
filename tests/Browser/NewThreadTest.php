@@ -245,8 +245,7 @@ it('shows the start-failed banner when the start is rejected', function () {
 it('shows the add-a-repository state in the dialog and closes it with Not now', function () {
     $this->actingAs(User::factory()->create());
 
-    visit('/')
-        ->click('[data-testid="new-thread"]')
+    clickWhenReady(visit('/'), '[data-testid="new-thread"]')
         ->assertVisible('[data-testid="new-thread-no-repository"]')
         ->click('[data-testid="new-thread-not-now"]')
         ->assertMissing('[data-testid="new-thread-dialog"]');
@@ -257,8 +256,7 @@ it('opens the account dialog in place from the dialog state', function () {
     Repository::factory()->create(['slug' => 'acme/widgets', 'is_default' => true]);
     $this->actingAs($user);
 
-    visit('/')
-        ->click('[data-testid="new-thread"]')
+    clickWhenReady(visit('/'), '[data-testid="new-thread"]')
         ->assertVisible('[data-testid="new-thread-no-account"]')
         ->click('[data-testid="new-thread-add-account"]')
         ->assertSee('claude setup-token')

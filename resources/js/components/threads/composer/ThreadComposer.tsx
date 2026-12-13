@@ -76,7 +76,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const working = composer.state === 'working';
     const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, mode, disabled });
 
-    // A thread starts on Ask Claude; a sent comment switches back too.
+    // A thread starts on Ask Yak; a sent comment switches back too.
     useEffect(() => {
         setMode('ask');
     }, [thread.id]);
@@ -335,7 +335,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     return (
         <div className={`shrink-0 bg-app px-4 pt-1 pb-4 max-sm:border-t max-sm:border-hair max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 ${chipRoom}`} data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
-                <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" onFocus={() => setHasToolsOpened(true)} {...draft.dropzoneProps}>
+                <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" {...draft.dropzoneProps}>
                     {joinChip !== null && (
                         <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${isTypingShown ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
                     )}
@@ -379,6 +379,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         onKeyUp={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
                         onClick={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
                         onPaste={draft.onPaste}
+                        // Only the field opens the row: a button that takes the focus must not move under the finger that presses it.
+                        onFocus={() => setHasToolsOpened(true)}
                         disabled={disabled}
                         aria-label={waitsForRepository ? waitingPlaceholder : undefined}
                         aria-invalid={errors.message ? true : undefined}
@@ -401,7 +403,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         </p>
                     )}
                     <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-sm:basis-full', isPhone && !showTools && 'hidden')} data-testid="thread-composer-tools-row">
-                        <div className={cn('flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11', hasModeSwitch && 'flex-wrap gap-y-1')} data-testid="thread-composer-tools">
+                        {/* A tool without room wraps out of sight: first the hint, then the ring. */}
+                        <div className={cn('flex min-w-0 items-center gap-3 @max-md:gap-x-2 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11', hasModeSwitch ? 'flex-wrap gap-y-1' : draftStatus === 'idle' && 'sm:h-7 sm:flex-wrap sm:content-start sm:gap-y-2 sm:overflow-clip sm:[overflow-clip-margin:4px]')} data-testid="thread-composer-tools">
                             {hasModeSwitch && <ComposerModeSwitch mode={mode} onChange={setMode} />}
                             {!disabled && onAddSubThread !== undefined && (
                                 <Menu
@@ -416,7 +419,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                             {!isComment && <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />}
                             {!isComment && <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />}
                             {draftStatus === 'idle' ? (
-                                <span className={cn('text-[11px] text-faint sm:truncate max-sm:basis-full', hint.startsWith('Enter to send') && 'max-sm:hidden')} data-testid="thread-composer-hint">
+                                <span className={cn('text-[11px] text-faint sm:truncate max-sm:basis-full', hint.startsWith('Enter to send') && 'max-sm:hidden @max-md:hidden')} data-testid="thread-composer-hint">
                                     {isQueuedCommand ? 'Sent as the next turn while Yak is working' : hint}
                                 </span>
                             ) : (

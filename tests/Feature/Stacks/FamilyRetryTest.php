@@ -158,7 +158,6 @@ it('a later message in a private family opens the pull request only after the ow
     $second = endRunOf(lastRunOfChild($child), TurnState::Completed, resultEvent('Done now'));
     expect($second->id)->not->toBe($run->id);
     $this->mock(EnsurePushedBranch::class, function ($mock) {
-        $mock->shouldReceive('isWaitingForPrivatePublish')->andReturnFalse();
         $mock->shouldReceive('pushPrimaryIfBehind')->andReturnTrue();
         $mock->shouldReceive('primaryHasCommitsAhead')->andReturnTrue();
     });

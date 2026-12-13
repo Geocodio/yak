@@ -65,7 +65,7 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                         disabled={isIncomplete}
                         onClick={() => {
                             setIsTurningOn(true);
-                            switchAutomation(row.id, true, { allowedWrites: allowed }, () => setIsTurningOn(false));
+                            switchAutomation(row.id, true, { revision: row.revision, allowedWrites: allowed }, () => setIsTurningOn(false));
                         }}
                         data-testid="draft-turn-on"
                     >

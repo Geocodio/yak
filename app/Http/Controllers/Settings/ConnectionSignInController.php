@@ -13,6 +13,7 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Connections\ConnectionOAuth;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ConnectionToolsChecker;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Http\RedirectResponse;
@@ -105,14 +106,17 @@ class ConnectionSignInController extends Controller
         return $viewer->isAdmin();
     }
 
+    /** A shared account answers the cards of everybody who waited for it, a personal one only those of its person. */
     private function closeSignInCards(Connection $connection, User $viewer): void
     {
         $cards = ThreadConnectionRequest::query()->where('connection_id', $connection->id)->where('kind', 'sign_in')->where('state', 'open')
-            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $viewer->id))->get();
+            ->when($connection->account_mode === ConnectionAccountMode::Personal, fn ($query) => $query->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $viewer->id)))
+            ->get();
 
         foreach ($cards as $card) {
-            $card->forceFill(['state' => 'done'])->save();
+            $card->forceFill(['state' => 'done', 'decided_by_user_id' => $viewer->id])->save();
             ThreadPageRevision::bump($card->thread_id);
+            app(ConnectionReadyTurn::class)->start($card);
         }
     }
 

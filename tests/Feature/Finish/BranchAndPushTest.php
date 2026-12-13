@@ -139,11 +139,12 @@ it('a private research thread with commits has no remote branch after its turn a
 
 it('after the owner confirms, the branch is pushed and the pull request opens', function () {
     [, $run, $thread] = researchThreadWithoutBranch($this);
-    $thread->update(['visibility' => ThreadVisibility::Private]);
+    $owner = User::factory()->create();
+    $thread->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id]);
     commitOnDefaultBranch($this, 'change.txt');
     runFinisher($run, FinishResearchTurnJob::class);
 
-    app(OpenPullRequest::class)->open($thread->fresh(), User::factory()->create(), true);
+    app(OpenPullRequest::class)->open($thread->fresh(), $owner, true);
 
     $branch = "yak/thread-{$thread->id}";
     expect($thread->fresh()->branch)->toBe($branch)

@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\SecretFilePatterns;
@@ -81,6 +82,8 @@ class ChildSandboxProvisioner
 
         $this->sandboxes->start($child);
         $this->recordRunning($child);
+        // The copied disk holds the token of the parent, which may push where the child may not.
+        app(ThreadGitHubCredentials::class)->ensureFresh($child);
         $this->checkoutBranch($child);
 
         $child->forceFill(['queued_for_slot_at' => null])->save();

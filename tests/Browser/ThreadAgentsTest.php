@@ -133,8 +133,7 @@ it('shows an agent that only the live feed knows, and its progress', function ()
     ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 101, 'type' => 'agent.finished', 'payload' => ThreadAgentsData::row($live->forceFill(['status' => 'completed', 'finished_at' => now(), 'duration_ms' => 62_000]))]);
     $thread->forceFill(['event_sequence' => 101])->save();
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-agents"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-agents"]')
         ->assertSeeIn('[data-testid="agent-row"]', 'Live only agent')
         ->assertAttribute('[data-testid="agent-row"]', 'data-status', 'completed')
         ->assertNoJavaScriptErrors();
@@ -193,8 +192,7 @@ it('shows the running count above the composer, opens the panel and stops everyt
 
     expect(ThreadAgent::query()->whereNotNull('stop_requested_at')->count())->toBe(0);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="agents-bar-view"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="agents-bar-view"]')
         ->assertVisible('[data-testid="agents-panel"]')
         ->click('[data-testid="agents-bar"] [data-testid="agents-stop-all"]')
         ->click('[data-testid="agents-stop-all-confirmed"]')
@@ -213,8 +211,7 @@ it('lists Yak and the nested helpers in the Helpers panel, and leaves the sub-th
     ThreadAgent::factory()->finished(ThreadAgentStatus::Stopped)->create(['thread_id' => $thread->id, 'task_id' => 'astopped', 'description' => 'First pass at settings', 'duration_ms' => 260_000]);
     Thread::factory()->child($thread)->create(['title' => 'Widgets design tokens', 'branch' => 'widgets-tokens']);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-agents"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-agents"]')
         ->assertSeeIn('[data-testid="agents-main-row"]', 'Yak (this thread)')
         ->assertSeeIn('[data-testid="agents-list"]', 'A helper that runs inside this thread. Same branch, same changes.')
         ->assertSeeIn('[data-testid="agent-row"][data-agent-id="achild"]', 'started by Build company mockups')
@@ -231,8 +228,7 @@ it('shows the selected agent with its stats, task and log, and stops it', functi
     [$thread] = agentThread($this->owner, $agent);
     $agent->forceFill(['thread_id' => $thread->id])->save();
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-agents"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-agents"]')
         ->click('[data-testid="agent-row"][data-agent-id="aone"]')
         ->assertSeeIn('[data-testid="agent-detail-title"]', 'Build company mockups')
         ->assertSeeIn('[data-testid="agent-detail"]', '41,210')
@@ -253,8 +249,7 @@ it('sends a message to an agent and says Claude has not passed it on yet', funct
     $thread = Thread::factory()->private($this->owner)->create(['runner_state' => RunnerState::Idle]);
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone', 'description' => 'Build company mockups']);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-agents"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-agents"]')
         ->click('[data-testid="agent-row"][data-agent-id="aone"]')
         ->fill('[data-testid="agent-message-input"]', 'Use the compact table style')
         ->click('[data-testid="agent-message-send"]')
@@ -269,8 +264,7 @@ it('shows why a message to an agent was not sent and keeps what was typed', func
     $thread = Thread::factory()->private($this->owner)->create(['runner_state' => RunnerState::Idle]);
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-agents"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-agents"]')
         ->click('[data-testid="agent-row"][data-agent-id="aone"]')
         ->fill('[data-testid="agent-message-input"]', 'Hello there')
         ->click('[data-testid="agent-message-send"]')
@@ -285,8 +279,7 @@ it('says Claude passed a message on once it has', function () {
     $agent = ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
     $agent->messages()->create(['user_id' => $this->owner->id, 'text' => 'Check the config', 'forwarded_at' => now()]);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-agents"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-agents"]')
         ->click('[data-testid="agent-row"][data-agent-id="aone"]')
         ->assertSeeIn('[data-testid="agent-message-passed"]', 'Yak passed it on')
         ->assertNoJavaScriptErrors();

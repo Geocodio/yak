@@ -381,7 +381,9 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
             dock.setActiveId(dockId);
         }
     };
-    const isPhoneDockVisible = phoneTab === 'preview' || phoneTab === 'files' || phoneTab === 'terminal' || phoneTab === 'agents';
+    // The frame has no tabs: an open output takes the place of the conversation there until the person goes back.
+    const shownTab = isFrame ? phoneTabIdFor(activeDock?.id ?? null) : phoneTab;
+    const isPhoneDockVisible = phoneDockIdFor(shownTab) !== null;
     const openAgentsPanel = (agentId?: string) => {
         setSelectedAgentId(agentId ?? null);
         selectDock('agents');
@@ -500,6 +502,10 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
         subThreads: thread.preview.targets.map((target) => ({ threadId: target.threadId, title: target.title })),
     };
 
+    const showConversation = () => {
+        selectDock(null);
+        setPhoneTab('chat');
+    };
     const panelProps: PanelProps = {
         thread,
         activeDockId: dock.activeId,
@@ -536,10 +542,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
         appNotes: isEmbed ? null : (appNotes ?? null),
         onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),
-        onShowConversation: () => {
-            selectDock(null);
-            setPhoneTab('chat');
-        },
+        onShowConversation: showConversation,
         onCloseRail: isDesktop && isOverlayRail ? () => setIsRailOpen(false) : undefined,
         onAddSubThread: canAddSubThread ? () => setIsAddingSubThread(true) : undefined,
         onTeleport: () => setIsTeleportOpen(true),
@@ -550,7 +553,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
     const handlers: ShowActionOptions['handlers'] = {
         selectView: (id) => selectDock(id),
         openChanges: () => openChanges(),
-        showConversation: () => panelProps.onShowConversation?.(),
+        showConversation,
         toggleOverview: () => (isDesktop ? setIsRailOpen((value) => !value) : openOverview()),
         addSubThread: () => setIsAddingSubThread(true),
         teleport: () => setIsTeleportOpen(true),
@@ -597,8 +600,8 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
-            {isFrame && <PanelFrameBridge threadId={thread.id} />}
-            {isFrame && <PanelFrameHeader thread={thread} stack={stack} parentTitle={stackParent?.title ?? null} />}
+            {isFrame && <PanelFrameBridge threadId={thread.id} onBack={activeDock === null ? null : showConversation} />}
+            {isFrame && <PanelFrameHeader thread={thread} stack={stack} parentTitle={stackParent?.title ?? null} onBack={activeDock === null ? null : showConversation} following={following} onFollow={followPerson} />}
 
             {showsChrome && <ThreadHeader
                 page={{ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions, coOwner, stopped, familyPullRequests, board, openQuestions, question }}
@@ -628,7 +631,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
 
             <div className="relative flex min-h-0 flex-1 lg:overflow-hidden">
                 <div
-                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || phoneTab === 'chat' ? 'flex' : 'hidden', showsChrome && activeDock !== null && 'lg:w-[380px] lg:flex-none')}
+                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && activeDock !== null && 'lg:w-[380px] lg:flex-none')}
                     data-testid="thread-conversation"
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard key={thread.id} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
@@ -649,7 +652,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
                     {!isEmbed && closedInfo === null && <ThreadComposer joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {showsChrome && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} />}
 
                 {showsChrome && <aside
                     aria-label="Overview"

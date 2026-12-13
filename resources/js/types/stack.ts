@@ -40,7 +40,8 @@ export type StackData = {
     isRoot: boolean;
     parent: { id: string; name: string; title: string } | null;
     children: StackChild[];
-    limit: { current: number; max: number; awake: number; waiting: number };
+    /** `current` 0 means as many as fit. `oneMore` is the next higher number, or null when there is none. */
+    limit: { current: number; max: number; oneMore: number | null; awake: number; waiting: number };
     maxChildren: number;
     models: ModelFamily[];
     parentAccountName: string | null;

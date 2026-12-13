@@ -2,14 +2,21 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\TeleportState;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
+use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\User;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use Closure;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Opening a pull request from a thread publishes its branch and a description
  * written from the conversation, so anything not visible to the whole team
- * needs an explicit acknowledgement first. A child follows its root.
+ * needs an explicit acknowledgement first. A child follows its root. Every push and every pull request of a thread goes
+ * through {@see publish()}.
  */
 class ThreadPublishGuard
 {
@@ -17,31 +24,113 @@ class ThreadPublishGuard
 
     public const string MESSAGE = 'This thread is private. Opening a pull request publishes its branch and a description written from the private conversation to GitHub.';
 
+    public const string HELD_MESSAGE = 'These changes stay in the sandbox until the owner publishes them.';
+
     public static function requiresAcknowledgement(Thread $thread): bool
     {
         return $thread->effectiveVisibility() !== ThreadVisibility::Team;
     }
 
     /**
-     * A sub-thread of a private family publishes nothing until its owner confirmed the publish once, on the thread itself
-     * or on the main thread for the whole family. A main thread is held back by having no branch, not by this.
+     * The sentence for somebody whom a private thread is shared with, so they know whom to ask.
      */
-    public static function holdsBack(Thread $thread): bool
+    public static function onlyOwnerCan(Thread $thread, string $action): string
     {
-        return $thread->isChild()
-            && self::requiresAcknowledgement($thread)
+        return 'This thread is private. Only ' . self::ownerName($thread) . " can {$action}.";
+    }
+
+    public static function ownerName(Thread $thread): string
+    {
+        return User::query()->whereKey($thread->effectiveOwnerUserId())->value('name') ?? 'its owner';
+    }
+
+    /**
+     * Whether a private thread still needs its owner's confirmation. One on the main thread counts for the whole family,
+     * one on a sub-thread for that sub-thread.
+     */
+    public static function waitsForOwner(Thread $thread): bool
+    {
+        return self::requiresAcknowledgement($thread)
             && $thread->publish_acknowledged_at === null
             && $thread->rootThread()->publish_acknowledged_at === null;
     }
 
     /**
-     * Records the owner's confirmation so the sub-threads it covers may push.
+     * A private family sends nothing to GitHub until its owner confirmed it. A thread that its owner moves between a
+     * computer and Yak travels through its branch on GitHub, so that move lets this one thread push.
+     */
+    public static function holdsBack(Thread $thread): bool
+    {
+        return self::waitsForOwner($thread) && ! Teleport::query()
+            ->where('thread_id', $thread->id)
+            ->where('user_id', $thread->effectiveOwnerUserId())
+            ->whereNotIn('state', [TeleportState::Cancelled, TeleportState::Failed, TeleportState::Expired])
+            ->exists();
+    }
+
+    /**
+     * The one way from a thread to GitHub. Runs the push or opens the pull request, or leaves the commits where they are
+     * and says so on the thread. False when it was held back.
+     *
+     * @param  Thread|null  $thread  Null for a task without a thread, which nobody can make private.
+     * @param  Closure(): mixed  $publish
+     */
+    public static function publish(?Thread $thread, Closure $publish): bool
+    {
+        if ($thread !== null && self::hold($thread)) {
+            return false;
+        }
+
+        // While the work waited for the owner, the sandbox had a token that only reads.
+        if ($thread?->fresh()?->sandbox_state === ThreadSandboxState::Running) {
+            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        }
+
+        $publish();
+
+        return true;
+    }
+
+    /**
+     * Records on a held thread that its sandbox has commits that GitHub does not have. False when nothing holds it back.
+     */
+    public static function hold(Thread $thread): bool
+    {
+        if (! self::holdsBack($thread)) {
+            return false;
+        }
+
+        $isNew = $thread->getOriginal('unpushed_commits_error') !== self::HELD_MESSAGE;
+        $thread->forceFill(['unpushed_commits_error' => self::HELD_MESSAGE, 'unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS, 'unpushed_commits_at' => now()])->save();
+
+        // The main thread asks for the whole family, so its open pages load the question.
+        if ($isNew) {
+            ThreadPageRevision::bump($thread->rootThread()->id);
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether commits of this thread wait in its sandbox for the owner.
+     */
+    public static function hasHeldWork(Thread $thread): bool
+    {
+        return $thread->unpushed_commits_error === self::HELD_MESSAGE && self::holdsBack($thread);
+    }
+
+    /**
+     * Records the owner's confirmation, so the thread and the sub-threads it covers may push. Held commits stay marked
+     * until the push: the sandbox has the only copy of them, so the work is not finished before.
      */
     public static function acknowledge(Thread $thread): void
     {
-        if (self::requiresAcknowledgement($thread) && $thread->publish_acknowledged_at === null) {
-            $thread->forceFill(['publish_acknowledged_at' => now(), 'unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
+        if (! self::requiresAcknowledgement($thread) || $thread->publish_acknowledged_at !== null) {
+            return;
         }
+
+        $failedPush = $thread->unpushed_commits_error === self::HELD_MESSAGE ? [] : ['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null];
+        $thread->forceFill(['publish_acknowledged_at' => now(), ...$failedPush])->save();
     }
 
     /**

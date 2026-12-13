@@ -174,8 +174,7 @@ it('shows the refusal when nobody else asked for anything', function () {
     [$thread, , $sam] = decisionWorldWithoutCounterpart();
     $request = heldDecisionRequest($thread);
 
-    decisionPage(route('threads.show', $thread), $sam)
-        ->click("[data-testid=\"queued-message-raise-{$request->id}\"]")
+    clickWhenReady(decisionPage(route('threads.show', $thread), $sam), "[data-testid=\"queued-message-raise-{$request->id}\"]")
         ->type('[data-testid="raise-decision-reason"]', 'They overlap somehow.')
         ->click('[data-testid="raise-decision-submit"]')->wait(2)
         ->assertSeeIn('[data-testid="raise-decision-error"]', 'There is no request from someone else to weigh this against.')

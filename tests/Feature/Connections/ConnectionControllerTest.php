@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
 use App\Models\Connection;
 use App\Models\ConnectionCall;
 use App\Models\ConnectionCredential;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Services\Connections\SafeAddress;
 use Illuminate\Support\Facades\DB;
@@ -89,6 +93,27 @@ it('confirms a saved form, and stays quiet for a switch that shows its own state
     $this->actingAs($this->admin)->patch(route('connections.update', $connection), ['name' => 'Reports'])->assertSessionHas('success', 'Reports is saved.');
 });
 
+it('says how many open threads already used a connection that becomes sensitive, and leaves them as they are', function () {
+    $connection = Connection::factory()->create(['name' => 'Analytics', 'is_sensitive' => false]);
+    $read = fn (Thread $thread) => ConnectionCall::factory()->create(['connection_id' => $connection->id, 'thread_id' => $thread->id]);
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Team]);
+    $read($thread);
+    $read($thread);
+    $read(Thread::factory()->child($thread)->create());
+    $read(Thread::factory()->create(['status' => ThreadStatus::Closed]));
+    Thread::factory()->create();
+
+    $mark = fn (bool $isSensitive) => $this->actingAs($this->admin)->patch(route('connections.update', $connection), ['is_sensitive' => $isSensitive]);
+    $mark(true)->assertSessionHas('success', 'Analytics is saved. 1 open thread used it before and stays open to the same people until the next use.');
+    session()->forget('success');
+    $mark(true)->assertSessionMissing('success');
+    $mark(false)->assertSessionMissing('success');
+    $read(Thread::factory()->create());
+    $mark(true)->assertSessionHas('success', 'Analytics is saved. 2 open threads used it before and stay open to the same people until the next use.');
+
+    expect($thread->fresh()->visibility)->toBe(ThreadVisibility::Team)->and(ThreadConnectionUse::query()->count())->toBe(0);
+});
+
 it('sends an OAuth connection to its sign-in', function () {
     $response = $this->actingAs($this->admin)->post(route('connections.store'), connectionForm(['auth' => 'oauth', 'token' => null]));
 
@@ -124,6 +149,23 @@ it('removes a connection with its sign-ins, but keeps the Linear row', function 
     $this->actingAs($this->admin)->delete(route('connections.destroy', $linear))->assertRedirect();
 
     expect(Connection::query()->pluck('id')->all())->toBe([$linear->id])->and(ConnectionCredential::query()->count())->toBe(0);
+});
+
+it('a removed connection keeps no secret and no open question, and its name is free again', function () {
+    $connection = Connection::factory()->sensitive()->create(['name' => 'Billing', 'slug' => 'billing', 'oauth_client' => ['client_id' => 'abc', 'client_secret' => 'client-secret']]);
+    ConnectionCredential::factory()->create(['connection_id' => $connection->id]);
+    ThreadConnectionRequest::factory()->create(['connection_id' => $connection->id, 'state' => 'open']);
+    $this->actingAs($this->admin)->delete(route('connections.destroy', $connection))->assertRedirect();
+
+    expect(ConnectionCredential::query()->count())->toBe(0)->and(ThreadConnectionRequest::query()->count())->toBe(0)
+        ->and(DB::table('connections')->where('id', $connection->id)->value('oauth_client'))->toBeNull();
+
+    $this->get(route('connections.index'))->assertInertia(fn ($page) => $page->where('connections', []));
+    $this->patch(route('connections.update', $connection), ['is_sensitive' => false])->assertNotFound();
+
+    fakeMcpServer();
+    $this->post(route('connections.store'), ['name' => 'Billing', 'url' => 'https://mcp.example.com', 'auth' => 'none', 'account_mode' => 'shared', 'access' => 'everyone', 'is_sensitive' => false])->assertSessionHasNoErrors();
+    expect(Connection::query()->sole())->name->toBe('Billing')->slug->toBe('billing-2')->is_sensitive->toBeFalse();
 });
 
 it('checks the tools again and keeps one sentence when the server fails', function () {

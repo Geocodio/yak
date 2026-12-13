@@ -67,7 +67,11 @@ export function createYakTools({ write, timeoutMs = TOOL_CALL_TIMEOUT_MS, random
         repo: z.string().optional(),
       })),
     }),
-    define('report_joint_test', 'Report the result of the joint test of a plan, when Yak asked you to test all its pull requests together. passed is true only when the flow across the repositories worked; the summary says what you ran and, if it failed, which part must change. A failed test goes back to that part. Do not call it for any other test.', { passed: z.boolean(), summary: z.string() }),
+    define('report_joint_test', 'Report the result of the joint test of a plan, when Yak asked you to test all its pull requests together. passed is true only when the flow across the repositories worked; the summary says what you ran and, if it failed, what must change. When it failed, must_change has the key of each part that must change: exactly these parts go back to work. Do not call it for any other test.', {
+      passed: z.boolean(),
+      summary: z.string(),
+      must_change: z.array(z.string()).optional().describe('The keys of the parts that must change. Empty when no part is to blame.'),
+    }),
     define('request_walkthrough', 'Ask Yak to record a video walkthrough after the pull request opens. Call it once, after you commit a change that is visible in a browser. A separate turn records and the video goes into the description, so do not record one yourself. Do not call it for changes nobody can see.', { reason: z.string().optional() }),
     define('offer_choice', 'Show the person two finished designs side by side and let them pick. Make both first as shared files; path is the file name of each design. Use it only for two real alternatives that a person must look at to decide; for any other choice ask a question with options. After the call, end your reply. The pick (the first, the second, or a mix) comes back as that person\'s message.', {
       question: z.string(),

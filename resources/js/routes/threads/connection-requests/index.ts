@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadConnectionRequestController::decide
-* @see app/Http/Controllers/Threads/ThreadConnectionRequestController.php:19
+* @see app/Http/Controllers/Threads/ThreadConnectionRequestController.php:18
 * @route '/threads/{thread}/connection-requests/{connectionRequest}'
 */
 export const decide = (args: { thread: string | { public_id: string }, connectionRequest: number | { id: number } } | [thread: string | { public_id: string }, connectionRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ decide.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadConnectionRequestController::decide
-* @see app/Http/Controllers/Threads/ThreadConnectionRequestController.php:19
+* @see app/Http/Controllers/Threads/ThreadConnectionRequestController.php:18
 * @route '/threads/{thread}/connection-requests/{connectionRequest}'
 */
 decide.url = (args: { thread: string | { public_id: string }, connectionRequest: number | { id: number } } | [thread: string | { public_id: string }, connectionRequest: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ decide.url = (args: { thread: string | { public_id: string }, connectionRequest:
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadConnectionRequestController::decide
-* @see app/Http/Controllers/Threads/ThreadConnectionRequestController.php:19
+* @see app/Http/Controllers/Threads/ThreadConnectionRequestController.php:18
 * @route '/threads/{thread}/connection-requests/{connectionRequest}'
 */
 decide.post = (args: { thread: string | { public_id: string }, connectionRequest: number | { id: number } } | [thread: string | { public_id: string }, connectionRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

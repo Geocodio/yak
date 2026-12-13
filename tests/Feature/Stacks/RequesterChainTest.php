@@ -66,7 +66,8 @@ it('the pull request of a sub-thread says who asked', function () {
 it('a sub-thread spawned by a turn without a person has no person, not the owner', function () {
     Queue::fake();
     [$parent, , $owner, , $run] = parentRunningFor();
-    $run->update(['driver_user_id' => null]);
+    // The person who started the thread stays the driver of a turn that Sam Lee asked for in Slack.
+    $run->update(['driver_user_id' => $owner->id]);
     ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['author_user_id' => null, 'author_name' => 'Sam Lee', 'source' => 'slack']);
 
     app(YakToolRouter::class)->handle($parent, new YakToolCall('call-1', 'spawn_thread', ['name' => 'helper', 'brief' => 'Do a part', 'kind' => 'general']));

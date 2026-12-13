@@ -4,11 +4,13 @@ namespace App\Services\Threads;
 
 use App\Enums\SteeringMode;
 use App\Exceptions\ThreadActionRefused;
+use App\Models\AutomationRun;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Decisions\ThreadDecisions;
@@ -28,6 +30,8 @@ class QueuedMessages
     public const NOT_YOUR_MESSAGE_SENTENCE = 'Only the person who wrote this message can change its text.';
 
     public const STACK_REPORT_SENTENCE = 'Yak writes this report from the sub-threads, so it cannot be changed or removed.';
+
+    public const AUTOMATION_SENTENCE = 'Yak writes this message for an automation, so it can only be removed.';
 
     public const REVIEW_SENTENCE = 'A GitHub review waits for the follow-up, so the reviewer is asked to look again.';
 
@@ -57,8 +61,8 @@ class QueuedMessages
                 throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
             }
 
-            if ($pending->isStackReport() && (($text !== null && $text !== $pending->text) || $mode === SteeringMode::Steer)) {
-                throw new ThreadActionRefused('stack_report', self::STACK_REPORT_SENTENCE, [], 409);
+            if ($pending->isWrittenInAPersonsName() && (($text !== null && $text !== $pending->text) || $mode === SteeringMode::Steer)) {
+                throw new ThreadActionRefused('stack_report', $pending->isStackReport() ? self::STACK_REPORT_SENTENCE : self::AUTOMATION_SENTENCE, [], 409);
             }
 
             if ($text !== null && $text !== $pending->text && ! $pending->canEditTextBy($actingUser)) {
@@ -107,7 +111,7 @@ class QueuedMessages
         /** @var array{thread: Thread, kind: string, authorUserId: ?int, authorName: ?string, text: string}|null $action */
         $action = null;
 
-        $this->shortTransaction(function () use ($rootTask, $message, &$action): void {
+        $this->shortTransaction(function () use ($rootTask, $message, $actingUser, &$action): void {
             $thread = $this->lockThread($rootTask);
             $pending = $this->findLocked($rootTask, $message);
 
@@ -119,8 +123,13 @@ class QueuedMessages
                 throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
             }
 
-            $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->text];
+            $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->shownText()];
             $pending->withdraw();
+            $run = AutomationRun::ofSendKey($pending->send_key);
+
+            if ($run !== null) {
+                app(AutomationOutcomes::class)->removed($run, $actingUser);
+            }
 
             if ($pending->note_set !== null) {
                 app(ThreadNotes::class)->returnToReady($pending);

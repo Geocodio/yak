@@ -73,7 +73,7 @@ export function WorkGroup({ thread, board = null, stack = null, reloadStack = ()
     const withOwnSandbox = isOpen ? stack.children.filter((child) => child.kind !== 'research') : [];
     const waiting = withOwnSandbox.filter((child) => child.state === 'queued');
     const canChangeLimit = isOpen && stack.canDrive && withOwnSandbox.length > 0;
-    const limit = stack?.limit ?? { current: 0, max: 0, awake: 0, waiting: 0 };
+    const limit = stack?.limit ?? { current: 0, max: 0, oneMore: null, awake: 0, waiting: 0 };
     const menuItems = [
         ...(onAddSubThread === undefined ? [] : [{ key: 'add', label: 'Add a sub-thread', icon: <Plus size={14} />, testId: 'stack-add', onSelect: onAddSubThread }]),
         ...(canChangeLimit ? [{ key: 'limit', label: 'How many run at once', icon: <Gauge size={14} />, testId: 'stack-limit-change', onSelect: () => setIsEditingLimit(true) }] : []),
@@ -120,11 +120,11 @@ export function WorkGroup({ thread, board = null, stack = null, reloadStack = ()
             {waiting.length > 0 && !isEditingLimit && (
                 <p className="mt-2 mb-0 text-[12.5px] text-muted" data-testid="stack-waiting">
                     {waiting.length === 1 ? `${readableName(waiting[0].name)} waits` : `${waiting.length} sub-threads wait`} for a free place.{limit.current > 0 && ` ${limit.current === 1 ? 'One runs' : `${limit.current} run`} at a time.`}
-                    {canChangeLimit && limit.current > 0 && limit.current < limit.max && (
+                    {canChangeLimit && limit.oneMore !== null && (
                         <>
                             {' '}
-                            <Button variant="link" onClick={() => saveLimit(limit.current + 1)} disabled={isSaving} data-testid="stack-raise-limit">
-                                Allow {limit.current + 1} at a time
+                            <Button variant="link" onClick={() => saveLimit(limit.oneMore ?? 0)} disabled={isSaving} data-testid="stack-raise-limit">
+                                Allow {limit.oneMore} at a time
                             </Button>
                         </>
                     )}

@@ -10,6 +10,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
@@ -77,8 +78,8 @@ class StackReadyNotifier
     }
 
     /**
-     * Every part of the plan has started, every sub-thread that opens a pull request has one, every pull request is open
-     * (or merged) with CI green, no sub-thread works or waits for a place, no walkthrough is due, and the joint test of
+     * Every part of the plan has started, every sub-thread that opens a pull request has one or is finished without one, every pull request is open
+     * with CI green (or merged), no commit waits for the owner, no sub-thread works or waits for a place, no walkthrough is due, and the joint test of
      * the plan passed.
      */
     private function isDone(Thread $root): bool
@@ -95,18 +96,17 @@ class StackReadyNotifier
             return false;
         }
 
-        // A repository without CI counts as green.
-        if ($rows->contains(fn (ThreadRepository $row): bool => $row->ci_status !== null && $row->ci_status !== 'passing')) {
+        if ($rows->contains(fn (ThreadRepository $row): bool => $row->pull_request_state !== 'merged' && ! $row->hasGreenChecks())) {
             return false;
         }
 
         $withPullRequest = $rows->pluck('thread_id');
 
-        if ($family->contains(fn (Thread $member): bool => $member->opens_pull_request && ! $withPullRequest->contains($member->id))) {
+        if ($family->contains(fn (Thread $member): bool => $member->opens_pull_request && ! $withPullRequest->contains($member->id) && FinishedWithoutPullRequest::reason($member) === null)) {
             return false;
         }
 
-        if ($family->contains(fn (Thread $member): bool => $member->walkthrough_requested_at !== null || $member->queued_for_slot_at !== null || $member->start_requested_at !== null)
+        if ($family->contains(fn (Thread $member): bool => $member->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE || $member->walkthrough_requested_at !== null || $member->queued_for_slot_at !== null || $member->start_requested_at !== null)
             || $family->contains(fn (Thread $member): bool => $member->isChild() && ThreadTurns::activeTurn($member) !== null)) {
             return false;
         }
@@ -121,10 +121,11 @@ class StackReadyNotifier
     private function send(Thread $root): void
     {
         $people = $this->people($root);
-        $body = 'All of it is ready: the pull requests are open and CI is green.';
+        $left = FinishedWithoutPullRequest::sentences(Thread::query()->withoutGlobalScopes()->where('root_thread_id', $root->id)->where('status', ThreadStatus::Open->value)->orderBy('id')->get());
+        $body = trim('All of it is ready: the pull requests are open and CI is green. ' . $left);
 
         $this->push->send(PushEvent::PullRequest, $root, $people, $body, "all-ready-{$root->id}-{$root->fresh()?->all_ready_notified_at?->getTimestamp()}");
-        $this->notifier->notifyReady($root, $people, 'all of it is ready');
+        $this->notifier->notifyReady($root, $people, $left === '' ? 'all of it is ready' : "all of it is ready. {$left}");
     }
 
     /**

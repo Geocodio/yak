@@ -63,6 +63,7 @@ it('a repository joined later is published with its own branch while the workspa
     $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('0123456789abcdef0123456789abcdef01234567'));
 
     runFinisher($run, FinishRunYakTurnJob::class);
 

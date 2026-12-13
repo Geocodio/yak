@@ -111,7 +111,7 @@ it('marks a done note with a check, a brief tint and a quiet dot that says from 
     $page->click('[data-testid="notes-tray-send"]')->wait(1);
     $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
     startRecapTurn($thread, $run);
-    $page->wait(8)->assertAttribute('[data-testid="note-pin"]', 'data-note-state', 'sent');
+    waitUntilPresent($page, '[data-testid="note-pin"][data-note-state="sent"]');
 
     expect(reportNote($thread, ['note' => 1, 'outcome' => 'done', 'summary' => 'Widened it.'])->isError)->toBeFalse();
     pushRecapLine($thread, resultEvent('Done.'));
@@ -119,8 +119,9 @@ it('marks a done note with a check, a brief tint and a quiet dot that says from 
     test()->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
     app(ThreadDriver::class)->tick();
 
-    $page->wait(8)
-        ->assertAttribute('[data-testid="note-pin"]', 'data-note-state', 'done')
+    waitUntilPresent($page, '[data-testid="note-pin"][data-note-state="done"]');
+
+    $page->wait(1)
         ->assertAttribute('[data-testid="note-mark"]', 'title', 'from note 1')
         ->assertScript("getComputedStyle(document.querySelector('[data-testid=\"note-pin\"]')).backgroundColor", 'rgb(255, 255, 255)')
         ->assertScript("getComputedStyle(document.querySelector('[data-testid=\"note-pin\"]')).color", 'rgb(31, 111, 58)')
@@ -133,7 +134,7 @@ it('lists the running app and each shared HTML file in the picker, with the vers
     [$thread, $priya, , $file] = sharedPreviewWorld();
     collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'));
 
-    $page = sharedPreviewPage($thread, $priya)->click('[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]');
+    $page = clickWhenReady(sharedPreviewPage($thread, $priya), '[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]');
 
     $page->assertPresent('[data-testid="preview-target-menu"]')
         ->assertSeeIn('[data-testid="preview-target-menu"]', 'Running app')
@@ -149,7 +150,7 @@ it('lists no running app in the picker when the repository has no preview manife
     collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'), 'second.html');
     Cache::put("thread-preview:state:{$thread->id}", 'no_manifest');
 
-    sharedPreviewPage($thread, $priya, $theme)->click('[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]')
+    clickWhenReady(sharedPreviewPage($thread, $priya, $theme), '[data-testid="thread-dock-toggle-preview"]')->click('[data-testid="preview-target-picker"]')
         ->assertPresent('[data-testid="preview-target-menu"]')
         ->screenshot(filename: "step-11-picker-no-manifest-{$theme}")
         ->assertMissing('[data-testid="preview-target-app"]')
@@ -242,7 +243,7 @@ it('shows the Preview tab exactly as before in a thread without a shared HTML fi
     [$thread, $priya] = sharedPreviewWorld();
     Artifact::query()->delete();
 
-    $page = sharedPreviewPage($thread->refresh(), $priya)->click('[data-testid="thread-dock-toggle-preview"]')->wait(1.5);
+    $page = clickWhenReady(sharedPreviewPage($thread->refresh(), $priya), '[data-testid="thread-dock-toggle-preview"]')->wait(1.5);
 
     $page->assertPresent('[data-testid="preview-toolbar"]')
         ->assertMissing('[data-testid="preview-target-picker"]')
@@ -317,7 +318,7 @@ it('links the shared HTML file in Files to its rendered view', function () {
         $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
     }
 
-    $page = sharedPreviewPage($thread, $priya, 'light', 1600)->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
+    $page = clickWhenReady(sharedPreviewPage($thread, $priya, 'light', 1600), '[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
     $page->assertPresent('[data-testid="files-view-open-preview"]')
         ->click('[data-testid="files-view-open-preview"]')
         ->wait(1.5);
@@ -398,7 +399,7 @@ it('records the shared file note flow for the evidence folder', function (string
     pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed']);
     test()->travel((int) config('yak.threads.turn_grace_seconds') + 1)->seconds();
     app(ThreadDriver::class)->tick();
-    $page->wait(8)->assertAttribute('[data-testid="note-pin"]', 'data-note-state', 'done');
+    waitUntilPresent($page, '[data-testid="note-pin"][data-note-state="done"]');
     sharedPreviewShot($page, 'done-mark', $theme);
 })->with(['light', 'dark']);
 
@@ -426,7 +427,7 @@ it('records the files link and the teammate states for the evidence folder', fun
     foreach ([1, 2] as $_) {
         $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
     }
-    $page = sharedPreviewPage($thread, $priya, $theme, 1600)->click('[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
+    $page = clickWhenReady(sharedPreviewPage($thread, $priya, $theme, 1600), '[data-testid="thread-dock-toggle-files"]')->click('[data-testid="files-tree-item"]')->wait(1);
     sharedPreviewShot($page, 'files-open-in-preview', $theme);
 
     $run = recapAsk($thread, $jonas, 'Add a footer to the board.');
@@ -443,7 +444,7 @@ it('records the app target for the evidence folder', function (string $theme) {
     [$thread, $priya] = sharedPreviewWorld();
     Artifact::query()->delete();
 
-    $page = sharedPreviewPage($thread->refresh(), $priya, $theme)->click('[data-testid="thread-dock-toggle-preview"]')->wait(1.5);
+    $page = clickWhenReady(sharedPreviewPage($thread->refresh(), $priya, $theme), '[data-testid="thread-dock-toggle-preview"]')->wait(1.5);
     sharedPreviewShot($page, 'app-target-unchanged', $theme);
 })->with(['light', 'dark']);
 

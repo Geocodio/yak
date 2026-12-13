@@ -9,8 +9,8 @@ use App\Enums\ThreadStatus;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\User;
-use App\Models\YakTask;
 use App\Services\Teleport\StackMessageInbox;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadTurns;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -149,12 +149,10 @@ class StackResultBatcher
         $this->events->recordBetween($child, $root, $isFailure ? 'failure' : 'result', $row->text, $seconds);
     }
 
-    /** The person whose request led to the sub-thread that wrote the row. */
+    /** The person whom the turn behind the report worked for. */
     private function askerOf(StackThreadMessage $row): ?User
     {
-        $starterId = YakTask::query()->withoutGlobalScopes()->where('thread_id', $row->from_thread_id)->oldest('id')->value('started_by_user_id');
-
-        return $starterId === null ? null : User::query()->whereKey($starterId)->first();
+        return ActiveRequester::ofSubThread($row->from()->firstOrFail(), $row->turn);
     }
 
     /**

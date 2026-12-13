@@ -7,6 +7,8 @@ use App\Jobs\ProcessCIResultJob;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\TaskLogger;
+use App\Services\Threads\PullRequests\CommitChecks;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -63,7 +65,7 @@ class PollCommand extends Command
                 continue;
             }
 
-            if ($result === null) {
+            if ($result === null || blank($result->commitSha)) {
                 continue;
             }
 
@@ -72,9 +74,38 @@ class PollCommand extends Command
                 'build_id' => $result->externalId,
             ]);
 
-            ProcessCIResultJob::dispatch($task, $result->passed, $result->output);
+            ProcessCIResultJob::dispatch($task, $result->passed, $result->output, $result->commitSha);
         }
 
+        $this->pollRows($scanner, $droneRepoSlugs);
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Later turns, and the extra repositories of a thread, push without a task that waits for CI.
+     *
+     * @param  array<mixed>  $droneRepoSlugs
+     */
+    private function pollRows(BuildScanner $scanner, array $droneRepoSlugs): void
+    {
+        foreach (app(CommitChecks::class)->waitingRows()->whereIn('repo', $droneRepoSlugs) as $row) {
+            $repository = Repository::firstWhere('slug', $row->repo);
+
+            if ($repository === null || $row->ci_started_at === null) {
+                continue;
+            }
+
+            try {
+                $result = $scanner->pollBranchStatus($repository, app(CommitChecks::class)->branchOf($row), $row->ci_started_at);
+
+                // A build counts for its own commit only: one without a commit, or for another commit, says nothing about the branch.
+                if ($result !== null && filled($result->commitSha) && app(CommitChecks::class)->isAboutBranchHead($row, $result->commitSha)) {
+                    app(RepositoryCiRetry::class)->handleResult($row, $result->passed, $result->output, $result->commitSha);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Drone poll failed', ['thread_repository_id' => $row->id, 'error' => $e->getMessage()]);
+            }
+        }
     }
 }

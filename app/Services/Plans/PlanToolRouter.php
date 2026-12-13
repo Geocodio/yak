@@ -123,7 +123,16 @@ class PlanToolRouter implements YakToolRouter
             return new YakToolResult(true, 'report_joint_test needs passed (true or false) and a summary.');
         }
 
-        return new YakToolResult(false, $this->jointTest->report($thread, $input['passed'], (string) $input['summary']));
+        $mustChange = is_array($input['must_change'] ?? null) ? array_values(array_map(strval(...), array_filter($input['must_change'], is_scalar(...)))) : null;
+        $keys = ThreadPlan::query()->where('thread_id', $thread->id)->first()?->currentParts()->pluck('key')->all() ?? [];
+        $unknown = array_diff($mustChange ?? [], $keys);
+
+        // A wrong key would send nothing back and look like a test that blames no part.
+        if ($unknown !== [] && $keys !== []) {
+            return new YakToolResult(true, 'No part has the key ' . implode(', ', $unknown) . '. The keys are ' . implode(', ', $keys) . '. Report again.');
+        }
+
+        return new YakToolResult(false, $this->jointTest->report($thread, $input['passed'], (string) $input['summary'], $mustChange));
     }
 
     private function offerChoice(Thread $thread, YakToolCall $call): YakToolResult

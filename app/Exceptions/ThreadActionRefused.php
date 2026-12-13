@@ -58,6 +58,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NOTHING_TO_PUBLISH = 'nothing_to_publish';
 
+    public const OWNER_PUBLISHES = 'owner_publishes';
+
     public const CI_NOT_FAILING = 'ci_not_failing';
 
     public const TASK_NOT_RETRYABLE = 'task_not_retryable';

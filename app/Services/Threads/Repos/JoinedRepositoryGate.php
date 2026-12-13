@@ -16,7 +16,8 @@ use Throwable;
 
 /**
  * A repository that joined a thread gets the same co-owner check as a primary one,
- * and the check counts only for the commit it judged.
+ * and the check counts only for the commit it judged. A primary row that opens a later pull request goes through
+ * `holds` as well, judged like the first one.
  */
 class JoinedRepositoryGate
 {
@@ -41,7 +42,7 @@ class JoinedRepositoryGate
         $head = $this->headOf($repository, $row->branch);
         $this->releaseJudgedBefore($task, $repository, $head);
 
-        $request = $this->gate->hold($task, $repository, $row->branch);
+        $request = $this->gate->hold($task, $repository, $row->branch, ! $this->appliesTo($row), $row->id);
 
         if ($request !== null && $request->judged_commit_sha === null) {
             $request->update(['judged_commit_sha' => $head]);

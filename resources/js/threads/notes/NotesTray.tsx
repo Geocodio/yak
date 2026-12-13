@@ -31,12 +31,10 @@ type Props = {
     isLayerOn: boolean;
     onSend: (sendKey: string) => Promise<void>;
     onStop?: () => void;
-    /** Lifts the tray above a bar at the foot of the view. */
-    isRaised?: boolean;
 };
 
 /** The pill at the foot of the dock that collects notes, sends them as one request and follows them until Yak answers. */
-export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, isLayerOn, onSend, onStop, isRaised = false }: Props) {
+export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, isLayerOn, onSend, onStop }: Props) {
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const tray = trayState(notes, waitingSendKeys, runningSendKey);
@@ -61,7 +59,8 @@ export function NotesTray({ threadId, notes, waitingSendKeys, runningSendKey, is
     };
 
     return (
-        <div className={`absolute left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5 ${isRaised ? 'bottom-[50px]' : 'bottom-4'}`}>
+        // Files and Preview both end in a bar, so the tray floats above it.
+        <div className="absolute bottom-[66px] left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5">
             {error !== null && tray.state === 'notes' && (
                 <p className="rounded-control border border-hair bg-panel px-2.5 py-1 text-[12px] text-fail shadow-overlay" role="alert" data-testid="notes-tray-error">
                     {error}

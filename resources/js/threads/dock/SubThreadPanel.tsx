@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { show } from '@/routes/threads';
 import type { PanelProps } from '@/threads/panels';
-import { isFrameMessage, panelFrameUrl, PANEL_FRAME_MIN_WIDTH, subThreadIdOfPanel } from './panelFrame';
+import { isFrameMessage, panelFrameUrl, PANEL_FRAME_MIN_WIDTH, PANEL_FRAME_NAME, subThreadIdOfPanel } from './panelFrame';
 
 type OpenSubThread = (threadId: string) => void;
 
@@ -90,6 +90,7 @@ export function SubThreadPanel({ activeDockId, onSelectView, onShowConversation 
             <iframe
                 ref={frame}
                 src={src}
+                name={PANEL_FRAME_NAME}
                 title="Sub-thread"
                 className="min-h-0 w-full flex-1 border-0 bg-app"
                 onLoad={() => {

@@ -6,6 +6,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Jobs\SendNotificationJob;
 use App\Models\YakTask;
+use App\Services\Stacks\ChildOutcomeRecorder;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -19,6 +20,11 @@ class StopNotifier
 
         if ($task->source === 'system') {
             return;
+        }
+
+        // A sub-thread that Yak tries again has not stopped.
+        if ($type === NotificationType::Error && $task->thread?->isChild()) {
+            rescue(fn () => app(ChildOutcomeRecorder::class)->recordStopped($task->thread, $stop));
         }
 
         try {

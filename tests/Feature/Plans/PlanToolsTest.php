@@ -138,6 +138,7 @@ it('the joint test starts once when all pull requests are open, for the person w
     $priya = User::factory()->create(['name' => 'Priya Shah']);
     proposePlan($parent, [planPart('api'), planPart('site')], ['needs_joint_test' => true, 'wait_for_approval' => true]);
     $plan = ThreadPlan::query()->sole();
+    $plan->update(['requested_by_user_id' => $priya->id]);
     app(ThreadPlans::class)->start($plan, $priya);
 
     foreach (Thread::query()->where('parent_thread_id', $parent->id)->get() as $index => $child) {
@@ -179,7 +180,7 @@ it('independent parts skip the joint test', function () {
 
 it('a failed joint test sends the part back inside the two-try limit', function () {
     [$parent, $plan] = plannedFamily();
-    $plan->forceFill(['joint_test_state' => JointTestState::Running])->save();
+    jointTestTurn($parent);
     $api = Thread::query()->where('name', 'api')->sole();
     $site = Thread::query()->where('name', 'site')->sole();
     ThreadPlanPart::query()->where('child_thread_id', $site->id)->update(['send_backs' => 2]);
@@ -202,6 +203,7 @@ it('a failed joint test sends the part back inside the two-try limit', function 
 
 it('a passed joint test is recorded and a repeat report changes nothing', function () {
     [$parent, $plan] = plannedFamily();
+    jointTestTurn($parent);
 
     toolCall($parent, 'report_joint_test', ['passed' => true, 'summary' => 'Both parts work together.']);
     toolCall($parent, 'report_joint_test', ['passed' => true, 'summary' => 'Both parts work together.'], 'c2');

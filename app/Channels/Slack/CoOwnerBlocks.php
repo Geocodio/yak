@@ -39,7 +39,7 @@ class CoOwnerBlocks
     public static function threadHeld(CoOwnerRequest $request): array
     {
         [$headline, $details, $asked] = self::threadHeldParagraphs($request);
-        $branch = (string) $request->task->branch_name;
+        $branch = (string) $request->judgedBranch();
 
         return [
             self::section("*{$headline}*"),
@@ -301,7 +301,7 @@ class CoOwnerBlocks
     {
         $name = $request->decidedBy !== null ? $request->decidedBy->name : 'A co-owner';
         $name = $shouldEscape ? SlackText::escape($name) : $name;
-        $branch = $shouldEscape ? SlackText::escape((string) $request->task->branch_name) : (string) $request->task->branch_name;
+        $branch = $shouldEscape ? SlackText::escape((string) $request->judgedBranch()) : (string) $request->judgedBranch();
 
         return match ($request->status) {
             CoOwnerRequestStatus::Rejected => "{$name} rejected this change, so no PR was opened. The branch was deleted.",
@@ -497,7 +497,7 @@ class CoOwnerBlocks
         $encode = fn (string $ref): string => implode('/', array_map('rawurlencode', explode('/', $ref)));
 
         return 'https://github.com/' . $encode($request->repository->github_full_name) . '/compare/'
-            . $encode($request->repository->default_branch) . '...' . $encode((string) $request->task->branch_name);
+            . $encode($request->repository->default_branch) . '...' . $encode((string) ($request->judged_commit_sha ?? $request->judgedBranch()));
     }
 
     /**

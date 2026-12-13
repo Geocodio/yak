@@ -604,6 +604,22 @@ it('shows no live layer and no error without realtime', function () {
     $page->assertPresent('[data-testid="note-pin"]')->assertNoJavaScriptErrors();
 });
 
+it('joins a teammate from a phone with one tap', function () {
+    withReverbBundle(function () {
+        [, $priya, $jonas, $file, $url] = liveLayerWorld();
+
+        $priyaPage = joinAs($priya, $url)->resize(1280, 800);
+        $jonasPage = joinAs($jonas, $url, options: ['hasTouch' => true])->resize(390, 844);
+        test()->actingAs($priya);
+        openLiveFile($priyaPage, $file);
+
+        clickWhenReady($jonasPage, '[data-testid="live-join-chip-button"]')
+            ->wait(1.5)
+            ->assertVisible('[data-testid="shared-file-view"]')
+            ->assertNoJavaScriptErrors();
+    });
+});
+
 it('keeps the live layer out of the phone web view', function () {
     withReverbBundle(function () {
         [$thread, $headers] = embedQuestionThread();

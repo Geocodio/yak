@@ -8,6 +8,7 @@ use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 
@@ -36,7 +37,7 @@ class AutomationOutcomes
         if ($outcome === 'result') {
             $headline = $headline === '' ? 'Something came up.' : $headline;
             $run->forceFill(['state' => AutomationRunState::Result, 'headline' => $headline, 'finished_at' => now()])->save();
-            $this->notice->tellResult($run->automation, $thread, $headline);
+            $this->notice->tellResult($run, $thread, $headline);
         } else {
             $run->forceFill(['state' => AutomationRunState::Quiet, 'headline' => null, 'finished_at' => now()])->save();
         }
@@ -87,6 +88,14 @@ class AutomationOutcomes
         return $run;
     }
 
+    /**
+     * A person took the waiting message of the run out of the queue, so the run never works and the next one may start.
+     */
+    public function removed(AutomationRun $run, ?User $person): void
+    {
+        $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $person === null ? 'Removed' : "Removed by {$person->name}", 'finished_at' => now()])->save();
+    }
+
     public function pauseWithoutRun(Automation $automation, AutomationRun $run, string $reason): AutomationRun
     {
         $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $reason, 'finished_at' => now()])->save();
@@ -106,12 +115,13 @@ class AutomationOutcomes
     }
 
     /**
-     * The run of the thread, unless the turn came before the run began: a turn that ends while the run still waits never settles it.
+     * The run of the thread, unless the turn came before the run began, or the run moved on to another thread with its
+     * conversation: a turn that ends while the run still waits never settles it.
      */
     private function runOf(Thread $thread, TaskRun $turn): ?AutomationRun
     {
         $run = $thread->automation_run_id === null ? null : AutomationRun::query()->with('automation')->find($thread->automation_run_id);
 
-        return $run?->hasBegunBy($turn) ? $run : null;
+        return $run !== null && in_array($run->thread_id, [null, $thread->id], true) && $run->hasBegunBy($turn) ? $run : null;
     }
 }

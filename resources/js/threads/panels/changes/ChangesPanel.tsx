@@ -8,7 +8,6 @@ import { isMacPlatform } from '@/commandPalette/platform';
 import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
-import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadDiffFile } from '@/types/thread-changes';
@@ -52,10 +51,9 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps) {
+export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
-    const isNarrow = !useMediaQuery('(min-width: 1024px)');
     const [childId, setChildId] = useState<string | null>(null);
     const { diff, isLoading, isRefreshing, error, reload } = useThreadDiff(thread, childId);
     const [marks, setMarks] = useState<Map<string, FileMark>>(new Map());

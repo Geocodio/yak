@@ -96,8 +96,7 @@ test('a rail button opens the sidebar over a docked thread panel', function (str
     $this->actingAs(User::factory()->create());
     $thread = Thread::factory()->create();
 
-    visit(route('threads.show', $thread))->resize(1280, 800)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1280, 800), '[data-testid="thread-dock-toggle-preview"]')
         ->assertAttribute('[data-testid="sidebar-panel"]', 'aria-hidden', 'true')
         ->click('[data-testid="rail-' . $section . '"]')
         ->assertVisible('[data-testid="sidebar-panel"]')
@@ -136,8 +135,7 @@ test('a collapsed thread panel can be reopened from the rail and with the bracke
 test('the sidebar new thread button opens the dialog and keeps the page', function () {
     $this->actingAs(User::factory()->create());
 
-    visit('/')
-        ->click('[data-testid="new-thread"]')
+    clickWhenReady(visit('/'), '[data-testid="new-thread"]')
         ->assertVisible('[data-testid="new-thread-dialog"]')
         ->assertPathIs('/')
         ->assertNoJavaScriptErrors();

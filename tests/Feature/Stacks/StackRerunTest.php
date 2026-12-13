@@ -20,6 +20,7 @@ use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackText;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\ThreadRequesters;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
@@ -74,20 +75,22 @@ it('a person pressing run again gives the sub-thread its automatic tries back', 
     expect($child->fresh()->failure_retries)->toBe(0);
 });
 
-it('the person who pressed is the requester', function () {
+it('a press changes the requester only together with the brief', function (?string $brief) {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn')->andReturnNull()->byDefault();
     $owner = User::factory()->create();
     $priya = User::factory()->create(['name' => 'Priya Shah']);
     [, $child, $task] = failedChildWorld($owner);
 
-    app(StackActions::class)->rerun($child, $priya);
+    app(StackActions::class)->rerun($child, $priya, $brief, isPersonRequest: true);
 
     $run = TaskRun::query()->where('thread_id', $child->id)->latest('id')->first();
-    expect($task->fresh()->started_by_user_id)->toBe($priya->id)
-        ->and($run->driver_user_id)->toBe($priya->id)
-        ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->first()->author_user_id)->toBe($priya->id);
-});
+    $requesterId = $brief === null ? $owner->id : $priya->id;
+    expect($task->fresh()->started_by_user_id)->toBe($owner->id)
+        ->and($run->driver_user_id)->toBe($requesterId)
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->first()->author_user_id)->toBe($requesterId)
+        ->and(app(ThreadRequesters::class)->everyoneWhoAskedIn($child)->pluck('user.id')->all())->toContain($owner->id, $priya->id);
+})->with(['the same brief' => null, 'a new brief' => 'Change the header']);
 
 it('a send-back runs for the person who asked, and is neither their message nor their press', function () {
     $fakes = fakeTurnCollaborators();

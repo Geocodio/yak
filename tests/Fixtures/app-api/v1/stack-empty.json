@@ -12,6 +12,7 @@
         "awake": 0,
         "current": 0,
         "max": 4,
+        "oneMore": null,
         "waiting": 0
     },
     "maxChildren": 12,

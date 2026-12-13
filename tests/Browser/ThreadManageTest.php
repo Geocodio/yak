@@ -30,8 +30,7 @@ test('the header star toggles and the thread moves into the starred group', func
 test('closing from the header menu asks first, then closes the thread', function () {
     $thread = Thread::factory()->create(['created_by_user_id' => $this->user->id]);
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="thread-menu"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="thread-menu"]')
         ->click('[data-testid="thread-menu-close"]')
         ->assertSee('Close this thread?')
         ->click('[data-testid="thread-close-confirm"]')
@@ -44,8 +43,7 @@ test('closing from the header menu asks first, then closes the thread', function
 test('deleting from the header menu asks first, then removes the thread', function () {
     $thread = Thread::factory()->create(['created_by_user_id' => $this->user->id]);
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="thread-menu"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="thread-menu"]')
         ->click('[data-testid="thread-menu-delete"]')
         ->assertSee('Delete this thread?')
         ->click('[data-testid="thread-delete-confirm"]')

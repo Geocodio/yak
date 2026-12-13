@@ -247,7 +247,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
      */
     private function isStartedAgain(TaskRun $run): bool
     {
-        return $run->turn_state === TurnState::Failed && TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '>', $run->id)->exists();
+        return $run->endedInError() && TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '>', $run->id)->exists();
     }
 
     /**
@@ -273,8 +273,13 @@ abstract class FinishThreadTurnJob implements ShouldQueue
     {
         app(UnpushedCommits::class)->push($thread);
 
+        $task = $this->task->fresh();
+
         // A sub-thread with a pull request of its own may commit after its task ended without one, for example after a message.
-        if ($this->task->mode === TaskMode::Research || ($thread->isChild() && $thread->opens_pull_request && $this->taskIsTerminal($this->task->fresh()))) {
+        // Commits after a pull request that was merged or closed take it off the task, and need the next one.
+        $needsPullRequest = ($thread->isChild() && $thread->opens_pull_request) || ($task?->pr_opened_at !== null && $task->pr_url === null);
+
+        if ($this->task->mode === TaskMode::Research || ($needsPullRequest && $this->taskIsTerminal($task))) {
             app(OpenPullRequest::class)->openAfterTurn($thread->refresh());
         }
     }

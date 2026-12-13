@@ -6,10 +6,10 @@ use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Models\Automation;
 use App\Models\AutomationRun;
-use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Threads\ThreadAccess;
@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 
 /**
  * One automation as the Automations page shows it. The array shape is the source of truth for `AutomationRow` in `resources/js/types/automations.ts`.
+ * A viewer who may not read its details gets a `NameOnlyAutomation` with nothing but its name, its person and its switch.
  *
  * @phpstan-type RunMark array{id: int, state: string, headline: string|null, at: string, threadId: string|null}
  * @phpstan-type AutomationRowShape array<string, mixed>
@@ -32,57 +33,44 @@ final class AutomationRowData
      */
     public static function for(Automation $automation, User $viewer, ?array $loaded = null): array
     {
+        if (! app(AutomationAccess::class)->mayReadDetails($automation, $viewer)) {
+            return ['id' => $automation->public_id, 'name' => $automation->name, 'isActive' => $automation->is_active, 'createdBy' => $automation->createdBy?->name, 'isNameOnly' => true];
+        }
+
         $loaded ??= self::load(collect([$automation]), $viewer);
         $check = $automation->check;
-        $isHidden = ! self::mayReadDetails($automation, $viewer);
-        $runs = $isHidden ? [] : ($loaded['runs'][$automation->id] ?? []);
-        $lastResult = $isHidden ? null : $loaded['lastResults']->get($automation->id);
+        $runs = $loaded['runs'][$automation->id] ?? [];
+        $lastResult = $loaded['lastResults']->get($automation->id);
 
         return [
             'id' => $automation->public_id,
+            'revision' => $automation->revision(),
             'name' => $automation->name,
-            'prompt' => $isHidden ? '' : $automation->prompt,
+            'prompt' => $automation->prompt,
             'trigger' => $automation->trigger->value,
-            'schedule' => $isHidden ? null : $automation->schedule,
-            'timezone' => $isHidden ? null : $automation->timezone,
-            'check' => $check === null || $isHidden ? null : [...$check, 'connectionName' => $loaded['connections']->get($check['connectionId'] ?? 0)],
-            'repository' => $isHidden ? null : $automation->repository,
+            'schedule' => $automation->schedule,
+            'timezone' => $automation->timezone,
+            'check' => $check === null ? null : [...$check, 'connectionName' => $loaded['connections']->get($check['connectionId'] ?? 0)],
+            'repository' => $automation->repository,
             'claudeAccountId' => $automation->claude_account_id,
-            'runsOn' => $isHidden ? ['isPrivate' => true, 'account' => null, 'model' => null, 'effort' => null] : self::runsOn($automation, $viewer, $loaded['accounts']),
+            'runsOn' => self::runsOn($automation, $viewer, $loaded['accounts']),
             'model' => $automation->model,
             'effort' => $automation->effort,
-            'tell' => $isHidden ? [] : $loaded['users']->only($automation->tell_user_ids)->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->values()->all(),
-            'allowedWrites' => $isHidden ? [] : $automation->allowed_writes,
+            'tell' => $loaded['users']->only($automation->tell_user_ids)->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->values()->all(),
+            'allowedWrites' => $automation->allowed_writes,
             'dailyLimit' => $automation->daily_limit,
             'isActive' => $automation->is_active,
             'isDraft' => $automation->is_draft,
             'pausedReason' => $automation->paused_reason,
             'nextRunAt' => $automation->next_run_at?->toIso8601String(),
-            'triggerText' => $isHidden ? '' : self::triggerText($automation, $loaded['connections']),
+            'triggerText' => self::triggerText($automation, $loaded['connections']),
             'hasCallAddress' => $automation->call_token_hash !== null,
             'createdBy' => $automation->createdBy?->name,
             'lastResult' => $lastResult === null ? null : self::mark($lastResult, $viewer),
             'runs' => array_map(fn (AutomationRun $run): array => self::mark($run, $viewer), $runs),
             'readings' => self::readings($automation, $runs, $loaded['readableConnectionIds']),
-            'canEdit' => ! $isHidden && self::canEdit($automation, $viewer),
+            'canEdit' => app(AutomationAccess::class)->canChange($automation, $viewer),
         ];
-    }
-
-    /**
-     * What an automation on a personal account shows to people other than the person who turned it on: its name and its switch.
-     */
-    public static function mayReadDetails(Automation $automation, User $viewer): bool
-    {
-        if ($automation->created_by_user_id === $viewer->id || $automation->claude_account_id === null) {
-            return true;
-        }
-
-        return ! ClaudeAccount::query()->whereKey($automation->claude_account_id)->whereNotNull('owner_user_id')->exists();
-    }
-
-    public static function canEdit(Automation $automation, User $viewer): bool
-    {
-        return $viewer->isAdmin() || $automation->created_by_user_id === $viewer->id;
     }
 
     /**
@@ -105,7 +93,7 @@ final class AutomationRowData
     }
 
     /**
-     * The numbers a check read, oldest first. They come from a connection, so only a person who may use that connection gets them.
+     * The numbers that the check as it is now read, oldest first. A number goes only to a person who may use the connection it came from.
      *
      * @param  array<int, AutomationRun>  $runs
      * @param  list<int>  $readableConnectionIds
@@ -113,11 +101,9 @@ final class AutomationRowData
      */
     private static function readings(Automation $automation, array $runs, array $readableConnectionIds): array
     {
-        if (! in_array((int) ($automation->check['connectionId'] ?? 0), $readableConnectionIds, true)) {
-            return [];
-        }
+        $checkKey = $automation->checkKey();
 
-        return array_values(collect($runs)->filter(fn (AutomationRun $run): bool => $run->reading !== null)->reverse()->map(fn (AutomationRun $run): array => [
+        return array_values(collect($runs)->filter(fn (AutomationRun $run): bool => $run->reading !== null && $run->check_key === $checkKey && in_array($run->connection_id, $readableConnectionIds, true))->reverse()->map(fn (AutomationRun $run): array => [
             'at' => ($run->started_at ?? $run->created_at)?->toIso8601String() ?? '',
             'value' => (float) $run->reading,
             'isFound' => $run->state === AutomationRunState::Result,
@@ -126,6 +112,7 @@ final class AutomationRowData
 
     /**
      * The headline and the thread link only go to a viewer who may open the thread; others see the time and the state.
+     * The reason why a run did not happen or failed is a sentence of Yak itself, so everybody who reads the details gets it.
      *
      * @return RunMark
      */
@@ -136,7 +123,7 @@ final class AutomationRowData
         return [
             'id' => $run->id,
             'state' => $run->state->value,
-            'headline' => $mayOpen ? $run->headline : null,
+            'headline' => $mayOpen || in_array($run->state, [AutomationRunState::Skipped, AutomationRunState::Failed], true) ? $run->headline : null,
             'at' => ($run->finished_at ?? $run->started_at ?? $run->created_at)?->toIso8601String() ?? '',
             'threadId' => $mayOpen ? $run->thread->public_id : null,
         ];

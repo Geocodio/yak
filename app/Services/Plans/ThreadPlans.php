@@ -73,7 +73,8 @@ class ThreadPlans
                 'requested_by_user_id' => $plan->requested_by_user_id ?? $requester?->id,
             ])->save();
 
-            $stored = $plan->parts()->get()->keyBy('key');
+            $stored = $plan->parts()->lockForUpdate()->get()->keyBy('key');
+            $hasNewWork = false;
 
             foreach ($parts as $part) {
                 $row = $stored->get($part['key']);
@@ -83,12 +84,26 @@ class ThreadPlans
                 }
 
                 $row ??= new ThreadPlanPart(['thread_plan_id' => $plan->id, 'key' => $part['key'], 'position' => 0]);
-                $row->forceFill([...Arr::except($part, ['key']), 'left_out_at' => null, 'start_error' => null])->save();
+                $row->forceFill([...Arr::except($part, ['key']), 'left_out_at' => null, 'start_error' => null]);
+
+                // The model, the order and the reason are not the text: they leave the part with the person who wrote it.
+                if (! $row->exists || $row->isDirty(['name', 'title', 'repo', 'brief'])) {
+                    $row->writtenBy($requester?->id);
+                }
+
+                $hasNewWork = $hasNewWork || ! $row->exists || $row->isDirty();
+                $row->save();
                 $stored->put($part['key'], $row);
             }
 
             $plan->parts()->whereNull('child_thread_id')->whereNull('left_out_at')->whereNotIn('key', array_column($parts, 'key'))->update(['left_out_at' => now(), 'start_error' => null]);
             $this->renumber($plan);
+
+            // A test of all parts that ended did not test this work, so it is due again when every part is ready.
+            if ($wasStarted && $hasNewWork) {
+                $plan->forceFill(['joint_test_state' => null, 'joint_test_summary' => null, 'joint_test_tries' => 0])->save();
+                $plan->parts()->update(['sent_back_at' => null]);
+            }
 
             return $plan;
         });
@@ -97,7 +112,7 @@ class ThreadPlans
         GenerateThreadTitleJob::dispatch($thread->id, GenerateThreadTitleJob::REASON_PLAN);
 
         if ($plan->isStarted()) {
-            $this->startParts($plan, $requester, $run);
+            $this->startParts($plan, $run);
         } elseif (! $plan->waits_for_approval) {
             $this->start($plan, null, $run);
         }
@@ -106,7 +121,7 @@ class ThreadPlans
     }
 
     /**
-     * Starts the plan once, for the person who asked for it. `$actor` is the person who pressed Start, or null when the
+     * Starts the plan once, each part for the person who wrote it. `$actor` is the person who pressed Start, or null when the
      * plan starts by itself. Two people pressing Start at the same moment start it once: the other press finds it started.
      */
     public function start(ThreadPlan $plan, ?User $actor, ?TaskRun $run = null): bool
@@ -119,7 +134,7 @@ class ThreadPlans
 
         $plan->refresh();
         $this->actions->record($plan->thread, 'plan.started', $actor);
-        $this->startParts($plan, $plan->worksFor(), $run);
+        $this->startParts($plan, $run);
 
         return true;
     }
@@ -127,10 +142,10 @@ class ThreadPlans
     /**
      * Gives every part that has no sub-thread yet one; a part that cannot start keeps the reason and the others go on.
      */
-    public function startParts(ThreadPlan $plan, ?User $requester, ?TaskRun $run = null): void
+    public function startParts(ThreadPlan $plan, ?TaskRun $run = null): void
     {
         foreach ($plan->parts()->whereNull('child_thread_id')->whereNull('left_out_at')->get() as $part) {
-            $this->startPart($plan, $part, $requester, $run);
+            $this->startPart($plan, $part, $run);
         }
 
         ThreadPageRevision::bump($plan->thread_id);
@@ -143,7 +158,7 @@ class ThreadPlans
      */
     public function updatePart(ThreadPlan $plan, string $key, array $changes, ?User $actor): ThreadPlanPart
     {
-        $part = $this->lockedUnstartedPart($plan, $key, function (ThreadPlanPart $part) use ($changes): void {
+        $part = $this->lockedUnstartedPart($plan, $key, function (ThreadPlanPart $part) use ($changes, $actor): void {
             $values = [];
 
             if (isset($changes['model']) && $changes['model'] !== '') {
@@ -158,8 +173,9 @@ class ThreadPlans
                 $values['effort'] = EffortLevel::tryFrom($changes['effort'])->value ?? throw ThreadActionRefused::because('unknown_effort', 'Choose one of the listed effort levels.');
             }
 
-            if (isset($changes['brief']) && trim($changes['brief']) !== '') {
+            if (isset($changes['brief']) && ! in_array(trim($changes['brief']), ['', trim($part->brief)], true)) {
                 $values['brief'] = trim($changes['brief']);
+                $part->writtenBy($actor?->id);
             }
 
             $part->forceFill($values)->save();
@@ -194,23 +210,26 @@ class ThreadPlans
         $part = $plan->parts()->where('key', $key)->firstOrFail();
 
         if ($part->child_thread_id === null && $part->left_out_at === null && $plan->isStarted()) {
-            $this->startPart($plan, $part, $plan->worksFor() ?? $actor);
+            $this->startPart($plan, $part);
             $this->actions->record($plan->thread, 'plan.part_retried', $actor, ['text' => $part->name]);
         }
 
         ThreadPageRevision::bump($plan->thread_id);
     }
 
-    private function startPart(ThreadPlan $plan, ThreadPlanPart $part, ?User $requester, ?TaskRun $run = null): void
+    private function startPart(ThreadPlan $plan, ThreadPlanPart $part, ?TaskRun $run = null): void
     {
         $root = $plan->thread;
+        $requester = $part->requested_by_user_id === null ? null : User::query()->find($part->requested_by_user_id);
         $spawnKey = Uuid::uuid5(Uuid::NAMESPACE_URL, "yak-plan-{$plan->id}-{$part->key}")->toString();
 
         try {
             $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->where('spawn_key', $spawnKey)->first()
-                ?? $this->spawner->spawn($root, $part->name, $part->brief, ThreadKind::Implement, $part->model, $run, $part->repo, $requester, $spawnKey, $part->effort, $part->title);
+                ?? $this->spawner->spawn($root, $part->name, $part->brief, ThreadKind::Implement, $part->model, $run, $part->repo, $requester, $spawnKey, $part->effort, $part->title, opensPullRequest: true);
 
-            $child->forceFill(['title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
+            // A part that no person wrote works for nobody: it never gets the person of the turn or the owner instead.
+            $child->tasks()->update(['started_by_user_id' => $requester?->id, 'description' => $part->brief]);
+            $child->forceFill(['brief' => $part->brief, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
             $child->primaryRepository()->update(['merge_position' => $part->position, 'merge_reason' => $part->why]);
             $part->forceFill(['child_thread_id' => $child->id, 'start_error' => null])->save();
             $this->spawner->requestStart($child);

@@ -133,7 +133,7 @@ it('mentions a teammate from the menu', function (string $theme) {
     [$priya, $jonas, $thread, $url] = commentThread();
     jonasComments($thread, $jonas, 'Hello from Jonas.');
 
-    $page = commentPage($url, $priya, $theme)->click('[data-testid="composer-mode-comment"]');
+    $page = clickWhenReady(commentPage($url, $priya, $theme), '[data-testid="composer-mode-comment"]');
     $page->type(COMMENT_INPUT, 'Please check this @jo')->wait(1)
         ->assertPresent('[data-testid="mention-menu"]')
         ->assertPresent("[data-testid=\"mention-option-{$jonas->id}\"]")

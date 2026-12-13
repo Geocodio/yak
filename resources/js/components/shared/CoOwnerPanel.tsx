@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { newMethod as newThread } from '@/routes/threads';
+import { leavePage } from '@/threads/dock/panelFrame';
 import type { CoOwnerAttempt, CoOwnerData, CoOwnerDecisionError, CoOwnerLinkError } from '@/types/coOwner';
 
 /** The decision endpoints of the page the panel sits on: the task routes or the thread routes. */
@@ -508,7 +509,7 @@ function AccessPrompt({ coOwner, busy, onCheckAgain, checking }: { coOwner: CoOw
                             <>Connect GitHub to approve. Yak checks you have write access to {repoName}.</>
                         )}
                     </div>
-                    <Button variant="primary" onClick={() => window.location.assign(coOwner.connectUrl)}>
+                    <Button variant="primary" onClick={() => leavePage(coOwner.connectUrl)}>
                         {coOwner.linkError !== null ? 'Try again' : 'Connect GitHub'}
                     </Button>
                 </div>

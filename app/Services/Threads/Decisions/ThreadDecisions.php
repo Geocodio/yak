@@ -108,7 +108,7 @@ class ThreadDecisions
 
             $row = PendingSteeringMessage::queuedRequestsFor($locked)->whereKey($requestId)->lockForUpdate()->first();
 
-            if ($row === null || $row->note_set !== null || $row->starts_as !== null || $row->isStackReport()) {
+            if ($row === null || ! $row->canBeHeld()) {
                 throw new ThreadActionRefused('not_holdable', self::NOT_HOLDABLE_SENTENCE, [], 409);
             }
 

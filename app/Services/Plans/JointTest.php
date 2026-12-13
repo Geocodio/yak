@@ -6,14 +6,17 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\JointTestState;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
+use App\Services\Stacks\FinishedWithoutPullRequest;
 use App\Services\Stacks\StackActions;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\ActiveRequester;
@@ -42,7 +45,7 @@ class JointTest
         private readonly ThreadTurns $turns,
         private readonly QueuedMessageRunner $queue,
         private readonly StackActions $stack,
-        private readonly ActiveRequester $requester,
+        private readonly ActiveRequester $requesters,
     ) {}
 
     /**
@@ -82,8 +85,10 @@ class JointTest
 
     /**
      * Records the result of the test and answers Claude in one sentence.
+     *
+     * @param  list<string>|null  $mustChange  the keys of the parts that go back to work; null reads them from the summary
      */
-    public function report(Thread $thread, bool $passed, string $summary): string
+    public function report(Thread $thread, bool $passed, string $summary, ?array $mustChange = null): string
     {
         $plan = ThreadPlan::query()->where('thread_id', $thread->id)->first();
 
@@ -91,7 +96,19 @@ class JointTest
             return 'This thread has no joint test to report.';
         }
 
+        if (! $this->isTestTurn($plan, ThreadTurns::activeTurn($thread))) {
+            return 'Not recorded: only the turn in which Yak asks for the test of all parts reports its result. Yak starts that turn by itself.';
+        }
+
+        if (in_array($plan->joint_test_state, [JointTestState::Passed, JointTestState::Waiting], true)) {
+            return 'This test has its result already.';
+        }
+
         $summary = Str::limit(trim($summary), 1000, '');
+
+        if ($passed && $plan->joint_test_state === null && ! $this->everyPartHasPullRequest($plan)) {
+            return 'Recorded for the parts that were ready. The plan has new parts since, so the test of all parts runs again when they have their pull requests.';
+        }
 
         if ($passed) {
             $plan->forceFill(['joint_test_state' => JointTestState::Passed, 'joint_test_summary' => $summary, 'joint_test_tries' => 0])->save();
@@ -103,7 +120,7 @@ class JointTest
         $sentBack = [];
         $needPerson = [];
 
-        $parts = $this->namedParts($plan, $summary);
+        $parts = $mustChange === null ? $this->namedParts($plan, $summary) : $plan->currentParts()->whereIn('key', $mustChange)->values();
 
         foreach ($parts as $part) {
             $child = $part->childThread;
@@ -119,7 +136,10 @@ class JointTest
             }
 
             try {
-                $isSentBack = $this->stack->rerun($child, $this->requester->for($thread), null, "The test of all parts together failed:\n{$summary}");
+                // The words of this turn and the brief of the part both reach the next turn, so it has a person only when both have the same.
+                $tester = $this->requesters->for($thread);
+                $speaker = TurnSpeaker::betweenThreads($tester?->id === ActiveRequester::ofSubThread($child)?->id ? $tester : null);
+                $isSentBack = $this->stack->rerun($child, null, errorText: "The test of all parts together failed:\n{$summary}", speaker: $speaker);
             } catch (ThreadActionRefused) {
                 $isSentBack = false;
             }
@@ -143,7 +163,7 @@ class JointTest
         return match (true) {
             $sentBack !== [] => 'Recorded. Sent back to ' . implode(', ', $sentBack) . '. The test runs again when their pull requests are open.' . ($needPerson === [] ? '' : ' ' . implode(', ', $needPerson) . ' cannot be sent back: ask the person what to do.'),
             $needPerson !== [] => implode(', ', $needPerson) . ' cannot be sent back (tried twice already, at work, or closed). Tell the person what failed and ask what to do.',
-            default => 'Recorded as failed. Name the part that must change by its key in the summary, or tell the person what failed.',
+            default => 'Recorded as failed, and no part goes back to work. Tell the person what failed, or report again with the keys of the parts that must change in must_change.',
         };
     }
 
@@ -160,12 +180,13 @@ class JointTest
     }
 
     /**
-     * Whether the test should run as soon as the main thread is free: every part has a pull request, one of them is
-     * still open, no part works, and each part that had to change has pushed something new since.
+     * Whether the test should run as soon as the main thread is free: every part has a pull request or is finished
+     * without one, one pull request is still open, no part works, and each part that had to change has pushed something
+     * new since.
      */
     private function isDue(ThreadPlan $plan): bool
     {
-        $parts = $plan->currentParts();
+        $parts = $this->partsToTest($plan);
         $mustChange = $parts->whereNotNull('sent_back_at');
 
         if ($parts->isEmpty()
@@ -184,18 +205,31 @@ class JointTest
         return ! $mustChange->contains(fn (ThreadPlanPart $part): bool => $part->hasNotPushedSinceSentBack());
     }
 
+    private function everyPartHasPullRequest(ThreadPlan $plan): bool
+    {
+        return $this->partsToTest($plan)->every(fn (ThreadPlanPart $part): bool => $part->childThread?->primaryRepository?->pull_request_url !== null);
+    }
+
     /**
-     * The parts that had to change, whose last turn ended a while ago and that have nothing new on GitHub.
+     * @return Collection<int, ThreadPlanPart>
+     */
+    private function partsToTest(ThreadPlan $plan): Collection
+    {
+        return $plan->currentParts()->reject(fn (ThreadPlanPart $part): bool => $part->childThread !== null && FinishedWithoutPullRequest::reason($part->childThread) !== null)->values();
+    }
+
+    /**
+     * The parts that had to change, whose last turn ended a while ago and that have nothing new to push.
      *
      * @return Collection<int, ThreadPlanPart>
      */
     private function partsThatPushNothing(ThreadPlan $plan): Collection
     {
-        return $plan->currentParts()->whereNotNull('sent_back_at')->filter(function (ThreadPlanPart $part): bool {
+        return $this->partsToTest($plan)->whereNotNull('sent_back_at')->filter(function (ThreadPlanPart $part): bool {
             $lastRun = $part->childThread?->runs()->latest('id')->first();
 
             // A turn that has not ended has no end time.
-            return $part->hasNotPushedSinceSentBack() && $lastRun?->finished_at?->lte(now()->subMinutes(self::NO_PUSH_AFTER_MINUTES)) === true;
+            return $part->hasNotPushedSinceSentBack() && $part->childThread?->unpushed_commits_error === null && $lastRun?->finished_at?->lte(now()->subMinutes(self::NO_PUSH_AFTER_MINUTES)) === true;
         });
     }
 
@@ -256,7 +290,7 @@ class JointTest
         }
 
         $person = $plan->worksFor();
-        $request = $this->turns->steer($plan->thread, $this->prompt($plan), null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $person === null ? null : TurnSpeaker::person($person));
+        $request = $this->turns->steer($plan->thread, $this->prompt($plan), null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: self::sendKeyPrefix($plan) . Str::random(8), isQueueOnly: true, author: TurnSpeaker::betweenThreads($person));
 
         if ($this->queue->startNext($plan->thread, requestId: $request->id) === null) {
             $request->withdraw();
@@ -269,11 +303,29 @@ class JointTest
         ThreadPageRevision::bump($plan->thread_id);
     }
 
+    /**
+     * Whether the turn is a test of this plan. The stored key of its request says so, never its text.
+     */
+    private function isTestTurn(ThreadPlan $plan, ?TaskRun $turn): bool
+    {
+        return $turn !== null && ThreadTurnMessage::query()
+            ->where('task_run_id', $turn->id)
+            ->where('source', PendingSteeringMessage::STACK_SOURCE)
+            ->where('send_key', 'like', self::sendKeyPrefix($plan) . '%')
+            ->exists();
+    }
+
+    private static function sendKeyPrefix(ThreadPlan $plan): string
+    {
+        return "joint-test-{$plan->id}-";
+    }
+
     private function prompt(ThreadPlan $plan): string
     {
         return trim(view('prompts.tasks.joint-test', [
             'headline' => $plan->headline,
-            'parts' => $plan->currentParts()->map(fn (ThreadPlanPart $part): array => [
+            'left' => FinishedWithoutPullRequest::sentences($plan->currentParts()->pluck('childThread')->filter()),
+            'parts' => $this->partsToTest($plan)->map(fn (ThreadPlanPart $part): array => [
                 'key' => $part->key,
                 'name' => $part->name,
                 'repo' => $part->repo,

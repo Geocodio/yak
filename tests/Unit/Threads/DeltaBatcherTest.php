@@ -123,5 +123,24 @@ it('carries the first delta time on the offset 0 chunk only', function () {
     $second = $batcher->takeThread(1);
 
     expect($first[0]['startedAt'])->toBe('2023-11-14T22:13:20+00:00')
+        ->and($second)->toHaveCount(1)
         ->and($second[0])->not->toHaveKey('startedAt');
 });
+
+it('hides an internal line only when it starts a line of the reply', function (array $pieces, string $shown) {
+    $batcher = new DeltaBatcher;
+    $text = '';
+
+    foreach ($pieces as $second => $piece) {
+        $batcher->add(1, 'msg_1', 0, 'text', $piece, (float) $second);
+        $text .= implode('', array_column($batcher->takeThread(1), 'text'));
+    }
+
+    expect($text)->toBe($shown);
+})->with([
+    'words in the middle of a sentence stay' => [['The icons ', 'are ', 'generated with a', ' script, so do not edit them by hand.', "\n", 'The rest ', 'is fine.'], "The icons are generated with a script, so do not edit them by hand.\nThe rest is fine."],
+    'a letter in the middle of a word goes out at once' => [['Ba', 'c'], 'Bac'],
+    'a credit that comes in pieces never shows' => [['Done.', "\n", 'Gener', 'ated with ', 'Claude Code', "\n", 'Bye.'], "Done.\nBye."],
+    'a credit that opens the reply never shows' => [['Generated', " with Claude Code\n", 'Hello'], 'Hello'],
+    'a line that only starts like a credit shows once it differs' => [["Ok\nGen", 'eral notes'], "Ok\nGeneral notes"],
+]);

@@ -1,8 +1,10 @@
 <?php
 
+use App\Channels\Slack\CoOwnerBlocks;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Http\Resources\CoOwnerPanelData;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
@@ -35,7 +37,7 @@ beforeEach(function () {
 function workspaceGateFakes(): void
 {
     Http::fake([
-        'api.github.com/repos/o/r/branches/*' => fn () => Http::response(['commit' => ['sha' => cache('gate-head', 'aaa')]]),
+        'api.github.com/repos/o/r/branches/*' => fn () => cache('gate-unreadable') ? Http::response([], 500) : Http::response(['commit' => ['sha' => cache('gate-head', 'aaa')]]),
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
         'api.github.com/user/4242' => Http::response(['login' => 'mhansen']),
         'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write']),
@@ -120,4 +122,104 @@ it('does not open a pull request for commits that came after the approved commit
 
     expect($this->row->refresh()->pull_request_url)->toBeNull();
     Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls'));
+});
+
+it('holds the second pull request of a primary repository for a co-owner when a person without write access made the new commit', function () {
+    workspaceGateFakes();
+    $thread = Thread::factory()->create(['repo' => 'o-r', 'branch' => 'yak/after-merge']);
+    $task = YakTask::factory()->create(['repo' => 'o-r', 'thread_id' => $thread->id, 'branch_name' => 'yak/after-merge', 'status' => TaskStatus::Success, 'source' => 'slack', 'mode' => TaskMode::Fix, 'started_by_user_id' => null, 'result_summary' => 'Changed the docs']);
+    $primary = ThreadRepository::factory()->for($thread)->create(['repo' => 'o-r', 'branch' => 'yak/after-merge', 'ci_status' => 'passing', 'pull_request_url' => null]);
+
+    OpenRepositoryPullRequestJob::dispatchSync($primary->id);
+
+    expect($primary->refresh()->pull_request_url)->toBeNull()
+        ->and(CoOwnerRequest::query()->where('task_id', $task->id)->sole()->status)->toBe(CoOwnerRequestStatus::Pending);
+    Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls'));
+});
+
+function primaryRowOfOwnRepository(string $taskBranch, string $rowBranch): array
+{
+    $thread = Thread::factory()->create(['repo' => 'o-r', 'branch' => $rowBranch]);
+    $task = YakTask::factory()->create(['repo' => 'o-r', 'thread_id' => $thread->id, 'branch_name' => $taskBranch, 'status' => TaskStatus::Success, 'source' => 'slack', 'mode' => TaskMode::Fix, 'started_by_user_id' => null, 'result_summary' => 'Changed the docs']);
+    $row = ThreadRepository::factory()->for($thread)->create(['repo' => 'o-r', 'branch' => $rowBranch, 'ci_status' => 'passing', 'pull_request_url' => null]);
+
+    return [$task, $row];
+}
+
+it('does not open the pull request of a primary repository for commits that came after the approved commit, and judges them again', function () {
+    workspaceGateFakes();
+    [$task, $row] = primaryRowOfOwnRepository('yak/after-merge', 'yak/after-merge');
+    cache(['gate-head' => 'aaa']);
+    OpenRepositoryPullRequestJob::dispatchSync($row->id);
+    $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole();
+    cache(['gate-head' => 'bbb']);
+
+    app(CoOwnerDecisions::class)->approve($request, User::factory()->withGitHub()->create());
+
+    $requests = CoOwnerRequest::query()->where('task_id', $task->id)->orderBy('id')->get();
+    expect($row->refresh()->pull_request_url)->toBeNull()
+        ->and($requests)->toHaveCount(2)
+        ->and($requests[1]->status)->toBe(CoOwnerRequestStatus::Pending)
+        ->and($requests[1]->judged_commit_sha)->toBe('bbb');
+    Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls'));
+});
+
+it('judges the branch that gets published, not the branch of the task', function () {
+    workspaceGateFakes();
+    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+
+    OpenRepositoryPullRequestJob::dispatchSync($row->id);
+
+    expect($row->refresh()->pull_request_url)->toBeNull()
+        ->and(CoOwnerRequest::query()->where('task_id', $task->id)->sole()->status)->toBe(CoOwnerRequestStatus::Pending);
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/compare/') && str_contains($r->url(), 'row-branch'));
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/compare/') && str_contains($r->url(), 'task-branch'));
+});
+
+it('opens the pull request of an approved primary row for the branch that was judged', function () {
+    workspaceGateFakes();
+    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    OpenRepositoryPullRequestJob::dispatchSync($row->id);
+    $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole();
+
+    app(CoOwnerDecisions::class)->approve($request, User::factory()->withGitHub()->create());
+
+    expect($row->refresh()->pull_request_url)->toBe('https://github.com/o/r/pull/7');
+    Http::assertSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls') && $r['head'] === 'yak/row-branch');
+});
+
+it('judges a primary row again when the head could not be read at the request', function () {
+    workspaceGateFakes();
+    [$task, $row] = primaryRowOfOwnRepository('yak/after-merge', 'yak/after-merge');
+    cache(['gate-unreadable' => true]);
+    OpenRepositoryPullRequestJob::dispatchSync($row->id);
+    $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole();
+    cache(['gate-unreadable' => false]);
+
+    app(CoOwnerDecisions::class)->approve($request, User::factory()->withGitHub()->create());
+
+    $requests = CoOwnerRequest::query()->where('task_id', $task->id)->orderBy('id')->get();
+    expect($row->refresh()->pull_request_url)->toBeNull()
+        ->and($requests)->toHaveCount(2)
+        ->and($requests[1]->status)->toBe(CoOwnerRequestStatus::Pending)
+        ->and($requests[1]->judged_commit_sha)->toBe('aaa');
+    Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls'));
+});
+
+it('names the branch of the row in the messages, the panel and the compare link, from the first message on', function () {
+    workspaceGateFakes();
+    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    $markAtCreation = null;
+    CoOwnerRequest::creating(function (CoOwnerRequest $request) use (&$markAtCreation): void {
+        $markAtCreation = $request->thread_repository_id;
+    });
+
+    OpenRepositoryPullRequestJob::dispatchSync($row->id);
+
+    $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole()->load('task', 'repository');
+    $blocks = json_encode(CoOwnerBlocks::threadHeld($request), JSON_UNESCAPED_SLASHES);
+    expect($markAtCreation)->toBe($row->id)
+        ->and($request->judgedBranch())->toBe('yak/row-branch')
+        ->and($blocks)->toContain('CI passed on yak/row-branch')->toContain('o/r/compare/main...' . $request->judged_commit_sha)->not->toContain('task-branch')
+        ->and(CoOwnerPanelData::forRequest($request, User::factory()->create()))->toMatchArray(['branch' => 'yak/row-branch']);
 });

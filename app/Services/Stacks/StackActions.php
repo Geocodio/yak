@@ -22,8 +22,8 @@ use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\NothingToStart;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
-use App\Services\Threads\TurnRequester;
 use App\Support\SecretRedactor;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
@@ -43,7 +43,6 @@ class StackActions
         private readonly ChildAwakeLimit $awakeLimit,
         private readonly ChildOverrides $overrides,
         private readonly ThreadTurns $turns,
-        private readonly ActiveRequester $requesters,
         private readonly ChildCardPublisher $cards,
         private readonly StackEvents $events,
         private readonly ThreadActions $actions,
@@ -77,15 +76,16 @@ class StackActions
     }
 
     /**
-     * Starts a sub-thread again on its own branch and pull request, with a new brief or the text of the error. The
-     * person who asked for it is the requester of the new turn; Yak's own retry (`$actor` null) keeps the person who
-     * asked before. A press while the sub-thread works, or that another press is already handling, changes nothing.
+     * Starts a sub-thread again on its own branch and pull request, with a new brief or the text of the error. It works
+     * for the person who wrote the new brief; without a change of the text it keeps the person it worked for. Everybody
+     * who wrote a brief or pressed stays on the list of people who asked. A press while the sub-thread works, or that another press is already handling, changes nothing.
      * Messages that wait stay in the queue and run after it. `$isPersonRequest` is true only when a person pressed
-     * "Run again"; an automatic send-back passes false, also when it acts for a person.
+     * "Run again". An automatic new try or send-back goes on with another text than the brief, so it passes the
+     * `$speaker` of the turn that wrote that text.
      *
      * @return bool Whether the sub-thread works again or waits for its first start.
      */
-    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false): bool
+    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false, ?TurnSpeaker $speaker = null): bool
     {
         $lock = Cache::lock("stack-rerun:{$child->id}", 30);
 
@@ -95,7 +95,7 @@ class StackActions
 
         try {
             $isReset = false;
-            $newBrief = filled($brief) ? trim((string) $brief) : null;
+            $newBrief = filled($brief) && trim((string) $brief) !== trim((string) $child->brief) ? trim((string) $brief) : null;
 
             $this->withRootLock($child, function (Thread $root) use ($child, $actor, $newBrief, $isPersonRequest, &$isReset): void {
                 $isReset = $this->resetForRerun($root, $child, $actor, $newBrief, $isPersonRequest);
@@ -103,7 +103,7 @@ class StackActions
 
             $child = $this->freshChild($child);
 
-            if (! $isReset || ! $this->startAgain($child, $actor, $newBrief, $errorText)) {
+            if (! $isReset || ! $this->startAgain($child, $newBrief, $errorText, $speaker)) {
                 return false;
             }
 
@@ -121,7 +121,7 @@ class StackActions
      * A sub-thread that never had a turn gets its normal first start, with its whole brief. Any other starts a turn of
      * the first kind at once, so the work ends as it would have the first time: pushed, through CI, to its pull request.
      */
-    private function startAgain(Thread $child, ?User $actor, ?string $brief, ?string $errorText): bool
+    private function startAgain(Thread $child, ?string $brief, ?string $errorText, ?TurnSpeaker $speaker): bool
     {
         if (! $child->runs()->exists()) {
             $this->spawner->requestStart($child);
@@ -130,15 +130,14 @@ class StackActions
         }
 
         $task = $child->headTask();
-        $lastRun = $child->runs()->latest('id')->first();
 
-        if ($task === null || $lastRun === null) {
+        if ($task === null) {
             return false;
         }
 
         // Yak writes this request for the person whose work it is, so it names them and no page shows it as their words.
-        $person = $actor ?? TurnRequester::of($lastRun)->user ?? $this->requesters->for($child);
-        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $person === null ? null : TurnSpeaker::person($person));
+        $speaker ??= TurnSpeaker::betweenThreads(ActiveRequester::ofSubThread($child));
+        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $speaker);
 
         try {
             $this->turns->startRequest($task, $request->id, TaskRunKind::Initial);
@@ -171,21 +170,20 @@ class StackActions
         }
 
         $task = $child->tasks()->oldest()->firstOrFail();
+        $part = ThreadPlanPart::query()->where('child_thread_id', $child->id)->with('plan')->first();
+        $child->asked_by_user_ids = ThreadRequesters::withPeople($child->asked_by_user_ids, $child->brief_by_user_id, $isPersonRequest ? $actor?->id : null);
 
         if ($brief !== null) {
             $child->brief = $brief;
+            $child->brief_by_user_id = $actor?->id;
             $task->description = $brief;
-        }
-
-        if ($actor !== null) {
-            $task->started_by_user_id = $actor->id;
+            $part?->writtenBy($actor?->id)->forceFill(['brief' => $brief])->save();
         }
 
         // Only a person who pressed "Run again" gives the sub-thread its automatic tries back, also the send-backs of a joint test.
         if ($isPersonRequest) {
             $child->failure_retries = 0;
             $task->attempts_at_manual_retry = $task->attempts;
-            $part = ThreadPlanPart::query()->where('child_thread_id', $child->id)->with('plan')->first();
             $part?->forceFill(['send_backs' => 0])->save();
 
             if ($part?->plan?->joint_test_state === JointTestState::Failed) {

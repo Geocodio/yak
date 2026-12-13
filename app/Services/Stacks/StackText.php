@@ -2,10 +2,13 @@
 
 namespace App\Services\Stacks;
 
+use App\Models\PendingSteeringMessage;
+use Illuminate\Support\Str;
+
 /**
- * Text that Yak writes for Claude in the threads of a stack (source `stack`): reports, messages, new tries and the test
- * of all parts. It runs in the name of the person who asked, but they did not write it, so a page never shows the text
- * itself, only the line that says what it is.
+ * Text that Yak writes for Claude in the name of a person ({@see PendingSteeringMessage::NAMED_SOURCES}): reports,
+ * messages, new tries and the test of all parts of a stack, and the runs of an automation. The person did not write it,
+ * so a page never shows the text itself, only the line that says what it is.
  */
 final class StackText
 {
@@ -15,11 +18,28 @@ final class StackText
     /** How the text of the test of all parts starts. */
     public const string JOINT_TEST = 'Every pull request of the plan';
 
+    /** How the text that goes on with a thread after a person answered a connection card starts and ends. */
+    private const string CONNECTION_READY = 'The connection ';
+
+    /** How the text of an automation run starts. */
+    private const string AUTOMATION_RUN = 'This is a run of the automation "';
+
+    public static function connectionReady(string $connection): string
+    {
+        return self::CONNECTION_READY . $connection . ' is ready. Go on with the work.';
+    }
+
+    /**
+     * The text only picks the line. That Yak wrote it at all is decided by the source of the message, never by its words,
+     * which a person can type too.
+     */
     public static function line(string $text): string
     {
         return match (true) {
+            str_starts_with($text, self::AUTOMATION_RUN) => 'Run of the automation “' . Str::before(Str::after($text, self::AUTOMATION_RUN), '". Yak started it') . '”',
             str_starts_with($text, self::RERUN) => 'New try of this sub-thread',
             str_starts_with($text, self::JOINT_TEST) => 'Test of all parts together',
+            str_starts_with($text, self::CONNECTION_READY) && str_ends_with($text, ' is ready. Go on with the work.') => 'A connection is ready',
             str_starts_with($text, '[Note from ') => 'Note about a sub-thread',
             preg_match('/^\[Message from agent thread "([^"\n]+)"/', $text, $match) === 1 => "Message from {$match[1]}",
             default => 'Results from sub-threads',

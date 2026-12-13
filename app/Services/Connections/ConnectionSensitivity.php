@@ -2,25 +2,28 @@
 
 namespace App\Services\Connections;
 
+use App\Enums\ConnectionAccess as Access;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
+use App\Models\ThreadParticipant;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The rules for a sensitive connection. The first call in a thread family makes it private. When people who may not
  * use the connection can still see the thread, nothing is called until a person decides on a card. Afterwards the
- * thread can be shared only with people who may use the connection.
+ * thread can be shared only with people who may use the connection, also after the connection is turned off or removed.
  */
 class ConnectionSensitivity
 {
@@ -38,18 +41,25 @@ class ConnectionSensitivity
         return DB::transaction(function () use ($thread, $connection, $person): ?string {
             $root = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->root_thread_id ?? $thread->id);
 
-            if ($this->blocked($root, $connection)->isEmpty()) {
-                return $this->makePrivate($root, $connection, $person)
-                    ? null
-                    : 'This thread has no owner, so Yak cannot make it private. Do not read ' . $connection->name . ' here.';
-            }
-
-            $request = ThreadConnectionRequest::query()
+            $requests = ThreadConnectionRequest::query()
                 ->whereIn('thread_id', $this->familyIds($root))
                 ->where('connection_id', $connection->id)
-                ->where('kind', 'sensitive')
-                ->latest('id')
-                ->first();
+                ->where('kind', 'sensitive');
+
+            if ($this->blocked($root, $connection)->isEmpty()) {
+                if (! $this->makePrivate($root, $connection, $person)) {
+                    return 'This thread has no owner, so Yak cannot make it private. Do not read ' . $connection->name . ' here.';
+                }
+
+                // Nobody has to decide any more, for example because an admin gave the owner access.
+                if ($requests->where('state', 'open')->update(['state' => 'allowed']) > 0) {
+                    ThreadPageRevision::bump($root->id);
+                }
+
+                return null;
+            }
+
+            $request = $requests->latest('id')->first();
 
             if ($request?->state === 'declined') {
                 return 'A person chose that ' . $connection->name . ' is not read in this thread. Do not read it here.';
@@ -65,47 +75,80 @@ class ConnectionSensitivity
     }
 
     /**
-     * A person answers the card. Allowing makes the thread private to the people who may use the connection.
+     * A person answers the card. Allowing makes the thread private to the people who may use the connection. False
+     * when the card was answered already.
      */
-    public function decide(ThreadConnectionRequest $request, User $decider, bool $isAllowed): void
+    public function decide(ThreadConnectionRequest $request, User $decider, bool $isAllowed): bool
     {
-        DB::transaction(function () use ($request, $decider, $isAllowed): void {
+        $isAnswered = DB::transaction(function () use ($request, $decider, $isAllowed): bool {
             $root = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($request->thread->root_thread_id ?? $request->thread_id);
-            $connection = Connection::query()->findOrFail($request->connection_id);
+            $connection = Connection::withTrashed()->findOrFail($request->connection_id);
             $fresh = ThreadConnectionRequest::query()->lockForUpdate()->findOrFail($request->id);
 
             // Whoever decides second sees the first answer and changes nothing.
             if ($fresh->state !== 'open') {
-                return;
+                return false;
             }
 
-            // Allowing changes who can read the thread, so it needs a person who may share it and may use the connection.
-            $mayAnswer = $isAllowed
-                ? $this->access->mayUse($decider, $connection) && $this->threadAccess->canShare($decider, $root)
-                : $this->threadAccess->canDrive($decider, $root);
-
-            if (! $mayAnswer) {
+            if (! $this->mayAnswer($decider, $root, $connection, $isAllowed)) {
                 throw new AuthorizationException('You may not answer this card.');
             }
 
             if ($isAllowed) {
-                $keep = $this->threadAccess->peopleWhoCanSee($root)->get()->filter(fn (User $person): bool => $this->access->mayUse($person, $connection));
-
                 foreach ($this->blocked($root, $connection) as $person) {
                     ThreadShare::query()->where('thread_id', $root->id)->where('user_id', $person->id)->get()->each->delete();
                 }
 
                 $this->makePrivate($root, $connection, $decider);
-
-                foreach ($keep->where('id', '!=', $root->owner_user_id) as $person) {
-                    ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $person->id]);
-                }
             }
 
             $fresh->forceFill(['state' => $isAllowed ? 'allowed' : 'declined', 'decided_by_user_id' => $decider->id])->save();
+
+            return true;
         });
 
         ThreadPageRevision::bump($request->thread_id);
+
+        return $isAnswered;
+    }
+
+    /**
+     * Whether the answer of this person counts. Allowing changes who can read the thread, so it needs a person who may
+     * share it and may use the connection. Everybody who takes part may say no.
+     */
+    public function mayAnswer(User $person, Thread $thread, Connection $connection, bool $isAllowed): bool
+    {
+        return $isAllowed
+            ? $this->access->isFor($person, $connection) && $this->threadAccess->canShare($person, $thread)
+            : $this->threadAccess->canDrive($person, $thread);
+    }
+
+    /**
+     * Who must do what before the thread can be made private, for a person who cannot allow it.
+     */
+    public function whoCanAllow(User $viewer, Thread $thread, Connection $connection): string
+    {
+        $owner = User::query()->find($thread->effectiveOwnerUserId());
+
+        if ($owner !== null && $this->access->isFor($owner, $connection)) {
+            return "Waiting for {$owner->name}, the owner of this thread.";
+        }
+
+        if ($connection->trashed()) {
+            return $connection->name . ' was removed, so nobody can allow this.';
+        }
+
+        if ($owner !== null) {
+            return $owner->is($viewer)
+                ? "You own this thread, but you may not use {$connection->name}. An admin can add you in Settings, Connections."
+                : "{$owner->name} owns this thread, but may not use {$connection->name}. An admin can add {$owner->name} in Settings, Connections.";
+        }
+
+        $names = $connection->users()->orderBy('name')->limit(3)->pluck('name');
+
+        return $names->isEmpty()
+            ? "Nobody may use {$connection->name}. An admin can add people in Settings, Connections."
+            : "Waiting for a person who may use {$connection->name}, such as " . Arr::join($names->all(), ', ', ' or ') . '.';
     }
 
     /**
@@ -117,13 +160,10 @@ class ConnectionSensitivity
      */
     public function assertMayShare(Thread $root, ?array $userIds): void
     {
-        $connections = Connection::query()->where('is_sensitive', true)
-            ->whereIn('id', ThreadConnectionUse::query()->where('root_thread_id', $root->id)->select('connection_id'))->get();
-
-        foreach ($connections as $connection) {
+        foreach ($this->sensitiveUsesOf($root) as $connection) {
             $people = $userIds === null ? User::query()->get() : User::query()->whereKey($userIds)->get();
 
-            if ($people->contains(fn (User $person): bool => ! $this->access->mayUse($person, $connection))) {
+            if ($people->contains(fn (User $person): bool => ! $this->access->isFor($person, $connection))) {
                 throw new ThreadActionRefused(ThreadActionRefused::SENSITIVE_CONNECTION, 'This thread read ' . $connection->name . ', so it can be shared only with people who may use it.', ['connection' => $connection->name], 422);
             }
         }
@@ -135,7 +175,7 @@ class ConnectionSensitivity
      */
     public function mayOpenFilesOf(Thread $thread, ?User $person): bool
     {
-        return $this->sensitiveUsesOf($thread)->every(fn (Connection $connection): bool => $person !== null && $this->access->mayUse($person, $connection));
+        return $this->sensitiveUsesOf($thread)->every(fn (Connection $connection): bool => $person !== null && $this->access->isFor($person, $connection));
     }
 
     /**
@@ -175,7 +215,7 @@ class ConnectionSensitivity
      */
     private function sensitiveUsesOf(Thread $source): Collection
     {
-        return Connection::query()->where('is_sensitive', true)
+        return Connection::withTrashed()->where('is_sensitive', true)
             ->whereIn('id', ThreadConnectionUse::query()->where('root_thread_id', $source->root_thread_id ?? $source->id)->select('connection_id'))->get();
     }
 
@@ -196,7 +236,22 @@ class ConnectionSensitivity
      */
     private function blocked(Thread $root, Connection $connection): Collection
     {
-        return $this->threadAccess->peopleWhoCanSee($root)->get()->reject(fn (User $person): bool => $this->access->mayUse($person, $connection))->values();
+        return $this->threadAccess->peopleWhoCanSee($root)->get()->reject(fn (User $person): bool => $this->access->isFor($person, $connection))->values();
+    }
+
+    /**
+     * Who still sees a team thread after it became private: everybody the connection was chosen for, or, when it is for
+     * everyone, the people who took part.
+     *
+     * @return Collection<int, User>
+     */
+    private function peopleWhoKeep(Thread $root, Connection $connection, ?User $person): Collection
+    {
+        $tookPart = ThreadParticipant::query()->whereIn('thread_id', $this->familyIds($root))->pluck('user_id')->push($person?->id)->filter()->all();
+
+        return $this->threadAccess->peopleWhoCanSee($root)
+            ->when($connection->access === Access::Everyone, fn ($people) => $people->whereKey($tookPart))
+            ->get()->filter(fn (User $member): bool => $this->access->isFor($member, $connection))->values();
     }
 
     /**
@@ -217,7 +272,13 @@ class ConnectionSensitivity
             return true;
         }
 
+        $keep = $this->peopleWhoKeep($root, $connection, $person);
         $root->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $ownerId])->save();
+
+        foreach ($keep->where('id', '!=', $ownerId) as $member) {
+            ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $member->id]);
+        }
+
         app(ThreadSharing::class)->syncSandboxKeys($root);
         ThreadPageRevision::bump($root->id);
 

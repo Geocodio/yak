@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Services\Connections;
+
+use App\DataTransferObjects\TurnSpeaker;
+use App\Models\Connection;
+use App\Models\PendingSteeringMessage;
+use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
+use App\Models\User;
+use App\Services\Stacks\StackText;
+use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
+use Illuminate\Support\Str;
+
+/**
+ * Goes on with the work of a thread after a person answered a connection card: the turn that asked has ended, so Yak
+ * starts a new one with a short text of its own. It carries the accounts of the person whose request asked for the
+ * connection only while the last word in the thread is theirs, else it runs in nobody's name. The text goes the way of
+ * a message between threads: into a running turn of the same person, else after the running turn and behind the
+ * messages that wait. A card sends it once because only the press that closes it comes here.
+ */
+class ConnectionReadyTurn
+{
+    private const string SEND_KEY = 'connection-ready-';
+
+    public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access) {}
+
+    public function start(ThreadConnectionRequest $card): void
+    {
+        $card->refresh();
+        $thread = Thread::query()->withoutGlobalScopes()->find($card->thread_id);
+
+        if ($thread === null || ! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
+            return;
+        }
+
+        $connection = $card->connection()->withTrashed()->firstOrFail();
+        $text = StackText::connectionReady($connection->name);
+        $sendKey = self::SEND_KEY . $card->id;
+        $active = ThreadTurns::activeTurn($thread);
+        $waiting = PendingSteeringMessage::queuedRequestsFor($thread)->get();
+        $person = $this->personOf($card, $thread);
+
+        try {
+            // The next message of the same person takes the news along, and no turn of its own starts. It is only the news:
+            // when that message is withdrawn, it reaches the turn of somebody else.
+            if ($person !== null && $waiting->first()?->author_user_id === $person->id) {
+                $this->turns->steer($thread, Str::before($text, ' Go on'), null, null, source: 'system', sendKey: $sendKey, isQueueOnly: true);
+
+                return;
+            }
+
+            // It reaches a running turn only when that turn works in the same name; otherwise it starts the next turn.
+            $requester = $active === null ? null : $this->requesters->for($thread);
+            $joins = $active !== null && ($requester === null ? $person === null && TurnRequester::of($active)->isNobody() : $requester->id === $person?->id);
+            $request = $this->turns->steer($thread, $text, null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($person));
+        } catch (ThreadNotOwnedByYak) {
+            return;
+        }
+
+        // A paused or blocked thread keeps the text waiting until it goes on, and a message that waits goes first.
+        if ($active === null && $waiting->isEmpty()) {
+            $this->queue->startNext($thread, requestId: $request->id);
+        }
+    }
+
+    /**
+     * Whether a waiting request still speaks for its author at the moment it starts: what was true when the card was
+     * answered can change while the text waits. True for every request that does not come from a card.
+     */
+    public function speaksForItsAuthor(PendingSteeringMessage $request, Thread $thread): bool
+    {
+        if ($request->source !== PendingSteeringMessage::STACK_SOURCE || $request->author_user_id === null || ! str_starts_with((string) $request->send_key, self::SEND_KEY)) {
+            return true;
+        }
+
+        $card = ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::SEND_KEY));
+
+        return $card !== null && $this->personOf($card, $thread)?->id === $request->author_user_id;
+    }
+
+    /**
+     * The person whose request asked for the connection, when that person still may write in the thread and may use the
+     * connection, and either answered the card or asked for the last turn of the thread. The answer of another person
+     * never lends their accounts to what somebody else wrote meanwhile.
+     */
+    private function personOf(ThreadConnectionRequest $card, Thread $thread): ?User
+    {
+        $person = $card->user_id === null ? null : User::query()->find($card->user_id);
+        $connection = $card->connection()->withTrashed()->firstOrFail();
+
+        if ($person === null || ! $this->threadAccess->canDrive($person, $thread) || ! $this->access->mayUse($person, $connection)) {
+            return null;
+        }
+
+        return $card->decided_by_user_id === $person->id || $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
+    }
+}

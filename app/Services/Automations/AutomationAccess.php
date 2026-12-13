@@ -3,38 +3,49 @@
 namespace App\Services\Automations;
 
 use App\Models\Automation;
-use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Who sees and who changes an automation. One on a shared account is visible to the team, one on a personal
- * account only to the person who turned it on and to admins. The person who turned it on and admins may change it.
+ * Who sees and who changes an automation. One on a shared account is visible to the team. One on a personal account
+ * is visible to the person it acts for; an admin sees only its name and its switch, and may turn it off and delete it.
  */
 class AutomationAccess
 {
     public function __construct(private readonly ThreadAccess $threads) {}
 
     /**
+     * Everything the person may see in a list, also when it is only a name: {@see mayReadDetails()} says which.
+     *
      * @param  Builder<Automation>  $query
      * @return Builder<Automation>
      */
     public function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
-            return $query->where(fn (Builder $inner) => $inner->where('is_draft', false)->orWhere('created_by_user_id', $user->id));
-        }
-
-        $personalAccounts = ClaudeAccount::query()->whereNotNull('owner_user_id')->select('id');
-
         return $query->where(fn (Builder $inner) => $inner
             ->where('created_by_user_id', $user->id)
-            ->orWhere(fn (Builder $team) => $team->where('is_draft', false)->where(fn (Builder $shared) => $shared->whereNull('claude_account_id')->orWhereNotIn('claude_account_id', $personalAccounts))));
+            ->orWhere(fn (Builder $team) => $team->where('is_draft', false)->when(! $user->isAdmin(), fn (Builder $open) => $open->where('is_private', false))));
     }
 
+    public function mayReadDetails(Automation $automation, User $user): bool
+    {
+        return ! $automation->is_private || $automation->created_by_user_id === $user->id;
+    }
+
+    /**
+     * Whether the person may change it, try it and turn it on. Nobody can do that with something they may not read.
+     */
     public function canChange(Automation $automation, User $user): bool
+    {
+        return $this->canStop($automation, $user) && $this->mayReadDetails($automation, $user);
+    }
+
+    /**
+     * Whether the person may turn it off and delete it.
+     */
+    public function canStop(Automation $automation, User $user): bool
     {
         if ($user->isAdmin() || $automation->created_by_user_id === $user->id) {
             return true;

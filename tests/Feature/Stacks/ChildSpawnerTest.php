@@ -68,7 +68,7 @@ it('creates a stack task for the turn machinery', function () {
     $parent = stackParent();
     $run = TaskRun::factory()->create(['thread_id' => $parent->id, 'driver_user_id' => $driver->id]);
 
-    $child = app(ChildSpawner::class)->spawn($parent, 'helper', 'Do the thing.', ThreadKind::General, null, $run);
+    $child = app(ChildSpawner::class)->spawn($parent, 'helper', 'Do the thing.', ThreadKind::General, null, $run, requester: $driver);
     $task = YakTask::query()->where('thread_id', $child->id)->sole();
 
     expect($task->source)->toBe(YakTask::SOURCE_STACK)
@@ -117,7 +117,7 @@ it('records the human actor as creator and first-turn driver', function () {
         ->and($child->claude_account_id)->toBe($parent->claude_account_id);
 });
 
-it('keeps the root owner as creator for agent spawns', function () {
+it('keeps the root owner as creator for agent spawns, and works for nobody without a requester', function () {
     $owner = User::factory()->create();
     $driver = User::factory()->create();
     $parent = stackParent(['owner_user_id' => $owner->id]);
@@ -125,7 +125,8 @@ it('keeps the root owner as creator for agent spawns', function () {
 
     $child = app(ChildSpawner::class)->spawn($parent, 'helper', 'Do it.', ThreadKind::General, null, $run);
 
+    // Who drove the turn says nothing about who wrote its text, so without a requester the sub-thread works for nobody.
     expect($child->created_by_user_id)->toBe($owner->id)
         ->and($child->spawned_by_task_run_id)->toBe($run->id)
-        ->and(YakTask::query()->where('thread_id', $child->id)->sole()->started_by_user_id)->toBe($driver->id);
+        ->and(YakTask::query()->where('thread_id', $child->id)->sole()->started_by_user_id)->toBeNull();
 });

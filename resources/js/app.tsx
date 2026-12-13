@@ -58,21 +58,23 @@ router.on('networkError', () => {
 });
 
 /**
- * The method of the visit currently in flight. Validation errors on a form
+ * The last GET visit that a person started. Validation errors on a form
  * submit are rendered inline by `useForm`, but a GET visit -- a filter, a
  * sort, a period switch -- has no form to render them, so without this the
  * request silently bounces back and the control looks dead. A reload in the
  * background (deferred data, a poll) repeats the errors of the last submit and
  * stays quiet.
  */
-let inFlightMethod: string = 'get';
+let lastGetVisitId: string | null = null;
 
 router.on('before', (event) => {
-    inFlightMethod = event.detail.visit.async ? 'background' : event.detail.visit.method;
+    if (!event.detail.visit.async && event.detail.visit.method === 'get') {
+        lastGetVisitId = event.detail.visit.id;
+    }
 });
 
 router.on('error', (event) => {
-    if (inFlightMethod !== 'get') {
+    if (event.detail.visitId !== lastGetVisitId) {
         return;
     }
 

@@ -61,6 +61,8 @@ final class AppEmbedRoutes
         // The line pills of a review: public images that show nothing about a pull request.
         'review-pills.show',
         'threads.pull-requests.show',
+        // The card that asks the owner of a private thread to publish the commits that wait.
+        'threads.pull-request.store',
 
         'threads.clarification-answers.store',
         'threads.open-questions.answer',

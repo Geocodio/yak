@@ -3,12 +3,14 @@
 use App\Enums\RunnerState;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Models\Artifact;
 use App\Models\Device;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Support\Facades\Process;
@@ -128,8 +130,7 @@ test('a changed file collapses, and its header opens the editor in Everything mo
     $bytes = "<?php\n\$size = 2;\nreturn \$size;\n";
     $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="thread-dock-toggle-files"]')
         ->assertPresent('[data-testid="changes-diff-viewer"]')
         ->click('[data-testid="changes-file-header"] button[aria-label="Collapse file"]')
         ->assertMissing('[data-testid="changes-diff-viewer"]')
@@ -158,8 +159,7 @@ test('the Overview shows a preview link that opens in a new tab', function () {
 test('the header menu keeps only what has no other home and the composer menu offers a sub-thread', function () {
     $thread = layoutThread();
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="thread-menu"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="thread-menu"]')
         ->assertMissing('[data-testid="thread-menu-add-sub-thread"]')
         ->assertMissing('[data-testid="thread-menu-teleport"]')
         ->assertMissing('[data-testid="thread-menu-share"]')
@@ -168,8 +168,7 @@ test('the header menu keeps only what has no other home and the composer menu of
         ->assertPresent('[data-testid="thread-menu-delete"]')
         ->assertNoJavaScriptErrors();
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="composer-plus-menu"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="composer-plus-menu"]')
         ->click('[data-testid="composer-add-sub-thread"]')
         ->assertVisible('[data-testid="stack-add-dialog"]')
         ->assertNoJavaScriptErrors();
@@ -183,8 +182,7 @@ test('Everything shows the full tree with a changed badge, View diff returns to 
     $bytes = "<?php\n\$size = 2;\nreturn \$size;\n";
     $sandboxes->queueExecResult(Process::result(strlen($bytes) . "\n" . base64_encode($bytes) . "\n-\n"));
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="thread-dock-toggle-files"]')
         ->assertAttribute('[data-testid="files-view"]', 'data-mode', 'changed')
         ->click('[data-testid="files-mode-everything"]')
         ->assertAttribute('[data-testid="files-view"]', 'data-mode', 'everything')
@@ -202,6 +200,41 @@ test('Everything shows the full tree with a changed badge, View diff returns to 
         ->assertNoJavaScriptErrors();
 });
 
+test('an open panel stays in the address when a refresh that started before it ends', function () {
+    $thread = layoutThread();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $page = visit(route('threads.show', $thread))->resize(1440, 900);
+    waitUntilPresent($page, '[data-testid="thread-dock-toggle-files"]');
+
+    // Holds the next refresh back until the panel is open.
+    $isHeld = $page->script('(async () => {
+        const { send, setRequestHeader } = XMLHttpRequest.prototype;
+        XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+            this.isRefresh ||= name.toLowerCase() === "x-inertia";
+            setRequestHeader.call(this, name, value);
+        };
+        XMLHttpRequest.prototype.send = function (body) {
+            if (this.isRefresh && window.sendHeldRefresh === undefined) {
+                window.sendHeldRefresh = () => send.call(this, body);
+            } else {
+                send.call(this, body);
+            }
+        };
+        for (let attempt = 0; attempt < 300 && window.sendHeldRefresh === undefined; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return window.sendHeldRefresh !== undefined;
+    })()');
+    expect($isHeld)->toBeTrue();
+
+    $page->click('[data-testid="thread-dock-toggle-files"]')->assertScript('location.hash', '#panel=files');
+    Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => Artifact::SHARED_ROLE, 'filename' => 'report.html', 'disk_path' => 'demo/report.html']);
+    $page->script('window.sendHeldRefresh()');
+    $page->wait(1.5)->assertScript('location.hash', '#panel=files');
+
+    reloadUntilPresent($page, '[data-testid="files-view"]')->assertNoJavaScriptErrors();
+});
+
 test('Files opens in Everything mode when the thread has no changes', function () {
     $sandboxes = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandboxes);
@@ -209,8 +242,7 @@ test('Files opens in Everything mode when the thread has no changes', function (
     $thread->diff()->delete();
     $sandboxes->queueExecResult(Process::result("f\t3\tother.txt\0"));
 
-    visit(route('threads.show', $thread))->resize(1440, 900)
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread))->resize(1440, 900), '[data-testid="thread-dock-toggle-files"]')
         ->assertAttribute('[data-testid="files-view"]', 'data-mode', 'everything')
         ->assertPresent('[data-testid="files-panel"]')
         ->click('[data-testid="files-mode-changed"]')

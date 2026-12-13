@@ -21,7 +21,7 @@ A thread preview runs the app's dev server inside the thread's own sandbox, so i
 
 The primary repository needs a `.yak/preview.yml` that says which port the app listens on, how to start it (`cold_start`) and which path answers when it is ready (`health_probe_path`). See [Repository config](repo-config.md#previewyml) for every key. Only the primary repository is read. Extra repositories of a [multi-repo thread](multi-repo.md) do not contribute.
 
-If the file is missing, the panel says "Tell Yak how to run this app" with a sample file and an "Ask Claude to add it" button. If the file has errors, the panel says "The preview file is not valid" and shows what is wrong.
+If the file is missing, the panel says "Tell Yak how to run this app" with a sample file and an "Ask Yak to add it" button. If the file has errors, the panel says "The preview file is not valid" and shows what is wrong.
 
 ### Open the preview
 
@@ -50,7 +50,7 @@ A sandbox woken for a preview counts toward the awake limit (8 host-wide, 4 per 
 | Waking your preview | The sandbox is waking. | Wait. |
 | Starting the dev server | `cold_start` is running. | Wait. The panel shows the dev server output. |
 | Waiting for a free sandbox | You are at your awake sandbox limit. | Wait, or stop another thread. |
-| The app did not answer | The dev server started but the app did not answer on its port. | "Try again", "Ask Claude to fix it", or "Edit .yak/preview.yml". |
+| The app did not answer | The dev server started but the app did not answer on its port. | "Try again", "Ask Yak to fix it", or "Edit .yak/preview.yml". |
 | The sandbox was removed | The sandbox was destroyed after a long time without use. | "Restore preview", if you can drive the thread. |
 | This thread is closed | Closed threads do not run a preview. | Start a new thread. |
 | This thread runs on your computer | The work and dev server are on your computer. | Run the app there, or [teleport](teleport.md) the thread back to Yak. |

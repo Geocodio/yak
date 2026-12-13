@@ -21,10 +21,7 @@ import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } 
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
 import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
-import { PresenceStack } from '@/components/threads/people/PresenceStack';
-import { othersOf } from '@/threads/presence/people';
-import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
-import { useMultiplayer } from '@/threads/presence/threadPresence';
+import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
@@ -80,9 +77,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     // A sub-thread shows its own pull request; the whole family stands on the main thread.
     const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + missingPullRequests > 1;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
-    const { members, myId } = useMultiplayer(thread);
-    const live = useLiveSnapshot();
-    const followableIds = live.threadId === thread.id ? othersOf(members, myId).filter((person) => (live.state.where[person.id as number]?.spot ?? null) !== null).map((person) => person.id as number) : [];
     const [isSharing, setIsSharing] = useState(false);
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
     const [isBusy, setIsBusy] = useState(false);
@@ -94,8 +88,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isDesktop = useMediaQuery('(min-width: 1024px)');
     const isOpen = thread.status === 'open';
     const canStar = thread.parentThreadId === null;
-    // A thread on the person's computer cannot push or open a pull request from Yak.
-    const canOpenPullRequest = canDrive && isOpen && pullRequest === null && diffTotals !== null && composer.state !== 'disabled_computer';
+    // A thread on the person's computer cannot push or open a pull request from Yak. Only the owner publishes a private thread.
+    const canOpenPullRequest = canDrive && isOpen && pullRequest === null && diffTotals !== null && composer.state !== 'disabled_computer' && (!publishWarning || thread.isOwner);
     const showOpenPullRequest = isDesktop && canOpenPullRequest;
     const isHeldForCoOwner = pullRequest === null && (coOwner?.status === 'pending' || thread.pullRequestOpening?.state === 'held');
     const actions = useMemo(
@@ -131,6 +125,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         isStopped: stopped === null ? request.status.key === 'stopped' : stopped.kind === 'yak_stopped',
         failedStepLabel: null,
     };
+    const pill = headerPill(pillInput);
+    const isLongPill = (pill?.label.length ?? 0) > 12;
     const hasChannelSource = CHANNEL_SOURCES.includes(request.source.key);
     const phoneRepo = thread.repo === 'unknown' ? null : repositories.length > 1 ? `${repositories.length} repositories` : (shownRepository(thread) ?? 'No repository');
     useCommandPaletteActions(THREAD_GROUP, actions);
@@ -254,7 +250,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 <span title={thread.title}>{thread.title}</span>
                             )}
                         </h1>
-                        <StatusPill status={headerPill(pillInput)} className="max-sm:hidden" />
+                        {/* The title keeps about 16rem: where the header is narrow the pill goes to the line below, a long one sooner. */}
+                        <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
                         <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, pullRequest: hasPullRequestFamily ? null : pullRequest, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
                         <span className="contents max-sm:hidden">
                             <VisibilityBadge thread={thread} />
@@ -282,13 +279,14 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         ) : null}
                         {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
                     </div>
-                    <div className="max-sm:hidden">
-                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} request={request} parent={parent} repositories={repositories} onOpenChanges={onOpenChanges} />
+                    <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
+                        <StatusPill status={pill} className={cn('mt-0.5 hidden', isLongPill ? 'lg:@max-[70rem]:inline-flex' : 'lg:@max-[50rem]:inline-flex')} testId="thread-status-pill-below" />
+                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} request={request} parent={parent} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
                 </div>
 
                 <span className="shrink-0 empty:hidden max-sm:hidden">
-                    <PresenceStack members={members} myId={myId} variant="header" testId="thread-presence" followableIds={followableIds} followingId={following} onFollow={onFollow} />
+                    <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
                 </span>
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />

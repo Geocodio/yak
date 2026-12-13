@@ -52,7 +52,7 @@ class ThreadOpenQuestions
 
         $reply = ReplyTrailers::strip((string) ($run->last_result_event['result'] ?? ''));
         $requester = TurnRequester::of($run);
-        $isYaksOwn = $requester->user === null && in_array($requester->source, [null, ...PendingSteeringMessage::YAK_SOURCES], true);
+        $isYaksOwn = $requester->isNobody() || ($requester->user === null && in_array($requester->source, PendingSteeringMessage::YAK_SOURCES, true));
         $asksNothing = ThreadLiveQuestions::roundsInTurn($run) > 0
             || $run->task?->liveClarificationRound() !== null
             || ! str_contains(mb_substr($reply, -self::QUESTION_MARK_WINDOW), '?');

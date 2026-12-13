@@ -83,7 +83,7 @@ it('propose_automation shows a card in the thread and a person turns it on', fun
         ->and(Automation::query()->sole()->is_active)->toBeFalse()
         ->and($card)->toMatchArray(['name' => 'Nightly check', 'isActive' => false, 'canTurnOn' => true, 'triggerText' => 'Every day at 02:00 (UTC)']);
 
-    $this->actingAs($this->person)->post(route('automations.toggle', $card['id']), ['on' => true])->assertRedirect();
+    $this->actingAs($this->person)->post(route('automations.toggle', $card['id']), ['on' => true, 'revision' => $card['revision']])->assertRedirect();
 
     $automation = Automation::query()->sole();
 
@@ -156,10 +156,10 @@ it('answers with a sentence when a check names a tool that does not only read', 
 
 it('refuses to turn on a draft that is not ready or on an account that is not the person own', function () {
     $draft = Automation::factory()->create(['name' => '', 'created_by_user_id' => $this->person->id]);
-    $this->actingAs($this->person)->post(route('automations.toggle', $draft), ['on' => true])->assertSessionHasErrors('name');
+    $this->actingAs($this->person)->post(route('automations.toggle', $draft), ['on' => true, 'revision' => $draft->refresh()->revision()])->assertSessionHasErrors('name');
 
     $draft->update(['name' => 'Report', 'claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => User::factory()->create()->id])->id]);
-    $this->actingAs($this->person)->post(route('automations.toggle', $draft), ['on' => true])->assertSessionHasErrors('claude_account_id');
+    $this->actingAs($this->person)->post(route('automations.toggle', $draft), ['on' => true, 'revision' => $draft->refresh()->revision()])->assertSessionHasErrors('claude_account_id');
 
     expect($draft->refresh()->is_active)->toBeFalse();
 });

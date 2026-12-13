@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import { Minus, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { limit as limitRoute } from '@/routes/threads/stack';
+import { steppedLimit } from './steppedLimit';
 
 /** Saves the limit of sub-threads with their own sandbox that run at once. */
 export function useAwakeLimit(threadId: string, onChanged: () => void): { save: (limit: number, onDone?: () => void) => void; isSaving: boolean } {
@@ -26,11 +27,11 @@ export function AwakeLimitEditor({ current, max, isSaving, onSave, onCancel }: {
             <p className="text-[13px] font-semibold text-body">Running at the same time</p>
             <p className="text-[12px] text-muted">Sub-threads with their own sandbox take turns. Allowing more finishes the work sooner but uses more of your Claude account at once. As many as fit uses every free place and gives the next one to whoever waits longest. Research sub-threads don&apos;t count toward this.</p>
             <div className="flex items-center gap-2">
-                <button type="button" aria-label="Allow fewer at a time" disabled={isSaving || draft <= 0} onClick={() => setDraft(draft - 1)} className={stepClass} data-testid="stack-limit-decrease">
+                <button type="button" aria-label="Allow fewer at a time" disabled={isSaving || draft === 1} onClick={() => setDraft(steppedLimit(draft, -1, max))} className={stepClass} data-testid="stack-limit-decrease">
                     <Minus size={14} aria-hidden />
                 </button>
                 <span className="min-w-7 text-center text-[15px] font-semibold tabular-nums text-body" data-testid="stack-limit-value" aria-live="polite">{label}</span>
-                <button type="button" aria-label="Allow more at a time" disabled={isSaving || draft >= max} onClick={() => setDraft(draft + 1)} className={stepClass} data-testid="stack-limit-increase">
+                <button type="button" aria-label="Allow more at a time" disabled={isSaving || draft === 0} onClick={() => setDraft(steppedLimit(draft, 1, max))} className={stepClass} data-testid="stack-limit-increase">
                     <Plus size={14} aria-hidden />
                 </button>
                 <span className="text-[12px] text-muted">{draft === 0 ? 'No fixed number' : `Max ${max}`}</span>

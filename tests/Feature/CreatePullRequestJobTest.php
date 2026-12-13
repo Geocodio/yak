@@ -1656,7 +1656,7 @@ test('PR body keeps the title of a team thread out too', function () {
 });
 
 test('PR body keeps the title of a private thread out', function () {
-    $thread = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan']);
+    $thread = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan', 'publish_acknowledged_at' => now()]);
     $body = pullRequestBodyForThread($thread);
 
     expect($body)->toContain('**[Yak thread](' . route('threads.show', $thread) . ')**')
@@ -1664,7 +1664,7 @@ test('PR body keeps the title of a private thread out', function () {
 });
 
 test('PR body keeps the title of a sub-thread of a private thread out', function () {
-    $root = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan']);
+    $root = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan', 'publish_acknowledged_at' => now()]);
     $child = Thread::factory()->create(['title' => 'Secret child', 'parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
 
     expect(pullRequestBodyForThread($child))->not->toContain('Secret child');

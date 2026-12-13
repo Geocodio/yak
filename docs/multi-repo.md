@@ -47,13 +47,13 @@ Each extra repository runs the same setup as a primary one. The Environment pane
 
 ## Pull requests
 
-When Claude finishes, Yak opens one pull request in each Changes repository that changed. The pull requests link to each other and list the order to merge them in. Context repositories never get a pull request. Every branch Yak starts is named `yak/...`, also the branch of a thread that made commits without one. A private thread creates no branch and pushes nothing until its owner opens the pull request. A sub-thread in another repository opens its pull request before its sandbox is removed, and a sub-thread stays open while the family has another open pull request. Yak never merges: you review and merge each one yourself.
+When Claude finishes, Yak opens one pull request in each Changes repository that changed. The pull requests link to each other and list the order to merge them in. Context repositories never get a pull request. Every branch Yak starts is named `yak/...`, also the branch of a thread that made commits without one. A private thread pushes nothing until its owner publishes it. See [private threads](threads.md#sharing-and-private-threads). A sub-thread in another repository opens its pull request before its sandbox is removed, and a sub-thread stays open while the family has another open pull request. Yak never merges: you review and merge each one yourself.
 
 The PRs panel appears when a thread has more than one repository or more than one pull request. For each pull request it shows:
 
 - The repository, pull request number, and state (Open, Merged or Closed).
 - A CI badge (CI passing, CI failing or CI running) with a passed-over-total count. Expand it to see each check, and the output excerpt for a failing one.
-- "Ask Claude to fix", shown when CI is failing. It sends Claude the failure to work on.
+- "Ask Yak to fix", shown when CI is failing. It sends Claude the failure to work on.
 - A line such as "Merge after acme/api#41" when one pull request depends on another.
 
 The thread header shows one button, "4 pull requests", with a dot for each state. It opens the same list in merge order, with **Open all in GitHub** (only pull requests that are still open) and **Copy links**. The list is the same on the main thread and on each sub-thread. Pull requests of a thread you cannot open are left out. The sidebar rows show the numbers too.
@@ -62,7 +62,7 @@ Pull requests are listed under "Merge order". The order is a suggestion: Claude 
 
 Repositories with no pull request (for example Context repositories) are listed under the pull requests with a note.
 
-![The PRs panel with two pull requests, one with failing CI and an Ask Claude to fix button](screenshot-pull-requests-panel.png)
+![The PRs panel with two pull requests, one with failing CI and an Ask Yak to fix button](screenshot-pull-requests-panel.png)
 
 ### CI retries
 

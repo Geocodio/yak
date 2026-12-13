@@ -13,10 +13,16 @@ export const PRIVATE_PUBLISH_MESSAGE =
 export function PrivatePublishGate({
     required,
     onConfirm,
+    title = PRIVATE_PUBLISH_TITLE,
+    message = PRIVATE_PUBLISH_MESSAGE,
+    confirmLabel = 'Open PR anyway',
     children,
 }: {
     required: boolean;
     onConfirm: () => void;
+    title?: string;
+    message?: string;
+    confirmLabel?: string;
     children: (open: () => void) => ReactNode;
 }) {
     const [isOpen, setIsOpen] = useState(false);
@@ -33,16 +39,16 @@ export function PrivatePublishGate({
                 <Dialog
                     open
                     onOpenChange={(open) => !open && setIsOpen(false)}
-                    title={PRIVATE_PUBLISH_TITLE}
+                    title={title}
                     data-testid="private-publish-dialog"
                     footer={
                         <div className="flex items-center justify-end gap-2">
                             <Button variant="tertiary" onClick={() => setIsOpen(false)}>Cancel</Button>
-                            <Button variant="primary" onClick={confirm} data-testid="private-publish-confirm">Open PR anyway</Button>
+                            <Button variant="primary" onClick={confirm} data-testid="private-publish-confirm">{confirmLabel}</Button>
                         </div>
                     }
                 >
-                    <p className="text-[13px]">{PRIVATE_PUBLISH_MESSAGE}</p>
+                    <p className="text-[13px]">{message}</p>
                 </Dialog>
             )}
         </>

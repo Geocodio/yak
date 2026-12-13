@@ -5,7 +5,6 @@ namespace App\Services\Automations;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\AutomationTrigger;
-use App\Enums\TurnMessageKind;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Connection;
@@ -55,12 +54,6 @@ class AutomationToolRouter implements YakToolRouter
             return new YakToolResult(true, 'propose_automation needs a name, what to do and a trigger of time, call or check.');
         }
 
-        $existing = Automation::query()->where('thread_id', $thread->id)->where('name', $name)->latest('id')->first();
-
-        if ($existing !== null && ! $existing->is_draft) {
-            return new YakToolResult(true, "A person has turned on \"{$name}\" already, so only a person can change it, on the Automations page. Say what to change there.");
-        }
-
         $repository = isset($input['repo']) && is_string($input['repo']) ? $input['repo'] : null;
 
         if ($repository !== null && ! Repository::query()->selectable()->where('slug', $repository)->where('is_active', true)->exists()) {
@@ -82,8 +75,7 @@ class AutomationToolRouter implements YakToolRouter
         $schedule = is_array($input['schedule'] ?? null) ? $input['schedule'] : null;
         $names = array_values(array_filter(array_map(fn (mixed $name): string => trim((string) $name), (array) ($input['tell'] ?? []))));
         $people = $this->people($names);
-        $automation = $existing ?? new Automation(['thread_id' => $thread->id, 'allowed_writes' => []]);
-        $automation->fill([
+        $proposed = [
             'name' => $name,
             'prompt' => (string) $input['what'],
             'trigger' => $trigger,
@@ -97,13 +89,31 @@ class AutomationToolRouter implements YakToolRouter
             'check' => $check,
             'repository' => $repository,
             'tell_user_ids' => $people->modelKeys(),
-        ])->save();
+        ];
+
+        // A person may turn the draft on at this moment: under the lock it is either still a draft, or theirs.
+        $isChange = DB::transaction(function () use ($thread, $name, $proposed): ?bool {
+            $existing = Automation::query()->where('thread_id', $thread->id)->where('name', $name)->latest('id')->lockForUpdate()->first();
+
+            if ($existing !== null && ! $existing->is_draft) {
+                return null;
+            }
+
+            ($existing ?? new Automation(['thread_id' => $thread->id, 'allowed_writes' => []]))->fill($proposed)->save();
+
+            return $existing !== null;
+        });
+
+        if ($isChange === null) {
+            return new YakToolResult(true, "A person has turned on \"{$name}\" already, so only a person can change it, on the Automations page. Say what to change there.");
+        }
+
         ThreadPageRevision::bump($thread->id);
 
         $found = $people->flatMap(fn (User $user): array => [mb_strtolower($user->name), mb_strtolower($user->email)])->all();
         $unknown = array_filter($names, fn (string $name): bool => ! in_array(mb_strtolower($name), $found, true));
 
-        return new YakToolResult(false, "The draft \"{$name}\" " . ($existing === null ? 'is' : 'was changed and is') . ' on the card in this conversation. It does nothing until a person turns it on there.'
+        return new YakToolResult(false, "The draft \"{$name}\" " . ($isChange ? 'was changed and is' : 'is') . ' on the card in this conversation. It does nothing until a person turns it on there.'
             . ($unknown === [] ? '' : ' Yak knows nobody called ' . implode(', ', $unknown) . ', so they will not be told. Say so, and use the email address when you know it.'));
     }
 
@@ -152,6 +162,7 @@ class AutomationToolRouter implements YakToolRouter
     private function finish(Thread $thread, array $input): YakToolResult
     {
         $run = $thread->isRoot() ? $this->runOf($thread) : null;
+        $run = in_array($run?->thread_id, [null, $thread->id], true) ? $run : null;
         $turn = ThreadTurns::activeTurn($thread);
 
         // The turn of a person in the thread never ends a run that still waits behind it.
@@ -170,49 +181,27 @@ class AutomationToolRouter implements YakToolRouter
         return $root->automation_run_id === null ? null : AutomationRun::query()->with('automation')->find($root->automation_run_id);
     }
 
+    /**
+     * The limits of an automation follow its message: they hold in every turn of its threads and of any thread its
+     * message moved to, until a person asks for a turn of their own. When the run of the message is not found, no write is allowed.
+     */
     private function refuseUnallowedWrite(Thread $thread, YakToolCall $call): ?YakToolResult
     {
-        $run = $this->runOf($thread->rootThread());
+        $turn = ThreadTurns::activeTurn($thread);
 
-        if ($run === null || $this->isAskedByAPersonAfter($run, $thread)) {
+        if (! ($turn === null ? $thread->isOfAutomation() : TurnRequester::keepsAutomationLimits($turn))) {
             return null;
         }
 
         $tool = (string) ($call->input['tool'] ?? '');
         $connection = Connection::query()->where('slug', (string) ($call->input['connection'] ?? ''))->first();
+        $message = $turn === null ? null : ThreadTurnMessage::query()->where('task_run_id', $turn->id)->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->oldest('id')->first();
+        $run = $message?->send_key === null ? $this->runOf($thread->rootThread()) : AutomationRun::ofSendKey($message->send_key);
 
-        if ($connection === null || $this->toolKind->isRead($connection, $tool) || in_array(ConnectionToolKind::writeName($connection, $tool), $run->automation->allowed_writes, true)) {
+        if ($connection === null || $this->toolKind->isRead($connection, $tool) || in_array(ConnectionToolKind::writeName($connection, $tool), $run?->allowedWrites() ?? [], true)) {
             return null;
         }
 
         return new YakToolResult(true, "{$tool} changes something in {$connection->name}. This automation was not allowed to do that.");
-    }
-
-    /**
-     * Whether the turn is a request that a person wrote in the thread after the automation's work had ended. The run's
-     * own turn, also while it waits behind others, a late report of a sub-thread and the sub-threads themselves keep the
-     * limits of the automation.
-     */
-    private function isAskedByAPersonAfter(AutomationRun $run, Thread $thread): bool
-    {
-        $turn = ThreadTurns::activeTurn($thread);
-
-        if ($thread->isChild() || $turn === null) {
-            return false;
-        }
-
-        // A run that still waits for its turn has done nothing yet: the one before it is the work that ended.
-        $lastRun = $run->hasBegunBy($turn) ? $run : AutomationRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->latest('id')->first();
-
-        if ($lastRun?->finished_at === null || $turn->started_at->lt($lastRun->finished_at)) {
-            return false;
-        }
-
-        $request = TurnRequester::requestMessage($turn);
-
-        // The first turn of the automation, and a new try of it, stores no text of its own.
-        return $request?->author_user_id !== null
-            && $request->source !== PendingSteeringMessage::AUTOMATION_SOURCE
-            && ThreadTurnMessage::query()->where('task_run_id', $turn->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->value('text') !== null;
     }
 }

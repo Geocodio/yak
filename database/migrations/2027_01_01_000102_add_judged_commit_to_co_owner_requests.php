@@ -13,5 +13,12 @@ return new class extends Migration
                 $table->string('judged_commit_sha')->nullable();
             });
         }
+
+        // The row whose branch the request judged; null for a request that the task's own pull request job made.
+        if (Schema::hasTable('co_owner_requests') && ! Schema::hasColumn('co_owner_requests', 'thread_repository_id')) {
+            Schema::table('co_owner_requests', function (Blueprint $table): void {
+                $table->unsignedBigInteger('thread_repository_id')->nullable();
+            });
+        }
     }
 };

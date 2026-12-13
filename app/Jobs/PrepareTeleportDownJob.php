@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\PushRightNotTaken;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TeleportError;
 use App\Models\Teleport;
@@ -41,7 +42,7 @@ class PrepareTeleportDownJob implements ShouldQueue
                 $this->release(5);
             }
         } catch (Throwable $exception) {
-            $isKnown = $exception instanceof TeleportError || $exception instanceof SandboxCommandFailed;
+            $isKnown = $exception instanceof TeleportError || $exception instanceof SandboxCommandFailed || $exception instanceof PushRightNotTaken;
             $teleports->fail($teleport->refresh(), $exception instanceof TeleportError ? $exception->errorCode : 'teleport_failed', $isKnown ? $exception->getMessage() : 'Preparing the thread for your computer failed.');
             report($exception);
         }

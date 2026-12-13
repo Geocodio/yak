@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { composerModeState } from './composerMode.ts';
 
-test('shows the switch with the multiplayer layer and starts on Ask Claude', () => {
+test('shows the switch with the multiplayer layer and starts on Ask Yak', () => {
     assert.deepEqual(composerModeState({ isLayerOn: true, mode: 'ask', disabled: false }), { hasModeSwitch: true, isComment: false });
     assert.deepEqual(composerModeState({ isLayerOn: false, mode: 'ask', disabled: false }), { hasModeSwitch: false, isComment: false });
 });

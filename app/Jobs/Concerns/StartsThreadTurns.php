@@ -92,11 +92,12 @@ trait StartsThreadTurns
 
             $thread->forceFill(['append_system_prompt' => YakPromptBuilder::threadSystemPrompt($this->task, $thread)])->save();
 
-            $driverId = $this->task->author_user_id ?? $this->task->started_by_user_id;
-            $driver = $driverId === null ? null : User::query()->find($driverId);
             $answeredRound = $this->task->clarificationAnswersAwaitingResume();
             $shownText = $answeredRound === null ? null : YakPromptBuilder::clarificationAnswersShownText($this->task);
-            $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $answeredRound === null ? TurnSpeaker::forTask($this->task) : TurnSpeaker::forAnsweredRound($answeredRound));
+            $speaker = $answeredRound === null ? TurnSpeaker::forTask($this->task) : TurnSpeaker::forAnsweredRound($answeredRound);
+            $driverId = $this->task->source === YakTask::SOURCE_STACK ? $speaker->user?->id : $this->task->author_user_id ?? $this->task->started_by_user_id;
+            $driver = $driverId === null ? null : User::query()->find($driverId);
+            $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $speaker);
 
             // The turn starter names a run by whether the thread has run before; the job knows which kind of turn it wrote.
             if ($run->kind !== $kind) {

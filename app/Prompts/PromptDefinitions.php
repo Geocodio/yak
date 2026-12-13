@@ -32,7 +32,7 @@ class PromptDefinitions
                 'description' => "Sent as the system prompt for every Yak task run. Sets scope and safety rules (minimal diffs, testing, commit format, visual capture) and appends channel-specific rules and the repo's own agent instructions. A review or setup run writes no code and gets a short version: wrap rules for threads in `isThread`.",
                 'category' => 'high_touch',
                 'type' => 'system',
-                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest'],
+                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest', 'isHeldPrivate'],
             ],
             'personality' => [
                 'view' => 'prompts.personality',
@@ -141,7 +141,7 @@ class PromptDefinitions
             'tasks-preview-setup' => [
                 'view' => 'prompts.tasks.preview-setup',
                 'label' => 'Preview setup',
-                'description' => 'Sent when someone clicks "Ask Claude to add it" or "Ask Claude to fix it" on a thread preview. Carries the full preview.yml schema and a definition of done: write the file, run cold_start in the sandbox, confirm the app answers on the health probe path.',
+                'description' => 'Sent when someone clicks "Ask Yak to add it" or "Ask Yak to fix it" on a thread preview. Carries the full preview.yml schema and a definition of done: write the file, run cold_start in the sandbox, confirm the app answers on the health probe path.',
                 'category' => 'advanced',
                 'type' => 'task',
                 'variables' => ['situation'],

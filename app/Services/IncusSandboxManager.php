@@ -5,19 +5,16 @@ namespace App\Services;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\TemplateSnapshotRef;
-use App\Enums\ConnectionKind;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
-use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\Connections\LinearConnectionRow;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -891,8 +888,7 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * Push the host MCP config into the sandbox. A server with the same name as an active connection is left out once
-     * that connection has read its tools: only then does the connection serve it without a token in the sandbox. Linear is always left out, because its host entry holds a token. Linear is a connection, so it is never written here.
+     * Push the host MCP config into the sandbox, without the servers that a connection replaces: {@see McpServerReader::reachingSandbox()}.
      */
     public function pushMcpConfig(string $containerName): void
     {
@@ -902,13 +898,9 @@ class IncusSandboxManager implements SandboxShell
             return;
         }
 
-        app(LinearConnectionRow::class)->ensure();
         $config = json_decode((string) file_get_contents($mcpConfigPath), true);
-        $replaced = Connection::query()->where('is_active', true)->get(['name', 'slug', 'kind', 'tools'])
-            ->filter(fn (Connection $connection): bool => $connection->kind === ConnectionKind::Linear || ($connection->tools ?? []) !== [])
-            ->flatMap(fn (Connection $connection): array => [Str::lower($connection->name), Str::lower($connection->slug)]);
         $servers = is_array($config) && is_array($config['mcpServers'] ?? null) ? $config['mcpServers'] : [];
-        $kept = array_filter($servers, fn (string $name): bool => ! $replaced->contains(Str::lower($name)), ARRAY_FILTER_USE_KEY);
+        $kept = Arr::only($servers, app(McpServerReader::class)->reachingSandbox(array_map(strval(...), array_keys($servers))));
 
         if (count($kept) === count($servers)) {
             $this->pushMcpConfigFile($containerName, $mcpConfigPath);

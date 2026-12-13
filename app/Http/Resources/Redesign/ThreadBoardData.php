@@ -15,6 +15,7 @@ use App\Models\ThreadWalkthrough;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Stacks\StackListing;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -215,6 +216,7 @@ final class ThreadBoardData
             $pullRequest !== null && $pullRequest['ciStatus'] === 'failing' => ['failed', 'Checks failed'],
             $pullRequest !== null && $pullRequest['ciStatus'] === 'pending' => ['checks', 'Checks are running'],
             $pullRequest !== null => ['ready', 'Ready to merge'],
+            $child->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE && in_array($listed, ['done', 'waiting'], true) => ['waiting', 'Waits for the owner to publish'],
             $listed === 'done' => ['done', 'Done'],
             $listed === 'queued' => ['waiting', 'Waits for a free place'],
             $listed === 'starting' => ['starting', 'Starting'],

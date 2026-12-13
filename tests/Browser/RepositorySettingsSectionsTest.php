@@ -47,8 +47,7 @@ it('saves the default repository switch at once without the save bar', function 
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 
-    visit(route('repos.edit', $repository))
-        ->click('[role="switch"][aria-label="Default repository"]')
+    clickWhenReady(visit(route('repos.edit', $repository)), '[role="switch"][aria-label="Default repository"]')
         ->wait(1)
         ->assertMissing('[data-testid="section-save-bar"]')
         ->assertNoJavascriptErrors();
@@ -64,8 +63,7 @@ it('turns PR review on without queueing the open PRs when the box is unticked', 
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 
-    visit(settingsUrl($repository, 'review'))
-        ->click('[role="switch"][aria-label="Review pull requests"]')
+    clickWhenReady(visit(settingsUrl($repository, 'review')), '[role="switch"][aria-label="Review pull requests"]')
         ->assertVisible('[data-testid="review-open-prs-checkbox"]')
         ->click('[data-testid="review-open-prs-checkbox"]')
         ->click('[data-testid="review-turn-on-confirm"]')
@@ -84,8 +82,7 @@ it('queues the open PRs when the box stays ticked', function () {
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 
-    visit(settingsUrl($repository, 'review'))
-        ->click('[role="switch"][aria-label="Review pull requests"]')
+    clickWhenReady(visit(settingsUrl($repository, 'review')), '[role="switch"][aria-label="Review pull requests"]')
         ->click('[data-testid="review-turn-on-confirm"]')
         ->wait(1)
         ->assertNoJavascriptErrors();
@@ -115,8 +112,7 @@ it('puts a switch back and says so when the save fails', function () {
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 
-    visit(route('repos.edit', $repository))
-        ->click('[role="switch"][aria-label="Default repository"]')
+    clickWhenReady(visit(route('repos.edit', $repository)), '[role="switch"][aria-label="Default repository"]')
         ->wait(1.5)
         ->assertSee('Something went wrong on the server.')
         ->assertAttribute('[role="switch"][aria-label="Default repository"]', 'aria-checked', 'false');

@@ -106,13 +106,19 @@ export type ConnectionRequest = {
     connection: string;
     personName: string | null;
     isForViewer: boolean;
-    canDecide: boolean;
+    canAllow: boolean;
+    canDecline: boolean;
+    /** Who must do what, for a viewer who cannot allow it. */
+    whoCanAllow: string | null;
     othersCount: number;
     signInUrl: string | null;
 };
 
-export type AutomationCard = {
+/** Without more than its name for a viewer who may not read what it does: an automation on the personal account of somebody else. */
+export type AutomationCard = { id: string; name: string; isActive: true; url: string } | {
     id: string;
+    /** Goes back with "Turn on", which is refused when the draft changed since. */
+    revision: string;
     name: string;
     trigger: 'time' | 'call' | 'check';
     triggerText: string;

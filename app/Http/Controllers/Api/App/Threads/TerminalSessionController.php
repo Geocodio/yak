@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\App\Threads;
 
 use App\DataTransferObjects\TerminalSessionResult;
+use App\Exceptions\PushRightNotTaken;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Thread;
@@ -21,6 +22,7 @@ class TerminalSessionController extends Controller
         ThreadActionRefused::THREAD_OWNED_BY_DEVICE => [409, 'This thread runs on a computer.'],
         ThreadActionRefused::SANDBOX_DESTROYED => [409, 'The sandbox was removed. Restore it to open a shell.'],
         ThreadActionRefused::NO_SANDBOX => [409, 'This thread has no sandbox yet.'],
+        PushRightNotTaken::CODE => [503, PushRightNotTaken::SENTENCE],
     ];
 
     /**

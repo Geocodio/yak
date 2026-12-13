@@ -233,6 +233,8 @@ class YakTask extends Model
     /**
      * Failed tasks Yak stopped itself that nobody has had to unstick: no pull
      * request, own branch, inside the recovery window, automatic budget left.
+     * A failed turn of a sub-thread has its own tries (ChildOutcomeRecorder), and
+     * after them a person decides, so such a task stays out.
      *
      * @param  Builder<covariant YakTask>  $query
      * @return Builder<covariant YakTask>
@@ -245,6 +247,7 @@ class YakTask extends Model
             ->where('mode', TaskMode::Fix)
             ->where('targets_external_pr', false)
             ->whereNull('pr_url')
+            ->whereDoesntHave('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->whereNotNull('parent_thread_id')->whereNull('taken_over_at'))
             ->where('auto_recovery_count', '<', (int) config('yak.self_recovery.max_attempts'))
             ->whereRaw('COALESCE(completed_at, updated_at) >= ?', [now()->subHours((int) config('yak.self_recovery.window_hours'))]);
     }

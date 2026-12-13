@@ -24,8 +24,7 @@ it('asks before leaving the Auto-approval section with an unsaved level', functi
     fakeYakFiles([]);
     $this->actingAs(User::factory()->create());
 
-    visit(route('repos.approvals.show', $repository))
-        ->click('[data-testid="approvals-level-3"]')
+    clickWhenReady(visit(route('repos.approvals.show', $repository)), '[data-testid="approvals-level-3"]')
         ->assertVisible('[data-testid="section-nav-approvals"] [aria-label="Unsaved changes"]')
         ->click('[data-testid="section-nav-general"]')
         ->assertVisible('[data-testid="leave-guard-confirm"]')

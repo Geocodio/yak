@@ -7,6 +7,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Http\Resources\ThreadOriginData;
@@ -25,6 +26,7 @@ use App\Models\ThreadDiff;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\ConnectionToolKind;
@@ -114,12 +116,14 @@ it('a joint test that keeps failing asks the person after two send-backs', funct
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn')->andReturnNull()->byDefault();
     [$parent, $plan, $api] = wiredPlan();
-    $plan->forceFill(['joint_test_state' => JointTestState::Running])->save();
+    $test = jointTestTurn($parent);
     $part = fn (): ThreadPlanPart => ThreadPlanPart::query()->where('child_thread_id', $api->id)->sole();
 
     foreach ([1, 2] as $round) {
         $answer = reportJointTestFailure($parent);
         expect($answer)->toContain('Sent back to Api')->and($part()->send_backs)->toBe($round);
+        $test->update(['turn_state' => TurnState::Completed]);
+        $test = jointTestTurn($parent);
         $api->refresh()->forceFill(['queued_for_slot_at' => null])->save();
         PendingSteeringMessage::query()->delete();
         TaskRun::query()->where('thread_id', $api->id)->update(['turn_state' => TurnState::Completed]);
@@ -158,7 +162,7 @@ it('two reports at once cannot pass the send-back limit', function () {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn')->andReturnNull()->byDefault();
     [$parent, $plan, $api] = wiredPlan();
-    $plan->forceFill(['joint_test_state' => JointTestState::Running])->save();
+    jointTestTurn($parent);
     ThreadPlanPart::query()->where('child_thread_id', $api->id)->update(['send_backs' => 1]);
 
     $claims = [
@@ -173,8 +177,9 @@ it('the joint test restarts only when the sent-back part has pushed something ne
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn')->andReturnNull()->byDefault();
     [$parent, $plan, $api] = wiredPlan();
-    $plan->forceFill(['joint_test_state' => JointTestState::Running])->save();
+    $test = jointTestTurn($parent);
     reportJointTestFailure($parent);
+    $test->update(['turn_state' => TurnState::Completed]);
     $api->refresh();
     TaskRun::query()->where('thread_id', $api->id)->update(['turn_state' => TurnState::Completed]);
     PendingSteeringMessage::query()->delete();
@@ -193,7 +198,7 @@ it('the joint test restarts only when the sent-back part has pushed something ne
     app(StackProgress::class)->check($api->id);
 
     expect($plan->refresh()->joint_test_state)->toBe(JointTestState::Running)
-        ->and(TaskRun::query()->where('thread_id', $parent->id)->count())->toBe(1)
+        ->and(TaskRun::query()->where('thread_id', $parent->id)->count())->toBe(2)
         ->and(ThreadPlanPart::query()->whereNotNull('sent_back_at')->count())->toBe(0);
 });
 
@@ -271,19 +276,21 @@ it('a continued automation run speaks only through its result message', function
     $automationRun = AutomationRun::factory()->create(['state' => AutomationRunState::Running]);
     $thread = Thread::factory()->create(['automation_run_id' => $automationRun->id, 'owner_user_id' => $creator->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
-    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed, 'source' => 'automation']);
     $push = Mockery::mock(ThreadPush::class);
     $push->shouldReceive('send')->never();
     app()->instance(ThreadPush::class, $push);
 
     app(PushTurnFinished::class)->handleCompleted(new TurnCompleted($run));
 
-    $automationRun->update(['state' => AutomationRunState::Result]);
+    // The turn that a person asks for in the same thread tells them when it is done, also while the run goes on.
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed, 'source' => 'automation']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'What is in it?', 'author_user_id' => $creator->id, 'source' => 'thread']);
     $push = Mockery::mock(ThreadPush::class);
     $push->shouldReceive('send')->once();
     app()->instance(ThreadPush::class, $push);
 
-    app(PushTurnFinished::class)->handleCompleted(new TurnCompleted($run->refresh()));
+    app(PushTurnFinished::class)->handleCompleted(new TurnCompleted($run));
 });
 
 it('a thread that an automation started shows the source key and a plain label', function () {

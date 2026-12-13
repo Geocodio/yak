@@ -34,7 +34,7 @@ final class StackData
      *     isRoot: bool,
      *     parent: ?array{id: string, name: string, title: string},
      *     children: list<array{id: string, name: string, title: string, kind: string, model: ?string, effort: ?string, state: string, step: ?string, resultSummary: ?string, branch: ?string, repo: ?string, pullRequestUrl: ?string, ciStatus: ?string, filesChanged: ?int, queued: bool, messagesPaused: bool, takenOver: bool, canOverride: bool}>,
-     *     limit: array{current: int, max: int, awake: int, waiting: int},
+     *     limit: array{current: int, max: int, oneMore: ?int, awake: int, waiting: int},
      *     maxChildren: int,
      *     models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>,
      *     parentAccountName: ?string,
@@ -134,13 +134,15 @@ final class StackData
     }
 
     /**
-     * @return array{current: int, max: int, awake: int, waiting: int}
+     * @return array{current: int, max: int, oneMore: ?int, awake: int, waiting: int}
      */
     public static function limit(Thread $root): array
     {
         return [
             'current' => $root->child_awake_limit,
-            'max' => app(ChildAwakeLimit::class)->maximum($root),
+            'max' => $max = app(ChildAwakeLimit::class)->maximum($root),
+            // Null when no higher number exists: "as many as fit" is 0, so one more than it would be a limit of one.
+            'oneMore' => $root->child_awake_limit > 0 && $root->child_awake_limit < $max ? $root->child_awake_limit + 1 : null,
             'awake' => app(ChildAwakeLimit::class)->awakeCount($root),
             'waiting' => Thread::query()->withoutGlobalScopes()
                 ->where('parent_thread_id', $root->id)

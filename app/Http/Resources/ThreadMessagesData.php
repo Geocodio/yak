@@ -15,6 +15,7 @@ use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Stacks\StackText;
 use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\RunnerRecovery;
@@ -131,12 +132,18 @@ final class ThreadMessagesData
 
             $text = $isRetry ? '' : ($steer !== null ? $steer->text : ($row->text ?? (string) $run->task?->description));
             $references = array_values(array_filter(array_column($attachments, 'reference')));
+            // Only the stored source says that an automation wrote it. A prompt row with text of its own is a person who pressed "Keep going".
+            $isAutomationRun = $channelSource === PendingSteeringMessage::AUTOMATION_SOURCE && ($row->kind !== TurnMessageKind::Prompt || $row->text === null);
 
-            $author = $isChannelSteer
+            if ($isAutomationRun) {
+                $text = StackText::line($text);
+            }
+
+            $author = $isAutomationRun ? self::author($run->task) : ($isChannelSteer
                 ? self::channelReply($channelSource) + self::author(null, $authorName)
                 : (($run->task !== null && $firstRunIds->contains($run->id))
                     ? self::author($run->task, $run->task->author?->name, $run->task->author_name, $run->driver?->name, $run->task->startedBy?->name)
-                    : self::author(null, $run->driver?->name));
+                    : self::author(null, $run->driver?->name)));
 
             $reviewFeedback = $isRetry ? null : ($steer !== null ? $steer->review_feedback : ($row->review_feedback ?? ($firstRunIds->contains($run->id) ? $run->task?->review_feedback : null)));
 
@@ -176,7 +183,7 @@ final class ThreadMessagesData
                 // The assembled prompt on task_runs is never shown; it carries Yak's own notes.
                 'text' => $text,
                 ...$author,
-                'author' => $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName'], $row->author_user_id),
+                'author' => $isAutomationRun ? null : $person($thread->hasSharedWork() ? $row->author : null, $authorName ?? $author['authorName'], $row->author_user_id),
                 'isRetry' => $isRetry,
                 'retryNumber' => $isRetry ? TaskRun::query()->where('yak_task_id', $run->yak_task_id)->where('kind', TaskRunKind::Retry)->where('id', '<=', $run->id)->whereNotIn('id', $firstRunIds)->count() : null,
                 'model' => $steer !== null ? $steer->model : $run->model,
@@ -386,6 +393,8 @@ final class ThreadMessagesData
         $attachments = array_values($files->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all());
 
         $references = array_values(array_filter(array_column($attachments, 'reference')));
+        $isAutomationRun = $task->source === PendingSteeringMessage::AUTOMATION_SOURCE;
+        $text = $isAutomationRun ? StackText::line((string) $task->description) : (string) $task->description;
         $email = $task->source === 'email' ? self::emailBlocks((string) $task->description, $references) : null;
 
         $message = [
@@ -394,9 +403,9 @@ final class ThreadMessagesData
             'decision' => null,
             'channelCard' => $task->channel_card === null ? null : self::channelCard($task->channel_card),
             'uuid' => null,
-            'text' => (string) $task->description,
-            ...($author = self::author($task, $task->author?->name, $task->author_name, $task->startedBy?->name)),
-            'author' => $person($isShared ? $task->author : null, $author['authorName'], $task->author_user_id),
+            'text' => $text,
+            ...($author = $isAutomationRun ? self::author($task) : self::author($task, $task->author?->name, $task->author_name, $task->startedBy?->name)),
+            'author' => $isAutomationRun ? null : $person($isShared ? $task->author : null, $author['authorName'], $task->author_user_id),
             'isRetry' => false,
             'retryNumber' => null,
             'model' => null,
@@ -409,7 +418,7 @@ final class ThreadMessagesData
             'sentAt' => $task->created_at?->toIso8601String() ?? '',
             'readAfterSequence' => null,
             'bodyHtml' => $email === null
-                ? AttachmentReferences::linkInHtml(Markdown::toHtml((string) $task->description), $references)
+                ? AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references)
                 : $email['noteHtml'] . ($email['forwarded'] === null ? '' : "\n<hr>\n" . $email['forwarded']['bodyHtml']),
             'attachments' => $attachments,
             'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),

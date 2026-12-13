@@ -5,8 +5,11 @@ namespace App\Jobs\AfterTurn;
 use App\Contracts\SandboxShell;
 use App\DataTransferObjects\AgentRunResult;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -30,6 +33,8 @@ class FinishRepositoryTurnJob extends FinishThreadTurnJob
         }
 
         app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);
+        app(UnpushedCommits::class)->push($this->task->thread()->withoutGlobalScopes()->firstOrFail());
+        app(RepositoryCiRetry::class)->afterTurn(TaskRun::query()->findOrFail($this->taskRunId));
     }
 
     protected function reportFailure(string $message, ?\Throwable $cause = null): void

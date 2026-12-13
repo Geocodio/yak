@@ -76,7 +76,7 @@ it('keeps the error in the card when the repository became inactive', function (
     $thread = threadWithoutRepository();
     $this->actingAs(User::factory()->create());
 
-    $page = visit("/threads/{$thread->public_id}")->click('[data-testid="repository-option"]:first-child');
+    $page = clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="repository-option"]:first-child');
     Repository::where('slug', 'acme/web')->update(['is_active' => false]);
 
     $page->click('[data-testid="repository-start"]')
@@ -122,8 +122,7 @@ it('cancels the request from the card', function () {
     $thread = threadWithoutRepository();
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="repository-cancel"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="repository-cancel"]')
         ->click('[data-testid="repository-cancel-confirm"]')
         ->assertMissing('[data-testid="card-repository-question"]')
         ->assertNoJavaScriptErrors();
@@ -147,8 +146,7 @@ it('starts work in another repository picked from the full list', function () {
     Repository::factory()->create(['slug' => 'acme/other', 'is_active' => true]);
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="repository-other"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="repository-other"]')
         ->assertDisabled('[data-testid="repository-start"]')
         ->select('[data-testid="repository-other-select"]', 'acme/other')
         ->assertSeeIn('[data-testid="repository-start"]', 'Start in acme/other')
@@ -165,7 +163,7 @@ it('keeps the card, the error and Another repository when the only offered repos
     Repository::factory()->create(['slug' => 'acme/other', 'is_active' => true]);
     $this->actingAs(User::factory()->create());
 
-    $page = visit("/threads/{$thread->public_id}")->click('[data-testid="repository-option"]:first-child');
+    $page = clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="repository-option"]:first-child');
     Repository::where('slug', 'acme/web')->update(['is_active' => false]);
 
     $page->click('[data-testid="repository-start"]')
@@ -234,8 +232,7 @@ it('starts in several repositories: the first pick is the main one and the other
     $thread = threadWithoutRepository(['acme/web', 'acme/api']);
     $this->actingAs(User::factory()->create());
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="repository-option"]:nth-child(2)')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="repository-option"]:nth-child(2)')
         ->click('[data-testid="repository-option"]:nth-child(1)')
         ->assertSeeIn('[data-testid="repository-start"]', 'Start in acme/api and 1 more')
         ->assertSeeIn('[data-testid="repository-hint"]', 'acme/api is the main repository')

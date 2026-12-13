@@ -56,8 +56,7 @@ test('a private thread shows the started-on-your-computer subtext and the owner 
     $thread = Thread::factory()->private($owner)->create();
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="share-button"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="share-button"]')
         ->assertSee('A thread started on your computer is private to you until you share it.')
         ->click('[data-testid="share-mode-people"]')
         ->assertSeeIn('[data-testid="share-role-' . $owner->id . '"]', 'Owner')
@@ -71,8 +70,7 @@ test('the dialog lists people and the secret warning from the transcript', funct
     openedSecretFile($thread, '/repo/.env');
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="share-button"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="share-button"]')
         ->assertVisible('[data-testid="share-dialog"]')
         ->assertVisible('[data-testid="share-secret-warning"]')
         ->assertSeeIn('[data-testid="share-secret-warning"]', '/repo/.env')
@@ -88,8 +86,7 @@ test('choosing People I pick and two people shares and the teammate then sees th
     $thread = Thread::factory()->private($owner)->create();
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="share-button"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="share-button"]')
         ->click('[data-testid="share-mode-people"]')
         ->click('[data-testid="share-person-' . $first->id . '"]')
         ->click('[data-testid="share-person-' . $second->id . '"]')
@@ -112,8 +109,7 @@ test('Everyone on the team flips the badge to Shared', function () {
     $thread = Thread::factory()->private($owner)->create();
     $this->actingAs($owner);
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="share-button"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="share-button"]')
         ->click('[data-testid="share-mode-everyone"]')
         ->click('[data-testid="share-submit"]')
         ->assertMissing('[data-testid="share-dialog"]')
@@ -137,8 +133,7 @@ test('a failed save shows the error and keeps Private', function () {
         }
     });
 
-    visit('/threads/' . $thread->public_id)
-        ->click('[data-testid="share-button"]')
+    clickWhenReady(visit('/threads/' . $thread->public_id), '[data-testid="share-button"]')
         ->click('[data-testid="share-mode-everyone"]')
         ->click('[data-testid="share-submit"]')
         ->assertVisible('[data-testid="share-error"]')
@@ -156,8 +151,7 @@ test('phone width 390: dialog fits and scrolls', function () {
     openedSecretFile($thread, '/repo/.env');
     $this->actingAs($owner);
 
-    $page = visit('/threads/' . $thread->public_id)->on()->mobile()
-        ->click('[data-testid="thread-menu"]')
+    $page = clickWhenReady(visit('/threads/' . $thread->public_id)->on()->mobile(), '[data-testid="thread-menu"]')
         ->click('[data-testid="thread-menu-share"]')
         ->click('[data-testid="share-mode-people"]')
         ->assertVisible('[data-testid="share-submit"]')

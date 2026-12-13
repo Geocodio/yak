@@ -8,6 +8,7 @@ use App\Enums\ConnectionAccess;
 use App\Enums\ThreadSource;
 use App\Models\Automation;
 use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\ConnectionCall;
 use App\Models\ConnectionCredential;
@@ -63,14 +64,18 @@ trait SeedsDemoSettings
 
     private function automations(Connection $analytics): void
     {
-        $report = Automation::factory()->active()->time()->create(['name' => 'Weekly invite report', 'prompt' => 'Read the invite numbers and tell me what changed this week.', 'schedule' => ['every' => 'weekday', 'at' => '08:00'], 'tell_user_ids' => [$this->jane->id], 'created_by_user_id' => $this->jane->id, 'repository' => 'acme-app']);
-        $deploy = Automation::factory()->active()->call()->create(['name' => 'Triage a failed deploy', 'prompt' => 'Read the failed deploy and tell the team what broke.', 'tell_user_ids' => [$this->priya->id, $this->sam->id], 'created_by_user_id' => $this->priya->id]);
+        $team = ClaudeAccount::query()->whereNull('owner_user_id')->value('id');
+        $report = Automation::factory()->active()->time()->create(['name' => 'Weekly invite report', 'prompt' => 'Read the invite numbers and tell me what changed this week.', 'schedule' => ['every' => 'weekday', 'at' => '08:00'], 'tell_user_ids' => [$this->jane->id], 'created_by_user_id' => $this->jane->id, 'repository' => 'acme-app', 'claude_account_id' => $team]);
+        $deploy = Automation::factory()->active()->call()->create(['name' => 'Triage a failed deploy', 'prompt' => 'Read the failed deploy and tell the team what broke.', 'tell_user_ids' => [$this->priya->id, $this->sam->id], 'created_by_user_id' => $this->priya->id, 'claude_account_id' => $team]);
         $watch = Automation::factory()->active()->check()->create([
-            'name' => 'Watch the error rate', 'prompt' => 'The error rate went up. Find the cause.', 'tell_user_ids' => [$this->sam->id], 'created_by_user_id' => $this->sam->id,
+            'name' => 'Watch the error rate', 'prompt' => 'The error rate went up. Find the cause.', 'tell_user_ids' => [$this->sam->id], 'created_by_user_id' => $this->sam->id, 'claude_account_id' => $team,
             'check' => ['connectionId' => $analytics->id, 'tool' => 'read_report', 'arguments' => ['report' => 'errors'], 'path' => 'total', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 100, 'window' => 5]],
             'check_state' => ['lastReading' => 132, 'lastCheckedAt' => $this->start->addMinutes(55)->toIso8601String()],
         ]);
         Automation::factory()->create(['name' => 'Monthly cost summary', 'prompt' => 'Summarise last month cost.', 'schedule' => ['every' => 'month', 'at' => '09:00', 'dayOfMonth' => 1], 'tell_user_ids' => [$this->jane->id], 'created_by_user_id' => $this->jane->id, 'is_draft' => false, 'paused_reason' => 'Billing needs somebody to sign in again.']);
+
+        // Without an account it runs on Priya's own one, so the others see only its name.
+        Automation::factory()->active()->time()->create(['name' => 'My review list', 'prompt' => 'List the pull requests that wait for me.', 'created_by_user_id' => $this->priya->id]);
 
         foreach ([[$report, 'Invites rose by a fifth'], [$deploy, 'The deploy failed on a missing setting'], [$watch, 'Errors rose to 132, above the limit of 100']] as $index => [$automation, $headline]) {
             foreach (range(0, 7) as $run) {
@@ -86,7 +91,7 @@ trait SeedsDemoSettings
                 $automationRun = AutomationRun::factory()->create([
                     'automation_id' => $automation->id, 'thread_id' => $thread?->id, 'reason' => $index === 0 ? AutomationRunReason::Time : ($index === 1 ? AutomationRunReason::Call : AutomationRunReason::Check),
                     'started_at' => $startedAt, 'finished_at' => $startedAt->addMinutes(2), 'state' => $state, 'headline' => $state === AutomationRunState::Result ? $headline : null,
-                    'reading' => $index === 2 ? [38, 44, 41, 52, 47, 58, 63, 132][$run] : null,
+                    ...$automation->readingColumns($index === 2 ? [38, 44, 41, 52, 47, 58, 63, 132][$run] : null),
                 ]);
                 $thread?->forceFill(['automation_run_id' => $automationRun->id])->save();
             }

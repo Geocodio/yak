@@ -24,6 +24,7 @@ use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
+use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Illuminate\Support\Collection;
@@ -115,7 +116,9 @@ class ThreadMessageSender
 
         // Recording and then opening the PR publishes a private conversation, so it needs the same acknowledgement as Open PR.
         if ($input->intent === 'record_walkthrough_and_open_pr') {
+            app(OpenPullRequest::class)->assertMayPublish($thread, $user);
             ThreadPublishGuard::assertAcknowledged($thread, $input->acknowledgedPrivatePublish);
+            ThreadPublishGuard::acknowledge($thread);
         }
 
         $head = $input->intent === null && $input->noteSet === null && ! ClearCommand::matches($input->text) ? $thread->headTask() : null;

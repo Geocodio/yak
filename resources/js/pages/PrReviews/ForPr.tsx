@@ -43,7 +43,7 @@ function RunMeta({ run, modelLabels }: { run: PrReviewRun; modelLabels: Record<s
         formatWhen(run.startedAt),
         run.commit !== null ? <span key="c">commit <span className="font-mono">{run.commit}</span></span> : null,
         run.model === null ? null : (modelLabels[run.model] ?? run.model),
-        run.stepCount > 0 ? `${run.stepCount} steps` : null,
+        run.stepCount > 0 ? `${run.stepCount} ${run.stepCount === 1 ? 'step' : 'steps'}` : null,
         run.durationSeconds > 0 ? formatDuration(run.durationSeconds) : null,
         run.costUsd > 0 ? formatCost(run.costUsd) : null,
     ].filter((part) => part !== null);

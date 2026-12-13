@@ -18,8 +18,7 @@ it('lets an admin change the settings of a connection in place', function () {
     $connection = connectionWithTools();
     $this->actingAs(User::factory()->admin()->create());
 
-    visit(route('connections.index'))
-        ->click('[data-testid="connection-toggle-analytics"]')
+    clickWhenReady(visit(route('connections.index')), '[data-testid="connection-toggle-analytics"]')
         ->click('[role="switch"][aria-label="Analytics holds sensitive data"]')
         ->wait(1)
         ->click('button[aria-pressed="false"]:has-text("Create report")')
@@ -35,8 +34,7 @@ it('asks for the people when access changes to chosen people', function () {
     $person = User::factory()->create(['name' => 'Priya Shah']);
     $this->actingAs(User::factory()->admin()->create());
 
-    visit(route('connections.index'))
-        ->click('[data-testid="connection-toggle-analytics"]')
+    clickWhenReady(visit(route('connections.index')), '[data-testid="connection-toggle-analytics"]')
         ->click('button:has-text("Chosen people")')
         ->wait(1)
         ->assertSee('Who may use Analytics')
@@ -53,8 +51,7 @@ it('shows a member the settings without the controls to change them', function (
     connectionWithTools();
     $this->actingAs(User::factory()->create());
 
-    visit(route('connections.index'))
-        ->click('[data-testid="connection-toggle-analytics"]')
+    clickWhenReady(visit(route('connections.index')), '[data-testid="connection-toggle-analytics"]')
         ->assertSee('Who may use it')
         ->assertMissing('[data-testid="connection-add"]')
         ->assertMissing('[role="switch"]')

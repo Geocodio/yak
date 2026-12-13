@@ -4,7 +4,7 @@ namespace App\Models;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
-use App\Models\Concerns\RecordsCheckTimes;
+use App\Models\Concerns\HasCommitChecks;
 use App\Services\Stacks\StackProgress;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
@@ -60,10 +60,10 @@ class ThreadRepository extends Model
     /** Under the sandbox user's home, the one place the runner user can create directories. */
     public const EXTRAS_ROOT = '/home/yak/extras';
 
+    use HasCommitChecks;
+
     /** @use HasFactory<ThreadRepositoryFactory> */
     use HasFactory;
-
-    use RecordsCheckTimes;
 
     protected $guarded = [];
 
@@ -166,6 +166,39 @@ class ThreadRepository extends Model
     public function hasEnded(): bool
     {
         return in_array($this->pull_request_state, ['merged', 'closed'], true);
+    }
+
+    /** Whether the ended pull request already had this commit. True when nobody knows its last commit, so the same work never gets a second one. */
+    public function endedWith(string $commitSha): bool
+    {
+        return $this->hasEnded() && in_array($this->pull_request_head_sha ?? $this->last_pushed_sha, [null, $commitSha], true);
+    }
+
+    /**
+     * Takes the ended pull request off the row and off the task, because a later commit never reaches it. Everything that
+     * opens a pull request, or keeps the thread open for one, then sees work without one. The task keeps the time it
+     * opened one, which says that its next commits need one too.
+     */
+    private function leavePullRequest(): void
+    {
+        YakTask::query()->where('thread_id', $this->thread_id)->where('pr_url', $this->pull_request_url)
+            ->update(['pr_url' => null, 'pr_number' => null, 'pr_merged_at' => null, 'pr_closed_at' => null]);
+
+        $this->forceFill([
+            'pull_request_url' => null,
+            'pull_request_number' => null,
+            'pull_request_state' => null,
+            'pull_request_title' => null,
+            'pull_request_closed_at' => null,
+            'pull_request_opened_at' => null,
+            'pull_request_reviews' => null,
+            'pull_request_mergeable_state' => null,
+            'pull_request_head_sha' => null,
+            'additions' => null,
+            'deletions' => null,
+            'changed_files' => null,
+            'ci_retry_count' => 0,
+        ]);
     }
 
     /** The workspace is scratch space for files: it has no branch, no pull request and no change totals. */

@@ -18,6 +18,7 @@ use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -55,6 +56,38 @@ function sandboxExecCommands(SandboxManager $sandboxes): Collection
 {
     return collect($sandboxes->calls)->where('operation', 'exec')->map(fn ($call) => implode(' ', $call['arguments']['command']));
 }
+
+it('pushes a repository whose pull request was merged only when it has later commits', function (string $head, ?int $number, int $pushCount) {
+    Queue::fake();
+    [$thread, , $web] = publishFixture();
+    $sandboxes = app(SandboxManager::class);
+    $web->forceFill(['branch' => 'yak/rename', 'pull_request_url' => 'https://github.com/acme/web/pull/9', 'pull_request_number' => 9, 'pull_request_state' => 'merged', 'pull_request_head_sha' => 'aaa'])->save();
+
+    foreach (['', '1', $head, '', $head] as $output) {
+        $sandboxes->queueExecResult(Process::result($output));
+    }
+
+    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+
+    expect($web->refresh()->pull_request_number)->toBe($number)
+        ->and(sandboxExecCommands($sandboxes)->filter(fn ($command) => str_contains($command, ' push ')))->toHaveCount($pushCount);
+})->with([
+    'nothing new' => ['aaa', 9, 0],
+    'a later commit' => ['bbb', null, 1],
+]);
+
+it('opens the pull request that waited for the owner when its commit passed CI before', function () {
+    Queue::fake();
+    [$thread, , $web] = publishFixture();
+    $head = '0123456789abcdef0123456789abcdef01234567';
+    $web->forceFill(['branch' => 'yak/rename', 'last_pushed_sha' => $head, 'last_commit_sha' => $head, 'ci_status' => 'passing'])->save();
+    queueRepoAnswers(app(SandboxManager::class), '', '1');
+
+    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+
+    expect($web->refresh()->ci_status)->toBe('passing');
+    Queue::assertPushed(OpenRepositoryPullRequestJob::class, fn (OpenRepositoryPullRequestJob $job): bool => $job->threadRepositoryId === $web->id);
+});
 
 it('pushes only changes repos that have commits and assigns a branch', function () {
     Queue::fake();
@@ -154,9 +187,9 @@ it('never opens a pull request for a context repo', function () {
     expect($docs->refresh()->pull_request_url)->toBeNull();
 });
 
-it('requires the primary pull request acknowledgement for a private thread', function () {
+it('waits until the owner of a private thread agreed to publish', function () {
     Queue::fake();
-    [$thread, $primary, $web] = publishFixture();
+    [$thread, , $web] = publishFixture();
     $thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id])->save();
     $web->forceFill(['branch' => 'yak/rename'])->save();
     mockGitHub(null, 1);
@@ -165,9 +198,20 @@ it('requires the primary pull request acknowledgement for a private thread', fun
     $run();
     expect($web->refresh()->pull_request_url)->toBeNull();
 
-    $primary->forceFill(['pull_request_url' => 'https://github.com/acme/api/pull/1', 'pull_request_number' => 1, 'pull_request_state' => 'open'])->save();
+    ThreadPublishGuard::acknowledge($thread);
     $run();
     expect($web->refresh()->pull_request_number)->toBe(9);
+});
+
+it('holds a later pull request of the primary repository of a private thread until the owner agreed', function () {
+    Queue::fake();
+    [$thread, $primary] = publishFixture();
+    $thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id])->save();
+    app()->instance(GitHubAppService::class, Mockery::mock(GitHubAppService::class)->shouldNotReceive('createPullRequest')->getMock());
+
+    (new OpenRepositoryPullRequestJob($primary->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+
+    expect($primary->refresh()->pull_request_url)->toBeNull();
 });
 
 it('records the review facts from the pull request response and queues a mergeability refresh', function () {

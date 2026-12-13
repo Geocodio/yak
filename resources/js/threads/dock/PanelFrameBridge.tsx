@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useRef } from 'react';
 import { isTypingTarget } from '@/commandPalette/shortcuts';
-import type { FrameMessage } from './panelFrame';
+import { isPanelFrameUrl, leavePage, type FrameMessage } from './panelFrame';
 
 /** Tells the page that holds the frame something; same origin only. */
 export function tellPanelHost(message: FrameMessage): void {
@@ -12,10 +13,13 @@ export function tellPanelHost(message: FrameMessage): void {
 const OPEN_SURFACES = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 /**
- * Runs inside the frame of the side panel. Links that leave the thread open in the top window, Escape closes the panel
- * when nothing inside the frame used it, and the page's own keys work while the focus is in the frame.
+ * Runs inside the frame of the side panel. Links that leave the thread open in the top window, Escape goes back from an
+ * open output and then closes the panel when nothing inside the frame used it, and the page's own keys work while the
+ * focus is in the frame.
  */
-export function PanelFrameBridge({ threadId }: { threadId: string }) {
+export function PanelFrameBridge({ threadId, onBack }: { threadId: string; /** Goes back to the conversation; null while it shows. */ onBack: (() => void) | null }) {
+    const goBack = useRef(onBack);
+    goBack.current = onBack;
     useEffect(() => {
         tellPanelHost({ source: 'yak-panel-frame', type: 'thread', threadId });
     }, [threadId]);
@@ -30,17 +34,22 @@ export function PanelFrameBridge({ threadId }: { threadId: string }) {
             if (url.origin !== window.location.origin || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
                 return;
             }
-            if (anchor.target === '_blank') {
+            // A link to a place on this page stays in the frame.
+            if (anchor.target === '_blank' || (url.hash !== '' && url.pathname + url.search === window.location.pathname + window.location.search)) {
                 return;
             }
             event.preventDefault();
             event.stopPropagation();
-            window.top?.location.assign(url.href);
+            leavePage(url.href);
         };
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 if (!event.defaultPrevented && document.querySelector(OPEN_SURFACES) === null && !isTypingTarget(event.target as HTMLElement | null)) {
-                    tellPanelHost({ source: 'yak-panel-frame', type: 'close' });
+                    if (goBack.current !== null) {
+                        goBack.current();
+                    } else {
+                        tellPanelHost({ source: 'yak-panel-frame', type: 'close' });
+                    }
                 }
 
                 return;
@@ -58,8 +67,18 @@ export function PanelFrameBridge({ threadId }: { threadId: string }) {
         // Capture, so a link handled by a component further down still opens in the top window.
         document.addEventListener('click', onClick, true);
         document.addEventListener('keydown', onKeyDown);
+        // A visit to another page, such as the new thread form, needs the full window. Reloads and sibling tabs stay.
+        const stopVisits = router.on('before', ({ detail: { visit } }) => {
+            if (visit.method !== 'get' || visit.prefetch || visit.url.pathname === window.location.pathname || isPanelFrameUrl(visit.url.href, '')) {
+                return;
+            }
+            leavePage(visit.url.href);
+
+            return false;
+        });
 
         return () => {
+            stopVisits();
             document.removeEventListener('click', onClick, true);
             document.removeEventListener('keydown', onKeyDown);
         };

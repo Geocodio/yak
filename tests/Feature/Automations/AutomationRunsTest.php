@@ -80,6 +80,22 @@ it('the same problem continues in the open thread', function () {
         ->and(Thread::query()->where('source', ThreadSource::Automation->value)->count())->toBe(1);
 });
 
+it('the same problem gets its own thread when the automation acts for somebody else, or must be private now', function (Closure $change) {
+    $first = app(AutomationRunner::class)->start($this->automation, AutomationRunReason::Time);
+    $first->update(['state' => AutomationRunState::Result, 'finished_at' => now()]);
+
+    $change($this->automation->refresh());
+    $second = app(AutomationRunner::class)->start($this->automation->refresh(), AutomationRunReason::Time);
+
+    $thread = Thread::query()->withoutGlobalScopes()->findOrFail($second->thread_id);
+    expect($second->state)->toBe(AutomationRunState::Running)->and($thread->id)->not->toBe($first->thread_id)
+        ->and($thread->owner_user_id)->toBe($this->automation->created_by_user_id)
+        ->and($thread->isPrivate())->toBe($this->automation->is_private);
+})->with([
+    'it changes hands' => [fn (Automation $automation) => $automation->forceFill(['created_by_user_id' => User::factory()->create(['name' => 'Priya Shah'])->id])->save()],
+    'it moves to a personal account' => [fn (Automation $automation) => $automation->update(['claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $automation->created_by_user_id])->id])],
+]);
+
 it('a problem continues in a closed thread only as a new thread', function () {
     $first = app(AutomationRunner::class)->start($this->automation, AutomationRunReason::Time);
     $first->update(['state' => AutomationRunState::Result, 'finished_at' => now()]);

@@ -188,8 +188,7 @@ test('the slash key focuses the changed files filter without typing a slash', fu
     ThreadDiff::factory()->for($thread)->withFiles(1)->create();
     $this->actingAs(User::factory()->create());
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->assertPresent('[data-testid="changes-pane"]')
         ->keys('[data-testid="app-shell"]', ['/'])
         ->assertScript('document.activeElement.getAttribute("aria-label")', 'Filter files')

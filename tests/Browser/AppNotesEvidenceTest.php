@@ -33,8 +33,7 @@ function evidenceAppPage(mixed $thread, mixed $person, string $theme): mixed
     test()->actingAs($person);
     $pending = visit(route('threads.show', $thread));
 
-    return ($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-preview"]')
+    return clickWhenReady(($theme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode())->resize(1300, 900), '[data-testid="thread-dock-toggle-preview"]')
         ->wait(1.5);
 }
 

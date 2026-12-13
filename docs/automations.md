@@ -11,7 +11,7 @@ Two ways lead to the same draft:
 
 A draft shows when it starts, what Yak does, what it may do without asking, and who gets told. Nothing runs yet. If Yak could not read your sentence, the form opens empty with your words in it.
 
-Press **Change** to edit every field, then **Turn on**. The automation then runs as you, on an account of yours or a shared one. Pick the account and model in the "Runs on" strip.
+Press **Change** to edit every field, then **Turn on**. The automation then runs as you, on an account of yours or a shared one. Pick the account and model in the "Runs on" strip. When the draft changed after you opened the page, Yak does not turn it on. It shows the new text and asks you to look again.
 
 ## Three ways to start
 
@@ -19,13 +19,13 @@ Press **Change** to edit every field, then **Turn on**. The automation then runs
 | --- | --- | --- |
 | At a time | Every hour, day, weekday, week or month, a time and a time zone | Yak runs at the next time in that zone. A time that does not exist on a clock change runs once. A missed time runs once, not many times. |
 | When another tool calls | Nothing | Turning it on shows a secret address once. A POST request to it starts a run, up to 30 an hour. A body over 16 KB is refused. What the tool sends reaches Yak as data from outside, never as an instruction. |
-| When a number looks wrong | A connection, a tool that only reads, where the number is in the answer, how often to check (15 minutes to 24 hours) and a rule (above, below, or moves by a percent) | Yak checks without a thread. It wakes only when the rule is met, once for each incident, and stays quiet until the number is normal again. |
+| When a number looks wrong | A connection, a tool that only reads, where the number is in the answer, how often to check (15 minutes to 24 hours) and a rule (above, below, or moves by a percent) | Yak checks without a thread. It wakes only when the rule is met, once for each incident, and stays quiet until the number is normal again. Changing the check starts again without earlier numbers. |
 
 A call automation keeps only a hash of its address. If you lose it, turn the automation off and on again to get a new one.
 
 ## What it may do
 
-An automation reads the connections you may use. A tool that changes something in a connection is refused unless you allowed it by name, when you turned the automation on or later under **Change**. Everything else in the row's "Without asking you, it may" list is what Yak will do on its own. After the run has ended, anybody who writes in its thread can ask for more, and Yak does it as their own request, also while a new run waits behind it.
+An automation reads the connections you may use. A tool that changes something in a connection is refused unless you allowed it by name, when you turned the automation on or later under **Change**. A tool that is allowed later counts from the next run; one that is taken away is refused at once. Everything else in the row's "Without asking you, it may" list is what Yak will do on its own. After the run has ended, anybody who writes in its thread can ask for more, and Yak does it as their own request, also while a new run waits behind it.
 
 ## What you see
 
@@ -36,9 +36,11 @@ Each row shows the last 24 runs as a strip, oldest on the left:
 - Red: failed. Two failed runs in a row pause the automation and tell you.
 - Outline: did not run.
 
-The same problem again adds to the thread that is already open, instead of starting a new one. **All runs** lists the newest 100. **Try it now** starts one run at once. When somebody else changed an automation that is off, only the person it acts for can run it, after turning it on again.
+The same problem again adds to the thread that is already open, instead of starting a new one. When the automation acts for somebody else since, or runs on a personal account and that thread is open to the team, it starts a new one. **All runs** lists the newest 100. **Try it now** starts one run at once, and only of the version that the page shows; it links to its thread, or says why it did not start, for example because the last run is still working. Trying a draft that a thread proposed runs it for you and leaves the draft to everybody in the thread. When somebody else changed an automation that is off, only the person it acts for can run it, after turning it on again.
 
-An automation that uses your personal account makes private threads. A shared account makes team threads. At most 1 to 48 runs start in 24 hours (4 by default). Only the person who set an automation up, or an admin, can change it. Admins see only the name and the switch of an automation on somebody else's personal account. A check on a sensitive connection always starts a private thread.
+An automation that uses your personal account makes private threads. A shared account makes team threads. At most 1 to 48 runs start in 24 hours (4 by default). Only the person who set an automation up, or an admin, can change it. The numbers of a check show only to people who may use the connection they came from. A check on a sensitive connection always starts a private thread.
+
+An automation on a personal account is private to that person. An admin sees only its name, and can turn it off or delete it, but cannot read it, change it, try it or turn it on. It becomes private as soon as its person sets a personal account as the default, and stays private when the account is removed, until its person picks a shared account.
 
 ## Built in
 

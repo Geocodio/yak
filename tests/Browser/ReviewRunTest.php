@@ -41,8 +41,7 @@ it('re-runs a failed run from its button and shows a refused re-run', function (
     config()->set('yak.channels.github.installation_id', 12345);
     seedThreeReviewRuns();
 
-    visit('/pr-reviews/for/acme/api/50')
-        ->click('[data-testid="run-rerun"]')
+    clickWhenReady(visit('/pr-reviews/for/acme/api/50'), '[data-testid="run-rerun"]')
         ->assertSee('Failed to fetch PR from GitHub.');
 });
 
@@ -91,7 +90,7 @@ it('moves between the runs of a pull request inside the full log', function () {
 
     $page = visit('/pr-reviews/for/acme/api/50');
     $page->script("window.location.hash = '#run-{$middle->public_id}'");
-    $page->click("[data-testid=\"review-run-{$middle->public_id}\"] [data-testid=\"run-full-log\"]")
+    clickWhenReady($page, "[data-testid=\"review-run-{$middle->public_id}\"] [data-testid=\"run-full-log\"]")
         ->assertSeeIn('[data-testid="transcript-run-line"]', 'Run 2 of 3')
         ->assertSee('Reading the middle diff')
         ->click('[data-testid="run-next"]')
@@ -108,7 +107,7 @@ it('does not write a step link into the address of the review page', function ()
 
     $page = visit('/pr-reviews/for/acme/api/50');
     $page->script("window.location.hash = '#run-{$middle->public_id}'");
-    $page->click("[data-testid=\"review-run-{$middle->public_id}\"] [data-testid=\"run-full-log\"]")->assertSee('Reading the middle diff');
+    clickWhenReady($page, "[data-testid=\"review-run-{$middle->public_id}\"] [data-testid=\"run-full-log\"]")->assertSee('Reading the middle diff');
 
     expect($page->script('new URL(location.href).searchParams.has("log")'))->toBeFalse();
 });

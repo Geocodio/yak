@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Services\Threads\PullRequests;
+
+use App\Channels\GitHub\AppService;
+use App\Enums\RepositoryRole;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Decides whether a CI result is about the commit that a thread's branch has on GitHub now. A result of a replaced
+ * commit says nothing about the branch, so nobody acts on it. The row keeps the answer itself (HasCommitChecks).
+ */
+class CommitChecks
+{
+    public function __construct(private readonly AppService $github) {}
+
+    /**
+     * A caller passes no commit only for an answer that Yak itself gives about the commit on the branch (a repository
+     * without checks, the CI timeout); every result that comes from a CI system names its commit.
+     *
+     * A commit that Yak did not see before is the head when a person pushed it, or when GitHub merged the default branch
+     * in. GitHub answers that, and a result that GitHub cannot confirm stays out: the CI timeout asks again later.
+     */
+    public function isAboutBranchHead(?ThreadRepository $row, ?string $commitSha): bool
+    {
+        if ($row === null || blank($commitSha) || $row->last_pushed_sha === null || $row->last_pushed_sha === $commitSha) {
+            return true;
+        }
+
+        try {
+            $head = $this->github->getBranchHeadSha((int) config('yak.channels.github.installation_id'), Repository::githubNameFor($row->repo), $this->branchOf($row));
+        } catch (\Throwable $exception) {
+            Log::channel('yak')->warning('Could not read the branch head for a CI result', ['thread_repository_id' => $row->id, 'error' => $exception->getMessage()]);
+
+            return false;
+        }
+
+        if ($head !== $commitSha) {
+            return false;
+        }
+
+        $row->forceFill(['last_pushed_sha' => $commitSha])->save();
+
+        return true;
+    }
+
+    /**
+     * The rows that wait for a result which no task waits for. A thread's primary repository belongs to its task while
+     * the task is not finished.
+     *
+     * @return Collection<int, ThreadRepository>
+     */
+    public function waitingRows(): Collection
+    {
+        $openThreads = Thread::query()->withoutGlobalScopes()->where('status', ThreadStatus::Open->value)->select('id');
+        $unfinished = [TaskStatus::Pending, TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying, TaskStatus::AwaitingCoOwner];
+
+        return ThreadRepository::query()
+            ->where('ci_status', 'running')
+            ->where(fn (Builder $query) => $query->whereNull('pull_request_state')->orWhere('pull_request_state', 'open'))
+            ->whereIn('thread_id', $openThreads)
+            ->where(fn (Builder $query) => $query->where('role', RepositoryRole::Changes)
+                ->orWhere(fn (Builder $primary) => $primary->where('role', RepositoryRole::Primary)
+                    ->whereNotIn('thread_id', YakTask::query()->whereNotNull('thread_id')->whereIn('status', $unfinished)->select('thread_id'))))
+            ->get();
+    }
+
+    /**
+     * Answers for the rows that waited too long: the result got lost on its way, or nothing checks the commit, because a
+     * workflow can skip one that changes only documents. Without an answer the pull request, the test of all parts and
+     * the message that all of it is ready would wait for ever.
+     *
+     * @return int the number of rows that got an answer
+     */
+    public function settleOverdue(): int
+    {
+        return $this->waitingRows()->filter(function (ThreadRepository $row): bool {
+            try {
+                return $this->settle($row);
+            } catch (\Throwable $exception) {
+                Log::channel('yak')->warning('Could not ask GitHub for the checks of a commit', ['thread_repository_id' => $row->id, 'error' => $exception->getMessage()]);
+
+                return false;
+            }
+        })->count();
+    }
+
+    /** The primary row of an older thread leaves its branch to the thread. */
+    public function branchOf(ThreadRepository $row): string
+    {
+        return (string) (filled($row->branch) ? $row->branch : $row->thread?->branch);
+    }
+
+    private function settle(ThreadRepository $row): bool
+    {
+        $system = Repository::query()->where('slug', $row->repo)->first()?->settings()->ciSystem();
+        $isOnGitHub = $system === 'github_actions';
+
+        // Only GitHub can say that a commit has no checks; another system gets the longest wait instead.
+        $minutes = (int) ($isOnGitHub ? config('yak.ci_timeout_minutes', 30) : config('yak.ci_max_wait_minutes', 180));
+
+        if (($row->ci_started_at ?? $row->updated_at)?->gt(now()->subMinutes($minutes)) !== false) {
+            return false;
+        }
+
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $name = Repository::githubNameFor($row->repo);
+        $runs = $isOnGitHub ? $this->github->latestCommitWorkflowRunsForBranch($installationId, $name, $this->branchOf($row)) : [];
+
+        if (array_any($runs, AppService::isUnfinishedWorkflowRun(...))) {
+            return false;
+        }
+
+        // No answer is not a pass: only GitHub can say that a commit has no checks, and only for the commit on the branch.
+        if ($runs === [] && $system !== 'none') {
+            $head = $isOnGitHub ? $this->github->getBranchHeadSha($installationId, $name, $this->branchOf($row)) : null;
+
+            if ($head === null || $head !== $row->last_pushed_sha) {
+                app(RepositoryCiRetry::class)->handleNoResult($row, $minutes);
+
+                return true;
+            }
+        }
+
+        $commitSha = $runs[0]['head_sha'] ?? null;
+        $hasPassed = array_all($runs, fn (array $run): bool => in_array($run['conclusion'], ['success', 'skipped', 'neutral'], true));
+
+        Log::channel('yak')->info('Answered for checks that never reported', ['thread_repository_id' => $row->id, 'passed' => $hasPassed, 'runs' => count($runs)]);
+
+        app(RepositoryCiRetry::class)->handleResult($row, $hasPassed, $hasPassed || $commitSha === null ? null : $this->github->getFailedCheckRunOutput($installationId, $name, $commitSha), $commitSha);
+
+        return true;
+    }
+}

@@ -17,14 +17,23 @@ Yak checks the server, lists its tools and turns on the tools that say they only
 
 Only admins see the address of a connection. A new address signs everybody out of that connection, so no token goes to a host the person did not sign in to.
 
-Servers on a private, loopback, link-local or metadata address are refused. To allow a host on your own network, list it in `YAK_CONNECTIONS_PRIVATE_HOSTS`. Yak does not follow redirects, and it refuses a name whose address changes between the check and the call.
+Servers on a private, loopback, link-local or metadata address are refused, also when the address is written inside an IPv6 address. To allow a host on your own network, list it in `YAK_CONNECTIONS_PRIVATE_HOSTS`. Yak does not follow redirects, and it refuses a name whose address changes between the check and the call.
 
 ## Whose account Yak uses
 
 - **One shared account.** Everybody's threads read with the same sign-in. An admin signs in once.
-- **Each person signs in.** Yak reads with the account of the person whose turn is running. In a sub-thread that is the person who asked for it. A turn that has no person, such as a Sentry alert, can use shared accounts only.
+- **Each person signs in.** Yak reads with the account of the person whose turn is running. In a sub-thread that is the person who wrote the text it works on: the brief, a message or an answer. A turn that has no person, such as a Sentry alert or a message from somebody without a Yak account, can use shared accounts only, also in the sub-threads it starts. The same holds for a turn that goes on with the work of two people, such as a joint test of one person that sends back the part of another.
 
 When the person has not signed in yet, the call fails with a short sentence and the thread shows a card, for example "Priya must sign in to Metabase", with a button for Priya. A person who loses access is refused at the next call.
+
+After the person signs in, or chooses **Make private and continue**, the thread goes on by itself. Yak sends the thread a short text of its own, the way it sends a message between threads:
+
+- An idle thread starts a new turn with it. A running turn of the same person receives it at once. Behind the turn or the waiting message of another person it waits for its own turn. A waiting message of the same person takes the news along instead.
+- The turn uses the accounts of the person whose request asked for the connection, as long as that person may still write in the thread and use the connection. When another person presses the button, this holds only while the last turn of the thread is of the person who asked. Yak checks this again when the turn starts. In every other case the turn runs in nobody's name. Whoever presses the button never lends their own accounts.
+- A sign-in to a personal account goes on only with the requests of the person who signed in. A sign-in to a shared account goes on with the requests of everybody who waited for it.
+- A paused or blocked thread keeps the text until it goes on. **Do not read** sends nothing.
+
+The thread shows the line "A connection is ready", never the text itself.
 
 ## Who may use it
 
@@ -34,10 +43,12 @@ When the person has not signed in yet, the call fails with a short sentence and 
 
 Turn on **Sensitive data** for a connection that holds customer or production data. Then:
 
-- The first call in a thread makes the thread private, and the thread family stays that way. Sub-threads and follow-up threads inherit the rule.
-- If people who may not use the connection can see the thread, Yak does not call. It asks on the thread: **Make private and continue** removes them, **Do not read** leaves the connection alone.
+- The first call in a thread makes the thread private, and the thread family stays that way. The person who asked and the people who took part keep it when they may use the connection. Sub-threads and follow-up threads inherit the rule.
+- If people who may not use the connection can see the thread, Yak does not call. It asks on the thread: **Make private and continue** removes them, **Do not read** leaves the connection alone. Only the owner of the thread can make it private, and only when they may use the connection. Otherwise the card says who must do what. Everybody who takes part can choose **Do not read**.
+- Threads that used the connection before you marked it as sensitive stay as they are until the next use. Yak tells you how many of them are open.
 - After that the thread can be shared only with people who may use the connection.
 - Files the thread shared with the team open only for people who may use the connection, also files shared before the read. A turn without a person, such as one started from Slack, also leaves personal accounts alone in sub-threads.
+- Removing the connection, or turning it off, opens nothing: what threads read from it stays closed to people who could not use it.
 - Yak logs every call, also the checks of an automation: who, which thread, which tool and the query, with secrets removed. The row is written before the request is sent, so a call that is cut short still shows. The result is not stored. The last uses show on the connection's row.
 - Other threads can read the text of such a thread only when everybody who sees the current thread may use the connection.
 
@@ -56,7 +67,9 @@ Yak always offers two read-only tools for other threads: `find_threads` and `rea
 
 ## Servers outside connections
 
-Servers from the host's MCP file or from the command line tool still work, but their tokens are in every sandbox and Yak cannot say who used them. They are listed at the bottom of the page. Add the same server as a connection and, once the connection has read its tools, it takes over: the old one is left out of the sandbox file.
+Servers from the host's MCP file or from the command line tool still work, but their tokens are in every sandbox and Yak cannot say who used them. The bottom of the page lists every server whose token still reaches sandboxes.
+
+Add the same server as a connection with the same name, and the old one is left out of the sandbox file. When the connection has rules of its own (sensitive data, chosen people, personal accounts or a list of allowed tools), the old one also stays out while the connection is turned off and after you remove it. To use the server of the host again, give it another name in the file. Linear without such rules is the one exception: its old entry stays until the connection has read its tools.
 
 Sentry is one of these servers. It stays a server of the host with its token in every sandbox, and a Sentry alert has no person, so the sensitive-data rule does not apply to it. Keep sensitive data out of Sentry reads, or add Sentry as a connection.
 

@@ -87,6 +87,6 @@ class StartRepositoryTurnJob implements ShouldQueue
 
         $user = User::query()->where('github_login', $this->commenterLogin)->first();
 
-        return $user === null ? TurnSpeaker::outside($this->commenterLogin, 'github') : TurnSpeaker::person($user);
+        return $user === null ? TurnSpeaker::outside($this->commenterLogin, 'github') : TurnSpeaker::person($user, 'github');
     }
 }

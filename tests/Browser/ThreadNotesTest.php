@@ -77,11 +77,12 @@ it('shows the tray with the count and places of ready notes and sends them', fun
     postNote($thread, $priya, notePayload('Use the shared formatDate helper here.'))->assertCreated();
     $runsBefore = TaskRun::query()->where('thread_id', $thread->id)->count();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]');
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]');
 
-    $page->assertSeeIn(NOTES_TRAY, '1 note for Yak')
-        ->assertSeeIn(NOTES_TRAY, 'on DealCard.tsx')
-        ->click('[data-testid="notes-tray-send"]')
+    $page->assertSeeIn(NOTES_TRAY, '1 note for Yak')->assertSeeIn(NOTES_TRAY, 'on DealCard.tsx');
+    expect($page->script("document.querySelector('[data-testid=\"changes-review-bar\"]').getBoundingClientRect().top - document.querySelector('[data-testid=\"notes-tray\"]').getBoundingClientRect().bottom"))->toBeGreaterThan(0);
+
+    $page->click('[data-testid="notes-tray-send"]')
         ->wait(1)
         ->assertPresent(NOTES_TRAY . '[data-tray-state="working"]')
         ->assertSeeIn(NOTES_TRAY, 'Yak is working on 1 note');
@@ -96,7 +97,7 @@ it('says the notes wait in the queue while Claude works', function () {
     postNote($thread, $priya, notePayload('First note.', 22))->assertCreated();
     postNote($thread, $priya, notePayload('Second note.', 40, ['const x = 1;']))->assertCreated();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]');
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]');
 
     $page->assertSeeIn(NOTES_TRAY, '2 notes for Yak')
         ->click('[data-testid="notes-tray-send"]')
@@ -140,7 +141,7 @@ function selectDiffLines(mixed $page, string $side, int $from, int $to): mixed
 it('adds a note to a range of a diff', function () {
     [$thread, $priya] = notesBrowserWorld();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(1);
     selectDiffLines($page, 'new', 22, 24)
         ->click('[data-testid="note-add-button"]')
         ->assertSeeIn('[data-testid="note-editor"]', 'New note · lines 22 to 24')
@@ -163,7 +164,7 @@ it('sends one note now and leaves the others on the list', function () {
     postNote($thread, $priya, notePayload('Rename this later.', 30, ['const later = 1;']))->assertCreated();
     $runsBefore = TaskRun::query()->where('thread_id', $thread->id)->count();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(1);
     selectDiffLines($page, 'new', 22, 24)
         ->click('[data-testid="note-add-button"]')
         ->assertSeeIn('[data-testid="note-editor-save"]', 'Add to list')
@@ -187,7 +188,7 @@ it('keeps every pin beside the code, in split and unified view', function (strin
     postNote($thread, $priya, notePayload('Use the shared formatDate helper here.'))->assertCreated();
     $beside = "[...document.querySelectorAll('[data-testid=\"note-pin\"]')].every((pin) => { const column = pin.closest('[data-testid=\"diff-pin-column\"]'); return column !== null && pin.getBoundingClientRect().left >= column.previousElementSibling.getBoundingClientRect().right - 0.5; })";
 
-    $page = notesPage($thread, $priya, $theme)->click('[data-testid="thread-dock-toggle-files"]')->wait(1.5);
+    $page = clickWhenReady(notesPage($thread, $priya, $theme), '[data-testid="thread-dock-toggle-files"]')->wait(1.5);
     $page->assertPresent('[data-testid="note-pin"]')->assertScript($beside, true);
     $page->click('[data-testid="changes-mode-unified"]')->wait(0.5)
         ->assertPresent('[data-testid="note-pin"]')
@@ -199,7 +200,7 @@ it('keeps every pin beside the code, in split and unified view', function (strin
 it('keeps the Add note button inside the diff', function () {
     [$thread, $priya] = notesBrowserWorld();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1.5);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(1.5);
     selectDiffLines($page, 'new', 22, 24)
         ->assertPresent('[data-testid="note-add-button"]')
         ->assertScript("document.querySelector('[data-testid=\"note-add-button\"]').getBoundingClientRect().right <= document.querySelector('[data-testid=\"changes-diff-viewer\"]').getBoundingClientRect().right - 8", true);
@@ -209,7 +210,7 @@ it('adds a note to a removed line on the old side', function () {
     [$thread, $priya] = notesBrowserWorld();
     notesDiffFile($thread, 'app/Format.php', implode("\n", ['@@ -10,3 +10,3 @@', ' keep();', '-oldCall();', '+newCall();', ' keep();', '']));
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(1);
     selectDiffLines($page, 'old', 11, 11)
         ->click('[data-testid="note-add-button"]')
         ->type('[data-testid="note-editor-body"]', 'Why was this removed?')
@@ -224,7 +225,7 @@ it('adds a note to a removed line on the old side', function () {
 it('cancels a draft without storing anything', function () {
     [$thread, $priya] = notesBrowserWorld();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(1);
     selectDiffLines($page, 'new', 22, 22)
         ->click('[data-testid="note-add-button"]')
         ->type('[data-testid="note-editor-body"]', 'Never mind.')
@@ -242,7 +243,7 @@ it('offers no selection on a context repository diff', function () {
     $docs = $diff->repositories()->create(['repo' => 'acme/docs', 'role' => 'context', 'base_sha' => 'a', 'head_sha' => 'b', 'files_count' => 1, 'additions' => 3, 'is_throwaway' => true]);
     ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'guide.md', 'thread_diff_repository_id' => $docs->id, 'patch' => notesDiffPatch()]);
 
-    notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="changes-tab-acme/docs"]')
         ->wait(1)
         ->assertPresent('[data-testid="changes-diff-viewer"]')
@@ -253,7 +254,7 @@ it('offers no selection on a closed thread', function () {
     [$thread, $priya] = notesBrowserWorld();
     $thread->forceFill(['status' => 'closed'])->save();
 
-    notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')
         ->wait(1)
         ->assertPresent('[data-testid="changes-diff-viewer"]')
         ->assertMissing('[data-testid^="diff-line-"]');
@@ -287,7 +288,7 @@ it('draws an outdated pin in the muted ink with its ring', function (string $the
     postNote($thread, $priya, notePayload('Check this line.', 25, ['const third = 3;']))->assertCreated();
     captureWithoutTheNotedLines($thread);
 
-    $page = notesPage($thread, $priya, $theme)->click('[data-testid="thread-dock-toggle-files"]')->wait(1)
+    $page = clickWhenReady(notesPage($thread, $priya, $theme), '[data-testid="thread-dock-toggle-files"]')->wait(1)
         ->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-note-state="outdated"]');
 
     $style = $page->script(<<<'JS'
@@ -312,7 +313,7 @@ it('shows each pin outcome when Claude is done', function () {
     postNote($thread, $priya, notePayload('Use the shared helper.', 22, ["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});']))->assertCreated();
     postNote($thread, $priya, notePayload('Rename this.', 25, ['const third = 3;']))->assertCreated();
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(1);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(1);
     $page->click('[data-testid="notes-tray-send"]')->wait(1);
 
     $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
@@ -362,9 +363,7 @@ function notesSourceWorld(): array
 
 function openSourceFile(Thread $thread): mixed
 {
-    return visit(route('threads.show', $thread))
-        ->resize(1300, 900)
-        ->click('[data-testid="thread-dock-toggle-files"]')
+    return clickWhenReady(visit(route('threads.show', $thread))->resize(1300, 900), '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-tree-item"]')
         ->wait(1);
 }
@@ -520,7 +519,7 @@ function settledNotesWorld(bool $isFromTeammate): array
 it('alone, notes are numbered and neutral', function () {
     [$thread, $priya] = settledNotesWorld(isFromTeammate: false);
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(2);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(2);
     $page->assertPresent('[data-testid="note-pin"][data-note-number="1"]')
         ->assertPresent('[data-testid="note-mark"]')
         ->assertAttribute('[data-testid="note-mark"]', 'title', 'from note 1')
@@ -540,7 +539,7 @@ it('alone, notes are numbered and neutral', function () {
 it('with a teammate, a note shows its author\'s name and colour', function () {
     [$thread, $priya] = settledNotesWorld(isFromTeammate: true);
 
-    $page = notesPage($thread, $priya)->click('[data-testid="thread-dock-toggle-files"]')->wait(2);
+    $page = clickWhenReady(notesPage($thread, $priya), '[data-testid="thread-dock-toggle-files"]')->wait(2);
     $page->assertPresent('[data-testid="note-pin"][data-note-number="1"][data-person-colour]')
         ->assertAttribute('[data-testid="note-mark"]', 'title', 'asked by Jonas')
         ->assertPresent('[data-testid="note-mark"][data-person-colour]')
@@ -576,7 +575,7 @@ it('records the notes states for the evidence folder', function (string $theme) 
 
     [$thread, $priya, $jonas] = notesBrowserWorld();
     $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets'])->save();
-    $open = fn (): mixed => notesPage($thread, $priya, $theme, 1440)->click('[data-testid="thread-dock-toggle-files"]')->wait(1.5);
+    $open = fn (): mixed => clickWhenReady(notesPage($thread, $priya, $theme, 1440), '[data-testid="thread-dock-toggle-files"]')->wait(1.5);
 
     // 01 and 02: a selection with the Add note button, then the draft.
     $page = $open();

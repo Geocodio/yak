@@ -4,6 +4,7 @@ namespace App\Services\Connections;
 
 use App\Exceptions\ConnectionRefused;
 use Closure;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * Decides whether a connection address may be called: https, no user info, and every address the host resolves to
@@ -12,6 +13,15 @@ use Closure;
  */
 class SafeAddress
 {
+    /**
+     * Ranges that PHP does not count as private or reserved: shared and special networks, multicast, and the IPv6 forms
+     * that carry an IPv4 address inside (mapped, compatible, NAT64, 6to4, Teredo).
+     */
+    private const array REFUSED_RANGES = [
+        '100.64.0.0/10', '192.0.0.0/24', '192.88.99.0/24', '198.18.0.0/15', '224.0.0.0/4',
+        '::/96', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '2001::/32', '2002::/16', 'fec0::/10', 'ff00::/8',
+    ];
+
     /**
      * @param  (Closure(string): list<string>)|null  $resolver
      */
@@ -61,17 +71,14 @@ class SafeAddress
 
     private function isPublic(string $address): bool
     {
+        // One spelling for each address, so a long or hexadecimal form cannot hide what it is.
+        $address = (string) inet_ntop((string) inet_pton($address));
+
         if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $address, $mapped) === 1) {
             $address = $mapped[1];
         }
 
-        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-            return false;
-        }
-
-        $long = ip2long($address);
-
-        // 100.64.0.0/10 (shared address space) is not in PHP's reserved list; 0.0.0.0/8 and the IPv6 mapped form are caught above.
-        return ! ($long !== false && ($long & 0xFFC00000) === 0x64400000) && ! str_starts_with($address, '::ffff:');
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false
+            && ! IpUtils::checkIp($address, self::REFUSED_RANGES);
     }
 }

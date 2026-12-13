@@ -66,4 +66,5 @@ test('leaves the running app out when the repository has no preview manifest and
 test('leaves the running app out when the thread has no repository and a shared file can be shown', () => {
     assert.deepEqual(outputTargets('main', [preview('main')], [file('f1', 'a.html')], false).map((target) => target.id), ['file:f1']);
     assert.deepEqual(outputTargets('main', [preview('main')], [], false).map((target) => target.id), ['app']);
+    assert.deepEqual(outputTargets('main', [preview('main'), preview('sub')], [], false).map((target) => target.id), ['thread:sub']);
 });

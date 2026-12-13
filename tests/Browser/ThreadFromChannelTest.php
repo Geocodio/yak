@@ -90,7 +90,7 @@ it('shows the empty log text and an error with Retry in the full log', function 
     // A thread that was read folds the steps of its turn, and the button with them.
     $failing = visit("/threads/{$thread->public_id}");
     waitUntilPresent($failing, '[data-testid="thread-steps-toggle"]');
-    $failing->click('[data-testid="thread-steps-toggle"]');
+    clickWhenReady($failing, '[data-testid="thread-steps-toggle"]');
     waitUntilPresent($failing, '[data-testid="run-log-button"]');
     $failing->script($answer('{}', 404));
     $failing->click('[data-testid="run-log-button"]')
@@ -176,5 +176,5 @@ it('shows a person the private thread is shared with no footer while a run is ac
 
     $page = visit("/threads/{$thread->public_id}");
     waitUntilPresent($page, '[data-testid="thread-steps-toggle"]');
-    $page->click('[data-testid="thread-steps-toggle"]')->assertVisible('[data-testid="run-footer"]');
+    clickWhenReady($page, '[data-testid="thread-steps-toggle"]')->assertVisible('[data-testid="run-footer"]');
 });

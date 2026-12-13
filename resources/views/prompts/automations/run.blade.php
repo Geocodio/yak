@@ -1,4 +1,4 @@
-This is a run of the automation "{{ $name }}". Yak started it; nobody is watching. In this run:
+This is a run of the automation "{!! $name !!}". Yak started it; nobody is watching. In this run:
 
 - Ask no questions and raise no decisions. Make the sensible choice, and put what a person must decide in the headline of the result.
 - Do the work in this thread and propose no plan. For a repository this thread does not have, call `add_repository`.

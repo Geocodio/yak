@@ -37,7 +37,7 @@ test('picking a font from the display font picker updates the preview theme', fu
     $page->assertPresent('[data-testid="font-picker-display"]')
         ->assertAttributeContains('[data-testid="video-theme-preview"]', 'data-theme', 'Bricolage Grotesque');
 
-    $page->click('[data-testid="font-picker-display"]')
+    clickWhenReady($page, '[data-testid="font-picker-display"]')
         ->assertPresent('[data-testid="font-picker-display-options"]')
         ->assertPresent('[data-testid="font-option-display-Fraunces"]')
         ->click('[data-testid="font-option-display-Fraunces"]')

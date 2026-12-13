@@ -91,7 +91,7 @@ export default function Connections({ connections, people, canManage, legacyServ
                 open={removing !== null}
                 onOpenChange={(open) => !open && setRemoving(null)}
                 title={`Remove ${removing?.name ?? ''}?`}
-                body="Yak forgets its tokens and sign-ins, and threads lose its tools on the next turn. The log of past uses goes with it."
+                body={`Yak forgets its tokens and sign-ins, and threads lose its tools on the next turn. The log of past uses goes with it.${removing?.isSensitive ? ' What threads read from it stays closed to people who may not use it.' : ''}`}
                 confirmLabel="Remove"
                 busy={isBusy}
                 onConfirm={remove}

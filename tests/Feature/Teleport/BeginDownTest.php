@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Queue;
@@ -84,6 +85,17 @@ it('ignores visibility for a private thread', function () {
 
     $response = beginDown($this, ['visibility' => 'keep'])->assertOk();
     expect(Teleport::query()->find($response->json('teleport_id')))->visibility_choice->toBeNull();
+});
+
+it('lets only the owner move a private thread that is not published yet', function () {
+    $this->thread = Thread::factory()->private()->create(['repo' => 'acme/widgets', 'branch' => 'yak/fix-it']);
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->device->user_id]);
+
+    beginDown($this)->assertStatus(409)->assertJsonPath('error', 'owner_publishes');
+    expect(Teleport::query()->count())->toBe(0);
+
+    $this->thread->update(['publish_acknowledged_at' => now()]);
+    beginDown($this)->assertOk();
 });
 
 it('rejects the wrong repo', function () {

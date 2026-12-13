@@ -13,9 +13,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * A tool server that people in a thread may use. The OAuth client is encrypted and hidden.
+ * A tool server that people in a thread may use. The OAuth client is encrypted and hidden. A removed one keeps its row,
+ * without any secret, so the threads that read it keep its rules.
  *
  * @property int $id
  * @property string $public_id
@@ -35,16 +37,25 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $oauth_client
  * @property bool $is_active
  * @property int|null $created_by_user_id
+ * @property CarbonImmutable|null $deleted_at
  */
 class Connection extends Model
 {
     /** @use HasFactory<ConnectionFactory> */
-    use HasFactory, HasPublicId;
+    use HasFactory, HasPublicId, SoftDeletes;
 
     protected $guarded = [];
 
     /** @var list<string> */
     protected $hidden = ['oauth_client'];
+
+    /**
+     * Whether it limits who reads what. A server of the host file with its name would go around that limit.
+     */
+    public function hasRules(): bool
+    {
+        return $this->is_sensitive || $this->access !== ConnectionAccess::Everyone || $this->account_mode === ConnectionAccountMode::Personal || $this->allowed_tools !== null;
+    }
 
     /**
      * @return BelongsToMany<User, $this>
@@ -86,6 +97,7 @@ class Connection extends Model
             'tools' => 'array',
             'tools_checked_at' => 'immutable_datetime',
             'oauth_client' => 'encrypted:array',
+            'deleted_at' => 'immutable_datetime',
         ];
     }
 }

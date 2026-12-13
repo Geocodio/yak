@@ -19,9 +19,10 @@ type Initial = { state: ThreadPreviewState; url: string | null };
 
 /**
  * The live state of one preview target. Polls the status endpoint at once and then every 2 s while the preview is waking (or a
- * restore was requested) and sends a heartbeat every minute while the panel is open on a ready preview.
+ * restore was requested) and sends a heartbeat every minute while the panel is open on a ready preview. While nobody looks at
+ * the app (`isShown` is false), it neither wakes the sandbox nor keeps it awake.
  */
-export function usePreviewStatus(threadId: string, initial: Initial): { status: PreviewStatus; restoring: boolean; requestRestore: () => void; requestRetry: () => void } {
+export function usePreviewStatus(threadId: string, initial: Initial, isShown: boolean): { status: PreviewStatus; restoring: boolean; requestRestore: () => void; requestRetry: () => void } {
     const [status, setStatus] = useState<PreviewStatus>({ ...initial, log: [], error: null });
     const [restoring, setRestoring] = useState(false);
 
@@ -31,7 +32,7 @@ export function usePreviewStatus(threadId: string, initial: Initial): { status: 
         // Reset only when the target changes; `initial` is the page's snapshot for that target.
     }, [threadId]);
 
-    const shouldPoll = restoring || isTransitional(status.state);
+    const shouldPoll = isShown && (restoring || isTransitional(status.state));
 
     useEffect(() => {
         if (!shouldPoll) {
@@ -61,7 +62,7 @@ export function usePreviewStatus(threadId: string, initial: Initial): { status: 
         };
     }, [threadId, shouldPoll, restoring]);
 
-    const isWaking = isTransitional(status.state);
+    const isWaking = isShown && isTransitional(status.state);
 
     useEffect(() => {
         if (!isWaking) {
@@ -79,7 +80,7 @@ export function usePreviewStatus(threadId: string, initial: Initial): { status: 
         return () => clearInterval(interval);
     }, [threadId, isWaking]);
 
-    const isReady = status.state === 'ready';
+    const isReady = isShown && status.state === 'ready';
 
     useEffect(() => {
         if (!isReady) {

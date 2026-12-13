@@ -2,12 +2,14 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\RetryThreadRestoreJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -57,7 +59,10 @@ class ThreadRecovery
         }
 
         try {
-            return $this->turns->start($head, 'Continue.', $user, null, shownText: 'Continue.');
+            // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
+            $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
+
+            return $this->turns->start($head, 'Continue.', $user, null, shownText: 'Continue.', speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null));
         } catch (ThreadBusy) {
             throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'This thread is already working. Give it a moment.');
         } catch (ThreadNotOwnedByYak) {

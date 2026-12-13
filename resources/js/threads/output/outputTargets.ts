@@ -41,8 +41,8 @@ export function outputTargets(threadId: string, previewTargets: ThreadPreviewTar
     const others = previewTargets.filter((target) => target !== own);
     const reports = sharedFiles.filter((candidate) => candidate.kind === 'report');
     const targets: OutputTarget[] = [];
-    // Without a preview manifest or a repository there is no app to run; with a file to show, the switcher lists the files alone.
-    const hasNoApp = (own?.state === 'no_manifest' || !hasRepository) && reports.length > 0;
+    // Without a preview manifest or a repository there is no app to run: the own app only stands in while there is nothing else to show.
+    const hasNoApp = (own?.state === 'no_manifest' && reports.length > 0) || (!hasRepository && reports.length + others.length > 0);
 
     if (own !== undefined && !hasNoApp) {
         targets.push({ id: 'app', kind: 'app', title: own.title, host: hostOf(own.url), threadId: own.threadId, file: null, version: 1 });

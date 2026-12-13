@@ -16,8 +16,7 @@ function openChangesTab(Thread $thread)
     ThreadDiff::factory()->for($thread)->withFiles(1)->create();
     YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/work']);
 
-    return visit(route('threads.show', $thread))
-        ->click('[data-testid="thread-dock-toggle-files"]');
+    return clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]');
 }
 
 beforeEach(function (): void {
@@ -69,8 +68,7 @@ test('the arrow on Open PR offers to record a walkthrough with or without openin
     ThreadDiff::factory()->for($thread)->withFiles(1)->create();
     YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/work']);
 
-    visit(route('threads.show', $thread))
-        ->click('[data-testid="open-pull-request-menu"]')
+    clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="open-pull-request-menu"]')
         ->assertVisible('[data-testid="open-pull-request-menu-open"]')
         ->assertVisible('[data-testid="record-walkthrough"]')
         ->assertVisible('[data-testid="record-walkthrough-and-open-pull-request"]')

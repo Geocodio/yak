@@ -227,6 +227,7 @@ it('clones another repository read-only instead of adding a worktree', function 
 it('widens the parent credentials before it clones another repository', function () {
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('install')->once()->with(Mockery::on(fn (Thread $thread): bool => $thread->is($this->parent)));
+    $credentials->shouldReceive('ensureFresh');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 
     $other = Thread::factory()->child($this->parent)->create(['name' => 'elsewhere', 'kind' => ThreadKind::Research, 'repo' => 'acme/website', 'claude_account_id' => $this->account->id]);
@@ -246,6 +247,7 @@ it('starts a research child of another repository with user settings only', func
     $other = Thread::factory()->child($this->parent)->create(['name' => 'elsewhere', 'kind' => ThreadKind::Research, 'repo' => 'acme/website', 'claude_account_id' => $this->account->id, 'sandbox_container' => 'yak-thread-parent']);
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('install');
+    $credentials->shouldReceive('ensureFresh');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
     $this->sandbox->queueExecResult(Process::result());
     $this->sandbox->queueExecResult(Process::result());

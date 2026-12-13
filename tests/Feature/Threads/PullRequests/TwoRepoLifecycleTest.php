@@ -48,6 +48,7 @@ it('runs a thread with a primary, a changes and a context repo from push to clos
     $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('0123456789abcdef0123456789abcdef01234567'));
     app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
 
     $web->refresh();

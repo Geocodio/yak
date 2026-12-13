@@ -50,7 +50,14 @@ class EnsurePushedBranch
 
         $branch = blank($primary->branch) ? $thread->branch : $primary->branch;
 
-        if (blank($branch) && ! ThreadPublishGuard::requiresAcknowledgement($thread)) {
+        // A private thread gets no branch before its owner publishes it.
+        if (blank($branch) && ThreadPublishGuard::holdsBack($thread)) {
+            $this->primaryHasCommitsAhead($thread) && ThreadPublishGuard::hold($thread);
+
+            return false;
+        }
+
+        if (blank($branch)) {
             $branch = $this->startBranchForCommits($thread, $primary);
         }
 
@@ -59,14 +66,6 @@ class EnsurePushedBranch
         }
 
         return $this->pushIfBehind($thread, $primary->sandbox_path, (string) $branch);
-    }
-
-    /**
-     * A private thread with commits and no branch: nothing is created or pushed until its owner opens the pull request.
-     */
-    public function isWaitingForPrivatePublish(Thread $thread): bool
-    {
-        return (blank($thread->branch) || ThreadPublishGuard::holdsBack($thread)) && ThreadPublishGuard::requiresAcknowledgement($thread) && $this->primaryHasCommitsAhead($thread);
     }
 
     /**
@@ -139,10 +138,6 @@ class EnsurePushedBranch
      */
     public function pushIfBehind(Thread $thread, string $path, string $branch): bool
     {
-        if (ThreadPublishGuard::holdsBack($thread)) {
-            return false;
-        }
-
         $current = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'rev-parse', '--abbrev-ref', 'HEAD'])->output());
         $head = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'rev-parse', 'HEAD'])->output());
 
@@ -185,27 +180,21 @@ class EnsurePushedBranch
             return false;
         }
 
-        $this->push($thread, $path, $branch);
+        if (! $this->push($thread, $path, $branch)) {
+            return false;
+        }
+
         $this->recordPushed($thread, $head);
 
         return true;
     }
 
     /**
-     * Keeps the commit that GitHub has on the primary row, whoever pushed it: Yak now, or Claude during the turn. A row
-     * with such a commit waits for a pull request, so a sub-thread whose parent takes its branch in gets none.
+     * Keeps the commit that GitHub has on the primary row, whoever pushed it: Yak now, or Claude during the turn.
      */
     private function recordPushed(Thread $thread, string $sha): void
     {
-        if ($thread->isChild() && ! $thread->opens_pull_request) {
-            return;
-        }
-
-        $primary = $thread->repositories()->where('role', RepositoryRole::Primary)->first();
-
-        if ($primary !== null && $primary->last_pushed_sha !== $sha) {
-            $primary->forceFill(['last_pushed_sha' => $sha])->save();
-        }
+        $thread->repositories()->where('role', RepositoryRole::Primary)->first()?->recordPush($thread, $sha);
     }
 
     /**
@@ -226,9 +215,16 @@ class EnsurePushedBranch
     }
 
     /**
+     * @return bool False when the private thread holds the push back.
+     *
      * @throws SandboxCommandFailed With a message that carries no remote URL.
      */
-    private function push(Thread $thread, string $path, string $branch): void
+    private function push(Thread $thread, string $path, string $branch): bool
+    {
+        return ThreadPublishGuard::publish($thread, fn () => $this->pushNow($thread, $path, $branch));
+    }
+
+    private function pushNow(Thread $thread, string $path, string $branch): void
     {
         $push = $this->sandboxes->exec($thread, ['git', '-C', $path, 'push', 'origin', "HEAD:refs/heads/{$branch}"]);
 

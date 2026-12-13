@@ -198,8 +198,7 @@ it('opens the folded message that a link names', function () {
     $page->assertMissing(FOLD_REPLY)->assertCount(FOLD_STEPS, 2);
 
     $page->script("location.hash = 'message-lead{$first->id}:0'; true");
-    $page->refresh();
-    waitUntilPresent($page, '[data-testid="thread-steps-words"]');
+    reloadUntilPresent($page, '[data-testid="thread-steps-words"]');
     $page->assertSeeIn('[data-testid="thread-steps-words"]', "First I read the code of turn {$first->id}.")->assertNoJavaScriptErrors();
 });
 
@@ -269,7 +268,7 @@ it('puts a question away with Not now', function () {
 
     $page = visit("/threads/{$thread->public_id}");
     waitUntilPresent($page, FOLD_QUESTION);
-    $page->click('[data-testid="open-question-dismiss"]');
+    clickWhenReady($page, '[data-testid="open-question-dismiss"]');
     waitUntilPresent($page, FOLD_QUESTION, false);
 
     expect($thread->fresh()->open_questions)->toBeNull();

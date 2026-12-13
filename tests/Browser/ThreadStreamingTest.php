@@ -381,8 +381,9 @@ it('a stopped reply keeps its text and shows the marker', function () {
         $page->assertNoJavaScriptErrors();
 
         // A reload replays the stored block.cut, so the marker survives it.
-        $page->navigate($page->url());
-        $page->wait(2)->assertSee('Scrubbed Essay Title')->assertSee('Reply stopped');
+        reloadUntilPresent($page, '[data-testid="thread-composer"]');
+        waitUntilSeen($page, 'Reply stopped');
+        $page->assertSee('Scrubbed Essay Title');
     });
 });
 

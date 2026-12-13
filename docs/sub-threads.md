@@ -21,7 +21,7 @@ An Implement or Mockup sub-thread works on a branch named `yak/<parent branch>/<
 
 A thread can change several repositories itself (see [Multi-repo threads](multi-repo.md)). When the work is better done side by side, Yak splits it. The thread you wrote in becomes the **main thread**: it plans, answers you and tests the result, and writes no code. Each part gets a sub-thread with its own pull request, also the part in the main thread's own repository.
 
-When the plan is clear, the parts start at once. Ask to see the plan first ("show me the plan before you start") and nothing starts until a person selects **Start all 4**. The parts work for the person who asked for the plan, also when somebody else selects Start: results, failures and questions go to that person.
+When the plan is clear, the parts start at once. Ask to see the plan first ("show me the plan before you start") and nothing starts until a person selects **Start all 4**. Each part works for the person who wrote its brief: the one who asked for it, or the one who edited the brief on the board. It uses that person's accounts for [connections](connections.md), and results, failures and questions go to them. Selecting Start changes nothing about that, and neither does another model or another order. Everybody who asked for a part or edited it stays in "Requested by" on the pull request and in the co-owner check.
 
 ### The board
 
@@ -51,9 +51,13 @@ Before the start, open a row to read its brief. Then you can edit the brief, pic
 
 ### The joint test
 
-A plan can ask for a joint test when the parts must work together. It starts by itself when every part has a pull request. It runs for the person who asked for the plan. The main thread puts the branches in one sandbox and tries them. When something does not fit, the part that must change goes back to work, and the test runs again after that. A part goes back at most twice. After that Yak tells you which part keeps failing and asks what to do; pressing **Run again** on that part gives it two new tries. The test starts again only when every part that went back has finished and pushed something new.
+A plan can ask for a joint test when the parts must work together. It starts by itself when every part has a pull request. It runs for the person who asked for the plan. The main thread puts the branches in one sandbox and tries them. When something does not fit, the part that must change goes back to work, and the test runs again after that. A part goes back at most twice. After that Yak tells you which part keeps failing and asks what to do; pressing **Run again** on that part gives it two new tries. The test starts again only when every part that went back has finished and pushed something new. When Yak adds a part to the plan after the test, the test is due again as soon as that part has its pull request.
 
-The test waits until the main thread is free and answers people first. A test that ends without a result, or that a person stops, counts as a try: Yak tries twice and then asks. When a part that went back pushes nothing new, Yak asks as well, so the test never waits for something that does not come.
+The test waits until the main thread is free and answers people first. A part that needed no change, or whose pull request a person closed, is left out of the test. A test that ends without a result, or that a person stops, counts as a try: Yak tries twice and then asks. When a part that went back pushes nothing new, Yak asks as well, so the test never waits for something that does not come.
+
+### All of it is ready
+
+Yak tells the people who asked as soon as every pull request of the job is open and its newest commit passed CI, no part works or waits, and the joint test passed. A part that needed no change, or whose pull request a person closed, does not hold the message back: the message names it. A new commit on any part starts the wait again, and the message comes once more when CI passed for it.
 
 ### The checklist
 
@@ -89,13 +93,13 @@ A stack can hold up to 12 sub-threads.
 
 Implement, Mockup and General sub-threads each hold a sandbox. By default the stack runs as many of them at once as fit (`YAK_THREADS_CHILD_AWAKE_LIMIT` is 0). A job in four repositories uses every free place. When another person waits for a place, with a thread or a sub-thread, the next free place goes to the person with the fewest awake sandboxes. Set a number to hold a stack to that many at once. More wait in a queue ("Starts when another sub-thread finishes") and start in order as places free up, however long that takes: waiting is never a failure. Research sub-threads do not count.
 
-The Stack panel shows "As many as fit can run at the same time", or the number you set. Use **Change** and the stepper ("Allow fewer at a time", "Allow more at a time") to change it. Zero reads "As many as fit". A number ranges from 1 up to your per-person awake sandbox limit (`YAK_THREADS_PERSON_AWAKE_CAP`, default 4). Your threads and their sub-threads all count toward that per-person limit and the host-wide limit, so a sub-thread can also wait for a sandbox. See [Threads](threads.md) for sandbox capacity.
+The Stack panel shows "As many as fit can run at the same time", or the number you set. Use **Change** and the stepper ("Allow fewer at a time", "Allow more at a time") to change it. "As many as fit" comes after the largest number. A number goes from 1 up to every awake place of the host (`YAK_THREADS_AWAKE_CAP`). Only while a thread of another person waits for a place does one person's share count (`YAK_THREADS_PERSON_AWAKE_CAP`): then that share is the largest number you can set, and your threads with their sub-threads together get no new place above it. A sub-thread can wait for a place whatever the number says. See [Threads](threads.md) for sandbox capacity.
 
 ## How results come back
 
 When a sub-thread finishes, Yak pushes its branch (Implement and Mockup), destroys its sandbox, and queues its result for the parent. Results are delivered to the parent as one message once every sub-thread is done, or after 10 minutes (`YAK_THREADS_CHILD_RESULT_WAIT_MINUTES`), whichever comes first. A failure or a question goes to the parent at once. A sub-thread with its own pull request (every part of a plan, and any sub-thread in another repository) keeps its branch to itself: the parent is told not to merge it.
 
-If a sub-thread fails because its runner crashed or a turn ended in an error, Yak starts it again by itself, twice by default (`YAK_THREADS_FAILURE_RETRIES`), and tells it the error text. After that the person whose request failed is told and decides: the one who wrote to the sub-thread, or else the one who asked for it. Account problems, usage limits, runaway guard stops and stops by a person never start again by themselves. The other sub-threads keep going. A sub-thread that runs again finishes like the first time: Yak pushes its branch, waits for CI, opens or updates its pull request and reports to the parent.
+If a sub-thread fails because its runner crashed or a turn ended in an error, Yak starts it again by itself, twice by default (`YAK_THREADS_FAILURE_RETRIES`), and tells it the error text. After that the person whose request failed is told and decides: the one who wrote to the sub-thread, or else the one who asked for it. The same happens when the checks of its commits stay red after the corrections (`YAK_MAX_ATTEMPTS`): the parent hears the name of the check and the pull request, once. Account problems, usage limits, runaway guard stops and stops by a person never start again by themselves. The other sub-threads keep going. A sub-thread that runs again finishes like the first time: Yak pushes its branch, waits for CI, opens or updates its pull request and reports to the parent.
 
 The parent's conversation shows what was said between the threads: the brief, messages, questions and answers, each with the sub-thread's name. Text that Yak writes for a thread of the stack never shows as a person's words. While it waits, the queue shows one line: "Results from sub-threads", "Message from website", "Note about a sub-thread", "New try of this sub-thread" or "Test of all parts together". Nobody can edit it, remove it or hold it for a decision, but its place in the queue can change.
 
@@ -111,7 +115,7 @@ A thread that waits for a free sandbox says so from the first second: "2nd in li
 | Take it over | Results and failures of this sub-thread no longer go to the parent, and any result still waiting is dropped. You drive it from now on. Its row reads "Taken over". |
 | Split it up | Tells the parent that you asked for this sub-thread's work to be split into smaller sub-threads or steps. |
 | Drop it | Closes the sub-thread and tells the parent not to wait for its result. |
-| Run again | Starts the sub-thread again on the same branch and pull request. Leave the brief empty to keep it, or write a new one. The person who presses is the one who asked. |
+| Run again | Starts the sub-thread again on the same branch and pull request. Leave the brief empty to keep it, or write a new one. With a new brief the sub-thread works for you from then on. With the old one it goes on for the person it worked for. |
 
 Stop, limit, take over, split, drop, run next and run again are recorded with the person who did them and show in the conversation once the work is shared. "Take it over", "Split it up" and "Drop it" appear on a sub-thread that failed, and "Run again" on one that failed or is done, on the sub-thread's row in the Stack panel and on its row of the board. They need the right to drive the thread.
 
@@ -126,7 +130,11 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 
 ## Visibility
 
-A sub-thread uses the visibility of the top thread of its stack, and only that thread's owner can change it. See [Threads](threads.md) for private threads. A sub-thread of a private thread keeps its commits in its sandbox: nothing is pushed to GitHub until the owner confirms the publish once on the main thread (or on the sub-thread itself) with **Open pull request**.
+A sub-thread uses the visibility of the top thread of its stack, and only that thread's owner can change it. See [Threads](threads.md) for private threads.
+
+When the main thread is private, its sub-threads work and commit as usual, but nothing goes to GitHub before the owner agrees. A card on the main thread asks once for all of them, for example "Publish 3 branches to GitHub?". Select **Publish** and confirm. Yak then pushes every branch and opens the pull requests, also for sub-threads that finished long ago or that failed. From then on the family publishes like any other.
+
+Only the owner can give that answer. Until then each sandbox keeps the only copy of its work. Yak stops such a sandbox to free its place, but never removes it. Deleting the thread throws the work away.
 
 ## Usage alerts
 

@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $waits_for_approval
  * @property bool $needs_joint_test
  * @property CarbonImmutable|null $started_at
- * @property int|null $requested_by_user_id The person who asked for the plan: every part and the joint test work for them.
+ * @property int|null $requested_by_user_id The person who asked for the plan: the joint test works for them. Each part has its own person.
  * @property int|null $started_by_user_id The person who pressed Start; null for a plan that started by itself.
  * @property JointTestState|null $joint_test_state
  * @property string|null $joint_test_summary
@@ -52,14 +52,11 @@ class ThreadPlan extends Model
     }
 
     /**
-     * Who the parts and the joint test work for: the person who asked for the plan, whoever pressed Start. A plan
-     * that nobody with an account asked for works for the person who pressed Start.
+     * Who the joint test works for: the person who asked for the plan, whoever pressed Start. Null when no person did.
      */
     public function worksFor(): ?User
     {
-        $userId = $this->requested_by_user_id ?? $this->started_by_user_id;
-
-        return $userId === null ? null : User::query()->find($userId);
+        return $this->requested_by_user_id === null ? null : User::query()->find($this->requested_by_user_id);
     }
 
     /**

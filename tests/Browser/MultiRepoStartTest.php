@@ -112,7 +112,7 @@ it('disables Add repo and shows the counter at six repositories', function () {
 
     $page = visit(route('threads.new'));
     foreach (['docs', 'web', 'cli', 'sdk', 'ops'] as $name) {
-        $page->click('[data-testid="add-repo"]')->click("acme/{$name}");
+        clickWhenReady($page, '[data-testid="add-repo"]')->click("acme/{$name}");
     }
 
     $page->assertCount('[data-testid="repo-chip"]', 6)

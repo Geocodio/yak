@@ -32,3 +32,8 @@ test('only a well-formed message from the frame is accepted', () => {
     assert.equal(isFrameMessage({ source: 'other', type: 'close' }), false);
     assert.equal(isFrameMessage('close'), false);
 });
+
+test('a page in the frame keeps the frame layout when its address lost the query', () => {
+    assert.equal(isPanelFrameUrl('/threads/abc', 'yak-sub-thread'), true);
+    assert.equal(isPanelFrameUrl('/threads/abc', 'another window'), false);
+});

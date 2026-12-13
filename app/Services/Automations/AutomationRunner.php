@@ -7,6 +7,7 @@ use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Models\Automation;
@@ -25,7 +26,9 @@ use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\ThreadTurns;
 use App\Support\UntrustedFence;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -45,37 +48,50 @@ class AutomationRunner
         private readonly ClaudeAccountResolver $resolver,
         private readonly AutomationOutcomes $outcomes,
         private readonly ConnectionSensitivity $sensitivity,
+        private readonly AutomationSwitch $switch,
     ) {}
 
     /**
      * @param  string|null  $payload  text that came from outside; it reaches the agent fenced as data
      * @param  string|null  $incidentKey  what makes two runs the same problem: the `key` of a call, or the incident of a check
+     * @param  User|null  $pressedBy  the person who started the run by hand; a draft that nobody turned on yet runs in their name
+     *
+     * @throws AuthorizationException|ValidationException when that person may not run it, or not any more
      */
-    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null): AutomationRun
+    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null): AutomationRun
     {
-        [$run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading): array {
+        [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy): array {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
-            $skipped = $this->skipReason($locked, $reason);
+
+            if ($pressedBy !== null) {
+                $this->switch->readyForTry($locked, $pressedBy, $locked->revision());
+            }
+
+            // A person pressed the button for what they saw, and a number was read for the check as it was then.
+            $isOutdated = in_array($reason, [AutomationRunReason::Manual, AutomationRunReason::Check], true) && $locked->revision() !== $automation->revision();
+            $reading = $isOutdated ? null : $reading;
+            $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason);
             $run = $locked->runs()->create([
                 'reason' => $reason,
                 'state' => $skipped === null ? AutomationRunState::Waiting : AutomationRunState::Skipped,
                 'headline' => $skipped,
-                'reading' => $reading,
+                ...$locked->readingColumns($reading),
                 'payload' => $payload === null ? null : mb_substr($payload, 0, 16384),
                 'incident_key' => $incidentKey,
+                'acts_for_user_id' => $locked->created_by_user_id ?? ($locked->is_draft ? $pressedBy?->id : null),
+                'allowed_writes' => $locked->allowed_writes,
                 'started_at' => now(),
                 'finished_at' => $skipped === null ? null : now(),
             ]);
 
-            return [$run, $skipped === null ? $this->openThreadOfSameProblem($locked, $reason, $incidentKey) : null];
+            return [$locked, $run, $skipped === null ? $this->openThreadOfSameProblem($locked, $run) : null];
         });
 
         if ($run->state === AutomationRunState::Skipped) {
             return $run;
         }
 
-        $automation->refresh();
-        $creator = User::query()->find($automation->created_by_user_id);
+        $creator = User::query()->find($run->acts_for_user_id);
 
         if ($creator === null) {
             return $this->outcomes->pauseWithoutRun($automation, $run, 'The person who turned it on is no longer here.');
@@ -121,28 +137,39 @@ class AutomationRunner
         $isWorking = $automation->runs()
             ->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])
             ->where('started_at', '>', now()->subHours(self::STUCK_AFTER_HOURS))
+            ->whereDoesntHave('thread', fn ($thread) => $thread->where('status', '!=', ThreadStatus::Open))
             ->exists();
 
         if ($isWorking) {
             return 'The last run is still working.';
         }
 
-        $today = $automation->runs()->whereNotNull('thread_id')->where('created_at', '>', now()->subDay())->count();
+        $today = $automation->runs()->whereNotNull('thread_id')->where('state', '!=', AutomationRunState::Skipped)->where('created_at', '>', now()->subDay())->count();
 
         return $today >= $automation->daily_limit ? "The limit of {$automation->daily_limit} runs a day is used." : null;
     }
 
-    private function openThreadOfSameProblem(Automation $automation, AutomationRunReason $reason, ?string $incidentKey): ?Thread
+    /**
+     * The thread in which this run goes on: of the same problem, and of a run that worked for the same person.
+     */
+    private function openThreadOfSameProblem(Automation $automation, AutomationRun $run): ?Thread
     {
         $previous = $automation->runs()->where('state', AutomationRunState::Result)->whereNotNull('thread_id')->latest('id')->first();
 
-        if ($previous === null || ($reason === AutomationRunReason::Call && ($incidentKey === null || $previous->incident_key !== $incidentKey))) {
+        if ($previous === null || $run->acts_for_user_id === null || $previous->acts_for_user_id !== $run->acts_for_user_id
+            || ($run->reason === AutomationRunReason::Call && ($run->incident_key === null || $previous->incident_key !== $run->incident_key))) {
             return null;
         }
 
         $thread = $previous->thread;
 
-        return $thread?->isOpen() ? $thread : null;
+        // What an automation on a personal account reads stays with its person.
+        if ($automation->is_private && $thread?->isPrivate() !== true) {
+            return null;
+        }
+
+        // After `/clear` the conversation goes on in another thread, which is the only one that runs its waiting messages.
+        return $thread?->isOpen() && ! Thread::query()->withoutGlobalScopes()->where('continued_from_thread_id', $thread->id)->exists() ? $thread : null;
     }
 
     /**
@@ -191,6 +218,11 @@ class AutomationRunner
         $repository = $automation->repository ?? Repository::workspace()->slug;
         $resolved = $this->resolver->forNewThread($creator, $repository, $automation->claude_account_id, $automation->model, $automation->effort);
         $isPersonal = $resolved->account !== null && ! $resolved->account->isSystem();
+
+        // A try says nothing about the account on which a draft runs for the person who turns it on.
+        if ($isPersonal && $automation->created_by_user_id !== null && ! $automation->is_private) {
+            $automation->forceFill(['is_private' => true])->save();
+        }
 
         $thread = $this->starter->start(
             $creator,

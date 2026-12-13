@@ -35,6 +35,8 @@ use Illuminate\Support\Facades\Log;
 trait FinishesFollowUpRuns
 {
     use CompletesTeleportTurns;
+    use EndsHeldTurns;
+    use KnowsPushedTurns;
 
     private function finishFollowUpResult(Repository $repository, AgentRunResult $result, SandboxShell $sandbox, string $containerName, RunRecorder $recorder): void
     {
@@ -106,6 +108,10 @@ trait FinishesFollowUpRuns
             return;
         }
 
+        if (! $this->task->answer_only && $this->endsHeld($parsed->changes)) {
+            return;
+        }
+
         $recorder->gitStats(GitOperations::changeStats($sandbox, $containerName, IncusSandboxManager::workspacePath(), "origin/{$branchName}"));
 
         $hasNewCommits = $this->hasNewCommits($sandbox, $containerName, $branchName);
@@ -119,6 +125,8 @@ trait FinishesFollowUpRuns
             );
             $hasNewCommits = false;
         }
+
+        $hasNewCommits = $hasNewCommits || (! $this->task->answer_only && $this->isCommitOfTurnPushed($sandbox, $containerName));
 
         if (! $hasNewCommits) {
             app(ThreadRepositoryPullRequests::class)->publishForTask($this->task);

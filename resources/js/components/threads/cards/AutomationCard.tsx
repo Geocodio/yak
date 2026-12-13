@@ -7,7 +7,7 @@ import type { AutomationCard as AutomationCardData } from '@/types/redesign';
 
 /** An automation that this thread proposed. Nothing runs until a person turns it on here or on the Automations page; after that one line says that it is on. */
 export function AutomationCard({ card }: { card: AutomationCardData }) {
-    const [allowed, setAllowed] = useState<string[]>(() => card.writeTools.filter((tool) => tool.isAllowed).map((tool) => tool.name));
+    const [allowed, setAllowed] = useState<string[]>(() => ('writeTools' in card ? card.writeTools.filter((tool) => tool.isAllowed).map((tool) => tool.name) : []));
     const [isTurningOn, setIsTurningOn] = useState(false);
 
     if (card.isActive) {
@@ -69,7 +69,7 @@ export function AutomationCard({ card }: { card: AutomationCardData }) {
                         pendingLabel="Turning on"
                         onClick={() => {
                             setIsTurningOn(true);
-                            switchAutomation(card.id, true, { allowedWrites: allowed }, () => setIsTurningOn(false));
+                            switchAutomation(card.id, true, { revision: card.revision, allowedWrites: allowed }, () => setIsTurningOn(false));
                         }}
                         data-testid="thread-automation-turn-on"
                     >

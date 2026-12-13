@@ -94,7 +94,7 @@ it('lets Claude decide from the live question form', function () {
 
     // The question reaches the page through the events request, so the form is not there at load.
     waitUntilPresent($page, '[data-testid="questions-decide"]');
-    $page->click('[data-testid="questions-decide"]');
+    clickWhenReady($page, '[data-testid="questions-decide"]');
     waitUntilPresent($page, '[data-testid="questions-form"]', isPresent: false);
 
     expect(collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->firstWhere('type', 'decline_question')['message'])->toBe('The person asked you to decide.');
@@ -246,7 +246,7 @@ it('moves keyboard focus to the question it steps to', function () {
     $this->actingAs($user);
     questionLineFor($thread, [colourQuestion(), widthQuestion()]);
 
-    $page = visit("/threads/{$thread->public_id}")->click('[data-testid="questions-next"]');
+    $page = clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="questions-next"]');
 
     expect($page->script('document.activeElement?.id'))->toBe('question-q2-label');
 
@@ -263,7 +263,7 @@ it('cancels Claude\'s question, tells the runner, and shows the cancel in the co
     $page = visit("/threads/{$thread->public_id}");
     waitUntilPresent($page, '[data-testid="questions-form"]');
 
-    $page->click('[data-testid="questions-cancel"]')
+    clickWhenReady($page, '[data-testid="questions-cancel"]')
         ->assertMissing('[data-testid="questions-form"]')
         ->assertSee("cancelled Yak's questions")
         ->assertSeeIn('[data-testid="answered-question"] >> nth=0', 'Not answered');

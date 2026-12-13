@@ -39,7 +39,7 @@ export function HeldPullRequestButton() {
         <span className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body" data-testid="pull-request-held">
             <GitPullRequest size={13} aria-hidden />
             Pull request
-            <span className="inline-flex h-[18px] items-center rounded-pill bg-warn-soft px-2 text-[11.5px] text-warn">Held for a co-owner</span>
+            <span className="inline-flex h-[18px] items-center rounded-pill bg-warn-soft px-2 text-[11.5px] text-warn lg:@max-[62rem]:sr-only">Held for a co-owner</span>
         </span>
     );
 }
@@ -107,9 +107,10 @@ export function ViewPullRequestButton({ thread, pullRequest, isRecording = false
     return (
         <span className="inline-flex" data-testid="view-pull-request-split">
             <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-l-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
-                <GitPullRequest size={13} aria-hidden />
+                <GitPullRequest size={13} className="lg:@max-[50rem]:text-ok" aria-hidden />
                 #{pullRequest.number}
-                <span className="inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-ok">Open</span>
+                {/* A narrow header keeps its room for the title; the colour of the icon stands in. */}
+                <span className="inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-ok lg:@max-[50rem]:sr-only">Open</span>
             </a>
             <Menu
                 trigger={<ChevronDown size={14} aria-hidden />}

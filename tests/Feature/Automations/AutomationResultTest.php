@@ -9,6 +9,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
@@ -155,6 +156,9 @@ it('a connection tool that writes is refused unless it was allowed at turn-on', 
         ->and($read->content)->not->toContain('not allowed');
 
     $this->automation->update(['allowed_writes' => ['analytics.delete_report']]);
+    AutomationRun::query()->update(['state' => AutomationRunState::Quiet]);
+    $thread = Thread::query()->findOrFail(($this->start)()->thread_id);
+    $call = fn (string $tool) => app(YakToolRouter::class)->handle($thread, new YakToolCall('c-' . $tool, 'connection_call', ['connection' => 'analytics', 'tool' => $tool, 'arguments' => []]));
 
     expect($call('delete_report')->content)->not->toContain('not allowed');
 });

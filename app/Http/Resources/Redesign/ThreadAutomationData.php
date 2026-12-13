@@ -15,12 +15,12 @@ use Illuminate\Support\Str;
 /**
  * The automation that this thread proposed. The array shape is the source of truth for `AutomationCard` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type AutomationCard array{id: string, name: string, trigger: string, triggerText: string, what: string, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, isAllowed: bool}>, url: string}
+ * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string, what: string, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, isAllowed: bool}>, url: string}|array{id: string, name: string, isActive: true, url: string}
  */
 final class ThreadAutomationData
 {
     /**
-     * Null while the thread proposed no automation.
+     * Null while the thread proposed no automation. A viewer who may not read its details learns only that it is on.
      *
      * @return AutomationCard|null
      */
@@ -40,10 +40,15 @@ final class ThreadAutomationData
             return null;
         }
 
+        if (! $access->mayReadDetails($automation, $viewer)) {
+            return $automation->is_active ? ['id' => $automation->public_id, 'name' => $automation->name, 'isActive' => true, 'url' => route('automations.index')] : null;
+        }
+
         $canTurnOn = $canChange && ! $automation->is_active && ($automation->is_draft || $automation->paused_reason !== null);
 
         return [
             'id' => $automation->public_id,
+            'revision' => $automation->revision(),
             'name' => $automation->name,
             'trigger' => $automation->trigger->value,
             'triggerText' => AutomationRowData::triggerText($automation),

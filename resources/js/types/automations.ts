@@ -32,9 +32,15 @@ export type AutomationRunMark = {
 
 export type AutomationReading = { at: string; value: number; isFound: boolean };
 
+/** An automation on the personal account of somebody else: a viewer may turn it off and delete it, and learns no more. */
+export type NameOnlyAutomation = { id: string; name: string; isActive: boolean; createdBy: string | null; isNameOnly: true };
+
 /** Mirrors the array shape of `App\Http\Resources\AutomationRowData`. */
 export type AutomationRow = {
+    isNameOnly?: undefined;
     id: string;
+    /** What the card shows, as one key. It goes back with "Turn on" and "Try it now", which are refused when it is old. */
+    revision: string;
     name: string;
     prompt: string;
     trigger: AutomationTrigger;
@@ -61,7 +67,7 @@ export type AutomationRow = {
     createdBy: string | null;
     lastResult: AutomationRunMark | null;
     runs: AutomationRunMark[];
-    /** The numbers a check read in those runs, oldest first. Empty for a person who may not use the connection. */
+    /** The numbers that the check as it is now read in those runs, oldest first. Empty for a person who may not use the connection. */
     readings: AutomationReading[];
     canEdit: boolean;
 };
@@ -75,7 +81,7 @@ export type AutomationConnection = {
 
 /** Props of `Automations/Index`. */
 export type AutomationsPageProps = {
-    automations: AutomationRow[];
+    automations: (AutomationRow | NameOnlyAutomation)[];
     picker: NewThreadPageData['picker'];
     repositories: string[];
     connections: AutomationConnection[];
@@ -84,6 +90,4 @@ export type AutomationsPageProps = {
     sentryUrl: string;
     /** Flashed once after turning on a call automation. */
     callUrl: string | null;
-    /** Flashed after "Try it now": the public id of the thread that started, or null. */
-    startedThreadId: string | null;
 };

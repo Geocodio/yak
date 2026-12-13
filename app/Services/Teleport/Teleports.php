@@ -16,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -191,6 +192,13 @@ class Teleports
                 'teleport_requested_running_turn' => null,
             ]);
         });
+
+        // The move let its thread push. Without it a private thread waits for its owner again.
+        $thread = Thread::query()->withoutGlobalScopes()->find($teleport->thread_id);
+
+        if ($thread !== null) {
+            app(ThreadSharing::class)->syncSandboxKeys($thread);
+        }
     }
 
     /**

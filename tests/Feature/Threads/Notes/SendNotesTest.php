@@ -54,7 +54,7 @@ it('sends every ready note as one request that starts a turn on an idle thread',
     expect($prompt->note_set['notes'])->toHaveCount(2)
         ->and($prompt->note_set['notes'][0]['body'])->toBe('Use the shared formatDate helper here.')
         ->and($prompt->text)->toBe(NoteSetText::forPeople($prompt->note_set))
-        ->and($prompt->text)->toStartWith("Notes for Claude\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared")
+        ->and($prompt->text)->toStartWith("Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared")
         ->and($run->prompt)->toContain('[Yak: note set from Priya Nair]')->toContain('Pinned notes:')->toContain('1. Priya Nair, on resources/js/board/DealCard.tsx lines 22 to 24 "toLocaleDateString(\'en-US\', {": Use the shared formatDate helper here.')
         ->and($run->prompt)->toContain('2. Priya Nair, on resources/js/board/DealCard.tsx line 40 "const x = 1;": Rename this.')
         ->and(ThreadNote::query()->where('thread_id', $thread->id)->pluck('state')->unique()->all())->toBe([NoteState::Sent])
@@ -200,7 +200,7 @@ it('cannot steer or edit a waiting note set', function () {
 
     $queued->refresh();
 
-    expect($queued->mode)->toBe(SteeringMode::Queue)->and($queued->text)->toStartWith('Notes for Claude');
+    expect($queued->mode)->toBe(SteeringMode::Queue)->and($queued->text)->toStartWith('Notes for Yak');
 });
 
 it('keeps the note list out of the title, the pull request body and the Slack reply', function () {

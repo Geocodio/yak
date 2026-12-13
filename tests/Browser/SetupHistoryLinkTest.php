@@ -10,8 +10,7 @@ test('a setup history row opens its run', function () {
     $repository = Repository::factory()->create();
     $task = YakTask::factory()->failed()->create(['repo' => $repository->slug, 'mode' => TaskMode::Setup, 'external_id' => 'setup-row-link']);
 
-    visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'sandbox']))
-        ->click('[data-testid="setup-history-row-setup-row-link"] td:nth-child(3)')
+    clickWhenReady(visit(route('repos.settings.show', ['repository' => $repository, 'section' => 'sandbox'])), '[data-testid="setup-history-row-setup-row-link"] td:nth-child(3)')
         ->assertPathIs('/repos/' . $repository->slug . '/runs/' . $task->public_id)
         ->assertNoJavaScriptErrors();
 });

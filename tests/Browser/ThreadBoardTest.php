@@ -157,7 +157,7 @@ it('shows the times as lanes, opens the part of a bar, and says the same in a ta
     $page = visit(route('threads.show', $parent));
     waitUntilPresent($page, BOARD);
 
-    $page->click('[data-testid="board-timeline-toggle"]')
+    clickWhenReady($page, '[data-testid="board-timeline-toggle"]')
         ->assertPresent('[data-testid="board-timeline-bar"][data-kind="working"][aria-label^="Api: working for 12 min"]')
         ->assertScript('[...document.querySelectorAll(\'[data-testid="board-timeline-bar"]\')].every((bar) => { const lane = bar.parentElement.getBoundingClientRect(); const box = bar.getBoundingClientRect(); return box.left >= lane.left - 0.5 && box.right <= lane.right + 0.5; })', true)
         ->click('[data-testid="board-timeline-bar"][data-kind="working"][aria-label^="Api:"]')
@@ -218,8 +218,7 @@ it('ticks an item of the checklist and names the person only once the work is sh
     expect(ThreadPlan::query()->sole()->checklist[0]['doneByUserId'])->toBe($jane->id);
 
     $parent->forceFill(['shared_work_started_at' => now()])->save();
-    $page->refresh();
-    waitUntilPresent($page, '[data-testid="checklist-done-by"]');
+    reloadUntilPresent($page, '[data-testid="checklist-done-by"]');
     $page->assertSeeIn('[data-testid="checklist-item-1"]', 'Checked by Jane')
         ->assertMissing('[data-testid="checklist-item-2"] [data-testid="checklist-done-by"]');
 });
@@ -259,8 +258,7 @@ it('lets one person compare two pages and pick one', function () {
     // The picked page stays in view, also after a reload.
     waitUntilPresent($page, '[data-testid="shared-file-view"]');
     $page->assertSeeIn('[data-testid="preview-target-picker"]', 'steps.html');
-    $page->refresh();
-    waitUntilPresent($page, '[data-testid="shared-file-view"]');
+    reloadUntilPresent($page, '[data-testid="shared-file-view"]');
     $page->assertSeeIn('[data-testid="preview-target-picker"]', 'steps.html');
 });
 

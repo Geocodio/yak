@@ -192,7 +192,7 @@ it('changes how many run at once from the menu, with Save and Cancel', function 
     $page = visit(route('threads.show', $parent));
     waitUntilPresent($page, '[data-testid="stack-menu"]');
 
-    $page->click('[data-testid="stack-menu"]')
+    clickWhenReady($page, '[data-testid="stack-menu"]')
         ->click('[data-testid="stack-limit-change"]')
         ->assertSeeIn('[data-testid="stack-limit-editor"]', 'Running at the same time')
         ->assertSeeIn('[data-testid="stack-limit-editor"]', 'Max ' . config('yak.threads.awake_cap'))
@@ -209,6 +209,25 @@ it('changes how many run at once from the menu, with Save and Cancel', function 
     waitUntilPresent($page, '[data-testid="stack-limit-editor"]', false);
 
     expect($parent->fresh()->child_awake_limit)->toBe(4);
+});
+
+it('steps from as many as fit down to the largest number, never to one', function () {
+    $this->actingAs(User::factory()->create());
+    $parent = Thread::factory()->create(['runner_state' => RunnerState::Idle, 'child_awake_limit' => 0]);
+    Thread::factory()->child($parent)->create(['title' => 'Build the client']);
+
+    $page = visit(route('threads.show', $parent));
+    waitUntilPresent($page, '[data-testid="stack-menu"]');
+    $page->click('[data-testid="stack-menu"]')
+        ->click('[data-testid="stack-limit-change"]')
+        ->assertSeeIn('[data-testid="stack-limit-value"]', 'As many as fit')
+        ->assertDisabled('[data-testid="stack-limit-increase"]')
+        ->click('[data-testid="stack-limit-decrease"]')
+        ->assertSeeIn('[data-testid="stack-limit-value"]', (string) config('yak.threads.awake_cap'))
+        ->click('[data-testid="stack-limit-save"]');
+    waitUntilPresent($page, '[data-testid="stack-limit-editor"]', false);
+
+    expect($parent->fresh()->child_awake_limit)->toBe((int) config('yak.threads.awake_cap'));
 });
 
 it('shows a sub-thread result as a collapsed row that opens, and a failure already open', function () {
@@ -253,8 +272,7 @@ it('opens the Add a sub-thread dialog with the approved copy', function () {
     $this->actingAs(User::factory()->create());
     $parent = Thread::factory()->create(['title' => 'Ship the importer']);
 
-    visit(route('threads.show', $parent))
-        ->click('[data-testid="composer-plus-menu"]')
+    clickWhenReady(visit(route('threads.show', $parent)), '[data-testid="composer-plus-menu"]')
         ->click('[data-testid="composer-add-sub-thread"]')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Add a sub-thread')
         ->assertSeeIn('[data-testid="stack-add-dialog"]', 'Sub-thread of Ship the importer')

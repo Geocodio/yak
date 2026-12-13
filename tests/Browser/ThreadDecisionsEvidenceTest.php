@@ -78,7 +78,7 @@ it('records the card for a shared file', function (string $theme) {
 it('records the card for code and after the answer', function (string $theme) {
     [$thread, , , $sam] = decisionWorld(isRunning: false);
     $request = heldDecisionRequest($thread);
-    $page = decisionEvidencePage($thread, $sam, $theme)->click("[data-testid=\"queued-message-raise-{$request->id}\"]");
+    $page = clickWhenReady(decisionEvidencePage($thread, $sam, $theme), "[data-testid=\"queued-message-raise-{$request->id}\"]");
     decisionEvidenceShot($page, 'queue-raise-form', $theme);
 
     $page->type('[data-testid="raise-decision-reason"]', 'Owner columns replace the stage columns.')

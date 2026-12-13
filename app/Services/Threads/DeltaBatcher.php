@@ -274,7 +274,7 @@ class DeltaBatcher
 
     /**
      * Drops the internal lines of a streamed text block. A line that is still arriving and could turn into one waits
-     * until it ends, so a line that comes in pieces never shows.
+     * until it ends, so a line that comes in pieces never shows. Text that goes on inside a line always shows.
      *
      * @param  array{threadId: int, blockKey: string, kind: string, text: string, startedAt: float}  $buffer
      */
@@ -284,22 +284,23 @@ class DeltaBatcher
         $text = ($this->heldLines[$key] ?? '') . $buffer['text'];
         unset($this->heldLines[$key]);
 
-        $lastBreak = strrpos($text, "\n");
-        $complete = $lastBreak === false ? '' : substr($text, 0, $lastBreak + 1);
-        $rest = $lastBreak === false ? $text : substr($text, $lastBreak + 1);
+        $streamed = $this->fullTexts[$key]['text'] ?? $text;
+        $startsLine = strlen($streamed) <= strlen($text) || $streamed[strlen($streamed) - strlen($text) - 1] === "\n";
+        $shown = '';
 
-        if ($rest !== '' && ReplyTrailers::couldBecomeInternalLine($rest)) {
-            $this->heldLines[$key] = $rest;
-            $rest = '';
+        foreach (preg_split('/(?<=\n)/', $text, flags: PREG_SPLIT_NO_EMPTY) ?: [] as $line) {
+            $isComplete = str_ends_with($line, "\n");
+
+            if (! $startsLine || ! ($isComplete ? ReplyTrailers::isInternalLine(rtrim($line, "\r\n")) : ReplyTrailers::couldBecomeInternalLine($line))) {
+                $shown .= $line;
+            } elseif (! $isComplete) {
+                $this->heldLines[$key] = $line;
+            }
+
+            $startsLine = true;
         }
 
-        if ($complete === '') {
-            return $rest;
-        }
-
-        $lines = preg_split('/(?<=\n)/', $complete) ?: [];
-
-        return implode('', array_filter($lines, fn (string $line): bool => ! ReplyTrailers::isInternalLine(rtrim($line, "\r\n")))) . $rest;
+        return $shown;
     }
 
     /**

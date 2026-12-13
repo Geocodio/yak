@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Threads;
 
 use App\DataTransferObjects\TerminalSessionResult;
+use App\Exceptions\PushRightNotTaken;
 use App\Http\Controllers\Controller;
 use App\Models\Thread;
 use App\Services\Ssh\GitHubKeyDirectory;
@@ -19,6 +20,7 @@ class TerminalSessionController extends Controller
         'thread_owned_by_device' => 409,
         'sandbox_destroyed' => 409,
         'no_sandbox' => 409,
+        PushRightNotTaken::CODE => 503,
     ];
 
     /**

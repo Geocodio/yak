@@ -1,6 +1,7 @@
 import { Button } from '@geocodio/console-ui';
 import { Lock, PlugZap } from 'lucide-react';
 import { useRouterAction } from '@/lib/useRouterAction';
+import { leavePage } from '@/threads/dock/panelFrame';
 import { decide } from '@/routes/threads/connection-requests';
 import type { ConnectionRequest } from '@/types/redesign';
 
@@ -39,17 +40,18 @@ export function ConnectionRequestCards({ threadId, requests }: { threadId: strin
                                             ? `Yak wants to read it, and ${request.othersCount === 1 ? '1 person who can see this thread' : `${request.othersCount} people who can see this thread`} may not.`
                                             : 'Yak wants to read it. A thread that reads it becomes private.'}
                                     </p>
-                                    {request.canDecide ? (
+                                    {request.whoCanAllow !== null && <p className="mt-2 text-[12.5px] text-muted" data-testid="connection-who-can-allow">{request.whoCanAllow}</p>}
+                                    {request.canDecline && (
                                         <div className="mt-3 flex flex-wrap gap-2">
-                                            <Button variant="primary" pending={action.isPending(`${request.id}:allow`)} pendingLabel="Making private…" disabled={action.pendingKey !== null} onClick={() => answer(request, true)} data-testid="connection-allow">
-                                                Make private and continue
-                                            </Button>
-                                            <Button variant="secondary" pending={action.isPending(`${request.id}:decline`)} pendingLabel="Saving…" disabled={action.pendingKey !== null} onClick={() => answer(request, false)} data-testid="connection-decline">
+                                            {request.canAllow && (
+                                                <Button variant="primary" className="max-sm:h-11 max-sm:w-full" pending={action.isPending(`${request.id}:allow`)} pendingLabel="Making private…" disabled={action.pendingKey !== null} onClick={() => answer(request, true)} data-testid="connection-allow">
+                                                    Make private and continue
+                                                </Button>
+                                            )}
+                                            <Button variant="secondary" className="max-sm:h-11 max-sm:w-full" pending={action.isPending(`${request.id}:decline`)} pendingLabel="Saving…" disabled={action.pendingKey !== null} onClick={() => answer(request, false)} data-testid="connection-decline">
                                                 Do not read
                                             </Button>
                                         </div>
-                                    ) : (
-                                        <p className="mt-2 text-[12.5px] text-muted">Waiting for someone who may use {request.connection} to decide.</p>
                                     )}
                                 </>
                             ) : (
@@ -59,7 +61,7 @@ export function ConnectionRequestCards({ threadId, requests }: { threadId: strin
                                     </p>
                                     {request.isForViewer && request.signInUrl !== null && (
                                         <div className="mt-3">
-                                            <Button variant="primary" onClick={() => window.location.assign(request.signInUrl as string)} data-testid="connection-sign-in">
+                                            <Button variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => leavePage(request.signInUrl as string)} data-testid="connection-sign-in">
                                                 Sign in to {request.connection}
                                             </Button>
                                         </div>

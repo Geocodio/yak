@@ -117,6 +117,8 @@ use Illuminate\Support\Str;
  * @property ThreadTitleSource $title_source
  * @property bool $opens_pull_request
  * @property CarbonImmutable|null $publish_acknowledged_at
+ * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
+ * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
  * @property int $failure_retries
@@ -207,6 +209,7 @@ class Thread extends Model
             'pull_request_opening_at' => 'immutable_datetime',
             'unpushed_commits_at' => 'immutable_datetime',
             'publish_acknowledged_at' => 'immutable_datetime',
+            'asked_by_user_ids' => 'array',
             'title_source' => ThreadTitleSource::class,
             'opens_pull_request' => 'boolean',
             'steps' => 'array',
@@ -672,6 +675,16 @@ class Thread extends Model
     public function isRoot(): bool
     {
         return $this->parent_thread_id === null;
+    }
+
+    /**
+     * Whether the family works for an automation: its limits hold in every turn that no person asked for.
+     */
+    public function isOfAutomation(): bool
+    {
+        $root = $this->rootThread();
+
+        return $root->automation_run_id !== null || $root->source === ThreadSource::Automation;
     }
 
     /**

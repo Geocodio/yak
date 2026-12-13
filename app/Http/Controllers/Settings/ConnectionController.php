@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\DataTransferObjects\McpServer;
 use App\Enums\ConnectionAccountMode;
 use App\Enums\ConnectionAuth;
 use App\Enums\ConnectionKind;
+use App\Enums\ThreadStatus;
 use App\Exceptions\ClaudeCliException;
 use App\Exceptions\ConnectionRefused;
 use App\Http\Controllers\Controller;
@@ -13,6 +15,8 @@ use App\Http\Requests\Settings\UpdateConnectionRequest;
 use App\Http\Resources\Redesign\ConnectionsPageData;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
+use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess as ConnectionAccessCheck;
 use App\Services\Connections\ConnectionToolsChecker;
@@ -22,6 +26,7 @@ use App\Services\McpServerReader;
 use App\Support\Docs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -140,13 +145,17 @@ class ConnectionController extends Controller
             $connection->fill($fields)->save();
         }
 
+        $earlierReads = $connection->wasChanged('is_sensitive') && $connection->is_sensitive ? $this->openThreadsThatUsed($connection) : 0;
+
         if (isset($data['user_ids'])) {
             $connection->users()->sync($data['user_ids']);
         }
 
-        // A switch on the page already shows its new state; only the form, a token and lost sign-ins need a sentence.
-        return $movesSignIns || array_key_exists('name', $data) || array_key_exists('token', $data)
-            ? back()->with('success', $connection->name . ' is saved.' . ($movesSignIns ? ' Everybody signs in again, because the address changed.' : ''))
+        // A switch on the page already shows its new state; only the form, a token, lost sign-ins and earlier reads need a sentence.
+        return $movesSignIns || $earlierReads > 0 || array_key_exists('name', $data) || array_key_exists('token', $data)
+            ? back()->with('success', $connection->name . ' is saved.'
+                . ($movesSignIns ? ' Everybody signs in again, because the address changed.' : '')
+                . ($earlierReads > 0 ? " {$earlierReads} open " . ($earlierReads === 1 ? 'thread' : 'threads') . ' used it before and ' . ($earlierReads === 1 ? 'stays' : 'stay') . ' open to the same people until the next use.' : ''))
             : back();
     }
 
@@ -158,7 +167,13 @@ class ConnectionController extends Controller
             return back()->with('error', 'Linear stays in the list. Turn it off, or disconnect it in the Linear settings.');
         }
 
-        $connection->delete();
+        DB::transaction(function () use ($connection): void {
+            $connection->credentials()->delete();
+            $connection->calls()->delete();
+            ThreadConnectionRequest::query()->where('connection_id', $connection->id)->where('state', 'open')->delete();
+            $connection->forceFill(['oauth_client' => null, 'url' => null])->save();
+            $connection->delete();
+        });
 
         return back()->with('success', $connection->name . ' is removed.');
     }
@@ -179,12 +194,24 @@ class ConnectionController extends Controller
         return back()->with('error', (string) $connection->last_error);
     }
 
+    /**
+     * Open main threads that read the connection themselves or in a sub-thread.
+     */
+    private function openThreadsThatUsed(Connection $connection): int
+    {
+        $readers = Thread::query()->withoutGlobalScopes()->whereIn('id', $connection->calls()->whereNotNull('thread_id')->select('thread_id'));
+
+        return Thread::query()->withoutGlobalScopes()->where('status', ThreadStatus::Open)
+            ->whereIn('id', $readers->selectRaw('COALESCE(root_thread_id, id)'))
+            ->count();
+    }
+
     private function uniqueSlug(string $name): string
     {
         $base = Str::limit(Str::slug($name) ?: 'connection', 36, '');
         $slug = $base;
 
-        for ($number = 2; Connection::query()->where('slug', $slug)->exists(); $number++) {
+        for ($number = 2; Connection::withTrashed()->where('slug', $slug)->exists(); $number++) {
             $slug = $base . '-' . $number;
         }
 
@@ -211,15 +238,12 @@ class ConnectionController extends Controller
     }
 
     /**
-     * Servers of the host file and of the command line tool: every sandbox gets their tokens. A server with the same
-     * name as an active connection is not written to the sandbox, so it is not listed.
+     * Servers of the host file and of the command line tool whose tokens still reach sandboxes.
      *
      * @return list<array<string, mixed>>
      */
     private function legacyServers(McpServerReader $reader): array
     {
-        $names = Connection::query()->where('is_active', true)->pluck('slug')->merge(Connection::query()->where('is_active', true)->pluck('name'))->map(fn (string $name): string => Str::lower($name));
-
         try {
             $servers = $reader->deployServers()->concat($reader->userServers());
         } catch (ClaudeCliException $exception) {
@@ -227,9 +251,11 @@ class ConnectionController extends Controller
             $servers = $reader->deployServers();
         }
 
+        $reaching = $reader->reachingSandbox(array_values($servers->map(fn (McpServer $server): string => $server->name)->all()));
+
         return array_values($servers
-            ->reject(fn ($server): bool => $names->contains(Str::lower($server->name)) || Str::lower($server->name) === 'linear')
-            ->map(fn ($server): array => $server->toArray())
+            ->filter(fn (McpServer $server): bool => in_array($server->name, $reaching, true))
+            ->map(fn (McpServer $server): array => $server->toArray())
             ->all());
     }
 }

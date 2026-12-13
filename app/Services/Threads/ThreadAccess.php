@@ -72,6 +72,15 @@ class ThreadAccess
     }
 
     /**
+     * Confirming that a private thread goes to GitHub: its owner alone, for the whole family. After that, and on a team
+     * thread, anyone who can drive it.
+     */
+    public function canPublish(?User $user, Thread $thread): bool
+    {
+        return ThreadPublishGuard::waitsForOwner($thread) ? $this->isOwner($user, $thread) : $this->canDrive($user, $thread);
+    }
+
+    /**
      * The owner may share; so may anyone who can drive a team thread nobody owns yet.
      */
     public function canShare(?User $user, Thread $thread): bool

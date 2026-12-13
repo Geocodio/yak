@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\TaskStop;
 use App\Enums\StackMessageKind;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadBlockReason;
@@ -8,6 +9,8 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Jobs\AfterTurn\FinishResearchTurnJob;
+use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Mail\HeldEventMail;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
@@ -21,6 +24,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSessionFileSync;
 
 beforeEach(function () {
@@ -234,6 +238,7 @@ it('ignores a stop-stack interrupt, a taken-over child and a stopped stack', fun
 });
 
 it('records outcomes from the turn events', function () {
+    Queue::fake([FinishResearchTurnJob::class, FinishRunYakTurnJob::class]);
     $child = outcomeChild($this, ['kind' => ThreadKind::Research, 'branch' => null]);
     $run = outcomeRun($child);
 
@@ -267,7 +272,7 @@ it('records an implement child result once when TurnCompleted is dispatched twic
 
     $operations = collect($this->sandbox->calls)->where('threadId', $child->id)->pluck('operation');
 
-    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->count())->toBe(1)
+    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->where('kind', StackThreadMessageKind::Result)->count())->toBe(1)
         ->and($operations->where(fn ($operation) => $operation === 'destroy')->count())->toBe(1);
 });
 
@@ -279,6 +284,25 @@ it('records a failed child once when TurnFailed is dispatched twice', function (
     event(new TurnFailed($run));
 
     expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->count())->toBe(1);
+});
+
+it('reports work that stopped after its turn once, and leaves a failed turn to its own report', function () {
+    $child = outcomeChild($this);
+    outcomeRun($child);
+    $stop = TaskStop::ciStillFailing(3, ['tests'], "## tests (https://github.com/acme/web/runs/7)\nReportTest failed");
+
+    app(ChildOutcomeRecorder::class)->recordStopped($child, $stop);
+    app(ChildOutcomeRecorder::class)->recordStopped($child, $stop);
+
+    expect(StackThreadMessage::query()->sole())
+        ->kind->toBe(StackThreadMessageKind::Failure)
+        ->text->toBe("Sub-thread {$child->name} stopped: Yak's change still fails the automated checks after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
+
+    $failed = outcomeChild($this);
+    outcomeRun($failed, TurnState::Failed);
+    app(ChildOutcomeRecorder::class)->recordStopped($failed, $stop);
+
+    expect(StackThreadMessage::query()->where('from_thread_id', $failed->id)->count())->toBe(0);
 });
 
 it('releases the claim when the recorder throws so a redispatch records', function () {

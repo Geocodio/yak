@@ -1,21 +1,21 @@
 import { Head, router, usePoll } from '@inertiajs/react';
-import { ConfirmDialog, PageHeader, toast } from '@geocodio/console-ui';
+import { ConfirmDialog, PageHeader } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
 import { AutomationEditDialog } from '@/components/automations/AutomationEditDialog';
 import { AutomationItem } from '@/components/automations/AutomationItem';
 import { AutomationPromptBox } from '@/components/automations/AutomationPromptBox';
 import { CallAddressCard } from '@/components/automations/CallAddressCard';
 import { DraftCard } from '@/components/automations/DraftCard';
+import { NameOnlyItem } from '@/components/automations/NameOnlyItem';
 import { RunHistoryDialog } from '@/components/automations/RunHistoryDialog';
 import { RunLegend } from '@/components/automations/RunStrip';
 import { SentryRow } from '@/components/automations/SentryRow';
 import { AppLayout } from '@/layouts/AppLayout';
 import { destroy } from '@/routes/automations';
-import { show } from '@/routes/threads';
 import type { AutomationsPageProps } from '@/types/automations';
 import type { PageProps } from '@/types/shared';
 
-export default function Index({ automations, picker, repositories, connections, people, sentryUrl, callUrl, startedThreadId }: PageProps<AutomationsPageProps>) {
+export default function Index({ automations, picker, repositories, connections, people, sentryUrl, callUrl }: PageProps<AutomationsPageProps>) {
     // Runs arrive while the page is open; a partial reload keeps open dialogs and what is typed.
     usePoll(15000, { only: ['automations'] });
 
@@ -23,8 +23,9 @@ export default function Index({ automations, picker, repositories, connections, 
     const [historyId, setHistoryId] = useState<string | null>(null);
     const [discardId, setDiscardId] = useState<string | null>(null);
     const [isDiscarding, setIsDiscarding] = useState(false);
-    const drafts = automations.filter((row) => row.isDraft);
-    const rows = automations.filter((row) => !row.isDraft);
+    const readable = automations.filter((row) => !row.isNameOnly);
+    const drafts = readable.filter((row) => row.isDraft);
+    const rows = automations.filter((row) => row.isNameOnly || !row.isDraft);
     const knownDrafts = useRef(new Set(drafts.map((row) => row.id)));
     const page = { picker, connections, people, repositories };
 
@@ -40,15 +41,10 @@ export default function Index({ automations, picker, repositories, connections, 
         }
     }, [drafts]);
 
-    useEffect(() => {
-        if (startedThreadId !== null) {
-            toast.success('It started a run.', { action: { label: 'Open the thread', onClick: () => router.visit(show.url(startedThreadId)) } });
-        }
-    }, [startedThreadId]);
-
-    const editing = automations.find((row) => row.id === editingId) ?? null;
-    const history = automations.find((row) => row.id === historyId) ?? null;
+    const editing = readable.find((row) => row.id === editingId) ?? null;
+    const history = readable.find((row) => row.id === historyId) ?? null;
     const discarding = automations.find((row) => row.id === discardId) ?? null;
+    const isDiscardingDraft = discarding !== null && !discarding.isNameOnly && discarding.isDraft;
 
     return (
         <AppLayout>
@@ -68,9 +64,9 @@ export default function Index({ automations, picker, repositories, connections, 
                     ))}
 
                     <div className="@container mt-5 divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
-                        {rows.map((row) => (
-                            <AutomationItem key={row.id} row={row} page={page} onChange={() => setEditingId(row.id)} onHistory={() => setHistoryId(row.id)} />
-                        ))}
+                        {rows.map((row) => row.isNameOnly
+                            ? <NameOnlyItem key={row.id} row={row} onDelete={() => setDiscardId(row.id)} />
+                            : <AutomationItem key={row.id} row={row} page={page} onChange={() => setEditingId(row.id)} onHistory={() => setHistoryId(row.id)} />)}
                         <SentryRow url={sentryUrl} />
                     </div>
                     {rows.length === 0 && (
@@ -85,9 +81,9 @@ export default function Index({ automations, picker, repositories, connections, 
             <ConfirmDialog
                 open={discarding !== null}
                 onOpenChange={(open) => !open && setDiscardId(null)}
-                title={discarding?.isDraft ? 'Throw this draft away?' : `Delete ${discarding?.name ?? 'the automation'}?`}
-                body={discarding?.isDraft ? 'Nothing has run. The draft is removed.' : 'It stops for good. The threads it already made stay.'}
-                confirmLabel={discarding?.isDraft ? 'Throw it away' : 'Delete'}
+                title={isDiscardingDraft ? 'Throw this draft away?' : `Delete ${discarding?.name ?? 'the automation'}?`}
+                body={isDiscardingDraft ? 'Nothing has run. The draft is removed.' : 'It stops for good. The threads it already made stay.'}
+                confirmLabel={isDiscardingDraft ? 'Throw it away' : 'Delete'}
                 destructive
                 busy={isDiscarding}
                 onConfirm={() => {

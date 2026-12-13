@@ -6,6 +6,7 @@ use App\Contracts\SandboxShell;
 use App\Exceptions\ExternalBranchPushException;
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Log;
 
 trait ResumesAgentOnExistingBranch
@@ -80,11 +81,13 @@ trait ResumesAgentOnExistingBranch
 
         $this->configureGitAccess($sandbox, $containerName);
 
-        $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 60);
+        ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
+            $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 60);
 
-        if ($pushResult->exitCode() !== 0) {
-            throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
-        }
+            if ($pushResult->exitCode() !== 0) {
+                throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
+            }
+        });
     }
 
     /**
@@ -159,10 +162,16 @@ trait ResumesAgentOnExistingBranch
             }
         }
 
-        $push = $sandbox->run($containerName, "cd {$workspacePath} && git push origin " . escapeshellarg("HEAD:{$branchName}"), timeout: 60);
+        $isPublished = ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
+            $push = $sandbox->run($containerName, "cd {$workspacePath} && git push origin " . escapeshellarg("HEAD:{$branchName}"), timeout: 60);
 
-        if ($push->exitCode() !== 0) {
-            throw new ExternalBranchPushException("GitHub rejected the push to `{$branchName}`. The branch may have changed or be protected.");
+            if ($push->exitCode() !== 0) {
+                throw new ExternalBranchPushException("GitHub rejected the push to `{$branchName}`. The branch may have changed or be protected.");
+            }
+        });
+
+        if (! $isPublished) {
+            throw new ExternalBranchPushException("This thread is private, and its owner has not agreed to publish its changes to `{$branchName}`.");
         }
     }
 }

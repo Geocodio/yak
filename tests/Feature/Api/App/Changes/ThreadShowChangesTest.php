@@ -47,6 +47,10 @@ it('decides canOpenPullRequest across every state', function (string $state, boo
         case 'share recipient':
             $viewer = shareThreadWith($thread, $this->owner);
             break;
+        case 'share recipient of a published thread':
+            $viewer = shareThreadWith($thread, $this->owner);
+            $thread->update(['publish_acknowledged_at' => now()]);
+            break;
         case 'closed':
             $thread->update(['status' => ThreadStatus::Closed]);
             break;
@@ -87,7 +91,8 @@ it('decides canOpenPullRequest across every state', function (string $state, boo
     }
 })->with([
     'driver with changes' => ['driver', true],
-    'share recipient' => ['share recipient', true],
+    'share recipient before the owner published' => ['share recipient', false],
+    'share recipient after the owner published' => ['share recipient of a published thread', true],
     'closed thread' => ['closed', false],
     'pull request open' => ['pull request open', false],
     'opening running' => ['opening', false],

@@ -18,7 +18,7 @@ export function LegacyServers({ servers, onRemove }: { servers: LegacyMcpServer[
             </p>
             <ul className="mt-3 overflow-hidden rounded-card border border-hair bg-panel shadow-card">
                 {servers.map((server) => (
-                    <li key={server.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hair px-4 py-2.5 first:border-t-0">
+                    <li key={`${server.source}:${server.name}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hair px-4 py-2.5 first:border-t-0">
                         <div className="min-w-0 flex-1">
                             <div className="truncate text-[13px] font-medium">{server.displayName}</div>
                             <div className="truncate font-mono text-[11.5px] text-muted">{server.target}</div>

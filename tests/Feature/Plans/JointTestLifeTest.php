@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\JointTestState;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
@@ -21,6 +22,7 @@ use App\Services\Push\ThreadPush;
 use App\Services\Stacks\StackActions;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -94,6 +96,8 @@ function jointFamily(): array
 
     $priya = User::factory()->create(['name' => 'Priya Shah']);
     proposePlan($parent, [planPart('api'), planPart('site', ['repo' => 'acme/website'])], ['needs_joint_test' => true, 'wait_for_approval' => true]);
+    $parent->plan->update(['requested_by_user_id' => $priya->id]);
+    $parent->plan->parts()->update(['requested_by_user_id' => $priya->id]);
     app(ThreadPlans::class)->start($parent->plan, $priya);
 
     foreach ($parent->plan->parts()->get() as $index => $part) {
@@ -224,6 +228,22 @@ it('a part that was sent back and pushed nothing new asks the person', function 
     expect($plan->refresh()->joint_test_state)->toBe(JointTestState::Running);
 });
 
+it('a part that was sent back and whose commits wait for the owner did push something', function () {
+    ['parent' => $parent, 'plan' => $plan, 'api' => $api, 'git' => $git] = jointFamily();
+    reportJointTest($parent, false, 'The export of api sends nothing.');
+    $parent->update(['visibility' => 'private', 'owner_user_id' => $parent->created_by_user_id]);
+    endTurnOf($parent);
+    $git->heads[$api->id] = 'second-api';
+    endTurnOf($api);
+    letMainThreadCatchUp($parent);
+    expect($api->fresh()->unpushed_commits_error)->toBe(ThreadPublishGuard::HELD_MESSAGE);
+
+    $this->travel(3)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($plan->refresh()->joint_test_state)->toBe(JointTestState::Waiting);
+});
+
 it('run again on a part after the last try tests again once it pushed', function () {
     ['parent' => $parent, 'plan' => $plan, 'api' => $api, 'priya' => $priya, 'git' => $git] = jointFamily();
     $plan->parts()->update(['send_backs' => 2]);
@@ -292,4 +312,47 @@ it('the migration of the joint test tries runs twice, and back', function () {
 
     $migration->up();
     expect(Schema::hasColumn('thread_plans', 'joint_test_tries'))->toBeTrue();
+});
+
+it('a joint test that ended is due again when the plan gets a new part', function (JointTestState $ended) {
+    ['parent' => $parent, 'plan' => $plan, 'api' => $api, 'git' => $git] = jointFamily();
+    app(JointTest::class)->report($parent, $ended === JointTestState::Passed, $ended === JointTestState::Passed ? 'The export works.' : 'Something is wrong.');
+    endTurnOf($parent);
+    $plan->parts()->where('key', 'api')->sole()->mustPushAgain();
+    $runs = jointTestRuns($parent);
+    expect($plan->refresh()->joint_test_state)->toBe($ended);
+
+    // The same parts again are no reason to test again.
+    expect(proposePlan($parent, [planPart('api'), planPart('site', ['repo' => 'acme/website'])])->isError)->toBeFalse();
+    expect($plan->refresh()->joint_test_state)->toBe($ended);
+
+    expect(proposePlan($parent, [planPart('docs')])->isError)->toBeFalse();
+    expect($plan->refresh())->joint_test_state->toBeNull()->joint_test_summary->toBeNull();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+    expect(jointTestRuns($parent))->toBe($runs);
+
+    $docs = $plan->parts()->where('key', 'docs')->sole()->childThread;
+    TaskRun::factory()->create(['thread_id' => $docs->id, 'yak_task_id' => $docs->tasks()->sole()->id, 'turn_state' => TurnState::Completed]);
+    $docs->primaryRepository->update(['last_pushed_sha' => 'first-docs', 'pull_request_number' => 9, 'pull_request_url' => 'https://github.com/acme/app/pull/9', 'pull_request_state' => 'open']);
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect(jointTestRuns($parent))->toBe($runs + 1)->and($plan->refresh()->joint_test_state)->toBe(JointTestState::Running);
+})->with(['passed' => JointTestState::Passed, 'failed' => JointTestState::Failed]);
+
+it('a part that the test turn itself adds is tested as well', function () {
+    ['parent' => $parent, 'plan' => $plan] = jointFamily();
+
+    expect(proposePlan($parent, [planPart('docs')])->isError)->toBeFalse();
+    $answer = app(JointTest::class)->report($parent, true, 'The other two work together.');
+
+    expect($answer)->toContain('runs again')->and($plan->refresh()->joint_test_state)->toBeNull();
+});
+
+it('a part that the test turn adds and that needed no change does not bring the test back', function () {
+    ['parent' => $parent, 'plan' => $plan] = jointFamily();
+    expect(proposePlan($parent, [planPart('docs')])->isError)->toBeFalse();
+    $plan->parts()->where('key', 'docs')->sole()->childThread->tasks()->update(['status' => TaskStatus::Success]);
+
+    expect(app(JointTest::class)->report($parent, true, 'All of it works together.'))->toBe('Recorded: the parts work together.')
+        ->and($plan->refresh()->joint_test_state)->toBe(JointTestState::Passed);
 });

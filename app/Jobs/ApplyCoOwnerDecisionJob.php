@@ -97,7 +97,7 @@ class ApplyCoOwnerDecisionJob implements ShouldQueue
             default => $messenger->ephemeral(
                 $this->responseUrl,
                 'Approval did not go through. GitHub answered ' . ($exception->status ?? 'no response') . ' "' . SlackText::escape($exception->getMessage()) . '" when Yak tried to open the PR from '
-                . SlackText::escape((string) $request->task->branch_name) . ". Nothing changed. If you no longer have write access to {$repository}, ask a repository admin. Otherwise press Approve again.",
+                . SlackText::escape((string) $request->judgedBranch()) . ". Nothing changed. If you no longer have write access to {$repository}, ask a repository admin. Otherwise press Approve again.",
             ),
         };
     }

@@ -7,6 +7,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Jobs\RetryThreadRestoreJob;
+use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
 use App\Models\TaskRun;
@@ -15,6 +16,7 @@ use App\Models\Thread;
 use App\Models\ThreadRestoreStep;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
 
@@ -240,8 +242,7 @@ it('keeps the capacity in the folded details of the overview, and shows none wit
     $bare = Thread::factory()->create(['created_by_user_id' => $user->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
     $this->actingAs($user);
 
-    visit("/threads/{$thread->public_id}")
-        ->click('[data-testid="overview-fold-summary"]')
+    clickWhenReady(visit("/threads/{$thread->public_id}"), '[data-testid="overview-fold-summary"]')
         ->assertSeeIn('[data-testid="capacity-block"]', 'Turns on Work')
         ->assertSeeIn('[data-testid="capacity-block"]', 'Awake sandboxes')
         ->assertSeeIn('[data-testid="capacity-block"]', 'Your share')
@@ -337,4 +338,26 @@ it('shows where conflicting work was saved', function () {
         ->assertVisible('[data-testid="thread-notice"][data-kind="work_rescued"]')
         ->assertSee('They are saved on yak/fix-yak-wip.')
         ->assertNoJavaScriptErrors();
+});
+
+it('asks the owner of a private family once to publish what its sub-threads made', function () {
+    Queue::fake();
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $root = Thread::factory()->private($owner)->create(['repo' => 'acme/app', 'created_by_user_id' => $owner->id]);
+
+    foreach (['Api', 'Docs'] as $title) {
+        ThreadPublishGuard::hold(Thread::factory()->child($root)->create(['repo' => 'acme/app', 'title' => $title, 'opens_pull_request' => true]));
+    }
+
+    $this->actingAs($owner);
+    $page = visit("/threads/{$root->public_id}")
+        ->assertSeeIn('[data-testid="thread-notice"][data-kind="publish_held"]', 'Publish 2 branches to GitHub?')
+        ->click('[data-testid="thread-publish-held"]')
+        ->assertSeeIn('[data-testid="private-publish-dialog"]', 'Publish 2 branches to GitHub?')
+        ->click('[data-testid="private-publish-confirm"]')
+        ->assertMissing('[data-testid="thread-notice"][data-kind="publish_held"]');
+
+    expect($root->fresh()->publish_acknowledged_at)->not->toBeNull();
+    Queue::assertPushed(PublishHeldWorkJob::class, 2);
+    $page->assertNoJavaScriptErrors();
 });

@@ -18,6 +18,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -171,6 +172,11 @@ class ThreadSandbox
                 return;
             }
 
+            // A stopped sandbox that waits for the owner of a private thread is not woken to find that out again.
+            if ($preserveWork && $thread->sandbox_state === ThreadSandboxState::Stopped && ThreadPublishGuard::hasHeldWork($thread)) {
+                return;
+            }
+
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
@@ -182,9 +188,19 @@ class ThreadSandbox
                     Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
                 }
 
+                $isHeld = $this->preserveWork($thread);
+
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
-                if (! $this->preserveWork($thread)) {
+                if ($isHeld === null) {
                     $this->restorePriorState($thread, $priorState);
+
+                    return;
+                }
+
+                // The only copy of the work waits here, stopped, until the owner publishes it or deletes the thread.
+                if ($isHeld) {
+                    $this->restorePriorState($thread, ThreadSandboxState::Stopped);
+                    $thread->update(['runner_state' => RunnerState::None]);
 
                     return;
                 }
@@ -199,12 +215,27 @@ class ThreadSandbox
         }
     }
 
+    /**
+     * Everybody who is about to use a sandbox comes through here: a turn, a terminal, an SSH connection, a teleport. So
+     * its GitHub token changes here too, for a thread that became private while its sandbox was asleep.
+     */
     public function ensureAwake(Thread $thread): SandboxWake
     {
         if ($thread->sharesParentSandbox()) {
             return $this->ensureAwake(Thread::query()->withoutGlobalScopes()->findOrFail($thread->parent_thread_id));
         }
 
+        $wake = $this->wake($thread);
+
+        if ($wake->ready) {
+            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        }
+
+        return $wake;
+    }
+
+    private function wake(Thread $thread): SandboxWake
+    {
         $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
@@ -521,7 +552,7 @@ class ThreadSandbox
             Log::warning('Session sync failed while stopping a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
 
-        if ($preserveWork && ! $this->preserveWork($thread)) {
+        if ($preserveWork && $this->preserveWork($thread) === null) {
             return;
         }
 
@@ -569,17 +600,19 @@ class ThreadSandbox
         }
     }
 
-    private function preserveWork(Thread $thread): bool
+    /**
+     * False when all of the work is on GitHub, true when the sandbox has the only copy because a private thread holds it
+     * back, null when it could not be pushed.
+     */
+    private function preserveWork(Thread $thread): ?bool
     {
         try {
-            $this->wip->preserveAll($thread);
-
-            return true;
+            return $this->wip->preserveAll($thread);
         } catch (Throwable $exception) {
             Log::error('Preserving work failed for a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
             Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
 
-            return false;
+            return null;
         }
     }
 
