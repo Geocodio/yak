@@ -10,7 +10,6 @@ use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
-use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\SavedPage;

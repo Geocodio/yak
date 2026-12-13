@@ -58,4 +58,3 @@ function openSharedPreviewFile(mixed $page, Artifact $file): mixed
         ->click("[data-testid=\"preview-target-file:{$file->public_id}\"]")
         ->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->assertPresent(SHARED_PREVIEW_CARD));
 }
-

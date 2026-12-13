@@ -3,17 +3,13 @@
 use App\Enums\ThreadSandboxState;
 use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\Thread;
-use App\Models\ThreadNote;
 use App\Models\User;
-use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadSandbox;
-use App\Services\Threads\ThreadShell;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/../Feature/Threads/Notes/NoteTestHelpers.php';
 
@@ -103,4 +99,3 @@ function appNotesPreviewWorld(string $variant = 'app', float $lateSeconds = 0): 
 
     return [enableAppPreview($thread, $variant, $lateSeconds), $priya, $jonas];
 }
-
