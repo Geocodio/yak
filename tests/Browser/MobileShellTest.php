@@ -26,7 +26,7 @@ test('the navigation drawer search button opens the palette at phone width', fun
 
     $page = visit('/threads/new')->on()->mobile();
 
-    $page->click('[data-testid="mobile-nav-toggle"]')
+    clickWhenReady($page, '[data-testid="mobile-nav-toggle"]')
         ->assertVisible('[data-testid="mobile-nav"]')
         ->click('[data-testid="mobile-nav"] [data-testid="thread-search-button"]')
         ->assertVisible('[data-testid="app-palette"]')

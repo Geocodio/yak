@@ -95,7 +95,7 @@ function startLiveDraft(mixed $page, string $text): void
     if ($page->script("document.querySelector('[data-testid=\"note-mode-toggle\"]').getAttribute('aria-pressed')") !== 'true') {
         $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
     }
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
     $page->wait(0.5)->type('[data-testid="note-editor-body"]', $text)->wait(1);
 }
 

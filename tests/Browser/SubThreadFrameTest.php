@@ -45,7 +45,7 @@ it('opens a shared page in the frame and brings the conversation back', function
 
     $page = visit(route('threads.show', $parent) . '#panel=thread:' . $child->public_id)->resize(1440, 900);
     waitUntilPresent($page, SUB_THREAD_FRAME);
-    $page->withinFrame(SUB_THREAD_FRAME, fn ($frame) => $frame->click('[data-testid="shared-file-open"]'));
+    $page->withinFrame(SUB_THREAD_FRAME, fn ($frame) => clickWhenReady($frame, '[data-testid="shared-file-open"]'));
 
     expect(shownInFrame($page->wait(1)))->toBe(['thread-dock']);
 
@@ -67,7 +67,7 @@ it('shows the output beside the conversation when the frame has room for both', 
 
     $page = visit(route('threads.show', $parent) . '#panel=thread:' . $child->public_id)->resize(2560, 900);
     waitUntilPresent($page, SUB_THREAD_FRAME);
-    $page->withinFrame(SUB_THREAD_FRAME, fn ($frame) => $frame->click('[data-testid="shared-file-open"]'));
+    $page->withinFrame(SUB_THREAD_FRAME, fn ($frame) => clickWhenReady($frame, '[data-testid="shared-file-open"]'));
 
     expect(shownInFrame($page->wait(1)))->toBe(['thread-composer-input', 'thread-dock']);
 });
@@ -83,7 +83,7 @@ it('keeps the frame layout after an action that answers with the address of the 
 
     $page = visit(route('threads.show', $parent) . '#panel=thread:' . $child->public_id)->resize(1440, 900);
     waitUntilPresent($page, SUB_THREAD_FRAME);
-    $page->withinFrame(SUB_THREAD_FRAME, fn ($frame) => $frame->click('[data-testid="stop-retry"]')->assertMissing('[data-testid="card-stop"]'));
+    $page->withinFrame(SUB_THREAD_FRAME, fn ($frame) => clickWhenReady($frame, '[data-testid="stop-retry"]')->assertMissing('[data-testid="card-stop"]'));
 
     expect(shownInFrame($page))->toBe(['thread-composer-input']);
 });

@@ -20,7 +20,7 @@ test('it lists changed files and shows a diff', function () {
 
     $page = visit(route('threads.show', $thread));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->assertSeeIn('[data-testid="changes-summary"]', '3 files changed')
         ->click('[data-testid="changes-file-' . $file->path . '"] button')
         ->assertScript('document.querySelector(\'[data-testid="changes-diff-viewer"]\').textContent.includes("newest")', true);
@@ -29,9 +29,7 @@ test('it lists changed files and shows a diff', function () {
 test('it shows an empty state', function () {
     $thread = Thread::factory()->create();
 
-    $page = reloadUntilPresent(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]', isReloadFirst: false);
-
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    $page = clickWhenReady(visit(route('threads.show', $thread)), '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-mode-changed"]')
         ->assertPresent('[data-testid="changes-empty"]');
 });
@@ -41,7 +39,7 @@ test('the empty state says Yak is working while the runner is busy', function ()
 
     $page = visit(route('threads.show', $thread));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-mode-changed"]')
         ->assertSeeIn('[data-testid="changes-working"]', 'Yak is working')
         ->assertSeeIn('[data-testid="changes-empty"]', 'when this turn ends');
@@ -54,7 +52,7 @@ test('it shows the working note while a turn runs', function () {
 
     $page = visit(route('threads.show', $thread));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->assertPresent('[data-testid="changes-working-note"]');
 });
 
@@ -91,7 +89,7 @@ test('the file list leads with a status tile and shows viewed progress and the f
 
     $page = visit(route('threads.show', $thread));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->assertPresent('[data-testid="changes-file-' . $file->path . '"] [data-testid="changes-status-tile"]')
         ->assertSeeIn('[data-testid="changes-viewed-progress"]', '0 of 2 viewed')
         ->assertPresent('[data-testid="changes-filter-hint"]')
@@ -109,7 +107,7 @@ test('every changed file is a card, and a renamed banner shows only when the old
 
     $page = visit(route('threads.show', $thread));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->assertCount('[data-testid="changes-file-card"]', 2)
         ->assertSeeIn('[data-testid="changes-pane"]', 'src/new-name.php')
         ->assertSeeIn('[data-testid="changes-pane"]', 'src/other.php')
@@ -126,7 +124,7 @@ test('the stack select is labelled and counts each sub-thread files, leaving the
 
     $page = visit(route('threads.show', $parent));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->click('[data-testid="files-mode-changed"]')
         ->assertSee('Showing')
         ->click('[data-testid="changes-child-switch"]')

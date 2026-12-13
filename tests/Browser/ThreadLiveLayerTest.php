@@ -786,7 +786,7 @@ it('sends nothing and shows nothing new to a person alone on the running app', f
         $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->hover('#marta'));
         $page->wait(0.6);
         $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-        $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => $frame->click('#marta'));
+        $page->withinFrame(LIVE_APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
         $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'A note typed alone')->wait(1);
         $page->click('[data-testid="note-editor-save"]')->wait(1);
 

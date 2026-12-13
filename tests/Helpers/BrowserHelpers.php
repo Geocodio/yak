@@ -51,25 +51,19 @@ function waitUntilSeen(mixed $page, string $text): void
 }
 
 /**
- * Waits for `$selector`, the sign that the app started, reloading the page when it does not appear. The test server
- * sometimes drops one asset of a page load; when that asset is a script the app never starts and the page stays
- * blank. With `$isReloadFirst` the helper reloads before it looks, for tests that reload on purpose.
+ * Waits until the page got no answer from the server for a second. A request that is still open when the test changes
+ * the data is answered after that change, and brings it to the page.
  */
-function reloadUntilPresent(mixed $page, string $selector, bool $isReloadFirst = true): mixed
+function waitUntilQuiet(mixed $page): void
 {
-    $quoted = json_encode($selector, JSON_THROW_ON_ERROR);
+    $page->script("(async () => { const lastAnswer = () => Math.max(0, ...performance.getEntriesByType('resource').map((entry) => entry.responseEnd)); for (let attempt = 0; attempt < 200 && performance.now() - lastAnswer() < 1000; attempt++) { await new Promise((resolve) => setTimeout(resolve, 50)); } })()");
+}
 
-    for ($attempt = 1; $attempt <= 3; $attempt++) {
-        if ($isReloadFirst || $attempt > 1) {
-            $page->refresh();
-        }
-        $isStarted = $page->script("(async () => { for (let attempt = 0; attempt < 100 && !document.querySelector({$quoted}); attempt++) { await new Promise((resolve) => setTimeout(resolve, 50)); } return !!document.querySelector({$quoted}); })()");
-        if ($isStarted) {
-            return $page;
-        }
-    }
-
-    expect(false)->toBeTrue('Expected [' . $selector . '] within three page loads.');
+/** Reloads the page, then waits until `$selector` is there. */
+function reloadUntilPresent(mixed $page, string $selector): mixed
+{
+    $page->refresh();
+    waitUntilPresent($page, $selector);
 
     return $page;
 }

@@ -42,6 +42,7 @@ test('the command palette still offers Channels', function () {
 
     $page = visit('/threads/new');
 
+    waitUntilPresent($page, '[data-testid="app-shell"]');
     $page->keys('[data-testid="app-shell"]', ['Meta+k'])
         ->assertVisible('[data-testid="app-palette"]')
         ->assertVisible('[data-testid="palette-action-go-channels"]')
@@ -53,7 +54,7 @@ test('the phone sheet holds the section switcher and the user row', function () 
 
     $page = visit('/threads/new')->on()->mobile();
 
-    $page->click('[data-testid="mobile-nav-trigger"]')
+    clickWhenReady($page, '[data-testid="mobile-nav-trigger"]')
         ->assertVisible('[data-testid="mobile-section-switcher"]')
         ->assertVisible('[data-testid="mobile-nav"] [data-testid="thread-list-panel"]')
         ->click('[data-testid="mobile-section-operations"]')
@@ -110,7 +111,7 @@ test('the Overview rail floats over the open view behind a header toggle at lapt
 
     $page = visit(route('threads.show', $thread))->resize(1100, 800);
 
-    $page->click('[data-testid="thread-dock-toggle-preview"]')->wait(0.4);
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-preview"]')->wait(0.4);
     expect($page->script('document.querySelector(\'[data-testid="thread-sidebar"]\').inert'))->toBeTrue();
     $page->click('[data-testid="thread-rail-toggle"]')
         ->assertVisible('[data-testid="thread-sidebar"]')

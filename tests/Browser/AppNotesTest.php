@@ -25,7 +25,7 @@ function appNotesPage(mixed $thread, mixed $person, string $theme = 'light'): mi
 function pinAppNote(mixed $page, string $body = 'Add the call date here.'): mixed
 {
     $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#marta'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
 
     return $page->wait(0.5)
         ->type('[data-testid="note-editor-body"]', $body)
@@ -39,7 +39,7 @@ it('pins a note on the running app', function () {
     $page = appNotesPage($thread, $priya);
     $page->assertPresent('[data-testid="output-stage"]')->assertMissing('[data-testid="preview-frame"]');
     $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#marta'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#marta'));
     $page->wait(0.5)->assertSeeIn('[data-testid="note-editor"]', 'New note · “Call with Marta Visser”');
     $page->type('[data-testid="note-editor-body"]', 'Add the call date here.')->click('[data-testid="note-editor-save"]')->wait(1);
 
@@ -63,10 +63,10 @@ it('shows pins only on their page', function () {
     pinAppNote($page);
     $page->assertPresent('[data-testid="note-pin"]');
 
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#open-northwind'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#open-northwind'));
     $page->wait(0.6)->assertMissing('[data-testid="note-pin"]');
 
-    $page->withinFrame(APP_FRAME, fn ($frame) => $frame->click('#go-back'));
+    $page->withinFrame(APP_FRAME, fn ($frame) => clickWhenReady($frame, '#go-back'));
     $page->wait(0.6)->assertPresent('[data-testid="note-pin"][data-note-number="1"]');
 });
 
@@ -107,7 +107,7 @@ it('ignores a nested frame and a page on another origin inside the frame', funct
     [$thread, $priya] = appNotesPreviewWorld();
 
     $page = appNotesPage($thread, $priya);
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
 
     $forged = '{ type: "yak.notes.pick", anchor: { id: null, selector: "body", tag: "body", text: "forged" }, rect: { x: 0, y: 0, width: 10, height: 10 } }';
     $page->withinFrame(APP_FRAME, fn ($frame) => $frame->script('var nested = document.createElement("iframe"); nested.srcdoc = "<script>top.postMessage(' . str_replace('"', '\"', $forged) . ', \"*\")<\/script>"; document.body.appendChild(nested); true'));
@@ -164,7 +164,7 @@ it('shows the picture link once the picture exists', function () {
     runAppNoteScreenshot($thread, $note);
 
     $page = appNotesPage($thread, $priya);
-    $page->click('[data-testid="note-pin"]')->wait(0.3);
+    clickWhenReady($page, '[data-testid="note-pin"]')->wait(0.3);
     $attachmentId = $note->refresh()->appAnchor()['screenshotAttachmentId'];
 
     expect($attachmentId)->not->toBeNull();

@@ -63,7 +63,7 @@ function openSharedPreviewFile(mixed $page, Artifact $file): mixed
 function pinSharedPreviewNote(mixed $page, string $body = 'Make this card wider.'): mixed
 {
     $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
 
     return $page->wait(0.5)
         ->type('[data-testid="note-editor-body"]', $body)

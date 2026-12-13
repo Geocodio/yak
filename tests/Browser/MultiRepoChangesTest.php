@@ -27,7 +27,7 @@ beforeEach(function (): void {
 test('it switches between repo tabs and promotes a context repo', function () {
     $page = visit(route('threads.show', $this->thread));
 
-    $page->click('[data-testid="thread-dock-toggle-files"]')
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-files"]')
         ->assertSeeIn('[data-testid="changes-summary"]', '2 files in 2 repos')
         ->assertSeeIn('[data-testid="changes-scratch-note"]', 'plus 1 scratch file in acme/docs')
         ->assertSeeIn('[data-testid="changes-pull-request-sentence"]', '2 pull requests will open, one per repo with changes.')

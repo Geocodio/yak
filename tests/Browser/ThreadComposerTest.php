@@ -32,7 +32,7 @@ it('sends with the picked model', function () {
     });
 
     $page = visit("/threads/{$thread->public_id}");
-    $page->click('[data-testid="composer-model"]')
+    clickWhenReady($page, '[data-testid="composer-model"]')
         ->click('[data-testid="composer-model-opus"]')
         ->assertSeeIn('[data-testid="composer-model"]', 'Opus 5.5')
         ->fill('[data-testid="thread-composer-input"]', 'Hello')
@@ -51,7 +51,7 @@ it('picks a family, then pins an older version from the expanded family', functi
     $this->actingAs($user);
 
     $page = visit("/threads/{$thread->public_id}");
-    $page->click('[data-testid="composer-model"]')
+    clickWhenReady($page, '[data-testid="composer-model"]')
         ->click('[data-testid="composer-model-opus"]')
         ->assertSeeIn('[data-testid="composer-model"]', 'Opus 5.5')
         ->click('[data-testid="composer-model"]')

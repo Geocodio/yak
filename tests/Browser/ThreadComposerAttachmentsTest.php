@@ -136,6 +136,7 @@ it('puts tokens where the files were added and backspace removes a whole token a
     [$thread] = attachmentsThread();
 
     $page = visit(route('threads.show', $thread));
+    waitUntilPresent($page, THREAD_COMPOSER);
     $page->typeSlowly(THREAD_COMPOSER, 'Before', 5);
     $page->script(threadFileEventScript(THREAD_COMPOSER, 'paste', 'before.png'));
     $page->typeSlowly(THREAD_COMPOSER, 'after', 5);
@@ -186,6 +187,7 @@ it('uploads the attachments with the message and clears the draft', function () 
     TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::WaitingForAccount]);
 
     $page = visit(route('threads.show', $thread));
+    waitUntilPresent($page, THREAD_COMPOSER);
     $page->typeSlowly(THREAD_COMPOSER, 'The legend in', 5);
     $page->script(threadFileEventScript(THREAD_COMPOSER, 'paste', 'chart.png'));
     $page->typeSlowly(THREAD_COMPOSER, 'overlaps the axis', 5);
@@ -266,6 +268,7 @@ function threadComposerWithToken(): mixed
     [$thread] = attachmentsThread();
 
     $page = visit(route('threads.show', $thread));
+    waitUntilPresent($page, THREAD_COMPOSER);
     $page->typeSlowly(THREAD_COMPOSER, 'Hi', 5);
     $page->script(threadFileEventScript(THREAD_COMPOSER, 'paste', 'shot.png'));
     $page->typeSlowly(THREAD_COMPOSER, 'there', 5);

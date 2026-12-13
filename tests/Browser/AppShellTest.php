@@ -103,7 +103,7 @@ test('on a phone the round button opens the new thread dialog from any page', fu
 
     $page = visit('/repos')->on()->mobile();
 
-    $page->click('[data-testid="tab-new-task"]')
+    clickWhenReady($page, '[data-testid="tab-new-task"]')
         ->assertVisible('[data-testid="new-thread-dialog"]')
         ->assertVisible('[data-testid="start-thread-description"]')
         ->assertNoJavaScriptErrors();

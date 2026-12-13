@@ -196,7 +196,7 @@ it('scrolls a card that grows into view when the reader is at the bottom, and of
 
 it('gives every phone control a 44 px target', function () {
     $page = phonePage(seedStopCardThread());
-    $page->click('[data-testid="thread-composer-input"]');
+    clickWhenReady($page, '[data-testid="thread-composer-input"]');
     $sizes = settled($page, 'document.querySelector(\'[data-testid="thread-composer-tools"]\')?.getClientRects().length > 0', '(() => { const heights = (selector) => [...document.querySelectorAll(selector)].filter((element) => element.getClientRects().length > 0).map((element) => Math.round(element.getBoundingClientRect().height)); const widths = (selector) => [...document.querySelectorAll(selector)].filter((element) => element.getClientRects().length > 0).map((element) => Math.round(element.getBoundingClientRect().width)); return { tabs: heights(\'[data-testid^="thread-phone-tab-"]:not([data-testid$="dot"])\'), tools: heights(\'[data-testid="thread-composer-tools"] button\'), toolWidths: widths(\'[data-testid="thread-composer-tools"] button\'), toggle: [heights(\'[data-testid="mobile-nav-toggle"]\')[0], widths(\'[data-testid="mobile-nav-toggle"]\')[0]], send: heights(\'[data-testid="thread-send"]\') }; })()');
 
     expect($sizes['tabs'])->not->toBeEmpty()->each->toBeGreaterThanOrEqual(44)
@@ -213,6 +213,7 @@ it('gives every phone control a 44 px target', function () {
 
 it('tabs from the field to Send first, then through the tools, in the order they are drawn', function () {
     $page = phonePage(seedStopCardThread());
+    waitUntilPresent($page, '[data-testid="thread-composer-input"]');
     $page->keys('[data-testid="thread-composer-input"]', 'x');
     $order = settled($page, 'document.querySelector(\'[data-testid="thread-send"]\') && !document.querySelector(\'[data-testid="thread-send"]\').disabled', '1');
 

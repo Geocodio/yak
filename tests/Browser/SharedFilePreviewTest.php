@@ -80,8 +80,8 @@ it('keeps a draft open while a new version arrives, then shows the new version a
     [$thread, $priya, , $file] = sharedPreviewWorld();
 
     $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
     $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'Make it wider.');
     $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->script('window.scrollTo(0, 600); true'));
     $page->wait(0.5);
@@ -204,7 +204,7 @@ it('turns note mode off with Escape typed inside the frame', function () {
     [$thread, $priya, , $file] = sharedPreviewWorld();
 
     $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
-    $page->click('[data-testid="note-mode-toggle"]')->assertAttribute('[data-testid="note-mode-toggle"]', 'aria-pressed', 'true');
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->assertAttribute('[data-testid="note-mode-toggle"]', 'aria-pressed', 'true');
     $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->script("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true"));
 
     $page->wait(0.5)->assertAttribute('[data-testid="note-mode-toggle"]', 'aria-pressed', 'false');
@@ -304,7 +304,7 @@ it('opens the file from the Overview rail in Preview', function () {
     [$thread, $priya] = sharedPreviewWorld();
 
     $page = sharedPreviewPage($thread, $priya);
-    $page->click('[data-testid="rail-shared-file"] [data-testid="shared-file-open"]')->wait(1.5);
+    clickWhenReady($page, '[data-testid="rail-shared-file"] [data-testid="shared-file-open"]')->wait(1.5);
 
     $page->assertVisible('[data-testid="preview-panel"]')->assertPresent('[data-testid="shared-file-view"]')->assertNoJavaScriptErrors();
 });
@@ -331,8 +331,8 @@ it('jumps from a note set\'s Show pin to the pin on the shared file', function (
     collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p class="deep" style="margin-top: 1500px">Deep element</p>'));
 
     $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click('.deep'));
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, '.deep'));
     $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'Say more here.')->click('[data-testid="note-editor-save"]')->wait(1);
     $page->click('[data-testid="notes-tray-send"]')->wait(1.5);
     $page->click('[data-testid="thread-dock-toggle-preview"]')->wait(0.5)->assertMissing('[data-testid="preview-panel"]');
@@ -384,7 +384,7 @@ it('records the shared file note flow for the evidence folder', function (string
     $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->hover(SHARED_PREVIEW_CARD));
     sharedPreviewShot($page, 'note-mode-hover', $theme);
 
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
     $page->wait(0.5)->type('[data-testid="note-editor-body"]', 'Make this card wider.');
     sharedPreviewShot($page, 'note-draft', $theme);
 
@@ -409,7 +409,7 @@ it('records the before and after states for the evidence folder', function (stri
     collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'));
 
     $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya, $theme), $file);
-    $page->click('[data-testid="shared-file-before"]')->wait(1);
+    clickWhenReady($page, '[data-testid="shared-file-before"]')->wait(1);
     sharedPreviewShot($page, 'before-after', $theme);
 
     Artifact::query()->whereKey($file->id)->update(['kept_from_version' => null]);
@@ -435,7 +435,7 @@ it('records the files link and the teammate states for the evidence folder', fun
     collectSharedHtml($thread->refresh(), sharedPreviewHtml('<p>Second version</p>'), 'board.html', $run);
     postNote($thread, $jonas, sharedFileNotePayload($file->refresh(), ['body' => 'Make this card wider.', 'anchor' => ['selector' => '.cards article:nth-of-type(2) h3', 'tag' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
     $page = openSharedPreviewFile(sharedPreviewPage($thread->refresh(), $priya, $theme), $file);
-    $page->click('[data-testid="note-pin"]');
+    clickWhenReady($page, '[data-testid="note-pin"]');
     sharedPreviewShot($page, 'with-teammate', $theme);
 })->with(['light', 'dark']);
 
@@ -479,8 +479,8 @@ it('stores the place the page sends for a picked element, so Claude reads a path
     [$thread, $priya, , $file] = sharedPreviewWorld();
 
     $page = openSharedPreviewFile(sharedPreviewPage($thread, $priya), $file);
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => $frame->click('#search'));
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(SHARED_PREVIEW_FRAME, fn ($frame) => clickWhenReady($frame, '#search'));
     $page->wait(0.5)
         ->type('[data-testid="note-editor-body"]', 'Make this field wider.')
         ->click('[data-testid="note-editor-save"]')

@@ -218,7 +218,7 @@ it('steps from as many as fit down to the largest number, never to one', functio
 
     $page = visit(route('threads.show', $parent));
     waitUntilPresent($page, '[data-testid="stack-menu"]');
-    $page->click('[data-testid="stack-menu"]')
+    clickWhenReady($page, '[data-testid="stack-menu"]')
         ->click('[data-testid="stack-limit-change"]')
         ->assertSeeIn('[data-testid="stack-limit-value"]', 'As many as fit')
         ->assertDisabled('[data-testid="stack-limit-increase"]')

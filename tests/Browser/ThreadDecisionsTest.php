@@ -82,16 +82,18 @@ it('a stale card answers with the recorded choice', function () {
     $elena = User::factory()->create(['name' => 'Elena Costa']);
 
     $page = decisionPage(route('threads.show', $thread), $sam)->assertPresent('[data-testid="decision-choice-first"]');
-    // Offline, Sam's page keeps the old choices; with the live feed the card would update before the click.
-    $page->script('window.Echo?.connector?.pusher?.disconnect()');
+    // Offline, hidden and with no request left open, Sam's page keeps the old choices; any news would update the card before the click.
+    waitUntilQuiet($page);
+    $page->script("(() => { window.Echo?.connector?.pusher?.disconnect(); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); })()");
     chooseDecision($thread, $elena, $decision, 'first')->assertOk();
     test()->actingAs($sam);
 
     $page->click('[data-testid="decision-choice-second"]')->wait(1)
         ->assertSeeIn('[data-testid="decision-error"]', 'Someone answered this decision already.');
     expect($page->script("getComputedStyle(document.querySelector('[data-testid=\"decision-error\"]')).color !== getComputedStyle(document.querySelector('[data-testid=\"decision-card\"]')).color"))->toBeTrue();
-    $page->wait(5)
-        ->assertSeeIn('[data-testid="decision-foot"]', "Elena chose Priya's first")
+    $page->script('delete document.visibilityState');
+    waitUntilSeen($page, "Elena chose Priya's first");
+    $page->assertSeeIn('[data-testid="decision-foot"]', "Elena chose Priya's first")
         ->assertMissing('[data-testid="decision-choice-first"]')
         ->assertNoJavaScriptErrors();
 });
@@ -259,8 +261,8 @@ it('a note pins on a variant', function () {
     $variantB = Artifact::query()->where('filename', 'board.variant-b.html')->firstOrFail();
 
     $page = openVariantsPreview(decisionPage(route('threads.show', $thread), $sam, 'light', 1500));
-    $page->click('[data-testid="note-mode-toggle"]')->wait(0.3);
-    $page->withinFrame(VARIANT_FRAME_B, fn ($frame) => $frame->click(SHARED_PREVIEW_CARD));
+    clickWhenReady($page, '[data-testid="note-mode-toggle"]')->wait(0.3);
+    $page->withinFrame(VARIANT_FRAME_B, fn ($frame) => clickWhenReady($frame, SHARED_PREVIEW_CARD));
     $page->wait(0.5)
         ->type('[data-testid="note-editor-body"]', 'Make the owner column wider.')
         ->click('[data-testid="note-editor-save"]')
