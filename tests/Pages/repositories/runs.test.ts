@@ -69,11 +69,14 @@ test('keeps the scroll of the list when a lower row is clicked outside the run c
         return { json: { component: 'Repositories/Runs', url: sent.path, version: null, props: yak.props }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
     });
     const region = page.locator('[scroll-region]');
-    await region.evaluate((element) => {
+    const scrollDown = () => region.evaluate((element) => {
         element.scrollTop = 400;
+
+        return element.scrollTop;
     });
-    const before = await region.evaluate((element) => element.scrollTop);
-    expect(before).toBeGreaterThan(0);
+    // The list can be scrolled only once its rows are laid out.
+    await expect.poll(scrollDown).toBeGreaterThan(0);
+    const before = await scrollDown();
 
     // A script click leaves the scroll position alone; a real click would first scroll the row into view.
     await page.locator('[data-testid="run-row-bulk0030"] td:nth-child(4)').evaluate((cell) => (cell as HTMLElement).click());

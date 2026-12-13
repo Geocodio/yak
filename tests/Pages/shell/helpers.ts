@@ -1,4 +1,4 @@
-import type { Page } from 'playwright/test';
+import { expect, type Page } from 'playwright/test';
 
 /** Replaces window.open, so that a click that would open a tab can be seen without leaving the page. */
 export async function recordWindowOpen(page: Page): Promise<() => Promise<string[]>> {
@@ -22,10 +22,10 @@ export async function recordWindowOpenCalls(page: Page): Promise<() => Promise<s
     return () => page.evaluate(() => (window as unknown as { opened: string[][] }).opened);
 }
 
-/** Opens the command palette with its key. */
+/** Opens the command palette with its key. The search field is on the page before it has the focus, and a key pressed in between is lost. */
 export async function openPalette(page: Page): Promise<void> {
     await page.keyboard.press('Meta+k');
-    await page.getByTestId('app-palette').waitFor();
+    await expect(page.getByTestId('app-palette')).toBeFocused();
 }
 
 /** The palette's search answers with what the server saved for the query that is typed. */
