@@ -264,7 +264,7 @@ export function ThreadListPanel({
                     </>
                 )}
             </div>
-            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-3">
                 {data === null || (isLoading && isEmpty) ? (
                     <div
                         className="flex flex-col gap-2 px-1 pt-3"

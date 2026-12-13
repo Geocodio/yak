@@ -3,6 +3,7 @@
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 
 test('the app shell renders the sidebar nav and the command palette opens', function () {
@@ -118,5 +119,21 @@ test('clicking the search button opens the command palette', function () {
         ->assertVisible('[data-testid="thread-search-button"]')
         ->click('[data-testid="thread-search-button"]')
         ->assertVisible('[data-testid="app-palette"]')
+        ->assertNoJavaScriptErrors();
+});
+
+test('a long list of sub-threads scrolls inside the sidebar and never makes the page itself scroll', function () {
+    $viewer = User::factory()->create();
+    $root = Thread::factory()->create(['created_by_user_id' => $viewer->id, 'status' => 'open']);
+    $children = Thread::factory()->count(60)->child($root)->create();
+    $this->actingAs($viewer);
+
+    $row = "document.querySelector('[data-testid=\"thread-row-{$children->last()->public_id}\"]')";
+
+    visit(route('threads.show', $root))
+        ->resize(1280, 800)
+        ->assertPresent('[data-testid="thread-row-' . $children->last()->public_id . '"]')
+        ->assertScript("{$row}.closest('.overflow-y-auto').scrollHeight > window.innerHeight", true)
+        ->assertScript('document.documentElement.scrollHeight - document.documentElement.clientHeight', 0)
         ->assertNoJavaScriptErrors();
 });
