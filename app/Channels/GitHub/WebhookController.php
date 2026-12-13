@@ -317,7 +317,7 @@ class WebhookController extends Controller
 
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
         // to the branch without a run, so their CI goes through the repo row like any other repo of the thread.
-        if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->hasCodeRunAwaitingCi($branch)))) {
+        if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->hasCodeRunAwaitingCi($branch, $routed->row->repo)))) {
             return $this->handleThreadRepositoryCheckSuite($request, $github, $routed);
         }
 
@@ -445,10 +445,11 @@ class WebhookController extends Controller
     /**
      * Whether a code run on the branch still waits on CI, so a result for it goes to that run.
      */
-    private function hasCodeRunAwaitingCi(string $branch): bool
+    private function hasCodeRunAwaitingCi(string $branch, string $repoSlug): bool
     {
         return YakTask::query()
             ->where('branch_name', $branch)
+            ->where('repo', $repoSlug)
             ->where('answer_only', false)
             ->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Running, TaskStatus::Retrying])
             ->exists();
@@ -672,7 +673,7 @@ class WebhookController extends Controller
 
         $repo = $this->resolveRepositoryFromPayload($request);
 
-        if ($repo !== null && $repo->is_active) {
+        if ($repo !== null && $repo->is_active && ! $repo->opensFromFork((array) $request->input('pull_request', []))) {
             RunConfigCheckJob::dispatch(
                 $repo->id,
                 (int) $request->input('pull_request.number'),

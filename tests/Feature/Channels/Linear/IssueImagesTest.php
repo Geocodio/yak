@@ -156,9 +156,8 @@ it('attaches the images of a follow-up reply to the new task', function () {
 
     postLinearWebhook((string) json_encode([
         'type' => 'AgentSessionEvent', 'action' => 'prompted', 'organizationId' => TEST_WORKSPACE_ID,
-        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'session-uuid-001'],
-        'agentActivity' => ['body' => 'Look at this ' . linearImageNode()],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'body' => 'Look at this ' . linearImageNode()],
     ]), $secret)->assertSuccessful();
 
     $followUp = YakTask::query()->where('parent_task_id', $task->id)->sole();
@@ -179,9 +178,8 @@ it('attaches the images of a reply sent during a run to the steering message', f
 
     postLinearWebhook((string) json_encode([
         'type' => 'AgentSessionEvent', 'action' => 'prompted', 'organizationId' => TEST_WORKSPACE_ID,
-        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'session-uuid-001'],
-        'agentActivity' => ['body' => 'Also this ' . linearImageNode()],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'body' => 'Also this ' . linearImageNode()],
     ]), $secret)->assertSuccessful();
 
     $message = PendingSteeringMessage::query()->sole();

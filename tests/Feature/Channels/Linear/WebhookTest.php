@@ -26,8 +26,8 @@ function agentSessionPromptedPayload(array $overrides = []): string
         'agentSession' => [
             'id' => $overrides['sessionId'] ?? 'session-uuid-001',
         ],
-        'actor' => ['name' => 'Test person', 'email' => $overrides['actorEmail'] ?? TEST_LINEAR_PERSON_EMAIL],
         'agentActivity' => [
+            'user' => ['name' => 'Test person', 'email' => $overrides['actorEmail'] ?? TEST_LINEAR_PERSON_EMAIL],
             'body' => $overrides['body'] ?? 'A follow-up message from the user',
         ],
     ]);
@@ -684,6 +684,33 @@ it('creates no task when Linear names no creator email', function () {
 
     expect(YakTask::count())->toBe(0);
     Queue::assertNothingPushed();
+});
+
+it('refuses a prompt whose writer has no Yak account even when the session creator has one', function () {
+    $secret = enableLinearChannel();
+    linearConnection();
+    Queue::fake();
+    Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
+    YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
+    $payload = json_decode(agentSessionPromptedPayload(['actorEmail' => 'stranger@example.com']), true);
+    $payload['agentSession']['creator'] = ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL];
+
+    postLinearWebhook((string) json_encode($payload), $secret)->assertSuccessful()->assertJsonPath('skipped', 'person has no yak account');
+
+    expect(PendingSteeringMessage::count())->toBe(0);
+});
+
+it('reads the prompt writer from the actor when the agent activity names no user', function () {
+    $secret = enableLinearChannel();
+    linearConnection();
+    Queue::fake();
+    Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
+    YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
+    $payload = json_decode(agentSessionPromptedPayload(), true);
+    unset($payload['agentActivity']['user']);
+    $payload['actor'] = ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL];
+
+    postLinearWebhook((string) json_encode($payload), $secret)->assertSuccessful()->assertJsonPath('handled', 'steering');
 });
 
 it('refuses a prompt from a person without a Yak account', function () {

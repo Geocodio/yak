@@ -300,6 +300,19 @@ class WebhookController extends Controller
     }
 
     /**
+     * The person who wrote a prompt: `agentActivity.user` in Linear's agent session payload, with a top-level
+     * `actor` as a fallback. The session creator may be another person and is never used.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function promptSender(Request $request): ?array
+    {
+        $sender = $request->input('agentActivity.user') ?? $request->input('actor');
+
+        return is_array($sender) && $sender !== [] ? $sender : null;
+    }
+
+    /**
      * Only people with a Yak account start or steer work. Linear's agent
      * session gets one sentence that says how to get access.
      */
@@ -347,7 +360,7 @@ class WebhookController extends Controller
      */
     private function notifyStarterOfOutsideCancel(YakTask $task, Request $request, string $message): void
     {
-        $actor = $request->input('actor') ?? $request->input('notification.actor');
+        $actor = $this->promptSender($request) ?? $request->input('notification.actor');
         $actorId = is_array($actor) ? (string) ($actor['id'] ?? '') : '';
 
         $context = json_decode((string) $task->context, true);
@@ -454,7 +467,8 @@ class WebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
-        $actor = User::findByEmail($request->input('actor.email'));
+        $sender = $this->promptSender($request);
+        $actor = User::findByEmail($sender['email'] ?? null);
 
         if ($actor === null) {
             return $this->refuseUnknownPerson($sessionId);
@@ -531,7 +545,7 @@ class WebhookController extends Controller
 
         if ($status === TaskStatus::AwaitingClarification) {
             if (ClarificationMessage::acceptsReply($task)) {
-                app(ClarificationAnswerSubmitter::class)->submitReply($task, $message, (string) ($request->input('actor.name') ?? 'Linear user'), 'linear', $actor);
+                app(ClarificationAnswerSubmitter::class)->submitReply($task, $message, (string) ($sender['name'] ?? 'Linear user'), 'linear', $actor);
 
                 return response()->json(['ok' => true, 'handled' => 'clarification_reply']);
             }
@@ -543,7 +557,7 @@ class WebhookController extends Controller
 
         if ($task->acceptsFollowUp()) {
             $stored = $images->store($message, $parsedMessage['images'], budgetSeconds: self::REPLY_IMAGE_BUDGET_SECONDS);
-            app(FollowUpTaskFactory::class)->create($task, $stored['text'], 'linear', authorName: $request->input('actor.name'), attachments: $stored['attachments'], replier: $actor, channelCard: ChannelCard::linear($task, $request->input('actor.avatarUrl')));
+            app(FollowUpTaskFactory::class)->create($task, $stored['text'], 'linear', authorName: ($sender['name'] ?? null), attachments: $stored['attachments'], replier: $actor, channelCard: ChannelCard::linear($task, ($sender['avatarUrl'] ?? null)));
             TaskAttachment::discard($stored['attachments']);
 
             return response()->json(['ok' => true, 'handled' => 'follow_up']);
@@ -551,7 +565,7 @@ class WebhookController extends Controller
 
         if (in_array($status, [TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying], strict: true)) {
             $stored = $images->store($message, $parsedMessage['images'], budgetSeconds: self::REPLY_IMAGE_BUDGET_SECONDS);
-            $steering = PendingSteeringMessage::queueFor($task, $stored['text'], 'linear', authorName: $request->input('actor.name'), authorUserId: $actor->id, channelCard: ChannelCard::linear($task, $request->input('actor.avatarUrl')));
+            $steering = PendingSteeringMessage::queueFor($task, $stored['text'], 'linear', authorName: ($sender['name'] ?? null), authorUserId: $actor->id, channelCard: ChannelCard::linear($task, ($sender['avatarUrl'] ?? null)));
             $stored['attachments']->each(fn (TaskAttachment $attachment) => $attachment->update(['pending_steering_message_id' => $steering->id]));
             TaskLogger::info($task, 'Steering reply queued (mid-run)');
 
@@ -562,7 +576,7 @@ class WebhookController extends Controller
             app(NotificationDriver::class)->postAgentActivity(
                 $sessionId,
                 type: 'response',
-                body: app(StoppedTaskReplies::class)->handle($task, $message, 'linear', authorName: $request->input('actor.name'), authorUserId: $actor->id, channelCard: ChannelCard::linear($task, $request->input('actor.avatarUrl'))),
+                body: app(StoppedTaskReplies::class)->handle($task, $message, 'linear', authorName: ($sender['name'] ?? null), authorUserId: $actor->id, channelCard: ChannelCard::linear($task, ($sender['avatarUrl'] ?? null))),
             );
 
             return response()->json(['ok' => true, 'handled' => 'stopped_task_reply']);

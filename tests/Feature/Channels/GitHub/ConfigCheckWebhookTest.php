@@ -17,7 +17,7 @@ beforeEach(function () {
     Queue::fake();
 });
 
-function postConfigCheckPullRequest(string $action, string $fullName = 'example-org/example-repo'): void
+function postConfigCheckPullRequest(string $action, string $fullName = 'example-org/example-repo', string $headRepository = 'example-org/example-repo'): void
 {
     $payload = [
         'action' => $action,
@@ -26,7 +26,7 @@ function postConfigCheckPullRequest(string $action, string $fullName = 'example-
             'html_url' => 'https://github.com/example-org/example-repo/pull/42',
             'number' => 42, 'title' => '', 'body' => '', 'draft' => false,
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234'],
+            'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234', 'repo' => ['full_name' => $headRepository]],
             'base' => ['ref' => 'main', 'sha' => 'base'],
             'state' => 'open',
         ],
@@ -52,7 +52,7 @@ it('dispatches the config check for pull request events that move the head', fun
 it('keeps the synchronize response unchanged', function () {
     Repository::factory()->create(['slug' => 'example-org/example-repo', 'is_active' => true, 'deployments_enabled' => false]);
 
-    $payload = ['action' => 'synchronize', 'pull_request' => ['number' => 42, 'html_url' => 'https://github.com/example-org/example-repo/pull/42', 'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234']], 'repository' => ['full_name' => 'example-org/example-repo']];
+    $payload = ['action' => 'synchronize', 'pull_request' => ['number' => 42, 'html_url' => 'https://github.com/example-org/example-repo/pull/42', 'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234', 'repo' => ['full_name' => 'example-org/example-repo']]], 'repository' => ['full_name' => 'example-org/example-repo']];
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-GitHub-Event' => 'pull_request',
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
@@ -85,3 +85,11 @@ it('makes no GitHub calls while dispatching', function () {
     Queue::assertPushed(RunConfigCheckJob::class);
     Http::assertNothingSent();
 });
+
+it('dispatches no config check for a pull request from a fork', function (string $action) {
+    Repository::factory()->create(['slug' => 'example-org/example-repo', 'is_active' => true, 'deployments_enabled' => false]);
+
+    postConfigCheckPullRequest($action, headRepository: 'someone/example-repo');
+
+    Queue::assertNotPushed(RunConfigCheckJob::class);
+})->with(['opened', 'synchronize']);
