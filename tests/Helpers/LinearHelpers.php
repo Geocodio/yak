@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\LinearOauthConnection;
+use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 
 const TEST_YAK_ACTOR_ID = 'yak-actor-id';
 const TEST_WORKSPACE_ID = 'workspace-uuid-001';
+const TEST_LINEAR_PERSON_EMAIL = 'test.person@example.com';
 
 function signLinearPayload(string $body, string $secret): string
 {
@@ -25,6 +27,10 @@ function enableLinearChannel(): string
     ]);
 
     (new ChannelServiceProvider(app()))->boot();
+
+    if (User::findByEmail(TEST_LINEAR_PERSON_EMAIL) === null) {
+        User::factory()->create(['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL]);
+    }
 
     return $secret;
 }
@@ -57,9 +63,7 @@ function agentSessionCreatedPayload(array $overrides = []): string
         'promptContext' => $overrides['promptContext'] ?? '',
     ];
 
-    if (array_key_exists('creatorName', $overrides)) {
-        $agentSession['creator'] = ['id' => 'user-uuid-001', 'name' => $overrides['creatorName']];
-    }
+    $agentSession['creator'] = ['id' => 'user-uuid-001', 'name' => $overrides['creatorName'] ?? null, 'email' => array_key_exists('creatorEmail', $overrides) ? $overrides['creatorEmail'] : TEST_LINEAR_PERSON_EMAIL];
 
     return (string) json_encode(array_filter([
         'type' => 'AgentSessionEvent',

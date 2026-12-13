@@ -179,6 +179,7 @@ Once Yak has opened a PR, you can keep refining it without a local checkout. Com
 
 Yak reacts 👀 on the comment to acknowledge receipt, runs a follow-up turn in the same thread, applies the feedback and pushes follow-up commits to the **same branch**. It then posts a result comment when the push lands. CI re-runs and the existing auto-retry applies. The follow-up shows as a chained task under the original on the dashboard.
 
+- **Who may trigger Yak.** A person on GitHub starts or steers Yak (a prefixed comment, a review, `/yak review`, resolving a review thread) only when their GitHub account is linked to a Yak user (**Settings**) or they have write access to the repository. Everyone else is ignored without a reply, and bots never count. Linking is by GitHub account id, so a renamed or reused login does not match.
 - **Trigger prefixes** are configurable via `YAK_FOLLOWUP_GITHUB_PREFIXES` (default `/yak,@yak-bot[bot],yak:`, case-insensitive). A comment without a prefix is ignored.
 - **Bursts are debounced.** Multiple comments within `YAK_FOLLOWUP_GITHUB_BATCH_WINDOW_SECONDS` (default `60`) are collapsed into a single follow-up run, so a flurry of review notes produces one coherent revision rather than racing pushes.
 - **Inline review comments** carry their file, line, and surrounding diff hunk into the instruction, so "this variable name is confusing" lands with the context Yak needs.
@@ -199,7 +200,7 @@ These runs differ from follow-ups on Yak's own PRs:
 - **Only a prefixed comment triggers work.** Yak reviews many human PRs; a plain review or comment without the prefix does nothing.
 - **Yak never rewrites your branch.** It adds new commits only. If you pushed while it worked, it rebases its commits onto yours and does a plain push. It never force-pushes, and it never edits the PR description.
 - **Yak replies and stops.** When the push lands it replies with a summary and a link to the commit. It does not wait for CI or retry on a CI failure. From there the branch is yours.
-- **Yak always answers.** If it cannot act, it replies with the reason: the PR comes from a fork, the PR is closed, the repository is not set up in Yak, or the branch name has characters Yak will not use in a shell. A second request while a run is in progress is queued, and Yak says so.
+- **Yak answers people it may act for.** If it cannot act, it replies with the reason: the PR is closed, the repository is not set up in Yak, or the branch name has characters Yak will not use in a shell. A second request while a run is in progress is queued, and Yak says so.
 - **Review triage must be on.** Inline summons arrive through the review event, so they need `YAK_FOLLOWUP_GITHUB_REVIEW_TRIAGE` (on by default).
 
 ---
@@ -414,6 +415,7 @@ Yak manages the Linear issue's workflow state throughout the task lifecycle:
 
 ### Gotchas
 
+- **Only people with a Yak account start work.** The person who delegates an issue, or replies in the agent session, must have a Yak user with the same email address as their Linear account. Otherwise Yak creates no task and answers in the session: sign in to Yak once with that email address.
 - **Delegation is the trigger.** Yak only acts on the initial `AgentSessionEvent.created` from delegation. Re-assigning an already-Yak issue does not re-trigger.
 - **Research mode triggers on either the title or a `research` label.** Label changes made *after* the session is created don't re-route the task (session type is decided at creation time) -- but labels present at creation are read from the webhook payload and honoured.
 - **Admin install required.** The `app:assignable` OAuth flow requires a workspace admin to approve. Non-admin installs fail at the consent screen.

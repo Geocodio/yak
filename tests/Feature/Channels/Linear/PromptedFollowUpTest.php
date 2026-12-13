@@ -64,6 +64,7 @@ it('creates a follow-up task and dispatches RunFollowUpJob when prompted on an o
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-1'],
         'agentActivity' => ['content' => ['body' => 'also handle empty state']],
     ], $this->secret)->assertSuccessful();
@@ -89,6 +90,7 @@ it('cancels the task when prompted with a stop signal', function (): void {
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-1'],
         'agentActivity' => ['signal' => 'stop'],
     ], $this->secret)->assertSuccessful();
@@ -115,6 +117,7 @@ it('answers the single pending question when prompted on an AwaitingClarificatio
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-2'],
         'agentActivity' => ['content' => ['body' => 'Here is my clarification']],
     ], $this->secret)->assertSuccessful();
@@ -136,6 +139,7 @@ it('links to the form instead of dispatching when several questions are pending'
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-multi'],
         'agentActivity' => ['content' => ['body' => 'Small']],
     ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'clarification_form_link']);
@@ -161,6 +165,7 @@ it('does not create a follow-up and dispatches nothing when the PR is already me
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-3'],
         'agentActivity' => ['content' => ['body' => 'can you also fix the footer']],
     ], $this->secret)->assertSuccessful();
@@ -187,6 +192,7 @@ it('queues a steer instead of declining when prompted on a running task with no 
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-4'],
         'agentActivity' => ['content' => ['body' => 'use the existing helper']],
     ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'steering']);
@@ -230,6 +236,7 @@ it('retries a failed task without a PR when the starter replies', function (): v
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-retry'],
         'agentActivity' => ['content' => ['body' => 'try the other approach']],
     ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'stopped_task_reply']);
@@ -271,7 +278,7 @@ it('records the Linear actor name as the follow-up author when present', functio
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-au'],
         'agentActivity' => ['content' => ['body' => 'tighten the copy']],
-        'actor' => ['name' => 'Priya Nair'],
+        'actor' => ['name' => 'Priya Nair', 'email' => TEST_LINEAR_PERSON_EMAIL],
     ], $this->secret)->assertSuccessful();
 
     expect(YakTask::where('parent_task_id', $task->id)->first()->author_name)->toBe('Priya Nair');
@@ -298,6 +305,7 @@ it('resolves the repo from a numeric reply and dispatches RunYakJob', function (
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-repo'],
         'agentActivity' => ['content' => ['body' => '2']],
     ], $this->secret)->assertSuccessful();
@@ -330,6 +338,7 @@ it('lists the options again when the reply does not match a repo', function (): 
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-repo2'],
         'agentActivity' => ['content' => ['body' => '7']],
     ], $this->secret)->assertSuccessful();
@@ -354,6 +363,7 @@ it('still routes a mid-run clarification reply to the job that asked', function 
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-mid'],
         'agentActivity' => ['content' => ['body' => '2']],
     ], $this->secret)->assertSuccessful();
@@ -370,6 +380,7 @@ it('a Linear prompt on a finished research task creates a research follow-up', f
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-r1'],
         'agentActivity' => ['content' => ['body' => 'and the circuit breaker?']],
     ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'follow_up']);
@@ -379,6 +390,7 @@ it('a Linear prompt on a finished research task creates a research follow-up', f
 
 it('tells the starter by DM when someone else stops the session', function (): void {
     Queue::fake([SendNotificationJob::class]);
+    User::factory()->create(['email' => 'other@example.com']);
 
     YakTask::factory()->running()->create([
         'source' => 'linear',
@@ -412,6 +424,7 @@ it('ends a task held for a co-owner as a withdraw when prompted with a stop sign
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-held'],
         'agentActivity' => ['signal' => 'stop'],
     ], $this->secret)->assertSuccessful();
@@ -432,6 +445,7 @@ it('leaves a held task alone on a stop signal while its approval is in flight', 
         'type' => 'AgentSessionEvent',
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
+        'actor' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL],
         'agentSession' => ['id' => 'sess-flight'],
         'agentActivity' => ['signal' => 'stop'],
     ], $this->secret)->assertSuccessful();

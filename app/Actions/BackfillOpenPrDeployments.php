@@ -37,7 +37,7 @@ class BackfillOpenPrDeployments
         foreach ($prs as $pr) {
             $branch = (string) ($pr['head']['ref'] ?? '');
 
-            if ($branch === '') {
+            if ($branch === '' || $repository->opensFromFork($pr)) {
                 continue;
             }
 
@@ -45,7 +45,7 @@ class BackfillOpenPrDeployments
                 $repository,
                 $branch,
                 (int) ($pr['number'] ?? 0) ?: null,
-                $pr['head']['repo']['full_name'] ?? 'unknown/unknown',
+                null,
                 $pr['head']['sha'] ?? null,
             );
 

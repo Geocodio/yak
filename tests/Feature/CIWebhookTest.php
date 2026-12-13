@@ -33,6 +33,14 @@ function signGitHubPayload(array $payload, string $secret): string
     return 'sha256=' . hash_hmac('sha256', json_encode($payload), $secret);
 }
 
+/** Makes GitHub report `$sha` as the head of the branch, so a check result for that commit counts. */
+function confirmBranchHead(string $repository, string $branch, string $sha): void
+{
+    config()->set('yak.channels.github.installation_id', 12345);
+    GitHubInstallationToken::query()->firstOrCreate(['installation_id' => 12345], ['token' => 'ghs_fake', 'expires_at' => now()->addHour()]);
+    Http::fake(["https://api.github.com/repos/{$repository}/branches/*" => Http::response(['commit' => ['sha' => $sha]])]);
+}
+
 function bootGitHubRoutes(): void
 {
     (new ChannelServiceProvider(app()))->boot();
@@ -91,6 +99,8 @@ test('GitHub check_suite.completed dispatches ProcessCIResultJob', function () {
         'branch_name' => 'yak/fix-login',
     ]);
 
+    confirmBranchHead('org/my-repo', 'yak/fix-login', 'abc123');
+
     $payload = [
         'action' => 'completed',
         'check_suite' => [
@@ -138,6 +148,8 @@ test('GitHub check_suite.completed reports to the newest task on a branch shared
         'parent_task_id' => $parent->id,
     ]);
 
+    confirmBranchHead('org/my-repo', 'yak/fix-login', 'abc123');
+
     $payload = [
         'action' => 'completed',
         'check_suite' => [
@@ -180,6 +192,8 @@ test('GitHub check_suite.completed reports to the run waiting on CI, not a newer
         'branch_name' => 'yak/fix-login',
         'parent_task_id' => $pushed->id,
     ]);
+
+    confirmBranchHead('org/my-repo', 'yak/fix-login', 'abc123');
 
     $payload = [
         'action' => 'completed',
@@ -247,6 +261,8 @@ test('GitHub check_suite.completed with failure fetches check_run output from AP
         ]),
     ]);
 
+    confirmBranchHead('org/my-repo', 'yak/fix-auth', 'def456');
+
     $payload = [
         'action' => 'completed',
         'check_suite' => [
@@ -298,6 +314,8 @@ function setUpFailingGitHubActionsTask(): YakTask
         'slug' => 'org/my-repo',
         'ci_system' => 'github_actions',
     ]);
+
+    confirmBranchHead('org/my-repo', 'yak/fix-flake', 'abc123');
 
     return YakTask::factory()->awaitingCi()->create([
         'repo' => 'org/my-repo',
@@ -366,7 +384,7 @@ test('a duplicate failure event while the re-run is pending is not reported', fu
     postFailedCheckSuite()->assertOk()->assertJson(['skipped' => 'rerunning failed jobs']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
-    Http::assertSentCount(3);
+    Http::assertSentCount(5);
 });
 
 test('a failed re-run reports the failure with the job log excerpt', function () {

@@ -11,6 +11,8 @@ use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Bus;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     config()->set('yak.channels.github', [
         'app_id' => '123',
         'private_key' => 'key',
@@ -41,8 +43,8 @@ it('handles pull_request events at the legacy /webhooks/ci/github URL', function
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/99',
             'number' => 99, 'title' => '', 'body' => '',
-            'draft' => false, 'user' => ['login' => 'alex'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
         'repository' => ['full_name' => 'acme/api'],
     ];
@@ -74,8 +76,8 @@ it('enqueues a full review task for pull_request.opened on a non-draft PR', func
             'title' => 'T',
             'body' => 'B',
             'draft' => false,
-            'user' => ['login' => 'alex'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'aaa'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'feat/x', 'sha' => 'aaa', 'repo' => ['full_name' => 'acme/api']],
             'base' => ['ref' => 'main', 'sha' => 'bbb'],
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -102,8 +104,8 @@ it('skips draft PRs', function () {
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/2',
             'draft' => true,
-            'user' => ['login' => 'alex'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 2, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -129,7 +131,7 @@ it('reviews Yak-authored PRs by default', function () {
             'html_url' => 'https://github.com/acme/api/pull/3',
             'draft' => false,
             'user' => ['login' => 'yak-bot[bot]'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 3, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -156,7 +158,7 @@ it('skips Yak-authored PRs when self review is disabled', function () {
             'html_url' => 'https://github.com/acme/api/pull/3',
             'draft' => false,
             'user' => ['login' => 'yak-bot[bot]'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 3, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -180,8 +182,8 @@ it('skips when the repo has pr_review_enabled = false', function () {
         'action' => 'opened',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/4',
-            'draft' => false, 'user' => ['login' => 'alex'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 4, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -204,8 +206,8 @@ it('triggers on ready_for_review', function () {
         'action' => 'ready_for_review',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/10',
-            'draft' => false, 'user' => ['login' => 'm'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 10, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -229,8 +231,8 @@ it('triggers full review on reopened', function () {
         'action' => 'reopened',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/11',
-            'draft' => false, 'user' => ['login' => 'm'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 11, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -268,8 +270,8 @@ it('does not trigger a review on synchronize (new commits)', function () {
         'action' => 'synchronize',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/20',
-            'draft' => false, 'user' => ['login' => 'm'],
-            'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'new-sha', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 20, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -305,8 +307,8 @@ it('triggers an incremental review when yak is re-requested as reviewer', functi
         'requested_reviewer' => ['login' => 'yak-bot[bot]'],
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/22',
-            'draft' => false, 'user' => ['login' => 'm'],
-            'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'new-sha', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 22, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -333,8 +335,8 @@ it('falls back to full when yak is re-requested with no prior review', function 
         'requested_reviewer' => ['login' => 'yak-bot[bot]'],
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/23',
-            'draft' => false, 'user' => ['login' => 'm'],
-            'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'new-sha', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 23, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -361,8 +363,8 @@ it('ignores review_requested when the requested reviewer is not yak', function (
         'requested_reviewer' => ['login' => 'some-human'],
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/24',
-            'draft' => false, 'user' => ['login' => 'm'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 24, 'title' => '', 'body' => '',
         ],
         'repository' => ['full_name' => 'acme/api'],
@@ -395,8 +397,8 @@ it('dedups same PR + head SHA', function () {
         'action' => 'opened',
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/5',
-            'draft' => false, 'user' => ['login' => 'alex'],
-            'head' => ['ref' => 'x', 'sha' => 'same-sha'],
+            'draft' => false, 'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'same-sha', 'repo' => ['full_name' => 'acme/api']],
             'base' => ['ref' => 'main', 'sha' => 'b'],
             'number' => 5, 'title' => '', 'body' => '',
         ],
@@ -427,8 +429,8 @@ it('holds a review for a PR opened while the repository is being set up, then ru
         'pull_request' => [
             'html_url' => 'https://github.com/acme/api/pull/7',
             'number' => 7, 'title' => '', 'body' => '',
-            'draft' => false, 'user' => ['login' => 'alex'],
-            'head' => ['ref' => 'x', 'sha' => 'a'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'draft' => false, 'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'a', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
         'repository' => ['full_name' => 'acme/api'],
     ];
@@ -454,8 +456,8 @@ it('forces a full review from approval level 2 up', function () {
 
     $task = app(EnqueuePrReview::class)($repo, [
         'html_url' => 'https://github.com/acme/api/pull/23', 'number' => 23,
-        'head' => ['ref' => 'x', 'sha' => 'new-sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
-        'user' => ['login' => 'm'],
+        'head' => ['ref' => 'x', 'sha' => 'new-sha', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
+        'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
     ], 'incremental', 'old-sha');
 
     $ctx = json_decode($task->context, true);
@@ -472,8 +474,8 @@ it('stores a review task for a pull request with a very long multibyte descripti
         'html_url' => 'https://github.com/acme/api/pull/42', 'number' => 42,
         'title' => 'chore(deps): bump the composer group',
         'body' => $body,
-        'head' => ['ref' => 'x', 'sha' => 'sha'], 'base' => ['ref' => 'main', 'sha' => 'b'],
-        'user' => ['login' => 'm'],
+        'head' => ['ref' => 'x', 'sha' => 'sha', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
+        'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
     ], 'full');
 
     expect(strlen($task->fresh()->context))->toBeGreaterThan(65535)

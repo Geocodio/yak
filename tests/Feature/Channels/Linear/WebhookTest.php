@@ -10,6 +10,7 @@ use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\LinearOauthConnection;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -25,6 +26,7 @@ function agentSessionPromptedPayload(array $overrides = []): string
         'agentSession' => [
             'id' => $overrides['sessionId'] ?? 'session-uuid-001',
         ],
+        'actor' => ['name' => 'Test person', 'email' => $overrides['actorEmail'] ?? TEST_LINEAR_PERSON_EMAIL],
         'agentActivity' => [
             'body' => $overrides['body'] ?? 'A follow-up message from the user',
         ],
@@ -650,7 +652,7 @@ it('maps the Linear creator and assignee emails to Yak users', function () {
         ->and(json_decode((string) $task->context, true)['linear_creator_id'])->toBe('linear-user-1');
 });
 
-it('leaves the user ids empty when no Yak user matches the Linear emails', function () {
+it('creates no task and asks the creator to sign in when no Yak user has their email', function () {
     $secret = enableLinearChannel();
     linearConnection();
     Queue::fake();
@@ -664,29 +666,36 @@ it('leaves the user ids empty when no Yak user matches the Linear emails', funct
     ]])]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
-    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful();
+    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful()->assertJsonPath('skipped', 'person has no yak account');
 
-    $task = YakTask::firstOrFail();
-    expect($task->started_by_user_id)->toBeNull()
-        ->and($task->responsible_user_id)->toBeNull();
+    expect(YakTask::count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertSent(fn ($request) => str_contains((string) json_encode($request->data()), 'Sign in to Yak once with the same email address'));
 });
 
-it('leaves the user ids empty when Linear returns no email', function () {
+it('creates no task when Linear names no creator email', function () {
     $secret = enableLinearChannel();
     linearConnection();
     Queue::fake();
-    User::factory()->create(['email' => 'delegator@example.com']);
-    Http::fake(['api.linear.app/graphql' => Http::response(['data' => [
-        'issue' => ['labels' => ['nodes' => []]],
-        'agentSession' => [
-            'creator' => ['id' => 'linear-user-1', 'name' => 'Linear Delegator', 'email' => null],
-            'issue' => ['assignee' => null],
-        ],
-        'agentActivityCreate' => ['success' => true],
-    ]])]);
+    Http::fake(['api.linear.app/graphql' => Http::response([], 500)]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
-    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful();
+    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => null]), $secret)->assertSuccessful();
 
-    expect(YakTask::firstOrFail()->started_by_user_id)->toBeNull();
+    expect(YakTask::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('refuses a prompt from a person without a Yak account', function () {
+    $secret = enableLinearChannel();
+    linearConnection();
+    Queue::fake();
+    Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
+    $task = YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
+
+    postLinearWebhook(agentSessionPromptedPayload(['actorEmail' => 'stranger@example.com']), $secret)
+        ->assertSuccessful()->assertJsonPath('skipped', 'person has no yak account');
+
+    expect(PendingSteeringMessage::count())->toBe(0);
+    Queue::assertNothingPushed();
 });

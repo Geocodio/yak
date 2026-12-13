@@ -138,11 +138,12 @@ describe('rerun review', function () {
 
     it('queues the review again', function () {
         configureGitHubForReview();
+        linkGitHubPerson();
         Http::fake([
             'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
             '*' => Http::response([
-                'number' => 41, 'head' => ['sha' => 'abc123', 'ref' => 'feature/x'], 'base' => ['sha' => 'def456', 'ref' => 'main'],
-                'user' => ['login' => 'test-person'], 'title' => 'Upgrade the payments SDK', 'body' => 'Body',
+                'number' => 41, 'head' => ['sha' => 'abc123', 'ref' => 'feature/x', 'repo' => ['full_name' => 'acme/api']], 'base' => ['sha' => 'def456', 'ref' => 'main'],
+                'user' => ['login' => 'test-person', 'id' => TEST_GITHUB_PERSON_ID], 'title' => 'Upgrade the payments SDK', 'body' => 'Body',
             ]),
         ]);
         $task = appReviewTask($this->user);

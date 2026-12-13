@@ -418,12 +418,13 @@ function threadActionReviewTask(): YakTask
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 12345);
+    linkGitHubPerson();
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true, 'git_url' => 'https://github.com/acme/api.git', 'github_full_name' => 'acme/api']);
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
         'api.github.com/repos/acme/api/pulls/77' => Http::response([
             'html_url' => 'https://github.com/acme/api/pull/77', 'number' => 77, 'title' => 'Some PR', 'body' => '', 'state' => 'open', 'draft' => false,
-            'user' => ['login' => 'alex'], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'base-sha'],
         ]),
     ]);
 

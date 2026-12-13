@@ -113,11 +113,12 @@ test('turning pr review on without apply_to_open_prs enqueues nothing', function
 test('turning pr review on with apply_to_open_prs reviews the open pull requests', function () {
     config(['yak.channels.github.installation_id' => 12345, 'yak.channels.github.app_bot_login' => 'yak-bot[bot]']);
     Bus::fake();
+    linkGitHubPerson();
     $repo = Repository::factory()->create(['pr_review_enabled' => false, 'slug' => 'acme/api']);
     $github = mock(AppService::class);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
     $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria'], 'head' => ['ref' => 'h', 'sha' => 's1'], 'base' => ['ref' => 'main', 'sha' => 'b1']],
+        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
     ]);
     app()->instance(AppService::class, $github);
 

@@ -116,6 +116,7 @@ expect()->extend('toBeOne', function () {
 require_once __DIR__ . '/Helpers/ClaudeHelpers.php';
 require_once __DIR__ . '/Helpers/AssertionHelpers.php';
 require_once __DIR__ . '/Helpers/LinearHelpers.php';
+require_once __DIR__ . '/Helpers/GitHubHelpers.php';
 require_once __DIR__ . '/Helpers/SlackHelpers.php';
 require_once __DIR__ . '/Helpers/BrowserHelpers.php';
 require_once __DIR__ . '/Helpers/RunnerStreamFixture.php';

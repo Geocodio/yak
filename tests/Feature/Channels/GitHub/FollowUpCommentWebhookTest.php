@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     config()->set('yak.channels.github', [
         'app_id' => '123',
         'private_key' => 'key',
@@ -57,7 +59,7 @@ it('buffers a /yak issue_comment on a Yak task PR and dispatches FlushFollowUpBa
         ],
         'comment' => [
             'id' => 42,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak please add tests',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -99,7 +101,7 @@ it('skips a comment with no /yak prefix', function () {
         ],
         'comment' => [
             'id' => 43,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => 'looks good to me',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -195,7 +197,7 @@ it('skips an issue_comment on a PR with no matching YakTask', function () {
         ],
         'comment' => [
             'id' => 45,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak please do this',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -230,7 +232,7 @@ it('routes an issue_comment on a PR that only a Review-mode task owns to the sum
         ],
         'comment' => [
             'id' => 46,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak please do this',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -258,7 +260,7 @@ it('skips an issue_comment on a plain issue (no pull_request key)', function () 
         ],
         'comment' => [
             'id' => 46,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak do something',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -294,7 +296,7 @@ it('buffers a /yak pull_request_review_comment capturing file, line, and diff_hu
         ],
         'comment' => [
             'id' => 77,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak rename this variable',
             'path' => 'app/Foo.php',
             'line' => 42,
@@ -338,7 +340,7 @@ it('hands inline comments to review triage when the flag is on', function () {
         'pull_request' => ['html_url' => 'https://github.com/acme/web/pull/9', 'number' => 9],
         'comment' => [
             'id' => 77,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak rename this',
             'path' => 'app/Report.php',
             'line' => 42,
@@ -379,7 +381,7 @@ it('declines a /yak comment on a merged PR and does not buffer', function () {
         ],
         'comment' => [
             'id' => 50,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak please add more tests',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -426,7 +428,7 @@ it('does not dispatch a second FlushFollowUpBatchJob when there is already a pen
         ],
         'comment' => [
             'id' => 41,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak one more thing',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -460,7 +462,7 @@ it('uses original_line when line is null in a pull_request_review_comment', func
         ],
         'comment' => [
             'id' => 88,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak consider refactoring',
             'path' => 'src/core.php',
             'line' => null,
@@ -501,7 +503,7 @@ it('makes no external call when the comment is not for a Yak task', function () 
         ],
         'comment' => [
             'id' => 51,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak please implement feature',
         ],
         'repository' => ['full_name' => 'acme/web'],
@@ -536,7 +538,7 @@ it('captures the comment author on the buffered follow-up comment', function () 
         ],
         'comment' => [
             'id' => 43,
-            'user' => ['login' => 'alex'],
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => '/yak please add tests',
         ],
         'repository' => ['full_name' => 'acme/web'],

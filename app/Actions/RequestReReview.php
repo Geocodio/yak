@@ -46,6 +46,11 @@ class RequestReReview
             return new ReReviewOutcome($task, false, true, "This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to re-review.");
         }
 
+        $originSkipReason = $this->enqueue->originSkipReason($repo, $pr);
+        if ($originSkipReason !== null) {
+            return new ReReviewOutcome($task, false, true, 'Yak will not review this pull request: ' . $originSkipReason . '.');
+        }
+
         $scope = 'incremental';
         $incrementalBase = null;
         $prior = PrReview::where('pr_url', (string) $pr['html_url'])

@@ -135,6 +135,7 @@ Who can open a preview depends on the kind.
 Both kinds sit on their own host, and the dashboard session does not reach it. Instead, when you open a preview signed in to Yak, Yak gives your browser a single-use ticket for that one host, valid for 60 seconds. The preview host swaps it for a cookie that works for that host only and lasts 8 hours. After that you can click around without signing in again. When the cookie expires, you are sent back through sign-in and returned to the preview. Nobody else can reuse the ticket or the cookie.
 
 - A thread preview opens for anyone who can see the thread. For a private thread that is the owner and the people it is shared with. The thread must be open and must run on Yak, not on a computer. See [Threads](threads.md) for visibility.
+- Pull requests from forks never get a branch deployment.
 - A branch deployment opens for any signed-in Yak user. When the deployment belongs to a thread, the thread's visibility applies.
 
 ### Share links for branch deployments

@@ -40,7 +40,7 @@ it('backfills only deployment-eligible repositories', function () {
         ->once()
         ->with(12345, 'acme/eligible')
         ->andReturn([
-            ['number' => 1, 'head' => ['ref' => 'feature-x', 'sha' => 'abc']],
+            ['number' => 1, 'head' => ['ref' => 'feature-x', 'sha' => 'abc', 'repo' => ['full_name' => 'acme/eligible']]],
         ]);
     app()->instance(GitHubAppService::class, $github);
 
@@ -67,7 +67,7 @@ it('continues the sweep when one repository fails', function () {
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('listOpenPullRequests')->with(12345, 'acme/failing')->andThrow(new RuntimeException('GitHub 500'));
     $github->shouldReceive('listOpenPullRequests')->with(12345, 'acme/healthy')->andReturn([
-        ['number' => 9, 'head' => ['ref' => 'still-works', 'sha' => 'def']],
+        ['number' => 9, 'head' => ['ref' => 'still-works', 'sha' => 'def', 'repo' => ['full_name' => 'acme/healthy']]],
     ]);
     app()->instance(GitHubAppService::class, $github);
 

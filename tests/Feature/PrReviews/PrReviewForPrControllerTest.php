@@ -10,6 +10,8 @@ use App\Models\YakTask;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     $this->actingAs(User::factory()->create());
     config()->set('yak.channels.github.installation_id', 12345);
 });
@@ -67,8 +69,8 @@ test('rerun enqueues a review task', function () {
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('getPullRequest')->andReturn([
         'number' => 50, 'html_url' => 'https://github.com/acme/api/pull/50',
-        'title' => 'Fix the thing', 'body' => '', 'draft' => false, 'user' => ['login' => 'm'],
-        'head' => ['ref' => 'h', 'sha' => 's'], 'base' => ['ref' => 'main', 'sha' => 'b'],
+        'title' => 'Fix the thing', 'body' => '', 'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['ref' => 'h', 'sha' => 's', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
     ]);
     app()->instance(GitHubAppService::class, $github);
 
@@ -89,6 +91,23 @@ test('rerun reports an error when the PR cannot be fetched from github', functio
     $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
         ->assertRedirect(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
         ->assertSessionHas('error');
+
+    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(0);
+});
+
+test('rerun tells the person that a pull request from a fork is not reviewed', function () {
+    Repository::factory()->create(['slug' => 'acme/api']);
+
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->andReturn([
+        'number' => 50, 'html_url' => 'https://github.com/acme/api/pull/50',
+        'title' => 'Fix the thing', 'body' => '', 'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['ref' => 'h', 'sha' => 's', 'repo' => ['full_name' => 'someone/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
+    ]);
+    app()->instance(GitHubAppService::class, $github);
+
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
+        ->assertSessionHas('error', 'Yak will not review this pull request: pull requests from forks are not reviewed.');
 
     expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(0);
 });

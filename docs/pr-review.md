@@ -138,6 +138,7 @@ Each run on the review page shows the findings panel: the model verdict, the cou
 
 ## Limitations
 
+- Yak does not review pull requests from forks. It reviews a pull request only when its branch lives in the repository itself and its author is a linked Yak user, has write access to the repository, or is a bot. To get reviews, link your GitHub account under **Settings** or ask for write access.
 - Reviews are advisory unless the repository opts into risk-based approval. GitHub branch protection and CODEOWNERS requirements still apply; a Yak approval does not necessarily satisfy every required reviewer rule.
 - Review accuracy scales with the prompt; expect some noise on `consider` findings. Use the 👎 reaction to signal false positives: the dashboard surfaces patterns.
 - The `max_findings_per_review` cap (default 10) keeps reviews focused. Tune via `config/yak.php` if needed.

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Queue;
 const PUSH_PR_URL = 'https://github.com/acme/app/pull/7';
 
 beforeEach(function () {
+    linkGitHubPerson();
     configureFakeGitHubApp();
     config()->set('yak.channels.github.webhook_secret', 'secret');
     (new ChannelServiceProvider(app()))->boot();
@@ -47,8 +48,8 @@ function sendSynchronize(string $headSha = 'sha-new', array $overrides = [], str
             'number' => 7,
             'html_url' => PUSH_PR_URL,
             'title' => 'Change',
-            'user' => ['login' => 'dev'],
-            'head' => ['sha' => $headSha, 'ref' => 'feature'],
+            'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['sha' => $headSha, 'ref' => 'feature', 'repo' => ['full_name' => 'acme/app']],
             'base' => ['sha' => 'base-sha', 'ref' => 'main'],
         ],
     ] + $overrides;

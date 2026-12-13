@@ -8,6 +8,8 @@ use App\Models\YakTask;
 use Illuminate\Support\Facades\Bus;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
 });
@@ -25,9 +27,9 @@ it('enqueues review tasks for each open non-draft non-Yak PR when self review is
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
     $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria'], 'head' => ['ref' => 'h1', 'sha' => 's1'], 'base' => ['ref' => 'main', 'sha' => 'b1']],
-        ['number' => 2, 'html_url' => 'u2', 'title' => '', 'body' => '', 'draft' => true, 'user' => ['login' => 'maria'], 'head' => ['ref' => 'h2', 'sha' => 's2'], 'base' => ['ref' => 'main', 'sha' => 'b2']],
-        ['number' => 3, 'html_url' => 'u3', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'yak-bot[bot]'], 'head' => ['ref' => 'h3', 'sha' => 's3'], 'base' => ['ref' => 'main', 'sha' => 'b3']],
+        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h1', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
+        ['number' => 2, 'html_url' => 'u2', 'title' => '', 'body' => '', 'draft' => true, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h2', 'sha' => 's2', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b2']],
+        ['number' => 3, 'html_url' => 'u3', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'yak-bot[bot]'], 'head' => ['ref' => 'h3', 'sha' => 's3', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b3']],
     ]);
     app()->instance(GitHubAppService::class, $github);
 
@@ -48,8 +50,8 @@ it('includes Yak-authored PRs when self review is enabled', function () {
 
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria'], 'head' => ['ref' => 'h1', 'sha' => 's1'], 'base' => ['ref' => 'main', 'sha' => 'b1']],
-        ['number' => 3, 'html_url' => 'u3', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'yak-bot[bot]'], 'head' => ['ref' => 'h3', 'sha' => 's3'], 'base' => ['ref' => 'main', 'sha' => 'b3']],
+        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h1', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
+        ['number' => 3, 'html_url' => 'u3', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'yak-bot[bot]'], 'head' => ['ref' => 'h3', 'sha' => 's3', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b3']],
     ]);
     app()->instance(GitHubAppService::class, $github);
 

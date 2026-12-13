@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
@@ -10,7 +11,6 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
-use App\Services\Threads\PullRequests\SiblingFeedbackGate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -41,7 +41,7 @@ beforeEach(function () {
 
 function permitSiblingFeedback(): void
 {
-    test()->mock(SiblingFeedbackGate::class)->shouldReceive('permits')->andReturn(true);
+    test()->mock(AllowedPeople::class)->shouldReceive('permits')->andReturn(true);
 }
 
 function sendGitHub(string $event, array $payload): TestResponse
@@ -92,10 +92,20 @@ it('does not retry a sibling repo for a fork check suite reusing the branch name
 });
 
 it('keeps primary pull request CI on the task path', function () {
+    $this->api->update(['last_pushed_sha' => 'abc']);
+
     sendGitHub('check_suite', checkSuite('acme/api'))->assertOk();
 
     Queue::assertPushed(ProcessCIResultJob::class, fn ($job) => $job->task->is($this->task));
     Queue::assertNotPushed(RetryRepositoryCiJob::class);
+});
+
+it('drops a check result for a commit that is not the branch head', function () {
+    Http::fake(['api.github.com/*' => Http::response([], 500)]);
+
+    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertJson(['skipped' => 'commit is not the head of the branch on the repository']);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
 it('sends primary pull request CI to the repo row once no run waits on it', function () {
