@@ -86,6 +86,28 @@ test.describe('ready to start', () => {
         await expect(page.getByTestId('repo-chip')).toHaveCount(2);
     });
 
+    test('removes an extra repository from the extras when it becomes the primary one', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        yak.answer('POST', '/threads', () => {});
+        await description(page).fill('Move @sit');
+        await page.getByTestId('at-repo-option').click();
+        await description(page).pressSequentially('into @app');
+        await page.getByTestId('at-repo-option').click();
+        await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+
+        await page.getByRole('button', { name: 'Primary repository' }).click();
+        await page.getByRole('menuitemcheckbox', { name: 'acme/app' }).click();
+
+        await expect(page.getByTestId('start-thread-repo')).toContainText('app');
+        await expect(page.getByTestId('repo-chip')).toHaveCount(1);
+        await page.getByTestId('start-thread-submit').click();
+
+        const sent = await yak.waitForSent('POST', '/threads');
+        expect(sent.body.repo).toBe('acme/app');
+        expect(sent.body.repositories ?? []).toEqual([]);
+    });
+
     test('keeps a selection made right after an @ pick, so replacing the text does not double it', async ({ yak, page }) => {
         await yak.open('new-thread/ready');
         await description(page).fill('Move @sit');

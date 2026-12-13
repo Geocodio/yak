@@ -109,3 +109,15 @@ test('streams the steps of a running setup and opens one in the full log', async
 
     await expect(page.getByTestId('log-entry-open')).toBeVisible();
 });
+
+test('sends the kind in the address, and choosing All kinds again sends no such key', async ({ yak, page }) => {
+    await yak.open('repositories/runs/failed');
+    const lastQuery = () => yak.sentTo('GET', /^\/repos\/acme\/site\/runs/).at(-1)?.query;
+
+    await page.getByTestId('run-filter-kind').selectOption('review');
+    await expect.poll(lastQuery).toMatchObject({ kind: 'review' });
+
+    await page.getByTestId('run-filter-kind').selectOption('');
+
+    await expect.poll(() => lastQuery() !== undefined && !('kind' in lastQuery()!)).toBe(true);
+});

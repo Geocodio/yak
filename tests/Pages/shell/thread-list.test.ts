@@ -159,6 +159,21 @@ test('the open thread never shows the unread mark, even when a turn finishes whi
     await yak.waitForSent('POST', '/threads/thread01/seen', before + 1);
 });
 
+test('the open sub-thread shows no unread mark, while an unread sibling does', async ({ yak, page }) => {
+    await yak.open('thread/working', (props) => {
+        const rows = props.threadList!.threads;
+        const [open] = rows.splice(rows.findIndex((row: { id: string }) => row.id === 'thread01'), 1);
+        const child = { ...open, isUnread: true, children: [], state: 'working' as const, stateText: 'Working', name: 'Open work' };
+        const sibling = { ...child, id: 'sibling1', title: 'Sibling work', name: 'Sibling work' };
+        rows.unshift({ ...open, id: 'parent01', title: 'Parent work', isUnread: false, children: [child, sibling] });
+    });
+
+    await expect(page.getByTestId('thread-row-sibling1')).toBeVisible();
+    await expect(page.getByTestId('thread-unread-sibling1')).toBeVisible();
+    await expect(page.getByTestId('thread-row-thread01')).toBeVisible();
+    await expect(page.getByTestId('thread-unread-thread01')).toHaveCount(0);
+});
+
 test('a long list of sub-threads scrolls inside the sidebar and never makes the page itself scroll', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => {
         const parent = props.threadList.threads.find((row: { id: string }) => row.id === 'parent01');

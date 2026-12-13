@@ -87,6 +87,20 @@ test.describe('a private thread of its owner', () => {
         await expect(page.getByTestId('visibility-badge')).toHaveText('Private');
     });
 
+    test('lets the button work again after a failed save, and a second try is sent', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+        yak.answer('PUT', '/threads/thread01/share', { status: 500, json: {} });
+
+        await page.getByTestId('share-button').click();
+        await page.getByTestId('share-mode-everyone').check();
+        await page.getByTestId('share-submit').click();
+        await expect(page.getByTestId('share-error')).toBeVisible();
+        await expect(page.getByTestId('share-submit')).toBeEnabled();
+        await page.getByTestId('share-submit').click();
+
+        await expect.poll(() => yak.sentTo('PUT', '/threads/thread01/share').length).toBe(2);
+    });
+
     test.describe('on a phone', () => {
         test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

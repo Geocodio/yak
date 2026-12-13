@@ -82,6 +82,17 @@ test('edits the latest waiting message when Up is pressed in an empty composer',
     await expect(page.getByTestId('thread-queued-messages')).toContainText('add docs afterwards');
 });
 
+test('leaves the waiting message alone when Up is pressed in a composer with text', async ({ yak, page }) => {
+    await yak.open('thread/queue/waiting');
+    await expect(page.getByTestId('thread-queued-messages')).toContainText('add docs afterwards');
+
+    await page.getByTestId('thread-composer-input').fill('another thought');
+    await page.getByTestId('thread-composer-input').press('ArrowUp');
+
+    await expect(page.getByTestId('queued-message-input-1')).toHaveCount(0);
+    await expect(page.getByTestId('thread-composer-input')).toHaveValue('another thought');
+});
+
 test('shows a person it was shared with the list, with Remove and the switch on any message and Edit on their own', async ({ yak, page }) => {
     await yak.open('thread/queue/waiting', (props) => {
         props.queuedMessages[0] = { ...props.queuedMessages[0], canEditText: false };

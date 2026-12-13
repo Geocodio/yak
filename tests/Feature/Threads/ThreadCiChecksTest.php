@@ -102,6 +102,19 @@ it('marks a failure the default branch passes as caused by the branch', function
         ->and($checks['checks'][0]['alsoFailsOnDefaultBranch'])->toBeFalse();
 });
 
+it('does not call the failure shared while one of two failing checks passes on the default branch', function () {
+    $thread = ciThread($this->user, 'failed');
+    fakeChecks(
+        [checkRun('Audit', 'completed', 'failure'), checkRun('Tests', 'completed', 'failure')],
+        [checkRun('Audit', 'completed', 'failure'), checkRun('Tests')],
+    );
+
+    $checks = ThreadCiChecks::for($thread, $this->user);
+
+    expect($checks['sharedWithDefaultBranch'])->toBeFalse()
+        ->and(array_column($checks['checks'], 'alsoFailsOnDefaultBranch', 'name'))->toBe(['Audit' => true, 'Tests' => false]);
+});
+
 it('leaves the default branch comparison open when it cannot be read', function () {
     $thread = ciThread($this->user, 'failed');
     fakeChecks([checkRun('Tests', 'completed', 'failure')], 500);

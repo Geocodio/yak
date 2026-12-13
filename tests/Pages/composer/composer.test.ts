@@ -17,6 +17,23 @@ test.describe('sending', () => {
         expect(sent.body).toMatchObject({ message: 'Hello', model: 'opus' });
     });
 
+    test('Enter sends the message, and Shift+Enter makes a new line and sends nothing', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+        const input = page.getByTestId('thread-composer-input');
+
+        await input.fill('first line');
+        await input.press('Shift+Enter');
+        await input.pressSequentially('second line');
+
+        await expect(input).toHaveValue('first line\nsecond line');
+        expect(yak.sentTo('POST', messages)).toEqual([]);
+
+        await input.press('Enter');
+
+        const sent = await yak.waitForSent('POST', messages);
+        expect(sent.body).toMatchObject({ message: 'first line\nsecond line' });
+    });
+
     test('picks a family, then pins an older version from the expanded family', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
 

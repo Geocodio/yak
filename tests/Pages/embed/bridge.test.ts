@@ -126,6 +126,16 @@ test('tells the app once when the session ends and a reload meets the 401', asyn
     expect(await sentToApp(page, 'auth')).toHaveLength(1);
 });
 
+test('tells the app the session ended when the look for new events meets a 419 token mismatch', async ({ yak, page }) => {
+    await openEmbedThread(yak, 'conversation');
+    yak.answer('GET', '/threads/thread01/events', { status: 419, json: { message: 'CSRF token mismatch.' } });
+
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+    await expect.poll(() => yak.sentTo('GET', '/threads/thread01/events').length).toBeGreaterThan(0);
+    await expect.poll(() => sentToApp(page, 'auth')).toEqual([{ v: 1, type: 'auth', state: 'expired' }]);
+});
+
 test('hands a message attachment download to the app, from the tile and from the chip', async ({ yak, page }) => {
     await openEmbedThread(yak, 'conversation');
 

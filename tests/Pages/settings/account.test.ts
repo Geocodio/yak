@@ -156,3 +156,25 @@ test.describe('the limits of an admin', () => {
         await expect(page.getByLabel('Notifications').getByText('must be at least 1')).toHaveCount(0);
     });
 });
+
+test.describe('the capacity suggestion', () => {
+    test('stays away after Not now, also after a reload, and comes back after seven days', async ({ yak, page }) => {
+        await yak.open('settings/limits', (props) => {
+            props.suggestion = { ...props.suggestion, state: 'up', suggested: 12, samplesAtLimit: 40, totalSamples: 2000, memoryPeak: 0.4, cpuPeak: 0.3, memoryUsedGbAtPeak: 26 };
+        });
+        await expect(page.getByTestId('capacity-suggestion')).toBeVisible();
+        await expect(page.getByTestId('capacity-apply')).toContainText('Raise the limit to 12');
+
+        await page.getByRole('button', { name: 'Not now' }).click();
+        await expect(page.getByTestId('capacity-suggestion')).toHaveCount(0);
+        await page.reload();
+
+        await expect(page.getByTestId('limits-group-sandboxes')).toBeVisible();
+        await expect(page.getByTestId('capacity-suggestion')).toHaveCount(0);
+
+        await page.clock.fastForward(8 * 86_400_000);
+        await page.reload();
+
+        await expect(page.getByTestId('capacity-suggestion')).toBeVisible();
+    });
+});

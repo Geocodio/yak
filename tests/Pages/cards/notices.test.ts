@@ -172,6 +172,15 @@ test.describe('the notices with a button', () => {
         await yak.waitForSent('POST', '/threads/thread01/continue');
     });
 
+    test('shows a viewer who may only read the guard stop without Continue', async ({ yak, page }) => {
+        await yak.open('thread/cards/guard-stop', ({ composer }) => {
+            composer.state = 'readonly';
+        });
+
+        await expect(notice(page)).toBeVisible();
+        await expect(page.getByTestId('thread-continue')).toHaveCount(0);
+    });
+
     test('asks the owner once to publish what the sub-threads made, and sends the agreement', async ({ yak, page }) => {
         await yak.open('thread/cards/publish-held');
         await expect(page.locator('[data-testid="thread-notice"][data-kind="publish_held"]')).toContainText('Publish 2 branches to GitHub?');

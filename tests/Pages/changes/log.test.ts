@@ -188,6 +188,17 @@ test.describe('the full log of finished runs', () => {
         expect(entryCount(yak)).toBe(before);
     });
 
+    test('keeps Next step enabled on the last loaded step while there are more pages, and asks for the next page', async ({ yak, page }) => {
+        await yak.open('thread/changes/log', openAt(99));
+        await expect(page.getByTestId('transcript-step')).toContainText('Step 50');
+        await expect(page.getByTestId('log-next')).toBeEnabled();
+
+        await page.getByTestId('log-next').click();
+
+        await expect(page.getByTestId('transcript-step')).toContainText('Step 51');
+        expect(yak.sentTo('GET', /^\/threads\/thread01\/runs\/1\/log$/).some((sent) => sent.query.cursor === '99')).toBe(true);
+    });
+
     test('wraps a long command inside the detail pane', async ({ yak, page }) => {
         await yak.open('thread/changes/log', openAt(2));
         yak.answers['/threads/thread01/runs/1/log'].entries[0].input = 'docker run --rm -v /workspace:/var/www '.repeat(20);

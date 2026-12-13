@@ -140,7 +140,7 @@ export function TranscriptOverlay({
         setAdvanceFrom(null);
     }, [runKey]);
 
-    const current = useTranscriptEntry({ open, selectedLogId, entry, runKey, fetchesEntry: paging === undefined });
+    const current = useTranscriptEntry({ selectedLogId, entry, runKey });
 
     const step = (offset: number) => {
         if (rows.length === 0) {

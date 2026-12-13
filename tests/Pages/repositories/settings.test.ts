@@ -110,6 +110,29 @@ test.describe('saving General', () => {
         await expect(page.getByTestId('section-save-bar')).toHaveCount(0);
     });
 
+    test('asks the browser before leaving with unsaved changes, and stops asking after the save', async ({ yak, page }) => {
+        await yak.open(general);
+        yak.answer('PATCH', '/repos/acme/site', () => {
+            yak.props.repository.name = 'New name';
+        });
+        const isLeavingPrevented = () => page.evaluate(() => {
+            const event = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(event);
+
+            return event.defaultPrevented;
+        });
+        expect(await isLeavingPrevented()).toBe(false);
+
+        await page.getByTestId('repository-name').fill('New name');
+        await expect(page.getByTestId('section-save-bar')).toBeVisible();
+        expect(await isLeavingPrevented()).toBe(true);
+        await page.getByTestId('section-save').click();
+
+        await yak.waitForSent('PATCH', '/repos/acme/site');
+        await expect(page.getByTestId('section-save-bar')).toHaveCount(0);
+        expect(await isLeavingPrevented()).toBe(false);
+    });
+
     test('does not send a setting that a file supplies', async ({ yak, page }) => {
         await yak.open('repositories/settings/general-from-files');
 
