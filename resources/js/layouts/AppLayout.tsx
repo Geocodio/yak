@@ -16,15 +16,12 @@ import { NewThreadDialogHost } from '@/components/threads/start/NewThreadDialogH
 import { YAK_ACTIVITY_PIP, YAK_BRAND_COLOR, YAK_MARK } from '@/lib/brand';
 import type { SharedProps } from '@/types/shared';
 
-// Every shell is `relative overflow-clip`: an absolutely positioned element (an `sr-only`
-// label, for one) in a scroll area that is not `relative` would otherwise make the document scroll.
-
 /** A thread page inside the frame of the side panel: the page alone, with its own header, no sidebar. */
 function PanelFrameShell({ url, children }: { url: string; children: ReactNode }) {
     useMarkThreadSeen(url);
 
     return (
-        <div className="relative flex h-dvh w-full flex-col overflow-clip bg-app" data-testid="panel-frame-shell">
+        <div className="flex h-dvh w-full flex-col bg-app" data-testid="panel-frame-shell">
             {children}
             <FlashToasts />
             <ToastHost />
@@ -45,7 +42,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // The phone's web view draws the page alone: its drawer, tabs and sheets are native.
     if (props.embed !== null) {
         return (
-            <div className="relative flex h-dvh w-full flex-col overflow-clip bg-app" data-testid="embed-shell">
+            <div className="flex h-dvh w-full flex-col bg-app" data-testid="embed-shell">
                 {children}
                 <EmbedBridge />
                 <FlashToasts />
@@ -62,7 +59,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // and the content column pads itself clear of the status bar when Yak
     // runs from the home screen under `viewport-fit=cover`.
     return (
-        <div className="relative flex h-dvh w-full flex-col overflow-clip lg:flex-row" data-testid="app-shell">
+        <div className="flex h-dvh w-full flex-col lg:flex-row" data-testid="app-shell">
             <Sidebar />
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12">
                 <MobileNavToggle />
