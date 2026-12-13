@@ -52,18 +52,40 @@ test('a thread waiting for a repository shows the No repository yet pill', () =>
 });
 
 test('a main thread speaks for its sub-threads: a question first, then a failure, then the work', () => {
-    const rows = (...rowStates) => headerPill({ ...base, rowStates });
-    assert.deepEqual(headerPill({ ...base, questionCount: 1, isWorking: true, rowStates: ['failed', 'working'] }), { label: '1 question', tone: 'accent' });
+    const rowsIn = (...states) => states.map((state) => ({ name: 'Website', state, stateText: '' }));
+    const rows = (...states) => headerPill({ ...base, rows: rowsIn(...states) });
+    assert.deepEqual(headerPill({ ...base, questionCount: 1, isWorking: true, rows: rowsIn('failed', 'working') }), { label: '1 question', tone: 'accent' });
     assert.equal(headerPill({ ...base, questionCount: 2 })?.label, '2 questions');
-    assert.equal(headerPill({ ...base, isWaitingForStart: true, rowStates: ['planned', 'planned'] })?.label, 'Plan ready');
+    assert.equal(headerPill({ ...base, isWaitingForStart: true, rows: rowsIn('planned', 'planned') })?.label, 'Plan ready');
     assert.deepEqual(rows('failed', 'working', 'ready'), { label: '1 failed', tone: 'fail' });
     // While the main thread works it may still start the failed part again by itself.
-    assert.equal(headerPill({ ...base, isWorking: true, rowStates: ['failed'] })?.label, 'Working');
+    assert.equal(headerPill({ ...base, isWorking: true, rows: rowsIn('failed') })?.label, 'Working');
     assert.equal(rows('working', 'ready')?.label, 'Working');
     assert.equal(rows('checks', 'ready')?.label, 'Checks running');
+    // What waits for another person, or for a free place, is not work and not ready.
+    assert.deepEqual(rows('waiting', 'ready'), { label: 'Waiting', tone: 'neutral' });
+    assert.equal(rows('checks', 'waiting')?.label, 'Checks running');
     assert.deepEqual(rows('ready', 'merged'), { label: 'Ready for review', tone: 'ok' });
     assert.deepEqual(rows('merged', 'merged'), { label: 'Merged', tone: 'merged' });
     assert.equal(rows('done', 'done'), null);
+});
+
+test('what the thread or a sub-thread needs from the viewer stands in the header', () => {
+    const needs = (name, stateText) => ({ name, state: 'needs_you', stateText });
+
+    assert.deepEqual(headerPill({ ...base, isWorking: true, ownRequest: 'Sign in to Tracker' }), { label: 'Sign in to Tracker', tone: 'accent' });
+    assert.equal(headerPill({ ...base, questionCount: 1, ownRequest: 'Pick a page' })?.label, '1 question');
+    assert.deepEqual(headerPill({ ...base, rows: [needs('Website', 'Pick a page'), { name: 'App', state: 'ready', stateText: 'Ready to merge' }] }), { label: 'Website: Pick a page', tone: 'accent' });
+    assert.equal(headerPill({ ...base, rows: [needs('Website', 'Asks you')] })?.label, 'Website asks you');
+    assert.equal(headerPill({ ...base, rows: [needs('Website', 'Asks you'), needs('App', 'Pick a page')] })?.label, '2 need you');
+});
+
+test('a question for somebody else waits for that person, after what runs or failed', () => {
+    const asked = { ...base, asksPerson: 'Jane' };
+    assert.deepEqual(headerPill(asked), { label: 'Asks Jane', tone: 'neutral' });
+    assert.deepEqual(headerPill({ ...asked, rows: [{ name: 'Website', state: 'waiting', stateText: 'Asks Jane' }, { name: 'App', state: 'ready', stateText: 'Ready to merge' }] }), { label: 'Asks Jane', tone: 'neutral' });
+    assert.equal(headerPill({ ...asked, isWorking: true }).label, 'Working');
+    assert.equal(headerPill({ ...asked, questionCount: 1 }).label, '1 question');
 });
 
 test('a closed thread whose pull requests are all merged says so', () => {
@@ -79,6 +101,13 @@ test('work that stopped reads as failed at the step it was in', () => {
     assert.equal(withStoppedStep(progress, 'working'), progress);
     assert.equal(withStoppedStep(null, 'stopped'), null);
     assert.equal(withStoppedStep({ steps: [{ key: 'working', state: 'done' }, { key: 'pull_request', state: 'current' }] }, 'stopped'), null);
+});
+
+test('a failed request says Failed, like the sidebar, and work that was cancelled or held says Stopped', () => {
+    assert.deepEqual(headerPill({ ...base, isStopped: true, hasFailed: true }), { label: 'Failed', tone: 'fail' });
+    assert.deepEqual(headerPill({ ...base, isStopped: true, hasFailed: true, failedStepLabel: 'CI failed, 2 of 2' })?.tone, 'fail');
+    assert.equal(headerPill({ ...base, isStopped: true, hasFailed: true, failedStepLabel: 'CI failed' })?.label, 'CI failed');
+    assert.equal(headerPill({ ...base, isStopped: true })?.label, 'Stopped');
 });
 
 test('a stop outranks an open pull request', () => {

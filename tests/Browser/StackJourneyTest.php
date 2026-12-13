@@ -111,7 +111,7 @@ it('opens the run again dialog on a finished sub-thread', function () {
     $child = Thread::factory()->child($parent)->create(['name' => 'website', 'result_summary' => 'Replaced the links.']);
 
     $page = visit(route('threads.show', $parent));
-    $page->click('[data-testid="board-row-' . $child->public_id . '"] [data-testid="board-row-toggle"]')
+    clickWhenReady($page, '[data-testid="board-row-' . $child->public_id . '"] [data-testid="board-row-toggle"]')
         ->click('[data-testid="board-row-' . $child->public_id . '"] [data-testid="board-run-again"]')
         ->assertSee('Run Website again');
     waitUntilPresent($page, '[data-testid="board-brief-text"]');
@@ -323,7 +323,7 @@ it('opens a sub-thread beside its main thread from the overview', function () {
     $child = Thread::factory()->child($parent)->create(['name' => 'scout', 'title' => 'Scout the API']);
 
     $page = visit(route('threads.show', $parent))->resize(1440, 900);
-    $page->click('[data-testid="work-row-' . $child->public_id . '"] button');
+    clickWhenReady($page, '[data-testid="work-row-' . $child->public_id . '"] button');
     waitUntilPresent($page, '[data-testid="sub-thread-frame"]');
 
     $page->assertScript('document.querySelector(\'[data-testid="sub-thread-frame"]\').getAttribute("src").includes("' . $child->public_id . '")', true);

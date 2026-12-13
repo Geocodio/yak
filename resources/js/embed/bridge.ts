@@ -8,8 +8,9 @@ export const CARDS = ['question', 'co_owner', 'repository_question', 'stopped', 
 export const OUTBOX_STATUSES = ['queued', 'sending', 'slow', 'waiting', 'refused'] as const;
 
 export type PanePayload =
-    | { pane: 'files'; mode: 'changed' | 'everything'; path?: string }
-    | { pane: 'preview'; url?: string }
+    /** `threadId` names the sub-thread whose pane to open; without it the pane is the one of the page's thread. */
+    | { pane: 'files'; mode: 'changed' | 'everything'; path?: string; threadId?: string }
+    | { pane: 'preview'; url?: string; threadId?: string }
     | { pane: 'terminal' }
     | { pane: 'overview'; section?: 'run' | 'subthreads' | 'files' };
 
@@ -65,8 +66,8 @@ const pageChecks: Record<(typeof PAGE_MESSAGE_TYPES)[number], (message: Shape) =
     threadChanged: (m) => isThreadId(m.threadId) && isThreadId(m.previousThreadId),
     link: (m) => isNonEmpty(m.url),
     openPane: (m) =>
-        (m.pane === 'files' && isOneOf(m.mode, ['changed', 'everything'] as const) && isOptional(m.path, (path) => isNonEmpty(path))) ||
-        (m.pane === 'preview' && isOptional(m.url, (url) => isNonEmpty(url))) ||
+        (m.pane === 'files' && isOneOf(m.mode, ['changed', 'everything'] as const) && isOptional(m.path, (path) => isNonEmpty(path)) && isOptional(m.threadId, isThreadId)) ||
+        (m.pane === 'preview' && isOptional(m.url, (url) => isNonEmpty(url)) && isOptional(m.threadId, isThreadId)) ||
         m.pane === 'terminal' ||
         (m.pane === 'overview' && isOptional(m.section, (section) => isOneOf(section, ['run', 'subthreads', 'files'] as const))),
     quickLook: (m) => isNonEmpty(m.url) && isNonEmpty(m.name, 500) && isOptional(m.mime, (mime) => isString(mime, 200)),

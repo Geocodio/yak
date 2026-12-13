@@ -252,6 +252,17 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
+            // The steps belong to one request. A retry, the checks, a recording, a connection that is ready and "Continue." carry on the same one.
+            $isConnectionReady = $request !== null && ConnectionReadyTurn::isFor($request);
+
+            if ($thread->steps !== null && ! $isConnectionReady && ($answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
+                $thread->steps = null;
+                $thread->page_revision++;
+                ThreadShowChanged::publish($thread->id);
+            } elseif ($thread->isChild() || in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired, TaskStatus::Cancelled], true)) {
+                ThreadShowChanged::publish($thread->id);
+            }
+
             $run = TaskRun::query()->create([
                 'yak_task_id' => $task->id,
                 'kind' => $kind ?? ($thread->runs()->exists() ? TaskRunKind::FollowUp : TaskRunKind::Initial),
@@ -290,6 +301,7 @@ class ThreadTurns
                 'lock_holder' => ThreadLockHolder::Sandbox,
                 'lock_turn_id' => (string) $run->id,
                 'lock_acquired_at' => now(),
+                'current_step' => null,
             ])->save();
 
             $blocked = in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::UsageLimit], true);

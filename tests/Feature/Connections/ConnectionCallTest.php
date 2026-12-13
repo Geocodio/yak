@@ -241,15 +241,15 @@ describe('whose account', function () {
     });
 
     it('a person without sign-in gets a card and the agent a sentence', function () {
-        $nina = User::factory()->create(['name' => 'Nina Park']);
-        actAs($nina);
+        $priya = User::factory()->create(['name' => 'Priya Shah']);
+        actAs($priya);
         [$thread] = runningTurnFor();
 
         $result = routeConnectionCall($thread, connectionCallLine());
         routeConnectionCall($thread, connectionCallLine('22222222-2222-4222-8222-222222222222'));
 
-        expect($result->isError)->toBeTrue()->and($result->content)->toContain('Nina Park must sign in to Analytics')
-            ->and(ThreadConnectionRequest::query()->where('thread_id', $thread->id)->where('user_id', $nina->id)->where('kind', 'sign_in')->where('state', 'open')->count())->toBe(1);
+        expect($result->isError)->toBeTrue()->and($result->content)->toContain('Priya Shah must sign in to Analytics')
+            ->and(ThreadConnectionRequest::query()->where('thread_id', $thread->id)->where('user_id', $priya->id)->where('kind', 'sign_in')->where('state', 'open')->count())->toBe(1);
     });
 
     it('a person who lost access is refused at the next call', function () {

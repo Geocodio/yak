@@ -20,7 +20,8 @@ export type PullRequestLink = {
     number: number;
     url: string;
     state: 'open' | 'draft' | 'merged' | 'closed';
-    ciStatus: 'pending' | 'passing' | 'failing' | 'none';
+    /** `none` when the repository has no checks, `no_answer` when its checks never answered. */
+    ciStatus: 'pending' | 'passing' | 'failing' | 'no_answer' | 'none';
     repo: string;
     additions: number | null;
     deletions: number | null;
@@ -51,11 +52,13 @@ export type BoardRow = {
     messages: BoardMessage[];
     spans: BoardSpan[];
     question: { id: string; text: string } | null;
+    /** Who works with the sub-thread directly since somebody took it over, as a sentence. */
+    takenOver: string | null;
     createdAt: string | null;
     startedAt: string | null;
     finishedAt: string | null;
     seconds: number | null;
-    actions: { canRerun: boolean; canEdit: boolean; canLeaveOut: boolean; canStop: boolean };
+    actions: { canRerun: boolean; canEdit: boolean; canLeaveOut: boolean; canStop: boolean; canOverride: boolean };
 };
 
 export type ThreadBoard = {
@@ -75,6 +78,8 @@ export type ChecklistItem = {
     text: string;
     target: 'preview' | 'files' | 'pull_request' | 'walkthrough' | 'question';
     repo: string | null;
+    /** The thread whose panel shows what to check: a sub-thread, or the thread itself. */
+    threadId: string;
     href: string | null;
     isDone: boolean;
     doneBy: string | null;
@@ -85,6 +90,8 @@ export type OpenQuestion = {
     kind: 'reply' | 'sub_thread';
     threadId: string;
     from: string | null;
+    /** The first name of the person it asks; null when it asks the viewer, or nobody in particular. */
+    forName: string | null;
     questions: { text: string; options: string[] }[];
     canAnswer: boolean;
 };

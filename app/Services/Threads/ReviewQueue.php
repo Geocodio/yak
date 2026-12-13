@@ -17,7 +17,7 @@ class ReviewQueue
      * Null when the thread, with its loaded sub-threads, has no open pull request.
      *
      * @param  CarbonInterface|null  $latestDrivenRunStartedAt  when the viewer last drove a turn on the thread or a sub-thread
-     * @return array{state: string, pullRequests: list<array{repo: string, number: int, url: string, isDraft: bool, mergeableState: string|null, ciStatus: string|null, approvedByViewer: bool}>, blockedLabel: 'Conflicts'|'CI failing'|null, isCiPassing: bool, hasNewCommitsSinceApproval: bool, otherApprovals: int}|null
+     * @return array{state: string, pullRequests: list<array{repo: string, number: int, url: string, isDraft: bool, mergeableState: string|null, ciStatus: string|null, approvedByViewer: bool}>, blockedLabel: 'Conflicts'|'CI failing'|'No answer from CI'|null, isCiPassing: bool, hasNewCommitsSinceApproval: bool, otherApprovals: int}|null
      */
     public static function summarize(Thread $thread, User $viewer, bool $isRunning, ?CarbonInterface $latestDrivenRunStartedAt): ?array
     {
@@ -67,6 +67,7 @@ class ReviewQueue
             'blockedLabel' => match (true) {
                 $pullRequests->contains(fn (ThreadRepository $repository): bool => $repository->pull_request_mergeable_state === 'dirty') => 'Conflicts',
                 $pullRequests->contains(fn (ThreadRepository $repository): bool => $repository->ci_status === 'failing') => 'CI failing',
+                $pullRequests->contains(fn (ThreadRepository $repository): bool => $repository->hasUnansweredChecks()) => 'No answer from CI',
                 default => null,
             },
             'isCiPassing' => $pullRequests->every(fn (ThreadRepository $repository): bool => $repository->ci_status === 'passing'),

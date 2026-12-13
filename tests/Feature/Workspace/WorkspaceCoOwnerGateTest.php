@@ -39,7 +39,7 @@ function workspaceGateFakes(): void
     Http::fake([
         'api.github.com/repos/o/r/branches/*' => fn () => cache('gate-unreadable') ? Http::response([], 500) : Http::response(['commit' => ['sha' => cache('gate-head', 'aaa')]]),
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
-        'api.github.com/user/4242' => Http::response(['login' => 'mhansen']),
+        'api.github.com/user/4242' => Http::response(['login' => 'jcooper']),
         'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write']),
         'api.github.com/repos/o/r/compare/*' => Http::response(['files' => [['filename' => 'AGENTS.md', 'status' => 'modified', 'additions' => 4, 'deletions' => 1]]]),
         'api.github.com/repos/o/r/pulls?*' => Http::response([]),

@@ -8,7 +8,7 @@ use App\Services\PaletteSearch;
 use Illuminate\Support\Facades\Schema;
 
 it('the workspace repository exists once after the migration', function () {
-    $migration = require database_path('migrations/2027_01_01_000101_create_workspace_repository.php');
+    $migration = require database_path('migrations/2026_12_31_000009_create_workspace_repository.php');
     $migration->up();
     $migration->up();
 

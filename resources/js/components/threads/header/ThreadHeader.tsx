@@ -29,7 +29,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'board' | 'openQuestions' | 'question'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'board' | 'openQuestions' | 'question' | 'hasFailed'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -44,6 +44,10 @@ type Props = {
     failedStepLabel?: string | null;
     /** The request waits for a worker, such as right after a retry. */
     isQueued?: boolean;
+    /** What the thread itself asks the viewer next to its questions, such as "Sign in to Tracker". */
+    ownRequest?: string | null;
+    /** Who works with this sub-thread directly since somebody took it over. */
+    takenOver?: string | null;
     /** A thread made from an old task shows as closed on a phone. */
     isLegacy?: boolean;
     /** The teammate this person follows, and what a click on a teammate's face does. */
@@ -69,7 +73,7 @@ const PULL_REQUEST_STATE_LABEL = { open: 'Open', merged: 'Merged', closed: 'Clos
 const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed: 'text-muted' } as const;
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
-export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, isLegacy = false, following = null, onFollow }: Props) {
+export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, board, openQuestions, question } = page;
     const parent = breadcrumbParent(thread, stackParent);
     // The parts that still get a pull request; a part that ended without one is not missing it.
@@ -114,15 +118,19 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         noticeStatus: threadStatus(notice, 'idle'),
         isClosed: !isOpen,
         isLegacy,
-        questionCount: openQuestions.length + (question === null ? 0 : 1),
+        // A question for somebody else waits for that person, as the board and the sidebar say.
+        questionCount: openQuestions.filter(({ forName }) => forName === null).length + (question === null ? 0 : 1),
+        asksPerson: openQuestions.find(({ forName }) => forName !== null)?.forName,
+        ownRequest,
         isHeldForCoOwner,
         isWorking: composer.state === 'working' || isQueued,
-        rowStates: board?.rows.map((row) => row.state),
+        rows: board?.rows,
         isWaitingForStart: board?.isWaitingForStart,
         pullRequest: null,
         familyPullRequests: familyPullRequests.length > 0 || pullRequest === null ? familyPullRequests : [pullRequest],
         // A failure without a stored reason has no card, so only the state of the request tells it.
         isStopped: stopped === null ? request.status.key === 'stopped' : stopped.kind === 'yak_stopped',
+        hasFailed: page.hasFailed,
         failedStepLabel: null,
     };
     const pill = headerPill(pillInput);
@@ -273,15 +281,15 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
                     <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted sm:hidden" data-testid="thread-header-phone-meta">
                         {parent !== null ? (
-                            <span className="min-w-0 truncate">Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>
+                            <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>
                         ) : hasChannelSource ? (
                             <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
                         ) : null}
                         {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
                     </div>
                     <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
-                        <StatusPill status={pill} className={cn('mt-0.5 hidden', isLongPill ? 'lg:@max-[70rem]:inline-flex' : 'lg:@max-[50rem]:inline-flex')} testId="thread-status-pill-below" />
-                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} request={request} parent={parent} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
+                        <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
+                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
                 </div>
 

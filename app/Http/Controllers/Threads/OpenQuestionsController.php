@@ -22,12 +22,16 @@ class OpenQuestionsController extends Controller
         ]);
 
         try {
-            $questions->answer($thread, $this->user($request), array_values($validated['answers']), $validated['id'] ?? null);
+            $outcome = $questions->answer($thread, $this->user($request), array_values($validated['answers']), $validated['id'] ?? null);
         } catch (ThreadActionRefused $refusal) {
             return $request->expectsJson() ? response()->json(['message' => $refusal->getMessage()], 422) : back()->with('error', $refusal->getMessage());
         }
 
-        return $request->expectsJson() ? response()->json(['status' => 'sent']) : back()->with('success', 'Sent.');
+        if (! $outcome['isSent']) {
+            return $request->expectsJson() ? response()->json(['message' => $outcome['message']], 409) : back()->with('error', $outcome['message']);
+        }
+
+        return $request->expectsJson() ? response()->json(['status' => 'sent', 'message' => $outcome['message']]) : back()->with('success', $outcome['message']);
     }
 
     public function dismiss(Request $request, Thread $thread, ThreadOpenQuestions $questions): RedirectResponse|JsonResponse

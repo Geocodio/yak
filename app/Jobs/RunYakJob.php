@@ -160,7 +160,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
             SendNotificationJob::dispatch(
                 $this->task,
                 NotificationType::Progress,
-                $repository->is_workspace ? 'Starting work now.' : "Starting on `{$this->task->repo}` — exploring the codebase now.",
+                $repository->is_workspace ? 'Starting work now.' : "Starting on `{$this->task->repo}`, exploring the codebase now.",
             );
         }
 

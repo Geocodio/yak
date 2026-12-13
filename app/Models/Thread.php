@@ -94,6 +94,8 @@ use Illuminate\Support\Str;
  * @property string|null $teleport_requested_running_turn
  * @property CarbonImmutable|null $owner_changed_at
  * @property CarbonImmutable|null $taken_over_at
+ * @property int|null $taken_over_by_user_id
+ * @property-read User|null $takenOverBy
  * @property CarbonImmutable|null $messages_paused_at
  * @property CarbonImmutable|null $queued_for_slot_at
  * @property CarbonImmutable|null $restore_requested_at
@@ -574,6 +576,14 @@ class Thread extends Model
     public function claudeAccount(): BelongsTo
     {
         return $this->belongsTo(ClaudeAccount::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function takenOverBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'taken_over_by_user_id');
     }
 
     /**

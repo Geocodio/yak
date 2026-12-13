@@ -10,12 +10,14 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\TurnRequester;
 use App\Support\ReplyTrailers;
 use App\Support\UntrustedFence;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -28,6 +30,7 @@ use Throwable;
  *
  * @phpstan-type Question array{text: string, options: list<string>}
  * @phpstan-type Entry array{id: string, userId: ?int, runId: ?int, questions: list<Question>}
+ * @phpstan-type End array{userId: int, how: 'answered'|'put_away', textHash: string, questions: list<Question>}
  */
 class ThreadOpenQuestions
 {
@@ -37,7 +40,10 @@ class ThreadOpenQuestions
 
     private const MAX_QUESTIONS = 3;
 
-    public function __construct(private readonly ThreadMessageSender $sender) {}
+    /** How long a card that stayed open on a page still learns who answered first. */
+    private const END_KEPT_DAYS = 7;
+
+    public function __construct(private readonly ThreadMessageSender $sender, private readonly ThreadActions $actions) {}
 
     /**
      * Reads the reply of a completed turn and replaces what its requester had open.
@@ -66,44 +72,54 @@ class ThreadOpenQuestions
     }
 
     /**
-     * Sends the answer as the person's message and removes the entry it answers.
+     * Sends the answer as the person's message and removes the entry it answers. An answer to a question that ended
+     * before it came still goes to the thread, with the question in front of it, and `message` says what came first.
      *
      * @param  list<string>  $answers  one per question, in order
+     * @return array{isSent: bool, message: string}
      */
-    public function answer(Thread $thread, User $user, array $answers, ?string $id = null): void
+    public function answer(Thread $thread, User $user, array $answers, ?string $id = null): array
     {
         $entry = $this->entryFor($thread, $user, $id);
+        $id ??= $entry['id'] ?? null;
 
-        if ($entry === null) {
-            return;
+        if ($id === null) {
+            return ['isSent' => false, 'message' => 'No question is open here.'];
         }
 
-        $lines = [];
+        $questions = $entry['questions'] ?? $this->endOf($id)['questions'] ?? [];
+        $text = self::textOf($questions, $answers, isWithQuestion: count($questions) > 1);
 
-        foreach ($entry['questions'] as $index => $question) {
-            $answer = trim((string) ($answers[$index] ?? ''));
+        if ($text === '') {
+            return ['isSent' => false, 'message' => 'Write an answer first.'];
+        }
 
-            if ($answer !== '') {
-                $lines[] = count($entry['questions']) === 1 ? $answer : "{$question['text']} {$answer}";
+        // Taking the entry first means two people who answer at the same moment both know who came first.
+        if ($entry !== null && $this->claim($thread, $entry['id'], $user, 'answered', $text)) {
+            try {
+                $this->send($thread, $user, $text);
+            } catch (Throwable $exception) {
+                Cache::forget(self::endKey($entry['id']));
+                $this->change($thread, fn (array $entries): array => [...$entries, $entry]);
+
+                throw $exception;
             }
+
+            $this->record($thread, $user, $entry, 'question.answered');
+
+            return ['isSent' => true, 'message' => 'Sent.'];
         }
 
-        if ($lines === []) {
-            return;
+        $end = $this->endOf($id);
+
+        // The same words of the same person are a second press of the button.
+        if ($end !== null && $end['userId'] === $user->id && $end['textHash'] === md5($text)) {
+            return ['isSent' => true, 'message' => 'Sent.'];
         }
 
-        // Taking the entry first means two people who answer at the same moment send one message, not two.
-        if (! $this->claim($thread, $entry['id'])) {
-            return;
-        }
+        $this->send($thread, $user, self::textOf($questions, $answers, isWithQuestion: true));
 
-        try {
-            $this->sender->send($thread, $user, new ThreadMessageInput(implode("\n", $lines), null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true));
-        } catch (Throwable $exception) {
-            $this->change($thread, fn (array $entries): array => [...$entries, $entry]);
-
-            throw $exception;
-        }
+        return ['isSent' => true, 'message' => self::whoCameFirst($end, $user) . ' Yak got your answer as a message.'];
     }
 
     /**
@@ -111,20 +127,80 @@ class ThreadOpenQuestions
      */
     public function answeredInPrompt(Thread $thread, User $user): void
     {
-        if (blank($thread->open_questions)) {
-            return;
+        foreach ($thread->open_questions ?? [] as $entry) {
+            if (($entry['userId'] ?? null) === $user->id) {
+                $this->claim($thread, $entry['id'], $user, 'answered');
+            }
         }
-
-        $this->change($thread, fn (array $entries): array => array_values(array_filter($entries, fn (array $entry): bool => ($entry['userId'] ?? null) !== $user->id)));
     }
 
     public function dismiss(Thread $thread, User $user, ?string $id = null): void
     {
         $entry = $this->entryFor($thread, $user, $id);
 
-        if ($entry !== null) {
-            $this->remove($thread, $entry['id']);
+        if ($entry !== null && $this->claim($thread, $entry['id'], $user, 'put_away')) {
+            $this->record($thread, $user, $entry, 'question.put_away');
         }
+    }
+
+    private function send(Thread $thread, User $user, string $text): void
+    {
+        $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true));
+    }
+
+    /**
+     * Names the person in the conversation that shows the card, the main thread for a sub-thread. A person's own answer
+     * in the same conversation is there as their message already.
+     *
+     * @param  Entry  $entry
+     */
+    private function record(Thread $thread, User $actor, array $entry, string $kind): void
+    {
+        if ($kind === 'question.answered' && ! $thread->isChild()) {
+            return;
+        }
+
+        $askedUserId = $entry['userId'] ?? null;
+
+        $this->actions->record($thread->rootThread(), $kind, $actor, [
+            'forUser' => $askedUserId === null || $askedUserId === $actor->id ? null : User::query()->find($askedUserId),
+            'text' => $thread->isChild() ? $thread->shortName() : null,
+        ]);
+    }
+
+    /**
+     * @param  list<Question>  $questions
+     * @param  list<string>  $answers
+     */
+    private static function textOf(array $questions, array $answers, bool $isWithQuestion): string
+    {
+        $lines = [];
+
+        foreach ($answers as $index => $answer) {
+            $answer = trim($answer);
+            $question = $questions[$index]['text'] ?? null;
+
+            if ($answer !== '') {
+                $lines[] = $isWithQuestion && $question !== null ? "{$question} {$answer}" : $answer;
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  ?End  $end
+     */
+    private static function whoCameFirst(?array $end, User $user): string
+    {
+        $name = $end === null ? null : Str::before((string) User::query()->whereKey($end['userId'])->value('name'), ' ');
+
+        return match (true) {
+            blank($name) => 'This question was closed already.',
+            $end['userId'] === $user->id => $end['how'] === 'answered' ? 'You answered this already.' : 'You put this question away already.',
+            $end['how'] === 'answered' => "{$name} answered first.",
+            default => "{$name} put this question away.",
+        };
     }
 
     /**
@@ -140,26 +216,43 @@ class ThreadOpenQuestions
             ?? ($id === null ? collect($entries)->first(fn (array $entry): bool => ($entry['userId'] ?? null) === $user->id) ?? ($entries[0] ?? null) : null);
     }
 
-    private function remove(Thread $thread, string $id): void
-    {
-        $this->claim($thread, $id);
-    }
-
     /**
-     * Removes the entry; false when somebody else already did.
+     * Removes the entry and keeps who ended it and how; false when somebody else already did. The end is written under
+     * the row lock, so whoever loses the claim can read it.
+     *
+     * @param  'answered'|'put_away'  $how
      */
-    private function claim(Thread $thread, string $id): bool
+    private function claim(Thread $thread, string $id, User $user, string $how, string $text = ''): bool
     {
         $isClaimed = false;
 
-        $this->change($thread, function (array $entries) use ($id, &$isClaimed): array {
-            $kept = array_values(array_filter($entries, fn (array $entry): bool => $entry['id'] !== $id));
-            $isClaimed = count($kept) !== count($entries);
+        $this->change($thread, function (array $entries) use ($id, $user, $how, $text, &$isClaimed): array {
+            $entry = collect($entries)->firstWhere('id', $id);
 
-            return $kept;
+            if ($entry === null) {
+                return $entries;
+            }
+
+            $isClaimed = true;
+            Cache::put(self::endKey($id), ['userId' => $user->id, 'how' => $how, 'textHash' => md5($text), 'questions' => $entry['questions']], now()->addDays(self::END_KEPT_DAYS));
+
+            return array_values(array_filter($entries, fn (array $entry): bool => $entry['id'] !== $id));
         });
 
         return $isClaimed;
+    }
+
+    /**
+     * @return ?End
+     */
+    private function endOf(string $id): ?array
+    {
+        return Cache::get(self::endKey($id));
+    }
+
+    private static function endKey(string $id): string
+    {
+        return "open-question-end:{$id}";
     }
 
     /**

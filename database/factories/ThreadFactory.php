@@ -60,7 +60,8 @@ class ThreadFactory extends Factory
 
     /**
      * A sub-thread of `$parent` (a new root thread when omitted). It copies
-     * the root's visibility and owner, as the spawn code does.
+     * the root's visibility and owner, as the spawn code does. Its title is too
+     * long for a short name, so pages call it by the `name` that a test gives.
      */
     public function child(?Thread $parent = null): static
     {
@@ -69,6 +70,7 @@ class ThreadFactory extends Factory
             $root = $parent->rootThread();
 
             return [
+                'title' => 'A longer title about ' . fake()->sentence(4),
                 'repo' => $parent->repo,
                 'kind' => ThreadKind::Implement,
                 'parent_thread_id' => $parent->id,

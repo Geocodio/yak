@@ -11,13 +11,16 @@ use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Jobs\Threads\FindOpenQuestionsJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadQueue;
+use App\Services\Threads\ThreadShowChanged;
 use Laravel\Ai\Ai;
 use Mockery\MockInterface;
 
@@ -156,6 +159,71 @@ it('sends one message when a second answer arrives while the first is being sent
     $this->actingAs($asker)->postJson(route('threads.open-questions.answer', $thread), ['answers' => ['New endpoint']])->assertOk();
 
     expect($sent)->toBe(1)->and($thread->fresh()->open_questions)->toBeNull();
+});
+
+/**
+ * The actions the page of the thread shows, as kind and first person.
+ *
+ * @return list<array{0: string, 1: string}>
+ */
+function shownActions(Thread $thread): array
+{
+    return ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->orderBy('id')->get()
+        ->map(fn (ThreadEvent $event): array => [$event->payload['kind'], $event->payload['actor']['name']])->all();
+}
+
+it('sends a late answer to the thread as a message and says who came first', function () {
+    fakeQuestions(ENDPOINT_QUESTION);
+    $root = Thread::factory()->create();
+    [$child, $task] = openQuestionsThread(Thread::factory()->child($root)->create(['name' => 'website']));
+    [$jane, $priya, $sam] = [User::factory()->create(['name' => 'Jane Cooper']), User::factory()->create(['name' => 'Priya Shah']), User::factory()->create(['name' => 'Sam Lee'])];
+    event(new TurnCompleted(completedReply($child, $task, $jane)));
+    $id = $child->fresh()->open_questions[0]['id'];
+    app(ThreadParticipants::class)->record($root, $jane, now());
+    $sent = [];
+    $this->mock(ThreadMessageSender::class, function (MockInterface $sender) use (&$sent): void {
+        $sender->shouldReceive('send')->andReturnUsing(function (Thread $thread, User $user, $input) use (&$sent): ThreadMessageResult {
+            $sent[] = [$user->name, $input->text];
+
+            return new ThreadMessageResult('sent', null, null);
+        });
+    });
+    $answer = fn (User $user, string $text) => $this->actingAs($user)->postJson(route('threads.open-questions.answer', $child), ['id' => $id, 'answers' => [$text]]);
+
+    $answer($priya, 'New endpoint')->assertOk()->assertJsonPath('message', 'Sent.');
+    expect(shownActions($root))->toBe([['question.answered', 'Priya Shah']]);
+
+    // The page of Jane still shows the card.
+    $answer($jane, 'Old endpoint')->assertOk()->assertJsonPath('message', 'Priya answered first. Yak got your answer as a message.');
+    // A second press of the button is the same answer.
+    $answer($priya, 'New endpoint')->assertOk()->assertJsonPath('message', 'Sent.');
+    $this->actingAs($sam)->deleteJson(route('threads.open-questions.dismiss', $child), ['id' => $id])->assertOk();
+
+    expect($sent)->toBe([['Priya Shah', 'New endpoint'], ['Jane Cooper', 'Use the new endpoint? Old endpoint']])
+        ->and(shownActions($root))->toBe([['question.answered', 'Priya Shah']]);
+});
+
+it('sends an answer that comes after Not now and names who put the question away', function () {
+    fakeQuestions(ENDPOINT_QUESTION);
+    $root = Thread::factory()->create();
+    [$child, $task] = openQuestionsThread(Thread::factory()->child($root)->create(['name' => 'website']));
+    [$jane, $priya] = [User::factory()->create(['name' => 'Jane Cooper']), User::factory()->create(['name' => 'Priya Shah'])];
+    event(new TurnCompleted(completedReply($child, $task, $jane)));
+    $id = $child->fresh()->open_questions[0]['id'];
+    app(ThreadParticipants::class)->record($root, $jane, now());
+    $keyOfMain = ThreadShowChanged::key($root->id);
+
+    $this->actingAs($priya)->deleteJson(route('threads.open-questions.dismiss', $child), ['id' => $id])->assertOk();
+
+    expect(ThreadShowChanged::key($root->id))->not->toBe($keyOfMain)
+        ->and(shownActions($root))->toBe([['question.put_away', 'Priya Shah']]);
+
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()
+        ->withArgs(fn (Thread $sent, User $user, $input): bool => $sent->is($child) && $user->is($jane) && $input->text === 'Use the new endpoint? New endpoint')
+        ->andReturn(new ThreadMessageResult('sent', null, null));
+
+    $this->actingAs($jane)->postJson(route('threads.open-questions.answer', $child), ['id' => $id, 'answers' => ['New endpoint']])
+        ->assertOk()->assertJsonPath('message', 'Priya put this question away. Yak got your answer as a message.');
 });
 
 it('refuses an answer from somebody who cannot see the thread', function () {

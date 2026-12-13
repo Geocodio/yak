@@ -1438,6 +1438,7 @@ test('a refused assignee is logged and the job still saves the PR', function () 
     Http::fake(['api.github.com/repos/*/assignees/*' => Http::response(['message' => 'Not Found'], 404)]);
     $logger = Mockery::spy();
     Log::shouldReceive('channel')->with('yak')->andReturn($logger);
+    Log::shouldReceive('error');
 
     $task = YakTask::factory()->awaitingCi()->create([
         'repo' => 'org/my-repo',

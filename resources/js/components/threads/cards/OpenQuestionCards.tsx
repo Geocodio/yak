@@ -39,7 +39,7 @@ export function OpenQuestionCards({ questions, isShared, isOtherWorkRunning = fa
                 <OpenQuestionCard
                     key={question.id}
                     question={question}
-                    isShared={isShared}
+                    isShared={isShared || question.forName !== null}
                     isOtherWorkRunning={isOtherWorkRunning}
                     before={count(questions.slice(0, index))}
                     all={count(questions)}
@@ -78,6 +78,8 @@ function OpenQuestionCard({ question, isShared, isOtherWorkRunning, before, all,
     const current = question.questions[Math.min(step, total - 1)];
     const isWriting = ownWords !== null || current.options.length === 0;
     const isBusy = pending !== null;
+    // Only a question for somebody else has a name, so a person alone never reads one.
+    const forWhom = question.forName === null ? '' : ` ${question.forName}`;
 
     // Going on to the next question takes the keyboard along.
     useEffect(() => {
@@ -136,10 +138,10 @@ function OpenQuestionCard({ question, isShared, isOtherWorkRunning, before, all,
                     <CircleQuestionMark size={14} className="mt-1.5 shrink-0 text-accent-text max-sm:mt-[11px]" aria-hidden />
                     <span className="min-w-0 py-1 max-sm:py-[9px]" data-testid="open-question-from">
                         {question.from === null ? (
-                            `Yak asks${isShared ? '.' : ''}`
+                            `Yak asks${forWhom}${isShared ? '.' : ''}`
                         ) : (
                             <>
-                                <span className="font-medium text-body">{readableName(question.from)}</span> asks{isShared && question.canAnswer ? '.' : isOtherWorkRunning && <span className="max-sm:hidden">. The other sub-threads keep working.</span>}
+                                <span className="font-medium text-body">{readableName(question.from)}</span> asks{forWhom}{isShared && question.canAnswer ? '.' : isOtherWorkRunning && <span className="max-sm:hidden">. The other sub-threads keep working.</span>}
                             </>
                         )}
                         {isShared && question.canAnswer && ' Anyone here can answer.'}

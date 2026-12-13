@@ -5,10 +5,10 @@ use App\Models\Thread;
 use Illuminate\Support\Facades\Schema;
 
 const REDESIGN_MIGRATIONS = [
-    '2027_01_01_000001_add_redesign_columns.php',
-    '2027_01_01_000002_create_thread_plans_tables.php',
-    '2027_01_01_000003_create_connections_tables.php',
-    '2027_01_01_000004_create_automations_tables.php',
+    '2026_12_31_000002_add_redesign_columns.php',
+    '2026_12_31_000003_create_thread_plans_tables.php',
+    '2026_12_31_000004_create_connections_tables.php',
+    '2026_12_31_000005_create_automations_tables.php',
 ];
 
 it('creates every new table and column', function () {
@@ -45,7 +45,7 @@ it('runs the migrations twice without an error', function () {
 });
 
 it('keeps the title of every thread that exists before the title source column', function () {
-    $migration = require database_path('migrations/2027_01_01_000001_add_redesign_columns.php');
+    $migration = require database_path('migrations/2026_12_31_000002_add_redesign_columns.php');
     $migration->down();
     expect(Schema::hasColumn('thread_repositories', 'merge_reason'))->toBeTrue();
     $threadId = Thread::factory()->create(['title' => 'My own name'])->id;
@@ -58,7 +58,7 @@ it('keeps the title of every thread that exists before the title source column',
 it('marks the workspace repository again after the migrations went down and up', function () {
     Repository::workspace()->forceFill(['is_workspace' => false])->save();
 
-    (require database_path('migrations/2027_01_01_000101_create_workspace_repository.php'))->up();
+    (require database_path('migrations/2026_12_31_000009_create_workspace_repository.php'))->up();
 
     expect(Repository::workspace()->fresh()->is_workspace)->toBeTrue();
 });

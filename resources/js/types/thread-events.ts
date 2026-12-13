@@ -144,7 +144,7 @@ export type ThreadEventDataMap = {
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */

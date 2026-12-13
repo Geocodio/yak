@@ -2,9 +2,15 @@
 
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadBoardData;
+use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
+use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -12,8 +18,12 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Stacks\ChildOverrides;
+use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackListing;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadList;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -59,7 +69,7 @@ it('a plan that waits shows its parts as planned and lets a person start it', fu
     expect($board['isWaitingForStart'])->toBeTrue()
         ->and($board['canStart'])->toBeTrue()
         ->and(array_column($board['rows'], 'state'))->toBe(['planned', 'planned'])
-        ->and($board['rows'][0]['actions'])->toBe(['canRerun' => false, 'canEdit' => true, 'canLeaveOut' => true, 'canStop' => false])
+        ->and($board['rows'][0]['actions'])->toBe(['canRerun' => false, 'canEdit' => true, 'canLeaveOut' => true, 'canStop' => false, 'canOverride' => false])
         ->and($board['jointTest'])->toBeNull();
 });
 
@@ -73,7 +83,7 @@ it('sub-threads without a plan get the same board', function () {
     expect($board['isPlan'])->toBeFalse()
         ->and($board['headline'])->toBeNull()
         ->and($board['rows'])->toHaveCount(1)
-        ->and($board['rows'][0]['name'])->toBe('Docs')
+        ->and($board['rows'][0]['name'])->toBe('Write the docs')
         ->and(ThreadBoardData::for(Thread::factory()->create(), User::factory()->create()))->toBeNull()
         ->and(ThreadBoardData::for($child, User::factory()->create()))->toBeNull();
 });
@@ -94,9 +104,10 @@ it('a private family leaks nothing to a person who cannot open it', function () 
 });
 
 it('the board reaches the thread page and the page keeps a fixed number of queries for any number of parts', function () {
-    $countQueries = function (int $parts): int {
+    $countQueries = function (int $parts, bool $hasAnswers = true): int {
         $parent = planParent();
         proposePlan($parent, array_map(fn (int $number): array => planPart("part{$number}"), range(1, $parts)));
+        $hasAnswers || ThreadRepository::query()->whereIn('thread_id', Thread::query()->where('parent_thread_id', $parent->id)->select('id'))->update(['pull_request_url' => 'https://github.com/acme/app/pull/1', 'pull_request_number' => 1, 'pull_request_state' => 'open', 'ci_status' => null, 'ci_finished_at' => now()]);
         $viewer = User::factory()->create();
 
         DB::flushQueryLog();
@@ -108,7 +119,8 @@ it('the board reaches the thread page and the page keeps a fixed number of queri
         return $count;
     };
 
-    expect($countQueries(10))->toBe($countQueries(2));
+    expect($countQueries(10))->toBe($countQueries(2))
+        ->and($countQueries(10, hasAnswers: false))->toBe($countQueries(2, hasAnswers: false));
 });
 
 it('an old thread without a plan opens with no board and no checklist', function () {
@@ -210,6 +222,129 @@ it('a sub-thread that failed offers the ways out, and leaves the failed state on
     expect($row()['state'])->toBe('working')
         ->and($row()['actions']['canRerun'])->toBeFalse()
         ->and(StackListing::state($child->refresh()))->toBe('working');
+});
+
+it('the board offers a way out only where the server takes it', function (string $failure, bool $isTaken) {
+    $parent = planParent();
+    $child = Thread::factory()->child($parent)->create(['name' => 'docs', 'result_summary' => $failure === 'reported' ? null : 'Written.', 'blocked_reason' => $failure === 'setup' ? ThreadBlockReason::RepositorySetupFailed : null]);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => $parent->repo, ...($failure === 'checks' ? ['pull_request_url' => 'https://github.com/acme/docs/pull/19', 'pull_request_number' => 19, 'pull_request_state' => 'open', 'ci_status' => 'failing'] : [])]);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(9), 'finished_at' => now()->subMinutes(6)]);
+
+    if ($failure === 'reported') {
+        StackThreadMessage::query()->forceCreate(['root_thread_id' => $parent->id, 'from_thread_id' => $child->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Failure, 'text' => 'The link checker found 3 broken links.', 'created_at' => now()->subMinutes(6)]);
+    }
+
+    $jane = User::factory()->create();
+    $row = ThreadBoardData::for($parent->refresh(), $jane)['rows'][0];
+
+    expect($row['state'])->toBe('failed')
+        ->and($row['actions']['canOverride'])->toBe($isTaken);
+    $this->actingAs($jane)->post(route('threads.stack.take-over', $child))->{$isTaken ? 'assertSessionHasNoErrors' : 'assertSessionHasErrors'}('stack');
+    expect(ThreadBoardData::for($parent->refresh(), $jane)['rows'][0]['actions']['canOverride'])->toBeFalse();
+})->with([
+    'a reported failure' => ['reported', true],
+    'red checks' => ['checks', false],
+    'a failed repository setup' => ['setup', false],
+]);
+
+it('a merged sub-thread asks nobody for anything', function () {
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $parent = planParent();
+    $parent->update(['created_by_user_id' => $jane->id]);
+    $child = Thread::factory()->child($parent)->create(['name' => 'website', 'title' => 'Website', 'created_by_user_id' => $jane->id, 'result_summary' => 'Written.', 'open_questions' => [['id' => 'q1', 'userId' => $jane->id, 'runId' => null, 'questions' => [['text' => 'Show the form on every plan?', 'options' => ['Yes', 'No']]]]]]);
+    $repository = ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => $parent->repo, 'pull_request_url' => 'https://github.com/acme/website/pull/77', 'pull_request_number' => 77, 'pull_request_state' => 'open', 'ci_status' => 'passing']);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(9), 'finished_at' => now()->subMinutes(6)]);
+    $said = function () use ($parent, $child, $jane): array {
+        $listed = ThreadList::rowFor($jane, $parent->fresh());
+
+        return [
+            'board' => ThreadBoardData::for($parent->fresh(), $jane)['rows'][0]['state'],
+            'family' => $listed['needsYouLabel'],
+            'sub-thread' => $listed['children'][0]['needsYouLabel'],
+            'cards' => count(ThreadOpenQuestionsData::for($parent->fresh(), $jane)),
+            'own page' => count(ThreadOpenQuestionsData::for($child->fresh(), $jane)),
+        ];
+    };
+    expect($said())->toBe(['board' => 'needs_you', 'family' => 'Website asks you', 'sub-thread' => 'Asked you a question', 'cards' => 1, 'own page' => 1]);
+
+    app(ThreadPullRequestSync::class)->recordOutcome($repository, merged: true);
+
+    expect($said())->toBe(['board' => 'merged', 'family' => null, 'sub-thread' => null, 'cards' => 0, 'own page' => 0]);
+});
+
+it('a stopped family offers no new start', function () {
+    $parent = planParent();
+    $child = Thread::factory()->child($parent)->create(['name' => 'docs', 'result_summary' => 'Written.']);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => $parent->repo]);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(9), 'finished_at' => now()->subMinutes(6)]);
+    $jane = User::factory()->create();
+    expect(ThreadBoardData::for($parent->refresh(), $jane)['rows'][0]['actions']['canRerun'])->toBeTrue();
+
+    $parent->update(['stack_stopped_at' => now()]);
+
+    expect(ThreadBoardData::for($parent->refresh(), $jane)['rows'][0]['actions']['canRerun'])->toBeFalse()
+        ->and(fn () => app(StackActions::class)->rerun($child, $jane, isPersonRequest: true))->toThrow(ThreadActionRefused::class, 'This stack is stopped.');
+});
+
+it('a sub-thread whose pushed work waits for its checks says so before there is a pull request', function () {
+    $parent = planParent();
+    $child = Thread::factory()->child($parent)->create(['name' => 'docs', 'result_summary' => 'Written.', 'opens_pull_request' => true]);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => $parent->repo]);
+    $task = YakTask::factory()->create(['thread_id' => $child->id, 'status' => TaskStatus::AwaitingCi]);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed]);
+
+    expect(ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'][0])->toMatchArray(['state' => 'checks', 'stateText' => 'Checks are running']);
+});
+
+it('a pull request whose checks never answered is not ready anywhere, and one without checks is', function () {
+    $parent = planParent();
+    proposePlan($parent, [planPart('api'), planPart('site', ['repo' => 'acme/website'])]);
+    $viewer = User::factory()->create();
+    [$api, $site] = array_map(fn (string $name): Thread => Thread::query()->where('name', $name)->sole(), ['api', 'site']);
+    Repository::query()->where('slug', 'acme/website')->update(['ci_system' => 'none']);
+
+    foreach ([[$api, 'running'], [$site, null]] as $index => [$child, $checks]) {
+        $child->tasks()->update(['status' => TaskStatus::Success]);
+        $child->forceFill(['result_summary' => 'Added the export.'])->save();
+        $child->primaryRepository->forceFill(['pull_request_url' => "https://github.com/{$child->repo}/pull/{$index}", 'pull_request_number' => $index + 1, 'pull_request_state' => 'open', 'last_pushed_sha' => 'aaa', 'ci_status' => $checks])->save();
+    }
+
+    $rowsOf = fn (): array => ThreadBoardData::for($parent->refresh(), $viewer)['rows'];
+    expect(array_column($rowsOf(), 'stateText'))->toBe(['Checks are running', 'Ready to merge']);
+
+    app(RepositoryCiRetry::class)->handleNoResult($api->primaryRepository->fresh(), 30);
+    $board = ThreadBoardData::for($parent->refresh(), $viewer);
+    $sidebarRow = ThreadList::rowFor($viewer, $parent->fresh());
+
+    expect($board['readyCount'])->toBe(1)
+        ->and(array_column($board['rows'], 'state'))->toBe(['failed', 'ready'])
+        ->and(array_column($board['rows'], 'stateText'))->toBe(['No answer from CI', 'Ready to merge'])
+        ->and(array_column(array_column($board['rows'], 'pullRequest'), 'ciStatus'))->toBe(['no_answer', 'none'])
+        ->and($board['rows'][0]['actions']['canRerun'])->toBeTrue()
+        ->and(array_column($sidebarRow['children'], 'stateText'))->toBe(['No answer from CI', 'Ready to merge'])
+        ->and(array_column($sidebarRow['pullRequests'], 'ciStatus'))->toBe(['no_answer', 'none'])
+        ->and(array_column(PullRequestLinkData::forFamily($parent, $viewer), 'ciStatus'))->toBe(['no_answer', 'none']);
+
+    $api->primaryRepository->fresh()->recordChecks('passing');
+    expect(array_column($rowsOf(), 'stateText'))->toBe(['Ready to merge', 'Ready to merge']);
+});
+
+it('a sub-thread names the person who took it over, on the board and on its own page', function () {
+    $parent = planParent();
+    $child = Thread::factory()->child($parent)->create(['name' => 'docs']);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => $parent->repo]);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'turn_state' => TurnState::Completed]);
+    [$jane, $priya] = [User::factory()->create(['name' => 'Jane Cooper']), User::factory()->create(['name' => 'Priya Shah'])];
+    $row = fn (User $viewer): array => ThreadBoardData::for($parent->refresh(), $viewer)['rows'][0];
+    expect($row($jane)['takenOver'])->toBeNull();
+
+    app(ChildOverrides::class)->takeOver($child, $jane);
+    app(ChildOverrides::class)->takeOver($child->fresh(), $priya);
+
+    expect($row($jane)['takenOver'])->toBe('You drive this now')
+        ->and($row($priya)['takenOver'])->toBe('Jane drives this now')
+        ->and($row($priya)['stateText'])->toBe('Jane drives this now');
+    $this->actingAs($priya)->getJson(route('threads.stack.show', $child))->assertJsonPath("boardStates.{$child->public_id}.takenOver", 'Jane drives this now');
 });
 
 it('a question the main thread left open asks the person, until somebody answers it', function () {

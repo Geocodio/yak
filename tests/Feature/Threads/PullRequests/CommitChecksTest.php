@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -181,7 +182,9 @@ it('leaves a merged pull request when the branch gets another commit', function 
 
     expect($this->row->refresh()->pull_request_number)->toBe(4);
 
+    $pages = $this->spy(ThreadEventPublisher::class);
     $this->row->recordPush($this->thread, 'bbb');
+    $pages->shouldHaveReceived('appendThreadState')->with($this->thread->id, true);
 
     expect($this->row->refresh())->pull_request_url->toBeNull()->pull_request_state->toBeNull()->last_pushed_sha->toBe('bbb')
         ->and($task->refresh())->pr_url->toBeNull()->pr_merged_at->toBeNull()->pr_opened_at->not->toBeNull();

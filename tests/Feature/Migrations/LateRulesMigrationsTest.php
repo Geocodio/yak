@@ -18,7 +18,7 @@ it('marks the automations that exist already as private when they run on a perso
     Automation::factory()->create(['created_by_user_id' => $jane->id, 'claude_account_id' => $shared->id]);
     Automation::factory()->create(['created_by_user_id' => $priya->id, 'claude_account_id' => null]);
     Automation::factory()->create(['created_by_user_id' => null, 'claude_account_id' => null]);
-    $migration = require database_path('migrations/2027_01_01_000270_add_is_private_to_automations.php');
+    $migration = require database_path('migrations/2026_12_31_000019_add_is_private_to_automations.php');
 
     $migration->down();
     $migration->up();
@@ -30,7 +30,7 @@ it('marks the automations that exist already as private when they run on a perso
 it('goes back to unique names of connections without the removed ones', function () {
     Connection::factory()->create(['name' => 'Billing', 'slug' => 'billing'])->delete();
     $kept = Connection::factory()->create(['name' => 'Billing', 'slug' => 'billing-2']);
-    $migration = require database_path('migrations/2027_01_01_000272_keep_removed_connections.php');
+    $migration = require database_path('migrations/2026_12_31_000021_keep_removed_connections.php');
 
     $migration->down();
     $migration->down();
@@ -53,7 +53,7 @@ it('adds its column twice and takes it away twice', function (string $file, stri
     $migration->up();
     expect(Schema::hasColumn($table, $column))->toBeTrue();
 })->with([
-    ['2027_01_01_000273_add_task_run_id_to_stack_thread_messages', 'stack_thread_messages', 'task_run_id'],
-    ['2027_01_01_000274_add_consent_to_automation_runs', 'automation_runs', 'allowed_writes'],
-    ['2027_01_01_000274_add_consent_to_automation_runs', 'automation_runs', 'acts_for_user_id'],
+    ['2026_12_31_000022_add_task_run_id_to_stack_thread_messages', 'stack_thread_messages', 'task_run_id'],
+    ['2026_12_31_000023_add_consent_to_automation_runs', 'automation_runs', 'allowed_writes'],
+    ['2026_12_31_000023_add_consent_to_automation_runs', 'automation_runs', 'acts_for_user_id'],
 ]);

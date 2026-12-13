@@ -180,6 +180,7 @@ class RepositoryConfig
             $row->save();
         }
 
+        $repository->unsetRelation('configFiles');
         $repository->forceFill(['config_commit_sha' => $sha, 'config_read_at' => now(), 'config_read_error' => null])->saveQuietly();
     }
 
@@ -193,7 +194,7 @@ class RepositoryConfig
     /** The last stored read of the `.yak/` files; never calls GitHub. */
     public function fromStorage(Repository $repository): ConfigSnapshot
     {
-        $files = RepositoryConfigFile::where('repository_id', $repository->id)->get()
+        $files = ($repository->relationLoaded('configFiles') ? $repository->configFiles : RepositoryConfigFile::where('repository_id', $repository->id)->get())
             ->mapWithKeys(fn (RepositoryConfigFile $row): array => [$row->name => new ConfigFile(
                 $row->name, $row->data, $row->content, $row->valid_commit_sha,
                 $row->error, $row->error_commit_sha, $row->error_pull_request,

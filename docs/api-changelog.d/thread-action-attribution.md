@@ -1,3 +1,5 @@
 #### Who stopped Claude or changed the queue (2026-12-05)
 
 A stop that interrupts a turn, and a removal or mode switch of another person's waiting message, now store one `action` thread event once a second person has worked in the thread; a thread with one person stores none. On a stop, `forPerson` is the person who asked for the stopped run. Its `data` is `{kind, actor, forPerson, text}`: `kind` is `turn.stopped`, `queue.removed`, `queue.steered` or `queue.queued`, `actor` and `forPerson` are person references (`forPerson` may be null), and `text` is the first 80 characters of the queued message (null for `turn.stopped`). The event appears in broadcasts, in catch-up and in `GET events/{sequence}`. Clients that do not know the type ignore it. No request or response changes.
+
+Two more kinds (2026-12-13): `question.answered` and `question.put_away`, stored on the thread whose page shows the question, the main thread for a question of a sub-thread. `actor` answered it or put it away, `forPerson` is the person it was for (null when that is the actor), and `text` is the name of the sub-thread, or null for a question of the thread itself.

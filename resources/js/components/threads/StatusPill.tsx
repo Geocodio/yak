@@ -11,14 +11,14 @@ const TONE: Record<HeaderPillTone, string> = {
     neutral: 'bg-panel-2 text-muted',
 };
 
-/** The state of a thread in one or two words, next to its title. */
+/** The state of a thread in one or two words, next to its title, which keeps room for itself. */
 export function StatusPill({ status, className, testId = 'thread-status-pill' }: { status: HeaderPill | null; className?: string; testId?: string }) {
     if (status === null) {
         return null;
     }
 
     return (
-        <span className={cn('inline-flex h-5 shrink-0 items-center rounded-pill px-2 text-[12px] font-medium whitespace-nowrap', TONE[status.tone], className)} data-testid={testId}>
+        <span className={cn('h-5 max-w-[60%] shrink-0 truncate rounded-pill px-2 text-[12px] leading-5 font-medium', TONE[status.tone], className)} title={status.label} data-testid={testId}>
             {status.label}
         </span>
     );

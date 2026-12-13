@@ -113,13 +113,13 @@ it('finds a thread by some of its words in any order, by its pull request and by
     actAs($this->sam);
     $thread = Thread::factory()->create(['title' => 'Show an error when an invite link is too old']);
     ThreadRepository::factory()->withPullRequest(123)->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'pull_request_url' => 'https://github.com/acme/app/pull/123']);
-    YakTask::factory()->create(['thread_id' => $thread->id, 'external_id' => 'ENG-42']);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'external_id' => 'PROJ-42']);
 
     expect(lookup($this->current, 'find_threads', ['query' => $query]))
         ->toContain($thread->public_id)
         ->toContain('https://github.com/acme/app/pull/123')
         ->not->toContain('Team pricing page');
-})->with(['invite link', 'old invite link', 'Error, INVITE link', '#123', '123', 'PR 123', 'pull request #123', 'acme/app#123', 'https://github.com/acme/app/pull/123', 'https://github.com/acme/app/pull/123/files', 'ENG-42', 'invite PR #123']);
+})->with(['invite link', 'old invite link', 'Error, INVITE link', '#123', '123', 'PR 123', 'pull request #123', 'acme/app#123', 'https://github.com/acme/app/pull/123', 'https://github.com/acme/app/pull/123/files', 'PROJ-42', 'invite PR #123']);
 
 it('finds the main thread by the pull request or the title of a sub-thread', function (string $query) {
     actAs($this->sam);

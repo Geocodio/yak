@@ -1,32 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { familySentence, subThreadState } from './threadRowState.ts';
+import { familyState } from './threadRowState.ts';
 
 const pullRequest = (state = 'open', ciStatus = 'passing') => ({ number: 7, url: '#', state, ciStatus, repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1 });
-const row = (fields = {}) => ({ status: 'stopped', needsYouReason: null, isFailed: false, pullRequests: [], children: [], ...fields });
-
-test('a sub-thread shows the same state as its line on the board', () => {
-    assert.equal(subThreadState(row({ stackState: 'working', pullRequests: [pullRequest()] })), 'working');
-    assert.equal(subThreadState(row({ stackState: 'done', pullRequests: [pullRequest()] })), 'ready');
-    assert.equal(subThreadState(row({ stackState: 'waiting', pullRequests: [pullRequest('open', 'pending')] })), 'checks');
-    assert.equal(subThreadState(row({ stackState: 'done', pullRequests: [pullRequest('open', 'failing')] })), 'failed');
-    assert.equal(subThreadState(row({ stackState: 'closed', pullRequests: [pullRequest('merged')] })), 'merged');
-    assert.equal(subThreadState(row({ stackState: 'closed' })), 'closed');
-    assert.equal(subThreadState(row({ stackState: 'done', needsYouReason: 'question', pullRequests: [pullRequest()] })), 'needs_you');
-    assert.equal(subThreadState(row({ stackState: 'failed' })), 'failed');
-    assert.equal(subThreadState(row({ stackState: 'queued' })), 'waiting');
-    assert.equal(subThreadState(row({})), 'waiting');
-});
+const children = (...states) => states.map((state) => ({ state }));
+const sentence = (fields) => familyState({ status: 'stopped', children: [], pullRequests: [], ...fields })?.text ?? null;
+const tone = (fields) => familyState({ status: 'stopped', children: [], pullRequests: [], ...fields })?.tone ?? null;
 
 test('the main row says what its family does now', () => {
-    const children = [row({ stackState: 'working' }), row({ stackState: 'done' })];
+    assert.equal(sentence({ children: children('working', 'done') }), '1 sub-thread working');
+    assert.equal(sentence({ children: children('starting', 'starting') }), 'Starting 2 sub-threads');
+    assert.equal(sentence({ children: children('checks', 'waiting') }), 'Checks run on 1 sub-thread');
+    assert.equal(sentence({ children: children('waiting', 'done') }), '1 sub-thread waiting');
+    assert.equal(sentence({ children: children('done') }), '1 sub-thread done');
+    assert.equal(sentence({ pullRequests: [pullRequest('merged'), pullRequest('merged')] }), 'All merged');
+    assert.equal(sentence({ pullRequests: [pullRequest('merged'), pullRequest('closed')] }), 'Pull requests closed');
+    assert.equal(sentence({ pullRequests: [pullRequest()] }), null);
+});
 
-    assert.equal(familySentence(row({ children })), '1 sub-thread working');
-    assert.equal(familySentence(row({ children: [row({ stackState: 'starting' }), row({ stackState: 'starting' })] })), 'Starting 2 sub-threads');
-    assert.equal(familySentence(row({ pullRequests: [pullRequest(), pullRequest()] })), '2 pull requests to review');
-    assert.equal(familySentence(row({ pullRequests: [pullRequest('merged'), pullRequest('draft')] })), '1 pull request to review');
-    assert.equal(familySentence(row({ pullRequests: [pullRequest('merged'), pullRequest('merged')] })), 'All merged');
-    assert.equal(familySentence(row({ pullRequests: [pullRequest('merged'), pullRequest('closed')] })), 'Pull requests closed');
-    assert.equal(familySentence(row({ children: [row({ stackState: 'done' })] })), '1 sub-thread done');
-    assert.equal(familySentence(row({ pullRequests: [pullRequest()] })), null);
+test('a failure comes before what is ready, and only a pull request whose checks passed is to review', () => {
+    const pullRequests = [pullRequest(), pullRequest('open', 'failing'), pullRequest('open', 'pending'), pullRequest('merged')];
+
+    assert.deepEqual(familyState({ status: 'stopped', children: children('ready', 'failed', 'checks', 'merged'), pullRequests }), { text: '1 sub-thread failed', tone: 'fail' });
+    // A main thread that works may still start the failed part again by itself.
+    assert.equal(sentence({ status: 'running', children: children('failed', 'working') }), '1 sub-thread working');
+    assert.equal(sentence({ children: children('ready', 'checks', 'merged'), pullRequests: [pullRequest(), pullRequest('open', 'pending'), pullRequest('merged')] }), 'Checks run on 1 pull request');
+    assert.equal(sentence({ pullRequests: [pullRequest(), pullRequest('draft')] }), '2 pull requests to review');
+    assert.equal(sentence({ pullRequests: [pullRequest('merged'), pullRequest('draft')] }), '1 pull request to review');
+    assert.equal(tone({ pullRequests: [pullRequest('open', 'failing'), pullRequest('merged')] }), 'fail');
+    assert.deepEqual(familyState({ status: 'stopped', children: [], pullRequests: [pullRequest('open', 'no_answer'), pullRequest('merged')] }), { text: 'No answer from CI', tone: 'fail' });
+    assert.equal(sentence({ pullRequests: [pullRequest('open', 'no_answer'), pullRequest()] }), '1 pull request to review');
+    assert.equal(tone({ pullRequests: [pullRequest(), pullRequest()] }), 'ok');
 });

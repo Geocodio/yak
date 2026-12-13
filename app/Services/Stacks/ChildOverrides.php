@@ -28,7 +28,7 @@ class ChildOverrides
      */
     public function takeOver(Thread $child, User $user): void
     {
-        $child->forceFill(['taken_over_at' => $child->taken_over_at ?? now()])->save();
+        $child->forceFill(['taken_over_at' => $child->taken_over_at ?? now(), 'taken_over_by_user_id' => $child->taken_over_by_user_id ?? $user->id])->save();
 
         StackThreadMessage::query()
             ->where('from_thread_id', $child->id)
@@ -37,20 +37,20 @@ class ChildOverrides
             ->update(['delivered_at' => now()]);
 
         $this->cards->publish($child);
-        $this->actions->record($child->rootThread(), 'stack.taken_over', $user, ['text' => $child->name]);
+        $this->actions->record($child->rootThread(), 'stack.taken_over', $user, ['text' => $child->shortName()]);
     }
 
     public function split(Thread $child, User $user): void
     {
         $this->messenger->sendFromPerson($child, $this->parentOf($child), "{$user->name} asked you to split the work of sub-thread \"{$child->name}\" into smaller sub-threads or steps.", $user);
-        $this->actions->record($child->rootThread(), 'stack.split', $user, ['text' => $child->name]);
+        $this->actions->record($child->rootThread(), 'stack.split', $user, ['text' => $child->shortName()]);
     }
 
     public function drop(Thread $child, User $user): void
     {
         $this->closer->close($child, 'dropped');
         $this->cards->publish($child);
-        $this->actions->record($child->rootThread(), 'stack.dropped', $user, ['text' => $child->name]);
+        $this->actions->record($child->rootThread(), 'stack.dropped', $user, ['text' => $child->shortName()]);
 
         try {
             $this->messenger->sendFromPerson($child, $this->parentOf($child), "{$user->name} dropped sub-thread \"{$child->name}\". Do not wait for its result.", $user);

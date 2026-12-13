@@ -34,6 +34,15 @@ test('plan and checklist sentences name the part or the line', () => {
     assert.equal(planLine('checklist.cleared', 'Read the diff'), 'Priya unchecked “Read the diff”');
 });
 
+test('a question sentence names who asked and who was asked', () => {
+    const questionLine = (kind, text, forPerson) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson, text })}`;
+
+    assert.equal(questionLine('question.answered', 'Website', null), "Priya answered Website's question");
+    assert.equal(questionLine('question.answered', 'Website', person('Jonas')), "Priya answered Website's question for Jonas");
+    assert.equal(questionLine('question.put_away', 'Website', person('Jonas')), "Priya put away Website's question for Jonas without an answer");
+    assert.equal(questionLine('question.put_away', null, null), "Priya put away Yak's question without an answer");
+});
+
 test('stack.limit 0 reads as as many as fit', () => {
     assert.equal(actionSentence({ kind: 'stack.limit', actor, forPerson: null, text: '0' }), 'set the sub-threads at once to as many as fit');
     assert.equal(actionSentence({ kind: 'stack.limit', actor, forPerson: null, text: '3' }), 'set the sub-threads at once to 3');

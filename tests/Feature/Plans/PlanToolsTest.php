@@ -6,6 +6,7 @@ use App\Enums\DecisionPick;
 use App\Enums\DecisionState;
 use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
 use App\Events\ThreadEventBroadcast;
 use App\Http\Resources\Redesign\ThreadChecklistData;
@@ -111,6 +112,41 @@ it('a target without a page has no button', function () {
     $thread->forceFill(['open_questions' => [['text' => 'Which one?']]])->save();
 
     expect(array_column(ThreadChecklistData::for($thread->refresh(), User::factory()->create()), 'href'))->toBe(['https://github.com/acme/app/pull/3', null, '#question']);
+});
+
+it('a button opens the panel of the sub-thread that did the work, and the list ends with the last open pull request', function () {
+    [$parent] = plannedFamily();
+    [$api, $site] = Thread::query()->where('parent_thread_id', $parent->id)->orderBy('id')->get()->all();
+    $api->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
+    toolCall($parent, 'set_checklist', ['items' => [
+        ['text' => 'Read the page', 'target' => 'files', 'repo' => 'acme/website'],
+        ['text' => 'Open the preview', 'target' => 'preview'],
+        ['text' => 'Read the API', 'target' => 'files'],
+    ]]);
+    $viewer = User::factory()->create();
+    $items = ThreadChecklistData::for($parent->refresh(), $viewer);
+
+    expect(array_column($items, 'threadId'))->toBe([$site->public_id, $site->public_id, $api->public_id])
+        ->and(array_column($items, 'href'))->toBe(['#files', '#preview', '#files']);
+
+    ThreadRepository::query()->where('thread_id', $api->id)->update(['pull_request_state' => 'merged']);
+    expect(ThreadChecklistData::for($parent->refresh(), $viewer))->toHaveCount(3);
+
+    ThreadRepository::query()->where('thread_id', $site->id)->update(['pull_request_state' => 'closed']);
+    expect(ThreadChecklistData::for($parent->refresh(), $viewer))->toBe([]);
+});
+
+it('the list stays while a part still works on its pull request after the others are merged', function () {
+    [$parent] = plannedFamily(isOpen: false);
+    [$api, $site] = Thread::query()->where('parent_thread_id', $parent->id)->orderBy('id')->get()->all();
+    toolCall($parent, 'set_checklist', ['items' => [['text' => 'Read the page', 'target' => 'files']]]);
+    $viewer = User::factory()->create();
+    ThreadRepository::query()->where('thread_id', $api->id)->update(['pull_request_url' => 'https://github.com/acme/app/pull/1', 'pull_request_number' => 1, 'pull_request_state' => 'merged']);
+
+    expect(ThreadChecklistData::for($parent->refresh(), $viewer))->toHaveCount(1);
+
+    $site->tasks()->update(['status' => TaskStatus::Success]);
+    expect(ThreadChecklistData::for($parent->refresh(), $viewer))->toBe([]);
 });
 
 /**

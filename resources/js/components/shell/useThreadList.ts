@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { asListTab, followOpenThread } from '@/components/shell/listTab';
 import { THREAD_LIST_REFRESH_EVENT } from '@/lib/threadStar';
@@ -115,8 +116,17 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
 
         const onRefresh = () => void fetchList(false);
         window.addEventListener(THREAD_LIST_REFRESH_EVENT, onRefresh);
+        // A load of the whole page brings the default Mine list with it. Another list is read again then, so a row never
+        // says something else than the page beside it.
+        const isSharedList = filter === 'mine' && sources.length === 0 && starters.length === 0;
+        const stopFollowing = isSharedList ? () => {} : router.on('finish', ({ detail: { visit } }) => {
+            if (visit.completed && visit.method === 'get' && visit.only.length === 0) {
+                onRefresh();
+            }
+        });
 
         return () => {
+            stopFollowing();
             window.removeEventListener(THREAD_LIST_REFRESH_EVENT, onRefresh);
             if (timeout !== null) {
                 window.clearTimeout(timeout);

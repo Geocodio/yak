@@ -20,6 +20,7 @@ test('a refused tab is counted as blocked', () => {
 test('status text names the state and the checks of a live pull request only', () => {
     assert.equal(pullRequestStatusText(pr(1, 'open', 'failing')), 'Open, checks failed');
     assert.equal(pullRequestStatusText(pr(1, 'open', 'none')), 'Open');
+    assert.equal(pullRequestStatusText(pr(1, 'open', 'no_answer')), 'Open, no answer from CI');
     assert.equal(pullRequestStatusText(pr(1, 'merged', 'passing')), 'Merged');
 });
 

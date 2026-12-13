@@ -12,6 +12,8 @@ type Props = {
     thread: ThreadData;
     stack: StackData | null;
     parentTitle: string | null;
+    /** Who works with the sub-thread directly since somebody took it over. */
+    takenOver: string | null;
     /** Closes the open output and shows the conversation; null while no output is open. */
     onBack: (() => void) | null;
     following: number | null;
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** The header of a thread page shown in the frame of the side panel: title, people, where it belongs or the way back from an output, siblings, and the way out. */
-export function PanelFrameHeader({ thread, stack, parentTitle, onBack, following, onFollow }: Props) {
+export function PanelFrameHeader({ thread, stack, parentTitle, takenOver, onBack, following, onFollow }: Props) {
     const own = stack?.children.find((child) => child.id === thread.id);
 
     return (
@@ -50,7 +52,7 @@ export function PanelFrameHeader({ thread, stack, parentTitle, onBack, following
                     Back to the conversation
                 </button>
             ) : (
-                parentTitle !== null && <p className="m-0 h-7 truncate px-3 text-[12px] leading-7 text-muted">Part of {parentTitle}</p>
+                parentTitle !== null && <p className="m-0 h-7 truncate px-3 text-[12px] leading-7 text-muted">{takenOver !== null && `${takenOver}. `}Part of {parentTitle}</p>
             )}
             <SiblingTabs stack={stack} currentId={thread.id} isInFrame />
         </header>

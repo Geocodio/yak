@@ -11,6 +11,7 @@ use App\Models\ThreadAgent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Support\Collection;
 
 /**
  * In whose name Yak works: whose connection accounts a turn may use, and with whose rights it looks at other threads.
@@ -50,12 +51,31 @@ class ActiveRequester
      */
     public static function ofSubThread(Thread $child, ?TaskRun $turn = null): ?User
     {
-        // The first task keeps the person who wrote the brief that the sub-thread started with.
-        $authorId = Thread::query()->withoutGlobalScopes()->whereKey($child->id)->value('brief_by_user_id')
-            ?? YakTask::query()->withoutGlobalScopes()->where('thread_id', $child->id)->oldest('id')->value('started_by_user_id');
+        $authorId = self::briefAuthorId($child->fresh() ?? $child, YakTask::query()->withoutGlobalScopes()->where('thread_id', $child->id)->oldest('id')->limit(1)->get(['id', 'started_by_user_id']));
         $author = $authorId === null ? null : User::query()->whereKey($authorId)->first();
 
         return $turn === null ? $author : self::writerOf($turn, $author);
+    }
+
+    /**
+     * Whom a thread asks, and who hears that it failed, when the question or the failure names nobody itself: the author
+     * of the brief of a sub-thread, else the person who asked for the latest task.
+     *
+     * @param  Collection<int, YakTask>  $tasks  the tasks of the thread, oldest first
+     */
+    public static function personIdFor(Thread $thread, Collection $tasks): ?int
+    {
+        return ($thread->isChild() ? self::briefAuthorId($thread, $tasks) : $tasks->last()?->started_by_user_id) ?? $thread->created_by_user_id;
+    }
+
+    /**
+     * The first task keeps the person who wrote the brief that the sub-thread started with.
+     *
+     * @param  Collection<int, YakTask>  $tasks  oldest first
+     */
+    private static function briefAuthorId(Thread $child, Collection $tasks): ?int
+    {
+        return $child->brief_by_user_id ?? $tasks->first()?->started_by_user_id;
     }
 
     /**

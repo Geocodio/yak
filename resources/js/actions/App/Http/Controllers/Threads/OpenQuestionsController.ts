@@ -59,7 +59,7 @@ answer.post = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Threads\OpenQuestionsController::dismiss
-* @see app/Http/Controllers/Threads/OpenQuestionsController.php:33
+* @see app/Http/Controllers/Threads/OpenQuestionsController.php:37
 * @route '/threads/{thread}/open-questions'
 */
 export const dismiss = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -74,7 +74,7 @@ dismiss.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\OpenQuestionsController::dismiss
-* @see app/Http/Controllers/Threads/OpenQuestionsController.php:33
+* @see app/Http/Controllers/Threads/OpenQuestionsController.php:37
 * @route '/threads/{thread}/open-questions'
 */
 dismiss.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ dismiss.url = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Threads\OpenQuestionsController::dismiss
-* @see app/Http/Controllers/Threads/OpenQuestionsController.php:33
+* @see app/Http/Controllers/Threads/OpenQuestionsController.php:37
 * @route '/threads/{thread}/open-questions'
 */
 dismiss.delete = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

@@ -7,7 +7,6 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 /**
  * Says that a sub-thread is finished for good although nobody can merge a pull request of it. Everything that waits for
@@ -38,6 +37,16 @@ final class FinishedWithoutPullRequest
     }
 
     /**
+     * Whether the pull request of this sub-thread is still to come.
+     *
+     * @param  Collection<int, int>  $threadIdsWithPullRequest  the threads whose pull request is open or merged
+     */
+    public static function isPullRequestToCome(Thread $subThread, Collection $threadIdsWithPullRequest): bool
+    {
+        return $subThread->opens_pull_request && ! $threadIdsWithPullRequest->contains($subThread->id) && self::reason($subThread) === null;
+    }
+
+    /**
      * One sentence for each of them, such as "Docs needed no change."
      *
      * @param  iterable<Thread>  $subThreads
@@ -46,7 +55,7 @@ final class FinishedWithoutPullRequest
     {
         return Collection::make($subThreads)
             ->filter(fn (Thread $subThread): bool => self::reason($subThread) !== null)
-            ->map(fn (Thread $subThread): string => ($subThread->planPart->name ?? Str::ucfirst(str_replace('-', ' ', (string) $subThread->name))) . ' ' . self::reason($subThread) . '.')
+            ->map(fn (Thread $subThread): string => $subThread->shortName() . ' ' . self::reason($subThread) . '.')
             ->implode(' ');
     }
 }

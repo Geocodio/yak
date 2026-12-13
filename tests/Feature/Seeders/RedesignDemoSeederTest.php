@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Resources\ThreadRunLogData;
 use App\Models\Automation;
 use App\Models\Connection;
+use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadDiff;
 use App\Models\User;
 use Database\Seeders\RedesignDemoSeeder;
 use Inertia\Testing\AssertableInertia;
@@ -63,6 +67,21 @@ test('the demo has a connection in every state and automations with a found valu
 
     expect(Connection::query()->count())->toBeGreaterThanOrEqual(6)
         ->and(Automation::query()->whereHas('runs', fn ($runs) => $runs->whereNotNull('headline')->whereNotNull('thread_id'))->count())->toBe(3);
+});
+
+test('the demo says the same number of files everywhere, pushes only to a repository and knows where each turn begins', function () {
+    $this->seed(RedesignDemoSeeder::class);
+    $parts = Thread::query()->withoutGlobalScopes()->where('root_thread_id', demoStack()->id)->get();
+
+    expect($parts)->toHaveCount(4)
+        ->and(TaskRun::query()->where('repo', Repository::WORKSPACE_SLUG)->whereNotNull('commits')->count())->toBe(0);
+
+    foreach ($parts as $part) {
+        $diff = ThreadDiff::query()->where('thread_id', $part->id)->firstOrFail();
+
+        expect($diff->files()->count())->toBe($diff->files_count)->toBe($part->primaryRepository?->changed_files)
+            ->and(ThreadRunLogData::runs($part))->not->toBe([]);
+    }
 });
 
 test('no setup bar shows for the demo people', function () {

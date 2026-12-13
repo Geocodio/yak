@@ -296,7 +296,7 @@ it('a waiting turn wakes its sandbox outside of a transaction, so other workers 
 });
 
 it('the migration of the taken place runs twice, and back', function () {
-    $migration = require database_path('migrations/2027_01_01_000261_add_place_taken_at_to_threads.php');
+    $migration = require database_path('migrations/2026_12_31_000014_add_place_taken_at_to_threads.php');
     $migration->up();
     expect(Schema::hasColumn('threads', 'place_taken_at'))->toBeTrue();
 

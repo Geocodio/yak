@@ -64,15 +64,22 @@ export function boardTitle(board: Pick<ThreadBoard, 'isWaitingForStart' | 'isPla
     return finished === rows.length ? `${plural(rows.length, 'pull request')} ready` : `${finished} of ${rows.length} ready`;
 }
 
-const CHECK_WORDS = { passing: 'checks passed', pending: 'checks are running', failing: 'checks failed', none: 'no checks' } as const;
+const CHECK_WORDS = { passing: 'checks passed', pending: 'checks are running', failing: 'checks failed', no_answer: 'no answer from CI', none: 'no checks' } as const;
 
 /** The quiet line under a name: the work before the start, what happens now, then what it changed. An open row shows the reason of a failure in its own list. */
 export function rowLine(row: BoardRow, isOpen = false): string {
+    const line = workLine(row, isOpen);
+
+    // Once the work ended it does not matter who drove it.
+    return row.takenOver === null || row.takenOver === line || ['merged', 'closed', 'stopped'].includes(row.state) ? line : `${row.takenOver}. ${line}`;
+}
+
+function workLine(row: BoardRow, isOpen: boolean): string {
     if (row.state === 'planned') {
         return row.title;
     }
     if (row.state === 'needs_you') {
-        return 'Waits for your answer';
+        return asksYou(row) ? 'Waits for your answer' : row.stateText;
     }
     if (row.state === 'failed') {
         const reason = lastMessage(row, 'failure')?.text;
@@ -101,14 +108,20 @@ export function rowLine(row: BoardRow, isOpen = false): string {
     return row.stateText;
 }
 
-/** The state in one or two words, for the pill of a row that has no pull request and for the screen reader. */
-export function stateWord(row: Pick<BoardRow, 'state'>): string {
+const asksYou = (row: Pick<BoardRow, 'stateText'>): boolean => row.stateText === 'Asks you';
+
+/** The state in one or two words, for the pill of a row and for the screen reader. Only the person who is asked reads "Asks you". */
+export function stateWord(row: Pick<BoardRow, 'state' | 'stateText'>): string {
+    if (row.state === 'waiting' && row.stateText.startsWith('Asks ')) {
+        return row.stateText;
+    }
+
     const words: Record<BoardRowState, string> = {
         planned: 'Not started',
         starting: 'Starting',
         waiting: 'Waiting',
         working: 'Working',
-        needs_you: 'Asks you',
+        needs_you: asksYou(row) ? 'Asks you' : 'Needs you',
         checks: 'Checks running',
         ready: 'Ready',
         merged: 'Merged',

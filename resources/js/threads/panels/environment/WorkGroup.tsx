@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, Menu } from '@geocodio/console-ui';
+import { Button, ConfirmDialog, Menu, toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { Gauge, MoreHorizontal, OctagonX, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -58,7 +58,7 @@ export function WorkGroup({ thread, board = null, stack = null, reloadStack = ()
         () =>
             stackActions(children ?? [], (action, childId) => {
                 const route = { takeOver, split, drop }[action];
-                router.post(route.url(childId), {}, { preserveScroll: true, onFinish: () => reloadRef.current() });
+                router.post(route.url(childId), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'That did not work. Try again.'), onFinish: () => reloadRef.current() });
             }),
         [children],
     );

@@ -52,5 +52,5 @@ export type StackData = {
     stoppedAt: string | null;
     addChild: { allowed: boolean; error: string | null; message: string | null };
     /** By thread id, in the words of the board; only on the page of a sub-thread. */
-    boardStates?: Record<string, { state: BoardRowState; text: string }> | null;
+    boardStates?: Record<string, { state: BoardRowState; text: string; takenOver: string | null }> | null;
 };

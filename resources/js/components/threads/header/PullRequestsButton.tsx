@@ -17,7 +17,7 @@ const DOT_CLASS: Record<PullRequestLink['state'], string> = {
 function StateDot({ pullRequest }: { pullRequest: PullRequestLink }) {
     const checks = isPullRequestLive(pullRequest) ? pullRequest.ciStatus : 'none';
 
-    return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-pill', checks === 'failing' ? 'bg-fail' : checks === 'pending' ? 'bg-info' : DOT_CLASS[pullRequest.state])} />;
+    return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-pill', checks === 'failing' || checks === 'no_answer' ? 'bg-fail' : checks === 'pending' ? 'bg-info' : DOT_CLASS[pullRequest.state])} />;
 }
 
 /**

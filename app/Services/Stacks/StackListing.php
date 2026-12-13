@@ -7,6 +7,7 @@ use App\Enums\ThreadKind;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAgent;
 use App\Models\ThreadRepository;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
@@ -44,8 +45,9 @@ class StackListing
     }
 
     /**
-     * The one mapping from a sub-thread's facts to its state, for every surface. `queued` means waiting for a
-     * free spot and only applies to a child with its own sandbox; a child that has not run yet is `starting`.
+     * The one mapping from a sub-thread's facts to its state among the agents; {@see SubThreadState} adds what people see. A
+     * running turn wins over the result and the failure of an earlier one. `queued` means waiting for a free spot and only
+     * applies to a child with its own sandbox; a child that has not run yet is `starting`.
      *
      * @return 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'
      */
@@ -53,11 +55,11 @@ class StackListing
     {
         return match (true) {
             ! $isOpen => 'closed',
+            $isActive => 'working',
             $hasFailed => 'failed',
             $hasResult => 'done',
             $isQueuedForSlot && ! $isResearch => 'queued',
             ! $hasRuns => 'starting',
-            $isActive => 'working',
             default => 'waiting',
         };
     }
@@ -68,7 +70,20 @@ class StackListing
         $hasFailed = $isOpen && self::hasFailed($thread);
         $hasRuns = $isOpen && $thread->runs()->exists();
 
-        return self::resolveState($isOpen, $hasFailed, $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns, $hasRuns && ThreadTurns::activeTurn($thread) !== null);
+        return self::resolveState($isOpen, $hasFailed, $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns, $hasRuns && self::workingThreadIds([$thread->id])->isNotEmpty());
+    }
+
+    /**
+     * The threads with an active turn, or with helpers that go on after the reply.
+     *
+     * @param  array<int, int>  $ids
+     * @return Collection<int, int>
+     */
+    private static function workingThreadIds(array $ids): Collection
+    {
+        $turns = TaskRun::query()->whereIn('thread_id', $ids)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->select('thread_id');
+
+        return (ThreadAgent::isEnabled() ? $turns->union(ThreadAgent::query()->whereIn('thread_id', $ids)->running()->select('thread_id')) : $turns)->pluck('thread_id')->unique()->values();
     }
 
     /** Whether the last word of a sub-thread is a failure. */
@@ -108,7 +123,7 @@ class StackListing
         if ($ids->isNotEmpty()) {
             $failed = self::failedThreadIds($ids->all())->flip();
             $hasRuns = TaskRun::query()->whereIn('thread_id', $ids)->distinct()->pluck('thread_id')->flip();
-            $active = TaskRun::query()->whereIn('thread_id', $ids)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->distinct()->pluck('thread_id')->flip();
+            $active = self::workingThreadIds($ids->all())->flip();
         }
 
         /** @var array<int, 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'> $states */

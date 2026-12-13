@@ -131,6 +131,7 @@ class ThreadPublishGuard
 
         $failedPush = $thread->unpushed_commits_error === self::HELD_MESSAGE ? [] : ['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null];
         $thread->forceFill(['publish_acknowledged_at' => now(), ...$failedPush])->save();
+        ThreadPageRevision::bump($thread->rootThread()->id);
     }
 
     /**

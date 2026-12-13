@@ -2,6 +2,8 @@
 
 A connection lets Yak read tools and data from another system in your threads: an analytics database, an error tracker, a chat tool. Each one is a remote MCP server that Yak calls from Yak itself. Open **Settings > Connections** to see them.
 
+![The Connections page with a connection that works, one that each person signs in to and one that needs attention](screenshot-connections.png)
+
 Yak calls a connection from the server, not from the sandbox. Tokens and sign-ins stay in Yak, and no sandbox ever holds one.
 
 ## Add a connection

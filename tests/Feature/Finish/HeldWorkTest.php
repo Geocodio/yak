@@ -30,6 +30,7 @@ use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
@@ -160,8 +161,13 @@ test('the owner agrees once and every finished sub-thread gets its pull request'
 
     $this->actingAs($this->owner)->postJson(route('threads.pull-request.store', $this->root))->assertUnprocessable();
     Queue::assertNotPushed(PublishHeldWorkJob::class);
+    $pageKey = ThreadShowChanged::key($this->root->id);
 
     $this->actingAs($this->owner)->post(route('threads.pull-request.store', $this->root), ['acknowledged_private_publish' => true])->assertRedirect();
+
+    // The pages of the people it is shared with take the question away as well.
+    expect(ThreadShowChanged::key($this->root->id))->not->toBe($pageKey)
+        ->and(ThreadBoardData::for($this->root->fresh(), $guest)['rows'][0]['stateText'])->toBe('Not on GitHub yet');
 
     expect(ThreadNoticeData::for($this->root->fresh(), $this->owner))->toBeNull()
         ->and(ThreadNoticeData::for($docs['child']->fresh(), $this->owner))->toBeNull();

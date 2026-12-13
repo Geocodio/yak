@@ -51,10 +51,10 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRequest = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean }) {
+export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
-    const [childId, setChildId] = useState<string | null>(null);
+    const [childId, setChildId] = useState<string | null>(changesOf?.threadId ?? null);
     const { diff, isLoading, isRefreshing, error, reload } = useThreadDiff(thread, childId);
     const [marks, setMarks] = useState<Map<string, FileMark>>(new Map());
     const [isJustUpdated, setIsJustUpdated] = useState(false);
@@ -74,6 +74,17 @@ export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRe
     useEffect(() => {
         setViewed(readViewed(viewedStorageKey));
     }, [viewedStorageKey]);
+
+    const showChangesOf = (threadId: string | null) => {
+        setChildId(threadId);
+        setSelectedRepo(null);
+        setActiveKey(null);
+    };
+    useEffect(() => {
+        if (changesOf !== null) {
+            showChangesOf(changesOf.threadId);
+        }
+    }, [changesOf?.id]);
 
     // A fresh diff marks the files it added or changed since the one on screen; switching to another thread's diff starts over.
     useEffect(() => {
@@ -166,7 +177,7 @@ export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRe
             <Select
                 options={switchOptions}
                 value={childId === null ? '' : String(childId)}
-                onChange={(value) => { setChildId(value || null); setSelectedRepo(null); setActiveKey(null); }}
+                onChange={(value) => showChangesOf(value || null)}
                 aria-label="Show changes of"
                 data-testid="changes-child-switch"
                 className="min-w-0 flex-1"

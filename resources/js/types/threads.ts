@@ -381,6 +381,8 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** The last request failed, as the thread list says it; cancelled or held work only stopped. */
+    hasFailed: boolean;
     /** Web only: true while the thread works in the workspace without a repository. */
     isWithoutRepository: boolean;
     /** Web only: the run and entry a `?log=` link names, or null. */

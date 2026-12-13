@@ -171,7 +171,7 @@ it('draws the phone thread as the boards do: tabs, header line, card in the scro
         ->and($state['buttonHeights'])->each->toBeGreaterThanOrEqual(44)
         ->and($state['composerHeight'])->toBeLessThan(110)
         ->and($state['toolsHidden'])->toBeTrue()
-        ->and($state['pill'])->toBe('Stopped')
+        ->and($state['pill'])->toBe('Failed')
         ->and($state['overflow'])->toBeFalse();
 
     $page->click('[data-testid="thread-composer-input"]')->assertVisible('[data-testid="composer-model"]')->assertVisible('[data-testid="thread-send"]');

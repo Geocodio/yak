@@ -68,6 +68,8 @@ export type PanelProps = {
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
     focusRequest?: FocusRequest | null;
+    /** The thread whose changed files the Files view was asked to show; null for the page's own thread. A new `id` asks again. */
+    changesOf?: { threadId: string | null; id: number } | null;
     /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
     notes?: ThreadNotesHandle;
     /** Asks Preview to show a target, and a note's pin on it; a new `id` asks again. */

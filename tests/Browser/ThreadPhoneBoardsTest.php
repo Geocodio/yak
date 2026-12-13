@@ -42,11 +42,11 @@ it('says what the thread is waiting for or why it stopped in the pill', function
     $pill = fn (Thread $thread) => settled(phonePage($thread), "document.querySelector('[data-testid=\"thread-phone-pill\"]')", "document.querySelector('[data-testid=\"thread-phone-pill\"]')?.textContent");
 
     expect($pill(seedCoOwnerCardThread($this->viewer)))->toBe('PR held for a co-owner');
-    expect($pill(seedStopCardThread()))->toBe('Stopped');
+    expect($pill(seedStopCardThread()))->toBe('Failed');
 
     [$failed, $task] = seedConversationThread([], ['status' => 'failed', 'pr_url' => null, 'pr_number' => null, 'pr_opened_at' => null, 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'CI failed twice.']);
     TaskLog::create(['yak_task_id' => $task->id, 'level' => 'info', 'message' => 'CI result received', 'metadata' => ['passed' => false], 'created_at' => now()]);
-    expect($pill($failed))->toBe('Stopped, CI failed');
+    expect($pill($failed))->toBe('CI failed');
 
     [$closed] = seedConversationThread(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
     expect($pill($closed))->toBe('Closed');

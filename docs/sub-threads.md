@@ -61,7 +61,7 @@ Yak tells the people who asked as soon as every pull request of the job is open 
 
 ### The checklist
 
-When the work is ready, Yak can leave a short list under **Before you merge**: at most three things that only a person can judge. Each item has a box to tick and one button that opens the right place, such as the preview, the files, the pull request or the walkthrough. The list is a help for you and never blocks a merge.
+When the work is ready, Yak can leave a short list under **Before you merge**: at most three things that only a person can judge. Each item has a box to tick and one button that opens the right place, such as the preview, the files, the pull request or the walkthrough. The button opens the files or the preview of the sub-thread that did the work. The list goes away when nothing is left to merge. It is a help for you and never blocks a merge.
 
 Once a second person has taken part in the thread, the conversation says who started or changed the plan, and the checklist says who ticked an item.
 
@@ -112,7 +112,7 @@ A thread that waits for a free sandbox says so from the first second: "2nd in li
 | Control | What it does |
 |---|---|
 | Stop stack | Stops every running turn in the thread and its sub-threads, kills Research sub-threads, drops sub-threads that were waiting for a slot, and blocks new sub-threads. Nothing is deleted. Asks "Stop the whole stack?" first. |
-| Take it over | Results and failures of this sub-thread no longer go to the parent, and any result still waiting is dropped. You drive it from now on. Its row reads "Taken over". |
+| Take it over | Results and failures of this sub-thread no longer go to the parent, and any result still waiting is dropped. You drive it from now on. The board and the page of the sub-thread name you: "You drive this now" for you, "Jane drives this now" for others. |
 | Split it up | Tells the parent that you asked for this sub-thread's work to be split into smaller sub-threads or steps. |
 | Drop it | Closes the sub-thread and tells the parent not to wait for its result. |
 | Run again | Starts the sub-thread again on the same branch and pull request. Leave the brief empty to keep it, or write a new one. With a new brief the sub-thread works for you from then on. With the old one it goes on for the person it worked for. |
@@ -121,7 +121,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 
 ## Where sub-threads show up
 
-- In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread is waiting on you shows "N sub-threads need you".
+- In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread waits for you says what it needs, for example "Website asks you", or "3 sub-threads need you".
 - The parent's conversation shows the board, with one row per sub-thread. See [The board](#the-board).
 - The parent's conversation has one line for each message between the parent and a sub-thread. Select a line to read the whole text and to open the sub-thread.
 - A question a sub-thread asks at the end of a reply shows on the parent as a card above the composer, for example "Website asks". Answer it there. See [Questions](threads.md#questions).

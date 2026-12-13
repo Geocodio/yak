@@ -16,4 +16,13 @@ return new class extends Migration
             });
         }
     }
+
+    public function down(): void
+    {
+        foreach (['send_backs', 'sent_back_at', 'sent_back_sha'] as $column) {
+            if (Schema::hasColumn('thread_plan_parts', $column)) {
+                Schema::table('thread_plan_parts', fn (Blueprint $table) => $table->dropColumn($column));
+            }
+        }
+    }
 };

@@ -3,17 +3,22 @@
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\StopKind;
 use App\Enums\ThreadSource;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadRequestData;
 use App\Models\CoOwnerRequest;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\DB;
 
 function taskOn(Thread $thread, string $state = 'pending', array $attributes = []): YakTask
@@ -57,6 +62,30 @@ function threadsByStatus(): array
         TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::StoppedByGuard]);
         TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
     });
+    $threads['stopped_then_turn_waits'] = tap(Thread::factory()->create(), function (Thread $thread): void {
+        taskOn($thread, 'failed');
+        TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::WaitingForSandbox]);
+    });
+    $threads['later_request_failed'] = tap(Thread::factory()->create(), function (Thread $thread): void {
+        taskOn($thread, 'success');
+        TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Failed]);
+    });
+    $threads['later_request_ended_in_error'] = tap(Thread::factory()->create(), function (Thread $thread): void {
+        taskOn($thread, 'success');
+        TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => true]]);
+    });
+    foreach (['failed_then_checks_passed' => true, 'main_failed_then_checks_passed' => false] as $name => $isChild) {
+        $threads[$name] = tap(Thread::factory()->create(['parent_thread_id' => $isChild ? $threads['done']->id : null]), function (Thread $thread): void {
+            taskOn($thread, 'failed', ['completed_at' => now()->subHour()]);
+            ThreadRepository::factory()->create(['thread_id' => $thread->id, 'ci_status' => 'passing', 'ci_finished_at' => now()]);
+        });
+    }
+
+    $threads['recording_failed'] = tap(Thread::factory()->create(), function (Thread $thread): void {
+        taskOn($thread, 'success');
+        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Failed]);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
+    });
     $threads['moved'] = Thread::factory()->closed()->create(['close_reason' => 'moved']);
     $threads['legacy'] = Thread::factory()->closed()->create(['is_legacy' => true, 'close_reason' => 'legacy']);
 
@@ -70,6 +99,8 @@ it('gives one status per key and the SQL scope agrees', function () {
         'waiting_for_co_owner' => 'waiting_for_co_owner', 'no_task_done' => 'done', 'no_task_working' => 'working',
         'no_repository' => 'needs_you', 'guard_stopped' => 'stopped', 'active_turn_on_done_task' => 'working',
         'moved' => 'closed', 'stopped_with_kind' => 'stopped', 'retrying_with_kind' => 'working', 'guard_stopped_then_turn_active' => 'working', 'legacy' => 'closed',
+        'stopped_then_turn_waits' => 'working', 'later_request_failed' => 'stopped', 'recording_failed' => 'done',
+        'later_request_ended_in_error' => 'stopped', 'failed_then_checks_passed' => 'done', 'main_failed_then_checks_passed' => 'stopped',
     ];
 
     foreach ($expected as $name => $key) {
@@ -89,6 +120,19 @@ it('gives one status per key and the SQL scope agrees', function () {
     expect(ThreadRequestStatus::scope(Thread::query()->withoutGlobalScopes(), ['bogus'])->count())->toBe(count($threads));
     expect(ThreadRequestStatus::scope(Thread::query()->withoutGlobalScopes(), ['working', 'done'])->count())
         ->toBe(collect($threads)->filter(fn (Thread $thread) => in_array(ThreadRequestStatus::for($thread)['key'], ['working', 'done'], true))->count());
+});
+
+it('the page and the thread list agree on which threads failed', function () {
+    $viewer = User::factory()->create();
+    $failed = [];
+
+    foreach (array_filter(threadsByStatus(), fn (Thread $thread): bool => $thread->isOpen()) as $name => $thread) {
+        $hasFailed = ThreadRequestStatus::hasFailed($thread);
+        expect(ThreadList::rowFor($viewer, $thread)['isFailed'])->toBe($hasFailed, $name);
+        $failed = $hasFailed ? [...$failed, $name] : $failed;
+    }
+
+    expect($failed)->toBe(['stopped', 'stopped_with_kind', 'later_request_failed', 'later_request_ended_in_error', 'main_failed_then_checks_passed']);
 });
 
 it('names the request source and starter from the thread', function () {

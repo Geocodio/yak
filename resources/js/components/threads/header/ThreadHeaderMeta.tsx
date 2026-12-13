@@ -12,6 +12,8 @@ type Props = {
     request: ThreadPageData['request'];
     /** The main thread of a sub-thread. */
     parent: { id: string; title: string } | null;
+    /** Who works with the sub-thread directly since somebody took it over. */
+    takenOver: string | null;
     /** The repositories the thread and its sub-threads work in. */
     repositories: string[];
     /** A long status stands before this line in a narrow header, so the line gives up its room sooner. */
@@ -24,7 +26,7 @@ type Props = {
 export const CHANNEL_SOURCES = ['slack', 'linear', 'sentry', 'github', 'email', 'automation'];
 
 /** The quiet line under the title: what the thread is part of, where it came from, where it works, and what it changed. */
-export function ThreadHeaderMeta({ thread, diffTotals, request, parent, repositories, isShort = false, onOpenChanges }: Props) {
+export function ThreadHeaderMeta({ thread, diffTotals, request, parent, takenOver, repositories, isShort = false, onOpenChanges }: Props) {
     const repository = thread.hasRepository ? shownRepository(thread) : null;
     const hasSeveral = repositories.length > 1;
 
@@ -36,6 +38,7 @@ export function ThreadHeaderMeta({ thread, diffTotals, request, parent, reposito
                     <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:text-body hover:underline" data-testid="thread-breadcrumb-parent">{parent.title}</Link>
                 </span>
             )}
+            {takenOver !== null && <span className="shrink-0 text-body" data-testid="thread-taken-over">{takenOver}</span>}
             {CHANNEL_SOURCES.includes(request.source.key) && (
                 <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-header-source">
                     <SourceLink source={request.source} starterName={request.starter.name} testId="thread-source-link" />
@@ -48,7 +51,7 @@ export function ThreadHeaderMeta({ thread, diffTotals, request, parent, reposito
                     <span className="inline-flex shrink-0 items-center rounded-pill bg-warn-soft px-2 text-[12px] font-medium text-warn" data-testid="thread-no-repository-pill">No repository yet</span>
                 )
             ) : hasSeveral ? (
-                <span className="shrink-0" title={repositories.join(', ')} data-testid="thread-header-repositories">{repositories.length} repositories</span>
+                <span className={cn('shrink-0', isShort && 'lg:@max-[50rem]:hidden')} title={repositories.join(', ')} data-testid="thread-header-repositories">{repositories.length} repositories</span>
             ) : (
                 <span className={cn('min-w-0 shrink truncate font-mono text-[12px]', parent !== null && (isShort ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden'))}>{repository}</span>
             )}

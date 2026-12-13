@@ -184,6 +184,15 @@ it('refuses split and drop after a take over', function (string $action) {
     expect(personNotes())->toHaveCount(0);
 })->with(['split', 'drop']);
 
+it('tells a late person who drives the sub-thread', function (string $action) {
+    $child = failedChildOf($this->root);
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    app(StackActions::class)->takeOver($child, $priya);
+
+    expect(fn () => app(StackActions::class)->{$action}($child, $this->person))->toThrow(ThreadActionRefused::class, 'Priya drives this now, so the main thread no longer waits for it.')
+        ->and(fn () => app(StackActions::class)->{$action}($child, $priya))->toThrow(ThreadActionRefused::class, 'You drive this now, so the main thread no longer waits for it.');
+})->with(['split', 'drop']);
+
 it('refuses a closed child and a closed parent', function () {
     $closed = failedChildOf($this->root);
     $closed->forceFill(['status' => ThreadStatus::Closed, 'closed_at' => now(), 'close_reason' => 'manual'])->save();

@@ -1,12 +1,13 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Badge, ConfirmDialog, Tooltip, cn } from '@geocodio/console-ui';
-import { Check, ChevronRight, CircleAlert, GitMerge, GitPullRequestClosed, Lock, Star, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, Lock, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
-import { familySentence, subThreadState } from '@/components/shell/threadRowState';
+import { familyState } from '@/components/shell/threadRowState';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { stateWord } from '@/components/threads/board/boardWords';
+import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
@@ -56,19 +57,19 @@ function ReviewLine({ review, hidesNumbers }: { review: ThreadReviewSummary; hid
     );
 }
 
-/** The pull requests of a row: one shows its number; several say how many, with the numbers in the tooltip and for the screen reader. */
+/** The number of the row's pull request, with the icon and the colours it has on the board. */
 function PullRequestNumber({ row }: { row: ThreadListRow }) {
     const pullRequest = row.pullRequests[0];
-    const Icon = pullRequest.state === 'merged' ? GitMerge : pullRequest.state === 'closed' ? GitPullRequestClosed : null;
+    const { icon: Icon, tone, words } = pullRequestLook(pullRequest);
 
     return (
         <span
-            className={cn('tnum ml-auto inline-flex h-[18px] shrink-0 items-center gap-1 rounded-chip px-1.5 font-mono text-[11px] font-medium', pullRequest.state === 'open' || pullRequest.state === 'merged' ? 'bg-ok-soft text-ok' : 'bg-panel-2 text-muted')}
+            className={cn('tnum ml-auto inline-flex h-[18px] shrink-0 items-center gap-1 rounded-chip px-1.5 font-mono text-[11px] font-medium', tone)}
             data-testid={`thread-pull-requests-${row.id}`}
         >
             <span className="sr-only">Pull request </span>
-            {Icon ? <Icon size={10} aria-hidden /> : null}#{pullRequest.number}
-            {pullRequest.state === 'open' ? null : <span className="sr-only"> {pullRequestStateText(pullRequest).toLowerCase()}</span>}
+            <Icon size={10} aria-hidden />#{pullRequest.number}
+            <span className="sr-only"> {words}</span>
         </span>
     );
 }
@@ -77,12 +78,14 @@ const PILL = 'ml-auto inline-flex h-[18px] shrink-0 items-center rounded-pill px
 
 /** A sub-thread in one line: its state, the name of its part, and its pull request or what it needs. The full title is in the tooltip. */
 function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) {
-    const state = subThreadState(row);
+    const state = row.state ?? 'waiting';
+    const stateText = row.stateText ?? '';
+    const word = stateWord({ state, stateText });
     const isUnread = row.isUnread && !active;
 
     return (
         <div data-testid={`thread-row-${row.id}`}>
-            <Tooltip label={row.title}>
+            <Tooltip label={['waiting', 'needs_you'].includes(state) ? `${row.title}. ${stateText}` : row.title}>
                 <Link
                     href={show.url(row.id)}
                     aria-current={active ? 'page' : undefined}
@@ -91,11 +94,11 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                     <StateIcon state={state} size={14} />
                     <span className={cn('truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                         {row.name ?? row.title}
-                        <span className="sr-only">, {stateWord({ state }).toLowerCase()}</span>
+                        <span className="sr-only">, {word.toLowerCase()}</span>
                     </span>
                     {isUnread ? <UnreadDot id={row.id} /> : null}
                     {state === 'needs_you' ? (
-                        <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>Asks you</span>
+                        <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{word}</span>
                     ) : row.pullRequests.length > 0 ? (
                         <PullRequestNumber row={row} />
                     ) : state === 'failed' ? (
@@ -135,10 +138,10 @@ function StatusLine({ row }: { row: ThreadListRow }) {
         return <span className="truncate">Waits for a free place</span>;
     }
 
-    const sentence = familySentence(row);
+    const family = familyState(row);
 
-    if (sentence !== null) {
-        return <span className="truncate">{sentence}</span>;
+    if (family !== null) {
+        return <span className={cn('truncate', family.tone === 'fail' && 'text-fail')}>{family.text}</span>;
     }
 
     return row.repo === WORKSPACE_SLUG ? <span className="truncate">No repository</span> : <span className={cn('truncate', row.repo !== '' && 'font-mono')}>{row.repo || STATUS_TEXT[row.status]}</span>;

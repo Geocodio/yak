@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boardTitle, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
+import { boardTitle, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
 
 const pullRequest = (extra = {}) => ({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 30, deletions: 4, changedFiles: 3, ...extra });
-const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, ...extra });
+const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, ...extra });
 const board = (rows, extra = {}) => ({ isPlan: true, isWaitingForStart: false, rows, ...extra });
 
 test('rows stand in merge order, and rows without a place keep their order at the end', () => {
@@ -27,10 +27,13 @@ test('every state has words under the name', () => {
     assert.equal(rowLine(row('a', { state: 'planned' })), 'Build a');
     assert.equal(rowLine(row('a', { stateText: 'Running the tests' })), 'Running the tests');
     assert.equal(rowLine(row('a', { state: 'waiting', stateText: 'Waits for a free place' })), 'Waits for a free place');
-    assert.equal(rowLine(row('a', { state: 'needs_you', question: { id: 'q', text: 'Which table?' } })), 'Waits for your answer');
+    assert.equal(rowLine(row('a', { state: 'needs_you', stateText: 'Asks you', question: { id: 'q', text: 'Which table?' } })), 'Waits for your answer');
+    assert.equal(rowLine(row('a', { state: 'needs_you', stateText: 'Pick a page' })), 'Pick a page');
+    assert.equal(rowLine(row('a', { state: 'waiting', stateText: 'Waits for a co-owner: Priya' })), 'Waits for a co-owner: Priya');
     assert.equal(rowLine(row('a', { state: 'ready', pullRequest: pullRequest() })), '3 files, checks passed');
     assert.equal(rowLine(row('a', { state: 'ready', pullRequest: pullRequest({ changedFiles: 1, ciStatus: 'none' }) })), '1 file, no checks');
     assert.equal(rowLine(row('a', { state: 'checks', pullRequest: pullRequest({ changedFiles: null, ciStatus: 'pending' }) })), 'Checks are running');
+    assert.equal(rowLine(row('a', { state: 'failed', stateText: 'No answer from CI', pullRequest: pullRequest({ ciStatus: 'no_answer' }) }), true), 'No answer from CI');
     assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Failed', messages: [{ id: 1, direction: 'received', kind: 'failure', text: 'The tests need a database.', at: '' }] })), 'The tests need a database.');
     assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Failed', messages: [{ id: 1, direction: 'received', kind: 'failure', text: 'The tests need a database.', at: '' }] }), true), 'Failed');
     assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Checks failed', pullRequest: pullRequest({ ciStatus: 'failing' }) })), 'Checks failed');
@@ -39,6 +42,21 @@ test('every state has words under the name', () => {
     assert.equal(rowLine(row('a', { state: 'merged', pullRequest: pullRequest({ state: 'merged' }) })), '3 files, merged');
     assert.equal(rowLine(row('a', { state: 'closed', pullRequest: pullRequest({ state: 'closed' }) })), 'Closed without merging');
     assert.equal(rowLine(row('a', { state: 'stopped' })), 'Build a');
+});
+
+test('only the person who is asked reads that a row asks them', () => {
+    assert.equal(stateWord(row('a', { state: 'needs_you', stateText: 'Asks you' })), 'Asks you');
+    assert.equal(stateWord(row('a', { state: 'needs_you', stateText: 'Pick a page' })), 'Needs you');
+    assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Asks Jane' })), 'Asks Jane');
+    assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Waits for a co-owner: Priya' })), 'Waiting');
+});
+
+test('a row says who took it over, until the work ended', () => {
+    const takenOver = 'You drive this now';
+
+    assert.equal(rowLine(row('a', { state: 'failed', stateText: 'Failed', takenOver })), 'You drive this now. Failed');
+    assert.equal(rowLine(row('a', { state: 'waiting', stateText: takenOver, takenOver })), takenOver);
+    assert.equal(rowLine(row('a', { state: 'merged', takenOver })), 'Merged');
 });
 
 test('only a row that can still change is live', () => {

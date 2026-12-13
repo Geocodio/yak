@@ -1,8 +1,15 @@
 <?php
 
 use App\DataTransferObjects\YakToolCall;
+use App\Enums\TaskRunKind;
+use App\Enums\TurnState;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 it('update_steps replaces the list', function () {
     $thread = Thread::factory()->create(['steps' => [['title' => 'Old', 'state' => 'done']]]);
@@ -32,3 +39,19 @@ it('update_steps cuts the list at 30 and refuses a list that is not steps', func
     $bad = app(YakToolRouter::class)->handle($thread, new YakToolCall('c2', 'update_steps', ['steps' => 'nope']));
     expect($bad->isError)->toBeTrue()->and($thread->fresh()->steps)->toHaveCount(30);
 });
+
+it('a new request starts without the steps of the last one, and a retry keeps them', function (array $start, bool $isNewRequest) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn')->andReturnNull()->byDefault();
+    [$thread, $task] = threadWithTask();
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed]);
+    $steps = [['title' => 'Write the export', 'state' => 'done']];
+    $thread->forceFill(['steps' => $steps])->save();
+
+    app(ThreadTurns::class)->start($task, ...['driver' => User::factory()->create(), 'model' => null, ...$start]);
+
+    expect($thread->fresh()->steps)->toBe($isNewRequest ? null : $steps);
+})->with([
+    'an answer' => [['prompt' => 'The new one.', 'answersQuestion' => true], true],
+    'messages from the queue' => [['prompt' => '', 'shownText' => ''], true],
+    'a retry' => [['prompt' => 'Try again.', 'kind' => TaskRunKind::Retry], false],
+]);

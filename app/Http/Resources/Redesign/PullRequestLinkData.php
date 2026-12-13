@@ -8,9 +8,9 @@ use App\Models\User;
 use App\Services\Threads\PullRequests\MergeOrder;
 
 /**
- * One pull request of a thread family. The array shape is the source of truth for `PullRequestLink` in `resources/js/types/redesign.ts`.
+ * One pull request of a thread family. `ciStatus` is `none` when the repository has no checks, and `no_answer` when its checks never answered. The array shape is the source of truth for `PullRequestLink` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type PullRequestLink array{number: int, url: string, state: 'open'|'draft'|'merged'|'closed', ciStatus: 'pending'|'passing'|'failing'|'none', repo: string, additions: int|null, deletions: int|null, changedFiles: int|null}
+ * @phpstan-type PullRequestLink array{number: int, url: string, state: 'open'|'draft'|'merged'|'closed', ciStatus: 'pending'|'passing'|'failing'|'no_answer'|'none', repo: string, additions: int|null, deletions: int|null, changedFiles: int|null}
  */
 final class PullRequestLinkData
 {
@@ -22,8 +22,10 @@ final class PullRequestLinkData
     public static function forFamily(Thread $thread, User $viewer): array
     {
         $links = [];
+        $rows = app(MergeOrder::class)->forStack($thread, $viewer);
+        ThreadRepository::loadChecksSettings($rows);
 
-        foreach (app(MergeOrder::class)->forStack($thread, $viewer) as $row) {
+        foreach ($rows as $row) {
             if ($row->pull_request_number !== null && $row->pull_request_url !== null) {
                 $links[] = self::fromRow($row);
             }
@@ -48,7 +50,7 @@ final class PullRequestLinkData
             'ciStatus' => match ($row->ci_status) {
                 'passing' => 'passing',
                 'failing' => 'failing',
-                null => 'none',
+                null => $row->hasUnansweredChecks() ? 'no_answer' : 'none',
                 default => 'pending',
             },
             'repo' => $row->repo,

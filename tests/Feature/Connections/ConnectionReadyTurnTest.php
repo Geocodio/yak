@@ -34,6 +34,8 @@ beforeEach(function () {
 it('goes on with a new turn of Yaks own text in the name of the person whose request asked, not of the one who pressed', function () {
     finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Read the report'), 'I need the connection.');
     $card = ($this->card)('sensitive', $this->jonas);
+    $steps = [['title' => 'Read the report', 'state' => 'active']];
+    $this->thread->forceFill(['steps' => $steps])->save();
     $before = ($this->turnCount)();
 
     ($this->answer)($card, $this->priya);
@@ -45,6 +47,7 @@ it('goes on with a new turn of Yaks own text in the name of the person whose req
         ->and($turn->prompt)->toContain('The connection Metabase is ready. Go on with the work.')
         ->and($messages->where('kind', TurnMessageKind::Steer)->pluck('source')->all())->toBe(['stack'])
         ->and(TurnRequester::stackLineOf($messages))->toBe('A connection is ready')
+        ->and($this->thread->fresh()->steps)->toBe($steps)
         ->and(TurnRequester::personsRequest($turn))->toBeNull();
 });
 
@@ -210,6 +213,22 @@ it('goes on after a sign-in for the person who signed in', function () {
     $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
     expect($card->fresh()->state)->toBe('done')->and(($this->turnCount)())->toBe($before + 1)
         ->and($turn->driver_user_id)->toBe($this->priya->id)->and($turn->prompt)->toContain('The connection Metabase is ready.');
+});
+
+it('starts nothing when another sign-in closed the card at the same moment', function () {
+    resolveHostsPublicly();
+    $connection = Connection::factory()->personal()->create(['auth' => ConnectionAuth::Oauth, 'name' => 'Metabase', 'slug' => 'metabase-oauth']);
+    ThreadConnectionRequest::factory()->create(['thread_id' => $this->thread->id, 'connection_id' => $connection->id, 'user_id' => $this->priya->id, 'kind' => 'sign_in', 'state' => 'open']);
+    $oauth = Mockery::mock(ConnectionOAuth::class);
+    $oauth->shouldReceive('finish')->once()->andReturn(['token' => new TokenSet('access-1111', 'refresh-1111', time() + 3600, clientId: 'client-9', clientSecret: 'secret-9'), 'returnTo' => null]);
+    app()->instance(ConnectionOAuth::class, $oauth);
+    fakeMcpServer();
+    $before = ($this->turnCount)();
+    ThreadConnectionRequest::retrieved(fn (ThreadConnectionRequest $card) => ThreadConnectionRequest::query()->whereKey($card->id)->update(['state' => 'done']));
+
+    $this->actingAs($this->priya)->withSession(['connections.sign-in' => ['connection' => $connection->id, 'user' => $this->priya->id]])->get(route('connections.callback'))->assertRedirect();
+
+    expect(($this->turnCount)())->toBe($before);
 });
 
 it('goes on with the request of another person when an admin signs in to the shared account', function () {

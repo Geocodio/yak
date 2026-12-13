@@ -2,6 +2,8 @@
 
 An automation is work that Yak starts by itself: at a time, when another tool calls it, or when a number from a connection looks wrong. You get a thread only when it matters. Use the Automations page (Operations > Automations) to set one up, turn it on and off, and see what it did.
 
+![The Automations page with a draft to turn on and the automations that already run](screenshot-automations.png)
+
 ## Set one up
 
 Two ways lead to the same draft:

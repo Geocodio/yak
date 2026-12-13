@@ -224,7 +224,7 @@ it('a private thread that already had a pull request keeps publishing after the 
     $team = Thread::factory()->create();
     ThreadRepository::factory()->create(['thread_id' => $opened->id, 'role' => RepositoryRole::Primary, 'pull_request_url' => 'https://github.com/acme/app/pull/1', 'pull_request_number' => 1]);
     YakTask::factory()->create(['thread_id' => $openedByTask->id, 'pr_url' => 'https://github.com/acme/app/pull/2']);
-    $migration = require database_path('migrations/2027_01_01_000266_add_publish_acknowledged_at_to_threads.php');
+    $migration = require database_path('migrations/2026_12_31_000017_add_publish_acknowledged_at_to_threads.php');
 
     $migration->down();
     $migration->up();

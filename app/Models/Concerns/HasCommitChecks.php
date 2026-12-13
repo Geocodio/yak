@@ -2,14 +2,17 @@
 
 namespace App\Models\Concerns;
 
-use App\Models\Repository;
+use App\DataTransferObjects\RepositorySettings;
 use App\Models\Thread;
+use App\Services\RepositoryConfig;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
  * What is known about the checks of the one commit that GitHub has on the branch. `last_pushed_sha` is that commit,
  * `last_commit_sha` the commit the checks judged last, and `ci_status` the answer for the branch now: `running` while
- * nobody knows yet, null when the repository has no checks.
+ * nobody knows yet, null when the repository has no checks or when its checks never answered. `ci_finished_at` beside a
+ * null answer is the moment Yak stopped waiting for one.
  *
  * The answer belongs to the commit. Another commit on the branch makes it unknown again, whoever pushed it, so nothing
  * that records a push has to think of the checks. The plan board draws the checks from the two times.
@@ -81,6 +84,28 @@ trait HasCommitChecks
         return $this->ci_status === 'passing' || ($this->ci_status === null && ! $this->hasChecks());
     }
 
+    /** Whether the repository has checks and they never answered for the commit on the branch: it is not green, and nobody waits for it. */
+    public function hasUnansweredChecks(): bool
+    {
+        return $this->ci_status === null && $this->ci_finished_at !== null && $this->hasChecks();
+    }
+
+    /**
+     * Reads what `hasUnansweredChecks` asks the repositories in two queries for a whole list, and in none when Yak waits for no answer in vain.
+     *
+     * @param  iterable<array-key, self>  $rows
+     */
+    public static function loadChecksSettings(iterable $rows): void
+    {
+        (new EloquentCollection($rows))->whereNull('ci_status')->whereNotNull('ci_finished_at')->loadMissing('repository.configFiles');
+    }
+
+    /** Whether the checks passed after the given moment, which answers a failure of that moment. */
+    public function passedChecksSince(?CarbonInterface $moment): bool
+    {
+        return $moment !== null && $this->ci_status === 'passing' && $this->ci_finished_at?->greaterThan($moment) === true;
+    }
+
     /**
      * Whether this commit came to the branch after the given moment. The work of a sub-thread is pushed when its turn
      * ends, before the after-turn work compares the sandbox with GitHub.
@@ -92,6 +117,9 @@ trait HasCommitChecks
 
     private function hasChecks(): bool
     {
-        return Repository::query()->where('slug', $this->repo)->first()?->settings()->ciSystem() !== 'none';
+        // Only a list keeps the repository on its rows, so a row that lives longer sees a change of the settings.
+        $repository = $this->relationLoaded('repository') ? $this->repository : $this->repository()->first();
+
+        return $repository === null || (new RepositorySettings($repository, app(RepositoryConfig::class)->fromStorage($repository)))->ciSystem() !== 'none';
     }
 }

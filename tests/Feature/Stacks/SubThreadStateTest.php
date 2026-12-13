@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\StackThreadMessageKind;
+use App\Enums\ThreadAgentStatus;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
@@ -10,6 +11,7 @@ use App\Jobs\StartChildThreadJob;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAgent;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\ChildCardPublisher;
@@ -41,6 +43,8 @@ it('maps one fact set to one state for every surface', function (array $facts, s
     'research never waits for a spot' => [[true, false, false, true, true, false, false], 'starting'],
     'no runs and no queue is starting' => [[true, false, false, false, false, false, false], 'starting'],
     'running turn' => [[true, false, false, false, false, true, true], 'working'],
+    'running turn after an old result' => [[true, false, true, false, false, true, true], 'working'],
+    'running turn after an old failure' => [[true, true, false, false, false, true, true], 'working'],
     'idle between turns' => [[true, false, false, false, false, true, false], 'waiting'],
 ]);
 
@@ -71,6 +75,20 @@ it('shows a child that ran a turn as working or waiting for the person', functio
     $run->forceFill(['turn_state' => TurnState::Completed])->save();
 
     expect(agentsPanelStates($this->parent)[$child->public_id])->toBe('waiting');
+});
+
+it('shows a child as working while a helper goes on after the reply', function () {
+    config(['yak.threads.subagents' => true]);
+    $child = Thread::factory()->child($this->parent)->create(['result_summary' => 'Done.']);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'turn_state' => TurnState::Completed]);
+    $agent = ThreadAgent::factory()->create(['thread_id' => $child->id]);
+
+    expect(StackListing::state($child))->toBe('working')
+        ->and(StackListing::states(collect([$child]))[$child->id])->toBe('working');
+
+    $agent->update(['status' => ThreadAgentStatus::Completed]);
+
+    expect(StackListing::state($child))->toBe('done');
 });
 
 it('publishes a delivered result as a rendered child.result event', function () {

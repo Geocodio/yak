@@ -1,57 +1,46 @@
 import { isPullRequestLive } from '../../lib/pullRequests.ts';
-import type { BoardRowState } from '@/types/redesign';
+import type { BoardTone } from '@/components/threads/board/boardWords';
 import type { ThreadListRow } from '@/types/shell';
-
-/** The state of a sub-thread in the words of the board, so that its row and its line on the board show the same icon. */
-export function subThreadState(row: ThreadListRow): BoardRowState {
-    const pullRequest = row.pullRequests.at(-1) ?? null;
-
-    if (pullRequest?.state === 'merged') {
-        return 'merged';
-    }
-    if (row.stackState === 'closed' || row.status === 'closed') {
-        return 'closed';
-    }
-    if (row.needsYouReason !== null && row.needsYouReason !== 'blocked') {
-        return 'needs_you';
-    }
-    if (row.stackState === 'failed' || row.isFailed || row.needsYouReason === 'blocked') {
-        return 'failed';
-    }
-    if (row.stackState === 'working' || row.status === 'running') {
-        return 'working';
-    }
-    if (pullRequest !== null) {
-        return pullRequest.ciStatus === 'failing' ? 'failed' : pullRequest.ciStatus === 'pending' ? 'checks' : 'ready';
-    }
-    if (row.stackState === 'done') {
-        return 'done';
-    }
-
-    return row.stackState === 'starting' ? 'starting' : 'waiting';
-}
 
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
 
-/** What the family of a main thread does now, in one short sentence; null when the repository says more. */
-export function familySentence(row: ThreadListRow): string | null {
-    const states = row.children.map(subThreadState);
-    const working = states.filter((state) => state === 'working').length;
-    const starting = states.filter((state) => state === 'starting').length;
+/**
+ * What the family of a main thread does now, in one short sentence with its colour; null when the repository says more.
+ * The order is the one of the thread's header: a failure, work, checks, what waits, then what is ready.
+ */
+export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pullRequests'>): { text: string; tone: BoardTone } | null {
+    const count = (state: string): number => row.children.filter((child) => child.state === state).length;
+    const live = row.pullRequests.filter(isPullRequestLive);
+    const pending = live.filter(({ ciStatus }) => ciStatus === 'pending').length;
+    const toReview = live.filter(({ ciStatus }) => ciStatus === 'passing' || ciStatus === 'none').length;
 
-    if (working > 0) {
-        return `${plural(working, 'sub-thread')} working`;
+    if (row.status !== 'running' && count('failed') > 0) {
+        return { text: `${plural(count('failed'), 'sub-thread')} failed`, tone: 'fail' };
     }
-    if (starting > 0) {
-        return `Starting ${plural(starting, 'sub-thread')}`;
+    if (count('working') > 0) {
+        return { text: `${plural(count('working'), 'sub-thread')} working`, tone: 'info' };
+    }
+    if (count('starting') > 0) {
+        return { text: `Starting ${plural(count('starting'), 'sub-thread')}`, tone: 'info' };
+    }
+    if (row.pullRequests.length > 1 && pending > 0) {
+        return { text: `Checks run on ${plural(pending, 'pull request')}`, tone: 'info' };
+    }
+    if (count('checks') > 0) {
+        return { text: `Checks run on ${plural(count('checks'), 'sub-thread')}`, tone: 'info' };
+    }
+    if (count('waiting') > 0) {
+        return { text: `${plural(count('waiting'), 'sub-thread')} waiting`, tone: 'idle' };
     }
     if (row.pullRequests.length > 1) {
-        const live = row.pullRequests.filter(isPullRequestLive).length;
+        if (live.length > 0) {
+            return toReview > 0 ? { text: `${plural(toReview, 'pull request')} to review`, tone: 'ok' } : { text: live.some(({ ciStatus }) => ciStatus === 'failing') ? 'Checks failed' : 'No answer from CI', tone: 'fail' };
+        }
 
-        return live > 0 ? `${plural(live, 'pull request')} to review` : row.pullRequests.every((pullRequest) => pullRequest.state === 'merged') ? 'All merged' : 'Pull requests closed';
+        return row.pullRequests.every(({ state }) => state === 'merged') ? { text: 'All merged', tone: 'merged' } : { text: 'Pull requests closed', tone: 'idle' };
     }
-    if (states.length > 0 && states.every((state) => state === 'done')) {
-        return `${plural(states.length, 'sub-thread')} done`;
+    if (row.children.length > 0 && count('done') === row.children.length) {
+        return { text: `${plural(row.children.length, 'sub-thread')} done`, tone: 'ok' };
     }
 
     return null;

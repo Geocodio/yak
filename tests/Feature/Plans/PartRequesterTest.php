@@ -173,7 +173,7 @@ test('a person without write access stays a requester when somebody else runs th
 });
 
 test('the migration of the requesters runs twice, and back, and a plan that exists gives its person to its parts', function () {
-    $migration = require database_path('migrations/2027_01_01_000267_add_requesters_to_plan_parts_and_threads.php');
+    $migration = require database_path('migrations/2026_12_31_000018_add_requesters_to_plan_parts_and_threads.php');
 
     $migration->down();
     expect(Schema::hasColumn('thread_plan_parts', 'requested_by_user_id'))->toBeFalse()->and(Schema::hasColumn('threads', 'asked_by_user_ids'))->toBeFalse();

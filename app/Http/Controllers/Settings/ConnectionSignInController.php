@@ -106,7 +106,10 @@ class ConnectionSignInController extends Controller
         return $viewer->isAdmin();
     }
 
-    /** A shared account answers the cards of everybody who waited for it, a personal one only those of its person. */
+    /**
+     * A shared account answers the cards of everybody who waited for it, a personal one only those of its person. Only
+     * the sign-in that closes a card goes on with its work, so two sign-ins at the same moment start one turn.
+     */
     private function closeSignInCards(Connection $connection, User $viewer): void
     {
         $cards = ThreadConnectionRequest::query()->where('connection_id', $connection->id)->where('kind', 'sign_in')->where('state', 'open')
@@ -114,7 +117,10 @@ class ConnectionSignInController extends Controller
             ->get();
 
         foreach ($cards as $card) {
-            $card->forceFill(['state' => 'done', 'decided_by_user_id' => $viewer->id])->save();
+            if (ThreadConnectionRequest::query()->whereKey($card->id)->where('state', 'open')->update(['state' => 'done', 'decided_by_user_id' => $viewer->id]) === 0) {
+                continue;
+            }
+
             ThreadPageRevision::bump($card->thread_id);
             app(ConnectionReadyTurn::class)->start($card);
         }

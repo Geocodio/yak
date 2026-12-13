@@ -2,6 +2,7 @@
 
 use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskStatus;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Listeners\PushTurnFinished;
@@ -74,6 +75,19 @@ it('not before the joint test passed', function () {
     $plan->update(['joint_test_state' => JointTestState::Passed]);
     app(StackReadyNotifier::class)->check($root);
     expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+});
+
+it('names a sub-thread without a change like every other place does', function () {
+    Mail::fake();
+    app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));
+    [$root, $children, , $rows] = readyStack();
+    $rows[1]->update(['pull_request_number' => null, 'pull_request_url' => null, 'pull_request_state' => null]);
+    $children[1]->forceFill(['name' => 'read-the-manual-x7k2p9', 'title' => 'Read every page of the manual again'])->save();
+    $children[1]->tasks()->update(['status' => TaskStatus::Success]);
+
+    app(StackReadyNotifier::class)->check($root);
+
+    Mail::assertSent(HeldEventMail::class, fn (HeldEventMail $mail): bool => str_ends_with($mail->notice, 'Read the manual needed no change.'));
 });
 
 it('new work can trigger it again', function () {

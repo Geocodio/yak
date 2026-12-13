@@ -151,7 +151,7 @@ it('shows a thread Yak started from a Sentry alert that stopped after CI failed'
         ->assertSeeIn('[data-testid="thread-progress-row"] [data-state="failed"]', 'CI failed')
         ->assertSeeIn('[data-testid="thread-message-via"]', 'from')
         ->assertSeeIn('[data-testid="thread-composer-hint"]', 'Your first message makes you the owner.')
-        ->assertSeeIn('[data-testid="thread-status-pill"]', 'Stopped')
+        ->assertSeeIn('[data-testid="thread-status-pill"]', 'Failed')
         ->assertMissing('[data-testid="request-status"]')
         ->assertMissing('[data-testid="request-responsible"]')
         ->assertSeeIn('[data-testid="environment-ci"]', 'Failed, attempt 2 of')

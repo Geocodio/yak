@@ -92,7 +92,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence }: Props) {
+export default function Show({ thread, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -184,6 +184,9 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
     const waitingCount = queuedMessages.filter((row) => row.position !== null).length;
     const nowLine = recapNowLine({ queue, waitingCount, isWorking: composer.state === 'working', workingFor: queue?.workingFor?.person ?? runs.filter((run) => run.isActive).at(-1)?.requester ?? null, myId });
     const openDecision = openDecisionOf(decisions);
+    const isChoiceForViewer = openDecision?.kind === 'choice' && openDecision.state === 'variants' && (openDecision.raisedBy === null || openDecision.raisedBy.id === myId);
+    const signIn = connectionRequests.find((request) => request.isForViewer);
+    const ownRequest = signIn !== undefined ? `${signIn.kind === 'sign_in' ? 'Sign in to' : 'Decide about'} ${signIn.connection}` : isChoiceForViewer ? 'Pick a page' : null;
     const variantFilesOfOpenDecision = isEmbed || openDecision?.state !== 'variants' ? null : variantFiles(openDecision, sharedFiles ?? []);
     const variantsToShow = variantFilesOfOpenDecision === null ? null : (variantFilesOfOpenDecision.a ?? variantFilesOfOpenDecision.b);
     const recapCard =
@@ -210,6 +213,8 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
     const board = useMemo(() => withLiveRows(loadedBoard, liveChildren), [loadedBoard, liveChildren]);
     const { stack: loadedStack, reload: reloadStack } = useStack(thread, !isEmbed);
     const stack = useMemo(() => (loadedStack === null ? null : { ...loadedStack, children: overlayChildren(loadedStack.children, liveChildren) }), [loadedStack, liveChildren]);
+    const ownState = stack?.boardStates?.[thread.id];
+    const takenOver = ownState?.takenOver ?? null;
     const dockPanels = dockPanelsFor(thread);
     const dock = useDockState();
     const [following, setFollowing] = useState<number | null>(null);
@@ -281,7 +286,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
     const isRailHidden = isDesktop ? !isRailOpen : phoneTab !== 'overview';
 
     /** Opens a view and decides the rail: Files in Changed mode takes the full width, a narrow screen floats the rail, otherwise it stays beside the view. */
-    const selectDock = (id: string | null, requestedMode: FilesMode | null = filesMode) => {
+    const selectDock = (id: string | null, requestedMode: FilesMode | null = filesMode, threadId?: string) => {
         // Following a teammate opens views itself; any other choice of view is the person's own and ends it.
         if (!isFollowOpening.current) {
             setFollowing(null);
@@ -289,7 +294,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
         if (embed !== null) {
             // The panes are native: the app opens the one the page asks for.
             if (id === 'preview' || id === 'terminal') {
-                embed.post({ type: 'openPane', pane: id });
+                embed.post({ type: 'openPane', pane: id, ...(id === 'preview' && threadId !== undefined ? { threadId } : {}) });
             } else if (id === 'files') {
                 embed.post({ type: 'openPane', pane: 'files', mode: requestedMode === 'everything' ? 'everything' : 'changed' });
             }
@@ -305,16 +310,21 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
             setIsRailOpen(!isChangedReview && hasRailRoom(id !== null) && (id !== null || wasRailOpen.current));
         }
     };
+    const changesCounter = useRef(0);
+    const [changesOf, setChangesOf] = useState<PanelProps['changesOf']>(null);
     const requestFile = (path: string | undefined, line?: number) => {
         focusCounter.current += 1;
         setFocusRequest(path === undefined ? null : { path, id: focusCounter.current, ...(line === undefined ? {} : { line }) });
     };
-    const openChanges = (path?: string) => {
+    /** Opens the changed files of this thread, or of one of its sub-threads. */
+    const openChanges = (path?: string, threadId?: string) => {
         if (embed !== null) {
-            embed.post({ type: 'openPane', pane: 'files', mode: 'changed', ...(path === undefined ? {} : { path }) });
+            embed.post({ type: 'openPane', pane: 'files', mode: 'changed', ...(path === undefined ? {} : { path }), ...(threadId === undefined ? {} : { threadId }) });
 
             return;
         }
+        changesCounter.current += 1;
+        setChangesOf({ threadId: threadId ?? null, id: changesCounter.current });
         setFilesMode('changed');
         requestFile(path);
         selectDock('files', 'changed');
@@ -333,10 +343,13 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
     };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);
-    // A request is for the Preview that is open now; closing Preview forgets it so a later opening shows the app again.
+    // A request is for the view that is open now; closing the view forgets it so a later opening shows this thread again.
     useEffect(() => {
         if (activeDock?.id !== 'preview') {
             setPreviewRequest(null);
+        }
+        if (activeDock?.id !== 'files') {
+            setChangesOf(null);
         }
     }, [activeDock?.id]);
     /** Opens Preview on a shared HTML file, on a note's pin when a number is given. */
@@ -409,13 +422,17 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
                   anchorSequence: board.anchorSequence,
                   threadIds: board.rows.flatMap((row) => (row.threadId === null ? [] : [row.threadId])),
               };
-    const openPanel = (panel: 'preview' | 'files') => {
+    /** Opens a view on the thread that has what to check; the phone's app is told which one only when it is another thread. */
+    const openPanel = (panel: 'preview' | 'files', threadId: string) => {
+        const otherThreadId = threadId === thread.id ? undefined : threadId;
         if (panel === 'files') {
-            openChanges();
+            openChanges(undefined, otherThreadId);
 
             return;
         }
-        selectDock('preview');
+        previewRequestCounter.current += 1;
+        setPreviewRequest({ target: otherThreadId === undefined ? 'app' : `thread:${otherThreadId}`, noteNumber: null, id: previewRequestCounter.current });
+        selectDock('preview', filesMode, otherThreadId);
         setPhoneTab('preview');
     };
     const workCards = (
@@ -536,6 +553,7 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
         filesMode,
         onFilesModeChange: changeFilesMode,
         focusRequest,
+        changesOf,
         onOpenChanges: openChanges,
         onOpenFile: openFile,
         previewRequest,
@@ -601,10 +619,10 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
             {isFrame && <PanelFrameBridge threadId={thread.id} onBack={activeDock === null ? null : showConversation} />}
-            {isFrame && <PanelFrameHeader thread={thread} stack={stack} parentTitle={stackParent?.title ?? null} onBack={activeDock === null ? null : showConversation} following={following} onFollow={followPerson} />}
+            {isFrame && <PanelFrameHeader thread={thread} stack={stack} parentTitle={stackParent?.title ?? null} takenOver={takenOver} onBack={activeDock === null ? null : showConversation} following={following} onFollow={followPerson} />}
 
             {showsChrome && <ThreadHeader
-                page={{ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions, coOwner, stopped, familyPullRequests, board, openQuestions, question }}
+                page={{ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions, coOwner, stopped, familyPullRequests, board, openQuestions, question, hasFailed }}
                 dockPanels={dockPanels}
                 activeDock={activeDock}
                 diff={diff}
@@ -615,6 +633,8 @@ export default function Show({ thread, accessRequests, canDrive, diffTotals, pul
                 onOpenChanges={() => openChanges()}
                 onMove={() => setIsMoving(true)}
                 isQueued={isQueued}
+                ownRequest={ownState?.state === 'merged' ? null : ownRequest}
+                takenOver={takenOver}
                 failedStepLabel={failedStepReason(progress?.steps.find((step) => step.state === 'failed')?.label ?? null)}
                 isLegacy={isLegacy}
                 following={following}

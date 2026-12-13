@@ -58,6 +58,8 @@ trait BuildsDemoThreads
         return TaskRun::factory()->create([
             'yak_task_id' => $task->id, 'thread_id' => $thread->id, 'repo' => $thread->repo, 'turn_state' => $state, 'outcome' => $endMinute === null ? null : ($state === TurnState::Failed ? 'error' : 'success'),
             'started_at' => $this->start->addMinutes($startMinute), 'finished_at' => $endMinute === null ? null : $this->start->addMinutes($endMinute),
+            // Work without a repository pushes nothing.
+            ...($thread->repo === Repository::WORKSPACE_SLUG ? ['commits' => null, 'files_changed' => null, 'lines_added' => null, 'lines_removed' => null] : []),
         ]);
     }
 
@@ -72,7 +74,10 @@ trait BuildsDemoThreads
     private function prompt(Thread $thread, TaskRun $run, string $text, User $author): void
     {
         ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'state' => TurnMessageState::Completed, 'text' => $text, 'author_user_id' => $author->id, 'author_name' => $author->name]);
-        $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => $run->turn_state->value]);
+        // The page finds where the work of a run begins by the event of its start.
+        foreach (array_unique(['running', $run->turn_state->value]) as $state) {
+            $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => $state]);
+        }
     }
 
     /**

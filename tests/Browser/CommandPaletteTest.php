@@ -20,7 +20,9 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadStar;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -673,6 +675,8 @@ test('a search answer that lands after the palette closed does not show on reope
 });
 
 test('Drop a sub-thread asks first, keeps it on Cancel and closes it after confirm', function () {
+    // Closing a thread forgets its stream, which lives in Redis.
+    app()->singleton(BrokerStreams::class, FakeBrokerStreams::class);
     $owner = User::factory()->create();
     $this->actingAs($owner);
     $parent = paletteThread($owner);
@@ -705,6 +709,28 @@ test('Drop a sub-thread asks first, keeps it on Cancel and closes it after confi
         ->assertMissing('[data-testid="app-palette"]');
 
     expect($child->fresh()->isOpen())->toBeFalse();
+});
+
+test('Drop tells a person who comes too late who drives the sub-thread', function () {
+    $owner = User::factory()->create();
+    $this->actingAs($owner);
+    $parent = paletteThread($owner);
+    $child = Thread::factory()->child($parent)->create(['name' => 'builder', 'title' => 'Build the client']);
+    StackThreadMessage::factory()->create(['root_thread_id' => $parent->id, 'from_thread_id' => $child->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Failure, 'text' => 'Failed.', 'delivered_at' => now()]);
+
+    $page = visit(route('threads.show', $parent))->assertPresent('[data-testid="work-row-' . $child->public_id . '"]');
+    openPalette($page);
+    $page->type('[data-testid="app-palette"]', 'drop a sub');
+    waitUntilPresent($page, '[data-testid="palette-action-thread-stack-drop"]');
+    $page->keys('[data-testid="app-palette"]', 'Enter')
+        ->assertVisible('[data-testid="palette-action-thread-stack-drop-' . $child->public_id . '"]')
+        ->keys('[data-testid="app-palette"]', 'Enter');
+
+    $child->update(['taken_over_at' => now(), 'taken_over_by_user_id' => User::factory()->create(['name' => 'Priya Shah'])->id]);
+    clickWhenReady($page, '[data-testid="palette-confirm-accept"]');
+
+    waitUntilSeen($page, 'Priya drives this now, so the main thread no longer waits for it.');
+    expect($child->fresh()->isOpen())->toBeTrue();
 });
 
 test('Take over a sub-thread asks first and marks it taken over after confirm', function () {

@@ -21,4 +21,13 @@ return new class extends Migration
             });
         }
     }
+
+    public function down(): void
+    {
+        foreach (['judged_commit_sha', 'thread_repository_id'] as $column) {
+            if (Schema::hasColumn('co_owner_requests', $column)) {
+                Schema::table('co_owner_requests', fn (Blueprint $table) => $table->dropColumn($column));
+            }
+        }
+    }
 };

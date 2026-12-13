@@ -62,6 +62,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "starting",
+                    "stateText": "Starting",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
@@ -102,6 +104,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "waiting",
+                    "stateText": "Waits for a free place",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
@@ -142,6 +146,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "done",
+                    "stateText": "Done",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
@@ -182,6 +188,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "failed",
+                    "stateText": "Failed",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
@@ -222,6 +230,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "starting",
+                    "stateText": "Starting",
                     "status": "stopped",
                     "step": null,
                     "takenOver": true,
@@ -262,6 +272,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "working",
+                    "stateText": "Working",
                     "status": "running",
                     "step": null,
                     "takenOver": false,
@@ -302,6 +314,8 @@
                         "key": "<volatile:string>",
                         "name": "Test person"
                     },
+                    "state": "waiting",
+                    "stateText": "Waits for the main thread",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,

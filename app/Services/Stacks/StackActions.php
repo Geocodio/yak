@@ -109,7 +109,7 @@ class StackActions
 
             $this->cards->publish($child);
             $this->events->recordBetween($child->rootThread(), $child, 'brief', $newBrief ?? 'Run again');
-            $this->actions->record($child->rootThread(), 'stack.rerun', $isPersonRequest ? $actor : null, ['text' => $child->name]);
+            $this->actions->record($child->rootThread(), 'stack.rerun', $isPersonRequest ? $actor : null, ['text' => $child->shortName()]);
 
             return true;
         } finally {
@@ -195,6 +195,7 @@ class StackActions
         $child->forceFill([
             'result_summary' => null,
             'taken_over_at' => null,
+            'taken_over_by_user_id' => null,
             // One that waits for its first start keeps its place in the line.
             'queued_for_slot_at' => $child->runs()->exists() ? null : $child->queued_for_slot_at,
             'start_requested_at' => null,
@@ -311,7 +312,7 @@ class StackActions
                 throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'The main thread is closed, so it cannot split this work.');
             }
 
-            $this->assertNotTakenOver($child);
+            $this->assertNotTakenOver($child, $actor);
             $child->forceFill(['split_requested_at' => now()])->save();
             $this->overrides->split($child, $actor);
         });
@@ -329,7 +330,7 @@ class StackActions
             }
 
             $this->assertFailedChild($child);
-            $this->assertNotTakenOver($child);
+            $this->assertNotTakenOver($child, $actor);
             $this->overrides->drop($child, $actor);
         });
     }
@@ -366,10 +367,12 @@ class StackActions
         }
     }
 
-    private function assertNotTakenOver(Thread $child): void
+    private function assertNotTakenOver(Thread $child, User $actor): void
     {
-        if ($child->taken_over_at !== null) {
-            throw ThreadActionRefused::because(ThreadActionRefused::CHILD_NOT_FAILED, 'You drive this sub-thread now, so it is no longer part of the stack\'s work.', ['state' => 'failed', 'takenOver' => true]);
+        $takenOver = SubThreadState::takenOver($child, $actor);
+
+        if ($takenOver !== null) {
+            throw ThreadActionRefused::because(ThreadActionRefused::CHILD_NOT_FAILED, "{$takenOver}, so the main thread no longer waits for it.", ['state' => 'failed', 'takenOver' => true]);
         }
     }
 

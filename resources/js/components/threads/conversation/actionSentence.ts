@@ -5,6 +5,8 @@ type Action = ThreadEventDataMap['action'];
 /** What the actor did, after their name; the request's owner is named when known. */
 export function actionSentence(action: Action): string {
     const owner = action.forPerson === null ? null : `${action.forPerson.firstName}'s`;
+    // `text` names the sub-thread that asked; the question is for a person, not theirs.
+    const question = `${action.text ?? 'Yak'}'s question${action.forPerson === null ? '' : ` for ${action.forPerson.firstName}`}`;
 
     switch (action.kind) {
         case 'turn.stopped':
@@ -35,6 +37,10 @@ export function actionSentence(action: Action): string {
             return `unchecked “${action.text ?? ''}”`;
         case 'connection.read':
             return `let Yak read ${action.text ?? 'a connection'} with their account`;
+        case 'question.answered':
+            return `answered ${question}`;
+        case 'question.put_away':
+            return `put away ${question} without an answer`;
         case 'queue.run_next':
             return 'moved this thread to the front of the line';
         case 'stack.stopped':

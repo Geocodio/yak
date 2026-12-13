@@ -16,6 +16,7 @@ import { BoardTimeline } from './BoardTimeline';
 import { BoardWires } from './BoardWires';
 import { boardTitle, inMergeOrder, isLive, mergeFirstKey, openPullRequestsOf, orderSentence, toneOf, type BoardTone } from './boardWords';
 import { useBoardAction } from './useBoardAction';
+import { BOARD_PROPS } from './useBoardRefresh';
 import { useNow } from './useNow';
 
 const SEGMENT: Record<BoardTone, string> = { idle: 'bg-hair-strong', info: 'bg-info', accent: 'bg-accent', ok: 'bg-ok', fail: 'bg-fail', merged: 'bg-merged' };
@@ -25,7 +26,7 @@ const LIVE_POLL_MS = 5_000;
 const OPEN_POLL_MS = 30_000;
 
 function BoardPoll({ interval }: { interval: number }) {
-    usePoll(interval, { only: ['board'] });
+    usePoll(interval, { only: BOARD_PROPS });
 
     return null;
 }

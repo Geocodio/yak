@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Redesign;
 
 use App\Enums\JointTestState;
+use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -14,9 +15,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadWalkthrough;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Stacks\StackListing;
-use App\Services\Threads\ThreadPublishGuard;
-use App\Services\Threads\ThreadTurns;
+use App\Services\Stacks\SubThreadState;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -29,12 +28,14 @@ use Throwable;
  * The plan board of a main thread: one row for each part of its plan, or for each sub-thread when there is no plan.
  * A row of a sub-thread the viewer cannot open is left out. The array shapes here are the source of truth for `resources/js/types/redesign.ts`.
  *
+ * @phpstan-import-type BoardRowState from SubThreadState
+ * @phpstan-import-type SubThread from SubThreadState
+ * @phpstan-import-type PullRequestLink from PullRequestLinkData
+ *
  * @phpstan-type Step array{title: string, state: 'pending'|'active'|'done'}
- * @phpstan-type PullRequestLink array{number: int, url: string, state: 'open'|'draft'|'merged'|'closed', ciStatus: 'pending'|'passing'|'failing'|'none', repo: string, additions: ?int, deletions: ?int, changedFiles: ?int}
  * @phpstan-type BoardMessage array{id: int, direction: 'sent'|'received', kind: string, text: string, at: string}
  * @phpstan-type BoardSpan array{kind: 'waiting'|'working'|'checks'|'recording', from: string, to: ?string}
- * @phpstan-type BoardRowState 'planned'|'starting'|'waiting'|'working'|'needs_you'|'checks'|'ready'|'merged'|'closed'|'failed'|'stopped'|'done'
- * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool}}
+ * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, takenOver: ?string, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool, canOverride: bool}}
  * @phpstan-type ThreadBoard array{headline: ?string, isPlan: bool, isWaitingForStart: bool, canStart: bool, readyCount: int, totalCount: int, anchorSequence: ?int, rows: list<BoardRow>, jointTest: ?array{state: 'waiting'|'running'|'passed'|'failed', summary: ?string}}
  */
 final class ThreadBoardData
@@ -72,7 +73,7 @@ final class ThreadBoardData
             return null;
         }
 
-        $context = self::context($thread, $children);
+        $context = self::context($thread, $children, $viewer);
         $canDrive = Gate::forUser($viewer)->allows('drive', $thread);
         $rows = [];
         $listed = [];
@@ -86,12 +87,12 @@ final class ThreadBoardData
             }
 
             $listed[] = $child?->id;
-            $rows[] = self::row($thread, $plan, $part, $child, $context, $canDrive);
+            $rows[] = self::row($plan, $part, $child, $context, $canDrive);
         }
 
         foreach ($children as $child) {
             if (! in_array($child->id, $listed, true)) {
-                $rows[] = self::row($thread, $plan, null, $child, $context, $canDrive);
+                $rows[] = self::row($plan, null, $child, $context, $canDrive);
             }
         }
 
@@ -120,21 +121,19 @@ final class ThreadBoardData
      * Everything the rows read from other tables, in one query each for all rows.
      *
      * @param  Collection<int, Thread>  $children
-     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, string>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>, stopped: bool, rootWorks: bool}
+     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>}
      */
-    private static function context(Thread $thread, Collection $children): array
+    private static function context(Thread $thread, Collection $children, User $viewer): array
     {
         $ids = $children->pluck('id');
 
         return [
-            'repositories' => $ids->isEmpty() ? collect() : ThreadRepository::query()->whereIn('thread_id', $ids)->where('role', '!=', 'context')->orderBy('id')->get()->unique('thread_id')->keyBy('thread_id'),
-            'states' => StackListing::states($children),
+            'states' => SubThreadState::for($children, $viewer),
+            'repositories' => $children->flatMap(fn (Thread $child) => $child->repositories)->where('role', '!=', RepositoryRole::Context)->sortBy('id')->unique('thread_id')->keyBy('thread_id'),
             'runs' => $ids->isEmpty() ? collect() : TaskRun::query()->whereIn('thread_id', $ids)->whereNotNull('started_at')->orderBy('started_at')->orderBy('id')->get(['id', 'thread_id', 'started_at', 'finished_at'])->groupBy('thread_id'),
             'messages' => $ids->isEmpty() ? collect() : StackThreadMessage::query()->where('root_thread_id', $thread->id)->orderBy('id')->get()->groupBy(fn (StackThreadMessage $message): int => $message->from_thread_id === $thread->id ? $message->to_thread_id : $message->from_thread_id),
             'walkthroughs' => $ids->isEmpty() ? collect() : ThreadWalkthrough::query()->whereIn('thread_id', $ids)->orderBy('id')->get()->groupBy('thread_id')->map(fn (Collection $rows) => $rows->last()),
             'labels' => self::modelLabels(),
-            'stopped' => $thread->stack_stopped_at !== null,
-            'rootWorks' => $ids->isNotEmpty() && ThreadTurns::activeTurn($thread) !== null,
         ];
     }
 
@@ -142,13 +141,13 @@ final class ThreadBoardData
      * @param  array<string, mixed>  $context
      * @return BoardRow
      */
-    private static function row(Thread $root, ?ThreadPlan $plan, ?ThreadPlanPart $part, ?Thread $child, array $context, bool $canDrive): array
+    private static function row(?ThreadPlan $plan, ?ThreadPlanPart $part, ?Thread $child, array $context, bool $canDrive): array
     {
         $repository = $child === null ? null : $context['repositories']->get($child->id);
-        $pullRequest = $repository === null ? null : self::pullRequest($repository);
         $runs = $child === null ? collect() : $context['runs']->get($child->id, collect());
-        $question = $child === null ? null : self::question($child, $runs, $context);
-        [$state, $stateText] = self::state($root, $plan, $part, $child, $pullRequest, $question, $context);
+        /** @var SubThread|null $subThread */
+        $subThread = $child === null ? null : $context['states'][$child->id];
+        [$state, $stateText] = $subThread === null ? self::partState($plan, $part) : [$subThread['state'], $subThread['text']];
         $startedAt = $runs->first()?->started_at;
         $hasEnded = in_array($state, self::ENDED_STATES, true);
         $finishedAt = $hasEnded ? ($runs->max('finished_at') ?? $child?->closed_at) : null;
@@ -158,7 +157,7 @@ final class ThreadBoardData
             'key' => $part->key ?? (string) $child?->name,
             'threadId' => $child?->public_id,
             'position' => $part->position ?? $repository?->merge_position,
-            'name' => $part->name ?? Str::ucfirst(str_replace('-', ' ', (string) $child?->name)),
+            'name' => $part->name ?? (string) $child?->setRelation('planPart', null)->shortName(),
             'title' => $part->title ?? (string) $child?->title,
             'repo' => $part->repo ?? $child?->repo,
             'model' => $child->model ?? $part?->model,
@@ -169,124 +168,44 @@ final class ThreadBoardData
             'state' => $state,
             'stateText' => $stateText,
             'steps' => $child->steps ?? [],
-            'pullRequest' => $pullRequest,
+            'pullRequest' => $subThread['pullRequest'] ?? null,
             'resultSummary' => $child?->result_summary,
             'messages' => $child === null ? [] : self::messages($child, $context['messages']->get($child->id, collect())),
             'spans' => $child === null ? [] : self::spans($child, $runs, $hasEnded, $repository, $context['walkthroughs']->get($child->id)),
-            'question' => $question,
+            'question' => $subThread['question'] ?? null,
+            'takenOver' => $subThread['takenOver'] ?? null,
             'createdAt' => $child?->created_at?->toIso8601String(),
             'startedAt' => $startedAt?->toIso8601String(),
             'finishedAt' => $finishedAt?->toIso8601String(),
             'seconds' => $startedAt !== null && $finishedAt !== null ? max(0, (int) $startedAt->diffInSeconds($finishedAt)) : null,
             'actions' => [
-                'canRerun' => $canDrive && $hasStarted && in_array($state, self::RERUN_STATES, true) && Route::has('threads.rerun'),
+                'canRerun' => $canDrive && $child !== null && in_array($state, self::RERUN_STATES, true) && $child->rootThread()->stack_stopped_at === null && Route::has('threads.rerun'),
                 'canEdit' => $canDrive && $part !== null && ! $hasStarted,
                 'canLeaveOut' => $canDrive && $part !== null && ! $hasStarted,
                 'canStop' => $canDrive && $hasStarted && in_array($state, ['starting', 'waiting', 'working', 'needs_you'], true),
+                // Red checks and a failed setup read as failed too, but taking over, splitting and dropping answer a reported failure.
+                'canOverride' => $canDrive && $state === 'failed' && ($subThread['stackState'] ?? null) === 'failed' && $subThread['takenOver'] === null,
             ],
         ];
     }
 
     /**
-     * @param  array<string, mixed>  $context
-     * @param  PullRequestLink|null  $pullRequest
-     * @param  array{id: string, text: string}|null  $question
+     * The state of a part that has no sub-thread yet.
+     *
      * @return array{0: BoardRowState, 1: string}
      */
-    private static function state(Thread $root, ?ThreadPlan $plan, ?ThreadPlanPart $part, ?Thread $child, ?array $pullRequest, ?array $question, array $context): array
+    private static function partState(?ThreadPlan $plan, ?ThreadPlanPart $part): array
     {
-        if ($child === null) {
-            return match (true) {
-                $part?->start_error !== null => ['failed', (string) $part->start_error],
-                $plan?->isStarted() => ['starting', 'Starting'],
-                default => ['planned', 'Not started'],
-            };
-        }
-
-        $listed = $context['states'][$child->id] ?? 'waiting';
-
         return match (true) {
-            $pullRequest !== null && $pullRequest['state'] === 'merged' => ['merged', 'Merged'],
-            $context['stopped'] && in_array($listed, ['closed', 'waiting', 'queued', 'starting'], true) => ['stopped', 'Stopped'],
-            $listed === 'closed' => ['closed', 'Closed'],
-            $listed === 'failed' => ['failed', 'Failed'],
-            $question !== null => ['needs_you', 'Asks a question'],
-            // A sub-thread that works on its open pull request again is not ready, whatever the last checks said.
-            $pullRequest !== null && $listed === 'working' => ['working', $child->current_step ?: 'Working'],
-            $pullRequest !== null && $pullRequest['ciStatus'] === 'failing' => ['failed', 'Checks failed'],
-            $pullRequest !== null && $pullRequest['ciStatus'] === 'pending' => ['checks', 'Checks are running'],
-            $pullRequest !== null => ['ready', 'Ready to merge'],
-            $child->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE && in_array($listed, ['done', 'waiting'], true) => ['waiting', 'Waits for the owner to publish'],
-            $listed === 'done' => ['done', 'Done'],
-            $listed === 'queued' => ['waiting', 'Waits for a free place'],
-            $listed === 'starting' => ['starting', 'Starting'],
-            $listed === 'working' => ['working', $child->current_step ?: 'Working'],
-            default => ['waiting', 'Waits for the main thread'],
+            $part?->start_error !== null => ['failed', (string) $part->start_error],
+            $plan?->isStarted() => ['starting', 'Starting'],
+            default => ['planned', 'Not started'],
         };
     }
 
     private static function time(mixed $value): ?CarbonInterface
     {
         return $value === null ? null : Carbon::parse($value);
-    }
-
-    /**
-     * @return PullRequestLink|null
-     */
-    private static function pullRequest(ThreadRepository $repository): ?array
-    {
-        if ($repository->pull_request_url === null || $repository->pull_request_number === null) {
-            return null;
-        }
-
-        return [
-            'number' => (int) $repository->pull_request_number,
-            'url' => $repository->pull_request_url,
-            'state' => match (true) {
-                $repository->pull_request_state === 'merged' => 'merged',
-                $repository->pull_request_state === 'closed' => 'closed',
-                $repository->pull_request_is_draft => 'draft',
-                default => 'open',
-            },
-            'ciStatus' => match ($repository->ci_status) {
-                null, '' => 'none',
-                'passing' => 'passing',
-                'failing' => 'failing',
-                default => 'pending',
-            },
-            'repo' => $repository->repo,
-            'additions' => $repository->additions,
-            'deletions' => $repository->deletions,
-            'changedFiles' => $repository->changed_files,
-        ];
-    }
-
-    /**
-     * The first question of the sub-thread that a person has to answer: one it wrote in its own reply, or one it sent to
-     * the main thread and the main thread left open. While the main thread works it may still answer by itself, and a
-     * turn of the sub-thread after the question means that somebody answered in the sub-thread.
-     *
-     * @param  Collection<int, TaskRun>  $runs
-     * @param  array<string, mixed>  $context
-     * @return array{id: string, text: string}|null
-     */
-    private static function question(Thread $child, Collection $runs, array $context): ?array
-    {
-        $entry = ($child->open_questions ?? [])[0] ?? null;
-
-        if (! is_array($entry)) {
-            $messages = $context['messages']->get($child->id, collect());
-            $asked = $messages->last(fn (StackThreadMessage $message): bool => $message->kind === StackThreadMessageKind::Question && $message->from_thread_id === $child->id);
-            $isOpen = $asked !== null && ! $context['rootWorks'] && $child->isOpen() && $child->result_summary === null
-                && ! $messages->contains(fn (StackThreadMessage $message): bool => $message->to_thread_id === $child->id && $message->id > $asked->id)
-                && ! $runs->contains(fn (TaskRun $run): bool => $run->started_at > $asked->created_at);
-
-            return $isOpen ? ['id' => "message-{$asked->id}", 'text' => Str::limit($asked->text, 300)] : null;
-        }
-
-        $text = $entry['questions'][0]['text'] ?? null;
-
-        return is_string($text) && $text !== '' ? ['id' => $entry['id'], 'text' => Str::limit($text, 300)] : null;
     }
 
     /**

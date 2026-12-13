@@ -11,8 +11,7 @@ use Illuminate\Support\Str;
 /**
  * Publishes the stored `action` thread event that says who stopped Claude or changed the queue, and for whom. The
  * actor joins the thread's people first: the first act of a second person leaves their name, and a thread with one
- * person stores no action. The kinds are `turn.stopped`, `queue.removed`, `queue.steered`, `queue.queued`,
- * `queue.resumed`, `queue.reordered` and `queue.started`.
+ * person stores no action. `resources/js/types/thread-events.ts` lists the kinds.
  */
 class ThreadActions
 {

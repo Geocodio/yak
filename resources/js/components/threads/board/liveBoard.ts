@@ -2,12 +2,12 @@ import { childDisplayState } from '@/threads/panels/agents/agentsState';
 import type { BoardRow, ThreadBoard } from '@/types/redesign';
 import type { ThreadEventState } from '@/types/thread-events';
 
-/** The rows as they were loaded, with what a sub-thread reported since: that it works, and at which step. */
+/** The rows as they were loaded, with the step a working sub-thread reported since. Another state comes with the next read of the board. */
 function withLiveSteps(rows: BoardRow[], children: ThreadEventState['children']): BoardRow[] {
     return rows.map((row) => {
         const live = row.threadId === null ? undefined : children[row.threadId]?.data;
 
-        if (live === undefined || childDisplayState(live.state, live.kind) !== 'working' || !['starting', 'waiting', 'working'].includes(row.state)) {
+        if (live === undefined || childDisplayState(live.state, live.kind) !== 'working' || !['starting', 'working'].includes(row.state)) {
             return row;
         }
 

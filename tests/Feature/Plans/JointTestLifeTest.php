@@ -302,7 +302,7 @@ it('names the person who asked and shows no words of theirs', function () {
 });
 
 it('the migration of the joint test tries runs twice, and back', function () {
-    $migration = require database_path('migrations/2027_01_01_000261_add_joint_test_tries_to_thread_plans.php');
+    $migration = require database_path('migrations/2026_12_31_000013_add_joint_test_tries_to_thread_plans.php');
     $migration->up();
     expect(Schema::hasColumn('thread_plans', 'joint_test_tries'))->toBeTrue();
 

@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
 use App\Services\Stacks\StackProgress;
+use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -75,13 +76,18 @@ class ThreadRepository extends Model
     ];
 
     /**
-     * A push, and a pull request that opens, ends or changes its CI result, can move the whole stack on.
+     * A push, and a pull request that opens, ends or changes its CI result, can move the whole stack on. Open pages hear
+     * about the pull request, also when it leaves the row.
      */
     protected static function booted(): void
     {
         static::saved(function (self $row): void {
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
+            }
+
+            if ($row->wasChanged('pull_request_number') || ($row->pull_request_number !== null && ($row->wasRecentlyCreated || $row->wasChanged(['pull_request_state', 'pull_request_is_draft', 'ci_status'])))) {
+                ThreadShowChanged::publish($row->thread_id);
             }
         });
     }
@@ -111,6 +117,14 @@ class ThreadRepository extends Model
     public function thread(): BelongsTo
     {
         return $this->belongsTo(Thread::class);
+    }
+
+    /**
+     * @return BelongsTo<Repository, $this>
+     */
+    public function repository(): BelongsTo
+    {
+        return $this->belongsTo(Repository::class, 'repo', 'slug');
     }
 
     public function isPrimary(): bool

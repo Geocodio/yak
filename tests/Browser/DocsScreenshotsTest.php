@@ -75,6 +75,17 @@ function docsShot(mixed $page, string $name, ?string $selector = null, float $se
     $selector === null ? $page->screenshot(fullPage: false, filename: $name) : $page->screenshotElement($selector, $name);
 }
 
+/**
+ * The home page is the start form: it is on the page as soon as the description field is.
+ */
+function docsStartPage(): mixed
+{
+    $page = docsPage(route('home'));
+    waitUntilPresent($page, '[data-testid="start-thread-description"]');
+
+    return $page;
+}
+
 function docsAllowGitHub(): void
 {
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
@@ -182,7 +193,7 @@ it('01 thread page', function () {
 it('02 new thread', function () {
     docsAllowGitHub();
     docsThread();
-    $page = clickWhenReady(docsPage(route('home')), '[data-testid="new-thread"]')
+    $page = docsStartPage()
         ->type('[data-testid="start-thread-description"]', 'Add CSV export to the orders page. Reuse the filters from the list and stream the file so large exports do not time out.')
         ->click('[data-testid="add-repo"]')
         ->click('acme/api');
@@ -239,14 +250,14 @@ it('06 thread rebuild failed', function () {
 it('07 multi repo picker', function () {
     docsAllowGitHub();
     docsThread();
-    $page = clickWhenReady(docsPage(route('home')), '[data-testid="new-thread"]')
+    $page = docsStartPage()
         ->type('[data-testid="start-thread-description"]', 'Add a bulk status endpoint to the API and use it from the storefront order list. Check the docs for the response conventions.')
         ->click('[data-testid="add-repo"]')
         ->click('acme/api')
         ->click('[data-testid="add-repo"]')
         ->click('acme/docs')
         ->click('[data-testid="repo-chip"]:has-text("acme/docs") [data-testid="repo-role"]')
-        ->click('Context');
+        ->click('text=Context, Yak only reads it');
     docsShot($page, 'screenshot-multi-repo-picker');
 });
 

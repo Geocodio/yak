@@ -22,7 +22,8 @@ type Props = {
     canTick: boolean;
     /** Names are shown only once a second person has worked here. */
     showsNames: boolean;
-    onOpenPanel: (panel: 'preview' | 'files') => void;
+    /** Opens a view on the thread that did the work. */
+    onOpenPanel: (panel: 'preview' | 'files', threadId: string) => void;
 };
 
 /** What a person still has to look at before the merge: three things at most, each with a box and the way there. */
@@ -43,7 +44,7 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
 
     const go = (item: ChecklistItem) => {
         if (item.href === '#preview' || item.href === '#files') {
-            onOpenPanel(item.href === '#preview' ? 'preview' : 'files');
+            onOpenPanel(item.href === '#preview' ? 'preview' : 'files', item.threadId);
 
             return;
         }

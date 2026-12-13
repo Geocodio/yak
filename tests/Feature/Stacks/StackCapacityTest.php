@@ -29,7 +29,7 @@ it('open threads with the old default change with the migration', function () {
     $closed = Thread::factory()->closed()->create();
     DB::table('threads')->whereIn('id', [$oldDefault->id, $closed->id])->update(['child_awake_limit' => 3]);
     DB::table('threads')->where('id', $chosen->id)->update(['child_awake_limit' => 2]);
-    $migration = require database_path('migrations/2027_01_01_000101_child_awake_limit_means_as_many_as_fit.php');
+    $migration = require database_path('migrations/2026_12_31_000008_child_awake_limit_means_as_many_as_fit.php');
 
     $migration->up();
     $migration->up();

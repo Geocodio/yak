@@ -102,7 +102,7 @@ class StackReadyNotifier
 
         $withPullRequest = $rows->pluck('thread_id');
 
-        if ($family->contains(fn (Thread $member): bool => $member->opens_pull_request && ! $withPullRequest->contains($member->id) && FinishedWithoutPullRequest::reason($member) === null)) {
+        if ($family->contains(fn (Thread $member): bool => FinishedWithoutPullRequest::isPullRequestToCome($member, $withPullRequest))) {
             return false;
         }
 

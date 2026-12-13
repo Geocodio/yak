@@ -1,3 +1,5 @@
+import type { PullRequestRow } from '@/types/thread-pull-requests';
+
 /** The row ids in their new order after moving one row a step; unchanged at either end. */
 export function moveRow(order: number[], rowId: number, step: -1 | 1): number[] {
     const index = order.indexOf(rowId);
@@ -11,6 +13,23 @@ export function moveRow(order: number[], rowId: number, step: -1 | 1): number[] 
     [next[index], next[target]] = [next[target], next[index]];
 
     return next;
+}
+
+const CHECKS_BADGE: Record<string, ChecksBadge> = {
+    passing: { label: 'CI passing', tone: 'ok' },
+    failing: { label: 'CI failing', tone: 'fail' },
+    running: { label: 'CI running', tone: 'info' },
+};
+
+type ChecksBadge = { label: string; tone: 'ok' | 'fail' | 'info' | 'neutral' };
+
+/** What CI said about a pull request; null when its repository has no checks. */
+export function checksBadge(row: Pick<PullRequestRow, 'ci' | 'hasUnansweredChecks'>): ChecksBadge | null {
+    if (row.ci === null) {
+        return row.hasUnansweredChecks ? { label: 'No answer from CI', tone: 'fail' } : null;
+    }
+
+    return CHECKS_BADGE[row.ci.status] ?? { label: row.ci.status, tone: 'neutral' };
 }
 
 /** "2 of 3 checks", or null when no check is known. */

@@ -102,8 +102,6 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
     const took = row.seconds === null ? null : formatAgentDuration(row.seconds * 1000);
     const sent = row.messages.filter((message) => message.kind === 'brief');
     const later = row.messages.filter((message) => message.kind !== 'brief');
-    // Stopping, taking over, splitting and dropping a sub-thread stay native in the phone's app.
-    const canOverride = canDrive && embed === null;
     const isFailedChild = row.state === 'failed' && row.threadId !== null;
     const isFailedStart = row.state === 'failed' && row.threadId === null;
     const files = pullRequest?.changedFiles ?? live?.filesChanged ?? null;
@@ -111,14 +109,21 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
     const threadId = row.threadId;
     const moreItems = [
         ...(threadId !== null && onOpenBeside !== undefined ? [{ key: 'page', label: 'Open as a full page', testId: 'board-open-page', onSelect: () => router.visit(show.url(threadId)) }] : []),
-        ...(isFailedChild && canOverride
+        // Stopping, taking over, splitting and dropping a sub-thread stay native in the phone's app.
+        ...(actions.canOverride && embed === null
             ? [
-                  { key: 'take-over', label: 'Take it over', testId: 'board-take-over', onSelect: () => action.run('take-over', 'post', takeOver.url(row.threadId as string)) },
+                  { key: 'take-over', label: 'Take it over', testId: 'board-take-over', onSelect: () => action.run('take-over', 'post', takeOver.url(row.threadId as string), {}, openThread) },
                   { key: 'split', label: 'Split it up', testId: 'board-split', onSelect: () => action.run('split', 'post', split.url(row.threadId as string)) },
                   { key: 'leave-out', label: 'Leave it out', testId: 'board-leave-out', onSelect: () => action.run('leave-out', 'post', drop.url(row.threadId as string)) },
               ]
             : []),
     ];
+    /** Whoever takes a sub-thread over wants to work in it. */
+    const openThread = () => {
+        if (row.threadId !== null) {
+            (onOpenBeside ?? ((id: string) => router.visit(show.url(id))))(row.threadId);
+        }
+    };
     const rerunUrl = `/threads/${row.threadId}/rerun`;
 
     return (
@@ -158,7 +163,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                     )}
                     {elapsed !== null && row.state !== 'merged' && <span className="whitespace-nowrap tabular-nums @max-[34rem]:hidden" data-testid="board-row-time">{roughDuration(elapsed)}</span>}
                     {/* The row's button already says the state. */}
-                    {row.state === 'needs_you' && <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>Asks you</span>}
+                    {row.state === 'needs_you' && <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{stateWord(row)}</span>}
                     {['failed', 'stopped', 'closed', 'done', 'waiting'].includes(row.state) && pullRequest === null && <span aria-hidden className={cn(PILL, row.state === 'failed' ? 'bg-fail-soft text-fail' : row.state === 'done' ? 'bg-ok-soft text-ok' : 'bg-panel-2 text-muted')}>{stateWord(row)}</span>}
                     {!isWorking && (pullRequest !== null || (row.state === 'done' && live !== null)) && <ChangedLines totals={pullRequest ?? (live as ChildCardData)} />}
                     {pullRequest !== null && <PullRequestNumber pullRequest={pullRequest} />}
@@ -210,7 +215,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                             </Entry>
                         ))}
                         {row.question !== null && !later.some((message) => message.kind === 'question' && message.text === row.question?.text) && (
-                            <Entry look="question" title="Asks you a question" at="now">
+                            <Entry look="question" title={row.state === 'needs_you' ? 'Asks you a question' : row.stateText.startsWith('Asks ') ? `${row.stateText} a question` : 'Asked a question'} at="now">
                                 <p className="whitespace-pre-line text-muted wrap-break-word">{row.question.text}</p>
                             </Entry>
                         )}

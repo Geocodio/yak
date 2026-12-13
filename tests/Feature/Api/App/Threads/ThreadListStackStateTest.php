@@ -204,6 +204,6 @@ it('adds no queries for the close flag however many sub-threads there are', func
     $withOne = $total();
     Thread::factory()->child($root)->count(5)->create(['created_by_user_id' => $user->id]);
 
-    // The list costs 22 queries with sub-threads in this setup (two of them read the pull request numbers), and the close flag adds none of them.
-    expect($withOne)->toBeLessThanOrEqual(22)->and($total())->toBe($withOne);
+    // The list costs 26 queries with sub-threads in this setup (two read the pull request numbers, four what a thread can wait for), and the close flag adds none of them.
+    expect($withOne)->toBeLessThanOrEqual(26)->and($total())->toBe($withOne);
 });

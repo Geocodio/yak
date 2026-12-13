@@ -13,6 +13,18 @@ const REALTIME_E2E_PORT = 18080;
 
 function startReverb(): mixed
 {
+    // A server that already listens belongs to another run: the page would use it, and lose its events when that run stops.
+    for ($attempt = 0; $socket = @fsockopen('127.0.0.1', REALTIME_E2E_PORT); $attempt++) {
+        fclose($socket);
+
+        if ($attempt === 50) {
+            stopThrowawayRedis();
+            test()->fail('Another Reverb uses port ' . REALTIME_E2E_PORT . '. Run this again when it has stopped.');
+        }
+
+        usleep(100_000);
+    }
+
     $process = proc_open(
         [PHP_BINARY, 'artisan', 'reverb:start', '--host=127.0.0.1', '--port=' . REALTIME_E2E_PORT],
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
@@ -39,6 +51,7 @@ function startReverb(): mixed
     }
 
     proc_terminate($process);
+    stopThrowawayRedis();
     test()->fail('Reverb did not start.');
 }
 

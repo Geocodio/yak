@@ -108,14 +108,14 @@ trait SeedsDemoStack
         $task = $this->childTask($app, 10, 24);
         $this->openChildConversation($app, $task, 10, 24, 'Added the invite endpoint and the invite dialog, with tests.');
         $this->setClock(22);
-        $this->pullRequest($app, 128, 8, 142, 9, 22, 'passing', 26);
+        $this->pullRequest($app, 128, 5, 142, 9, 22, 'passing', 26);
         $this->diff($app, [
             ['app/Http/Controllers/InviteController.php', DiffFileStatus::Added, 48, 0, "@@ -0,0 +1,6 @@\n+<?php\n+\n+class InviteController\n+{\n+    public function store(StoreInviteRequest \$request): Response {}\n+}\n"],
             ['app/Http/Requests/StoreInviteRequest.php', DiffFileStatus::Added, 22, 0, "@@ -0,0 +1,3 @@\n+<?php\n+\n+class StoreInviteRequest {}\n"],
             ['routes/web.php', DiffFileStatus::Modified, 2, 0, "@@ -41 +41,3 @@\n Route::get('team', TeamController::class);\n+Route::post('team/invites', [InviteController::class, 'store']);\n+Route::delete('team/invites/{invite}', [InviteController::class, 'destroy']);\n"],
             ['resources/js/team/InviteDialog.tsx', DiffFileStatus::Added, 54, 0, "@@ -0,0 +1,2 @@\n+export function InviteDialog() {}\n+\n"],
             ['tests/Feature/InviteTest.php', DiffFileStatus::Added, 16, 9, "@@ -1 +1,2 @@\n-old\n+new\n+newer\n"],
-        ], 8);
+        ]);
         $this->setClock(24);
         $row = $this->message($app, $app->rootThread(), StackThreadMessageKind::Result, 'Added the invite endpoint and the invite dialog, with tests.');
         app(ChildCardPublisher::class)->publishResult($row);
@@ -133,11 +133,11 @@ trait SeedsDemoStack
         $task = $this->childTask($website, 10, 28);
         $this->openChildConversation($website, $task, 10, 28, 'Added the section and opened the pull request. One thing needs your decision.');
         $this->setClock(26);
-        $this->pullRequest($website, 77, 3, 36, 2, 26, 'passing', 30);
+        $this->pullRequest($website, 77, 2, 36, 2, 26, 'passing', 30);
         $this->diff($website, [
             ['resources/views/pricing.blade.php', DiffFileStatus::Modified, 30, 2, "@@ -20 +20,3 @@\n <h2>Plans</h2>\n+<h3>Team invites</h3>\n+<p>Invite as many teammates as you need.</p>\n"],
             ['resources/css/pricing.css', DiffFileStatus::Modified, 6, 0, "@@ -1 +1,2 @@\n .pricing { padding: 0; }\n+.invites { margin: 2rem 0; }\n"],
-        ], 3);
+        ]);
         $this->sharedFiles($website, $task);
 
         $this->setClock(31);
@@ -155,12 +155,12 @@ trait SeedsDemoStack
         $task = $this->childTask($mobile, 10, 26);
         $this->openChildConversation($mobile, $task, 10, 26, 'Added the list of pending invites and opened the pull request.');
         $this->setClock(24);
-        $this->pullRequest($mobile, 41, 5, 96, 11, 24, 'failing', 29);
+        $this->pullRequest($mobile, 41, 3, 96, 11, 24, 'failing', 29);
         $this->diff($mobile, [
             ['src/screens/PendingInvites.tsx', DiffFileStatus::Added, 70, 0, "@@ -0,0 +1,2 @@\n+export function PendingInvites() {}\n+\n"],
             ['src/api/invites.ts', DiffFileStatus::Added, 18, 0, "@@ -0,0 +1,2 @@\n+export const listInvites = () => {};\n+\n"],
             ['src/screens/Team.tsx', DiffFileStatus::Modified, 8, 11, "@@ -4 +4 @@\n-old\n+new\n"],
-        ], 5);
+        ]);
 
         $this->setClock(30);
         $failed = YakTask::factory()->failed()->create(['thread_id' => $mobile->id, 'repo' => $mobile->repo, 'source' => YakTask::SOURCE_STACK, 'started_by_user_id' => $this->jane->id, 'description' => 'Fix the failing checks', 'started_at' => $this->start->addMinutes(30), 'completed_at' => $this->start->addMinutes(34), 'error_log' => 'The sandbox stopped before the fix was pushed.', 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'The sandbox stopped before the fix for the failing checks was pushed.']);
@@ -183,7 +183,7 @@ trait SeedsDemoStack
         $this->diff($docs, [
             ['docs/teams/invites.md', DiffFileStatus::Added, 54, 0, "@@ -0,0 +1,3 @@\n+# Invite a teammate\n+\n+Open the team settings and choose Invite.\n"],
             ['docs/_sidebar.md', DiffFileStatus::Modified, 4, 0, "@@ -9 +9,2 @@\n * [Teams](teams/index.md)\n+  * [Invites](teams/invites.md)\n"],
-        ], 2);
+        ]);
         $this->setClock(44);
         $row = $this->message($docs, $docs->rootThread(), StackThreadMessageKind::Result, 'Wrote the page about team invites.');
         app(ChildCardPublisher::class)->publishResult($row);
@@ -230,15 +230,15 @@ trait SeedsDemoStack
     }
 
     /**
-     * The captured difference of a part: a few files with their patches, and the totals of the whole change.
+     * The captured difference of a part: its files with their patches.
      *
      * @param  list<array{0: string, 1: DiffFileStatus, 2: int, 3: int, 4: string}>  $files
      */
-    private function diff(Thread $child, array $files, int $totalFiles): void
+    private function diff(Thread $child, array $files): void
     {
         $additions = array_sum(array_column($files, 2));
         $deletions = array_sum(array_column($files, 3));
-        $diff = ThreadDiff::factory()->create(['thread_id' => $child->id, 'files_count' => $totalFiles, 'additions' => $additions, 'deletions' => $deletions]);
+        $diff = ThreadDiff::factory()->create(['thread_id' => $child->id, 'files_count' => count($files), 'additions' => $additions, 'deletions' => $deletions]);
 
         foreach ($files as [$path, $status, $added, $removed, $patch]) {
             ThreadDiffFile::factory()->create(['thread_diff_id' => $diff->id, 'path' => $path, 'status' => $status, 'additions' => $added, 'deletions' => $removed, 'patch' => $patch]);

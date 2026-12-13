@@ -32,7 +32,7 @@ class StackShowController extends Controller
     /**
      * The state of every sub-thread in the words of the board, for the tabs between siblings.
      *
-     * @return array<string, array{state: string, text: string}>
+     * @return array<string, array{state: string, text: string, takenOver: ?string}>
      */
     private function boardStates(Thread $root, User $viewer): array
     {
@@ -40,7 +40,7 @@ class StackShowController extends Controller
 
         foreach (ThreadBoardData::for($root, $viewer)['rows'] ?? [] as $row) {
             if ($row['threadId'] !== null) {
-                $states[$row['threadId']] = ['state' => $row['state'], 'text' => $row['stateText']];
+                $states[$row['threadId']] = ['state' => $row['state'], 'text' => $row['stateText'], 'takenOver' => $row['takenOver']];
             }
         }
 

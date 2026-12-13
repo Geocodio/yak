@@ -6,7 +6,7 @@ export function isPullRequestLive(pullRequest: Pick<PullRequestLink, 'state'>): 
 }
 
 const STATE_TEXT: Record<PullRequestLink['state'], string> = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' };
-const CI_TEXT: Record<PullRequestLink['ciStatus'], string | null> = { pending: 'checks running', passing: 'checks passed', failing: 'checks failed', none: null };
+const CI_TEXT: Record<PullRequestLink['ciStatus'], string | null> = { pending: 'checks running', passing: 'checks passed', failing: 'checks failed', no_answer: 'no answer from CI', none: null };
 
 export function pullRequestStateText(pullRequest: Pick<PullRequestLink, 'state'>): string {
     return STATE_TEXT[pullRequest.state];

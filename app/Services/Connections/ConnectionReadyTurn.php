@@ -69,13 +69,19 @@ class ConnectionReadyTurn
         }
     }
 
+    /** Whether the text of a connection card waits in this request. Its turn goes on with the work that asked for the connection. */
+    public static function isFor(PendingSteeringMessage $request): bool
+    {
+        return $request->source === PendingSteeringMessage::STACK_SOURCE && str_starts_with((string) $request->send_key, self::SEND_KEY);
+    }
+
     /**
      * Whether a waiting request still speaks for its author at the moment it starts: what was true when the card was
      * answered can change while the text waits. True for every request that does not come from a card.
      */
     public function speaksForItsAuthor(PendingSteeringMessage $request, Thread $thread): bool
     {
-        if ($request->source !== PendingSteeringMessage::STACK_SOURCE || $request->author_user_id === null || ! str_starts_with((string) $request->send_key, self::SEND_KEY)) {
+        if ($request->author_user_id === null || ! self::isFor($request)) {
             return true;
         }
 

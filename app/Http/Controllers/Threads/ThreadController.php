@@ -30,6 +30,7 @@ use App\Models\ThreadView;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
+use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -70,6 +71,7 @@ class ThreadController extends Controller
             'agents' => ThreadAgentsData::for($thread),
             'slashCommands' => app(SlashCommands::class)->forThread($thread),
             'board' => ThreadBoardData::for($thread, $viewer),
+            'hasFailed' => $page['request']['status']['key'] === 'stopped' && ThreadRequestStatus::hasFailed($thread),
             'steps' => $thread->steps ?? [],
             'checklist' => ThreadChecklistData::for($thread, $viewer),
             'openQuestions' => ThreadOpenQuestionsData::for($thread, $viewer),

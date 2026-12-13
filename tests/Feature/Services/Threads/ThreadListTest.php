@@ -441,7 +441,7 @@ test('a thread waiting on a person lands under needs you with the reason', funct
     ['repository_question', 'Which repository?'],
 ]);
 
-test('a parent shows that its sub-thread needs the viewer for the new reasons', function (string $reason) {
+test('a parent names the sub-thread that needs the viewer and says why', function (string $reason, string $label) {
     $user = User::factory()->create();
     $child = threadWaitingOn($reason, $user);
     $parent = Thread::factory()->create(['created_by_user_id' => $user->id]);
@@ -451,8 +451,12 @@ test('a parent shows that its sub-thread needs the viewer for the new reasons', 
 
     expect($row['id'])->toBe($parent->public_id)
         ->and($row['needsYouReason'])->toBe($reason)
-        ->and($row['needsYouLabel'])->toBe('1 sub-thread needs you');
-})->with(['co_owner', 'early_warning', 'repository_question']);
+        ->and($row['needsYouLabel'])->toBe("{$child->refresh()->shortName()}: {$label}");
+})->with([
+    ['co_owner', 'Decide as co-owner'],
+    ['early_warning', 'Pick a co-owner or decline'],
+    ['repository_question', 'Which repository?'],
+]);
 
 test('the reasons add at most two queries however many rows there are', function () {
     $user = User::factory()->create();
