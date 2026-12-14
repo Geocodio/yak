@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A computer or phone that signed in through a device flow. Revoking keeps the row so the API can answer device_revoked.
+ * A computer, phone or Mac that signed in through a device flow. Revoking keeps the row so the API can answer device_revoked.
  *
  * @property int $id
  * @property int $user_id

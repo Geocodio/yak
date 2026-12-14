@@ -24,6 +24,19 @@ function phoneWithHeaders(array $attributes = [], bool $isPhone = true): array
 }
 
 /**
+ * @param  array<string, mixed>  $attributes
+ * @return array{0: Device, 1: array<string, string>}
+ */
+function macWithHeaders(array $attributes = []): array
+{
+    $token = app(DeviceTokens::class)->generate();
+    $attributes['user_id'] ??= User::factory()->create(['name' => 'Test Person', 'email' => 'person@example.test'])->id;
+    $device = Device::factory()->mac()->create(['token_hash' => app(DeviceTokens::class)->hash($token)] + $attributes);
+
+    return [$device, ['X-Yak-Protocol' => '1', 'Authorization' => "Bearer {$token}"]];
+}
+
+/**
  * A new phone device for the user, as request headers.
  *
  * @return array<string, string>

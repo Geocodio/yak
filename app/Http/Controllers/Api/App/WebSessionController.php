@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Api\App;
 
+use App\Enums\SessionCodePurpose;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Requests\Api\App\WebSessionRequest;
+use App\Services\Devices\SessionCodes;
 use App\Support\AppEmbedAudit;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 
 /**
  * Mints the single-use code that the embedded web view trades for a restricted session (POST /app/embed/session).
@@ -16,28 +16,16 @@ use Illuminate\Support\Str;
  */
 class WebSessionController extends Controller
 {
-    public const CODE_PREFIX = 'yakweb_';
-
-    public const CODE_TTL_SECONDS = 60;
-
     public static function cacheKey(string $code): string
     {
-        return 'app-embed-code:' . hash('sha256', $code);
+        return SessionCodes::cacheKey(SessionCodePurpose::Embed, $code);
     }
 
-    public function __invoke(WebSessionRequest $request): JsonResponse
+    public function __invoke(WebSessionRequest $request, SessionCodes $sessionCodes): JsonResponse
     {
         $device = AuthenticateDevice::device($request);
         $path = $request->embedPath();
-        $code = self::CODE_PREFIX . Str::random(48);
-        $expiresAt = now()->addSeconds(self::CODE_TTL_SECONDS);
-
-        Cache::put(self::cacheKey($code), [
-            'device_id' => $device->id,
-            'user_id' => $device->user_id,
-            'host' => $request->getHost(),
-            'path' => $path,
-        ], $expiresAt);
+        ['code' => $code, 'expiresAt' => $expiresAt] = $sessionCodes->mint($device, SessionCodePurpose::Embed, $request->getHost(), $path);
 
         AppEmbedAudit::log('app_embed.minted', $request, ['device_id' => $device->id, 'user_id' => $device->user_id, 'path' => $path]);
 

@@ -109,8 +109,8 @@ it('requires every reported field with a maximum size', function (string $field,
         ->assertStatus(422)->assertJsonStructure(['details' => ['errors' => [$field]]]);
 })->with([['model', str_repeat('a', 65)], ['os_version', str_repeat('1', 33)], ['app_version', str_repeat('1', 33)], ['model', ''], ['name', ['array']]]);
 
-it('stores no unknown field and no client chosen kind', function () {
-    $this->postJson('/api/app/v1/device/code', $this->phone + ['kind' => 'computer', 'arch' => 'arm64', 'cli_version' => '9'], $this->headers)->assertOk();
+it('stores no unknown field', function () {
+    $this->postJson('/api/app/v1/device/code', $this->phone + ['arch' => 'arm64', 'cli_version' => '9'], $this->headers)->assertOk();
 
     expect(DeviceAuthorization::sole())->kind->value->toBe('phone')->arch->toBeNull()->cli_version->toBeNull();
 });

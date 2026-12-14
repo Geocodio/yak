@@ -37,6 +37,21 @@ test.describe('the devices of a person', () => {
         await expect(page.getByTestId('device-row').filter({ hasText: 'old-mac' })).toContainText('Never teleported');
     });
 
+    test('lists a Mac with its model, system and app, and says how to use it again after a revoke', async ({ yak, page }) => {
+        await yak.open('settings/devices-mac');
+        const device = yak.props.devices[0] as Device;
+        yak.answer('DELETE', `/settings/devices/${device.id}`, () => {
+            yak.props.devices = [];
+        });
+
+        await expect(page.getByTestId('device-row')).toContainText('Mac16,1 \u00b7 macOS 27.2 \u00b7 Yak app 1.0.0');
+        await page.getByTestId('device-revoke').click();
+        await expect(page.getByRole('alertdialog')).toContainText('This Mac can no longer use Yak.');
+        await page.getByTestId('device-revoke-confirm').click();
+
+        await expect(page.getByTestId('device-revoked-banner')).toContainText('Revoked Test Mac. Its token stopped working right away. To use that Mac again, sign in from the Yak app.');
+    });
+
     test('shows a person without devices the install command and that it waits for the computer', async ({ yak, page }) => {
         await yak.open('settings/devices-empty');
 
@@ -68,6 +83,64 @@ test.describe('the page that approves a device', () => {
         await expect(page.getByTestId('device-state')).toHaveText('Connect Test phone to Yak?');
         await expect(page.getByTestId('device-state')).not.toContainText('iPhone19,4');
         await expect(page.getByTestId('device-approve')).toHaveText('Approve this phone');
+    });
+
+    test('points a phone at the Yak app when the code was turned down or expired', async ({ yak, page }) => {
+        for (const state of ['denied', 'expired']) {
+            await yak.open('settings/device-approve-phone', (props) => {
+                props.state = state;
+            });
+            await expect(page).toHaveTitle(/Connect a phone/);
+            await expect(page.getByText('Only approve a code you just saw in the Yak app.')).toBeVisible();
+            await expect(page.locator('body')).not.toContainText(/yak login|terminal/i);
+            await expect(page.getByRole('button', { name: /Enter a/ })).toHaveCount(0);
+        }
+    });
+
+    test.describe('a Mac', () => {
+        test('names the Mac, its system, model and app, and says nothing of a terminal', async ({ yak, page }) => {
+            await yak.open('settings/device-approve-mac');
+
+            await expect(page).toHaveTitle(/Connect a Mac/);
+            await expect(page.getByTestId('device-state')).toHaveText('Connect Test Mac to Yak?');
+            await expect(page.getByText('Check that this code is the one in the Yak app.')).toBeVisible();
+            await expect(page.getByText('Approving gives this Mac the same access to Yak as you have in this browser. You can revoke it any time in Settings, Devices.')).toBeVisible();
+            await expect(page.getByText('Reported by the Mac, so it is only a hint. The code is what proves it is yours.')).toBeVisible();
+            await expect(page.locator('dl')).toContainText('macOS 27.2');
+            await expect(page.locator('dl')).toContainText('Mac16,1');
+            await expect(page.locator('dl')).toContainText('Yak 1.0.0');
+            await expect(page.getByText('Only approve a code you just saw in the Yak app.')).toBeVisible();
+            await expect(page.getByRole('link', { name: 'About device sign-in' })).toHaveCount(0);
+            await expect(page.getByTestId('device-approve')).toHaveText('Approve this Mac');
+            await expect(page.locator('body')).not.toContainText(/teleport|yak login|terminal/i);
+        });
+
+        test('says that the Mac is connected after the approval', async ({ yak, page }) => {
+            await yak.open('settings/device-approve-mac', (props) => {
+                props.state = 'approved';
+            });
+
+            await expect(page.getByTestId('device-state')).toHaveText('Mac connected');
+            await expect(page.getByText('Go back to the Yak app. It finishes by itself, and you can close this tab.')).toBeVisible();
+            await expect(page.getByRole('link', { name: 'See your devices' })).toBeVisible();
+            await expect(page.locator('body')).not.toContainText(/teleport|yak login|terminal|What to try first/i);
+        });
+
+        test('points at the Yak app when the code was turned down or expired', async ({ yak, page }) => {
+            await yak.open('settings/device-approve-mac', (props) => {
+                props.state = 'denied';
+            });
+            await expect(page.getByText('If you did not start signing in from the Yak app, someone may have typed your code by guessing.')).toBeVisible();
+            await expect(page.locator('body')).not.toContainText(/yak login|terminal/i);
+            await expect(page.getByRole('button', { name: /Enter a/ })).toHaveCount(0);
+
+            await yak.open('settings/device-approve-mac', (props) => {
+                props.state = 'expired';
+            });
+            await expect(page.getByText('Codes work for 10 minutes. Start signing in again in the Yak app and use the new code.')).toBeVisible();
+            await expect(page.locator('body')).not.toContainText(/yak login|terminal/i);
+            await expect(page.getByRole('button', { name: /Enter a/ })).toHaveCount(0);
+        });
     });
 
     test('says that an unknown code matches no computer', async ({ yak, page }) => {
@@ -132,5 +205,48 @@ test.describe('the page that approves a device', () => {
             await page.getByRole('button', { name: 'Try again' }).click();
             await expect(page.getByTestId('pairing-qr')).toBeVisible();
         });
+    });
+});
+
+test.describe('a session that came from the Mac app', () => {
+    const notice = 'Use your browser for this. The Yak app cannot add devices, keys or accounts.';
+
+    test('shows the notice in place of the Approve button and keeps the deny button', async ({ yak, page }) => {
+        await yak.open('settings/device-approve-mac', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('device-desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('device-approve')).toHaveCount(0);
+        await expect(page.getByTestId('device-deny')).toBeVisible();
+    });
+
+    test('shows the notice on the devices page in place of the add controls', async ({ yak, page }) => {
+        await yak.open('settings/devices', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('add-phone')).toHaveCount(0);
+        await expect(page.getByTestId('add-computer')).toHaveCount(0);
+        await expect(page.getByTestId('device-row')).toHaveCount(3);
+    });
+
+    test('shows the notice on the SSH keys page in place of the add button', async ({ yak, page }) => {
+        await yak.open('settings/ssh-keys', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('ssh-add-key')).toHaveCount(0);
+    });
+
+    test('keeps every add control in a browser session', async ({ yak, page }) => {
+        await yak.open('settings/devices');
+        await expect(page.getByTestId('add-phone')).toBeVisible();
+        await expect(page.getByTestId('desktop-notice')).toHaveCount(0);
+
+        await yak.open('settings/ssh-keys');
+        await expect(page.getByTestId('ssh-add-key')).toBeVisible();
     });
 });

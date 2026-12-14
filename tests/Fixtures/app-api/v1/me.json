@@ -19,6 +19,9 @@
         "version": "2026.11.1"
     },
     "needsYouCount": 0,
+    "previews": {
+        "hostSuffix": "previews.example.test"
+    },
     "push": {
         "apns": true,
         "bundleId": "com.example.yak",

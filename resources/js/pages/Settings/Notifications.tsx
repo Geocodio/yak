@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { Button } from '@geocodio/console-ui';
 import { AlertTriangle, Bell, Share, Smartphone } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -31,7 +32,7 @@ function deviceLabel(isStandalone: boolean): string {
     return system === '' ? browser : `${browser} on ${system}`;
 }
 
-export default function Notifications({ events, devices, vapidPublicKey, isIosSupported }: Props) {
+export default function Notifications({ events, devices, vapidPublicKey, isIosSupported, isDesktopSession }: Props) {
     const platform = usePlatform();
     const push = usePushDevice(vapidPublicKey);
     const [showIosSteps, setShowIosSteps] = useState(false);
@@ -94,7 +95,13 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
 
                 {!isUnconfigured && !isIosGate && isBlocked && <BlockedHelp onCheckAgain={() => window.location.reload()} />}
 
-                {showEnable && (
+                {showEnable && isDesktopSession && (
+                    <Card className="p-5 text-center" data-testid="gate-off">
+                        <p className="text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                    </Card>
+                )}
+
+                {showEnable && !isDesktopSession && (
                     <Card className="p-5 text-center" data-testid="gate-off">
                         <span className="mx-auto grid size-11 place-items-center rounded-pill bg-brand-soft text-brand" aria-hidden="true"><Bell size={20} /></span>
                         <h4 className="mt-3 text-[14px] font-semibold">Turn on notifications on this device</h4>

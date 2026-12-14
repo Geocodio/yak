@@ -1,6 +1,8 @@
 import { Button } from '@geocodio/console-ui';
 import { Check, Pencil, Plus } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
 import { isDraftIncomplete, writeToolsOf } from './automationText';
 import { switchAutomation } from './automationActions';
@@ -9,6 +11,8 @@ import { TriggerTile } from './TriggerTile';
 
 /** A proposed automation. Nothing runs until a person turns it on; the tools that change things are allowed one by one here. */
 export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'picker' | 'connections'>; onChange: () => void; onDiscard: () => void }) {
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
+    const isRefusedHere = isDesktopSession === true && row.trigger === 'call';
     const [allowed, setAllowed] = useState<string[]>(row.allowedWrites);
     const [isTurningOn, setIsTurningOn] = useState(false);
     const writes = writeToolsOf(page.connections);
@@ -58,7 +62,9 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                     <dd className="m-0 text-body wrap-anywhere">{row.tell.length > 0 ? row.tell.map((person) => person.name).join(', ') : 'Nobody yet'}</dd>
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
+                    {isRefusedHere
+                        ? <p className="self-center text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                        : <Button
                         variant="primary"
                         pending={isTurningOn}
                         pendingLabel="Turning on"
@@ -70,7 +76,7 @@ export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationR
                         data-testid="draft-turn-on"
                     >
                         Turn on
-                    </Button>
+                    </Button>}
                     <Button variant="secondary" icon={<Pencil size={14} aria-hidden="true" />} onClick={onChange} data-testid="draft-change">Change</Button>
                     <Button variant="tertiary" onClick={onDiscard} data-testid="draft-discard">Throw away</Button>
                 </div>

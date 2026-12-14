@@ -178,3 +178,47 @@ test.describe('the capacity suggestion', () => {
         await expect(page.getByTestId('capacity-suggestion')).toBeVisible();
     });
 });
+
+test.describe('a profile opened from the Mac app', () => {
+    const notice = 'Use your browser for this. The Yak app cannot add devices, keys or accounts.';
+
+    test('shows the notice in place of the add and connect controls and keeps removing', async ({ yak, page }) => {
+        await yak.open('settings/profile', (props) => {
+            props.isDesktopSession = true;
+        });
+
+        await expect(page.getByTestId('email-to-yak-card').getByTestId('desktop-notice')).toHaveText(notice);
+        await expect(page.getByTestId('add-email-address')).toHaveCount(0);
+        await expect(page.getByTestId('github-account-card').getByTestId('desktop-notice')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Remove' }).first()).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Resend' })).toHaveCount(0);
+        await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('readonly', '');
+
+        await yak.open('settings/profile-new', (props) => {
+            props.isDesktopSession = true;
+        });
+        await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0);
+        await expect(page.getByTestId('github-account-card').getByTestId('desktop-notice')).toHaveText(notice);
+    });
+});
+
+test.describe('thread cards and notifications opened from the Mac app', () => {
+    const notice = 'Use your browser for this. The Yak app cannot add devices, keys or accounts.';
+
+    test('shows the notice in place of the turn on button', async ({ yak, page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+            Object.assign(window, { PushManager: window.PushManager ?? class {} });
+            Object.defineProperty(navigator, 'serviceWorker', { value: { ready: new Promise(() => {}) }, configurable: true });
+        });
+        await yak.open('settings/notifications', (props) => {
+            props.isDesktopSession = true;
+            props.vapidPublicKey = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+            props.devices = [];
+        });
+
+        await expect(page.getByTestId('enable-push')).toHaveCount(0);
+        await expect(page.getByTestId('desktop-notice')).toContainText(notice);
+    });
+});
