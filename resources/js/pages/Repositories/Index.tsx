@@ -4,6 +4,7 @@ import { Plus, Star } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { AppLayout } from '@/layouts/AppLayout';
 import { rowLinkHandlers } from '@/lib/visitRow';
 import repos from '@/routes/repos';
@@ -68,7 +69,10 @@ export default function Index({ repositories }: Props) {
                                     className={repo.isActive ? undefined : 'opacity-60'}
                                 >
                                     <StackedTd label="Slug">
-                                        <span className="font-medium text-accent">{repo.slug}</span>
+                                        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-nowrap md:whitespace-nowrap">
+                                            <span className="font-medium text-accent">{repo.slug}</span>
+                                            {repo.isPublic && !repo.isVisibilityUnknown && <PublicRepoBadge />}
+                                        </span>
                                         {repo.name !== repo.slug && <span className="block text-[11px] text-muted">{repo.name}</span>}
                                     </StackedTd>
                                     <StackedTd label="CI system" className="text-muted">

@@ -139,6 +139,7 @@ final class AppThreadListData
         }
 
         $row['hasRepository'] = $row['repo'] !== Thread::UNKNOWN_REPOSITORY;
+        $row['isPublicRepo'] = $row['isPublic'] ?? false;
         $row['children'] = array_map(fn (array $child): array => self::withUnseenReason($child), $row['children']);
 
         return $row;

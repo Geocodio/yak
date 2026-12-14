@@ -257,9 +257,10 @@ class IncusSandboxManager implements SandboxShell
      * before each git network operation rather than relying on the
      * helper baked in at template-build time.
      *
-     * No-op when no installation_id is configured (e.g. local dev).
+     * No-op when no installation_id is configured (e.g. local dev). A repo that counts as public never gets the
+     * workflows permission, and gets contents read when the caller does not push.
      */
-    public function injectGitCredentials(string $containerName, Repository $repository): void
+    public function injectGitCredentials(string $containerName, Repository $repository, bool $needsWrite = true): void
     {
         $installationId = (int) config('yak.channels.github.installation_id');
 
@@ -274,9 +275,10 @@ class IncusSandboxManager implements SandboxShell
         if ($names === []) {
             $this->run($containerName, 'git config --global --unset-all credential.https://github.com.helper || true', timeout: 10);
         } else {
-            $permissions = ['contents' => 'write', 'metadata' => 'read'];
+            $isPublic = $repository->isPublicOnGitHub();
+            $permissions = ['contents' => $needsWrite || ! $isPublic ? 'write' : 'read', 'metadata' => 'read'];
 
-            if (($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            if (! $isPublic && ($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
                 $permissions['workflows'] = 'write';
             }
 
@@ -650,6 +652,10 @@ class IncusSandboxManager implements SandboxShell
      * that DO have a template but a null version predate the versioning
      * system, so they are treated as drifted and re-provisioned on the
      * next task run.
+     *
+     * A repo that counts as public never uses a template that was not built
+     * in a limited sandbox: setup of a template made while its repo was
+     * private ran with private access.
      */
     public function isTemplateUpToDate(Repository $repository): bool
     {
@@ -658,7 +664,8 @@ class IncusSandboxManager implements SandboxShell
         }
 
         return (int) $repository->sandbox_base_version === (int) config('yak.sandbox.base_version', 1)
-            && (string) $repository->sandbox_base_extras_hash === (string) config('yak.sandbox.base_extras_hash', '');
+            && (string) $repository->sandbox_base_extras_hash === (string) config('yak.sandbox.base_extras_hash', '')
+            && ($repository->sandbox_built_limited ?? false) === $repository->isPublicOnGitHub();
     }
 
     /**
@@ -683,6 +690,7 @@ class IncusSandboxManager implements SandboxShell
             'sandbox_snapshot' => null,
             'sandbox_base_version' => null,
             'sandbox_base_extras_hash' => null,
+            'sandbox_built_limited' => null,
             'setup_status' => 'pending',
         ]);
     }

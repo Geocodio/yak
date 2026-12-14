@@ -84,6 +84,7 @@ export type AutomationsPageProps = {
     automations: (AutomationRow | NameOnlyAutomation)[];
     picker: NewThreadPageData['picker'];
     repositories: string[];
+    publicRepositories: string[];
     connections: AutomationConnection[];
     people: { id: number; name: string }[];
     /** The page of the built-in Sentry row. */

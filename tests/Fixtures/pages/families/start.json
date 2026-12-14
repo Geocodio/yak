@@ -131,49 +131,65 @@
                 "slug": "acme/api",
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/cli",
                 "name": "Occaecati Nihil Quam",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/docs",
                 "name": "At Quia",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/ops",
                 "name": "Itaque Voluptatem Quis",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/sdk",
                 "name": "Ipsum Earum Vel",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/secret",
                 "name": "Dicta Accusamus",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/web",
                 "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "beta/docs",
                 "name": "Laboriosam Ad",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             }
         ],
         "picker": {

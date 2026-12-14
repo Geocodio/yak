@@ -58,6 +58,7 @@ it('a repository joined later is published with its own branch while the workspa
     $shell = new FakeSandboxManager;
     $shell->setCommitCount(0);
     [$task, $run, $thread] = endedWorkspaceTurn($shell);
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
     $web = ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web', 'branch' => 'yak/x-web']);
     $sandboxes = app(SandboxManager::class);
     $sandboxes->queueExecResult(Process::result());

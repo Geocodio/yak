@@ -107,6 +107,7 @@ function commitInSandbox(LocalGitSandboxManager $git, string $file = 'work.txt')
 function heldFamily(LocalGitSandboxManager $git, ThreadSandboxState $state = ThreadSandboxState::Running): array
 {
     Repository::query()->where('slug', 'acme/app')->exists() || Repository::factory()->create(['slug' => 'acme/app', 'default_branch' => 'main', 'ci_system' => 'none']);
+    Repository::query()->where('slug', 'acme/docs')->exists() || Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
     $root = Thread::factory()->private(User::factory()->create(['name' => 'Jane Cooper']))->create(['repo' => 'acme/app']);
     $child = Thread::factory()->child($root)->create([
         'kind' => ThreadKind::Implement, 'opens_pull_request' => true, 'branch' => $git->branch, 'name' => 'docs',

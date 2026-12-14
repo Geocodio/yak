@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Badge, ConfirmDialog, Tooltip, cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, CircleAlert, Lock, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
 import { familyState } from '@/components/shell/threadRowState';
@@ -96,6 +97,7 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                         {row.name ?? row.title}
                         <span className="sr-only">, {word.toLowerCase()}</span>
                     </span>
+                    {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
                     {isUnread ? <UnreadDot id={row.id} /> : null}
                     {state === 'needs_you' ? (
                         <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{word}</span>
@@ -185,6 +187,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                         <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px] text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                             {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
                             <span className="truncate">{row.title}</span>
+                            {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
                         </span>
                         {row.isStarred ? <Star size={11} className="shrink-0 fill-warn text-warn group-hover/row:hidden" aria-hidden data-testid={`thread-starred-${row.id}`} /> : null}
                         {isUnread ? <UnreadDot id={row.id} /> : null}

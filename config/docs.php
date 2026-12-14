@@ -66,6 +66,9 @@ return [
         'repositories.rerun-setup' => 'repositories/#re-running-setup',
         'repositories.routing' => 'repositories/#routing-tasks-to-repos',
 
+        // Public repos
+        'public-repos' => 'public-repos/',
+
         // Previews
         'previews' => 'previews/',
 

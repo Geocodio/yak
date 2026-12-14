@@ -147,6 +147,8 @@
             "slug": "acme/app",
             "name": "App",
             "githubUrl": "https://github.com/acme/app",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,

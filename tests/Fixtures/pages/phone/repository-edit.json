@@ -147,6 +147,8 @@
             "slug": "a-repository-with-a-deliberately-long-slug-name",
             "name": "Quibusdam Itaque Ut",
             "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
@@ -251,6 +253,7 @@
                 ".vscode/**"
             ]
         },
+        "publicLimits": null,
         "sandbox": {
             "snapshot": "yak-tpl-quibusdam-itaque-ut/ready",
             "baseVersion": 12,

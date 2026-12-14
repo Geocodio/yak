@@ -206,3 +206,18 @@ it('shows a GitHub review on a thread message', function () {
         ->assertJsonPath('messages.0.review.comments.0.url', 'https://github.com/example/api/pull/9#discussion_r4683388661');
     ContractFixture::assertMatches('app', 'thread-review', $response->json(), SHOW_VOLATILE);
 });
+
+it('says whether a thread and its list row work under the limits of a public repo', function () {
+    $user = User::factory()->create();
+    $limited = Thread::factory()->create(['repo' => 'acme/open', 'created_by_user_id' => $user->id, 'has_public_repo_limits' => true]);
+    $open = Thread::factory()->create(['repo' => 'acme/closed', 'created_by_user_id' => $user->id]);
+    Thread::withoutGlobalScopes()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
+    $headers = phoneHeadersFor($user);
+
+    $this->getJson("/api/app/v1/threads/{$limited->public_id}", $headers)->assertOk()->assertJsonPath('thread.isPublicRepo', true);
+    $this->getJson("/api/app/v1/threads/{$open->public_id}", $headers)->assertOk()->assertJsonPath('thread.isPublicRepo', false);
+
+    $rows = collect($this->getJson('/api/app/v1/threads', $headers)->assertOk()->json('threads'))->keyBy('id');
+    expect($rows[$limited->public_id]['isPublicRepo'])->toBeTrue()
+        ->and($rows[$open->public_id]['isPublicRepo'])->toBeFalse();
+});

@@ -12,6 +12,7 @@ use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\RefreshTriggers;
+use Closure;
 use Illuminate\Support\Collection;
 
 /**
@@ -166,18 +167,31 @@ class ExtraRepositorySetup
      */
     private function planWork(Thread $thread, array $repositories, array $indexes): array
     {
+        $mark = self::markerFor(bin2hex(random_bytes(16)));
+        $publicSlugs = app(RepositoryMix::class)->publicOf(array_map(fn (ThreadRepository $repository): string => $repository->repo, $repositories));
         $script = '';
 
         foreach ($indexes as $index) {
             $repository = $repositories[$index];
+            $path = escapeshellarg($repository->sandbox_path);
+
+            // The files of a public repo are text from outsiders: only its commit id is read back.
+            if (in_array($repository->repo, $publicSlugs, true)) {
+                $script .= "echo '{$mark('INSPECT')} {$index}'\n(\ncd {$path} || exit 0\n"
+                    . "echo '{$mark('HEAD')}'; git rev-parse HEAD\n"
+                    . "echo '{$mark('CONFIG')}'\necho '{$mark('FILES')}'\necho '{$mark('END')}'\n)\n";
+
+                continue;
+            }
+
             $since = $repository->last_refresh_commit === null ? null : escapeshellarg($repository->last_refresh_commit);
             $changed = $since === null ? 'git ls-files' : "git diff --name-only {$since} HEAD 2>/dev/null || git ls-files";
-            $script .= "echo '@@YAK_INSPECT {$index}'\n(\ncd " . escapeshellarg($repository->sandbox_path) . " || exit 0\n"
-                . "[ -f .yak/setup.sh ] && echo '@@YAK_SETUP'\n"
-                . "echo '@@YAK_HEAD'; git rev-parse HEAD\n"
-                . "echo '@@YAK_CONFIG'; cat .yak/config.yml 2>/dev/null\n"
-                . "echo '@@YAK_FILES'; {$changed}\n"
-                . "echo '@@YAK_END'\n)\n";
+            $script .= "echo '{$mark('INSPECT')} {$index}'\n(\ncd {$path} || exit 0\n"
+                . "[ -f .yak/setup.sh ] && echo '{$mark('SETUP')}'\n"
+                . "echo '{$mark('HEAD')}'; git rev-parse HEAD\n"
+                . "echo '{$mark('CONFIG')}'; cat .yak/config.yml 2>/dev/null\n"
+                . "echo '{$mark('FILES')}'; {$changed}\n"
+                . "echo '{$mark('END')}'\n)\n";
         }
 
         $output = $this->sandboxes->exec($thread, ['bash', '-s'], stdin: $script)->output();
@@ -187,27 +201,47 @@ class ExtraRepositorySetup
             $plans[$index] = ['hasSetup' => false, 'commands' => [], 'head' => ''];
         }
 
-        preg_match_all('/^@@YAK_INSPECT (\d+)\n(.*?)(?=^@@YAK_INSPECT |\z)/ms', $output, $chunks, PREG_SET_ORDER);
+        $inspect = preg_quote($mark('INSPECT'), '/');
+        preg_match_all("/^{$inspect} (\\d+)\n(.*?)(?=^{$inspect} |\\z)/ms", $output, $chunks, PREG_SET_ORDER);
+        $seen = [];
 
         foreach ($chunks as [, $index, $body]) {
             $index = (int) $index;
 
-            if (! isset($plans[$index])) {
+            // The first chunk of an index is the one the script wrote.
+            if (! isset($plans[$index]) || isset($seen[$index])) {
                 continue;
             }
 
-            $section = fn (string $name, string $next): string => preg_match("/^@@YAK_{$name}\n(.*?)^@@YAK_{$next}\$/ms", $body, $match) === 1 ? $match[1] : '';
+            $seen[$index] = true;
+            $section = function (string $name, string $next) use ($body, $mark): string {
+                $start = preg_quote($mark($name), '/');
+                $end = preg_quote($mark($next), '/');
+
+                return preg_match("/^{$start}\n(.*?)^{$end}\$/ms", $body, $match) === 1 ? $match[1] : '';
+            };
             $files = array_values(array_filter(array_map('trim', explode("\n", $section('FILES', 'END')))));
             $map = $this->refresh->parseRefreshMap($section('CONFIG', 'FILES'), $thread->id);
+            $runsNothing = in_array($repositories[$index]->repo, $publicSlugs, true);
 
             $plans[$index] = [
-                'hasSetup' => preg_match('/^@@YAK_SETUP$/m', $body) === 1,
-                'commands' => $this->refresh->matching($map, $files),
+                'hasSetup' => ! $runsNothing && preg_match('/^' . preg_quote($mark('SETUP'), '/') . '$/m', $body) === 1,
+                'commands' => $runsNothing ? [] : $this->refresh->matching($map, $files),
                 'head' => trim($section('HEAD', 'CONFIG')),
             ];
         }
 
         return $plans;
+    }
+
+    /**
+     * Marker names that carry a value made for one call, so text read from a repo cannot write one.
+     *
+     * @return Closure(string): string
+     */
+    private static function markerFor(string $token): Closure
+    {
+        return fn (string $name): string => "@@YAK{$token}_{$name}";
     }
 
     /**
@@ -243,6 +277,7 @@ class ExtraRepositorySetup
      */
     private function runParallel(Thread $thread, array $bodies): array
     {
+        $mark = self::markerFor(bin2hex(random_bytes(16)));
         $lines = ['d=$(mktemp -d)'];
 
         foreach ($bodies as $index => $body) {
@@ -252,18 +287,20 @@ class ExtraRepositorySetup
 
         foreach (array_keys($bodies) as $index) {
             $lines[] = "wait \$p{$index}; code=\$?";
-            $lines[] = "echo '@@YAK_BEGIN {$index}'; cat \"\$d/{$index}.log\"; echo; echo \"@@YAK_EXIT {$index} \$code \$(cat \"\$d/{$index}.sec\")\"";
+            $lines[] = "echo '{$mark('BEGIN')} {$index}'; cat \"\$d/{$index}.log\"; echo; echo \"{$mark('EXIT')} {$index} \$code \$(cat \"\$d/{$index}.sec\")\"";
         }
 
         $lines[] = 'rm -rf "$d"';
 
         $output = $this->sandboxes->exec($thread, ['bash', '-s'], stdin: implode("\n", $lines) . "\n")->output();
         $runs = [];
+        $begin = preg_quote($mark('BEGIN'), '/');
+        $exit = preg_quote($mark('EXIT'), '/');
 
-        preg_match_all('/^@@YAK_BEGIN (\d+)\n(.*?)^@@YAK_EXIT \d+ (\d+) (\d+)/ms', $output, $matches, PREG_SET_ORDER);
+        preg_match_all("/^{$begin} (\\d+)\n(.*?)^{$exit} \\d+ (\\d+) (\\d+)/ms", $output, $matches, PREG_SET_ORDER);
 
-        foreach ($matches as [, $index, $log, $exit, $seconds]) {
-            $runs[(int) $index] = ['exit' => (int) $exit, 'output' => trim($log), 'seconds' => (int) $seconds];
+        foreach ($matches as [, $index, $log, $code, $seconds]) {
+            $runs[(int) $index] ??= ['exit' => (int) $code, 'output' => trim($log), 'seconds' => (int) $seconds];
         }
 
         return $runs;

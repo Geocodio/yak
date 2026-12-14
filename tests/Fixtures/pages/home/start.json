@@ -138,7 +138,9 @@
                 "slug": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             }
         ],
         "picker": {

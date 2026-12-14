@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
 import { ExternalLink } from 'lucide-react';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { levelColor } from '@/components/approvals/levels';
 import type { RepositorySettingsHeader } from '@/types/repositorySettings';
 
@@ -20,7 +21,10 @@ export function defconLabel({ level, mode }: RepositorySettingsHeader['approval'
 export function SettingsTitle({ header }: { header: RepositorySettingsHeader }) {
     return (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-testid="settings-header">
-            <h1 className="text-[20px] font-semibold tracking-tight">{header.slug}</h1>
+            <h1 className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[20px] font-semibold tracking-tight">
+                <span className="[overflow-wrap:anywhere]">{header.slug}</span>
+                {header.isPublic && !header.isVisibilityUnknown && <PublicRepoBadge />}
+            </h1>
             {header.githubUrl && (
                 <a href={header.githubUrl} target="_blank" rel="noopener noreferrer">
                     <Button icon={<ExternalLink size={13} />}>View on GitHub</Button>

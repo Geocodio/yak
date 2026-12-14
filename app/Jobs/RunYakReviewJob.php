@@ -440,7 +440,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // $task->branch_name (which other jobs mutate for push flows).
         $localBranch = "yak-review/pr-{$prNumber}";
 
-        $sandbox->injectGitCredentials($containerName, $repository);
+        $sandbox->injectGitCredentials($containerName, $repository, needsWrite: false);
 
         // Fetch the exact base recorded at intake, not a moving branch or
         // the potentially stale base branch inside the sandbox snapshot.

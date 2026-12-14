@@ -9,6 +9,8 @@ export type RepositorySummary = {
     currentBaseVersion: number;
     isActive: boolean;
     isDefault: boolean;
+    isPublic: boolean;
+    isVisibilityUnknown: boolean;
     tasksTotal: number;
     tasks7d: number;
     prReviewEnabled: boolean;

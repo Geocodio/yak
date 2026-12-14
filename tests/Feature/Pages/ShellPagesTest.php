@@ -201,3 +201,15 @@ it('saves the answers of the command palette search', function (): void {
 
     SavedPage::matches('shell/palette', $this->get('/'), array_map(fn (string $query): string => route('palette.search', ['query' => $query]), ['invoice', 'legacy', 'website', 'importer', 'alpha', 'beta', 'gamma']));
 });
+
+it('marks the rows of a thread under public repo limits in the thread list and the thread log', function (): void {
+    Repository::factory()->public()->create(['slug' => 'acme/cli']);
+    Thread::factory()->create(['public_id' => 'public01', 'title' => 'Public work', 'repo' => 'acme/cli', 'has_public_repo_limits' => true, 'created_by_user_id' => $this->jane->id]);
+    Thread::factory()->create(['public_id' => 'privat01', 'title' => 'Private work', 'repo' => 'acme/app', 'created_by_user_id' => $this->jane->id]);
+    $this->actingAs($this->jane);
+
+    $list = collect($this->getJson(route('threads.list', ['filter' => 'everyone']))->assertOk()->json('threads'))->mapWithKeys(fn (array $row): array => [$row['id'] => $row['isPublic']]);
+    expect($list->all())->toEqual(['public01' => true, 'privat01' => false]);
+
+    $this->get(route('threads.log'))->assertInertia(fn ($page) => $page->where('rows.data', fn ($rows) => collect($rows)->mapWithKeys(fn (array $row): array => [$row['id'] => $row['isPublic']])->sortKeys()->all() === ['privat01' => false, 'public01' => true]));
+});

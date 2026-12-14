@@ -131,19 +131,25 @@
                 "slug": "acme/app",
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/api",
                 "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             },
             {
                 "slug": "acme/site",
                 "name": "At Quia",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             }
         ],
         "picker": {

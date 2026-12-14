@@ -89,7 +89,7 @@ class EnqueuePrReview
 
     /**
      * A pull request is reviewed only when its head is a branch of the base
-     * repository and its author is a bot or a person allowed to start Yak.
+     * repository and its author is a person allowed to start Yak, or a bot when the repo is private.
      *
      * @param  array<string, mixed>  $pr
      */
@@ -102,6 +102,10 @@ class EnqueuePrReview
         $author = (array) ($pr['user'] ?? []);
         $login = (string) ($author['login'] ?? '');
         $isBot = ($author['type'] ?? null) === 'Bot' || str_ends_with($login, '[bot]');
+
+        if ($isBot && $repository->isPublicOnGitHub()) {
+            return 'a bot pull request in a public repo is not reviewed';
+        }
 
         if (! $isBot && ! app(AllowedPeople::class)->permits($repository->github_full_name, $author)) {
             return 'the author is not a linked Yak user and has no write access';

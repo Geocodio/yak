@@ -322,6 +322,8 @@ export type ThreadPageData = {
     brief: { text: string; kind: string; model: string | null; startedAt: string; branch: string | null } | null;
     teleport: TeleportData;
     publishWarning: boolean;
+    /** Present only when the thread works in a public repo; mirrors `App\Http\Resources\PublicRepoLimitsData`. */
+    publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
     walkthrough: ThreadWalkthrough | null;
     earlierWalkthroughs: EarlierWalkthrough[];
     researchReport: ThreadResearchReport | null;
@@ -648,7 +650,7 @@ export type RepositorySetupState = 'pending' | 'running' | 'ready' | 'failed';
 
 /** Props of the `Threads/New` page; mirrors `App\Http\Controllers\Threads\NewThreadController`. */
 export type NewThreadPageData = {
-    repos: { slug: string; name: string; setupStatus: RepositorySetupState; setupStep: string | null }[];
+    repos: { slug: string; name: string; setupStatus: RepositorySetupState; setupStep: string | null; isPublic: boolean; isVisibilityUnknown: boolean }[];
     picker: {
         accounts: PickerAccount[];
         defaultsByRepo: Record<string, { accountId: number | null; brokenDefaultAccountId: number | null; model: string | null; effort: string | null }>;

@@ -10,12 +10,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
 #[Signature('yak:sync-repository-visibility {--unknown : Only ask about repositories whose visibility is not known yet}')]
-#[Description('Store whether each active repository is public on GitHub')]
+#[Description('Store whether each repository is public on GitHub')]
 class SyncRepositoryVisibilityCommand extends Command
 {
     public function handle(RepositoryVisibility $visibility): int
     {
-        $query = Repository::selectable()->where('is_active', true);
+        $query = Repository::selectable();
 
         if ($this->option('unknown')) {
             $query->whereNull('github_visibility');

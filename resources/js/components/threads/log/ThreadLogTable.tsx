@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Badge, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, Th, Tr, cn } from '@geocodio/console-ui';
 import { ChevronDown } from 'lucide-react';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { formatUsd, formatWhen } from '@/lib/format';
 import { rowLinkHandlers } from '@/lib/visitRow';
@@ -84,6 +85,7 @@ export function ThreadLogTable({ rows, sort, direction, onSort }: { rows: Thread
                         </StackedTd>
                         <StackedTd label="Repo" className="[overflow-wrap:anywhere] font-mono text-[12px] text-muted md:whitespace-nowrap">
                             {row.repo ?? '–'}
+                            {row.isPublic && <PublicRepoBadge iconOnly className="ml-1.5 align-middle" />}
                         </StackedTd>
                         <StackedTd label="Pull request" className="whitespace-nowrap text-[12px]">
                             <PullRequestCell row={row} />
