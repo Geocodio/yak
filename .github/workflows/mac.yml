@@ -1,0 +1,47 @@
+name: Mac
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/quick/**'
+      - 'ios/Packages/YakKit/**'
+      - 'ios/Shared/Uploads/**'
+      - '.github/workflows/mac.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/quick/**'
+      - 'ios/Packages/YakKit/**'
+      - 'ios/Shared/Uploads/**'
+      - '.github/workflows/mac.yml'
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: desktop/quick
+
+jobs:
+  quick:
+    # GitHub's hosted Xcode 27 image. Never register a self-hosted runner under this label: this
+    # workflow runs pull request code, and a self-hosted machine would run it with local access.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_$(cat ../../ios/.xcode-version).app
+      - name: Install tools
+        run: brew install xcodegen
+      - name: Check
+        run: scripts/check.sh
+      - name: Build without signing
+        run: |
+          cp Config.example.xcconfig Config.xcconfig
+          xcodegen generate
+          xcodebuild build -project YakQuick.xcodeproj -scheme YakQuick -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO

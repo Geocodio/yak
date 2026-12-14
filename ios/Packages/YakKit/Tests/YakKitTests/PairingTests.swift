@@ -45,6 +45,10 @@ private actor Gate {
 private let address = URL(string: "https://yak.example.com")!
 private let device = DeviceDescription(name: "Phone", model: "iPhone", osVersion: "27.0", appVersion: "1.0")
 private let instanceOK = #"{"yak":true,"name":"Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true}}"#
+private let instanceWithMac =
+    #"{"yak":true,"name":"Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true},"macApp":true}"#
+private let deviceCodeOK =
+    #"{"device_code":"dc","user_code":"UC","verification_url":"https://yak.example.com/d","verification_url_complete":"https://yak.example.com/d?c=UC","expires_in":600,"interval":5}"#
 private let pairOK =
     #"{"token":"yakdev_secret","device":{"id":"d1","name":"Phone","kind":"phone"},"user":{"id":1,"name":"Sam","email":"s@example.com"}}"#
 private let meOK = """
@@ -67,7 +71,7 @@ private struct Harness {
     let clientSleeps: SleepRecorder
     let pairing: Pairing
 
-    init(_ routes: [String: [FakeTransport.Result]]) {
+    init(_ routes: [String: [FakeTransport.Result]], platform: AppPlatform = .phone) {
         transport = RoutedTransport(routes)
         store = InstanceStore(defaults: MemoryDefaults(), tokens: tokens, now: { Date() })
         let sleeps = SleepRecorder()
@@ -81,7 +85,7 @@ private struct Harness {
                     baseURL: $0, token: nil, transport: transport, appVersion: "1.0", systemDescription: "test",
                     sleep: { await clientSleeps.record($0) })
             },
-            instances: store, sleep: { await sleeps.record($0) })
+            instances: store, sleep: { await sleeps.record($0) }, platform: platform)
     }
 }
 
@@ -348,5 +352,44 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
     @Test func deniedIsReported() async {
         let harness = Harness(["device/token": [refusal("access_denied")]])
         await #expect(throws: PairingProblem.denied) { try await harness.pairing.waitForApproval(flow()) }
+    }
+
+    @Test func macPairingNeedsMacSupport() async {
+        let harness = Harness(["instance": [.json(200, instanceOK)]], platform: .mac)
+        await #expect(throws: PairingProblem.serverTooOld) { try await harness.pairing.check(address) }
+        let refused = Harness(
+            ["instance": [.json(200, instanceOK.replacingOccurrences(of: "}}", with: #"},"macApp":false}"#))]],
+            platform: .mac)
+        await #expect(throws: PairingProblem.serverTooOld) { try await refused.pairing.check(address) }
+    }
+
+    @Test func macPairingAcceptsAServerWithMacSupportAndSendsTheMacKind() async throws {
+        let harness = Harness(
+            ["instance": [.json(200, instanceWithMac)], "device/code": [.json(200, deviceCodeOK)]], platform: .mac)
+        _ = try await harness.pairing.startDeviceFlow(address: address, device: device)
+        let body = try #require(await harness.transport.bodies["device/code"]?.first)
+        let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent["kind"] == "mac")
+    }
+
+    @Test func phonePairingSendsNoMacKind() async throws {
+        let harness = Harness(["instance": [.json(200, instanceOK)], "device/code": [.json(200, deviceCodeOK)]])
+        _ = try await harness.pairing.startDeviceFlow(address: address, device: device)
+        let body = try #require(await harness.transport.bodies["device/code"]?.first)
+        let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent["kind"] == nil)
+        #expect(sent["name"] == "Phone")
+    }
+
+    @Test func instanceAndMeReadTheMacFields() throws {
+        let info = try JSONDecoder().decode(InstanceInfo.self, from: Data(instanceWithMac.utf8))
+        #expect(info.macApp == true)
+        let plain = try JSONDecoder().decode(InstanceInfo.self, from: Data(instanceOK.utf8))
+        #expect(plain.macApp == nil)
+        let withPreviews = meOK.replacingOccurrences(
+            of: #""features":{}"#, with: #""features":{},"previews":{"hostSuffix":"preview.example.test"}"#)
+        let me = try JSONDecoder().decode(Me.self, from: Data(withPreviews.utf8))
+        #expect(me.previews?.hostSuffix == "preview.example.test")
+        #expect(try JSONDecoder().decode(Me.self, from: Data(meOK.utf8)).previews == nil)
     }
 }

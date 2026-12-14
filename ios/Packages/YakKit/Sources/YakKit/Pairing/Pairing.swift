@@ -37,6 +37,9 @@ public struct PendingDeviceFlow: Sendable {
     }
 }
 
+/// The app that pairs. A Mac app also needs a server that signs it in.
+public enum AppPlatform: Sendable { case phone, mac }
+
 /// Pairs this phone with an instance, by pairing code or by the device flow, and stores the result.
 public actor Pairing {
     /// How much a `slow_down` answer adds to the polling interval.
@@ -46,11 +49,13 @@ public actor Pairing {
     private let makeClient: @Sendable (URL) -> APIClient
     private let instances: InstanceStore
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let platform: AppPlatform
 
     public init(
         makeClient: @escaping @Sendable (URL) -> APIClient, instances: InstanceStore,
-        sleep: @escaping @Sendable (Duration) async throws -> Void
+        sleep: @escaping @Sendable (Duration) async throws -> Void, platform: AppPlatform = .phone
     ) {
+        self.platform = platform
         self.makeClient = makeClient
         self.instances = instances
         self.sleep = sleep
@@ -63,6 +68,7 @@ public actor Pairing {
         guard info.yak else { throw .notYak }
         guard info.api.current >= ClientProtocol.minimumServer else { throw .serverTooOld }
         guard info.api.min <= ClientProtocol.current else { throw .appTooOld }
+        if platform == .mac, info.macApp != true { throw .serverTooOld }
         return info
     }
 
@@ -111,7 +117,7 @@ public actor Pairing {
             let code = try await makeClient(address).send(
                 .startDeviceFlow(
                     name: device.name, model: device.model, osVersion: device.osVersion,
-                    appVersion: device.appVersion))
+                    appVersion: device.appVersion, kind: platform == .mac ? "mac" : nil))
             return PendingDeviceFlow(instance: info, url: address, code: code)
         } catch { throw PairingProblem(error) }
     }
