@@ -52,8 +52,7 @@ final readonly class ApiRequestInput
      */
     public static function fromArray(array $data): self
     {
-        $method = self::text($data['method'] ?? null, 'The method');
-        $method = strtoupper($method);
+        $method = is_string($data['method'] ?? null) ? strtoupper($data['method']) : '';
 
         if (! in_array($method, self::METHODS, true)) {
             throw new ApiRequestRefused('The method must be GET, POST, PUT, PATCH or DELETE.');
@@ -61,7 +60,7 @@ final readonly class ApiRequestInput
 
         [$path, $queryParameters] = self::splitPath($data['path'] ?? null);
 
-        $parameters = [...$queryParameters, ...self::rows($data['parameters'] ?? [], 'parameter')];
+        $parameters = [...$queryParameters, ...self::rows($data['parameters'] ?? [], 'parameter', count($queryParameters))];
         $headers = self::rows($data['headers'] ?? [], 'header');
 
         if (count($parameters) > self::MAXIMUM_ROWS) {
@@ -228,6 +227,10 @@ final readonly class ApiRequestInput
 
             [$name, $value] = array_pad(explode('=', $piece, 2), 2, '');
 
+            if (urldecode($name) === '') {
+                continue;
+            }
+
             $parameters[] = self::row(
                 ['name' => urldecode($name), 'value' => urldecode($value), 'isOn' => true],
                 'parameter',
@@ -241,17 +244,28 @@ final readonly class ApiRequestInput
     /** Encodes what a URL path cannot hold and keeps existing percent signs and placeholders. */
     private static function encodePath(string $path): string
     {
-        $parts = preg_split('/(\{[A-Za-z0-9_.-]+\})/', $path, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [];
+        $parts = preg_split('/(\{[A-Za-z0-9_.-]+\})/', $path, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+
+        if ($parts === false) {
+            throw new ApiRequestRefused('The path could not be read.');
+        }
+
         $encoded = '';
 
         foreach ($parts as $part) {
             $isPlaceholder = preg_match('/\A\{[A-Za-z0-9_.-]+\}\z/D', $part) === 1;
 
-            $encoded .= $isPlaceholder ? $part : preg_replace_callback(
+            $encodedPart = $isPlaceholder ? $part : preg_replace_callback(
                 '/[^A-Za-z0-9\-._~!$&\'()*+,;=:@\/%]/',
                 fn (array $match): string => rawurlencode($match[0]),
                 $part,
             );
+
+            if ($encodedPart === null) {
+                throw new ApiRequestRefused('The path could not be read.');
+            }
+
+            $encoded .= $encodedPart;
         }
 
         return $encoded;
@@ -260,7 +274,7 @@ final readonly class ApiRequestInput
     /**
      * @return list<array{name: string, value: string, isOn: bool}>
      */
-    private static function rows(mixed $rows, string $kind): array
+    private static function rows(mixed $rows, string $kind, int $offset = 0): array
     {
         if (! is_array($rows)) {
             throw new ApiRequestRefused("The {$kind}s must be a list.");
@@ -273,7 +287,7 @@ final readonly class ApiRequestInput
         $result = [];
 
         foreach (array_values($rows) as $index => $row) {
-            $result[] = self::row($row, $kind, $index + 1);
+            $result[] = self::row($row, $kind, $offset + $index + 1);
         }
 
         return $result;
@@ -307,20 +321,30 @@ final readonly class ApiRequestInput
             throw new ApiRequestRefused("{$label} value can be at most 8 KB.");
         }
 
+        if ($kind === 'header') {
+            if (preg_match('/[\x00-\x1f\x7f]/', $name) === 1) {
+                throw new ApiRequestRefused("{$label} name cannot hold control characters.");
+            }
+
+            if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $value) === 1) {
+                throw new ApiRequestRefused("{$label} value cannot hold line breaks, null bytes or other control characters.");
+            }
+        }
+
         if ($isOn) {
             if ($name === '') {
                 throw new ApiRequestRefused("{$label} needs a name.");
             }
 
             if ($kind === 'header') {
-                self::assertSendableHeader($label, $name, $value);
+                self::assertSendableHeader($label, $name);
             }
         }
 
         return ['name' => $name, 'value' => $value, 'isOn' => $isOn];
     }
 
-    private static function assertSendableHeader(string $label, string $name, string $value): void
+    private static function assertSendableHeader(string $label, string $name): void
     {
         if (preg_match('/\A[!#$%&\'*+.^_`|~0-9A-Za-z-]+\z/D', $name) !== 1) {
             throw new ApiRequestRefused("{$label} name can only hold letters, digits and these characters: ! # $ % & ' * + - . ^ _ ` | ~");
@@ -328,10 +352,6 @@ final readonly class ApiRequestInput
 
         if (in_array(strtolower($name), self::FORBIDDEN_HEADERS, true)) {
             throw new ApiRequestRefused("The {$name} header is set by Yak and cannot be used.");
-        }
-
-        if (preg_match('/[\r\n\x00]/', $value) === 1) {
-            throw new ApiRequestRefused("{$label} value cannot hold line breaks or null bytes.");
         }
     }
 

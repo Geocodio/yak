@@ -82,10 +82,10 @@ it('refuses a header name or value that cannot be sent', function (string $name,
     'content-length' => ['content-length', '1', 'set by Yak'],
     'Transfer-Encoding' => ['Transfer-Encoding', 'x', 'set by Yak'],
     'CONNECTION' => ['CONNECTION', 'x', 'set by Yak'],
-    'name line break' => ["X-A\r\nB", 'x', 'name can only hold'],
-    'name trailing newline' => ["X-A\n", 'x', 'name can only hold'],
+    'name line break' => ["X-A\r\nB", 'x', 'control characters'],
+    'name trailing newline' => ["X-A\n", 'x', 'control characters'],
     'name space' => ['X A', 'x', 'name can only hold'],
-    'name tab' => ["X\tA", 'x', 'name can only hold'],
+    'name tab' => ["X\tA", 'x', 'control characters'],
     'name colon' => ['X:A', 'x', 'name can only hold'],
     'name non-ASCII' => ['X-é', 'x', 'name can only hold'],
     'value line break' => ['X-A', "a\r\nb", 'line breaks'],
@@ -101,9 +101,30 @@ it('lets a refused header that is off be stored', function () {
         ->and($input->headers[0]['isOn'])->toBeFalse();
 });
 
+it('refuses control characters in a header that is off', function (string $name, string $value) {
+    expect(fn () => apiInput(['headers' => [row($name, $value, false)]]))->toThrow(ApiRequestRefused::class, 'control characters');
+})->with([
+    'name line break' => ["X\r\nY", ''],
+    'value line break' => ['X', "a\r\nb"],
+    'value null' => ['X', "a\0b"],
+    'value delete' => ['X', "a\x7fb"],
+]);
+
+it('allows a tab in a header value', function () {
+    expect(apiInput(['headers' => [row('X-A', "a\tb")]])->headers[0]['value'])->toBe("a\tb");
+});
+
+it('drops an empty query piece', function (string $query) {
+    expect(apiInput(['path' => '/a?' . $query])->parameters)->toBe([row('k', '1')]);
+})->with(['=5&k=1', '&=&k=1', 'k=1&=']);
+
+it('numbers rows in the merged list', function () {
+    expect(fn () => apiInput(['path' => '/a?x=1', 'parameters' => [row('')]]))->toThrow(ApiRequestRefused::class, 'Parameter 2 needs a name');
+});
+
 it('refuses a method outside the list and a missing one', function (mixed $method) {
-    expect(fn () => ApiRequestInput::fromArray(['method' => $method, 'path' => '/a']))->toThrow(ApiRequestRefused::class);
-})->with(['TRACE', 'OPTIONS', '', null, [['GET']]]);
+    expect(fn () => ApiRequestInput::fromArray(['method' => $method, 'path' => '/a']))->toThrow(ApiRequestRefused::class, 'The method must be GET, POST, PUT, PATCH or DELETE.');
+})->with(['TRACE', 'OPTIONS', '', null, [['GET']], 5]);
 
 it('accepts a method in any case', function () {
     expect(apiInput(['method' => 'post'])->method)->toBe('POST');
