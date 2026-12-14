@@ -71,6 +71,7 @@ class ThreadCommands
         }
 
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
+        $connections = app(ThreadConnections::class)->startLine($thread);
 
         $this->send($thread, [
             'type' => 'start_runner',
@@ -86,7 +87,7 @@ class ThreadCommands
                 'cwd' => $workingDirectory,
                 'additionalDirectories' => ThreadRepositoryPrompt::extraDirectories($thread),
                 'mcpServers' => (object) [],
-                'connections' => $thread->hasPublicRepoLimits() ? [] : app(ThreadConnections::class)->startLine($thread),
+                'connections' => $thread->hasPublicRepoLimits() ? [] : $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
                 'settingSources' => $this->settingSourcesFor($thread),
                 'resume' => $resumeSessionId,
@@ -110,6 +111,7 @@ class ThreadCommands
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
+            'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
         ])->save();
     }
 
