@@ -10,6 +10,7 @@ use App\Http\Resources\RepositorySettingsData;
 use App\Http\Resources\RepositorySummaryData;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -33,7 +34,7 @@ class RepositoryController extends Controller
         ]);
     }
 
-    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup): RedirectResponse
+    public function store(SaveRepositoryRequest $request, ApplyPrReviewToOpenPulls $applyPrReview, DispatchRepositorySetupTask $dispatchSetup, RepositoryVisibility $visibility): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -54,6 +55,10 @@ class RepositoryController extends Controller
         }
 
         $repository = Repository::create($data);
+
+        if ($selectedGithubRepo !== '') {
+            $visibility->ensureKnown($repository);
+        }
 
         $dispatchSetup($repository, $request->user());
 

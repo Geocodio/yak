@@ -90,6 +90,8 @@ for i in $(seq 1 30); do
 done
 
 php artisan migrate --force --no-interaction
+# Learn which repositories are public right away; a GitHub outage must not stop the container.
+php artisan yak:sync-repository-visibility --unknown --no-interaction || true
 php artisan route:cache --no-interaction
 php artisan view:cache --no-interaction
 

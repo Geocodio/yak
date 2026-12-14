@@ -36,6 +36,7 @@ use App\Models\YakTask;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\CiCheckDetails;
@@ -1234,7 +1235,7 @@ class WebhookController extends Controller
     {
         $action = (string) $request->input('action');
 
-        if (! in_array($action, ['renamed', 'transferred'], true)) {
+        if (! in_array($action, ['renamed', 'transferred', 'publicized', 'privatized'], true)) {
             return response()->json(['ok' => true, 'skipped' => "unhandled repository action: {$action}"]);
         }
 
@@ -1242,6 +1243,12 @@ class WebhookController extends Controller
 
         if ($repository === null) {
             return response()->json(['ok' => true, 'skipped' => 'repo not registered']);
+        }
+
+        if (in_array($action, ['publicized', 'privatized'], true)) {
+            app(RepositoryVisibility::class)->refresh($repository);
+
+            return response()->json(['ok' => true, 'updated' => true]);
         }
 
         $newFullName = (string) $request->input('repository.full_name');

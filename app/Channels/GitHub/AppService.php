@@ -232,6 +232,24 @@ class AppService
     }
 
     /**
+     * The `visibility` of a repository (`public`, `private` or `internal`); `private` when GitHub
+     * does not say, null when GitHub does not answer.
+     */
+    public function getRepositoryVisibility(int $installationId, string $repoSlug): ?string
+    {
+        $response = $this->installationClient($installationId, isTimeBounded: true)
+            ->get("https://api.github.com/repos/{$repoSlug}");
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        $visibility = $response->json('visibility');
+
+        return is_string($visibility) ? $visibility : 'private';
+    }
+
+    /**
      * Render GitHub-flavoured Markdown in a repository's context. Images
      * uploaded to a private repository appear in the result as signed
      * `private-user-images` URLs that load without a GitHub session for

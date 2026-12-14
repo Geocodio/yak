@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\DataTransferObjects\RepositorySettings;
+use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Services\RepositoryConfig;
@@ -38,6 +39,7 @@ use InvalidArgumentException;
  * @property int $current_template_version
  * @property int|null $sandbox_base_version
  * @property string|null $sandbox_base_extras_hash
+ * @property GitHubVisibility|null $github_visibility
  * @property bool $is_default
  * @property bool $is_workspace
  * @property bool $is_active
@@ -141,6 +143,7 @@ class Repository extends Model
         return [
             'build_credentials' => 'encrypted:array',
             'approval_checked_at' => 'immutable_datetime',
+            'github_visibility' => GitHubVisibility::class,
             'is_default' => 'boolean',
             'is_workspace' => 'boolean',
             'is_active' => 'boolean',
@@ -356,6 +359,19 @@ class Repository extends Model
         }
 
         return $byName;
+    }
+
+    /**
+     * Whether anyone on the internet can read this repository, by the stored value only.
+     * An unknown value counts as public; the workspace has no GitHub repository and never does.
+     */
+    public function isPublicOnGitHub(): bool
+    {
+        if ($this->is_workspace) {
+            return false;
+        }
+
+        return $this->github_visibility === null || $this->github_visibility === GitHubVisibility::Public;
     }
 
     public function githubUrl(): ?string
