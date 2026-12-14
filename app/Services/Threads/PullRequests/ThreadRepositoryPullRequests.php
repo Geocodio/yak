@@ -78,7 +78,7 @@ class ThreadRepositoryPullRequests
             }
 
             $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
-        });
+        }, $row->repo);
 
         if ($push === null) {
             return;

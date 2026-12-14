@@ -190,7 +190,7 @@ class TeleportUpCompleter
                 $lockedThread->forceFill(['claude_account_id' => $account->id, 'model' => $resolved->model, 'effort' => $resolved->effort]);
             }
 
-            $primary = $validated['repos'][0];
+            $primary = $this->entryOfThreadRepo($lockedThread, $validated['repos']);
             $lockedThread->branch ??= $primary['branch'] ?? null;
             $lockedThread->save();
 
@@ -211,6 +211,19 @@ class TeleportUpCompleter
 
             return true;
         });
+    }
+
+    /**
+     * The entry for the repository that the thread works in, found by name whatever its place in the list.
+     *
+     * @param  list<array<string, mixed>>  $repos
+     * @return array<string, mixed>|null
+     */
+    private function entryOfThreadRepo(Thread $thread, array $repos): ?array
+    {
+        $names = array_filter([strtolower($thread->repo), strtolower((string) Repository::query()->where('slug', $thread->repo)->value('github_full_name'))]);
+
+        return array_find($repos, fn (array $entry): bool => in_array(strtolower((string) $entry['repo']), $names, true));
     }
 
     private function startTurn(Thread $thread, Teleport $teleport, string $prompt): bool

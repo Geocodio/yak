@@ -166,7 +166,7 @@ class TeleportDownPreparer
             $teleport->progressStep(TeleportStep::Push, 'running', "pushing {$repository->repo}");
 
             if ($repository->role === RepositoryRole::Primary) {
-                $this->pushedBranches->ensure($thread, $repository->sandbox_path, (string) $repository->branch);
+                $this->pushedBranches->ensure($thread, $repository->sandbox_path, (string) $repository->branch, $repository->repo);
                 $head = trim($this->sandboxes->exec($thread, ['git', '-C', $repository->sandbox_path, 'rev-parse', 'HEAD'])->output());
 
                 if ($head === '') {
@@ -180,7 +180,7 @@ class TeleportDownPreparer
 
             try {
                 $made[$repository->repo] = $this->repositoryWip->preserve($thread, $repository)->committed;
-                $this->pushedBranches->ensure($thread, $repository->sandbox_path, (string) $repository->branch);
+                $this->pushedBranches->ensure($thread, $repository->sandbox_path, (string) $repository->branch, $repository->repo);
             } catch (SandboxCommandFailed $exception) {
                 $made[$repository->repo] = false;
                 $failures[$repository->repo] = ['code' => str_starts_with($exception->getMessage(), 'WIP push') ? 'push_failed' : 'wip_failed', 'message' => $exception->getMessage()];

@@ -4,6 +4,7 @@ namespace App\Services\Threads\PublicRepos;
 
 use App\Enums\RepositoryRole;
 use App\Models\Repository;
+use App\Models\Thread;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,6 +22,14 @@ class RepositoryMix
 
     public const AUTOMATION_CHECK = 'An automation on a public repo cannot check a connection.';
 
+    /**
+     * Whether a sub-thread was refused because its limited parent works in another repo.
+     */
+    public static function isRefusedSubThread(Thread $thread): bool
+    {
+        return $thread->isChild() && $thread->hasPublicRepoLimits() && $thread->repo !== Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->value('repo');
+    }
+
     public static function publicChanges(string $repo): string
     {
         return "{$repo} is public on GitHub. Add it with role context to read it, and give its work to a sub-thread.";
@@ -37,7 +46,21 @@ class RepositoryMix
      */
     public function isPublic(string $slug): bool
     {
-        return Repository::query()->where('slug', $slug)->first()?->isPublicOnGitHub() === true;
+        return in_array($slug, $this->publicOf([$slug]), true);
+    }
+
+    /**
+     * The slugs among `$slugs` that count as public, found with one query.
+     *
+     * @param  array<int, string>  $slugs
+     * @return list<string>
+     */
+    public function publicOf(array $slugs): array
+    {
+        return array_values(Repository::query()->whereIn('slug', array_values(array_unique($slugs)))->get()
+            ->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
+            ->pluck('slug')
+            ->all());
     }
 
     /**
@@ -61,10 +84,11 @@ class RepositoryMix
     public function arrange(string $primary, array $extras): array
     {
         $entries = [['repo' => $primary, 'role' => RepositoryRole::Primary->value], ...$extras];
+        $publicSlugs = $this->publicOf(array_column($entries, 'repo'));
         $isPublic = [];
 
         foreach ($entries as $entry) {
-            $isPublic[$entry['repo']] = $this->isPublic($entry['repo']);
+            $isPublic[$entry['repo']] = in_array($entry['repo'], $publicSlugs, true);
         }
 
         $publicCount = count(array_filter($isPublic));

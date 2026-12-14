@@ -170,6 +170,13 @@ class AutomationRunner
 
         $thread = $previous->thread;
 
+        // A run goes on only in a thread that works in the repository of the automation as it is now, and what a check
+        // read never reaches a thread with limits or one that lost its private access.
+        if ($thread !== null && ($thread->repo !== ($automation->repository ?? Repository::workspace()->slug)
+            || ($automation->check !== null && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
+            return null;
+        }
+
         // What an automation on a personal account reads stays with its person.
         if ($automation->is_private && $thread?->isPrivate() !== true) {
             return null;

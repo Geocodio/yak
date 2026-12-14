@@ -44,6 +44,15 @@ class ThreadRepositoryRoles
             throw new RepositoryRoleBlocked('Close the pull request first, then make this repo context only.');
         }
 
+        return $this->demote($repository);
+    }
+
+    /**
+     * Makes a repository context only whatever it did before, for one that became public: its pull request, if
+     * it has one, stays where it is.
+     */
+    public function demote(ThreadRepository $repository): ThreadRepository
+    {
         $repository->update(['role' => RepositoryRole::Context, 'branch' => null, 'merge_position' => null]);
 
         $this->syncStoredDiff($repository);

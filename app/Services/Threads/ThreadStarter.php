@@ -71,8 +71,9 @@ class ThreadStarter
         ?int $automationRunId = null,
         ?Thread $follows = null,
     ): Thread {
+        $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
-        $this->assertExtrasAllowed($repo, $extraRepositories);
+        $this->assertExtrasAllowed($repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
 
         $resolved = $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);
 
@@ -174,11 +175,20 @@ class ThreadStarter
 
     /**
      * @param  list<array{repo: string, role: string}>  $extraRepositories
+     * @param  string|null  $promoted  the extra that arranging made the primary, checked like any repo a person picks
      */
-    private function assertExtrasAllowed(string $primary, array $extraRepositories): void
+    private function assertExtrasAllowed(string $primary, array $extraRepositories, ?string $promoted = null): void
     {
         $seen = [$primary];
         $deadline = hrtime(true) + self::ACCESS_CHECK_BUDGET_SECONDS * 1_000_000_000;
+
+        if ($promoted !== null) {
+            $reason = $this->access->check($promoted)->reason;
+
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['repos' => $reason]);
+            }
+        }
 
         foreach ($extraRepositories as $index => $extra) {
             if (in_array($extra['repo'], $seen, true)) {

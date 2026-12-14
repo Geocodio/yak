@@ -42,7 +42,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 
         $branch = $row->branch;
 
-        ThreadPublishGuard::publish($thread, fn () => $this->open($github, $sync, $thread, $row, $branch));
+        ThreadPublishGuard::publish($thread, fn () => $this->open($github, $sync, $thread, $row, $branch), $row->repo);
     }
 
     private function open(GitHubAppService $github, ThreadPullRequestSync $sync, Thread $thread, ThreadRepository $row, string $branch): void

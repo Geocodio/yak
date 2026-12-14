@@ -17,6 +17,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\HeldWork;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\SandboxCapacity;
@@ -66,7 +67,9 @@ final class ThreadNoticeData
                 ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository => ['Waiting for repository setup', "Yak is still setting up {$thread->repo}. This thread starts by itself as soon as setup finishes, and your description is saved."],
                 ThreadBlockReason::RepositorySetupFailed => ["Setup failed for {$thread->repo}", 'Yak could not set the repository up, so this thread has not started. Open the repository to see why and re-run setup. This thread starts by itself once setup succeeds.'],
-                ThreadBlockReason::RepositoryBecamePublic => ['Stopped: the repository is public now', str_replace(':repo', $thread->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE)],
+                ThreadBlockReason::RepositoryBecamePublic => RepositoryMix::isRefusedSubThread($thread)
+                    ? ['This sub-thread cannot work here', RepositoryMix::SUB_THREADS_STAY]
+                    : ['Stopped: the repository is public now', str_replace(':repo', $thread->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE)],
                 ThreadBlockReason::CredentialExposure => ['A credential was exposed', 'A secret showed up where it should not, so Yak stopped this thread. Replace the secret and ask an admin to check the thread before it continues.'],
                 ThreadBlockReason::RestoreFailed => ['Rebuilding the sandbox stopped' . ($failedIndex !== false ? ' at step ' . ($failedIndex + 1) : ''), 'Your message is saved. Yak reads it once the sandbox is back.'],
             };

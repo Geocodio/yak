@@ -18,6 +18,7 @@ use App\Services\Telemetry\Sinks\DatabaseSink;
 use App\Services\Telemetry\Sinks\NullSink;
 use App\Services\Telemetry\Telemetry;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PublicRepos\DemoteExtrasOfPublicRepo;
 use App\Services\Threads\PublicRepos\DestroyPreviewsOfPublicRepo;
 use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
 use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
@@ -122,6 +123,7 @@ class AppServiceProvider extends ServiceProvider
         Blade::anonymousComponentNamespace('layouts', 'layouts');
 
         Event::listen(RepositoryBecamePublic::class, StopThreadsOfPublicRepo::class);
+        Event::listen(RepositoryBecamePublic::class, DemoteExtrasOfPublicRepo::class);
         Event::listen(RepositoryBecamePublic::class, RenewTokensOfPrivateThreads::class);
         Event::listen(RepositoryBecamePublic::class, DestroyPreviewsOfPublicRepo::class);
         Event::listen(RepositoryKnownNotPublic::class, StartQueuesOfKnownRepo::class);

@@ -60,9 +60,6 @@ class Teleports
     private function beginUpLocked(Device $device, array $validated): array
     {
         $repositories = $this->resolveRepositories($validated['repos']);
-        $arranged = $this->creator->arrange($validated['repos'], $repositories);
-        $validated['repos'] = $arranged['requested'];
-        $repositories = $arranged['repositories'];
 
         $existing = $this->threadForSession($validated['session_id']);
 
@@ -71,6 +68,17 @@ class Teleports
         }
 
         $thread = $existing === null || $existing->status === ThreadStatus::Closed ? null : Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($existing->id);
+
+        $ordered = $thread === null
+            ? $this->creator->arrange($validated['repos'], $repositories)
+            : $this->creator->primaryFirst($thread, $validated['repos'], $repositories);
+
+        if ($thread === null) {
+            $this->assertNewThreadMayHold($existing, $repositories[0], $ordered['repositories'][0]);
+        }
+
+        $validated['repos'] = $ordered['requested'];
+        $repositories = $ordered['repositories'];
 
         if ($thread !== null) {
             $open = $thread->openTeleport();
@@ -83,8 +91,11 @@ class Teleports
                 throw $this->inProgress($open);
             }
 
-            $this->assertRepositoriesFit($thread, $validated['repos'], $repositories);
             $this->assertDeviceMayUp($thread, $device, $validated, $repositories[0]);
+
+            $ordered = $this->creator->arrangeForThread($thread, $validated['repos'], $repositories);
+            $validated['repos'] = $ordered['requested'];
+            $repositories = $ordered['repositories'];
         } else {
             $this->assertNoOpenTeleportForSession($device, $validated['session_id']);
         }
@@ -250,19 +261,17 @@ class Teleports
     }
 
     /**
-     * A thread keeps the repository it started in. A limited thread has no other repository.
-     *
-     * @param  list<array<string, mixed>>  $requested
-     * @param  array<int, Repository>  $repositories
+     * A thread made for an upload holds only repositories that Yak works in. A session that an earlier thread without
+     * limits worked in may hold private work, so no public repository becomes the primary of the new thread.
      */
-    private function assertRepositoriesFit(Thread $thread, array $requested, array $repositories): void
+    private function assertNewThreadMayHold(?Thread $earlier, Repository $requestedPrimary, Repository $primary): void
     {
-        if ($thread->hasPublicRepoLimits() && count($requested) > 1) {
-            throw new TeleportError('validation_failed', RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS, 422);
+        if ($primary->slug !== $requestedPrimary->slug && (! $primary->is_active || $primary->is_workspace)) {
+            throw new TeleportError('repo_not_on_yak', "{$primary->slug} is not set up on Yak.", 422, ['repo' => $primary->slug]);
         }
 
-        if ($repositories[0]->slug !== $thread->repo) {
-            throw new TeleportError('validation_failed', "This thread works in {$thread->repo}. " . RepositoryMix::separateThread($repositories[0]->slug), 422);
+        if ($earlier !== null && ! $earlier->hasPublicRepoLimits() && app(RepositoryMix::class)->isPublic($primary->slug)) {
+            throw new TeleportError('validation_failed', "This session may hold private work and {$primary->slug} is public on GitHub. " . RepositoryMix::separateThread($primary->slug), 422);
         }
     }
 

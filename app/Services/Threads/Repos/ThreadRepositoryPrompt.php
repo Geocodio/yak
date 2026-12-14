@@ -28,7 +28,7 @@ class ThreadRepositoryPrompt
         $listed = $repositories->reject(fn (ThreadRepository $repository): bool => $repository->repo === Repository::WORKSPACE_SLUG);
 
         if ($repositories->count() >= 2) {
-            $sections[] = trim(view('prompts.partials.repositories', ['repositories' => $listed, 'publicRepositories' => $thread->hasPublicRepoLimits() ? [] : $listed->filter(fn (ThreadRepository $repository): bool => app(RepositoryMix::class)->isPublic($repository->repo))->pluck('repo')->all()])->render());
+            $sections[] = trim(view('prompts.partials.repositories', ['repositories' => $listed, 'publicRepositories' => $thread->hasPublicRepoLimits() ? [] : app(RepositoryMix::class)->publicOf($listed->map(fn (ThreadRepository $repository): string => $repository->repo)->values()->all())])->render());
         }
 
         return implode("\n\n", $sections);
