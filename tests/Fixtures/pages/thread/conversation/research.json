@@ -378,10 +378,26 @@
                 "url": "/artifacts/task0001/viewer/research.html",
                 "runId": "1",
                 "afterSequence": 40
+            },
+            {
+                "key": "pull_request_opened",
+                "label": "Pull request",
+                "tone": "ok",
+                "url": "http://www.robel.info/",
+                "runId": "2",
+                "afterSequence": 42
+            },
+            {
+                "key": "research_report",
+                "label": "Research report",
+                "tone": "ok",
+                "url": "/artifacts/task0002/viewer/research.html",
+                "runId": "2",
+                "afterSequence": 42
             }
         ],
         "researchReport": {
-            "title": "Which HTTP client retries idempotent requests",
+            "title": "Which HTTP client retries, with Guzzle added",
             "summary": "Three of the seven clients retry safe methods on their own.",
             "readingTime": "6 min read",
             "figures": [
@@ -390,10 +406,27 @@
                     "value": "7"
                 }
             ],
-            "url": "/artifacts/task0001/viewer/research.html",
-            "writtenAt": "2026-12-13T15:58:51+00:00",
-            "runId": "1",
-            "afterSequence": 40
+            "url": "/artifacts/task0002/viewer/research.html",
+            "writtenAt": "2026-12-14T15:04:20+00:00",
+            "runId": "2",
+            "afterSequence": 42,
+            "earlier": [
+                {
+                    "title": "Which HTTP client retries idempotent requests",
+                    "summary": "Three of the seven clients retry safe methods on their own.",
+                    "readingTime": "6 min read",
+                    "figures": [
+                        {
+                            "label": "Clients",
+                            "value": "7"
+                        }
+                    ],
+                    "url": "/artifacts/task0001/viewer/research.html",
+                    "writtenAt": "2026-12-14T15:04:20+00:00",
+                    "runId": "1",
+                    "afterSequence": 40
+                }
+            ]
         },
         "request": {
             "source": {
@@ -416,11 +449,11 @@
         },
         "progress": null,
         "runDetails": {
-            "runCount": 1,
-            "stepCount": 56,
+            "runCount": 2,
+            "stepCount": 70,
             "attempts": null,
-            "durationSeconds": 835,
-            "costUsd": 0.4852,
+            "durationSeconds": 1331,
+            "costUsd": 1.7733,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:10:00+00:00",
@@ -436,7 +469,7 @@
             "canStop": true,
             "canRetry": false,
             "canCancel": false,
-            "canMove": true,
+            "canMove": false,
             "moveTargets": [],
             "canRequestReview": false,
             "canRetryRender": false
@@ -454,6 +487,21 @@
                 "afterSequence": 40,
                 "durationSeconds": 835,
                 "stepCount": 56,
+                "isRetry": false,
+                "model": "opus",
+                "isActive": true,
+                "startedAt": "2026-03-02T09:10:00+00:00",
+                "requester": null,
+                "steeredBy": [],
+                "stoppedBy": null,
+                "isLatestRun": false,
+                "showsAttribution": false
+            },
+            {
+                "runId": "2",
+                "afterSequence": 42,
+                "durationSeconds": 495,
+                "stepCount": 14,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": true,
@@ -503,7 +551,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "517555aac76605eeb418b8b1eeab432c",
     "sharedProps": [
         "errors",
         "auth",
@@ -1153,9 +1201,34 @@
                         ]
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 41,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 2,
+                        "state": "running"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 42,
+                    "type": "entry",
+                    "data": {
+                        "role": "assistant",
+                        "messageId": "m42",
+                        "blocks": [
+                            {
+                                "type": "text",
+                                "text": "Guzzle is in the report now.",
+                                "html": "<p>Guzzle is in the report now.</p>"
+                            }
+                        ]
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 40,
+            "latestSequence": 42,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -1261,7 +1334,7 @@
             ],
             "parentAccountName": null,
             "usage": {
-                "turnCount": 1,
+                "turnCount": 2,
                 "costUsd": 0,
                 "activeHours": 0.33,
                 "note": "API-equivalent estimate. Subscription accounts are not billed per token."

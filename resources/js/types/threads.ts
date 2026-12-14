@@ -283,8 +283,8 @@ export type ThreadActions = { canStop: boolean; canRetry: boolean; canCancel: bo
 /** `otherOptions` are the active repositories Yak did not offer; the "Another repository" picker lists them. */
 export type RepositoryQuestion = { prompt: string; options: string[]; otherOptions: string[]; selected: string | null; canAnswer: boolean };
 
-/** The newest research report of a thread; mirrors `App\Http\Resources\ThreadResearchReportData`. */
-export type ThreadResearchReport = {
+/** One research report of a thread. */
+export type ResearchReport = {
     title: string;
     summary: string | null;
     readingTime: string | null;
@@ -297,6 +297,9 @@ export type ThreadResearchReport = {
     /** The last thread event of that run. */
     afterSequence: number;
 };
+
+/** The newest research report of a thread and the ones before it, oldest first; mirrors `App\Http\Resources\ThreadResearchReportData`. */
+export type ThreadResearchReport = ResearchReport & { earlier: ResearchReport[] };
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {

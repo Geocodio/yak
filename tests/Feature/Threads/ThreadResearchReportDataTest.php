@@ -87,13 +87,24 @@ it('falls back to the task title when the page is not a report', function () {
     expect(researchReportFor($this->thread))->toMatchArray(['title' => 'Compare retry behaviour', 'summary' => null, 'readingTime' => null, 'figures' => []]);
 });
 
-it('shows the newest report of the thread', function () {
-    researchReport($this->thread, reportHtml('First report'));
+it('shows the newest report of the thread and keeps the earlier ones', function () {
+    [$first, , , $firstSequence] = researchReport($this->thread, reportHtml('First report'));
     [$second] = researchReport($this->thread, reportHtml('Revised report'), ['parent_task_id' => null]);
 
     $report = researchReportFor($this->thread);
 
-    expect($report['title'])->toBe('Revised report')->and($report['url'])->toContain($second->public_id);
+    expect($report['title'])->toBe('Revised report')->and($report['url'])->toContain($second->public_id)
+        ->and($report['earlier'])->toHaveCount(1)
+        ->and($report['earlier'][0])->toMatchArray(['title' => 'First report', 'afterSequence' => $firstSequence])
+        ->and($report['earlier'][0]['url'])->toContain($first->public_id);
+});
+
+it('keeps the report where it was when a follow-up only read it', function () {
+    [$first, , , $firstSequence] = researchReport($this->thread, reportHtml('First report'));
+    researchReport($this->thread, reportHtml('First report'), ['parent_task_id' => $first->id], Artifact::PREVIOUS_REPORT_FILENAME);
+
+    expect(researchReportFor($this->thread))->toMatchArray(['title' => 'First report', 'afterSequence' => $firstSequence, 'earlier' => []])
+        ->and(collect(ThreadMilestonesData::for($this->thread))->where('key', 'research_report'))->toHaveCount(1);
 });
 
 it('has no report for a thread without one', function () {

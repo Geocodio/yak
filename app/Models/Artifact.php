@@ -63,6 +63,11 @@ class Artifact extends Model
     public const string SHARED_ROLE = 'shared';
 
     /**
+     * The copy of the last report that a research follow-up gets to read. It is never a report of that follow-up.
+     */
+    public const string PREVIOUS_REPORT_FILENAME = 'previous-research.html';
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -143,6 +148,17 @@ class Artifact extends Model
     public function scopeShared(Builder $query): Builder
     {
         return $query->where('role', self::SHARED_ROLE);
+    }
+
+    /**
+     * The research reports, without the copies of an earlier report.
+     *
+     * @param  Builder<Artifact>  $query
+     * @return Builder<Artifact>
+     */
+    public function scopeResearchReports(Builder $query): Builder
+    {
+        return $query->where('type', 'research')->where('filename', '!=', self::PREVIOUS_REPORT_FILENAME);
     }
 
     /**

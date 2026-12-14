@@ -487,7 +487,7 @@ class YakTask extends Model
     {
         return Artifact::query()
             ->whereIn('yak_task_id', $this->conversation()->pluck('id'))
-            ->where('type', 'research')
+            ->researchReports()
             ->latest('id')
             ->first();
     }

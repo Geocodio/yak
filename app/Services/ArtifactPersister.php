@@ -274,6 +274,11 @@ class ArtifactPersister
         ?TaskRun $run = null,
     ): ?Artifact {
         $name = $file->getFilename();
+
+        if ($subdir === null && $name === Artifact::PREVIOUS_REPORT_FILENAME) {
+            return null;
+        }
+
         $storagePath = $subdir === null ? "{$task->id}/{$name}" : "{$task->id}/{$subdir}/{$name}";
         $role = $subdir === null ? null : self::SUBDIRECTORY_ROLES[$subdir];
         // A shared file is plain data: a typed row would make an HTML report a research result or start a render for a video.

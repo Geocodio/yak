@@ -19,7 +19,7 @@ export function ResearchReportRow({ report, onShowConversation }: { report: Thre
                         <a href={report.url} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline" data-testid="environment-research-report-open">
                             Open report
                         </a>
-                        <button type="button" onClick={() => showCard('[data-testid="thread-research-report"]', onShowConversation)} className="cursor-pointer text-accent-text hover:underline" data-testid="environment-research-report-show">
+                        <button type="button" onClick={() => showCard('#research-report-latest', onShowConversation)} className="cursor-pointer text-accent-text hover:underline" data-testid="environment-research-report-show">
                             Show in thread
                         </button>
                     </div>
