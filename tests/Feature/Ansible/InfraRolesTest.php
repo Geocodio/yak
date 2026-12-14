@@ -523,3 +523,12 @@ it('keeps apostrophes out of the yak-base install script and the comments of its
     // Ansible refuses a shell task whose quotes do not balance, also when the odd one is in a comment.
     expect(preg_grep("/^\s*#.*'/", explode("\n", $task[1])))->toBe([]);
 });
+
+it('renders one environment line for each dataset login and none when there are none', function () use ($ansibleYaml) {
+    $env = file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2'));
+    $vars = $ansibleYaml('ansible/group_vars/yak.yml');
+
+    expect($vars['yak_dataset_secrets'])->toBe([])
+        ->and($env)->toContain("{% for name, value in (yak_dataset_secrets | default({})).items() %}\nYAK_DATASET_SECRET_{{ name }}={{ value }}\n{% endfor %}")
+        ->and(file_get_contents(base_path('ansible/playbook.yml')))->toContain('yak_dataset_secrets');
+});
