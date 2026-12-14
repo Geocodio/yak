@@ -96,11 +96,38 @@ class StackToolRouter implements YakToolRouter
 
     private function list(Thread $thread): YakToolResult
     {
+        if ($thread->hasPublicRepoLimits()) {
+            return $this->listWithinLimits($thread);
+        }
+
         $lines = array_map(
             fn (array $row): string => "- {$row['name']} ({$row['kind']}, {$row['state']})" . ($row['repo'] === null ? '' : " in {$row['repo']}" . ($row['pullRequestUrl'] === null ? '' : ", {$row['pullRequestUrl']}")) . ($row['latestResult'] === null ? '' : ": {$row['latestResult']}"),
             StackListing::for($thread),
         );
 
         return new YakToolResult(false, implode("\n", $lines));
+    }
+
+    /**
+     * A limited sub-thread sees itself and its parent, by role and never by name. A limited main thread sees the name,
+     * kind and state of each thread of its stack, and no result, repo or pull request.
+     */
+    private function listWithinLimits(Thread $thread): YakToolResult
+    {
+        if ($thread->isChild()) {
+            $parent = Thread::query()->withoutGlobalScopes()->find($thread->parent_thread_id);
+            $lines = ["- this thread ({$thread->kind->value}, " . StackListing::state($thread) . ')'];
+
+            if ($parent !== null) {
+                $lines[] = "- parent ({$parent->kind->value}, " . StackListing::state($parent) . ')';
+            }
+
+            return new YakToolResult(false, implode("\n", $lines));
+        }
+
+        return new YakToolResult(false, implode("\n", array_map(
+            fn (array $row): string => "- {$row['name']} ({$row['kind']}, {$row['state']})",
+            StackListing::for($thread),
+        )));
     }
 }

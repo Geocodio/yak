@@ -38,6 +38,7 @@ class YakPromptBuilder
             'isThread' => $thread !== null,
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,
+            'isLimited' => $thread?->hasPublicRepoLimits() === true,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
         ]);
 
@@ -78,10 +79,14 @@ class YakPromptBuilder
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
         }
 
+        if ($thread->hasPublicRepoLimits()) {
+            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo]));
+        }
+
         return trim($prompt . self::followsSection($thread));
     }
 
-    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. */
+    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. A thread under the limits of a public repo gets none: it cannot read other threads. */
     private static function followsSection(Thread $thread): string
     {
         $followed = $thread->follows_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->follows_thread_id);
@@ -162,7 +167,7 @@ class YakPromptBuilder
             'flaky-test' => self::flakyTestPrompt($metadata, $otherRepositories),
             'ci-failure' => self::ciFailurePrompt($metadata, $otherRepositories),
             'preview-repair' => self::previewRepairPrompt($metadata),
-            'linear' => self::linearFixPrompt($metadata, $task->description ?? '', $otherRepositories),
+            'linear' => self::linearFixPrompt($metadata, $task->description ?? '', $otherRepositories, $task->thread?->hasPublicRepoLimits() === true),
             'research' => self::researchPrompt($task->description ?? ''),
             'slack' => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
             default => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
@@ -179,7 +184,7 @@ class YakPromptBuilder
      */
     private static function otherRepositories(YakTask $task): array
     {
-        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->hasPublicRepoLimits() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
             return [];
         }
 
@@ -508,7 +513,7 @@ class YakPromptBuilder
      * @param  array<string, mixed>  $metadata
      * @param  list<array{slug: string, description: string}>  $otherRepositories
      */
-    private static function linearFixPrompt(array $metadata, string $fallbackBody = '', array $otherRepositories = []): string
+    private static function linearFixPrompt(array $metadata, string $fallbackBody = '', array $otherRepositories = [], bool $isLimited = false): string
     {
         $title = (string) ($metadata['title'] ?? '');
         $description = (string) ($metadata['description'] ?? '');
@@ -524,8 +529,8 @@ class YakPromptBuilder
         return Prompts::render('tasks-linear-fix', [
             'title' => $title,
             'description' => $description,
-            'identifier' => (string) ($metadata['linear_issue_identifier'] ?? ''),
-            'url' => (string) ($metadata['linear_issue_url'] ?? ''),
+            'identifier' => $isLimited ? '' : (string) ($metadata['linear_issue_identifier'] ?? ''),
+            'url' => $isLimited ? '' : (string) ($metadata['linear_issue_url'] ?? ''),
             'instructions' => (string) ($metadata['instructions'] ?? 'Investigate and fix the issue.'),
             'otherRepositories' => $otherRepositories,
         ]);

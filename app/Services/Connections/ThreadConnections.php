@@ -10,7 +10,7 @@ use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Str;
 
 /**
- * The connections a thread's runner offers to the agent.
+ * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none.
  */
 class ThreadConnections
 {
@@ -23,6 +23,10 @@ class ThreadConnections
      */
     public function startLine(Thread $thread): array
     {
+        if ($thread->hasPublicRepoLimits()) {
+            return [];
+        }
+
         app(LinearConnectionRow::class)->ensure();
         $peopleIds = app(ThreadAccess::class)->peopleWhoCanSee($thread)->pluck('id');
 

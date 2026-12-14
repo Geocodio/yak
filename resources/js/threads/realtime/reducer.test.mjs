@@ -113,6 +113,14 @@ test('keeps unknown event types ignored by the reducer', () => {
     assert.equal(state.entries.length, 0);
 });
 
+test('ignores a public_limit event without adding a row', () => {
+    const state = apply(initialEventState(), { sequence: 1, type: 'public_limit', createdAt: at, data: { source: 'a log', needed: 'the last line' } });
+
+    assert.equal(state.lastSequence, 1);
+    assert.equal(state.entries.length, 0);
+    assert.deepEqual(state.actions, []);
+});
+
 test('keeps an agent entry out of the transcript and tracks the agent from its events', () => {
     const agent = { id: 'a1', status: 'running', description: 'Research' };
     const state = apply(

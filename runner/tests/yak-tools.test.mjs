@@ -67,11 +67,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the eighteen Yak tools on a server named yak', () => {
+test('it defines exactly the nineteen Yak tools on a server named yak', () => {
   const { yak } = setup();
   assert.equal(yak.createServer().name, 'yak');
   assert.deepEqual(yak.createServer().instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
+    ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -184,5 +184,14 @@ test('it does not offer the tools that have no answer in this session', () => {
   const names = yak.createServer(['spawn_thread', 'finish_run']).instance.tools.map((entry) => entry.name);
   assert.equal(names.includes('spawn_thread'), false);
   assert.equal(names.includes('finish_run'), false);
-  assert.equal(names.length, 16);
+  assert.equal(names.length, 17);
+});
+
+test('request_details sends its source and need to Yak and is hidden by name', async () => {
+  const { yak, written, byName } = setup();
+  const pending = byName('request_details').handler({ source: 'the staging log', needed: 'the last error' });
+  assert.deepEqual(written, [{ type: 'yak.tool_call', call_id: 'call-1', tool: 'request_details', input: { source: 'the staging log', needed: 'the last error' } }]);
+  yak.resolveToolResult({ call_id: 'call-1', is_error: false, content: 'ok' });
+  await pending;
+  assert.equal(yak.createServer(['request_details']).instance.tools.some((entry) => entry.name === 'request_details'), false);
 });

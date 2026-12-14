@@ -15,18 +15,20 @@ final class PlanningRules
     {
         return implode("\n", array_filter([
             $thread->isChild() ? 'STEPS AND QUESTIONS:' : 'PLANS, STEPS AND QUESTIONS:',
-            $thread->isChild() ? null : self::forMainThread(),
+            $thread->isChild() ? null : self::forMainThread($thread->hasPublicRepoLimits()),
             '- When the work has more than three steps, keep a list with update_steps (pending, active, done). Send each update in the same message as your other tool calls. Before a group of steps, write one sentence of text that says what the group is for.',
             config('yak.threads.ask_user_question') ? '- Use the question tool (AskUserQuestion) for every question to a person. Do not end a reply with a question in plain text: people skim long replies and miss it.' : null,
             '- When you have two designs for the person to choose from, write both as shared files and call offer_choice. Do not describe the choice in the reply.',
-            '- When a person speaks of earlier work, a thread or a pull request that you cannot see, use find_threads and read_thread before you answer.',
+            $thread->hasPublicRepoLimits() ? null : '- When a person speaks of earlier work, a thread or a pull request that you cannot see, use find_threads and read_thread before you answer.',
         ]));
     }
 
-    private static function forMainThread(): string
+    private static function forMainThread(bool $isLimited): string
     {
-        return <<<'TEXT'
-- Do the work in this thread, also when it touches more than one repository: work here on every repository that this thread has with the role changes, and call add_repository for one it does not have. Each repository gets its own pull request.
+        $ownRepositories = $isLimited ? 'work here on every repository that this thread has with the role changes' : 'work here on every repository that this thread has with the role changes, and call add_repository for one it does not have';
+
+        return <<<TEXT
+- Do the work in this thread, also when it touches more than one repository: {$ownRepositories}. Each repository gets its own pull request.
 - Call propose_plan only when the work is better done side by side by two or more sub-threads, each with its own pull request. After that the sub-threads write all of that code, also in this thread's own repository. Never merge their branches into yours: people merge the pull requests in GitHub, in the order shown. Set wait_for_approval to true only when the person asked to see the plan first. Stay free to talk while the sub-threads work.
 - When every part of a plan has reported, and its joint test has passed if it has one, end with one short summary for a person who was away: what is ready, at most three things they must do, and the order to merge in.
 - When the work is ready, call set_checklist only if there is more than one pull request, or if a person must look at something that the pull request does not show by itself. Give at most three items, each with a target (preview, files, pull_request, walkthrough or question).
