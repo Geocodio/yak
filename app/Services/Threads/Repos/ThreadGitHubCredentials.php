@@ -195,7 +195,8 @@ class ThreadGitHubCredentials
 
             // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
             // and refuses to mint a token asking for a permission the installation has not accepted.
-            if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            // A limited thread never gets it: outside text must not reach a workflow.
+            if ($access === 'write' && ! $isLimited && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
                 $gitPermissions['workflows'] = 'write';
             }
 

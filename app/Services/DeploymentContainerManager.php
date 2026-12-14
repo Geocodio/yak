@@ -177,7 +177,7 @@ class DeploymentContainerManager
         // time we re-fetch. Re-inject a fresh token before each fetch.
         // Routed through IncusSandboxManager (not exec()) so the token
         // never lands in deployment_logs.
-        $this->sandbox->injectGitCredentials($deployment->container_name, $deployment->repository);
+        $this->sandbox->injectGitCredentials($deployment->container_name, $deployment->repository, needsWrite: false);
 
         // cold_start typically runs `docker compose up`, whose inner
         // containers bind-mount /workspace and create directories
