@@ -49,7 +49,7 @@ class StackListing
     {
         $text = $thread->result_summary ?? $thread->current_step;
 
-        return $text !== null && $thread->hasPublicRepoLimits() && ! $caller->hasPublicRepoLimits() ? $text . "\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE : $text;
+        return $text === null ? null : StackResultBatcher::marked($thread, $caller, $text);
     }
 
     /**

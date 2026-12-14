@@ -5,6 +5,7 @@ namespace App\Services\Teleport;
 use App\Enums\StackMessageKind;
 use App\Models\StackMessage;
 use App\Models\Thread;
+use App\Services\Stacks\StackResultBatcher;
 use Illuminate\Support\Collection;
 
 /**
@@ -20,8 +21,20 @@ class StackMessageInbox
             'thread_id' => $parent->id,
             'kind' => $kind,
             'from_thread_id' => $from?->id,
-            'text' => mb_substr($text, 0, self::MAX_TEXT),
+            'text' => $this->cut($text),
         ]);
+    }
+
+    /**
+     * The cut keeps the public-repo sentence a marked text ends with.
+     */
+    private function cut(string $text): string
+    {
+        $sentence = "\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE;
+
+        return str_ends_with($text, $sentence)
+            ? mb_substr(substr($text, 0, -strlen($sentence)), 0, self::MAX_TEXT) . $sentence
+            : mb_substr($text, 0, self::MAX_TEXT);
     }
 
     /**
