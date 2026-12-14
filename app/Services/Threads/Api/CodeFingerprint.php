@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -14,43 +15,112 @@ use Throwable;
  * joined with the checkout's path so that swapping two checkouts changes the value. The newest value is kept on the
  * thread, and a change of it is published to the thread page when the thread has API requests.
  *
- * Git runs on a temporary copy of the index and writes into a temporary object directory, so the real index, the
- * working tree and the object store stay as they are, and no lock file of ours can stop the agent's own git. A
- * failure of any kind gives null, and a null never counts as a change.
+ * Git runs on a temporary copy of the index (same modification time, so git's check for files that changed in the
+ * moment of the last index write still works) and writes into a temporary object directory, so the real index, the
+ * working tree and the object store stay as they are, and no lock file of ours can stop the agent's own git. Hooks,
+ * fsmonitor, a split index and every configured filter (git-lfs, or any command) are switched off for our git calls.
+ * A failure of any kind gives null, and a null never counts as a change. One fingerprint runs per thread at a time:
+ * a second one waits a short while for the first and gives null when it does not get its turn.
+ *
+ * Limits: the first value of a thread is stored without an event. A repository inside a checkout that has no commit
+ * makes `git add -A` fail, so the value is null every time and no "code changed" note appears. Changes inside a
+ * nested repository or a submodule are seen only through its HEAD. A huge untracked file can use up the 20 seconds.
+ * Paths with a colon in the alternates of a repository give null. Filters are switched off by name, which needs git
+ * 2.31 for `GIT_CONFIG_COUNT`.
  */
 class CodeFingerprint
 {
     /** Seconds one fingerprint may take, all checkouts together. */
     public const TIMEOUT_SECONDS = 20;
 
-    /** Argument: the checkout directory. Prints the tree id of its working tree. */
-    private const SCRIPT = <<<'BASH'
-temporary=$(mktemp -d "${TMPDIR:-/tmp}/yak-fingerprint.XXXXXX") || exit 125
-trap 'rm -rf "$temporary"' EXIT
+    /** Seconds a second fingerprint of the same thread waits for the first. */
+    public const LOCK_WAIT_SECONDS = 10;
+
+    /** The lock outlives the longest fingerprint: the wait of a queued turn-end job plus its own work. */
+    private const LOCK_SECONDS = 60;
+
+    /**
+     * Argument: the checkout directory. Prints the tree id of its working tree. The temporary directory is removed
+     * on every exit, also after HUP, INT and TERM, which stop the running git first. Directories of earlier runs that
+     * were killed are removed after an hour.
+     */
+    public const SCRIPT = <<<'BASH'
+base="${TMPDIR:-/tmp}"
+find "$base" -maxdepth 1 -type d -name 'yak-fingerprint.*' -user "$(id -u)" -mmin +60 -exec rm -rf {} + 2>/dev/null
+temporary=$(mktemp -d "$base/yak-fingerprint.XXXXXX") || exit 125
+pid=
+cleanup() {
+  if [ -n "$pid" ]; then
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+  fi
+  rm -rf "$temporary"
+}
+trap cleanup EXIT
 trap 'exit 143' HUP INT TERM
+run() {
+  "$@" &
+  pid=$!
+  wait "$pid"
+  status=$?
+  pid=
+  return $status
+}
 cd "$1" || exit 125
 objects=$(cd "$(git rev-parse --git-path objects)" && pwd) || exit 125
 index=$(git rev-parse --git-path index) || exit 125
+case "$objects" in *:*) exit 1 ;; esac
 alternates=$objects
 if [ -f "$objects/info/alternates" ]; then
-  while IFS= read -r line; do
-    case "$line" in /*) alternates="$alternates:$line" ;; esac
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | '#'*) continue ;;
+      *:* | '"'*) exit 1 ;;
+      /*) alternates="$alternates:$line" ;;
+      *) line=$(cd "$objects/$line" 2>/dev/null && pwd) && alternates="$alternates:$line" ;;
+    esac
   done < "$objects/info/alternates"
 fi
-[ -f "$index" ] && cp "$index" "$temporary/index"
+count=0
+setting() {
+  export "GIT_CONFIG_KEY_$count=$1" "GIT_CONFIG_VALUE_$count=$2"
+  count=$((count + 1))
+}
+while IFS= read -r -d '' name; do
+  filter=${name%.*}
+  setting "$filter.clean" ""
+  setting "$filter.process" ""
+  setting "$filter.required" false
+done < <(git config -z --name-only --get-regexp '^filter\.')
+setting core.fsmonitor false
+setting core.hooksPath /dev/null
+setting core.splitIndex false
+export GIT_CONFIG_COUNT=$count
+if [ -f "$index" ]; then
+  cp -p "$index" "$temporary/index" || exit 125
+fi
 mkdir "$temporary/objects" || exit 125
 export GIT_OPTIONAL_LOCKS=0 GIT_INDEX_FILE="$temporary/index" GIT_OBJECT_DIRECTORY="$temporary/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$alternates"
-git -c core.fsmonitor=false -c core.hooksPath=/dev/null add -A >/dev/null || exit 1
-git -c core.fsmonitor=false -c core.hooksPath=/dev/null write-tree
+run git add -A >/dev/null || exit 1
+run git write-tree > "$temporary/tree" || exit 1
+cat "$temporary/tree"
 BASH;
 
-    public function __construct(private readonly SandboxManager $sandboxes, private readonly ApiRequests $requests) {}
+    public function __construct(private readonly SandboxManager $sandboxes, private readonly ApiRequests $requests, private readonly int $lockWaitSeconds = self::LOCK_WAIT_SECONDS) {}
 
     /**
      * Stores the fingerprint on the thread and returns it; null when it could not be made.
      */
     public function take(Thread $thread): ?string
     {
+        $lock = Cache::lock("code-fingerprint:{$thread->id}", self::LOCK_SECONDS);
+
+        try {
+            $lock->block($this->lockWaitSeconds);
+        } catch (Throwable) {
+            return null;
+        }
+
         try {
             $value = $this->compute($thread);
 
@@ -63,6 +133,8 @@ BASH;
             Log::warning('A code fingerprint could not be taken.', ['exception' => $exception::class, 'threadId' => $thread->id]);
 
             return null;
+        } finally {
+            $lock->release();
         }
     }
 
@@ -109,15 +181,15 @@ BASH;
 
     /**
      * The directory of each checkout by its path, in the order of the paths. The primary checkout is the sandbox's
-     * working directory.
+     * working directory when the thread has no row for it.
      *
      * @return array<string, string>
      */
     private function checkouts(Thread $thread): array
     {
         $rows = $thread->repositories()->where('setup_status', RepositorySetupStatus::Ready->value)->get();
-        $primary = $thread->repositories()->where('role', RepositoryRole::Primary->value)->value('sandbox_path') ?? (string) config('yak.sandbox.workspace_path', '/workspace');
-        $checkouts = [$primary => '.'];
+        $primary = $thread->repositories()->where('role', RepositoryRole::Primary->value)->value('sandbox_path');
+        $checkouts = $primary === null ? [(string) config('yak.sandbox.workspace_path', '/workspace') => '.'] : [$primary => $primary];
 
         foreach ($rows as $row) {
             if ($row->role !== RepositoryRole::Primary) {

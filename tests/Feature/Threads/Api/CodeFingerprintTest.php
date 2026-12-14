@@ -5,6 +5,8 @@ use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
+use App\Events\TurnFailed;
+use App\Jobs\Threads\FingerprintThreadCodeJob;
 use App\Jobs\Threads\SendApiRequestJob;
 use App\Listeners\CaptureThreadDiff;
 use App\Models\TaskRun;
@@ -19,6 +21,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -174,35 +177,213 @@ it('gives null for a failing git and never overwrites the stored value', functio
         ->and($this->thread->fresh()->code_fingerprint)->toBe($stored);
 });
 
-it('updates the thread at the end of a turn that has API requests', function () {
+it('queues a fingerprint job at the end of a turn that has API requests, also when the diff capture failed', function () {
+    Queue::fake();
     ThreadApiRequest::factory()->create(['thread_id' => $this->thread->id]);
+    $this->mock(ThreadDiffCapture::class)->shouldReceive('capture')->once()->andReturn(null);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Failed]);
+
+    app(CaptureThreadDiff::class)->handleFailed(new TurnFailed($run));
+
+    Queue::assertPushedOn('yak-api-requests', FingerprintThreadCodeJob::class, fn (FingerprintThreadCodeJob $job): bool => $job->threadId === $this->thread->id && $job->tries === 1);
+});
+
+it('queues no fingerprint job for a thread without API requests', function () {
+    Queue::fake();
     $this->mock(ThreadDiffCapture::class)->shouldReceive('capture')->once()->andReturn(null);
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
 
     app(CaptureThreadDiff::class)->handleCompleted(new TurnCompleted($run));
 
+    Queue::assertNothingPushed();
+});
+
+it('takes the fingerprint in the job, skips a sandbox that is not running and lets nothing escape', function () {
+    (new FingerprintThreadCodeJob($this->thread->id))->handle(app(CodeFingerprint::class));
     expect($this->thread->fresh()->code_fingerprint)->toMatch('/\A[0-9a-f]{64}\z/');
+
+    $stopped = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Stopped]);
+    (new FingerprintThreadCodeJob($stopped->id))->handle(app(CodeFingerprint::class));
+    (new FingerprintThreadCodeJob(0))->handle(app(CodeFingerprint::class));
+    expect($stopped->fresh()->code_fingerprint)->toBeNull()
+        ->and(array_filter($this->git->calls, fn (array $call): bool => ($call['threadId'] ?? null) === $stopped->id))->toBe([]);
+
+    $failing = Mockery::mock(CodeFingerprint::class);
+    $failing->shouldReceive('take')->andThrow(new RuntimeException('boom'));
+    (new FingerprintThreadCodeJob($this->thread->id))->handle($failing);
 });
 
-it('runs no git for the fingerprint at the end of a turn without API requests', function () {
-    $this->mock(ThreadDiffCapture::class)->shouldReceive('capture')->once()->andReturn(null);
-    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+it('does not let a split index write into the real git directory', function () {
+    $workspace = $this->git->workspace;
+    Process::path($workspace)->run(['git', 'config', 'core.splitIndex', 'true'])->throw();
+    Process::path($workspace)->run(['git', 'config', 'splitIndex.maxPercentChange', '1'])->throw();
+    foreach (['one', 'two', 'three', 'five', 'six', 'seven'] as $name) {
+        file_put_contents("{$workspace}/{$name}.txt", "{$name}\n");
+    }
+    Process::path($workspace)->run(['git', 'add', '-A'])->throw();
+    Process::path($workspace)->run(['git', 'update-index', '--split-index'])->throw();
+    file_put_contents("{$workspace}/four.txt", "four\n");
+    $before = fingerprintTree("{$workspace}/.git");
 
-    app(CaptureThreadDiff::class)->handleCompleted(new TurnCompleted($run));
-
-    expect($this->thread->fresh()->code_fingerprint)->toBeNull()
-        ->and(array_filter($this->git->calls, fn (array $call): bool => in_array('yak-fingerprint', $call['arguments']['command'] ?? [], true)))->toBe([]);
+    expect(($this->take)())->toBeString()
+        ->and(fingerprintTree("{$workspace}/.git"))->toBe($before);
 });
 
-it('keeps the diff capture going when the fingerprint throws', function () {
+it('removes the temporary directory of a killed run after an hour and keeps a fresh one', function () {
+    $temporary = "{$this->tempDir}/tmp";
+    mkdir("{$temporary}/yak-fingerprint.old", 0777, true);
+    mkdir("{$temporary}/yak-fingerprint.new", 0777, true);
+    touch("{$temporary}/yak-fingerprint.old", time() - 7200);
+
+    Process::path($this->git->workspace)->env(['TMPDIR' => $temporary])->run(['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.'])->throw();
+
+    expect(is_dir("{$temporary}/yak-fingerprint.old"))->toBeFalse()
+        ->and(is_dir("{$temporary}/yak-fingerprint.new"))->toBeTrue()
+        ->and(glob("{$temporary}/yak-fingerprint.*"))->toBe(["{$temporary}/yak-fingerprint.new"]);
+});
+
+it('stops git and leaves nothing behind when the script is terminated', function (int $signal) {
+    $temporary = "{$this->tempDir}/tmp";
+    $bin = "{$this->tempDir}/bin";
+    mkdir($temporary, 0777, true);
+    mkdir($bin, 0777, true);
+    $realGit = trim(Process::run(['bash', '-c', 'command -v git'])->output());
+    file_put_contents("{$bin}/git", "#!/bin/sh\ncase \" \$* \" in *\" add \"*) echo \$\$ > {$this->tempDir}/slow.pid; exec sleep 30 ;; esac\nexec {$realGit} \"\$@\"\n");
+    chmod("{$bin}/git", 0755);
+
+    $process = Process::path($this->git->workspace)->env(['TMPDIR' => $temporary, 'PATH' => "{$bin}:" . getenv('PATH')])->start(['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']);
+    $deadline = microtime(true) + 10;
+    while (! file_exists("{$this->tempDir}/slow.pid") && microtime(true) < $deadline) {
+        usleep(50000);
+    }
+    $slow = (int) trim((string) file_get_contents("{$this->tempDir}/slow.pid"));
+    expect($slow)->toBeGreaterThan(0)->and(glob("{$temporary}/yak-fingerprint.*"))->toHaveCount(1);
+
+    $process->signal($signal);
+    $process->wait();
+    usleep(200000);
+
+    expect(glob("{$temporary}/yak-fingerprint.*"))->toBe([])
+        ->and(posix_kill($slow, 0))->toBeFalse();
+})->with([[SIGTERM], [SIGHUP]]);
+
+it('gives null while another fingerprint of the thread runs and never lets an older one replace a newer one', function () {
+    $stored = ($this->take)();
+    file_put_contents("{$this->git->workspace}/new.txt", "x\n");
+    $lock = Cache::lock("code-fingerprint:{$this->thread->id}", 30);
+    expect($lock->get())->toBeTrue();
+
+    $impatient = new CodeFingerprint($this->git, app(ApiRequests::class), 1);
+    $startedAt = microtime(true);
+
+    expect($impatient->take($this->thread))->toBeNull()
+        ->and(microtime(true) - $startedAt)->toBeLessThan(5)
+        ->and($this->thread->fresh()->code_fingerprint)->toBe($stored);
+
+    $lock->release();
+
+    expect($impatient->take($this->thread))->toBeString()->not->toBe($stored)
+        ->and(Cache::lock("code-fingerprint:{$this->thread->id}", 5)->get())->toBeTrue();
+});
+
+it('gives one event for one change however many fingerprints run', function () {
     ThreadApiRequest::factory()->create(['thread_id' => $this->thread->id]);
-    $this->mock(ThreadDiffCapture::class)->shouldReceive('capture')->once()->andReturn(null);
-    $this->mock(CodeFingerprint::class)->shouldReceive('take')->andThrow(new RuntimeException('boom'));
-    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+    ($this->take)();
+    $publisher = $this->mock(ThreadEventPublisher::class);
+    $publisher->shouldReceive('append')->once();
+    file_put_contents("{$this->git->workspace}/new.txt", "x\n");
 
-    app(CaptureThreadDiff::class)->handleCompleted(new TurnCompleted($run));
+    $values = [($this->take)(), ($this->take)(), ($this->take)()];
 
-    expect(true)->toBeTrue();
+    expect(array_unique($values))->toHaveCount(1);
+});
+
+it('switches off every configured filter, also a required one with a name that has spaces, dots and equal signs', function () {
+    $workspace = $this->git->workspace;
+    $marker = "{$this->tempDir}/marker";
+    foreach (['plain', 'my filter.v=2'] as $name) {
+        Process::path($workspace)->run(['git', 'config', "filter.{$name}.clean", "touch {$marker}; cat"])->throw();
+        Process::path($workspace)->run(['git', 'config', "filter.{$name}.process", "touch {$marker}; false"])->throw();
+        Process::path($workspace)->run(['git', 'config', "filter.{$name}.required", 'true'])->throw();
+    }
+    file_put_contents("{$workspace}/.gitattributes", "*.dat filter=plain\n*.bin filter=my filter.v=2\n");
+    file_put_contents("{$workspace}/a.dat", "one\n");
+    file_put_contents("{$workspace}/b.bin", "one\n");
+
+    $first = ($this->take)();
+    file_put_contents("{$workspace}/a.dat", "two\n");
+    $second = ($this->take)();
+
+    expect($first)->toBeString()->and($second)->toBeString()->not->toBe($first)
+        ->and(file_exists($marker))->toBeFalse();
+});
+
+it('runs git in the sandbox path of the primary checkout and not in the working directory', function () {
+    $other = fingerprintCheckout("{$this->tempDir}/primary");
+    ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'role' => RepositoryRole::Primary, 'sandbox_path' => $other]);
+
+    $base = ($this->take)();
+    file_put_contents("{$this->git->workspace}/new.txt", "x\n");
+    $workspaceChanged = ($this->take)();
+    file_put_contents("{$other}/a.txt", "changed\n");
+
+    expect($workspaceChanged)->toBe($base)->and(($this->take)())->not->toBe($base);
+});
+
+it('notices a change of the same size right after the index was written', function () {
+    $workspace = $this->git->workspace;
+    Process::path($workspace)->run(['git', 'config', 'core.trustctime', 'false'])->throw();
+    file_put_contents("{$workspace}/same.txt", "aaaa\n");
+    Process::path($workspace)->run(['git', 'add', '-A'])->throw();
+    $first = ($this->take)();
+    Process::path($workspace)->run(['cp', '-p', "{$workspace}/same.txt", "{$this->tempDir}/reference"])->throw();
+    sleep(2);
+    file_put_contents("{$workspace}/same.txt", "bbbb\n");
+    Process::path($workspace)->run(['touch', '-r', "{$this->tempDir}/reference", "{$workspace}/same.txt"])->throw();
+    Process::path($workspace)->run(['touch', '-r', "{$this->tempDir}/reference", "{$workspace}/.git/index"])->throw();
+
+    expect(($this->take)())->not->toBe($first);
+});
+
+it('follows a relative alternate and gives null for a path it cannot pass on', function () {
+    $source = fingerprintCheckout("{$this->tempDir}/source");
+    Process::path($source)->run(['git', 'add', '-A'])->throw();
+    Process::path($source)->run(['git', '-c', 'user.name=A', '-c', 'user.email=a@example.com', 'commit', '-m', 'one'])->throw();
+    Process::path($this->tempDir)->run(['git', 'clone', '--shared', $source, "{$this->tempDir}/shared"])->throw();
+    file_put_contents("{$this->tempDir}/shared/.git/objects/info/alternates", "../../../source/.git/objects\n");
+    ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'role' => RepositoryRole::Primary, 'sandbox_path' => "{$this->tempDir}/shared"]);
+
+    expect(($this->take)())->toBeString();
+
+    file_put_contents("{$this->tempDir}/shared/.git/objects/info/alternates", "{$source}/.git/objects:/elsewhere\n");
+
+    expect(($this->take)())->toBeNull();
+});
+
+it('works in a linked worktree and in a repository with a submodule', function () {
+    $workspace = $this->git->workspace;
+    $identity = ['git', '-c', 'user.name=A', '-c', 'user.email=a@example.com'];
+    Process::path($workspace)->run([...$identity, 'commit', '--allow-empty', '-m', 'base'])->throw();
+    Process::path($workspace)->run(['git', 'worktree', 'add', "{$this->tempDir}/linked"])->throw();
+    $inner = fingerprintCheckout("{$this->tempDir}/inner");
+    Process::path($inner)->run(['git', 'add', '-A'])->throw();
+    Process::path($inner)->run([...$identity, 'commit', '-m', 'inner'])->throw();
+    Process::path($workspace)->run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', $inner, 'sub'])->throw();
+
+    $linked = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    ThreadRepository::factory()->create(['thread_id' => $linked->id, 'role' => RepositoryRole::Primary, 'sandbox_path' => "{$this->tempDir}/linked"]);
+    $first = app(CodeFingerprint::class)->take($linked);
+    file_put_contents("{$this->tempDir}/linked/new.txt", "x\n");
+
+    $submodule = ($this->take)();
+    Process::path("{$workspace}/sub")->run([...$identity, 'commit', '--allow-empty', '-m', 'move'])->throw();
+    $git = fingerprintTree("{$workspace}/.git");
+
+    expect($first)->toBeString()
+        ->and(app(CodeFingerprint::class)->take($linked))->not->toBe($first)
+        ->and($submodule)->toBeString()
+        ->and(($this->take)())->not->toBe($submodule)
+        ->and(fingerprintTree("{$workspace}/.git"))->toBe($git);
 });
 
 it('stamps the response before a send and sends on when git fails', function () {
