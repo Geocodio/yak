@@ -1,0 +1,166 @@
+import Foundation
+import Testing
+
+@testable import QuickCore
+@testable import YakKit
+
+/// Opens once; every caller of `wait()` before or after the opening gets through.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private(set) var waiting = 0
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let ready = lock.withLock {
+                if !isOpen {
+                    continuations.append(continuation)
+                    waiting += 1
+                }
+                return isOpen
+            }
+            if ready { continuation.resume() }
+        }
+    }
+
+    var waitingCount: Int { lock.withLock { waiting } }
+
+    func open() {
+        let pending = lock.withLock {
+            isOpen = true
+            defer { continuations = [] }
+            return continuations
+        }
+        for continuation in pending { continuation.resume() }
+    }
+}
+
+/// What a host answers to `me`.
+enum MeAnswer: Sendable {
+    case answer(Int, String, [String: String] = [:])
+    case fail(URLError.Code)
+    /// Never answers until the request is cancelled.
+    case hang
+    case gated(Gate, Int, String)
+}
+
+/// What a host answers to every other request.
+enum OtherAnswer: Sendable { case ok, fail, hang }
+
+/// Answers by host, so each installation can be up, down, too old or silent on its own.
+final class HostTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var me: [String: MeAnswer]
+    private var others: [String: OtherAnswer] = [:]
+    private var seen: [String] = []
+
+    init(_ me: [String: MeAnswer]) { self.me = me }
+
+    func setMe(_ host: String, _ answer: MeAnswer) { lock.withLock { me[host] = answer } }
+    func setOthers(_ host: String, _ answer: OtherAnswer) { lock.withLock { others[host] = answer } }
+    var requests: [String] { lock.withLock { seen } }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        let host = url.host() ?? ""
+        let isMe = url.path.hasSuffix("/me")
+        let (meAnswer, otherAnswer) = lock.withLock {
+            seen.append("\(request.httpMethod ?? "GET") \(host)\(isMe ? "/me" : "")")
+            return (me[host], others[host] ?? .ok)
+        }
+        if isMe {
+            switch meAnswer {
+            case nil: throw URLError(.cannotConnectToHost)
+            case .fail(let code)?: throw URLError(code)
+            case .hang?: try await Task.sleep(for: .seconds(3600))
+            case .gated(let gate, let status, let body)?:
+                await gate.wait()
+                return try reply(url, status, body, [:])
+            case .answer(let status, let body, let headers)?: return try reply(url, status, body, headers)
+            }
+        }
+        switch otherAnswer {
+        case .ok: return try reply(url, 204, "", [:])
+        case .fail: throw URLError(.notConnectedToInternet)
+        case .hang: try await Task.sleep(for: .seconds(3600))
+        }
+        throw URLError(.timedOut)
+    }
+
+    private func reply(_ url: URL, _ status: Int, _ body: String, _ headers: [String: String]) throws
+        -> (Data, HTTPURLResponse)
+    {
+        let response = try #require(
+            HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers))
+        return (Data(body.utf8), response)
+    }
+}
+
+struct NoSockets: WebSocketConnector {
+    func connect(to url: URL) async throws -> any WebSocketConnection { throw URLError(.cannotConnectToHost) }
+}
+
+final class Memory: KeyValueStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Data] = [:]
+    func data(forKey key: String) -> Data? { lock.withLock { values[key] } }
+    func set(_ value: Data?, forKey key: String) { lock.withLock { values[key] = value } }
+}
+
+/// Keychain stand-in whose removals can be refused.
+final class RefusableTokens: TokenStore, @unchecked Sendable {
+    private let inner = InMemoryTokenStore()
+    private let lock = NSLock()
+    private var refuses = false
+    func refuseRemoval(_ value: Bool) { lock.withLock { refuses = value } }
+    func token(for instance: UUID) throws -> String? { try inner.token(for: instance) }
+    func setToken(_ token: String, for instance: UUID) throws { try inner.setToken(token, for: instance) }
+    func removeToken(for instance: UUID) throws {
+        if lock.withLock({ refuses }) { throw KeychainFailure.refused }
+        try inner.removeToken(for: instance)
+    }
+    enum KeychainFailure: Error { case refused }
+}
+
+/// A clock that sleeps until the test calls `tick()`.
+final class TickClock: YakClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var sleepers: [Int: CheckedContinuation<Void, any Error>] = [:]
+    private var next = 0
+
+    func now() -> Date { Date() }
+    var sleeperCount: Int { lock.withLock { sleepers.count } }
+
+    func sleep(for duration: Duration) async throws {
+        let identifier = lock.withLock {
+            next += 1
+            return next
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                lock.withLock { sleepers[identifier] = continuation }
+            }
+        } onCancel: {
+            let continuation = lock.withLock { sleepers.removeValue(forKey: identifier) }
+            continuation?.resume(throwing: CancellationError())
+        }
+    }
+
+    func tick() {
+        let pending = lock.withLock {
+            defer { sleepers = [:] }
+            return Array(sleepers.values)
+        }
+        for continuation in pending { continuation.resume() }
+    }
+}
+
+/// Waits for a state, not for a time: gives up after many turns of the run loop.
+@MainActor func waitUntil(_ comment: Comment = "state", _ condition: @MainActor () async -> Bool) async {
+    for _ in 0..<2000 {
+        if await condition() { return }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    Issue.record("never reached: \(comment)")
+}

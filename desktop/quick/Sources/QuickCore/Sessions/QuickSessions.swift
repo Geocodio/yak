@@ -6,6 +6,8 @@ import YakKit
 /// Each session starts and fails alone: a Yak that is down changes nothing for another.
 @MainActor @Observable
 public final class QuickSessions {
+    /// How often an installation that is too old (the app or the server) is asked again.
+    private static let recheckInterval = Duration.seconds(30 * 60)
     private static let defaultKey = "quick.defaultInstallation"
 
     public private(set) var installations: [Instance] = []
@@ -15,6 +17,9 @@ public final class QuickSessions {
     @ObservationIgnored private let defaults: any KeyValueStore
     @ObservationIgnored private let makeEnvironment: @Sendable () -> SessionEnvironment
     @ObservationIgnored private let networkUpdates: @Sendable () -> AsyncStream<Bool>
+    @ObservationIgnored private let clock: any YakClock
+    @ObservationIgnored private var recheckWatcher: Task<Void, Never>?
+    @ObservationIgnored private var rechecking: Set<UUID> = []
     @ObservationIgnored private var sessions: [UUID: InstanceSession] = [:]
     @ObservationIgnored private var watchers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var networkWatcher: Task<Void, Never>?
@@ -26,13 +31,14 @@ public final class QuickSessions {
     public init(
         instances: InstanceStore, tokens: any TokenStore, defaults: any KeyValueStore,
         makeEnvironment: @escaping @Sendable () -> SessionEnvironment,
-        networkUpdates: @escaping @Sendable () -> AsyncStream<Bool>
+        networkUpdates: @escaping @Sendable () -> AsyncStream<Bool>, clock: any YakClock = SystemClock()
     ) {
         self.instances = instances
         self.tokens = tokens
         self.defaults = defaults
         self.makeEnvironment = makeEnvironment
         self.networkUpdates = networkUpdates
+        self.clock = clock
         defaultID = defaults.data(forKey: Self.defaultKey)
             .flatMap { String(data: $0, encoding: .utf8) }
             .flatMap(UUID.init(uuidString:))
@@ -60,7 +66,8 @@ public final class QuickSessions {
         if failed { failedRequests.insert(id) } else { failedRequests.remove(id) }
     }
 
-    /// Starts a session for every stored installation at the same time and watches the network.
+    /// Starts a session for every stored installation at the same time, watches the network and asks the installations
+    /// that are too old again every half hour.
     public func start() async {
         installations = Self.ordered(await instances.all())
         if networkWatcher == nil {
@@ -69,10 +76,18 @@ public final class QuickSessions {
                 for await isOnline in updates { await self?.networkChanged(isOnline: isOnline) }
             }
         }
-        await withTaskGroup(of: Void.self) { group in
-            for instance in installations where sessions[instance.id] == nil {
-                group.addTask { await self.startSession(for: instance) }
+        if recheckWatcher == nil {
+            let clock = clock
+            recheckWatcher = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await clock.sleep(for: Self.recheckInterval) } catch { return }
+                    await self?.recheckTooOld()
+                }
             }
+        }
+        await forEachInstallation { instance in
+            guard self.sessions[instance.id] == nil else { return }
+            await self.startSession(for: instance)
         }
     }
 
@@ -80,24 +95,32 @@ public final class QuickSessions {
     /// installation keeps its id, so its drafts and waiting tasks stay where they are.
     public func add(_ instance: Instance) async {
         let existing = installations.first { $0.url == instance.url }
-        if let existing { await endSession(existing.id) }
+        if let existing {
+            await endSession(existing.id)
+            failedRequests.remove(existing.id)
+        }
+        failedRequests.remove(instance.id)
         installations = Self.ordered(installations.filter { $0.url != instance.url } + [instance])
         if defaultID == nil || defaultInstallation == nil { setDefault(instance.id) }
         await startSession(for: instance)
     }
 
-    /// Signs the Mac out of the installation, here and on the server, and forgets it.
-    public func remove(_ id: UUID) async {
-        if let session = sessions[id] {
-            stopWatching(id)
-            sessions[id] = nil
-            await session.unpair()
-        } else {
-            try? await instances.remove(id)
+    /// Signs the Mac out of the installation: the local record goes first, then the server is told. The row leaves the
+    /// list at once and comes back, with the error thrown, when the stored sign-in cannot be removed.
+    public func remove(_ id: UUID) async throws {
+        var row = installations.first { $0.id == id }
+        installations.removeAll { $0.id == id }
+        if row == nil { row = await instances.all().first { $0.id == id } }
+        guard let row else { return }
+        let session = sessions[id] ?? makeSession(for: row)
+        do { try await session.unpairLocalFirst() } catch {
+            if !installations.contains(where: { $0.id == id }) { installations = Self.ordered(installations + [row]) }
+            throw error
         }
+        stopWatching(id)
+        sessions[id] = nil
         statuses[id] = nil
         failedRequests.remove(id)
-        installations.removeAll { $0.id == id }
         if defaultID == id {
             defaultID = nil
             defaults.set(nil, forKey: Self.defaultKey)
@@ -105,36 +128,118 @@ public final class QuickSessions {
         }
     }
 
-    /// After the Mac wakes: a session that could not read its token tries again, and every session catches up.
+    /// After the Mac wakes: a session that is too old starts again, the others catch up and send what waits. Each
+    /// installation goes on by itself.
     public func wake() async {
-        for session in Array(sessions.values) {
-            await session.start()
-            await session.enterForeground()
+        await forEachSession { id, session in
+            if self.isTooOld(id) {
+                await self.restart(id, session)
+            } else {
+                await session.start()
+                await session.enterForeground()
+                await session.outbox()?.networkReturned()
+            }
         }
+        await refreshNames()
+    }
+
+    /// Asks the installation again, the way the "Check again" button does: its session stops and starts.
+    public func recheck(_ id: UUID) async {
+        guard let session = sessions[id] else { return }
+        await restart(id, session)
     }
 
     func networkChanged(isOnline: Bool) async {
         hasNetwork = isOnline
-        for session in Array(sessions.values) { await session.networkPathChanged(isSatisfied: isOnline) }
+        if isOnline { failedRequests.removeAll() }
+        await forEachSession { id, session in
+            if isOnline, self.isTooOld(id) {
+                await self.restart(id, session)
+            } else {
+                await session.networkPathChanged(isSatisfied: isOnline)
+            }
+        }
+    }
+
+    private func recheckTooOld() async {
+        await forEachSession { id, session in
+            if self.isTooOld(id) { await self.restart(id, session) }
+        }
+    }
+
+    private func isTooOld(_ id: UUID) -> Bool {
+        switch statuses[id] {
+        case .appTooOld?, .serverTooOld?: true
+        default: false
+        }
+    }
+
+    private func forEachSession(_ work: @escaping @MainActor @Sendable (UUID, InstanceSession) async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            for (id, session) in sessions { group.addTask { await work(id, session) } }
+        }
+    }
+
+    private func forEachInstallation(_ work: @escaping @MainActor @Sendable (Instance) async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            for instance in installations { group.addTask { await work(instance) } }
+        }
+    }
+
+    private func makeSession(for instance: Instance) -> InstanceSession {
+        InstanceSession(instance: instance, instances: instances, tokens: tokens, environment: makeEnvironment())
     }
 
     private func startSession(for instance: Instance) async {
-        let session = InstanceSession(
-            instance: instance, instances: instances, tokens: tokens, environment: makeEnvironment())
+        let session = makeSession(for: instance)
         sessions[instance.id] = session
         statuses[instance.id] = .starting
+        let settled = await watch(instance.id, session, awaitingChange: false)
+        await session.start()
+        // The caller sees the answer of the start, not the status before it.
+        for await _ in settled { break }
+        guard sessions[instance.id] === session else { return }
+        await refreshNames()
+    }
+
+    /// Stops and starts a session whose answer may have changed, for example one that is too old.
+    private func restart(_ id: UUID, _ session: InstanceSession) async {
+        guard rechecking.insert(id).inserted else { return }
+        defer { rechecking.remove(id) }
+        let settled = await watch(id, session, awaitingChange: true)
+        await session.stop()
+        await session.start()
+        for await _ in settled { break }
+        guard sessions[id] === session else { return }
+        await refreshNames()
+    }
+
+    /// The one writer of an installation's status. The stream it returns yields once the status has left `starting`
+    /// after the first value, or at once for a new session, so a caller can wait for the answer to a start.
+    private func watch(_ id: UUID, _ session: InstanceSession, awaitingChange: Bool) async -> AsyncStream<Void> {
+        watchers[id]?.cancel()
         let stream = await session.statuses()
         let settled = AsyncStream<Void>.makeStream()
-        watchers[instance.id] = Task { [weak self] in
+        watchers[id] = Task { [weak self] in
             defer { settled.continuation.finish() }
+            var isCurrentValue = awaitingChange
             for await status in stream {
-                self?.statuses[instance.id] = status
+                guard let self, self.sessions[id] === session else { return }
+                self.statuses[id] = status
+                if isCurrentValue {
+                    isCurrentValue = false
+                    continue
+                }
                 if status != .starting { settled.continuation.yield() }
             }
         }
-        await session.start()
-        // The caller sees the answer of the start, not the status before it.
-        for await _ in settled.stream { break }
+        return settled.stream
+    }
+
+    /// Names and counts that `me` changed, from the store.
+    private func refreshNames() async {
+        let stored = await instances.all()
+        installations = Self.ordered(installations.map { current in stored.first { $0.id == current.id } ?? current })
     }
 
     private func endSession(_ id: UUID) async {

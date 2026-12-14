@@ -6,6 +6,10 @@ cd "$(dirname "$0")/.."
 failed=0
 targets=(App Sources)
 
+for folder in App Sources Tests App/Resources/Localizable.xcstrings; do
+    [ -e "$folder" ] || { echo "missing: $folder"; exit 1; }
+done
+
 fail() {
     echo "rule broken: $1"
     failed=1
@@ -39,17 +43,25 @@ if [ -n "$dash_hits" ]; then
     fail 'em dash'
 fi
 
-# Every string the app shows is in the catalog, and the catalog reads.
+# Every string the app shows is in the catalog, and the catalog reads. A call may run over several lines. A string
+# with an interpolation is looked up by its key with each interpolation written as %@.
 catalog=App/Resources/Localizable.xcstrings
 if ! python3 - "$catalog" <<'PY'
 import glob, json, re, sys
 keys = set(json.load(open(sys.argv[1]))["strings"])
+calls = (
+    r'\b(?:Text|Button|Label|Toggle|Window|Section|MenuBarExtra|Menu|Picker|TextField|NSMenuItem\(title:)'
+    r'|\.(?:help|accessibilityLabel|navigationTitle)'
+)
+pattern = re.compile(r'(?:' + calls + r')\(?\s*"((?:[^"\\]|\\.)*)"', re.S)
 missing = []
 for path in glob.glob("App/**/*.swift", recursive=True):
-    for number, line in enumerate(open(path), 1):
-        for literal in re.findall(r'\b(?:Text|Button|Label|Toggle|MenuBarExtra)\("((?:[^"\\]|\\.)*)"', line):
-            if literal not in keys:
-                missing.append(f"{path}:{number}: {literal}")
+    text = open(path).read()
+    for match in pattern.finditer(text):
+        literal = re.sub(r'\\\([^)]*\)', '%@', match.group(1))
+        if literal not in keys:
+            line = text.count("\n", 0, match.start()) + 1
+            missing.append(f"{path}:{line}: {literal}")
 for entry in missing:
     print(entry)
 sys.exit(1 if missing else 0)

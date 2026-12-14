@@ -37,12 +37,17 @@ public struct SessionEnvironment: Sendable {
     /// for one instance every time. The background session's delegate must report to that same ledger. A new ledger
     /// per call would never hear completions or progress of the other.
     public let uploads: (@Sendable (UUID) -> UploadLink?)?
+    /// When true, a revoked sign-in keeps the instance's composer drafts and cached lists on disk, along with the outbox,
+    /// so the text a person wrote is still there after they sign in again. The phone app wipes them on purpose.
+    public let keepsLocalDataWhenSignedOut: Bool
 
     public init(
         http: any HTTPTransport, webSockets: any WebSocketConnector, files: any FileStore, clock: any YakClock,
         makeID: @escaping @Sendable () -> UUID, appVersion: String, systemDescription: String,
-        allowsInsecureRealtime: Bool, uploads: (@Sendable (UUID) -> UploadLink?)? = nil
+        allowsInsecureRealtime: Bool, uploads: (@Sendable (UUID) -> UploadLink?)? = nil,
+        keepsLocalDataWhenSignedOut: Bool = false
     ) {
+        self.keepsLocalDataWhenSignedOut = keepsLocalDataWhenSignedOut
         self.http = http
         self.webSockets = webSockets
         self.files = files
@@ -180,7 +185,7 @@ public actor InstanceSession {
         }
         statusBroadcast.send(.starting)
         let transport = SessionTransport(wrapping: environment.http) { [weak self] signal in
-            Task { await self?.handle(signal) }
+            Task { await self?.handle(signal, run: current, token: token) }
         }
         let clock = environment.clock
         client = makeClient(token: token, transport: transport) { try await clock.sleep(for: $0) }
@@ -197,13 +202,13 @@ public actor InstanceSession {
         } catch {
             guard runID == current, !hasEnded else { return }
             if let signal = Self.signal(for: error) {
-                await handle(signal)
+                await handle(signal, run: current, token: token)
                 return
             }
             logFailure("me failed at start: \(describe(error))")
             buildLocalParts()
             statusBroadcast.send(.active)
-            retryMe(run: current)
+            retryMe(run: current, token: token)
         }
     }
 
@@ -295,7 +300,7 @@ public actor InstanceSession {
     }
 
     /// Asks `me` again by the outbox's schedule until it answers.
-    private func retryMe(run: Int) {
+    private func retryMe(run: Int, token: String) {
         let clock = environment.clock
         meRetryTask = Task {
             var attempt = 0
@@ -312,7 +317,7 @@ public actor InstanceSession {
                     return
                 } catch {
                     if let signal = Self.signal(for: error) {
-                        await self.handle(signal)
+                        await self.handle(signal, run: run, token: token)
                         return
                     }
                     logFailure("me retry failed: \(describe(error))")
@@ -374,8 +379,12 @@ public actor InstanceSession {
     // MARK: Signals
 
     /// Each ending is handled once, whichever request reported it.
-    func handle(_ signal: SessionTransport.Signal) async {
+    /// A signal from a run that has since stopped, or sent with a token that is no longer the stored one, is the answer
+    /// to an old sign-in and must not end the new one.
+    func handle(_ signal: SessionTransport.Signal, run: Int? = nil, token: String? = nil) async {
         guard !hasEnded, !isUnpairing else { return }
+        if let run, runID != run || !isStarted { return }
+        if let token, (try? tokens.token(for: instance.id)) != token { return }
         hasEnded = true
         switch signal {
         case .unauthorized(let code):
@@ -384,7 +393,7 @@ public actor InstanceSession {
             }
             await pauseOutboxForRevoke(code: code)
             await tearDown(closingThreads: true)
-            await eraseCache()
+            if !environment.keepsLocalDataWhenSignedOut { await eraseCache() }
             await releaseParts(keepingOutbox: true)
             isStarted = false
             statusBroadcast.send(.needsPairing)
@@ -696,6 +705,38 @@ public actor InstanceSession {
             logFailure("token read failed: \(type(of: error))")
             return nil
         }
+    }
+
+    /// Forgets the instance on this Mac first, so quitting during the server call leaves nothing behind, then tells the
+    /// server. Throws, with nothing else changed, when the stored sign-in cannot be removed.
+    public func unpairLocalFirst() async throws {
+        guard !isUnpairing else { return }
+        isUnpairing = true
+        let deviceClient = client ?? oneOffClient()
+        do { try await instances.remove(instance.id) } catch {
+            isUnpairing = false
+            throw error
+        }
+        await eraseLocalCopies()
+        if let deviceClient {
+            do { _ = try await deviceClient.send(.unpair()) } catch {
+                logFailure("device not removed on the server: \(describe(error))")
+            }
+        }
+    }
+
+    private func eraseLocalCopies() async {
+        hasEnded = true
+        runID += 1
+        await tearDown(closingThreads: true)
+        await eraseCache()
+        await currentOutbox?.eraseAll()
+        do { try environment.files.remove(InstanceFolders.outbox(instance.id)) } catch {
+            logFailure("outbox not erased: \(type(of: error))")
+        }
+        await releaseParts()
+        isStarted = false
+        statusBroadcast.send(.needsPairing)
     }
 
     /// Tells the server, then erases every copy this phone holds of the instance and forgets it.

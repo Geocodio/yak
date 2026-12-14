@@ -18,7 +18,7 @@ extension QuickSessions {
         let environment = SessionEnvironment(
             http: URLSessionTransport(), webSockets: URLSessionWebSocketConnector(), files: files,
             clock: SystemClock(), makeID: UUID.init, appVersion: version, systemDescription: system,
-            allowsInsecureRealtime: false)
+            allowsInsecureRealtime: false, keepsLocalDataWhenSignedOut: true)
         return QuickSessions(
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
             networkUpdates: { NetworkPathWatcher().updates() })

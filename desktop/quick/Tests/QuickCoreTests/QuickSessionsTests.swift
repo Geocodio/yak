@@ -4,112 +4,82 @@ import Testing
 @testable import QuickCore
 @testable import YakKit
 
-/// Answers by host: `me` with the body that host was given, any other path with an empty answer.
-private final class HostTransport: HTTPTransport, @unchecked Sendable {
-    private let lock = NSLock()
-    private var answers: [String: (status: Int, body: String)]
-    private var seen: [String] = []
-
-    init(_ answers: [String: (status: Int, body: String)]) { self.answers = answers }
-
-    func answer(host: String, status: Int, body: String) { lock.withLock { answers[host] = (status, body) } }
-    var hosts: [String] { lock.withLock { seen } }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let url = try #require(request.url)
-        let host = url.host() ?? ""
-        let answer = lock.withLock {
-            seen.append(host)
-            return answers[host]
-        }
-        guard let answer else { throw URLError(.cannotConnectToHost) }
-        let isMe = url.path.hasSuffix("/me")
-        let response = try #require(
-            HTTPURLResponse(
-                url: url, statusCode: isMe ? answer.status : 204, httpVersion: nil, headerFields: nil))
-        return (Data((isMe ? answer.body : "").utf8), response)
-    }
-}
-
-private struct NoSockets: WebSocketConnector {
-    func connect(to url: URL) async throws -> any WebSocketConnection { throw URLError(.cannotConnectToHost) }
-}
-
-private final class Memory: KeyValueStore, @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [String: Data] = [:]
-    func data(forKey key: String) -> Data? { lock.withLock { values[key] } }
-    func set(_ value: Data?, forKey key: String) { lock.withLock { values[key] = value } }
-}
-
-private let meBody = """
+private func meBody(name: String = "Example") -> String {
+    """
     {"user":{"id":1,"name":"Sam Lee","email":"person@example.test","initials":"SL","isAdmin":false},
      "device":{"id":"d1","name":"Mac","kind":"mac"},
-     "instance":{"name":"Example","url":"https://one.example.test","version":"1"},
+     "instance":{"name":"\(name)","url":"https://one.example.test","version":"1"},
      "needsYouCount":0,"realtime":null,"terminal":{"wsUrl":"wss://one.example.test/ws"},
      "attachments":{"maxFiles":4,"maxFileBytes":100},"push":{"apns":false,"bundleId":null,"environment":null},
      "features":{}}
     """
-private let revoked = #"{"error":"token_revoked","message":"m","details":{}}"#
+}
+private let revoked = #"{"error":"device_revoked","message":"m","details":{}}"#
+private let ok = MeAnswer.answer(200, meBody())
+private let tooOld = MeAnswer.answer(200, meBody(), ["X-Yak-Protocol": "0"])
 
-@MainActor private struct Harness {
+private let oneHost = "one.example.test"
+private let twoHost = "two.example.test"
+
+@MainActor private final class Harness {
     let transport: HostTransport
     let instances: InstanceStore
-    let tokens = InMemoryTokenStore()
-    let sessions: QuickSessions
+    let tokens = RefusableTokens()
     let defaults = Memory()
+    let clock = TickClock()
+    let folder: URL
     let environment: SessionEnvironment
+    let sessions: QuickSessions
 
-    init(hosts: [String: (status: Int, body: String)]) {
+    init(_ hosts: [String: MeAnswer]) {
         transport = HostTransport(hosts)
-        let tokens = tokens
         instances = InstanceStore(defaults: defaults, tokens: tokens, now: { Date() })
-        let folder = FileManager.default.temporaryDirectory.appending(path: "quick-core-\(UUID().uuidString)")
+        folder = FileManager.default.temporaryDirectory.appending(path: "quick-core-\(UUID().uuidString)")
         environment = SessionEnvironment(
             http: transport, webSockets: NoSockets(), files: DiskFileStore(root: folder), clock: SystemClock(),
-            makeID: UUID.init, appVersion: "1.0", systemDescription: "test", allowsInsecureRealtime: false)
-        sessions = Self.make(instances: instances, tokens: tokens, defaults: defaults, environment: environment)
+            makeID: UUID.init, appVersion: "1.0", systemDescription: "test", allowsInsecureRealtime: false,
+            keepsLocalDataWhenSignedOut: true)
+        sessions = Self.make(instances, tokens, defaults, environment, clock)
     }
 
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
     private static func make(
-        instances: InstanceStore, tokens: InMemoryTokenStore, defaults: Memory, environment: SessionEnvironment
+        _ instances: InstanceStore, _ tokens: RefusableTokens, _ defaults: Memory, _ environment: SessionEnvironment,
+        _ clock: TickClock
     ) -> QuickSessions {
         QuickSessions(
             instances: instances, tokens: tokens, defaults: defaults, makeEnvironment: { environment },
-            networkUpdates: { AsyncStream { _ in } })
+            networkUpdates: { AsyncStream { _ in } }, clock: clock)
     }
 
     /// A new `QuickSessions` over the same stores, as after the app starts again.
-    func restarted() -> QuickSessions {
-        Self.make(instances: instances, tokens: tokens, defaults: defaults, environment: environment)
-    }
+    func restarted() -> QuickSessions { Self.make(instances, tokens, defaults, environment, clock) }
 
     @discardableResult
-    func pair(_ host: String, token: String = "secret") async throws -> Instance {
-        try await instances.add(
-            url: URL(string: "https://\(host)")!, name: host, userName: "Sam", token: token)
+    func pair(_ host: String, token: String = "secret", name: String? = nil) async throws -> Instance {
+        try await instances.add(url: URL(string: "https://\(host)")!, name: name ?? host, userName: "Sam", token: token)
     }
 }
 
 @MainActor @Suite struct QuickSessionsTests {
     @Test func startsOneSessionPerInstallation() async throws {
-        let harness = Harness(hosts: ["one.example.test": (200, meBody), "two.example.test": (200, meBody)])
-        let first = try await harness.pair("one.example.test")
-        let second = try await harness.pair("two.example.test")
+        let harness = Harness([oneHost: ok, twoHost: ok])
+        let first = try await harness.pair(oneHost)
+        let second = try await harness.pair(twoHost)
         await harness.sessions.start()
         #expect(Set(harness.sessions.installations.map(\.id)) == [first.id, second.id])
         #expect(harness.sessions.session(first.id) != nil)
-        #expect(harness.sessions.session(second.id) != nil)
         #expect(harness.sessions.session(first.id) !== harness.sessions.session(second.id))
         #expect(harness.sessions.health(first.id) == .ready)
         #expect(harness.sessions.health(second.id) == .ready)
-        #expect(Set(harness.transport.hosts) == ["one.example.test", "two.example.test"])
+        #expect(Set(harness.transport.requests) == ["GET \(oneHost)/me", "GET \(twoHost)/me"])
     }
 
     @Test func oneYakDownDoesNotAffectAnother() async throws {
-        let harness = Harness(hosts: ["one.example.test": (401, revoked), "two.example.test": (200, meBody)])
-        let broken = try await harness.pair("one.example.test")
-        let working = try await harness.pair("two.example.test")
+        let harness = Harness([oneHost: .answer(401, revoked), twoHost: ok])
+        let broken = try await harness.pair(oneHost)
+        let working = try await harness.pair(twoHost)
         await harness.sessions.start()
         #expect(harness.sessions.health(broken.id) == .signedOut)
         #expect(harness.sessions.health(working.id) == .ready)
@@ -121,8 +91,8 @@ private let revoked = #"{"error":"token_revoked","message":"m","details":{}}"#
     }
 
     @Test func noNetworkMakesEveryInstallationOffline() async throws {
-        let harness = Harness(hosts: ["one.example.test": (200, meBody)])
-        let one = try await harness.pair("one.example.test")
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
         await harness.sessions.start()
         await harness.sessions.networkChanged(isOnline: false)
         #expect(harness.sessions.health(one.id) == .offline)
@@ -130,26 +100,17 @@ private let revoked = #"{"error":"token_revoked","message":"m","details":{}}"#
         #expect(harness.sessions.health(one.id) == .ready)
     }
 
-    @Test func removingTheDefaultPicksTheNextInstallation() async throws {
-        let harness = Harness(hosts: ["one.example.test": (200, meBody), "two.example.test": (200, meBody)])
-        let first = try await harness.pair("one.example.test")
-        let second = try await harness.pair("two.example.test")
+    @Test func aNameThatMeChangesShowsWithoutARestart() async throws {
+        let harness = Harness([oneHost: .answer(200, meBody(name: "Renamed"))])
+        try await harness.pair(oneHost)
         await harness.sessions.start()
-        harness.sessions.setDefault(first.id)
-        #expect(harness.sessions.defaultInstallation?.id == first.id)
-        await harness.sessions.remove(first.id)
-        #expect(harness.sessions.installations.map(\.id) == [second.id])
-        #expect(harness.sessions.defaultInstallation?.id == second.id)
-        #expect(harness.sessions.session(first.id) == nil)
-        #expect(await harness.instances.all().map(\.id) == [second.id])
-        await harness.sessions.remove(second.id)
-        #expect(harness.sessions.defaultInstallation == nil)
+        #expect(harness.sessions.installations.first?.name == "Renamed")
     }
 
     @Test func theDefaultSurvivesARestart() async throws {
-        let harness = Harness(hosts: ["one.example.test": (200, meBody), "two.example.test": (200, meBody)])
-        try await harness.pair("one.example.test")
-        let second = try await harness.pair("two.example.test")
+        let harness = Harness([oneHost: ok, twoHost: ok])
+        try await harness.pair(oneHost)
+        let second = try await harness.pair(twoHost)
         await harness.sessions.start()
         harness.sessions.setDefault(second.id)
         let again = harness.restarted()
@@ -157,15 +118,27 @@ private let revoked = #"{"error":"token_revoked","message":"m","details":{}}"#
         #expect(again.defaultInstallation?.id == second.id)
     }
 
+    @Test func theFirstInstallationAddedBecomesTheDefault() async throws {
+        let harness = Harness([oneHost: ok])
+        await harness.sessions.start()
+        #expect(harness.sessions.defaultInstallation == nil)
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.add(one)
+        #expect(harness.sessions.defaultInstallation?.id == one.id)
+        #expect(harness.sessions.health(one.id) == .ready)
+    }
+
+    // MARK: Sign-in replaced, revoked
+
     @Test func addingAnAddressThatIsConnectedReplacesItsSignInAndKeepsItsIdentity() async throws {
-        let harness = Harness(hosts: ["one.example.test": (401, revoked)])
-        let original = try await harness.pair("one.example.test", token: "old")
+        let harness = Harness([oneHost: .answer(401, revoked)])
+        let original = try await harness.pair(oneHost, token: "old")
         await harness.sessions.start()
         #expect(harness.sessions.health(original.id) == .signedOut)
         let oldSession = try #require(harness.sessions.session(original.id))
         await oldSession.saveComposerDraft(ComposerDraft(text: "kept text"), for: .newThread)
-        harness.transport.answer(host: "one.example.test", status: 200, body: meBody)
-        let renewed = try await harness.pair("one.example.test", token: "new")
+        harness.transport.setMe(oneHost, ok)
+        let renewed = try await harness.pair(oneHost, token: "new")
         #expect(renewed.id == original.id)
         await harness.sessions.add(renewed)
         #expect(harness.sessions.installations.count == 1)
@@ -176,13 +149,226 @@ private let revoked = #"{"error":"token_revoked","message":"m","details":{}}"#
         #expect(draft?.text == "kept text")
     }
 
-    @Test func theFirstInstallationAddedBecomesTheDefault() async throws {
-        let harness = Harness(hosts: ["one.example.test": (200, meBody)])
+    @Test func aRevokeKeepsTheDraftAndTheWaitingTask() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
         await harness.sessions.start()
-        #expect(harness.sessions.defaultInstallation == nil)
-        let one = try await harness.pair("one.example.test")
-        await harness.sessions.add(one)
-        #expect(harness.sessions.defaultInstallation?.id == one.id)
+        let session = try #require(harness.sessions.session(one.id))
+        await session.saveComposerDraft(ComposerDraft(text: "half a thought"), for: .newThread)
+        harness.transport.setOthers(oneHost, .fail)
+        _ = try await session.send(OutboxDraft(target: .thread("t1"), text: "waiting task"))
+        harness.transport.setMe(oneHost, .answer(401, revoked))
+        _ = try? await session.apiClient()?.send(.me())
+        await waitUntil("signed out") { harness.sessions.health(one.id) == .signedOut }
+
+        harness.transport.setMe(oneHost, ok)
+        let renewed = try await harness.pair(oneHost, token: "new")
+        await harness.sessions.add(renewed)
+        let renewedSession = try #require(harness.sessions.session(one.id))
+        #expect(await renewedSession.composerDraft(.newThread)?.text == "half a thought")
+        await waitUntil("outbox loaded") { await renewedSession.outbox()?.items().map(\.text) == ["waiting task"] }
+    }
+
+    @Test func aLateRevokeForTheOldTokenKeepsTheNewSignIn() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost, token: "old")
+        await harness.sessions.start()
+        let oldSession = try #require(harness.sessions.session(one.id))
+        await oldSession.saveComposerDraft(ComposerDraft(text: "kept text"), for: .newThread)
+        let gate = Gate()
+        harness.transport.setMe(oneHost, .gated(gate, 401, revoked))
+        let late = Task { _ = try? await oldSession.apiClient()?.send(.me()) }
+        await waitUntil("request held") { gate.waitingCount == 1 }
+
+        let renewed = try await harness.pair(oneHost, token: "new")
+        gate.open()
+        await late.value
+        #expect(try harness.tokens.token(for: one.id) == "new")
+        harness.transport.setMe(oneHost, ok)
+        await harness.sessions.add(renewed)
+        #expect(try harness.tokens.token(for: one.id) == "new")
         #expect(harness.sessions.health(one.id) == .ready)
+        #expect(await harness.sessions.session(one.id)?.composerDraft(.newThread)?.text == "kept text")
+    }
+
+    // MARK: Independence
+
+    @Test func wakeDoesNotWaitForAnInstallationThatDoesNotAnswer() async throws {
+        let harness = Harness([oneHost: tooOld, twoHost: tooOld])
+        let silent = try await harness.pair(oneHost, name: "a")
+        let working = try await harness.pair(twoHost, name: "b")
+        await harness.sessions.start()
+        #expect(harness.sessions.health(silent.id) == .serverTooOld)
+        harness.transport.setMe(oneHost, .hang)
+        harness.transport.setMe(twoHost, ok)
+        let waking = Task { await harness.sessions.wake() }
+        await waitUntil("the other recovers") { harness.sessions.health(working.id) == .ready }
+        #expect(harness.sessions.health(silent.id) == .starting)
+        waking.cancel()
+        await waking.value
+    }
+
+    @Test func aNetworkChangeDoesNotWaitForAnInstallationThatDoesNotAnswer() async throws {
+        let harness = Harness([oneHost: tooOld, twoHost: tooOld])
+        try await harness.pair(oneHost, name: "a")
+        let working = try await harness.pair(twoHost, name: "b")
+        await harness.sessions.start()
+        harness.transport.setMe(oneHost, .hang)
+        harness.transport.setMe(twoHost, ok)
+        let changing = Task { await harness.sessions.networkChanged(isOnline: true) }
+        await waitUntil("the other recovers") { harness.sessions.health(working.id) == .ready }
+        changing.cancel()
+        await changing.value
+    }
+
+    @Test func wakeWithAnUnreachableHostStillRecoversTheOther() async throws {
+        let harness = Harness([oneHost: tooOld, twoHost: tooOld])
+        try await harness.pair(oneHost, name: "a")
+        let working = try await harness.pair(twoHost, name: "b")
+        await harness.sessions.start()
+        harness.transport.setMe(oneHost, .fail(.cannotConnectToHost))
+        harness.transport.setMe(twoHost, ok)
+        await harness.sessions.wake()
+        #expect(harness.sessions.health(working.id) == .ready)
+    }
+
+    // MARK: Too old recovers
+
+    @Test func aServerThatWasTooOldRecoversOnWake() async throws {
+        let harness = Harness([oneHost: tooOld])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        #expect(harness.sessions.health(one.id) == .serverTooOld)
+        harness.transport.setMe(oneHost, ok)
+        await harness.sessions.wake()
+        #expect(harness.sessions.health(one.id) == .ready)
+    }
+
+    @Test func aServerThatWasTooOldRecoversWhenTheNetworkReturns() async throws {
+        let harness = Harness([oneHost: tooOld])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.transport.setMe(oneHost, ok)
+        await harness.sessions.networkChanged(isOnline: true)
+        #expect(harness.sessions.health(one.id) == .ready)
+    }
+
+    @Test func recheckAsksAgainAndStaysTooOldWhileTheAnswerIsTheSame() async throws {
+        let harness = Harness([oneHost: tooOld])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        await harness.sessions.recheck(one.id)
+        #expect(harness.sessions.health(one.id) == .serverTooOld)
+        harness.transport.setMe(oneHost, ok)
+        await harness.sessions.recheck(one.id)
+        #expect(harness.sessions.health(one.id) == .ready)
+    }
+
+    @Test func tooOldInstallationsAreCheckedEveryThirtyMinutes() async throws {
+        let harness = Harness([oneHost: tooOld])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        await waitUntil("the loop sleeps") { harness.clock.sleeperCount == 1 }
+        harness.transport.setMe(oneHost, ok)
+        harness.clock.tick()
+        await waitUntil("recovered") { harness.sessions.health(one.id) == .ready }
+    }
+
+    // MARK: Failure flags
+
+    @Test func theNetworkReturningClearsEveryFailureFlag() async throws {
+        let harness = Harness([oneHost: ok, twoHost: ok])
+        let first = try await harness.pair(oneHost)
+        let second = try await harness.pair(twoHost)
+        await harness.sessions.start()
+        harness.sessions.noteRequest(first.id, failed: true)
+        harness.sessions.noteRequest(second.id, failed: true)
+        await harness.sessions.networkChanged(isOnline: false)
+        await harness.sessions.networkChanged(isOnline: true)
+        #expect(harness.sessions.health(first.id) == .ready)
+        #expect(harness.sessions.health(second.id) == .ready)
+    }
+
+    @Test func addingAnInstallationClearsItsFailureFlag() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.sessions.noteRequest(one.id, failed: true)
+        #expect(harness.sessions.health(one.id) == .notAnswering)
+        await harness.sessions.add(try await harness.pair(oneHost, token: "new"))
+        #expect(harness.sessions.health(one.id) == .ready)
+    }
+
+    @Test func wakeSendsTheWaitingTasksAtOnce() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let session = try #require(harness.sessions.session(one.id))
+        harness.transport.setOthers(oneHost, .fail)
+        _ = try await session.send(OutboxDraft(target: .thread("t1"), text: "waiting task"))
+        await waitUntil("waiting") { await session.outbox()?.items().first?.state == .waiting }
+        harness.transport.setOthers(oneHost, .hang)
+        await harness.sessions.wake()
+        await waitUntil("sent at once") { await session.outbox()?.items().first?.state == .sending }
+    }
+
+    // MARK: Removing
+
+    @Test func removingTheDefaultPicksTheNextInstallation() async throws {
+        let harness = Harness([oneHost: ok, twoHost: ok])
+        let first = try await harness.pair(oneHost)
+        let second = try await harness.pair(twoHost)
+        await harness.sessions.start()
+        harness.sessions.setDefault(first.id)
+        #expect(harness.sessions.defaultInstallation?.id == first.id)
+        try await harness.sessions.remove(first.id)
+        #expect(harness.sessions.installations.map(\.id) == [second.id])
+        #expect(harness.sessions.defaultInstallation?.id == second.id)
+        #expect(harness.sessions.session(first.id) == nil)
+        #expect(await harness.instances.all().map(\.id) == [second.id])
+        try await harness.sessions.remove(second.id)
+        #expect(harness.sessions.defaultInstallation == nil)
+    }
+
+    @Test func removingWithoutASessionErasesTheFilesAndTellsTheServer() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let leftover = InstanceFolders.outbox(one.id) + "/item.json"
+        try harness.environment.files.write(Data("x".utf8), to: leftover, protection: .untilFirstUnlock)
+        await harness.sessions.start()
+        let fresh = harness.restarted()
+        try await fresh.remove(one.id)
+        #expect(try harness.environment.files.read(leftover) == nil)
+        #expect(harness.transport.requests.contains("DELETE \(oneHost)"))
+        #expect(await harness.instances.all().isEmpty)
+        #expect(try harness.tokens.token(for: one.id) == nil)
+    }
+
+    @Test func aRemovalTheKeychainRefusesIsReportedAndTheRowComesBack() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.tokens.refuseRemoval(true)
+        await #expect(throws: (any Error).self) { try await harness.sessions.remove(one.id) }
+        #expect(harness.sessions.installations.map(\.id) == [one.id])
+        #expect(harness.sessions.session(one.id) != nil)
+        #expect(harness.sessions.health(one.id) == .ready)
+        harness.tokens.refuseRemoval(false)
+        try await harness.sessions.remove(one.id)
+        #expect(harness.sessions.installations.isEmpty)
+    }
+
+    @Test func quittingDuringTheServerCallDoesNotUndoTheRemoval() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        harness.transport.setOthers(oneHost, .hang)
+        let removing = Task { try await harness.sessions.remove(one.id) }
+        await waitUntil("the server call started") { harness.transport.requests.contains("DELETE \(oneHost)") }
+        #expect(harness.sessions.installations.isEmpty)
+        #expect(await harness.instances.all().isEmpty)
+        #expect(try harness.tokens.token(for: one.id) == nil)
+        removing.cancel()
+        _ = try? await removing.value
     }
 }

@@ -23,7 +23,7 @@ A menu bar app for macOS 15 or later (Apple Silicon) that starts tasks on one or
 
 ## Signing and the Keychain
 
-Tokens live in the Keychain through `KeychainTokenStore(accessGroup: nil)`: the login keychain, with no keychain access group. That works on the Mac without a provisioning profile that carries a group, which the data protection keychain would need. The item is readable by this app only, and the app is not sandboxed (hardened runtime on, Developer ID outside the App Store).
+Tokens live in the Keychain through `KeychainTokenStore(accessGroup: nil)`: the login keychain, with no keychain access group. That works on the Mac without a provisioning profile that carries a group, which the data protection keychain would need. The login keychain ignores `kSecAttrAccessible`, so "after first unlock, this device only" does not apply here: the item is readable by this app while the login keychain is unlocked, and it is not synced because the login keychain is not iCloud Keychain. The app is not sandboxed (hardened runtime on, Developer ID outside the App Store). A debug build has the bundle identifier plus `.debug`, so it never shares files, defaults or tokens with a release build.
 
 Sign debug builds with the development team from `Config.xcconfig`. With ad hoc signing the app's identity changes on every build, and macOS asks for the Keychain password again after each one.
 

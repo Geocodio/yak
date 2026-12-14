@@ -39,6 +39,10 @@ targets:
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
+      configs:
+        Debug:
+          # A debug build never shares files, defaults or tokens with a release build.
+          PRODUCT_BUNDLE_IDENTIFIER: $(YAK_BUNDLE_ID).debug
 schemes:
   YakQuick:
     build:

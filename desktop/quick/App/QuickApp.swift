@@ -36,12 +36,18 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         Task { await sessions.start() }
     }
 
-    /// True when another copy of this app is already running; it is brought to the front.
+    /// True when an older copy of this app is running, which is then brought to the front. Of two copies started
+    /// together the older one stays, so they never both quit.
     private func activateRunningCopy() -> Bool {
         guard let identifier = Bundle.main.bundleIdentifier else { return false }
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
-        others.first?.activate()
-        return !others.isEmpty
+        let me = NSRunningApplication.current
+        let older = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .filter { $0.processIdentifier != me.processIdentifier && !$0.isTerminated }
+            .filter {
+                LaunchStamp(date: $0.launchDate, processIdentifier: $0.processIdentifier)
+                    .isOlder(than: LaunchStamp(date: me.launchDate, processIdentifier: me.processIdentifier))
+            }
+        older.first?.activate()
+        return !older.isEmpty
     }
 }
