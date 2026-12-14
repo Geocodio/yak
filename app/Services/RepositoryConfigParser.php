@@ -52,6 +52,7 @@ class RepositoryConfigParser
             'port' => [], 'health_probe_path' => [], 'cold_start' => [], 'checkout_refresh' => [],
             'wake_timeout_seconds' => [], 'cold_start_timeout_seconds' => [],
             'checkout_refresh_timeout_seconds' => [], 'health_probe_timeout_seconds' => [],
+            'apps' => ['*' => ['name' => [], 'default' => [], 'port' => [], 'path' => []]],
         ],
         'risk-profile.yml' => [
             'version' => [],
@@ -201,6 +202,16 @@ class RepositoryConfigParser
                 'cold_start_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
                 'checkout_refresh_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
                 'health_probe_timeout_seconds' => ['sometimes', 'integer', 'min:1'],
+                'apps' => ['sometimes', 'array', 'min:1', function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_array($value) && count(array_filter($value, fn (mixed $app): bool => is_array($app) && ($app['default'] ?? false) === true)) > 1) {
+                        $fail('at most one app can be the default');
+                    }
+                }],
+                'apps.*' => ['array'],
+                'apps.*.name' => ['required', 'string', 'max:20', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', 'distinct'],
+                'apps.*.default' => ['sometimes', 'boolean'],
+                'apps.*.port' => ['sometimes', 'integer', 'min:1', 'max:65535'],
+                'apps.*.path' => ['sometimes', 'string', 'starts_with:/'],
             ],
             'risk-profile.yml' => [
                 'version' => ['required', 'integer', 'in:2'],
