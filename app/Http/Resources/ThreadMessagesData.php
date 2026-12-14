@@ -199,7 +199,7 @@ final class ThreadMessagesData
                 'mode' => null,
                 // A steer row is made when Yak hands the message over; the person sent it when its pending row was made.
                 'sentAt' => ($steer !== null ? $steer->created_at : self::sentAtOfPrompt($row, $run, $firstRunIds))?->toIso8601String() ?? '',
-                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? $readAt['turns'][$run->id] ?? null,
+                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
                 'bodyHtml' => self::markMentions(AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references), $channelCard),
                 'attachments' => $attachments,
                 'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
@@ -710,6 +710,21 @@ final class ThreadMessagesData
         };
 
         return $source === null ? [] : ['via' => ['key' => $source->value, 'label' => $source->label(), 'reference' => null, 'url' => null], 'isReply' => true];
+    }
+
+    /**
+     * The place of a message that a lost runner took in, so that its start was never recorded: after the events that
+     * were there when it was sent. Null when there were none, which makes it earlier history.
+     */
+    private static function sequenceWhenSent(Thread $thread, ThreadTurnMessage $row, TaskRun $run): ?int
+    {
+        if ((int) $run->getAttribute('restart_count') === 0 || ! in_array($row->state, [TurnMessageState::Started, TurnMessageState::Completed], true)) {
+            return null;
+        }
+
+        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $row->created_at)->max('sequence');
+
+        return $sequence === null ? null : (int) $sequence;
     }
 
     /**
