@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\ExistingWork;
 use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
@@ -65,7 +66,7 @@ it('starts one thread for two requests at once', function () {
             parent::__construct($resolver, $dispatcher, $access);
         }
 
-        public function start(User $starter, string $repo, TaskMode $mode, string $description, ?int $accountId, ?string $model, Collection $attachments = new Collection, array $extraRepositories = [], ?string $sendKey = null, ?string $effort = null, ThreadSource $source = ThreadSource::Dashboard, ThreadVisibility $visibility = ThreadVisibility::Team, ?int $automationRunId = null, ?Thread $follows = null): Thread
+        public function start(User $starter, string $repo, TaskMode $mode, string $description, ?int $accountId, ?string $model, Collection $attachments = new Collection, array $extraRepositories = [], ?string $sendKey = null, ?string $effort = null, ThreadSource $source = ThreadSource::Dashboard, ThreadVisibility $visibility = ThreadVisibility::Team, ?int $automationRunId = null, ?Thread $follows = null, ?ExistingWork $existingWork = null): Thread
         {
             ($this->beforeStart)();
 

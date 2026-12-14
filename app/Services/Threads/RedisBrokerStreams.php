@@ -23,9 +23,9 @@ class RedisBrokerStreams implements BrokerStreams
      */
     public function __construct(private readonly string $connection = 'threads', private readonly ?string $commandConnection = null) {}
 
-    public function register(string $channel): void
+    public function register(string $channel): bool
     {
-        $this->commandClient()->sAdd(self::CHANNEL_SET, $channel);
+        return (int) $this->commandClient()->sAdd(self::CHANNEL_SET, $channel) === 1;
     }
 
     public function unregister(string $channel): void

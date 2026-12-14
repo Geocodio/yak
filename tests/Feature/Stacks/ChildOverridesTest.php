@@ -104,16 +104,6 @@ it('deletes child branches when the root closes', function () {
     app(ThreadCloser::class)->close($this->parent, 'pr_merged');
 });
 
-it('keeps child branches when the root closes for idleness', function () {
-    Thread::factory()->child($this->parent)->create(['branch' => 'yak/p/api']);
-    $github = Mockery::mock(AppService::class);
-    $github->shouldNotReceive('deleteBranch');
-    app()->instance(AppService::class, $github);
-
-    app(ThreadCloser::class)->close(Thread::factory()->create(), 'idle');
-    app(ThreadCloser::class)->close($this->parent, 'idle');
-});
-
 function sharedStack(): array
 {
     $parent = Thread::factory()->create([

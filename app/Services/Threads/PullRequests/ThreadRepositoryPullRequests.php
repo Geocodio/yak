@@ -74,7 +74,7 @@ class ThreadRepositoryPullRequests
 
         ThreadPublishGuard::publish($thread, function () use ($thread, $row, &$push): void {
             if ($row->branch === null) {
-                $row->forceFill(['branch' => $thread->branch ?? ThreadRepositoryBranches::nameFor($thread)])->save();
+                $row->forceFill(['branch' => ThreadRepositoryBranches::extraBranchFor($thread)])->save();
             }
 
             $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);

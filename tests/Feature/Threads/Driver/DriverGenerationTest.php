@@ -1,16 +1,21 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\RunnerExited;
 use App\Events\ThreadActivity;
+use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadReopener;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
@@ -255,4 +260,34 @@ it('neither locks nor writes the thread row for a stream line within a second of
         ->and($touchedAt)->not->toBeNull()
         ->and($thread->refresh()->last_activity_at->greaterThan($touchedAt))->toBeTrue();
     Event::assertDispatchedTimes(ThreadActivity::class, 3);
+});
+
+it('follows the new runner of a thread that was closed and opened again', function () {
+    $thread = Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => ThreadSandboxState::Running]);
+    $streams = app(BrokerStreams::class);
+    $streams->register("threads:{$thread->id}");
+    $thread->forceFill(['runner_generation' => 3, 'applied_generation' => 3, 'applied_sequence' => 14372])->save();
+
+    app(ThreadCloser::class)->close($thread, 'manual');
+    app(ThreadReopener::class)->reopen($thread);
+    app(ThreadSandbox::class)->ensureAwake($thread);
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    // The broker forgot the closed channel, so it counts from 1 again.
+    app(ThreadDriver::class)->handle($streams->pushOut("threads:{$thread->id}", 1, 2, ['type' => 'runner', 'event' => 'started']));
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Idle)
+        ->and($thread->runner_generation)->toBe(1)
+        ->and((int) $thread->getAttribute('applied_sequence'))->toBe(2);
+});
+
+it('keeps its place in the stream when the runner restarts on a channel that is still open', function () {
+    $thread = Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => ThreadSandboxState::Running]);
+    app(BrokerStreams::class)->register("threads:{$thread->id}");
+    $thread->forceFill(['runner_generation' => 3, 'applied_generation' => 3, 'applied_sequence' => 14372])->save();
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    expect($thread->refresh()->runner_generation)->toBe(3)
+        ->and((int) $thread->getAttribute('applied_sequence'))->toBe(14372);
 });

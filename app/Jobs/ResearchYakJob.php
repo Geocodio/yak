@@ -14,6 +14,7 @@ use App\Jobs\Concerns\FinishesResearchRuns;
 use App\Jobs\Concerns\HandlesAgentJobFailure;
 use App\Jobs\Concerns\NotifiesSourceOfFailure;
 use App\Jobs\Concerns\ReportsResearchToSource;
+use App\Jobs\Concerns\ResumesAgentOnExistingBranch;
 use App\Jobs\Concerns\StartsThreadTurns;
 use App\Jobs\Middleware\ClaimsTaskAtomically;
 use App\Jobs\Middleware\EnsureDailyBudget;
@@ -43,6 +44,7 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
     use NotifiesSourceOfFailure;
     use Queueable;
     use ReportsResearchToSource;
+    use ResumesAgentOnExistingBranch;
     use StartsThreadTurns;
 
     public int $timeout = 3600;
@@ -175,7 +177,8 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
     /**
      * Research changes no code, so a turn on a thread that has already worked
      * leaves the tree as it is. A thread with no turns yet has nothing to
-     * disturb and starts from the latest default branch; so does a risk
+     * disturb and starts from the latest default branch, or from the branch
+     * the thread continues; so does a risk
      * profile draft, which records the revision it read.
      */
     private function startResearchTurn(Repository $repository): void
@@ -190,7 +193,13 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
             TaskRunKind::Research,
             fn (): string => $this->promptFor(fn (): string => $riskProfile ? app(PromptResolver::class)->render('tasks-risk-profile') : YakPromptBuilder::taskPrompt($this->task)),
             function (SandboxShell $shell, Thread $thread) use ($repository, $riskProfile): void {
-                if (! $repository->is_workspace && ($riskProfile || $thread->runs()->doesntExist())) {
+                if ($repository->is_workspace || (! $riskProfile && $thread->runs()->exists())) {
+                    return;
+                }
+
+                if ($thread->builds_on_existing_branch && $thread->branch !== null) {
+                    $this->checkOutExistingWork($shell, $repository, $thread->branch);
+                } else {
                     $this->syncDefaultBranch($shell, $repository);
                 }
             },

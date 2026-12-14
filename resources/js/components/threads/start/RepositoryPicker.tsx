@@ -1,6 +1,6 @@
 import { Menu, cn } from '@geocodio/console-ui';
 import { ChevronDown, Loader2, Plus, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import { repositoryAccess } from '@/routes/threads';
 import type { StartRepository, StartRepositoryRole } from '@/types/threads';
@@ -102,9 +102,12 @@ export function RepositoryPicker({
     onPrimaryChange,
     onBlockedChange,
     docsUrl,
+    branchChip,
 }: {
     onBlockedChange: (blocked: boolean) => void;
     docsUrl: string;
+    /** The chip after the primary repository that says which branch the thread works on. */
+    branchChip?: ReactNode;
     primary: string;
     onPrimaryChange: (slug: string) => void;
     extras: PickerRepository[];
@@ -156,6 +159,7 @@ export function RepositoryPicker({
                         onChange={onPrimaryChange}
                     />
                 </span>
+                {branchChip}
                 {extras.map((extra) => {
                     const role = isResearch ? 'context' : extra.role;
                     return (

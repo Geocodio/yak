@@ -5,6 +5,7 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\RunnerExited;
+use App\Exceptions\TurnStuck;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -12,7 +13,9 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Mockery\MockInterface;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -146,4 +149,32 @@ it('leaves a start that is still within its time alone', function () {
 
     expect($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
         ->and($run->refresh()->restart_count)->toBe(1);
+});
+
+it('tells Claude to carry on when the restarted runner already has the prompt in its session', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $thread->forceFill(['runner_generation' => 9, 'runner_state' => RunnerState::Busy, 'applied_generation' => 9])->save();
+    ThreadTurns::trackUuid($run, (string) $run->prompt_uuid);
+    $commands->shouldReceive('turn')->once()->with(Mockery::any(), Mockery::type('string'), RunnerRecovery::CONTINUATION_TEXT);
+    $line = ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'completed'];
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 9, 41, $line));
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 9, 42, $line));
+
+    $continuation = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('intent', RunnerRecovery::INTENT)->sole();
+
+    expect($run->refresh()->agent_started_at)->not->toBeNull()
+        ->and($run->turn_state)->toBe(TurnState::Running)
+        ->and(ThreadTurns::trackerFor($run)->state()['uuids'])->toBe([$run->prompt_uuid => 'completed', $continuation->uuid => 'sent']);
+});
+
+it('raises an alarm when a runner never says it started', function () {
+    Exceptions::fake();
+    [$thread, , $commands] = startingRunnerTurn();
+    $thread->forceFill(['runner_started_at' => now()->subHour(), 'runner_restart_at' => null])->save();
+    $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
+
+    app(RunnerRecovery::class)->recoverDue();
+
+    Exceptions::assertReported(TurnStuck::class);
 });

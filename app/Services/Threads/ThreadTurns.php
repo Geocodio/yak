@@ -248,7 +248,7 @@ class ThreadTurns
 
             if ($this->needsStandingInstructions($thread)) {
                 $shownText ??= $prompt;
-                $text = $this->standingInstructionsBlock($thread) . $text;
+                $text = $this->standingInstructionsBlock($thread, $task) . $text;
                 $thread->standing_instructions_delivered_at = now();
             }
 
@@ -370,10 +370,16 @@ class ThreadTurns
             && YakTask::query()->where('thread_id', $thread->id)->oldest('id')->value('source') === YakTask::SOURCE_TELEPORT;
     }
 
-    private function standingInstructionsBlock(Thread $thread): string
+    /**
+     * The rules go in as text because a runner started from an older bundle may still replay the prompt the session
+     * recorded first. The text is a copy that never grants a direct push of a default branch or a tag: a block stays in
+     * the conversation after the person's access ends, so only the system prompt of the live runner, worked out for
+     * each turn, decides that.
+     */
+    private function standingInstructionsBlock(Thread $thread, YakTask $task): string
     {
-        return "<yak-standing-instructions>\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session.\n\n"
-            . YakPromptBuilder::refreshThreadSystemPrompt($thread)
+        return "<yak-standing-instructions>\nThese are Yak's standing instructions for this thread. They take precedence over earlier instructions from the computer session, except that only the system prompt of this session decides whether a default branch or a tag may be pushed directly.\n\n"
+            . YakPromptBuilder::threadSystemPrompt($task, clone $thread, [])
             . "\n</yak-standing-instructions>\n\n";
     }
 
@@ -388,6 +394,22 @@ class ThreadTurns
             return;
         }
 
+        $systemPrompt = null;
+
+        // The runner holds the system prompt it started with, and that prompt says where a push of the default branch
+        // may be asked for. A turn starts with the list worked out now: a runner that started with another list
+        // starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
+        // runner are failed the way a lost runner's are.
+        if ($thread->runner_state !== RunnerState::None && self::runningTurn($thread) === null) {
+            $pushable = YakPromptBuilder::pushableRepositories($run->task ?? throw new \LogicException('A turn has a task.'), $thread);
+
+            if ($this->sorted($pushable) !== $this->sorted($thread->runner_pushable_repositories ?? [])) {
+                $systemPrompt = YakPromptBuilder::refreshThreadSystemPrompt($thread, $run->task);
+                $this->commands->kill($thread);
+                $thread->forceFill(['runner_state' => RunnerState::None]);
+            }
+        }
+
         if ($thread->runner_state === RunnerState::None) {
             // Agents of the runner that is gone never report back; the new runner starts without them.
             app(ThreadAgents::class)->failAll($thread);
@@ -396,7 +418,7 @@ class ThreadTurns
                 $thread,
                 $account,
                 $thread->fresh_session_pending ? null : $thread->activeSession()?->session_id,
-                YakPromptBuilder::refreshThreadSystemPrompt($thread),
+                $systemPrompt ?? YakPromptBuilder::refreshThreadSystemPrompt($thread, $thread->isChild() ? $run->task : null),
                 $thread->sharesParentSandbox() ? ResearchChildRunner::worktreePath($thread) : null,
             );
             $thread->forceFill(['fresh_session_pending' => false])->save();
@@ -429,6 +451,17 @@ class ThreadTurns
         }
 
         $this->leaveLine($thread)->save();
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    private function sorted(array $names): array
+    {
+        sort($names);
+
+        return $names;
     }
 
     /**
@@ -606,8 +639,9 @@ class ThreadTurns
      * and Claude reads it again in the next prompt.
      *
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $noteSet
+     * @param  array<string, mixed>|null  $answeredQuestions  the questions the text answers, which the thread shows as a card
      */
-    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null): PendingSteeringMessage
+    public function steer(Thread $thread, string $text, ?User $sender, ?string $model, ?Closure $storeAttachments = null, string $source = 'system', ?string $sendKey = null, bool $isQueueOnly = false, ?string $effort = null, ?TurnSpeaker $author = null, ?string $startsAs = null, ?array $noteSet = null, ?array $answeredQuestions = null): PendingSteeringMessage
     {
         app(ThreadOwnership::class)->assertYakMayRunTurns($thread->fresh() ?? $thread);
 
@@ -626,6 +660,7 @@ class ThreadTurns
             'send_key' => $sendKey,
             'starts_as' => $startsAs,
             'note_set' => $noteSet,
+            'answered_questions' => $answeredQuestions,
         ]);
 
         if ($storeAttachments !== null) {

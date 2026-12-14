@@ -167,7 +167,7 @@ function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>
             return;
         }
 
-        items.push({ kind: block.type, key: `${entry.messageId}:${entry.blockIndex ?? index}`, sequence, ...(entry.startedAt ? { at: entry.startedAt } : {}), ...(entry.cutOff ? { cutOff: true, ...(entry.cutReason ? { cutReason: entry.cutReason } : {}) } : {}), role: 'assistant', text: block.text, ...(block.type === 'text' && block.html ? { html: block.html } : {}), ...(block.type === 'text' && block.summary ? { summary: block.summary } : {}), ...(block.type === 'text' && model ? { model } : {}) });
+        items.push({ kind: block.type, key: `${entry.messageId}:${entry.blockIndex ?? index}`, sequence, ...(entry.startedAt ? { at: entry.startedAt } : {}), ...(entry.cutOff ? { cutOff: true, ...(entry.cutReason ? { cutReason: entry.cutReason } : {}) } : {}), role: 'assistant', text: block.text, ...(block.type === 'text' && block.html ? { html: block.html } : {}), ...(block.type === 'text' && block.summary ? { summary: block.summary } : {}), ...(block.type === 'text' && block.workSummary ? { workSummary: block.workSummary } : {}), ...(block.type === 'text' && model ? { model } : {}) });
     });
 
     closeRun();
@@ -239,7 +239,7 @@ export function projectConversation(state: Source, entrySequences: number[], ent
             lastAssistantText = '';
 
             if (!isRepeat) {
-                items.push({ kind: 'result', key: `result:${sequence}`, sequence, role: 'assistant', text: entry.text, ...(entry.html ? { html: entry.html } : {}), ...(entry.summary ? { summary: entry.summary } : {}) });
+                items.push({ kind: 'result', key: `result:${sequence}`, sequence, role: 'assistant', text: entry.text, ...(entry.html ? { html: entry.html } : {}), ...(entry.summary ? { summary: entry.summary } : {}), ...(entry.workSummary ? { workSummary: entry.workSummary } : {}) });
             }
         } else if (entry.role === 'user') {
             // A person's message sits between the calls on either side of it, so they stay separate groups.

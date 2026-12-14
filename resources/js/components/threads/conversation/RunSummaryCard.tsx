@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from 'react';
 import { cn } from '@geocodio/console-ui';
 import { ChevronDown, ChevronUp, CornerDownLeft, FileText, GitCommitHorizontal, MessageCircle } from 'lucide-react';
 import { Prose } from '@/components/Prose';
+import { SummaryPoints, SummaryToggle } from './SummaryPoints';
 import type { RunSummary } from '@/types/thread-events';
 import type { ThreadReview } from '@/types/threads';
 
@@ -10,16 +11,11 @@ export type ReviewComment = ThreadReview['comments'][number];
 /** The review comments of the thread's messages by id, so a reply in a run summary names the comment it answers. */
 export const ReviewCommentsContext = createContext<Map<number, ReviewComment>>(new Map());
 
-/** How many changes the folded card shows. */
-const FOLDED_CHANGES = 3;
-
 /** A follow-up run's summary as one card: its changes, folded to the first few, its replies to review comments, and the PR description it wrote, folded. */
 export function RunSummaryCard({ summary }: { summary: RunSummary }) {
     const [isOpen, setIsOpen] = useState(false);
     const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
     const comments = useContext(ReviewCommentsContext);
-    const shownChanges = isOpen ? summary.changes : summary.changes.slice(0, FOLDED_CHANGES);
-    const hiddenCount = summary.changes.length - shownChanges.length;
     // Changes are clipped to one line while folded, so any change, reply or intro gives the card something to open.
     const canOpen = summary.changes.length > 0 || summary.replies.length > 0 || summary.introHtml !== '';
 
@@ -33,22 +29,7 @@ export function RunSummaryCard({ summary }: { summary: RunSummary }) {
 
             {isOpen && summary.introHtml !== '' && <Prose html={summary.introHtml} className="px-4 pt-3" />}
 
-            {shownChanges.length > 0 && (
-                <ul className="flex flex-col gap-2 px-4 pt-3 pb-1.5" data-testid="run-summary-changes">
-                    {shownChanges.map((html, index) => (
-                        <li key={index} className="flex gap-2.5">
-                            <span className="mt-[9px] size-[5px] shrink-0 rounded-pill bg-faint" aria-hidden />
-                            <Prose html={html} className={cn('min-w-0 flex-1 [&_p]:m-0', !isOpen && 'line-clamp-1')} />
-                        </li>
-                    ))}
-                    {hiddenCount > 0 && (
-                        <li className="flex gap-2.5 text-[13px] text-muted">
-                            <span className="mt-[9px] size-[5px] shrink-0 rounded-pill bg-hair-strong" aria-hidden />
-                            and {hiddenCount} more
-                        </li>
-                    )}
-                </ul>
-            )}
+            {summary.changes.length > 0 && <SummaryPoints points={summary.changes} isOpen={isOpen} className="px-4 pt-3 pb-1.5" testId="run-summary-changes" />}
 
             {summary.replies.length > 0 && (
                 <div className="mx-4 mt-2 border-t border-hair py-2.5" data-testid="run-summary-replies">
@@ -99,18 +80,7 @@ export function RunSummaryCard({ summary }: { summary: RunSummary }) {
                 </div>
             )}
 
-            {canOpen && (
-                <button
-                    type="button"
-                    onClick={() => setIsOpen(!isOpen)}
-                    aria-expanded={isOpen}
-                    className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 border-t border-hair bg-panel-2/50 text-[12.5px] text-body hover:bg-panel-2"
-                    data-testid="run-summary-toggle"
-                >
-                    {isOpen ? 'Show less' : 'Show the full summary'}
-                    {isOpen ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}
-                </button>
-            )}
+            {canOpen && <SummaryToggle isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} testId="run-summary-toggle" />}
         </section>
     );
 }

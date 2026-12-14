@@ -16,12 +16,27 @@ Select **New thread** at the top of the thread list, or press `C`. A dialog open
 | Mode: **Change** | Yak makes the change and opens a pull request for you to review. With several changing repositories you get one pull request per repository. |
 | Mode: **Research** | Yak investigates and answers or writes a report, or carries out an action in a connected tool (see [Actions](channels.md#actions)). No pull request. Every extra repository becomes read-only context. |
 | Primary repository | The repository the thread starts from. Pick it from the chip below the form. |
+| **New branch** | The branch the thread works on. Pick an open pull request or branch here to continue it. See [Continue a pull request or branch](#continue-a-pull-request-or-branch). |
 | **No repository** | The first choice in the repository chip. Use it when the work does not start in a repository, such as a report, a page or a question. Yak works in an empty workspace and shares the files it makes. When the work needs a repository, Yak adds it with its own branch and pull request. See [Threads without a repository](#threads-without-a-repository). |
 | **Add repo** | Adds up to 6 repositories in total. Each extra repository is **Changes** (Yak edits it and opens a pull request) or **Context** (Yak reads it, and anything it writes there is thrown away). Yak checks that it can reach the repository before the chip appears. See [Multi-repo threads](multi-repo.md). |
 | Runs on (Claude account) | The Claude account the thread runs on for its whole life. The default is your default account. If you have no account yet, the form shows the shared account and a link to add your own. If no account works at all, you cannot start. See [Claude accounts](claude-accounts.md). |
 | Model | The Claude model for the first turn. You can change it for any later message in the composer. |
 
 After you start, a progress list shows each repository being prepared. The thread opens when the sandbox is ready. The first start takes longer with extra repositories, because Yak clones them and runs their setup.
+
+## Continue a pull request or branch
+
+To work on something that is already open on GitHub, select **New branch** next to the primary repository and pick a pull request or branch. You can also paste the link of a pull request into the description. The start screen lists your own open pull requests below the form, if your GitHub account is linked.
+
+- The pull request belongs to the thread from the start. Yak waits for its checks, fixes the ones that fail and answers its reviews.
+- Yak only adds commits to the branch. It never force-pushes to it, renames it or deletes it.
+- A branch without a pull request gets one after the first turn.
+- **Research** reads the branch, changes nothing and does not answer reviews.
+- When the pull request or branch has a thread already, the form says so. **Open thread** takes your text along as a draft; **Start a new one** starts a second thread on the same branch.
+- For a teammate's private thread the form names the owner and nothing else. You can request access or start your own.
+- Pull requests from forks are listed, but Yak cannot push to a fork.
+
+A `/yak` comment on a pull request is different: it asks for one thing, and the pull request stays with its author.
 
 ## Threads without a repository
 
@@ -73,8 +88,8 @@ While a turn runs, its steps are one line that shows the current step and a cloc
 
 A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
 
-- **Yak stopped to ask.** The turn waits for your answer. Answer the questions one by one, or select **Let Yak decide**.
-- **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
+- **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. **Cancel questions** closes the card without an answer.
+- **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message, and the conversation shows it as a card with the questions. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
 - **A sub-thread asked.** The card on the main thread names the sub-thread, for example "Website asks". Your answer goes to that sub-thread, and the others keep working.
 
 With several cards you move between them with the arrows. When several people work in the thread, each of them can answer.
@@ -202,6 +217,8 @@ Yak opens pull requests for review. You decide when.
 3. If the thread is private, a dialog asks first (see below).
 
 Anyone who can see the thread can open the pull request. Yak never merges a pull request. Review and merge on GitHub.
+
+A thread can also continue a pull request that a person opened. When the commits of the thread build on the last commit of an open pull request in the same repository, Yak links that pull request to the thread after the turn. It then shows with the other pull requests, Yak pushes new commits to its branch, and a failed check starts a turn to fix it. Yak never pushes by force to that branch. It keeps the description, and only adds the list of related pull requests at the end when the thread has more than one. A pull request from a fork, or one that belongs to another thread, is not linked. The same goes for a protected branch and a branch that other pull requests merge into. A thread that only reads a pull request does not get linked to it, and a private thread gets linked only after its owner publishes it.
 
 ## Sharing and private threads
 
@@ -404,13 +421,11 @@ You see them in the **Environment** panel (**Awake sandboxes**, **Your share** a
 
 ## When a thread closes
 
-A closed thread is read-only and its sandbox is removed. A person who can drive it can reopen it from the thread page (not one that moved to another thread, and not a sub-thread whose main thread is closed). A new message from a channel starts a new thread. In place of the message box, a card says why and when the thread closed and offers **Open again** and **Follow-up thread**. The follow-up form starts with a "Follows" line, and Yak tells the agent which thread to read, by its id and never by its title. A follow-up of a private thread starts private. Only a closed thread that you can see can be followed up. When you close a thread by hand, the dialog says how many pull requests stay open. A thread closes when:
+A closed thread is read-only and its sandbox is removed. A person who can drive it can reopen it from the thread page (not one that moved to another thread, and not a sub-thread whose main thread is closed). A new message from a channel starts a new thread. In place of the message box, a card says why and when the thread closed and offers **Open again** and **Follow-up thread**. The follow-up form starts with a "Follows" line, and Yak tells the agent which thread to read, by its id and never by its title. A follow-up of a private thread starts private. Only a closed thread that you can see can be followed up. When you close a thread by hand, the dialog says how many pull requests stay open.
 
-- every pull request of the thread is merged or closed
-- it had no activity for 30 days and has no open pull request (`YAK_THREADS_DESTROY_DAYS`)
-- all its work finished more than 24 hours ago and left no branch and no pull request (`YAK_THREADS_TERMINAL_CLOSE_HOURS`), as with research
+A thread closes by itself only after a merge: at least one pull request of its family was merged, and none is still open. Pull requests that were all closed without a merge leave the thread open, and so does time. An unused thread loses its sandbox after a while, and your next message rebuilds it. One other kind closes by itself: the thread of an automation run that had nothing to report.
 
-A thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. This holds for every way a thread closes by itself, also after a merge. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
+After a merge, a thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
 
 ## Use a thread on a phone
 

@@ -267,18 +267,7 @@ test('the other scheduled thread commands leave it alone', function (string $com
 
     expectNoSandbox($this->thread);
     expect($this->thread->fresh()->hasRepository())->toBeFalse();
-})->with(['yak:close-idle-threads', 'yak:reconcile-pr-state', 'yak:prune-thread-events', 'yak:reap-orphaned-tasks', 'yak:reap-lost-pending']);
-
-test('closing and the idle close sweep work without a sandbox', function () {
-    $this->thread->forceFill(['last_activity_at' => now()->subDays(365)])->save();
-    $this->task->forceFill(['status' => 'failed'])->save();
-    Thread::query()->whereKey($this->thread->id)->update(['created_at' => now()->subDays(365)]);
-
-    $this->artisan('yak:close-idle-threads')->assertSuccessful();
-
-    expect($this->thread->fresh()->isOpen())->toBeFalse();
-    expectNoSandbox($this->thread);
-});
+})->with(['yak:reconcile-pr-state', 'yak:prune-thread-events', 'yak:reap-orphaned-tasks', 'yak:reap-lost-pending']);
 
 test('the close and delete routes answer', function () {
     $this->actingAs($this->user)->post("{$this->path}/close")->assertSessionHasNoErrors();

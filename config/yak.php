@@ -775,7 +775,6 @@ return [
         'artifact_pull_max_bytes' => (int) env('YAK_THREADS_ARTIFACT_PULL_MAX_BYTES', 256 * 1024 * 1024),
         'auth_proxy_validation_address' => env('YAK_THREADS_AUTH_PROXY_VALIDATION_ADDRESS'),
         'usage_limit_fallback_minutes' => (int) env('YAK_THREADS_USAGE_LIMIT_FALLBACK_MINUTES', 60),
-        'terminal_close_hours' => (int) env('YAK_THREADS_TERMINAL_CLOSE_HOURS', 24),
         'turn_grace_seconds' => (int) env('YAK_THREADS_TURN_GRACE_SECONDS', 30),
         // How long a settled turn waits before it hands over to a request that is waiting behind it.
         'waiting_request_grace_seconds' => (int) env('YAK_THREADS_WAITING_REQUEST_GRACE_SECONDS', 2),
@@ -784,7 +783,6 @@ return [
         'pause_to_stop_minutes' => (int) env('YAK_THREADS_PAUSE_TO_STOP_MINUTES', 30),
         'stop_to_destroy_hours' => (int) env('YAK_THREADS_STOP_TO_DESTROY_HOURS', 72),
         'max_destroy_after_hours' => (int) env('YAK_THREADS_MAX_DESTROY_AFTER_HOURS', 168),
-        'destroy_days' => (int) env('YAK_THREADS_DESTROY_DAYS', 30),
         'session_retention_days' => (int) env('YAK_THREADS_SESSION_RETENTION_DAYS', 30),
         'stream_catchup_minutes' => (int) env('YAK_THREADS_STREAM_CATCHUP_MINUTES', 10),
         'awake_cap' => (int) env('YAK_THREADS_AWAKE_CAP', 8),
@@ -818,7 +816,7 @@ return [
         'question_wait_minutes' => (int) env('YAK_THREADS_QUESTION_WAIT_MINUTES', 30),
         'runner_restart_cap' => (int) env('YAK_THREADS_RUNNER_RESTART_CAP', 3),
         // A runner that has not said started this long after its start is treated as lost and restarted.
-        'runner_start_timeout_seconds' => (int) env('YAK_THREADS_RUNNER_START_TIMEOUT_SECONDS', 300),
+        'runner_start_timeout_seconds' => (int) env('YAK_THREADS_RUNNER_START_TIMEOUT_SECONDS', 60),
         'diff_max_bytes' => (int) env('YAK_THREADS_DIFF_MAX_BYTES', 1048576),
 
         'session_store_path' => env('YAK_THREADS_SESSION_STORE_PATH', storage_path('app/session-store')),

@@ -235,6 +235,8 @@ class VisibilityRoutes
             'device.show', 'device.approve', 'device.deny', 'settings.devices', 'settings.devices.destroy',
             // New-thread form and creation: reads the viewer's own repositories and accounts only.
             'threads.new', 'threads.store', 'threads.repository-access', 'threads.repository-setup',
+            // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
+            'threads.existing-work', 'threads.my-pull-requests',
             // Device-token protocol for the app: phones, no web session; instance is public discovery, me reads the device owner only.
             'app.instance', 'app.device.code', 'app.device.token', 'app.device.pair', 'app.me', 'app.device.destroy',
             // Web-session routes that read only the signed-in user's own pairing codes.

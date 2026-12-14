@@ -1,6 +1,6 @@
 import type { StepView } from '@/components/activity/types';
 import type { ThreadDecision } from '@/types/thread-decisions';
-import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary } from '@/types/thread-events';
+import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
     kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'steps';
@@ -12,6 +12,7 @@ export type ConversationItem = {
     html?: string;
     /** Set when the text is a follow-up run's summary; shown as the run summary card. */
     summary?: RunSummary;
+    workSummary?: WorkSummary;
     detail?: string;
     /** The tool calls of a `tools` item, drawn by the shared step rows. */
     steps?: StepView[];

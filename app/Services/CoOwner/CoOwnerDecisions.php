@@ -327,7 +327,8 @@ class CoOwnerDecisions
     {
         $branch = $request->judgedBranch();
 
-        if ($branch === null) {
+        // The branch of a person existed before the thread and stays.
+        if ($branch === null || ($request->thread_repository_id === null && $task->buildsOnExistingBranch())) {
             return;
         }
 

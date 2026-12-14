@@ -2,12 +2,14 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Channels\GitHub\AppService;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadDiffData;
 use App\Http\Resources\ThreadPageData;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\Threads\PublishHeldWorkJob;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -17,6 +19,7 @@ use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -167,7 +170,36 @@ final class OpenPullRequest
             return;
         }
 
+        if ($this->continuesOpenPullRequest($thread)) {
+            return;
+        }
+
         $this->start($thread, $task, (string) $thread->branch);
+    }
+
+    /**
+     * Whether the commits of a main thread sit on top of another branch that has an open pull request. A second pull request
+     * would repeat that work, so a person decides. A sub-thread starts from the branch of its main thread on purpose.
+     */
+    private function continuesOpenPullRequest(Thread $thread): bool
+    {
+        if ($thread->isChild()) {
+            return false;
+        }
+
+        $installationId = (int) config('yak.channels.github.installation_id');
+
+        foreach (app(EnsurePushedBranch::class)->otherBranchesInPrimary($thread) as $branch) {
+            $pullRequest = app(AppService::class)->findOpenPullRequestForBranch($installationId, Repository::githubNameFor((string) $thread->repo), $branch);
+
+            if ($pullRequest !== null) {
+                Log::channel('yak')->info('Opened no pull request: the commits continue another one', ['thread_id' => $thread->id, 'branch' => $branch, 'pull_request' => $pullRequest['number'] ?? null]);
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -648,7 +648,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:19
+* @see app/Http/Controllers/Threads/StoreThreadController.php:20
 * @route '/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -663,7 +663,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:19
+* @see app/Http/Controllers/Threads/StoreThreadController.php:20
 * @route '/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -672,7 +672,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:19
+* @see app/Http/Controllers/Threads/StoreThreadController.php:20
 * @route '/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1253,6 +1253,94 @@ repositoryAccess.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/threads/new/existing-work'
+*/
+export const existingWork = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: existingWork.url(options),
+    method: 'get',
+})
+
+existingWork.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/existing-work',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/threads/new/existing-work'
+*/
+existingWork.url = (options?: RouteQueryOptions) => {
+    return existingWork.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/threads/new/existing-work'
+*/
+existingWork.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: existingWork.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::existingWork
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @route '/threads/new/existing-work'
+*/
+existingWork.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: existingWork.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @route '/threads/new/my-pull-requests'
+*/
+export const myPullRequests = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: myPullRequests.url(options),
+    method: 'get',
+})
+
+myPullRequests.definition = {
+    methods: ["get","head"],
+    url: '/threads/new/my-pull-requests',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @route '/threads/new/my-pull-requests'
+*/
+myPullRequests.url = (options?: RouteQueryOptions) => {
+    return myPullRequests.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @route '/threads/new/my-pull-requests'
+*/
+myPullRequests.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: myPullRequests.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ExistingWorkController::myPullRequests
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @route '/threads/new/my-pull-requests'
+*/
+myPullRequests.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: myPullRequests.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\RepositorySetupStatusController::__invoke
 * @see app/Http/Controllers/Threads/RepositorySetupStatusController.php:16
 * @route '/threads/new/repository-setup'
@@ -1297,7 +1385,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:596
+* @see routes/web.php:605
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1311,7 +1399,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:596
+* @see routes/web.php:605
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1337,7 +1425,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:596
+* @see routes/web.php:605
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1346,7 +1434,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:596
+* @see routes/web.php:605
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1412,6 +1500,8 @@ const threads = {
     files: Object.assign(files, files),
     terminalSessions: Object.assign(terminalSessions, terminalSessions),
     repositoryAccess: Object.assign(repositoryAccess, repositoryAccess),
+    existingWork: Object.assign(existingWork, existingWork),
+    myPullRequests: Object.assign(myPullRequests, myPullRequests),
     repositorySetup: Object.assign(repositorySetup, repositorySetup),
     repositories: Object.assign(repositories, repositories),
     pullRequests: Object.assign(pullRequests, pullRequests),

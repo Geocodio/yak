@@ -66,6 +66,8 @@ use Illuminate\Support\Str;
  * @property ThreadSandboxState $sandbox_state
  * @property RunnerState $runner_state
  * @property int $runner_generation
+ * @property list<string>|null $prompt_pushable_repositories repositories where the stored system prompt allows a default branch or tag push
+ * @property list<string>|null $runner_pushable_repositories the same list for the prompt the live runner started with
  * @property ThreadLockHolder $lock_holder
  * @property ThreadOwnerSide $owner_side
  * @property ThreadBlockReason|null $blocked_reason
@@ -82,6 +84,8 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $lock_acquired_at
  * @property CarbonImmutable|null $blocked_at
  * @property CarbonImmutable|null $last_activity_at
+ * @property bool $builds_on_existing_branch the branch existed before the thread, so Yak only adds commits to it
+ * @property int|null $started_from_pull_request the pull request a person started the thread from
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $shared_work_started_at
  * @property CarbonImmutable|null $first_comment_at
@@ -160,6 +164,7 @@ class Thread extends Model
         'fresh_session_pending' => false,
         'sandbox_oom_kills_seen' => 0,
         'needs_sandbox_restart' => false,
+        'builds_on_existing_branch' => false,
     ];
 
     /**
@@ -184,10 +189,13 @@ class Thread extends Model
             'fresh_session_pending' => 'boolean',
             'needs_sandbox_restart' => 'boolean',
             'oom_restart' => 'array',
+            'prompt_pushable_repositories' => 'array',
+            'runner_pushable_repositories' => 'array',
             'slash_commands' => 'array',
             'wip_rescue' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'is_legacy' => 'boolean',
+            'builds_on_existing_branch' => 'boolean',
             'sandbox_state_changed_at' => 'immutable_datetime',
             'runner_started_at' => 'immutable_datetime',
             'lock_acquired_at' => 'immutable_datetime',

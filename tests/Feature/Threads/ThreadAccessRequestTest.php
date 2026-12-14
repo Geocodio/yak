@@ -211,3 +211,9 @@ test('an open request changes the key that refreshes open thread pages', functio
 
     expect(ThreadShowChanged::key($this->thread->id))->not->toBe($before);
 });
+
+test('a page that stays open gets the state of the request alone', function () {
+    $this->actingAs($this->person)->postJson(route('threads.access-requests.store', $this->thread->public_id))
+        ->assertOk()
+        ->assertExactJson(['request' => 'pending']);
+});

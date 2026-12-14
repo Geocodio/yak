@@ -8,6 +8,7 @@ use App\Models\ThreadAccessRequest;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadAccessRequests;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -20,12 +21,18 @@ class ThreadAccessRequestController extends Controller
 
     /**
      * The thread's page answers with the state of the request, or with the thread when the person got access meanwhile.
+     * A page that stays open, such as the start screen, asks for JSON and gets the state alone.
      */
-    public function store(Request $request, string $threadId): RedirectResponse
+    public function store(Request $request, string $threadId): RedirectResponse|JsonResponse
     {
         $thread = Thread::query()->withoutGlobalScopes()->where('public_id', $threadId)->firstOrFail();
 
-        $this->accessRequests->ask($request->user() ?? abort(401), $thread);
+        $user = $request->user() ?? abort(401);
+        $this->accessRequests->ask($user, $thread);
+
+        if ($request->expectsJson()) {
+            return response()->json(['request' => $this->accessRequests->stateFor($user, $thread)]);
+        }
 
         return redirect()->route('threads.show', $thread);
     }

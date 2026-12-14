@@ -552,19 +552,42 @@ class YakTask extends Model
     }
 
     /**
+     * Whether the task's thread continues a branch that existed before it. People push to that branch too, so Yak only
+     * adds commits to it and never overwrites it.
+     */
+    public function buildsOnExistingBranch(): bool
+    {
+        // A page has the thread loaded already.
+        if ($this->relationLoaded('thread') && $this->thread?->hasAttribute('builds_on_existing_branch') === true) {
+            return $this->thread->builds_on_existing_branch;
+        }
+
+        return $this->thread_id !== null && Thread::query()->withoutGlobalScopes()->whereKey($this->thread_id)->where('builds_on_existing_branch', true)->exists();
+    }
+
+    /**
      * The root task of the conversation that owns a PR, or null when the PR is
-     * not one Yak opened. Review-mode tasks share the PR URL of the human PR
-     * they reviewed and must never be treated as the PR's owner.
+     * not one Yak works on. Review-mode tasks share the PR URL of the human PR
+     * they reviewed and must never be treated as the PR's owner. A thread that
+     * a person started from the PR owns it before any earlier conversation.
+     * Research only reads a PR, so it never owns one.
      */
     public static function followUpRootForPr(string $prUrl): ?self
     {
-        return self::where('pr_url', $prUrl)
-            ->where('mode', '!=', TaskMode::Review)
+        $startedFromPullRequest = self::where('pr_url', $prUrl)
+            ->whereNotIn('mode', [TaskMode::Review, TaskMode::Research])
+            ->whereNull('parent_task_id')
+            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereNotNull('started_from_pull_request')->select('id'))
+            ->latest('id')
+            ->first();
+
+        return $startedFromPullRequest ?? self::where('pr_url', $prUrl)
+            ->whereNotIn('mode', [TaskMode::Review, TaskMode::Research])
             ->whereNull('parent_task_id')
             ->oldest()
             ->first()
             ?? self::where('pr_url', $prUrl)
-                ->where('mode', '!=', TaskMode::Review)
+                ->whereNotIn('mode', [TaskMode::Review, TaskMode::Research])
                 ->oldest()
                 ->first();
     }

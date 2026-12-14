@@ -35,9 +35,12 @@ class FakeBrokerStreams implements BrokerStreams
 
     private int $nextId = 1;
 
-    public function register(string $channel): void
+    public function register(string $channel): bool
     {
+        $isNew = ! isset($this->registered[$channel]);
         $this->registered[$channel] = true;
+
+        return $isNew;
     }
 
     public function unregister(string $channel): void
