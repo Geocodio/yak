@@ -2,10 +2,11 @@
 
 use App\DataTransferObjects\AgentSummaryParts;
 
-it('splits the four headings', function () {
-    $parts = AgentSummaryParts::fromMarkdown("I pushed an empty commit.\n\n## Summary\nDid X.\n\n## What to check\n- **A.** B\n\n## Verified\nRan 12 tests.\n\n## Changes\n### Api\n- **C.** D\n\nVisual capture: done (real flow)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)");
+it('splits the five headings', function () {
+    $parts = AgentSummaryParts::fromMarkdown("I pushed an empty commit.\n\n## Summary\nDid X.\n\n```diff\n+ cache()\n```\n\n## Merge danger\n**Door:** two-way.\n\n**Blast radius:** small.\n\n## What to check\n- **A.** B\n\n## Verified\nRan 12 tests.\n\n## Changes\n### Api\n- **C.** D\n\nVisual capture: done (real flow)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)");
 
-    expect($parts->summary)->toBe('Did X.')
+    expect($parts->summary)->toBe("Did X.\n\n```diff\n+ cache()\n```")
+        ->and($parts->mergeDanger)->toBe("**Door:** two-way.\n\n**Blast radius:** small.")
         ->and($parts->whatToCheck)->toBe('- **A.** B')
         ->and($parts->verified)->toBe('Ran 12 tests.')
         ->and($parts->changes)->toBe("### Api\n- **C.** D");

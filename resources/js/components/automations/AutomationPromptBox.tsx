@@ -19,7 +19,7 @@ const EXAMPLES = [
 ];
 
 /** "What should Yak do, and when?" One sentence becomes a draft; nothing runs until someone turns it on. */
-export function AutomationPromptBox({ picker, repositories, shouldFocus, hasExamples }: Pick<AutomationsPageProps, 'picker' | 'repositories'> & { shouldFocus: boolean; hasExamples: boolean }) {
+export function AutomationPromptBox({ picker, repositories, publicRepositories, shouldFocus, hasExamples }: Pick<AutomationsPageProps, 'picker' | 'repositories' | 'publicRepositories'> & { shouldFocus: boolean; hasExamples: boolean }) {
     const { docs } = usePage<SharedProps>().props;
     const form = useForm<{ text: string; repository: string; claude_account_id: string; model: string | null; effort: string | null }>({ text: '', repository: '', claude_account_id: '', model: null, effort: null });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -92,7 +92,7 @@ export function AutomationPromptBox({ picker, repositories, shouldFocus, hasExam
                 />
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-hair px-3 py-2 text-[12.5px] text-muted">
                     <span className="mr-0.5">Repository</span>
-                    <RepositoryMenu label="Repository" value={form.data.repository} none="" noneLabel="Any" noneTag="When needed" available={repositories} disabled={form.processing} onChange={(slug) => form.setData('repository', slug)} />
+                    <RepositoryMenu label="Repository" value={form.data.repository} none="" noneLabel="Any" noneTag="When needed" available={repositories} publicSlugs={publicRepositories} disabled={form.processing} onChange={(slug) => form.setData('repository', slug)} />
                 </div>
             </div>
             {hasExamples && (

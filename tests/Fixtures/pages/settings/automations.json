@@ -357,6 +357,7 @@
         "repositories": [
             "acme/app"
         ],
+        "publicRepositories": [],
         "connections": [
             {
                 "id": 1,

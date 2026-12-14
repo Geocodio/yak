@@ -83,7 +83,7 @@ class ThreadPublishGuard
             return false;
         }
 
-        if ($thread !== null && $repo !== null && $repo !== $thread->repo && ! $thread->hasPublicRepoLimits() && app(RepositoryMix::class)->isPublic($repo)) {
+        if ($thread !== null && $repo !== null && strcasecmp($repo, $thread->repo) !== 0 && ! $thread->hasPublicRepoLimits() && app(RepositoryMix::class)->isPublic($repo)) {
             return false;
         }
 

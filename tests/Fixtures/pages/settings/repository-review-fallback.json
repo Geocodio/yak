@@ -147,6 +147,8 @@
             "slug": "acme/api",
             "name": "Api",
             "githubUrl": "https://github.com/acme/api",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,

@@ -1,0 +1,53 @@
+import { Check, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+/** Mirrors PublicRepoLimitsData. */
+export type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
+
+function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: string; children: ReactNode }) {
+    const Icon = isAllowed ? Check : X;
+
+    return (
+        <li className="flex items-start gap-3 text-[13px]">
+            <Icon size={14} className={`mt-[3px] shrink-0 ${isAllowed ? 'text-ok' : 'text-muted'}`} aria-label={isAllowed ? 'Allowed' : 'Off'} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="block font-medium">{title}</span>
+                <span className="block text-[12px] text-muted">{children}</span>
+            </span>
+        </li>
+    );
+}
+
+/**
+ * What a thread in a public repo may use and what is off, with the reason. The repo settings and the thread's Overview
+ * show this same list. The connection names are the ones active now.
+ */
+export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: PublicLimits; hasWhyLabel?: boolean }) {
+    const connections = limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : limits.hasHiddenConnections ? 'All connections are off' : 'None are active';
+
+    return (
+        <div data-testid="public-repo-limits-list">
+            <div className="flex flex-col gap-2">
+                <h4 className="text-[12.5px] font-semibold">Yak can use</h4>
+                <ul className="flex flex-col gap-2.5">
+                    <LimitRow isAllowed title={limits.repo}>Read code, push branches, open pull requests</LimitRow>
+                    <LimitRow isAllowed title="The internet">Docs and public packages</LimitRow>
+                </ul>
+            </div>
+            <div className="mt-4 flex flex-col gap-2">
+                <h4 className="text-[12.5px] font-semibold">Off for public repos</h4>
+                <ul className="flex flex-col gap-2.5">
+                    <LimitRow isAllowed={false} title="Private repos">Yak cannot read them here</LimitRow>
+                    <LimitRow isAllowed={false} title="All connections">
+                        <span data-testid="public-limits-connections">{connections}</span>
+                    </LimitRow>
+                    <LimitRow isAllowed={false} title="Other Yak threads">Yak cannot look them up</LimitRow>
+                </ul>
+            </div>
+            <p className="mt-4 border-t border-hair pt-4 text-[12.5px] leading-relaxed text-muted" data-testid="public-limits-why">
+                {hasWhyLabel && <strong className="font-semibold text-body">Why? </strong>}
+                Anyone can write issues and comments on a public repo, and Yak reads them. These limits keep private information out of reach if one of them tries to trick Yak.
+            </p>
+        </div>
+    );
+}

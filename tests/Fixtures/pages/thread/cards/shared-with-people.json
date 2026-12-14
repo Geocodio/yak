@@ -39,6 +39,7 @@
                     "pullRequests": [],
                     "isPrivate": true,
                     "isShared": true,
+                    "isPublic": false,
                     "isUnattended": false,
                     "isStarred": false,
                     "canDelete": true,

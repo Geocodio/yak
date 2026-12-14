@@ -47,6 +47,10 @@ final readonly class DatasetAvailability
     /** Only the primary repository's dataset counts; extra repositories get none. */
     public static function forThread(Thread $thread): self
     {
+        if ($thread->hasPublicRepoLimits()) {
+            return new self(DatasetAvailabilityState::NotDeclared, null, null);
+        }
+
         $slug = $thread->primaryRepository()->value('repo') ?? $thread->repo;
         $repository = Repository::where('slug', $slug)->first();
 

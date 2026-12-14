@@ -255,6 +255,7 @@
         "hasRepository": true,
         "id": "<volatile:string>",
         "isOwner": true,
+        "isPublicRepo": false,
         "isStarred": false,
         "kind": "general",
         "lastActivityAt": null,

@@ -25,7 +25,7 @@ use Inertia\Inertia;
  * `yakConfig` ({@see YakConfigData}, group `yak-config`), plus the props of its
  * own section:
  *
- * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
+ * - general: `{repository: {slug, name, description, agentInstructions, gitUrl, path, defaultBranch, publicSiteUrl, isActive, isDefault, defaultResponsibleUserId, ciSystem, sentryProject, prReviewEnabled, githubFullName, githubUrl, githubNameDiverged}, options: {ciSystems, sentryProjects, users, defaultPathExcludes}, publicLimits: ?{@see PublicRepoLimitsData::for()}, sandbox: {snapshot, baseVersion, latestBaseVersion}, docsLinks, shadowDays: int, concernsPullRequest (deferred, group concerns-pull-request): ?{number, url}}`
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate (deferred, group co-owner-gate)}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
@@ -49,7 +49,7 @@ final class RepositorySettingsData
     ];
 
     /**
-     * @return array{slug: string, name: string, githubUrl: ?string, isActive: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
+     * @return array{slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
      */
     public static function header(Repository $repository): array
     {
@@ -57,6 +57,8 @@ final class RepositorySettingsData
             'slug' => $repository->slug,
             'name' => $repository->name,
             'githubUrl' => $repository->githubUrl(),
+            'isPublic' => $repository->isPublicOnGitHub(),
+            'isVisibilityUnknown' => $repository->isVisibilityUnknown(),
             'isActive' => (bool) $repository->is_active,
             'prReviewEnabled' => (new RepositorySettings($repository, app(RepositoryConfig::class)->fromStorage($repository)))->reviewEnabled(),
             'deploymentsEnabled' => (bool) $repository->deployments_enabled,
@@ -116,6 +118,7 @@ final class RepositorySettingsData
                     'sentryProject', 'prReviewEnabled', 'githubFullName', 'githubUrl', 'githubNameDiverged',
                 ]),
                 'options' => fn () => self::options(),
+                'publicLimits' => fn (): ?array => $repository->isPublicOnGitHub() ? PublicRepoLimitsData::for($repository->slug, $user) : null,
                 'sandbox' => fn () => self::sandboxData($repository),
                 'docsLinks' => self::docsLinks(),
                 'shadowDays' => fn () => self::shadowDays($repository),

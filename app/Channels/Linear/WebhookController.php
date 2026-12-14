@@ -30,6 +30,7 @@ use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
+use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\YakPersonality;
 use App\Support\ChannelCard;
 use Illuminate\Http\JsonResponse;
@@ -288,7 +289,7 @@ class WebhookController extends Controller
             timeoutSeconds: 2,
         );
         app(NotificationDriver::class)
-            ->send($task, NotificationType::Acknowledgment, $ackMessage);
+            ->send($task, NotificationType::Acknowledgment, PublicRepoSentence::appendTo($ackMessage, PublicRepoSentence::for($task)));
         app(NotificationDriver::class)->setSessionDashboardUrl($task);
 
         $this->moveIssueToStartedState($task, (string) ($description->metadata['linear_issue_id'] ?? ''));
@@ -532,12 +533,12 @@ class WebhookController extends Controller
         $message = $parsedMessage['text'];
 
         if ($status === TaskStatus::AwaitingClarification && RepoClarificationResolver::awaitingRepoChoice($task)) {
-            RepoClarificationResolver::resolve($task, $message);
+            RepoClarificationResolver::resolve($task, $message, announcesPublicRepo: false);
 
             $task->refresh();
 
             if ($task->repo !== 'unknown') {
-                SendNotificationJob::dispatch($task, NotificationType::Progress, "Working in {$task->repo} now.", personalize: false);
+                SendNotificationJob::dispatch($task, NotificationType::Progress, "Working in {$task->repo} now.", personalize: false, publicRepoSentence: PublicRepoSentence::for($task));
             }
 
             return response()->json(['ok' => true, 'handled' => 'repo_clarification_reply']);

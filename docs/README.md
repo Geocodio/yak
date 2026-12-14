@@ -11,6 +11,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Threads](threads.md)**: start a thread, steer Claude, read the thread page, share a thread or keep it private
 - **[Multi-repo threads](multi-repo.md)**: several repositories in one thread, one pull request per changed repository
 - **[Sub-threads](sub-threads.md)**: split work into sub-threads that report back to the parent
+- **[Public repos](public-repos.md)**: limited access in public repos, what is off, what you check before text goes public
 - **[Previews](previews.md)**: thread previews of live work, branch deployments for pull requests, preview repair
 - **[Teleport](teleport.md)**: move a Claude Code session between your computer and a Yak thread
 - **[SSH and terminal](ssh.md)**: open a shell in a thread sandbox from the browser or with `yak ssh`

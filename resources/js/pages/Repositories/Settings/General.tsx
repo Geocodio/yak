@@ -13,6 +13,7 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { useRetained } from '@/lib/useRetained';
+import { PublicRepoLimits, type PublicLimits } from '@/threads/panels/environment/PublicRepoLimits';
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
@@ -25,6 +26,8 @@ type Props = PageProps<{
     sandbox: SandboxData;
     docsLinks: RepositoryDocsLinks;
     shadowDays: number;
+    /** Set when the repo is public or its visibility is unknown. */
+    publicLimits: PublicLimits | null;
     concernsPullRequest?: { number: number; url: string } | null;
     yakConfig?: YakConfig;
 }>;
@@ -40,7 +43,24 @@ function DocsLink({ href, children }: { href: string; children: ReactNode }) {
     );
 }
 
-export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig }: Props) {
+/** What a thread in a public repo may use, in the card of the repo's settings. */
+function PublicRepoLimitsCard({ limits, isUnknown }: { limits: PublicLimits; isUnknown: boolean }) {
+    return (
+        <SettingsCard
+            title="What Yak can use in this repo"
+            description={
+                isUnknown
+                    ? 'Yak does not know yet whether this repo is public. Until it does, the limits for public repos apply.'
+                    : 'This repo is public on GitHub, so Yak works with less access here. The limits are always on. They go away only if the repo becomes private on GitHub.'
+            }
+            testId="public-repo-limits"
+        >
+            <PublicRepoLimits limits={limits} hasWhyLabel />
+        </SettingsCard>
+    );
+}
+
+export default function General({ header, repository, options, sandbox, docsLinks, shadowDays, publicLimits, concernsPullRequest: loadedConcernsPullRequest, yakConfig: loadedYakConfig }: Props) {
     const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
     const concernsPullRequest = useRetained(`concerns-pull-request:${header.slug}`, loadedConcernsPullRequest);
     const fileValues = yakConfig?.values;
@@ -102,6 +122,8 @@ export default function General({ header, repository, options, sandbox, docsLink
                     </>
                 }
             />
+
+            {publicLimits !== null && <PublicRepoLimitsCard limits={publicLimits} isUnknown={header.isVisibilityUnknown} />}
 
             {yakConfig ? <SetupChecklist header={header} yakConfig={yakConfig} hasSandbox={sandbox.snapshot !== null} shadowDays={shadowDays} concernsPullRequest={concernsPullRequest} /> : null}
 

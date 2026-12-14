@@ -53,7 +53,8 @@ function writeViewed(key: string, viewed: Set<string>): void {
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
 export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
-    const { publishWarning, pullRequest } = usePage<ThreadPageData & Record<string, unknown>>().props;
+    const { publishWarning, pullRequest, publicRepoLimits } = usePage<ThreadPageData & Record<string, unknown>>().props;
+    const isPublicRepo = publicRepoLimits !== undefined;
     const [childId, setChildId] = useState<string | null>(changesOf?.threadId ?? null);
     const { diff, isLoading, isRefreshing, error, reload } = useThreadDiff(thread, childId);
     const [marks, setMarks] = useState<Map<string, FileMark>>(new Map());
@@ -405,7 +406,7 @@ export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRe
                     </>
                 ) : (
                     <>
-                        <span className="min-w-0 flex-1 text-muted">{!canOpenPullRequest ? 'Check the result in the preview.' : isNarrow ? 'Ready for review?' : 'Reviewed the diff? Open a pull request for your team to review and merge.'}</span>
+                        <span className="min-w-0 flex-1 text-muted">{!canOpenPullRequest ? 'Check the result in the preview.' : isNarrow ? 'Ready for review?' : isPublicRepo ? 'Reviewed the diff? Open a public pull request for your team to review and merge.' : 'Reviewed the diff? Open a pull request for your team to review and merge.'}</span>
                         {!isNarrow && onSelectView !== undefined && (
                             <Button variant="secondary" className="h-7 shrink-0" icon={<Globe size={12} />} onClick={() => onSelectView('preview')} data-testid="changes-check-preview">
                                 Check preview

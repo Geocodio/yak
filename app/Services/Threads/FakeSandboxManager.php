@@ -100,6 +100,11 @@ class FakeSandboxManager implements SandboxManager
             throw $queued;
         }
 
+        // A script that prints markers carrying a value made for its call is answered as a shell would answer it.
+        if ($queued instanceof ProcessResult && $stdin !== null && preg_match('/@@YAK([0-9a-f]{32})_/', $stdin, $token) === 1) {
+            $queued = Process::result(str_replace('@@YAK_', "@@YAK{$token[1]}_", $queued->output()), $queued->errorOutput(), (int) $queued->exitCode());
+        }
+
         return $queued
             ?? ($command === SandboxAddress::COMMAND ? Process::result("2: eth0    inet 10.100.0.2/24 scope global eth0\n") : Process::result());
     }

@@ -43,6 +43,8 @@ The thread shows the line "A connection is ready", never the text itself.
 
 **Everyone** means all people in Yak and all automations. **Chosen people** limits it to the people you pick. An automation uses the connections of the person who turned it on.
 
+A thread that works in a public repo uses no connections, whoever the connection is for. See [Public repos](public-repos.md).
+
 ## Sensitive data
 
 Turn on **Sensitive data** for a connection that holds customer or production data. Then:

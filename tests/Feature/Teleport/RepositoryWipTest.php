@@ -3,12 +3,18 @@
 use App\DataTransferObjects\WipResult;
 use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Teleport\RepositoryWip;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
+
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/api')->exists() || Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    Repository::query()->where('slug', 'acme/widgets')->exists() || Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
+});
 
 /**
  * A fake sandbox that answers git like an extra checkout with scripted dirtiness.

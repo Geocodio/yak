@@ -1,12 +1,15 @@
 import { cn } from '@geocodio/console-ui';
 import { GitBranch } from 'lucide-react';
 import { Link } from '@inertiajs/react';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { show } from '@/routes/threads';
 import { isWithoutRepository, shownRepository } from '@/threads/workspaceRepository';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
+    /** The thread works in a public repo. */
+    isPublicRepo?: boolean;
     thread: ThreadPageData['thread'];
     diffTotals: ThreadPageData['diffTotals'];
     request: ThreadPageData['request'];
@@ -26,7 +29,7 @@ type Props = {
 export const CHANNEL_SOURCES = ['slack', 'linear', 'sentry', 'github', 'email', 'automation'];
 
 /** The quiet line under the title: what the thread is part of, where it came from, where it works, and what it changed. */
-export function ThreadHeaderMeta({ thread, diffTotals, request, parent, takenOver, repositories, isShort = false, onOpenChanges }: Props) {
+export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, request, parent, takenOver, repositories, isShort = false, onOpenChanges }: Props) {
     const repository = thread.hasRepository ? shownRepository(thread) : null;
     const hasSeveral = repositories.length > 1;
 
@@ -55,6 +58,7 @@ export function ThreadHeaderMeta({ thread, diffTotals, request, parent, takenOve
             ) : (
                 <span className={cn('min-w-0 shrink truncate font-mono text-[12px]', parent !== null && (isShort ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden'))}>{repository}</span>
             )}
+            {isPublicRepo && <PublicRepoBadge />}
             {!hasSeveral && parent === null && thread.branch !== null && (
                 <span className="hidden min-w-0 shrink-[2] items-center gap-1.5 md:flex">
                     <GitBranch size={12} className="shrink-0" aria-hidden />
