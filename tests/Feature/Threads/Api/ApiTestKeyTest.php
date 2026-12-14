@@ -214,3 +214,33 @@ it('throws when the files cannot be removed', function (): void {
 
     expect(fn () => app(ApiTestKey::class)->forgetAll($this->thread))->toThrow(RuntimeException::class);
 });
+
+it('fails when a stored key file cannot be read', function (): void {
+    if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+        $this->markTestSkipped('root reads files of any mode');
+    }
+
+    $directory = sys_get_temp_dir() . '/yak-keys-' . bin2hex(random_bytes(4));
+    mkdir($directory, 0700);
+    file_put_contents("{$directory}/aaa", 'readable-key');
+    file_put_contents("{$directory}/bbb", 'hidden-key');
+
+    try {
+        $run = fn (): array => (function () use ($directory): array {
+            exec('bash -c ' . escapeshellarg(ApiTestKey::readAllScript($directory)) . ' 2>/dev/null', $lines, $code);
+
+            return [$lines, $code];
+        })();
+
+        [$lines, $code] = $run();
+        expect($code)->toBe(0)->and(array_map('base64_decode', $lines))->toBe(['readable-key', 'hidden-key']);
+
+        chmod("{$directory}/bbb", 0000);
+        [, $code] = $run();
+        expect($code)->not->toBe(0);
+    } finally {
+        chmod("{$directory}/bbb", 0600);
+        array_map('unlink', glob("{$directory}/*"));
+        rmdir($directory);
+    }
+});

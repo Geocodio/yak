@@ -76,11 +76,7 @@ class ApiTestKey
      */
     public function allStored(Thread $thread): array
     {
-        $script = sprintf(
-            'd=%s; [ -d "$d" ] || exit 0; for f in "$d"/*; do case "${f##*/}" in *.*) continue;; esac; [ -f "$f" ] || continue; head -c %2$d -- "$f" | base64 -w0 || exit 1; echo; done',
-            escapeshellarg(self::DIRECTORY),
-            self::MAXIMUM_BYTES + 1,
-        );
+        $script = self::readAllScript();
         $result = $this->run($thread, $script);
 
         if ($result->failed()) {
@@ -97,6 +93,19 @@ class ApiTestKey
         }
 
         return $values;
+    }
+
+    /**
+     * Prints one base64 line per key file. A file that cannot be read fails the script: pipefail
+     * keeps the failing `head` from being hidden by the pipe, so no key is silently left out.
+     */
+    public static function readAllScript(string $directory = self::DIRECTORY): string
+    {
+        return sprintf(
+            'set -o pipefail; d=%s; [ -d "$d" ] || exit 0; for f in "$d"/*; do case "${f##*/}" in *.*) continue;; esac; [ -f "$f" ] || continue; head -c %2$d -- "$f" | base64 | tr -d "\\n" || exit 1; echo; done',
+            escapeshellarg($directory),
+            self::MAXIMUM_BYTES + 1,
+        );
     }
 
     private function path(ApiTestKeyConfig $key): string
