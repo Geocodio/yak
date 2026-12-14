@@ -114,6 +114,23 @@ class Dataset extends Model
             ->first();
     }
 
+    /**
+     * Data that was downloaded with a login (a command's secrets, or the S3 store) never goes into the
+     * sandbox of a repository that is public now or whose visibility is unknown. `secret_names` holds
+     * what `DatasetConfig::loginNames()` listed. The visibility is read from the database now, not from a
+     * loaded model.
+     */
+    public function isWithheld(): bool
+    {
+        if (($this->secret_names ?? []) === []) {
+            return false;
+        }
+
+        $repository = Repository::query()->find($this->repository_id);
+
+        return $repository === null || $repository->isPublicOnGitHub();
+    }
+
     public function isEnabled(): bool
     {
         return $this->enabled_at !== null;

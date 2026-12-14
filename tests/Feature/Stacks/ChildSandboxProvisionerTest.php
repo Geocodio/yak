@@ -1,14 +1,20 @@
 <?php
 
+use App\Enums\DatasetVersionStatus;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Models\Dataset;
+use App\Models\DatasetClone;
+use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Services\Datasets\DatasetClones;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
+use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSessionFileSync;
 
@@ -110,4 +116,49 @@ it('a part starts from the newest default branch and has opens_pull_request', fu
 
     expect(array_column(array_column(stackExecArguments($this->sandbox, $this->child->id), 'command'), 1))->toContain('fetch')
         ->and(collect(stackExecArguments($this->sandbox, $this->child->id))->pluck('command')->last())->toBe(['git', 'checkout', '-B', 'yak/yak/parent/api', 'origin/trunk']);
+});
+
+function parentWithData(Thread $parent): void
+{
+    config(['yak.sandbox.incus_pool' => 'tank']);
+    $repository = Repository::factory()->create(['slug' => $parent->repo]);
+    $dataset = Dataset::factory()->create(['repository_id' => $repository->id, 'volume_name' => 'yak-data-widgets', 'mount_path' => '/data']);
+    $version = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => 'v1', 'status' => DatasetVersionStatus::Ready]);
+    $dataset->update(['current_version_id' => $version->id]);
+    Process::fake();
+    app(DatasetClones::class)->attach($parent, $repository, 'yak-thread-parent');
+    Process::swap(new ProcessFactory);
+    Process::fake();
+}
+
+it('takes the parent data disk off the copy before it starts and gives the child its own clone of the parent snapshot', function () {
+    parentWithData($this->parent);
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    $commands = ranProcessCommands();
+    $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
+
+    expect($commands[0])->toBe("incus config device remove yak-thread-{$this->child->id} data")
+        ->and($commands[1])->toContain("tank/yak-data-widgets/v1 tank/yak-clone-thread-{$this->child->id}")
+        ->and(DatasetClone::where('owner_id', $this->child->id)->where('owner_type', Thread::class)->exists())->toBeTrue()
+        ->and($operations)->toContain('copyFrom')->toContain('start');
+});
+
+it('copies without data when the parent has none, with no incus command', function () {
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect(DatasetClone::count())->toBe(0);
+});
+
+it('destroys the copy and falls back to a fresh sandbox when the parent disk cannot be removed', function () {
+    parentWithData($this->parent);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_contains(implode(' ', $process->command), 'device remove') ? Process::result(errorOutput: 'busy', exitCode: 1) : Process::result());
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
+    expect($operations)->toContain('destroy')->toContain('create')
+        ->and(array_search('destroy', $operations, true))->toBeLessThan(array_search('start', $operations, true));
 });

@@ -1,9 +1,12 @@
 <?php
 
 use App\Enums\DatasetVersionStatus;
+use App\Enums\DeploymentStatus;
+use App\Enums\GitHubVisibility;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\DatasetCommandFailed;
 use App\Models\BranchDeployment;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
@@ -11,11 +14,16 @@ use App\Models\DatasetVersion;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Datasets\DatasetClones;
+use App\Services\Datasets\DatasetSweep;
 use App\Services\DeploymentContainerManager;
+use App\Services\PreviewManifestResolver;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Process\Factory as ProcessFactory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
@@ -143,5 +151,259 @@ it('recreates a preview clone on the same row', function () {
     $manager->createFromTemplate($deployment);
 
     expect(DatasetClone::count())->toBe(1)
+        ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+});
+
+function stoppedThreadWithCopy(Repository $repository, string $container = 'yak-thread-88'): Thread
+{
+    $thread = Thread::factory()->create([
+        'repo' => $repository->slug,
+        'sandbox_container' => $container,
+        'sandbox_state' => ThreadSandboxState::Stopped,
+        'runner_state' => RunnerState::None,
+    ]);
+    Process::fake();
+    app(DatasetClones::class)->attach($thread, $repository, $container);
+
+    return $thread;
+}
+
+function publishNewVersion(Dataset $dataset, string $name = 'v2'): DatasetVersion
+{
+    $version = DatasetVersion::factory()->create(['dataset_id' => $dataset->id, 'version' => $name, 'status' => DatasetVersionStatus::Ready]);
+    $dataset->update(['current_version_id' => $version->id]);
+
+    return $version;
+}
+
+function fakeStoppedIncus(string $status = 'STOPPED'): void
+{
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result("Status: {$status}\n") : (str_contains(implode(' ', $process->command), 'volume show') ? Process::result(exitCode: 1) : Process::result()));
+}
+
+it('wakes a stopped thread with the current data, before the container starts', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $v2 = publishNewVersion($dataset);
+    fakeStoppedIncus();
+
+    $wake = app(ThreadSandbox::class)->ensureAwake($thread);
+
+    expect($wake->ready)->toBeTrue()
+        ->and(DatasetClone::first()->dataset_version_id)->toBe($v2->id)
+        ->and(datasetCommandCount('device add yak-thread-88 data disk'))->toBe(1)
+        ->and(array_column(app(SandboxManager::class)->calls, 'operation'))->toContain('start')
+        ->and(datasetCommandCount('stat -c %U'))->toBe(1);
+});
+
+it('wakes a thread that started without data with the data', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-89', 'sandbox_state' => ThreadSandboxState::Stopped, 'runner_state' => RunnerState::None]);
+    fakeStoppedIncus();
+
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    expect(DatasetClone::count())->toBe(1)
+        ->and(datasetCommandCount('device add yak-thread-89 data disk'))->toBe(1);
+});
+
+it('wakes a stopped thread with a current copy without any incus command', function () {
+    withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    Process::swap(new ProcessFactory);
+    Process::fake();
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue();
+
+    Process::assertNothingRan();
+});
+
+it('keeps the copy of a running and of a paused sandbox after a new snapshot, also over a pause and resume', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $thread->update(['sandbox_state' => ThreadSandboxState::Running]);
+    $v1 = DatasetClone::first()->dataset_version_id;
+    publishNewVersion($dataset);
+    Process::swap(new ProcessFactory);
+    Process::fake();
+    $sandbox = app(ThreadSandbox::class);
+
+    $sandbox->ensureAwake($thread);
+    app(SandboxManager::class)->pause($thread);
+    $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
+    $sandbox->ensureAwake($thread->fresh());
+
+    Process::assertNothingRan();
+    expect(DatasetClone::first()->dataset_version_id)->toBe($v1);
+});
+
+it('starts the sandbox when the data refresh fails', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    publishNewVersion($dataset);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result("Status: STOPPED\n") : Process::result(errorOutput: 'busy', exitCode: 1));
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});
+
+it('does not start a sandbox that holds a login copy of a repository that is public now, and tries again later', function () {
+    $dataset = withReadyDataset($this->repository);
+    $dataset->update(['secret_names' => ['DATA_TOKEN']]);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    Process::swap(new ProcessFactory);
+    Process::fake(fn ($process) => str_starts_with(implode(' ', $process->command), 'incus info') ? Process::result("Status: STOPPED\n") : (str_contains(implode(' ', $process->command), 'device remove') ? Process::result(errorOutput: 'busy', exitCode: 1) : Process::result()));
+
+    expect(fn () => app(ThreadSandbox::class)->ensureAwake($thread))->toThrow(DatasetCommandFailed::class);
+    expect(array_column(app(SandboxManager::class)->calls, 'operation'))->not->toContain('start')
+        ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+});
+
+it('gives the data of a restart too, and records the sandbox as stopped when it must not start', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $thread->update(['sandbox_state' => ThreadSandboxState::Running]);
+    $v2 = publishNewVersion($dataset);
+    fakeStoppedIncus();
+
+    expect(app(ThreadSandbox::class)->restart($thread))->toBeTrue()
+        ->and(DatasetClone::first()->dataset_version_id)->toBe($v2->id);
+});
+
+it('releases the old copy of a stopped thread under its lock, and skips a thread whose lock is taken', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $v1 = DatasetVersion::first();
+    publishNewVersion($dataset);
+    fakeStoppedIncus();
+    $lock = Cache::lock("thread-sandbox:{$thread->id}", 60);
+    $lock->get();
+
+    expect(app(ThreadSandbox::class)->releaseStaleData($thread))->toBeFalse()
+        ->and(DatasetClone::first()->destroyed_at)->toBeNull();
+
+    $lock->release();
+
+    expect(app(ThreadSandbox::class)->releaseStaleData($thread))->toBeTrue()
+        ->and(DatasetClone::first()->destroyed_at)->not->toBeNull()
+        ->and($v1->fresh()->status)->toBe(DatasetVersionStatus::Retired);
+});
+
+it('releases nothing from a thread that is not stopped', function () {
+    $dataset = withReadyDataset($this->repository);
+    $thread = stoppedThreadWithCopy($this->repository);
+    $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
+    publishNewVersion($dataset);
+    fakeStoppedIncus();
+
+    expect(app(ThreadSandbox::class)->releaseStaleData($thread))->toBeFalse();
+
+    Process::assertNothingRan();
+});
+
+it('sweeps old copies of stopped threads and sleeping previews, then deletes the old snapshot', function () {
+    $dataset = withReadyDataset($this->repository);
+    $v1 = DatasetVersion::first();
+    $thread = stoppedThreadWithCopy($this->repository);
+    $busy = stoppedThreadWithCopy($this->repository, 'yak-thread-90');
+    $running = Thread::factory()->create(['repo' => 'acme/app', 'sandbox_container' => 'yak-thread-91', 'sandbox_state' => ThreadSandboxState::Running]);
+    $sleeping = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'container_name' => 'deploy-7', 'status' => DeploymentStatus::Hibernated]);
+    $awake = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'container_name' => 'deploy-8', 'status' => DeploymentStatus::Running]);
+    Process::fake();
+    app(DatasetClones::class)->attach($running, $this->repository, 'yak-thread-91');
+    app(DatasetClones::class)->attach($sleeping, $this->repository, 'deploy-7');
+    app(DatasetClones::class)->attach($awake, $this->repository, 'deploy-8');
+    publishNewVersion($dataset);
+    fakeStoppedIncus();
+    Cache::lock("thread-sandbox:{$busy->id}", 60)->get();
+
+    $reclaimed = app(DatasetSweep::class)->run();
+
+    $released = DatasetClone::whereNotNull('destroyed_at')->pluck('owner_id', 'owner_type')->all();
+    expect(DatasetClone::whereNotNull('destroyed_at')->count())->toBe(2)
+        ->and(DatasetClone::where('owner_id', $thread->id)->where('owner_type', Thread::class)->first()->destroyed_at)->not->toBeNull()
+        ->and(DatasetClone::where('owner_id', $sleeping->id)->where('owner_type', BranchDeployment::class)->first()->destroyed_at)->not->toBeNull()
+        ->and(DatasetClone::where('owner_id', $busy->id)->first()->destroyed_at)->toBeNull()
+        ->and($v1->fresh()->status)->toBe(DatasetVersionStatus::Ready)
+        ->and($reclaimed)->toBe(2);
+});
+
+it('deletes the old snapshot at the sweep once the last copy of it is released', function () {
+    $dataset = withReadyDataset($this->repository);
+    $v1 = DatasetVersion::first();
+    stoppedThreadWithCopy($this->repository);
+    publishNewVersion($dataset);
+    fakeStoppedIncus();
+
+    app(DatasetSweep::class)->run();
+
+    expect($v1->fresh()->status)->toBe(DatasetVersionStatus::Retired);
+});
+
+/** A preview with a copy of the first version, and a second version that is current now. */
+function previewWithOldCopy(Repository $repository, DeploymentStatus $status): BranchDeployment
+{
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'container_name' => 'deploy-9', 'status' => $status]);
+    Process::fake();
+    app(DatasetClones::class)->attach($deployment, $repository, 'deploy-9');
+    publishNewVersion(Dataset::first());
+    $resolver = Mockery::mock(PreviewManifestResolver::class);
+    $resolver->shouldReceive('manifestFor')->andReturn([]);
+    app()->instance(PreviewManifestResolver::class, $resolver);
+    Http::fake(['*' => Http::response('ok')]);
+
+    return $deployment;
+}
+
+function fakePreviewIncus(string $status): void
+{
+    Process::swap(new ProcessFactory);
+    Process::fake(function ($process) use ($status) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
+
+        return match (true) {
+            str_starts_with($command, 'incus info') => Process::result("Status: {$status}\n"),
+            str_starts_with($command, 'incus list') => Process::result('deploy-9,10.0.0.5 (eth0)'),
+            str_contains($command, 'volume show') => Process::result(exitCode: 1),
+            default => Process::result(),
+        };
+    });
+}
+
+it('wakes a sleeping preview with the current data', function () {
+    withReadyDataset($this->repository);
+    $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Starting);
+    fakePreviewIncus('STOPPED');
+
+    app(DeploymentContainerManager::class)->start($deployment);
+
+    $position = fn (string $needle): int => (int) array_key_first(array_filter(ranProcessCommands(), fn (string $command): bool => str_contains($command, $needle)));
+    expect(DatasetClone::first()->dataset_version_id)->toBe(DatasetVersion::where('version', 'v2')->value('id'))
+        ->and($position('device add deploy-9 data disk'))->toBeLessThan($position('incus start deploy-9'));
+});
+
+it('changes no disk when start is called on a running preview', function () {
+    withReadyDataset($this->repository);
+    $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Running);
+    fakePreviewIncus('RUNNING');
+
+    app(DeploymentContainerManager::class)->start($deployment);
+
+    expect(datasetCommandCount('device'))->toBe(0)
+        ->and(datasetCommandCount('storage volume'))->toBe(0)
+        ->and(DatasetClone::first()->dataset_version_id)->toBe(DatasetVersion::where('version', 'v1')->value('id'));
+});
+
+it('releases nothing from a sleeping preview while a start holds its container lock', function () {
+    withReadyDataset($this->repository);
+    $deployment = previewWithOldCopy($this->repository, DeploymentStatus::Hibernated);
+    fakePreviewIncus('STOPPED');
+    Cache::lock("deployment-container:{$deployment->id}", 60)->get();
+
+    expect(app(DeploymentContainerManager::class)->releaseStaleData($deployment))->toBeFalse()
         ->and(DatasetClone::first()->destroyed_at)->toBeNull();
 });

@@ -81,6 +81,34 @@ class DatasetVolumes
         $this->run('give volume to sandbox user', ['incus', 'exec', $container, '--', 'chown', 'yak:yak', $path]);
     }
 
+    /** The instance status in upper case (`STOPPED`, `RUNNING`), or null when Incus gives no answer. */
+    public function instanceStatus(string $container): ?string
+    {
+        $result = $this->process(['incus', 'info', $container], 30);
+
+        return $result->successful() && preg_match('/^Status:\s*(\w+)/mi', $result->output(), $match) ? strtoupper($match[1]) : null;
+    }
+
+    /**
+     * Makes the sandbox user the owner of the mount folder itself. Nothing below it is touched, and
+     * nothing at all when the owner is right already: the data can be hundreds of gigabytes.
+     */
+    public function claimMountForSandboxUser(string $container, string $path): void
+    {
+        $this->run('give volume to sandbox user', ['incus', 'exec', $container, '--', 'sh', '-c', '[ "$(stat -c %U "$1")" = yak ] || chown yak:yak "$1"', 'sh', $path]);
+    }
+
+    /**
+     * Writes a gitignore pattern once into the exclude file of the repository in the workspace folder, as the
+     * sandbox user. Nothing happens when the workspace is not a repository.
+     */
+    public function excludeFromGit(string $container, string $workspace, string $pattern): void
+    {
+        $script = '[ -d .git ] || exit 0; mkdir -p .git/info; grep -qxF -- "$1" .git/info/exclude 2>/dev/null || printf "%s\n" "$1" >> .git/info/exclude';
+
+        $this->run('exclude data from git', ['incus', 'exec', $container, '--cwd', $workspace, '--env', 'HOME=/home/yak', '--', 'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--', 'sh', '-c', $script, 'sh', $pattern]);
+    }
+
     /**
      * @param  bool  $mayExist  a snapshot of that name is fine: an earlier run took it and then stopped
      */

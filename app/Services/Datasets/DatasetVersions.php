@@ -77,8 +77,12 @@ class DatasetVersions
 
     public function releaseClone(DatasetClone $clone): void
     {
-        $version = $clone->version;
+        $this->releaseVersion($clone->version);
+    }
 
+    /** Deletes the snapshot of an old version when no copy uses it any more. */
+    public function releaseVersion(DatasetVersion $version): void
+    {
         if ($version->status === DatasetVersionStatus::Ready && $version->id !== $version->dataset->current_version_id) {
             $this->retireWhenUnused($version);
         }

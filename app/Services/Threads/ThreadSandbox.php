@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\SandboxWake;
+use App\Enums\DatasetRefresh;
 use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
@@ -308,8 +309,18 @@ class ThreadSandbox
         }
 
         $this->sandboxes->stop($thread, (int) config('yak.threads.stop_timeout_seconds'));
+
+        try {
+            $refresh = $this->refreshData($thread);
+        } catch (Throwable $exception) {
+            $this->record($thread, ThreadSandboxState::Stopped);
+
+            throw $exception;
+        }
+
         $this->sandboxes->setMemoryLimit($thread, $memoryLimit ?? (string) config('yak.sandbox.memory_limit', '8GB'));
         $this->sandboxes->start($thread);
+        $this->settleData($thread, $refresh);
         $this->record($thread, ThreadSandboxState::Running);
 
         $thread->forceFill(['runner_state' => RunnerState::None, 'needs_sandbox_restart' => false]);
@@ -454,7 +465,9 @@ class ThreadSandbox
     private function startStopped(Thread $thread): SandboxWake
     {
         return $this->inPlace($thread, function () use ($thread): SandboxWake {
+            $refresh = $this->refreshData($thread);
             $this->sandboxes->start($thread);
+            $this->settleData($thread, $refresh);
             $this->record($thread, ThreadSandboxState::Running);
             $thread->update(['runner_state' => RunnerState::None]);
             $this->runColdStart($thread);
@@ -462,6 +475,58 @@ class ThreadSandbox
 
             return SandboxWake::ready();
         });
+    }
+
+    /**
+     * Gives the stopped sandbox the newest data before its start. The sandbox lock of the thread is held by every
+     * caller (wake and restart), so nobody starts the container between the status check and the disk change.
+     */
+    private function refreshData(Thread $thread): DatasetRefresh
+    {
+        $repository = Repository::query()->where('slug', $thread->repo)->first();
+
+        if ($repository === null || $repository->is_workspace) {
+            return DatasetRefresh::None;
+        }
+
+        return $this->datasetClones->refresh($thread, $repository, $this->containerOf($thread));
+    }
+
+    private function settleData(Thread $thread, DatasetRefresh $refresh): void
+    {
+        if ($refresh->isChange()) {
+            $this->datasetClones->settleStarted($thread, $this->containerOf($thread));
+        }
+    }
+
+    private function containerOf(Thread $thread): string
+    {
+        return $thread->sandbox_container ?? 'yak-thread-' . $thread->id;
+    }
+
+    /**
+     * The sweep gives up the old data copy of a stopped sandbox, so the old snapshot can go. Works only in the
+     * state Stopped, under the sandbox lock of the thread; false when it is held or there was nothing to release.
+     */
+    public function releaseStaleData(Thread $thread): bool
+    {
+        if ($thread->sharesParentSandbox()) {
+            return false;
+        }
+
+        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $thread->refresh();
+
+            return $thread->sandbox_state === ThreadSandboxState::Stopped && $this->datasetClones->releaseStale($thread);
+        } finally {
+            $lock->release();
+        }
     }
 
     /**

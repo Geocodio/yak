@@ -4,12 +4,16 @@ namespace App\Services;
 
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\TemplateSnapshotRef;
+use App\Enums\DatasetRefresh;
+use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -110,7 +114,20 @@ class DeploymentContainerManager
 
         $this->removePrivateAccessOfPublicRepo($deployment);
 
-        $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+        // The container lock covers every start of a preview, so the data swap and the start cannot interleave.
+        $refresh = DatasetRefresh::None;
+        $lock = Cache::lock($this->containerLockName($deployment), self::LIFECYCLE_TIMEOUT + self::COPY_TIMEOUT);
+
+        try {
+            $lock->block(self::QUERY_TIMEOUT);
+            $refresh = $this->refreshData($deployment);
+            $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+        } catch (LockTimeoutException) {
+            // Another start holds it and does the data work; this one only makes sure the container runs.
+            $result = Process::timeout(self::LIFECYCLE_TIMEOUT)->run("incus start {$deployment->container_name}");
+        } finally {
+            $lock->release();
+        }
 
         // Idempotent: DeployBranchJob and WakeHibernatedDeploymentJob can
         // race in pathological scenarios (e.g. a wake dispatched before the
@@ -119,6 +136,10 @@ class DeploymentContainerManager
             && ! str_contains(strtolower($result->errorOutput()), 'already running')
         ) {
             throw new RuntimeException("Failed to start container: {$result->errorOutput()}");
+        }
+
+        if ($refresh->isChange()) {
+            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
         }
 
         if ($manifest->coldStart !== '') {
@@ -139,6 +160,38 @@ class DeploymentContainerManager
         );
 
         return $ip;
+    }
+
+    /** Gives a stopped preview the newest data. Only called under the container lock. */
+    private function refreshData(BranchDeployment $deployment): DatasetRefresh
+    {
+        return $this->datasetClones->refresh($deployment, $deployment->repository, $deployment->container_name);
+    }
+
+    /**
+     * The sweep gives up the old data copy of a sleeping preview, under the same lock as every start. False when
+     * the lock is held, the preview is not asleep or there was nothing to release.
+     */
+    public function releaseStaleData(BranchDeployment $deployment): bool
+    {
+        $lock = Cache::lock($this->containerLockName($deployment), self::LIFECYCLE_TIMEOUT);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $deployment->refresh();
+
+            return $deployment->status === DeploymentStatus::Hibernated && $this->datasetClones->releaseStale($deployment);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function containerLockName(BranchDeployment $deployment): string
+    {
+        return "deployment-container:{$deployment->id}";
     }
 
     /**
