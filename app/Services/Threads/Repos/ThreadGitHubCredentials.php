@@ -86,6 +86,10 @@ class ThreadGitHubCredentials
                 $this->removeGitToken($holder);
             }
 
+            if ($holder->lostPrivateAccess()) {
+                $this->removeGhToken($holder);
+            }
+
             // The current token may still work; the push reports its own failure if it does not.
             Log::warning('Refreshing the sandbox GitHub token failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
@@ -140,8 +144,11 @@ class ThreadGitHubCredentials
         }
 
         $access = $this->gitAccess($thread);
+        $isAccessLost = $thread->lostPrivateAccess();
 
-        if ($access === 'read') {
+        if ($isAccessLost) {
+            $this->takeEverythingBack($thread);
+        } elseif ($access === 'read') {
             $this->takePushTokensBack($thread);
         }
 
@@ -169,10 +176,7 @@ class ThreadGitHubCredentials
         $this->writeTokenFile($thread, self::GIT_TOKEN_FILE, $gitToken);
 
         // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo.
-        if ($thread->lostPrivateAccess()) {
-            $this->removeGhToken($thread);
-            $this->revokeLiveGhTokens($thread);
-        } else {
+        if (! $isAccessLost) {
             $ghToken = $this->github->getAgentInstallationToken($installationId);
             $this->rememberGhToken($thread, $ghToken);
             $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
@@ -205,6 +209,29 @@ class ThreadGitHubCredentials
         }
 
         Cache::forget($this->pushTokensKey($thread));
+    }
+
+    /**
+     * For a thread that lost its private access: both token files go first and nothing is minted before they are gone,
+     * then the push tokens and the gh tokens are revoked, each list on its own, so a failure of one does not skip the
+     * other. A token that could not be revoked stays on its list. The first failure is thrown after everything was tried.
+     */
+    private function takeEverythingBack(Thread $thread): void
+    {
+        Cache::forget($this->freshKey($thread));
+        $failures = [];
+
+        foreach ([fn () => $this->removeGitToken($thread), fn () => $this->removeGhToken($thread), fn () => $this->revokeLivePushTokens($thread), fn () => $this->revokeLiveGhTokens($thread)] as $step) {
+            try {
+                $step();
+            } catch (Throwable $exception) {
+                $failures[] = $exception;
+            }
+        }
+
+        if ($failures !== []) {
+            throw $failures[0];
+        }
     }
 
     private function removeGitToken(Thread $thread): void

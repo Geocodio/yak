@@ -13,6 +13,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\RepositoryBecamePublic;
 use App\Events\RepositoryKnownNotPublic;
+use App\Exceptions\PushRightNotTaken;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadNoticeData;
 use App\Models\ClaudeAccount;
@@ -38,6 +39,7 @@ use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Mockery\MockInterface;
@@ -558,4 +560,122 @@ it('starts the other queues when one thread fails to start its queue', function 
 
     expect(fn () => app(StartQueuesOfKnownRepo::class)->handle(new RepositoryKnownNotPublic($repository)))->toThrow(RuntimeException::class)
         ->and($started)->toBe([$first->id, $second->id]);
+});
+
+it('leaves a model loaded without the flag column alone when it is saved', function (): void {
+    $thread = publicRepoThreadIn(Repository::factory()->public()->create(['slug' => 'acme/open']));
+
+    Thread::query()->select(['id', 'repo', 'title'])->find($thread->id)->update(['title' => 'Renamed']);
+
+    expect($thread->fresh()->hasPublicRepoLimits())->toBeTrue();
+});
+
+/**
+ * A sandbox that keeps its token files, and a GitHub that records every revoke and can refuse to mint or revoke.
+ *
+ * @return object{files: array<string, ?string>, revoked: list<string>, revokeAttempts: list<string>, minted: int, failMint: bool, failRevokeOf: ?string, stuck: bool}
+ */
+function publicRepoTokenWorld(): object
+{
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
+    $world = (object) ['files' => [], 'revoked' => [], 'revokeAttempts' => [], 'minted' => 0, 'failMint' => false, 'failRevokeOf' => null, 'stuck' => false];
+    Http::fake(function (Request $request) use ($world) {
+        if ($request->method() === 'DELETE') {
+            $token = str_replace('Bearer ', '', $request->header('Authorization')[0]);
+            $world->revokeAttempts[] = $token;
+
+            if ($token === $world->failRevokeOf) {
+                return Http::response('', 503);
+            }
+
+            $world->revoked[] = $token;
+
+            return Http::response('', 204);
+        }
+
+        if (! str_ends_with($request->url(), '/access_tokens')) {
+            return Http::response(['permissions' => ['contents' => 'write', 'metadata' => 'read', 'issues' => 'write']]);
+        }
+
+        if ($world->failMint) {
+            return Http::response('', 500);
+        }
+
+        $world->minted++;
+
+        return Http::response(['token' => isset($request['repositories']) ? "{$request['permissions']['contents']}-{$world->minted}" : "gh-{$world->minted}", 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
+    });
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturnUsing(function (Thread $thread, array $command, ?string $stdin = null) use ($world) {
+        if ($world->stuck) {
+            return Process::result(exitCode: 1);
+        }
+
+        $path = end($command);
+
+        if (str_starts_with((string) $path, '/home/yak/.config/yak/')) {
+            $world->files[$path] = $command[0] === 'rm' ? null : $stdin;
+        }
+
+        return Process::result();
+    });
+    app()->instance(SandboxManager::class, $sandboxes);
+    fakeTurnCollaborators();
+
+    return $world;
+}
+
+function publicRepoStoppedThreadWithTokens(object $world): array
+{
+    $repository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $thread = publicRepoThreadIn($repository, ['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+    publicRepoRunFor($thread);
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    return [$thread->fresh(), $repository];
+}
+
+it('removes both token files and sends both revokes before it tries to mint, so a failing mint loses nothing', function (): void {
+    $world = publicRepoTokenWorld();
+    [$thread] = publicRepoStoppedThreadWithTokens($world);
+    $world->failMint = true;
+
+    expect(fn () => app(ThreadGitHubCredentials::class)->takeTokensBack($thread))->toThrow(RequestException::class)
+        ->and($world->files['/home/yak/.config/yak/git-token'])->toBeNull()
+        ->and($world->files['/home/yak/.config/yak/gh-token'])->toBeNull()
+        ->and($world->revoked)->toContain('write-1')->toContain('gh-2');
+});
+
+it('revokes the gh token although the push token could not be revoked, and the listener retry finds the rest', function (): void {
+    $world = publicRepoTokenWorld();
+    [$thread, $repository] = publicRepoStoppedThreadWithTokens($world);
+    $world->failRevokeOf = 'write-1';
+
+    expect(fn () => app(StopThreadsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository)))->toThrow(RuntimeException::class)
+        ->and($world->revoked)->toContain('gh-2')->not->toContain('write-1')
+        ->and($world->revokeAttempts)->toContain('write-1')
+        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread))->toBeTrue();
+
+    $world->failRevokeOf = null;
+    app(StopThreadsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
+
+    expect($world->revoked)->toContain('write-1')
+        ->and(app(ThreadGitHubCredentials::class)->holdsTokensToTakeBack($thread))->toBeFalse();
+});
+
+it('removes the gh file too when refreshing fails for a thread that lost access, and lets a failing removal through', function (): void {
+    $world = publicRepoTokenWorld();
+    [$thread] = publicRepoStoppedThreadWithTokens($world);
+    $world->failMint = true;
+    app(ThreadGitHubCredentials::class)->expire($thread);
+
+    app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+
+    expect($world->files['/home/yak/.config/yak/gh-token'])->toBeNull();
+
+    $world->stuck = true;
+
+    expect(fn () => app(ThreadGitHubCredentials::class)->ensureFresh($thread))->toThrow(PushRightNotTaken::class);
 });

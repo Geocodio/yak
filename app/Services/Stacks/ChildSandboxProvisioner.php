@@ -62,8 +62,15 @@ class ChildSandboxProvisioner
         }
 
         // The copy holds what the parent had while its repo was private.
-        if ($parent->lostPrivateAccess()) {
+        if ($parent->repositoryBecamePublic()) {
             throw ThreadActionRefused::repositoryBecamePublic($parent->repo);
+        }
+
+        // An unknown visibility is no failure: the child waits and the sweep of queued sub-threads asks again.
+        if ($parent->lostPrivateAccess()) {
+            $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
+
+            return;
         }
 
         try {

@@ -221,7 +221,7 @@ class ChildSpawner
             return;
         }
 
-        if ($this->isStartRefusedForGood($child)) {
+        if ($this->isStartRefused($child)) {
             return;
         }
 
@@ -246,23 +246,40 @@ class ChildSpawner
     }
 
     /**
-     * A sub-thread that lost its private access, or whose parent did in the same repo, never gets a sandbox: the start
-     * is recorded as failed once, and the block keeps every later try from recording it again.
+     * A sub-thread of a repo that is stored as public gets no sandbox for good: it is blocked and its start failure is
+     * recorded once, the block being the marker. While the visibility is only unknown it waits like a sub-thread that
+     * waits for a place, and the sweep of queued sub-threads asks again.
      */
-    private function isStartRefusedForGood(Thread $child): bool
+    private function isStartRefused(Thread $child): bool
     {
         $parent = $this->parentOf($child);
+        $isSameRepo = $child->repo === $parent->repo;
 
-        if (! $child->lostPrivateAccess() && ! ($child->repo === $parent->repo && $parent->lostPrivateAccess())) {
-            return false;
+        if ($child->repositoryBecamePublic() || ($isSameRepo && $parent->repositoryBecamePublic())) {
+            if ($child->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic) {
+                $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now(), 'queued_for_slot_at' => null])->save();
+                app(ChildOutcomeRecorder::class)->recordStartFailed($child, str_replace(':repo', $child->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE));
+            }
+
+            return true;
         }
 
-        if ($child->blocked_reason !== ThreadBlockReason::RepositoryBecamePublic) {
-            $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now(), 'queued_for_slot_at' => null])->save();
-            app(ChildOutcomeRecorder::class)->recordStartFailed($child, str_replace(':repo', $child->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE));
+        if ($child->lostPrivateAccess() || ($isSameRepo && $parent->lostPrivateAccess())) {
+            $this->queueForVisibility($child);
+
+            return true;
         }
 
-        return true;
+        return false;
+    }
+
+    /** The card says once that it waits, not at every new try. */
+    private function queueForVisibility(Thread $child): void
+    {
+        if ($child->queued_for_slot_at === null) {
+            $child->forceFill(['queued_for_slot_at' => now()])->save();
+            $this->cards->publish($child);
+        }
     }
 
     /**

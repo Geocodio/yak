@@ -251,7 +251,9 @@ class Thread extends Model
             return;
         }
 
-        $this->has_public_repo_limits = (bool) $this->getOriginal('has_public_repo_limits');
+        if ($this->isDirty('has_public_repo_limits') && array_key_exists('has_public_repo_limits', $this->original)) {
+            $this->has_public_repo_limits = (bool) $this->getOriginal('has_public_repo_limits');
+        }
     }
 
     /**
@@ -299,10 +301,6 @@ class Thread extends Model
     }
 
     /**
-     * True when the primary repo is public on GitHub (an unknown value counts as public) and the thread started
-     * without the limits, so it may hold private access. It must not take a turn or push. A research sub-thread answers as its parent.
-     */
-    /**
      * True when the stored visibility of the primary repo says public and the thread started without the limits. An
      * unknown value is not enough: work that began while the repo was known private goes on. A research sub-thread
      * answers as its parent.
@@ -320,6 +318,10 @@ class Thread extends Model
         return ! $this->has_public_repo_limits && $repository !== null && ! $repository->is_workspace && $repository->github_visibility === GitHubVisibility::Public;
     }
 
+    /**
+     * True when the primary repo is public on GitHub (an unknown value counts as public) and the thread started
+     * without the limits, so it may hold private access. It must not take a turn or push. A research sub-thread answers as its parent.
+     */
     public function lostPrivateAccess(): bool
     {
         $parent = $this->sandboxParent();

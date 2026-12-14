@@ -6,6 +6,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
 use App\Events\RepositoryKnownNotPublic;
 use App\Models\Thread;
+use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\QueuedMessageRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use RuntimeException;
@@ -35,6 +36,10 @@ class StartQueuesOfKnownRepo implements ShouldQueue
         $threads->concat($children)->each(function (Thread $thread) use (&$failed): void {
             try {
                 $this->runner->startNext($thread);
+
+                if ($thread->isChild() && $thread->queued_for_slot_at !== null) {
+                    app(ChildSpawner::class)->requestStart($thread);
+                }
             } catch (Throwable $exception) {
                 report($exception);
                 $failed[] = $thread->id;
