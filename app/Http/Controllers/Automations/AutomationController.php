@@ -6,6 +6,7 @@ use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Automations\UpdateAutomationRequest;
 use App\Http\Resources\AccountPickerData;
 use App\Http\Resources\AutomationRowData;
@@ -43,11 +44,14 @@ class AutomationController extends Controller
         $user = $this->user($request);
         $automations = $this->access->visibleTo(Automation::query(), $user)->with('createdBy:id,name')->orderByDesc('is_draft')->orderBy('name')->get();
 
+        $repositories = Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->get();
+
         return Inertia::render('Automations/Index', [
             'automations' => AutomationRowData::many($automations, $user),
             'builtIns' => BuiltInAutomationData::all($user),
             'picker' => AccountPickerData::forUser($user),
-            'repositories' => Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->pluck('slug')->all(),
+            'repositories' => $repositories->pluck('slug')->all(),
+            'publicRepositories' => $repositories->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub() && ! $repository->isVisibilityUnknown())->pluck('slug')->values()->all(),
             'connections' => Connection::query()->where('is_active', true)->orderBy('name')->get()
                 ->filter(fn (Connection $connection): bool => $connectionAccess->mayUse($user, $connection))
                 ->map(fn (Connection $connection): array => [
@@ -88,6 +92,11 @@ class AutomationController extends Controller
             $automation->fill($request->columns());
             $switch->settleWhoItIsFor($automation, $this->user($request));
 
+            // An address that was made for the Call trigger stops working when the trigger goes, and does not come back with it.
+            if ($automation->trigger !== AutomationTrigger::Call) {
+                $automation->call_token_hash = null;
+            }
+
             // Somebody else changing what it does withdraws the consent of the person it acts for: it stays off until a person turns it on again.
             if ($automation->is_active && $automation->created_by_user_id !== $this->user($request)->id && $automation->isDirty(Automation::CONSENT_COLUMNS)) {
                 $automation->forceFill(['is_active' => false, 'next_run_at' => null]);
@@ -127,7 +136,15 @@ class AutomationController extends Controller
             return back();
         }
 
-        $token = $switch->turnOn($automation, $this->user($request), $validated['revision'] ?? null, $validated['allowedWrites'] ?? [], isset($validated['isPrivate']) ? (bool) $validated['isPrivate'] : null, $validated['timezone'] ?? null);
+        $token = $switch->turnOn(
+            $automation,
+            $this->user($request),
+            $validated['revision'] ?? null,
+            $validated['allowedWrites'] ?? [],
+            mayIssueCallAddress: ! EnsureNotDesktopSession::isDesktopSession($request),
+            isPrivate: isset($validated['isPrivate']) ? (bool) $validated['isPrivate'] : null,
+            timezone: $validated['timezone'] ?? null,
+        );
 
         return back()->with('callUrl', $token === null ? null : route('webhooks.automations', $token));
     }

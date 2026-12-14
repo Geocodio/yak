@@ -20,6 +20,8 @@ export type SharedProps = {
     flash: { success?: string | null; error?: string | null; link?: { label: string; href: string } | null; id?: string | null; startedThreadId?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
     /** Set while the phone's web view shows the page: the shell around the content is left out. */
     embed: { bridge: number } | null;
+    /** True when the page was opened from the Mac app, which cannot add devices, keys or accounts. */
+    isDesktopSession?: boolean;
     nav: { activeTaskCount: number; needsYouCount: number } | null;
     threadList: ThreadListData | null;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;

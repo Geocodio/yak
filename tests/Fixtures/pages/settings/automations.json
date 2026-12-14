@@ -587,6 +587,7 @@
             "acme/app",
             "acme/docs"
         ],
+        "publicRepositories": [],
         "connections": [
             {
                 "id": 1,

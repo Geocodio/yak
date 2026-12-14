@@ -37,6 +37,7 @@ final class AppThreadData
             'bodyHtml' => $links->rewrite($message['bodyHtml']),
         ] + $message, $data['messages']);
         $data['thread']['hasRepository'] = $thread->hasRepository();
+        $data['thread']['isPublicRepo'] = $thread->hasPublicRepoLimits();
         $hasNoSandbox = $thread->sandbox_state === ThreadSandboxState::None;
 
         return $data + [

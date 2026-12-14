@@ -159,6 +159,8 @@
     },
     "repos": [
         {
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "name": "API",
             "setupStatus": "ready",
             "setupStep": null,

@@ -1,10 +1,12 @@
 import { Menu, cn } from '@geocodio/console-ui';
 import { ChevronDown, Loader2, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import { repositoryAccess } from '@/routes/threads';
 import type { StartRepository, StartRepositoryRole } from '@/types/threads';
 import { CHIP_TAG, CHIP_TAG_ACCENT, CHIP_TRIGGER } from './chipStyles';
+import type { RepositoryMix } from './repositoryMix';
 
 export const MAX_REPOSITORIES = 6;
 
@@ -22,23 +24,28 @@ export async function checkRepositoryAccess(repo: string): Promise<PickerReposit
     return result.allowed ? { repo, role: 'changes' } : { repo, role: 'changes', blocked: result.reason ?? 'Yak has no access to this repository.' };
 }
 
-const CHIP = 'inline-flex h-7 items-center gap-1.5 rounded-lg border border-hair bg-panel pl-1 pr-1.5 text-[12.5px] font-medium text-body';
+const CHIP = 'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-hair bg-panel pl-1 pr-1.5 text-[12.5px] font-medium text-body';
 /** The slug as owner and name, the owner muted and the name in medium weight. */
 function RepositoryName({ slug }: { slug: string }) {
     const separator = slug.lastIndexOf('/');
 
     return separator === -1 ? (
-        <span>{slug}</span>
+        <span className="min-w-0 truncate" title={slug} data-testid="repo-chip-name">{slug}</span>
     ) : (
-        <span>
+        <span className="min-w-0 truncate" title={slug} data-testid="repo-chip-name">
             <span className="font-normal text-muted">{slug.slice(0, separator + 1)}</span>
             {slug.slice(separator + 1)}
         </span>
     );
 }
 
+/** The mark in front of a menu row, so that names line up with and without the globe. */
+function rowMark(isPublic: boolean) {
+    return <span className="inline-flex size-5 shrink-0 items-center justify-center">{isPublic ? <PublicRepoBadge iconOnly /> : null}</span>;
+}
+
 /** The chip that picks one repository. Its first choice is to pick none, which `noneTag` explains. */
-export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available, disabled, label, onChange }: {
+export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available, publicSlugs = [], disabled, label, onChange }: {
     value: string;
     /** The value that stands for no repository. */
     none: string;
@@ -47,6 +54,8 @@ export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available
     /** A tag next to the picked repository, e.g. "Primary". */
     tag?: string;
     available: string[];
+    /** The repositories that get the Public repo badge. */
+    publicSlugs?: string[];
     disabled: boolean;
     label: string;
     onChange: (slug: string) => void;
@@ -69,6 +78,7 @@ export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available
                         <>
                             <RepositoryAvatar repo={value} variant="owner" />
                             <RepositoryName slug={value} />
+                            {publicSlugs.includes(value) && <PublicRepoBadge />}
                             {tag !== undefined && <span className={CHIP_TAG_ACCENT}>{tag}</span>}
                         </>
                     )}
@@ -78,7 +88,7 @@ export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available
             popupClassName="max-h-72 overflow-y-auto"
             items={[
                 { key: 'none', label: `${noneLabel}, ${noneTag.toLowerCase()}`, checked: value === none, onSelect: () => onChange(none) },
-                ...available.map((slug, index) => ({ key: slug, label: slug, checked: slug === value, dividerAbove: index === 0, onSelect: () => onChange(slug) })),
+                ...available.map((slug, index) => ({ key: slug, label: slug, icon: rowMark(publicSlugs.includes(slug)), checked: slug === value, dividerAbove: index === 0, onSelect: () => onChange(slug) })),
             ]}
         />
     );
@@ -103,6 +113,8 @@ export function RepositoryPicker({
     onBlockedChange,
     docsUrl,
     branchChip,
+    publicSlugs,
+    mix,
 }: {
     onBlockedChange: (blocked: boolean) => void;
     docsUrl: string;
@@ -115,6 +127,10 @@ export function RepositoryPicker({
     isResearch: boolean;
     disabled: boolean;
     onChange: (extras: PickerRepository[]) => void;
+    /** The repositories that get the Public repo badge. */
+    publicSlugs: string[];
+    /** What the chosen repositories add up to; a public repo in a mix only joins as context. */
+    mix: RepositoryMix;
 }) {
     const [checking, setChecking] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -146,22 +162,24 @@ export function RepositoryPicker({
         <div data-testid="repo-picker" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span className="mr-0.5 text-[12.5px] text-muted">Repositories</span>
-                <span className="inline-flex" data-testid="repo-chip">
+                <span className="inline-flex min-w-0 max-w-full" data-testid="repo-chip">
                     <RepositoryMenu
                         label="Primary repository"
                         value={primary}
                         none={NO_REPOSITORY}
                         noneLabel="None"
                         noneTag="Added when needed"
-                        tag="Primary"
+                        tag={mix.kind === 'mixed' && mix.publicRepo === primary ? 'Context' : 'Primary'}
                         available={available}
+                        publicSlugs={publicSlugs}
                         disabled={disabled}
                         onChange={onPrimaryChange}
                     />
                 </span>
                 {branchChip}
                 {extras.map((extra) => {
-                    const role = isResearch ? 'context' : extra.role;
+                    const isPublicInMix = mix.kind === 'mixed' && mix.publicRepo === extra.repo;
+                    const role = isResearch || isPublicInMix ? 'context' : extra.role;
                     return (
                         <span
                             key={extra.repo}
@@ -172,7 +190,8 @@ export function RepositoryPicker({
                             {extra.blocked !== undefined && <TriangleAlert size={12} className="text-fail" aria-hidden="true" />}
                             <RepositoryAvatar repo={extra.repo} variant="owner" />
                             <RepositoryName slug={extra.repo} />
-                            {isResearch ? (
+                            {publicSlugs.includes(extra.repo) && <PublicRepoBadge />}
+                            {isResearch || isPublicInMix ? (
                                 <span className={CHIP_TAG}>Context</span>
                             ) : (
                                 <Menu
@@ -207,7 +226,7 @@ export function RepositoryPicker({
                             {checking ? `Checking access to ${checking}` : 'Add repo'}
                         </span>
                     }
-                    items={candidates.map((slug) => ({ key: slug, label: slug, onSelect: () => (isWithoutRepository ? onPrimaryChange(slug) : void add(slug)) }))}
+                    items={candidates.map((slug) => ({ key: slug, label: slug, icon: rowMark(publicSlugs.includes(slug)), onSelect: () => (isWithoutRepository ? onPrimaryChange(slug) : void add(slug)) }))}
                 />
                 {isAtLimit && (
                     <span className="text-[12px] text-muted" data-testid="repo-limit">

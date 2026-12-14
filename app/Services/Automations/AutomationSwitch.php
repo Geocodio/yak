@@ -3,6 +3,7 @@
 namespace App\Services\Automations;
 
 use App\Enums\AutomationTrigger;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
@@ -33,6 +34,7 @@ class AutomationSwitch
     /**
      * @param  string|null  $revision  the {@see Automation::revision()} that the card showed
      * @param  list<string>  $allowedWrites  what the person allowed on the card; without it nothing is allowed
+     * @param  bool  $mayIssueCallAddress  false in a Mac session: a call address would keep working after the Mac is removed
      * @param  bool|null  $isPrivate  who it is for, when the card asked; null keeps what it has
      * @param  string|null  $timezone  where the person is; used when the automation names no time zone
      * @return string|null the secret address token of a call automation; it is shown once, only its hash is kept
@@ -40,10 +42,15 @@ class AutomationSwitch
      * @throws AuthorizationException when the person may not change it
      * @throws ValidationException when the automation is not ready to run, or is not what the person looked at
      */
-    public function turnOn(Automation $automation, User $actor, ?string $revision, array $allowedWrites = [], ?bool $isPrivate = null, ?string $timezone = null): ?string
+    public function turnOn(Automation $automation, User $actor, ?string $revision, array $allowedWrites = [], bool $mayIssueCallAddress = true, ?bool $isPrivate = null, ?string $timezone = null): ?string
     {
-        $token = DB::transaction(function () use ($automation, $actor, $revision, $allowedWrites, $isPrivate, $timezone): ?string {
+        $token = DB::transaction(function () use ($automation, $actor, $revision, $allowedWrites, $mayIssueCallAddress, $isPrivate, $timezone): ?string {
             $locked = $this->lockAsSeen($automation, $actor, $revision);
+
+            if (! $mayIssueCallAddress && $locked->trigger === AutomationTrigger::Call) {
+                EnsureNotDesktopSession::refuse(request());
+            }
+
             $locked->forceFill(['allowed_writes' => $allowedWrites, 'timezone' => $locked->timezone ?? $timezone ?? config('app.timezone'), 'is_private' => $isPrivate ?? $locked->is_private]);
             $this->settleWhoItIsFor($locked, $actor);
 

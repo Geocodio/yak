@@ -115,6 +115,7 @@ export type AutomationsPageProps = {
     /** The shared account that an automation for the team gets without a choice, by repository; the empty key is for none. */
     teamAccountIds: Record<string, number | null>;
     repositories: string[];
+    publicRepositories: string[];
     connections: AutomationConnection[];
     people: { id: number; name: string }[];
     /** Flashed once after turning on a call automation. */

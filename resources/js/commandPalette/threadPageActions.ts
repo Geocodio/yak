@@ -2,10 +2,11 @@ import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { updateThreadShare } from '@/components/threads/share/updateThreadShare';
-import { PRIVATE_PUBLISH_MESSAGE, PRIVATE_PUBLISH_TITLE } from '@/components/threads/share/PrivatePublishGate';
+import { privatePublishCopy } from '@/components/threads/share/privatePublishCopy';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { toggleStar } from '@/lib/threadStar';
 import { requestPullRequest } from '@/threads/panels/changes/OpenPullRequestButton';
+import { PUBLIC_PULL_REQUEST_LABEL } from '@/threads/usePublicRepoLimits';
 import { fetchJson } from '@/threads/panels/files/useFileTree';
 import { continueMethod, show as showThread, stop } from '@/routes/threads';
 import type { StackChild } from '@/types/stack';
@@ -67,6 +68,7 @@ export type HeaderActionOptions = {
     canOpenPullRequest: boolean;
     pullRequestOpeningState: 'opening' | 'held' | 'failed' | null | undefined;
     publishWarning: boolean;
+    isPublicRepo?: boolean;
     openShareDialog: () => void;
     canStar: boolean;
     isStarred: boolean;
@@ -75,7 +77,7 @@ export type HeaderActionOptions = {
     subThreadCount: number;
 };
 
-export function headerActions({ threadId, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, publishWarning, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
+export function headerActions({ threadId, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
     const makePrivate = (): void => {
         updateThreadShare(threadId, 'only_me', []).then(
             () => {
@@ -107,10 +109,10 @@ export function headerActions({ threadId, isOwner, visibility, canOpenPullReques
             ? [
                   {
                       id: 'thread-create-pull-request',
-                      label: 'Open a pull request',
+                      label: isPublicRepo ? PUBLIC_PULL_REQUEST_LABEL : 'Open a pull request',
                       keywords: ['pr', 'create', 'publish', 'github', 'review'],
                       unavailable: pullRequestUnavailableReason(pullRequestOpeningState),
-                      confirm: publishWarning ? { title: PRIVATE_PUBLISH_TITLE, body: PRIVATE_PUBLISH_MESSAGE, confirmLabel: 'Open PR anyway' } : undefined,
+                      confirm: publishWarning ? (({ title, message, confirmLabel }) => ({ title, body: message, confirmLabel }))(privatePublishCopy(isPublicRepo)) : undefined,
                       run: () => requestPullRequest(threadId, publishWarning),
                   },
               ]

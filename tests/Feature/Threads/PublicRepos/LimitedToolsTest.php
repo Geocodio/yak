@@ -128,6 +128,27 @@ it('stores one card for a request for details, and not a second one for the same
         ->and($cards[0]->payload)->toBe($input);
 });
 
+it('stores the same request once per turn, whoever started the next turn', function (): void {
+    $thread = limitedToolsThread();
+    $publisher = app(ThreadEventPublisher::class);
+    $input = ['source' => 'Tracker', 'needed' => 'ENG-123'];
+    $cardCount = fn (): int => ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'public_limit')->count();
+
+    $publisher->append($thread->id, 'turn', ['turnId' => 1, 'state' => 'running']);
+    callLimitedToolsTool($thread, 'request_details', $input);
+    callLimitedToolsTool($thread, 'request_details', $input);
+    callLimitedToolsTool($thread, 'request_details', [...$input, 'needed' => 'ENG-124']);
+    callLimitedToolsTool($thread, 'request_details', $input);
+    expect($cardCount())->toBe(2);
+
+    $publisher->append($thread->id, 'turn', ['turnId' => 1, 'state' => 'completed']);
+    $publisher->append($thread->id, 'turn', ['turnId' => 2, 'state' => 'running']);
+    callLimitedToolsTool($thread, 'request_details', $input);
+    callLimitedToolsTool($thread, 'request_details', $input);
+
+    expect($cardCount())->toBe(3);
+});
+
 it('keeps a request for details as plain text of limited length and starts no turn', function (): void {
     Queue::fake();
     $thread = limitedToolsThread();

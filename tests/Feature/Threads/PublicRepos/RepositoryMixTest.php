@@ -160,7 +160,7 @@ it('refuses a public repo with the role changes in a private thread', function (
     $outcome = app(AddRepository::class)->add($thread, 'acme/open', RepositoryRole::Changes, 'needs it');
 
     expect($outcome->status)->toBe('invalid')
-        ->and($outcome->message)->toBe('acme/open is public on GitHub. Add it with role context to read it, and give its work to a sub-thread.')
+        ->and($outcome->message)->toBe('acme/open counts as public. Add it with role context to read it, and give its work to a sub-thread.')
         ->and($thread->repositories()->where('repo', 'acme/open')->exists())->toBeFalse();
 });
 
@@ -171,7 +171,7 @@ it('refuses the role change of a public repo from context to changes', function 
     $row = $thread->repositories()->create(['repo' => 'acme/open', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/extras/open']);
 
     $this->actingAs($user)->patch("/threads/{$thread->public_id}/repositories/{$row->id}", ['role' => 'changes'])
-        ->assertSessionHasErrors(['role' => 'acme/open is public on GitHub. Add it with role context to read it, and give its work to a sub-thread.']);
+        ->assertSessionHasErrors(['role' => 'acme/open counts as public. Add it with role context to read it, and give its work to a sub-thread.']);
 
     expect($row->fresh()->role)->toBe(RepositoryRole::Context);
 });

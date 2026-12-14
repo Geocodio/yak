@@ -1,4 +1,5 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { Badge, Button, ConfirmDialog, Textarea } from '@geocodio/console-ui';
 import { AlertTriangle, Check, ExternalLink, GitPullRequest, Link as LinkIcon, RefreshCw, UserX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -494,6 +495,7 @@ function LinkFailure({ error }: { error: CoOwnerLinkError }) {
 
 function AccessPrompt({ coOwner, busy, onCheckAgain, checking }: { coOwner: CoOwnerData; busy: boolean; onCheckAgain: () => void; checking: boolean }) {
     const { viewer, repoName } = coOwner;
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
 
     if (viewer.access === 'unlinked') {
         return (
@@ -506,9 +508,13 @@ function AccessPrompt({ coOwner, busy, onCheckAgain, checking }: { coOwner: CoOw
                             <>Connect GitHub to approve. Yak checks you have write access to {repoName}.</>
                         )}
                     </div>
-                    <Button variant="primary" onClick={() => leavePage(coOwner.connectUrl)}>
-                        {coOwner.linkError !== null ? 'Try again' : 'Connect GitHub'}
-                    </Button>
+                    {isDesktopSession
+                        ? <p className="max-w-[260px] text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                        : (
+                            <Button variant="primary" onClick={() => leavePage(coOwner.connectUrl)}>
+                                {coOwner.linkError !== null ? 'Try again' : 'Connect GitHub'}
+                            </Button>
+                        )}
                 </div>
             </div>
         );

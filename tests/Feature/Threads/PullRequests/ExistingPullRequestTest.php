@@ -6,6 +6,7 @@ use App\Enums\ThreadVisibility;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -22,6 +23,10 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\LocalGitSandboxManager;
+
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/widgets')->exists() || Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
+});
 
 require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
 

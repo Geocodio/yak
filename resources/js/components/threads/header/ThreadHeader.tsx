@@ -23,6 +23,8 @@ import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
 import type { PersonRef } from '@/types/people';
@@ -75,6 +77,7 @@ const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, board, openQuestions, question } = page;
+    const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
     // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
     const withoutPullRequest = board?.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)) ?? [];
@@ -105,6 +108,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 canOpenPullRequest,
                 pullRequestOpeningState: thread.pullRequestOpening?.state,
                 publishWarning,
+                isPublicRepo,
                 openShareDialog: () => setIsSharing(true),
                 canStar,
                 isStarred: thread.isStarred,
@@ -112,7 +116,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 canDelete: canDrive,
                 subThreadCount,
             }),
-        [thread.id, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
+        [thread.id, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
     );
     const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),
@@ -286,10 +290,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
                         ) : null}
                         {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
+                        {isPublicRepo && <PublicRepoBadge />}
                     </div>
                     <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
-                        <ThreadHeaderMeta thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
+                        <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
                 </div>
 

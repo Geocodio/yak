@@ -141,12 +141,12 @@ class SandboxRestorer
         return true;
     }
 
-    /** A missing or failed dataset clone never blocks the restore. */
+    /** A missing or failed dataset clone never blocks the restore. A limited thread gets no dataset: it may hold private data. */
     private function attachDataset(Thread $thread): void
     {
         $repository = Repository::where('slug', $thread->repo)->first();
 
-        if ($repository !== null && ! $repository->is_workspace) {
+        if ($repository !== null && ! $repository->is_workspace && ! $thread->hasPublicRepoLimits()) {
             $this->datasetClones->attach($thread, $repository, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
         }
     }

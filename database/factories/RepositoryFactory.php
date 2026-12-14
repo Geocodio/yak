@@ -40,7 +40,7 @@ class RepositoryFactory extends Factory
 
     public function public(): static
     {
-        return $this->state(fn (): array => ['github_visibility' => GitHubVisibility::Public]);
+        return $this->state(fn (): array => ['github_visibility' => GitHubVisibility::Public, 'sandbox_built_limited' => true]);
     }
 
     public function unknownVisibility(): static

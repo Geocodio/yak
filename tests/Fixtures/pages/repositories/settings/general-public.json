@@ -1,0 +1,332 @@
+{
+    "component": "Repositories/Settings/General",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 2,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "repositories": [
+                {
+                    "slug": "acme/cli",
+                    "initials": "CL",
+                    "status": "Quiet"
+                },
+                {
+                    "slug": "acme/site",
+                    "initials": "SI",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "header": {
+            "slug": "acme/cli",
+            "name": "Cli",
+            "githubUrl": "https://github.com/acme/at-quia",
+            "isPublic": true,
+            "isVisibilityUnknown": false,
+            "isActive": true,
+            "prReviewEnabled": false,
+            "deploymentsEnabled": false,
+            "approval": {
+                "level": 1,
+                "mode": "off"
+            },
+            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "sections": [
+                {
+                    "slug": "general",
+                    "label": "General",
+                    "url": "/repos/acme/cli/edit"
+                },
+                {
+                    "slug": "review",
+                    "label": "PR review",
+                    "url": "/repos/acme/cli/settings/review"
+                },
+                {
+                    "slug": "approvals",
+                    "label": "Auto-approval",
+                    "url": "/repos/acme/cli/approvals"
+                },
+                {
+                    "slug": "previews",
+                    "label": "Previews",
+                    "url": "/repos/acme/cli/settings/previews"
+                },
+                {
+                    "slug": "sandbox",
+                    "label": "Sandbox",
+                    "url": "/repos/acme/cli/settings/sandbox"
+                },
+                {
+                    "slug": "runs",
+                    "label": "Runs",
+                    "url": "/repos/acme/cli/runs"
+                },
+                {
+                    "slug": "accounts",
+                    "label": "Accounts",
+                    "url": "/repos/acme/cli/settings/accounts"
+                },
+                {
+                    "slug": "danger",
+                    "label": "Danger zone",
+                    "url": "/repos/acme/cli/settings/danger"
+                }
+            ]
+        },
+        "repository": {
+            "slug": "acme/cli",
+            "name": "Cli",
+            "description": null,
+            "agentInstructions": null,
+            "gitUrl": "https://github.com/acme/at-quia.git",
+            "path": "/home/yak/repos/at-quia",
+            "defaultBranch": "main",
+            "publicSiteUrl": null,
+            "isActive": true,
+            "isDefault": false,
+            "defaultResponsibleUserId": null,
+            "ciSystem": "github_actions",
+            "sentryProject": null,
+            "prReviewEnabled": false,
+            "githubFullName": "acme/cli",
+            "githubUrl": "https://github.com/acme/at-quia",
+            "githubNameDiverged": false
+        },
+        "options": {
+            "ciSystems": [
+                {
+                    "value": "none",
+                    "label": "None"
+                },
+                {
+                    "value": "github_actions",
+                    "label": "GitHub Actions"
+                },
+                {
+                    "value": "drone",
+                    "label": "Drone"
+                }
+            ],
+            "sentryProjects": [],
+            "users": [
+                {
+                    "value": "1",
+                    "label": "Jane Cooper"
+                }
+            ],
+            "defaultPathExcludes": [
+                "vendor/**",
+                "node_modules/**",
+                "public/build/**",
+                "public/hot",
+                "storage/**",
+                "*.min.js",
+                "*.min.css",
+                ".idea/**",
+                ".vscode/**"
+            ]
+        },
+        "publicLimits": {
+            "repo": "acme/cli",
+            "activeConnections": [
+                "Acme Errors",
+                "Acme Tracker"
+            ],
+            "hasHiddenConnections": false
+        },
+        "sandbox": {
+            "snapshot": "yak-tpl-at-quia/ready",
+            "baseVersion": 12,
+            "latestBaseVersion": 12
+        },
+        "docsLinks": {
+            "guide": "https://geocodio.github.io/yak/repositories/",
+            "config": "https://geocodio.github.io/yak/repo-config/",
+            "adding": "https://geocodio.github.io/yak/repositories/#adding-a-repository",
+            "setup": "https://geocodio.github.io/yak/repositories/#the-setup-task",
+            "claudeMd": "https://geocodio.github.io/yak/repositories/#claudemd-the-highest-leverage-config-point",
+            "routing": "https://geocodio.github.io/yak/repositories/#routing-tasks-to-repos",
+            "prReview": "https://geocodio.github.io/yak/repositories/#pr-review-toggle",
+            "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
+            "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
+            "previews": "https://geocodio.github.io/yak/previews/"
+        },
+        "shadowDays": 0,
+        "concernsPullRequest": null,
+        "yakConfig": {
+            "state": "read",
+            "setupStatus": "ready",
+            "setupRunUrl": null,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commitUrl": "https://github.com/acme/at-quia/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "readAt": "2026-03-02T09:30:00+00:00",
+            "readError": null,
+            "directoryUrl": "https://github.com/acme/at-quia/tree/main/.yak",
+            "configPullRequest": null,
+            "files": [],
+            "values": {
+                "description": null,
+                "agentInstructions": null,
+                "publicSiteUrl": null,
+                "ciSystem": null,
+                "prReviewEnabled": null,
+                "pathExcludes": null,
+                "reviewPolicy": null,
+                "reviewApproval": null,
+                "previewManifest": null,
+                "previewScript": false,
+                "hasConcernsFile": false
+            }
+        }
+    },
+    "url": "/repos/acme/cli/edit",
+    "version": "1b44958fda5b5101e0d20745fd224249",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

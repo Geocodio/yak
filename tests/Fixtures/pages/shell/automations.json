@@ -283,6 +283,7 @@
             ]
         },
         "repositories": [],
+        "publicRepositories": [],
         "connections": [],
         "teamAccountIds": {
             "": null

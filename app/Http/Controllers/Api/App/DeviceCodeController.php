@@ -17,7 +17,7 @@ class DeviceCodeController extends Controller
             'os' => $request->validated('os_version'),
             'model' => $request->validated('model'),
             'app_version' => $request->validated('app_version'),
-            'kind' => DeviceKind::Phone,
+            'kind' => DeviceKind::from($request->validated('kind') ?? 'phone'),
         ], $request->ip());
 
         $verificationUrl = route('device.show');

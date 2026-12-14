@@ -13,6 +13,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Validation\ValidationException;
@@ -56,7 +57,7 @@ class RepoClarificationResolver
      * update the task with the resolved repo, and dispatch the agent
      * job. Re-prompts via notification when the reply can't be matched.
      */
-    public static function resolve(YakTask $task, string $replyText): void
+    public static function resolve(YakTask $task, string $replyText, bool $announcesPublicRepo = true): void
     {
         /** @var list<string> $options */
         $options = $task->clarification_options ?? [];
@@ -75,7 +76,7 @@ class RepoClarificationResolver
             return;
         }
 
-        if (! self::start($task, $matchedSlug)) {
+        if (! self::start($task, $matchedSlug, announcesPublicRepo: $announcesPublicRepo)) {
             TaskLogger::error($task, "Matched repo slug '{$matchedSlug}' not found or inactive");
         }
     }
@@ -106,10 +107,11 @@ class RepoClarificationResolver
      * changing nothing, when the repository or any extra is not active.
      *
      * @param  list<string>  $extraSlugs
+     * @param  bool  $announcesPublicRepo  False when the caller puts the public-repo sentence into its own reply.
      *
      * @throws ValidationException when the repositories may not share a thread
      */
-    public static function start(YakTask $task, string $slug, array $extraSlugs = []): bool
+    public static function start(YakTask $task, string $slug, array $extraSlugs = [], bool $announcesPublicRepo = true): bool
     {
         $arranged = app(RepositoryMix::class)->arrange($slug, array_map(
             fn (string $extra): array => ['repo' => $extra, 'role' => RepositoryRole::Changes->value],
@@ -146,6 +148,12 @@ class RepoClarificationResolver
         $dispatcher = app(AgentJobDispatcher::class);
 
         $dispatcher->dispatch($task, $mode === TaskMode::Research ? ResearchYakJob::class : RunYakJob::class);
+
+        $sentence = $announcesPublicRepo && in_array($task->source, ['slack', 'linear'], true) ? PublicRepoSentence::for($task->fresh() ?? $task) : null;
+
+        if ($sentence !== null) {
+            SendNotificationJob::dispatch($task, NotificationType::Progress, $sentence, personalize: false);
+        }
 
         return true;
     }

@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\ConnectionAccess;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSource;
 use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\PrReviewComment;
@@ -273,3 +275,40 @@ function seedPipelineRun(string $scenario, array $context = [], ?string $publicI
 
     return $task;
 }
+
+it('saves the repository list and General of a public repository, with the connections that are active', function (): void {
+    $public = Repository::factory()->public()->create(['slug' => 'acme/cli', 'name' => 'Cli']);
+    Connection::factory()->create(['name' => 'Acme Tracker', 'is_active' => true]);
+    Connection::factory()->create(['name' => 'Acme Errors', 'is_active' => true]);
+    Connection::factory()->create(['name' => 'Acme Retired', 'is_active' => false]);
+    ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
+
+    $this->get(route('repos'))->assertInertia(fn ($page) => $page->where('repositories', fn ($rows) => collect($rows)->mapWithKeys(fn (array $row): array => [$row['slug'] => $row['isPublic']])->all() === ['acme/cli' => true, 'acme/site' => false]));
+    SavedPage::matches('repositories/index-public', $this->get(route('repos')), ['/threads/list' => route('threads.list', ['filter' => 'review'])]);
+
+    $general = $this->get(route('repos.edit', $public));
+    $general->assertInertia(fn ($page) => $page->where('header.isPublic', true)->where('publicLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false]));
+    SavedPage::matches('repositories/settings/general-public', $general);
+});
+
+it('says nothing about limits on General of a private repository and flags an unknown visibility', function (): void {
+    $this->get(route('repos.edit', $this->repository))->assertInertia(fn ($page) => $page->where('header.isPublic', false)->where('publicLimits', null));
+
+    $unknown = Repository::factory()->unknownVisibility()->create(['slug' => 'acme/new']);
+    $this->get(route('repos.edit', $unknown))->assertInertia(fn ($page) => $page->where('header.isPublic', true)->where('header.isVisibilityUnknown', true)->where('publicLimits.activeConnections', [])->where('publicLimits.hasHiddenConnections', false));
+});
+
+it('names only the connections that the viewer may use, and says so when others are off', function (): void {
+    $public = Repository::factory()->public()->create(['slug' => 'acme/cli']);
+    Connection::factory()->create(['name' => 'Acme Tracker', 'is_active' => true]);
+    $restricted = Connection::factory()->create(['name' => 'Acme Secret', 'is_active' => true, 'access' => ConnectionAccess::Chosen]);
+
+    $this->get(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', ['Acme Tracker'])->where('publicLimits.hasHiddenConnections', true));
+
+    $restricted->users()->attach($this->jane->id);
+    $this->get(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', ['Acme Secret', 'Acme Tracker'])->where('publicLimits.hasHiddenConnections', false));
+
+    $restricted->users()->detach($this->jane->id);
+    Connection::query()->where('name', 'Acme Tracker')->update(['is_active' => false]);
+    $this->get(route('repos.edit', $public))->assertInertia(fn ($page) => $page->where('publicLimits.activeConnections', [])->where('publicLimits.hasHiddenConnections', true));
+});

@@ -16,7 +16,7 @@ import { runs as builtInRunsRoute } from '@/routes/automations/built-in';
 import type { AutomationsPageProps } from '@/types/automations';
 import type { PageProps } from '@/types/shared';
 
-export default function Index({ automations, picker, teamAccountIds, repositories, connections, people, builtIns, callUrl }: PageProps<AutomationsPageProps>) {
+export default function Index({ automations, picker, teamAccountIds, repositories, publicRepositories, connections, people, builtIns, callUrl }: PageProps<AutomationsPageProps>) {
     // Runs arrive while the page is open; a partial reload keeps open dialogs and what is typed.
     usePoll(15000, { only: ['automations', 'builtIns'] });
 
@@ -63,7 +63,7 @@ export default function Index({ automations, picker, teamAccountIds, repositorie
                 <div className="mx-auto w-full max-w-[980px]" data-testid="automations-page">
                     <p className="mb-4 max-w-2xl text-[13.5px] text-muted">Work that starts by itself. You get a thread only when it matters.</p>
 
-                    <AutomationPromptBox picker={picker} teamAccountIds={teamAccountIds} repositories={repositories} shouldFocus={automations.length === 0} hasExamples={drafts.length === 0} hasLinear={connections.some((connection) => connection.slug === 'linear')} />
+                    <AutomationPromptBox picker={picker} teamAccountIds={teamAccountIds} repositories={repositories} publicRepositories={publicRepositories} shouldFocus={automations.length === 0} hasExamples={drafts.length === 0} hasLinear={connections.some((connection) => connection.slug === 'linear')} />
 
                     {callUrl !== null && <CallAddressCard url={callUrl} />}
 

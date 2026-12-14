@@ -100,6 +100,7 @@ it('a push that fails writes unpushed_commits_error and the notice shows it', fu
 it('an extra repository branch starts with yak/', function () {
     [, , $thread] = endedTurn(repositoryAttributes: ['default_branch' => 'main']);
     $thread->update(['branch' => null]);
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
     $extra = ThreadRepository::factory()->create([
         'thread_id' => $thread->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'branch' => null,
         'sandbox_path' => $this->git->workspace, 'setup_status' => 'ready',

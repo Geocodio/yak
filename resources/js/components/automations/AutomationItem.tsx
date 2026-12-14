@@ -1,6 +1,8 @@
 import { Button, Toggle } from '@geocodio/console-ui';
 import { Check, History, Pencil, Play, TriangleAlert, X } from 'lucide-react';
 import { useId, useState } from 'react';
+import { usePage } from '@inertiajs/react';
+import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
 import { forLine, limitLine, mayLines, pausedLine } from './automationText';
 import { switchAutomation, tryNow } from './automationActions';
@@ -19,12 +21,15 @@ type Props = {
 
 /** One automation: the line you scan, and below it what it does, what it may do, and the buttons. */
 export function AutomationItem({ row, page, onChange, onHistory }: Props) {
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
     const [isOpen, setIsOpen] = useState(false);
     // What the switch was just set to, until the server has answered.
     const [switchingTo, setSwitchingTo] = useState<boolean | null>(null);
     const isOn = switchingTo ?? row.isActive;
     const [isTrying, setIsTrying] = useState(false);
     const bodyId = useId();
+    // Turning on a call automation hands out a secret address that outlives the Mac, so a Mac session cannot do it.
+    const isRefusedHere = isDesktopSession === true && row.canEdit && row.trigger === 'call' && !row.isActive;
     const may = mayLines(row, page.connections);
     const paused = pausedLine(row.pausedReason);
     const found = row.lastResult;
@@ -45,7 +50,7 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                 isOpen={isOpen}
                 onToggleOpen={() => setIsOpen((open) => !open)}
             >
-                <Toggle
+                {!isRefusedHere && <Toggle
                     checked={isOn}
                     label={`${row.name || 'Automation'} is ${isOn ? 'on' : 'off'}`}
                     disabled={!row.canEdit || switchingTo !== null}
@@ -55,8 +60,10 @@ export function AutomationItem({ row, page, onChange, onHistory }: Props) {
                         switchAutomation(row.id, on, { revision: row.revision, allowedWrites: row.allowedWrites }, () => setSwitchingTo(null));
                     }}
                     data-testid="automation-switch"
-                />
+                />}
             </AutomationLine>
+
+            {isRefusedHere && <p className="mx-3.5 mb-2.5 text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>}
 
             {paused !== null && (
                 <p className="mx-3.5 mb-2.5 flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-1.5 text-[12.5px] text-body" role="status" data-testid="automation-paused">

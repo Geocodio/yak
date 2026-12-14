@@ -3,6 +3,7 @@
 use App\Enums\RepositoryRole;
 use App\Events\ThreadRepositoryChanged;
 use App\Exceptions\RepositoryRoleBlocked;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -10,6 +11,7 @@ use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
+    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
     Event::fake([ThreadRepositoryChanged::class]);
     $this->thread = Thread::factory()->create(['branch' => 'yak/thread-x']);
     $this->roles = app(ThreadRepositoryRoles::class);

@@ -57,6 +57,7 @@ export default defineConfig({
             { slug: 'threads' },
             { slug: 'multi-repo' },
             { slug: 'sub-threads' },
+            { slug: 'public-repos' },
             { slug: 'previews' },
             { slug: 'teleport' },
             { slug: 'ssh' },

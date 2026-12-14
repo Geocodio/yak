@@ -8,6 +8,7 @@ import Threads from './Threads'
 import BroadcastAuthController from './BroadcastAuthController'
 import ObservationController from './ObservationController'
 import Tasks from './Tasks'
+import DesktopSessionController from './DesktopSessionController'
 import Push from './Push'
 import SearchController from './SearchController'
 import WebSessionController from './WebSessionController'
@@ -24,6 +25,7 @@ const App = {
     BroadcastAuthController: Object.assign(BroadcastAuthController, BroadcastAuthController),
     ObservationController: Object.assign(ObservationController, ObservationController),
     Tasks: Object.assign(Tasks, Tasks),
+    DesktopSessionController: Object.assign(DesktopSessionController, DesktopSessionController),
     Push: Object.assign(Push, Push),
     SearchController: Object.assign(SearchController, SearchController),
     WebSessionController: Object.assign(WebSessionController, WebSessionController),

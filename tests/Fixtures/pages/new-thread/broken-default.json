@@ -134,7 +134,9 @@
                 "slug": "acme/app",
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
-                "setupStep": null
+                "setupStep": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
             }
         ],
         "picker": {

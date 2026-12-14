@@ -20,6 +20,7 @@ use App\Services\Telemetry\Telemetry;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\PublicRepos\DemoteExtrasOfPublicRepo;
 use App\Services\Threads\PublicRepos\DestroyPreviewsOfPublicRepo;
+use App\Services\Threads\PublicRepos\InvalidateTemplateOfPublicRepo;
 use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
 use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
 use App\Services\Threads\PublicRepos\StopThreadsOfPublicRepo;
@@ -126,6 +127,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(RepositoryBecamePublic::class, DemoteExtrasOfPublicRepo::class);
         Event::listen(RepositoryBecamePublic::class, RenewTokensOfPrivateThreads::class);
         Event::listen(RepositoryBecamePublic::class, DestroyPreviewsOfPublicRepo::class);
+        Event::listen(RepositoryBecamePublic::class, InvalidateTemplateOfPublicRepo::class);
         Event::listen(RepositoryKnownNotPublic::class, StartQueuesOfKnownRepo::class);
 
         // Listeners in app/Listeners are auto-discovered. Registering
@@ -240,7 +242,15 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by($device instanceof Device ? 'search:user:' . $device->user_id : 'search-ip:' . $request->ip());
         });
 
+        RateLimiter::for('app-existing-work', function (Request $request): Limit {
+            $device = $request->attributes->get('device');
+
+            return Limit::perMinute(60)->by($device instanceof Device ? 'existing-work:device:' . $device->id : 'existing-work-ip:' . $request->ip());
+        });
+
         RateLimiter::for('app-embed-redeem', fn (Request $request): Limit => Limit::perMinute(30)->by('embed-redeem:' . $request->ip()));
+
+        RateLimiter::for('app-desktop-redeem', fn (Request $request): Limit => Limit::perMinute(30)->by('desktop-redeem:' . $request->ip()));
 
         RateLimiter::for('app-device', function (Request $request): Limit {
             if ($request->is(...self::APP_DEVICE_UNTHROTTLED_PATHS)) {

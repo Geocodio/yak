@@ -29,6 +29,7 @@ class ClientProtocol
         PreventRequestForgery::class,
         HandleInertiaRequests::class,
         AppEmbedSession::class,
+        DesktopSession::class,
     ];
 
     /**

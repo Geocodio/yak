@@ -43,6 +43,19 @@ class DeviceFactory extends Factory
         ]);
     }
 
+    public function mac(): static
+    {
+        return $this->state(fn () => [
+            'kind' => DeviceKind::Mac,
+            'name' => 'Test Mac',
+            'model' => 'Mac16,1',
+            'os' => '27.2',
+            'arch' => null,
+            'cli_version' => null,
+            'app_version' => '1.0.0',
+        ]);
+    }
+
     public function revoked(): static
     {
         return $this->state(fn () => ['revoked_at' => now()]);

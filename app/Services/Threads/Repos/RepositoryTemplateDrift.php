@@ -35,12 +35,25 @@ class RepositoryTemplateDrift
         }
 
         if (! $this->sandbox->isTemplateUpToDate($repository)) {
-            $this->invalidateAndSetUp($repository);
+            $this->invalidateAndSetUp($repository, $this->reasonFor($repository));
 
             return true;
         }
 
         return empty($repository->sandbox_snapshot) && in_array($repository->setup_status, ['pending', 'running'], true);
+    }
+
+    /**
+     * Why the template is not current: the base image changed, or it was built for the other kind of repo.
+     */
+    public function reasonFor(Repository $repository): string
+    {
+        if ((int) $repository->sandbox_base_version !== (int) config('yak.sandbox.base_version', 1)
+            || (string) $repository->sandbox_base_extras_hash !== (string) config('yak.sandbox.base_extras_hash', '')) {
+            return 'yak-base updated';
+        }
+
+        return $repository->isPublicOnGitHub() ? 'sandbox is rebuilt for a public repo' : 'sandbox is rebuilt with build credentials';
     }
 
     public function invalidateAndSetUp(Repository $repository, string $reason = 'yak-base updated'): YakTask
