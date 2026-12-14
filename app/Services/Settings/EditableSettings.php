@@ -20,7 +20,7 @@ class EditableSettings
     public const CACHE_KEY = 'yak:setting-overrides';
 
     /** @var list<string> */
-    public const GROUP_ORDER = ['sandboxes', 'sub-threads', 'previews', 'spend', 'reviews', 'retention'];
+    public const GROUP_ORDER = ['sandboxes', 'sub-threads', 'previews', 'spend', 'reviews', 'retention', 'sidebar'];
 
     /** @var array<string, SettingGroup> */
     public const GROUPS = [
@@ -30,6 +30,7 @@ class EditableSettings
         'spend' => ['title' => 'Tasks and spend', 'description' => null],
         'reviews' => ['title' => 'PR reviews', 'description' => null],
         'retention' => ['title' => 'Keeping data', 'description' => null],
+        'sidebar' => ['title' => 'Sidebar', 'description' => null],
     ];
 
     /** @var array<string, mixed> */
@@ -68,6 +69,7 @@ class EditableSettings
             ['id' => 'session_retention_days', 'key' => 'yak.threads.session_retention_days', 'group' => 'retention', 'label' => 'Thread sessions', 'help' => null, 'unit' => 'days', 'type' => 'int', 'min' => 1, 'max' => 3650],
             ['id' => 'video_retention_days', 'key' => 'yak.video.raw_retention_days', 'group' => 'retention', 'label' => 'Raw walkthrough video', 'help' => null, 'unit' => 'days', 'type' => 'int', 'min' => 1, 'max' => 3650],
             ['id' => 'telemetry_retention_days', 'key' => 'yak.telemetry.retention_days', 'group' => 'retention', 'label' => 'Telemetry', 'help' => null, 'unit' => 'days', 'type' => 'int', 'min' => 1, 'max' => 3650],
+            ['id' => 'show_version', 'key' => 'yak.version.is_visible', 'group' => 'sidebar', 'label' => 'Show the version', 'help' => 'The commit this Yak runs and when it was deployed, at the bottom of the sidebar. Everyone who signs in sees it.', 'unit' => null, 'type' => 'bool', 'min' => null, 'max' => null],
         ];
     }
 

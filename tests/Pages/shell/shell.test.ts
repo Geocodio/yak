@@ -6,7 +6,37 @@ function dialogData(props: Record<string, unknown>): void {
     props.newThread = { repos, picker, defaultRepo };
 }
 
+const version = { commit: '1a2b3c4d', url: 'https://github.com/Geocodio/yak/commit/1a2b3c4d5e6f', deployedAt: '2026-03-02T07:30:00Z' };
+
 test.describe('on a wide screen', () => {
+    test('the version stays at the bottom of every drawer and links to its commit', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 400 });
+        await yak.open('shell/repositories', (props) => {
+            props.version = version;
+        });
+
+        const line = page.getByTestId('sidebar-version');
+        for (const section of ['threads', 'insights', 'settings', 'operations']) {
+            await page.getByTestId(`rail-${section}`).click();
+            await expect(line).toHaveText('1a2b3c4d· deployed 2 hours ago');
+            await expect(line).toBeInViewport({ ratio: 1 });
+        }
+        await expect(line).toHaveAttribute('title', /^Deployed Monday, March 2, 2026/);
+        await expect(line.getByRole('link')).toHaveAttribute('href', version.url);
+        // A drawer that is longer than the screen scrolls above the line.
+        await line.getByRole('link').click({ trial: true });
+
+        await page.getByTestId('section-panel-collapse').click();
+        await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('the sidebar has no version line when the server sends none', async ({ yak, page }) => {
+        await yak.open('shell/repositories');
+
+        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await expect(page.getByTestId('sidebar-version')).toHaveCount(0);
+    });
+
     test('the rail switches between the thread list and the section drawers', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
@@ -154,7 +184,9 @@ test.describe('on a phone', () => {
     test('the sidebar folds into a tab bar and a navigation drawer', async ({ yak, page }) => {
         // The tab bar loads its pages in the background when it mounts, so the page it leads to must be there first.
         yak.serve('shell/repositories');
-        await yak.open('threads/new');
+        await yak.open('threads/new', (props) => {
+            props.version = version;
+        });
 
         await expect(page.getByTestId('sidebar')).toBeHidden();
         await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
@@ -168,6 +200,7 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('mobile-section-switcher')).toBeVisible();
         await expect(drawer.getByTestId('thread-list-panel')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
+        await expect(drawer.getByTestId('sidebar-version')).toBeInViewport({ ratio: 1 });
         await page.getByTestId('mobile-section-insights').click();
         await expect(drawer.locator('a[href="/health"]')).toBeVisible();
         await page.getByTestId('mobile-section-operations').click();

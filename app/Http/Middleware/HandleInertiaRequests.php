@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\SetupData;
+use App\Http\Resources\VersionData;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\NeedsYouCount;
@@ -107,6 +108,7 @@ class HandleInertiaRequests extends Middleware
                 ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
+            'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
             // The address to forward email to, shown wherever tasks start; null while the email channel is off.
             'emailToYakAddress' => fn () => app(ChannelRegistry::class)->for('email')?->enabled() === true
