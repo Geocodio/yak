@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 const indexbdb6c06fe0da1d8753a2bb2eeabe707b = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ indexbdb6c06fe0da1d8753a2bb2eeabe707b.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 indexbdb6c06fe0da1d8753a2bb2eeabe707b.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ indexbdb6c06fe0da1d8753a2bb2eeabe707b.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 indexbdb6c06fe0da1d8753a2bb2eeabe707b.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ indexbdb6c06fe0da1d8753a2bb2eeabe707b.get = (options?: RouteQueryOptions): Route
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/threads/new/existing-work'
 */
 indexbdb6c06fe0da1d8753a2bb2eeabe707b.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ indexbdb6c06fe0da1d8753a2bb2eeabe707b.head = (options?: RouteQueryOptions): Rout
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/api/app/v1/threads/new/existing-work'
 */
 const indexf550dde130fd5d58caaab3273ec30b0b = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -60,7 +60,7 @@ indexf550dde130fd5d58caaab3273ec30b0b.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/api/app/v1/threads/new/existing-work'
 */
 indexf550dde130fd5d58caaab3273ec30b0b.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ indexf550dde130fd5d58caaab3273ec30b0b.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/api/app/v1/threads/new/existing-work'
 */
 indexf550dde130fd5d58caaab3273ec30b0b.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -79,7 +79,7 @@ indexf550dde130fd5d58caaab3273ec30b0b.get = (options?: RouteQueryOptions): Route
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::index
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:22
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:23
 * @route '/api/app/v1/threads/new/existing-work'
 */
 indexf550dde130fd5d58caaab3273ec30b0b.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -99,7 +99,7 @@ export const index = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::mine
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 export const mine = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -114,7 +114,7 @@ mine.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::mine
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 mine.url = (options?: RouteQueryOptions) => {
@@ -123,7 +123,7 @@ mine.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::mine
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 mine.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -133,7 +133,7 @@ mine.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ExistingWorkController::mine
-* @see app/Http/Controllers/Threads/ExistingWorkController.php:38
+* @see app/Http/Controllers/Threads/ExistingWorkController.php:39
 * @route '/threads/new/my-pull-requests'
 */
 mine.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

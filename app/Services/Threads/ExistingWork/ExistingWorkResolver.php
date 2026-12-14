@@ -45,7 +45,7 @@ class ExistingWorkResolver
         } catch (Throwable $exception) {
             report($exception);
 
-            throw ExistingWorkUnavailable::withMessages([$field => 'GitHub did not answer. Try again in a moment.']);
+            throw ExistingWorkUnavailable::withMessages([$field => ExistingWorkUnavailable::MESSAGE]);
         }
     }
 
@@ -89,7 +89,7 @@ class ExistingWorkResolver
             throw ValidationException::withMessages(['branch' => $reason]);
         }
 
-        $pullRequest = $this->github->findOpenPullRequestForBranch($this->installationId(), $repository->github_full_name, $branch);
+        $pullRequest = $this->github->findOpenPullRequestForBranchOrFail($this->installationId(), $repository->github_full_name, $branch, isTimeBounded: true);
 
         return new ExistingWork($branch, $pullRequest);
     }

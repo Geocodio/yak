@@ -53,7 +53,7 @@ class NewThreadController extends Controller
             try {
                 $continues = $existingWork->resolve($validated['repo'], isset($validated['pull_request']) ? (int) $validated['pull_request'] : null, $validated['branch'] ?? null);
             } catch (ExistingWorkUnavailable) {
-                throw new HttpResponseException(response()->json(['message' => 'GitHub did not answer. Try again in a moment.', 'error' => 'github_unavailable'], 503));
+                throw new HttpResponseException(response()->json(['message' => ExistingWorkUnavailable::MESSAGE, 'error' => 'github_unavailable'], 503));
             }
 
             $attachments = TaskAttachment::storeFromRequest($request);

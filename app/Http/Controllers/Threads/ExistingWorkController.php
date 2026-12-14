@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Threads;
 
+use App\Exceptions\ExistingWorkUnavailable;
 use App\Http\Controllers\Controller;
 use App\Models\Repository;
 use App\Services\Threads\ExistingWork\OpenWorkList;
@@ -52,7 +53,7 @@ class ExistingWorkController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return response()->json(['message' => 'GitHub did not answer. Try again in a moment.', 'error' => 'github_unavailable'], 503);
+            return response()->json(['message' => ExistingWorkUnavailable::MESSAGE, 'error' => 'github_unavailable'], 503);
         }
     }
 }

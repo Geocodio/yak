@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\ThreadVisibility;
+use App\Exceptions\ExistingWorkUnavailable;
 use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
@@ -12,6 +13,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -133,7 +135,7 @@ it('answers 503 when GitHub does not answer, starts nothing and lets the same se
 
     startFromExistingWork(['pull_request' => 412])->assertStatus(503)
         ->assertJsonPath('error', 'github_unavailable')
-        ->assertJsonPath('message', 'GitHub did not answer. Try again in a moment.');
+        ->assertJsonPath('message', ExistingWorkUnavailable::MESSAGE);
     expect(Thread::query()->withoutVisibilityScope()->count())->toBe(0);
 
     $answer['body'] = openPullRequestAnswer();
@@ -211,9 +213,48 @@ it('answers 503 with a code when GitHub does not answer for the list', function 
 
     $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', $this->headers)->assertStatus(503)
         ->assertJsonPath('error', 'github_unavailable')
-        ->assertJsonPath('message', 'GitHub did not answer. Try again in a moment.');
+        ->assertJsonPath('message', ExistingWorkUnavailable::MESSAGE);
 });
 
 it('refuses the list without a device token', function () {
     $this->getJson('/api/app/v1/threads/new/existing-work?repo=example/web', ['X-Yak-Protocol' => '1'])->assertUnauthorized();
 });
+
+it('answers 503 and starts nothing when the open pull request of a branch cannot be read', function () {
+    Exceptions::fake();
+    $pulls = new ArrayObject(['body' => [], 'status' => 500]);
+    Http::fake([
+        'api.github.com/repos/example/web/branches/*' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
+        'api.github.com/repos/example/web/pulls?*' => fn () => Http::response($pulls['body'], $pulls['status']),
+    ]);
+
+    startFromExistingWork(['branch' => 'try-new-hero'])->assertStatus(503)->assertJsonPath('error', 'github_unavailable');
+
+    expect(Thread::query()->withoutVisibilityScope()->count())->toBe(0);
+    Exceptions::assertReportedCount(1);
+
+    $pulls['body'] = [openPullRequestAnswer()];
+    $pulls['status'] = 200;
+
+    expect(startedThread(startFromExistingWork(['branch' => 'try-new-hero'])->assertCreated())->started_from_pull_request)->toBe(412);
+});
+
+it('reports a GitHub failure once', function () {
+    Exceptions::fake();
+    Http::fake(['api.github.com/repos/example/web/pulls/412' => Http::response([], 500)]);
+
+    startFromExistingWork(['pull_request' => 412])->assertStatus(503);
+
+    Exceptions::assertReportedCount(1);
+});
+
+it('refuses a branch that does not exist and the default branch, with the reason', function (string $branch, string $message) {
+    Http::fake(['api.github.com/repos/example/web/branches/*' => Http::response([], 404)]);
+
+    startFromExistingWork(['branch' => $branch])->assertUnprocessable()->assertJsonPath('details.errors.branch.0', $message);
+
+    expect(Thread::query()->withoutVisibilityScope()->count())->toBe(0);
+})->with([
+    'missing' => ['gone', 'The branch gone does not exist in example/web.'],
+    'default branch' => ['main', 'Yak does not push to main. Start from a new branch instead.'],
+]);

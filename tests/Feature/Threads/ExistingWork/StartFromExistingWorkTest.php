@@ -97,6 +97,17 @@ it('takes the open pull request of a branch', function () {
     expect(Thread::query()->latest('id')->firstOrFail()->started_from_pull_request)->toBe(482);
 });
 
+it('refuses a branch when GitHub does not answer about its pull request', function () {
+    Http::fake([
+        'api.github.com/repos/acme/website/branches/*' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
+        'api.github.com/repos/acme/website/pulls?*' => Http::response([], 500),
+    ]);
+
+    startOnExistingWork(['branch' => 'pricing-table'])->assertSessionHasErrors(['branch' => 'GitHub did not answer. Try again in a moment.']);
+
+    expect(Thread::query()->count())->toBe(0);
+});
+
 it('refuses a pull request that Yak cannot continue', function (array $pullRequest, int $status, string $message) {
     Http::fake(['api.github.com/repos/acme/website/pulls/482' => Http::response($pullRequest, $status)]);
 
