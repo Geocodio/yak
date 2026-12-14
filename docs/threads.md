@@ -16,12 +16,27 @@ Select **New thread** at the top of the thread list, or press `C`. A dialog open
 | Mode: **Change** | Yak makes the change and opens a pull request for you to review. With several changing repositories you get one pull request per repository. |
 | Mode: **Research** | Yak investigates and answers or writes a report, or carries out an action in a connected tool (see [Actions](channels.md#actions)). No pull request. Every extra repository becomes read-only context. |
 | Primary repository | The repository the thread starts from. Pick it from the chip below the form. |
+| **New branch** | The branch the thread works on. Pick an open pull request or branch here to continue it. See [Continue a pull request or branch](#continue-a-pull-request-or-branch). |
 | **No repository** | The first choice in the repository chip. Use it when the work does not start in a repository, such as a report, a page or a question. Yak works in an empty workspace and shares the files it makes. When the work needs a repository, Yak adds it with its own branch and pull request. See [Threads without a repository](#threads-without-a-repository). |
 | **Add repo** | Adds up to 6 repositories in total. Each extra repository is **Changes** (Yak edits it and opens a pull request) or **Context** (Yak reads it, and anything it writes there is thrown away). Yak checks that it can reach the repository before the chip appears. See [Multi-repo threads](multi-repo.md). |
 | Runs on (Claude account) | The Claude account the thread runs on for its whole life. The default is your default account. If you have no account yet, the form shows the shared account and a link to add your own. If no account works at all, you cannot start. See [Claude accounts](claude-accounts.md). |
 | Model | The Claude model for the first turn. You can change it for any later message in the composer. |
 
 After you start, a progress list shows each repository being prepared. The thread opens when the sandbox is ready. The first start takes longer with extra repositories, because Yak clones them and runs their setup.
+
+## Continue a pull request or branch
+
+To work on something that is already open on GitHub, select **New branch** next to the primary repository and pick a pull request or branch. You can also paste the link of a pull request into the description. The start screen lists your own open pull requests below the form, if your GitHub account is linked.
+
+- The pull request belongs to the thread from the start. Yak waits for its checks, fixes the ones that fail and answers its reviews.
+- Yak only adds commits to the branch. It never force-pushes to it, renames it or deletes it.
+- A branch without a pull request gets one after the first turn.
+- **Research** reads the branch, changes nothing and does not answer reviews.
+- When the pull request or branch has a thread already, the form says so. **Open thread** takes your text along as a draft; **Start a new one** starts a second thread on the same branch.
+- For a teammate's private thread the form names the owner and nothing else. You can request access or start your own.
+- Pull requests from forks are listed, but Yak cannot push to a fork.
+
+A `/yak` comment on a pull request is different: it asks for one thing, and the pull request stays with its author.
 
 ## Threads without a repository
 
