@@ -19,6 +19,7 @@ function commandsThread(): Thread
 
 it('sends start_runner with the placeholder and never a credential', function () {
     $thread = commandsThread();
+    $thread->forceFill(['prompt_pushable_repositories' => ['acme/app']]);
     $account = ClaudeAccount::factory()->create(['secret' => 'sk-ant-oat01-supersecret']);
     app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
 
@@ -30,7 +31,8 @@ it('sends start_runner with the placeholder and never a credential', function ()
 
     $command = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0];
 
-    expect($command['type'])->toBe('start_runner')
+    expect($thread->fresh()->runner_pushable_repositories)->toBe(['acme/app'])
+        ->and($command['type'])->toBe('start_runner')
         ->and($command['container'])->toBe('thread-1')
         ->and($command['uid'])->toBe(1001)
         ->and($command['cwd'])->toBe('/workspace')

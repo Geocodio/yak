@@ -388,6 +388,22 @@ class ThreadTurns
             return;
         }
 
+        $systemPrompt = null;
+
+        // The runner holds the system prompt it started with, and that prompt says where a push of the default branch
+        // may be asked for. A turn starts with the list worked out now: a runner that started with another list
+        // starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
+        // runner are failed the way a lost runner's are.
+        if ($thread->runner_state !== RunnerState::None && self::runningTurn($thread) === null) {
+            $pushable = YakPromptBuilder::pushableRepositories($run->task ?? throw new \LogicException('A turn has a task.'), $thread);
+
+            if ($this->sorted($pushable) !== $this->sorted($thread->runner_pushable_repositories ?? [])) {
+                $systemPrompt = YakPromptBuilder::refreshThreadSystemPrompt($thread, $run->task);
+                $this->commands->kill($thread);
+                $thread->forceFill(['runner_state' => RunnerState::None]);
+            }
+        }
+
         if ($thread->runner_state === RunnerState::None) {
             // Agents of the runner that is gone never report back; the new runner starts without them.
             app(ThreadAgents::class)->failAll($thread);
@@ -396,7 +412,7 @@ class ThreadTurns
                 $thread,
                 $account,
                 $thread->fresh_session_pending ? null : $thread->activeSession()?->session_id,
-                YakPromptBuilder::refreshThreadSystemPrompt($thread),
+                $systemPrompt ?? YakPromptBuilder::refreshThreadSystemPrompt($thread, $thread->isChild() ? $run->task : null),
                 $thread->sharesParentSandbox() ? ResearchChildRunner::worktreePath($thread) : null,
             );
             $thread->forceFill(['fresh_session_pending' => false])->save();
@@ -429,6 +445,17 @@ class ThreadTurns
         }
 
         $this->leaveLine($thread)->save();
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    private function sorted(array $names): array
+    {
+        sort($names);
+
+        return $names;
     }
 
     /**

@@ -24,8 +24,10 @@ class YakPromptBuilder
     /**
      * Build the system prompt with channel-conditional sections. A run without a thread (review, deep review, setup)
      * reports and has no Yak tools, so it gets none of the rules about people, plans, questions and pull requests.
+     *
+     * @param  list<string>|null  $pushableRepositories  the list from {@see pushableRepositories()} when the caller has it already
      */
-    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null): string
+    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null, ?array $pushableRepositories = null): string
     {
         $channelRules = self::buildChannelRules();
         $repoInstructions = self::resolveRepoInstructions($task);
@@ -40,7 +42,7 @@ class YakPromptBuilder
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
-            'pushableRepositories' => $thread === null ? [] : self::repositoriesOpenToDirectPushes($task, $thread),
+            'pushableRepositories' => $thread === null ? [] : $pushableRepositories ?? self::pushableRepositories($task, $thread),
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
@@ -58,7 +60,7 @@ class YakPromptBuilder
      *
      * @return list<string>
      */
-    private static function repositoriesOpenToDirectPushes(YakTask $task, Thread $thread): array
+    public static function pushableRepositories(YakTask $task, Thread $thread): array
     {
         if (ThreadPublishGuard::waitsForOwner($thread)) {
             return [];
@@ -107,7 +109,9 @@ class YakPromptBuilder
     /** The standing instructions of a thread's runner: the system prompt plus the thread's repository section. */
     public static function threadSystemPrompt(YakTask $task, Thread $thread): string
     {
-        $prompt = self::systemPrompt($task, thread: $thread) . "\n\n" . ThreadRepositoryPrompt::section($thread);
+        $pushable = self::pushableRepositories($task, $thread);
+        $thread->forceFill(['prompt_pushable_repositories' => $pushable]);
+        $prompt = self::systemPrompt($task, thread: $thread, pushableRepositories: $pushable) . "\n\n" . ThreadRepositoryPrompt::section($thread);
 
         if (ThreadConnectionUse::query()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->whereHas('connection', fn ($connections) => $connections->where('is_sensitive', true))->exists()) {
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
@@ -131,11 +135,12 @@ class YakPromptBuilder
     /**
      * Re-renders a top-level thread's standing instructions so a runner always starts with the current ones.
      * The text is deterministic, so an unchanged template keeps the prompt cache warm. Sub-threads keep the
-     * instructions they were given. The caller saves the thread.
+     * instructions they were given, unless `$task` is passed: then every thread is rendered again for that task. The
+     * caller saves the thread.
      */
-    public static function refreshThreadSystemPrompt(Thread $thread): string
+    public static function refreshThreadSystemPrompt(Thread $thread, ?YakTask $task = null): string
     {
-        $task = $thread->isChild() ? null : $thread->pullRequestTask();
+        $task ??= $thread->isChild() ? null : $thread->pullRequestTask();
 
         if ($task !== null) {
             $thread->forceFill(['append_system_prompt' => self::threadSystemPrompt($task, $thread)]);
