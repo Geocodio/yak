@@ -39,6 +39,7 @@ use InvalidArgumentException;
  * @property int $current_template_version
  * @property int|null $sandbox_base_version
  * @property string|null $sandbox_base_extras_hash
+ * @property bool|null $sandbox_built_limited
  * @property GitHubVisibility|null $github_visibility
  * @property bool $is_default
  * @property bool $is_workspace
@@ -154,6 +155,7 @@ class Repository extends Model
             'is_workspace' => 'boolean',
             'is_active' => 'boolean',
             'sandbox_base_version' => 'integer',
+            'sandbox_built_limited' => 'boolean',
             'pr_review_enabled' => 'boolean',
             'pr_review_deep_enabled' => 'boolean',
             'slash_commands' => 'array',

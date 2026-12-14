@@ -1,0 +1,134 @@
+<?php
+
+use App\Contracts\AgentRunner;
+use App\DataTransferObjects\AgentRunResult;
+use App\Enums\GitHubVisibility;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Events\RepositoryBecamePublic;
+use App\Jobs\SetupYakJob;
+use App\Models\Repository;
+use App\Models\YakTask;
+use App\Providers\ChannelServiceProvider;
+use App\Services\IncusSandboxManager;
+use App\Services\Threads\PublicRepos\InvalidateTemplateOfPublicRepo;
+use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeAgentRunner;
+use Tests\Support\FakeSandboxManager;
+
+/**
+ * Runs a setup for `acme/api` whose sandbox has a `.yak/setup.sh`.
+ *
+ * @param  array<string, mixed>  $attributes
+ * @return array{0: Repository, 1: YakTask, 2: FakeSandboxManager}
+ */
+function runPublicSetup(array $attributes, ?FakeSandboxManager $sandbox = null): array
+{
+    $agent = (new FakeAgentRunner)->queueResult(new AgentRunResult(sessionId: 's', resultSummary: 'Done', costUsd: 0.0, numTurns: 1, durationMs: 1000, isError: false, rawOutput: '{}'));
+    app()->instance(AgentRunner::class, $agent);
+    $sandbox ??= new FakeSandboxManager;
+    app()->instance(IncusSandboxManager::class, $sandbox);
+    Process::fake(['*' => Process::result('')]);
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'git_url' => 'https://github.com/acme/api.git', 'setup_status' => 'pending', 'build_credentials' => ['NPM_TOKEN' => 'tok-secret-1'], ...$attributes]);
+    $task = YakTask::factory()->pending()->create(['repo' => 'acme/api', 'mode' => TaskMode::Setup]);
+
+    (new SetupYakJob($task))->handle($agent);
+
+    return [$repository->refresh(), $task->refresh(), $sandbox];
+}
+
+function publicSetupEnvironment(FakeSandboxManager $sandbox): array
+{
+    $command = collect($sandbox->commands)->first(fn (string $command): bool => str_contains($command, 'bash .yak/setup.sh'));
+
+    return $sandbox->environments[$command];
+}
+
+function fakeVisibilityAnswer(int|string $answer): void
+{
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => $privateKey, 'installation_id' => 99999, 'webhook_secret' => 's', 'app_bot_login' => 'yak-bot[bot]']);
+    (new ChannelServiceProvider(app()))->boot();
+    Http::swap(new HttpFactory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => fn ($request) => Http::response(isset($request['repositories']) ? ['token' => 't', 'repository_selection' => 'selected', 'repositories' => array_map(fn (string $name): array => ['name' => $name], $request['repositories']), 'permissions' => $request['permissions']] : ['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()], 201),
+        'api.github.com/repos/*' => is_int($answer) ? Http::response([], $answer) : Http::response(['visibility' => $answer]),
+        'api.github.com/app/installations/99999' => Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
+        '*' => Http::response(['total_count' => 0, 'repositories' => []]),
+    ]);
+}
+
+it('runs the setup script of a public repo without build credentials and marks the template as built limited', function (): void {
+    [$repository, , $sandbox] = runPublicSetup(['github_visibility' => GitHubVisibility::Public]);
+
+    expect(publicSetupEnvironment($sandbox))->toBe([])->and($repository->sandbox_built_limited)->toBeTrue();
+});
+
+it('runs the setup script of a private repo with its build credentials and marks the template as not limited', function (): void {
+    [$repository, , $sandbox] = runPublicSetup(['github_visibility' => GitHubVisibility::Private]);
+
+    expect(publicSetupEnvironment($sandbox))->toBe(['NPM_TOKEN' => 'tok-secret-1'])->and($repository->sandbox_built_limited)->toBeFalse();
+});
+
+it('says that build credentials are not used for public repos when their setup script fails', function (): void {
+    $sandbox = (new FakeSandboxManager)->failCommand('bash .yak/setup.sh', 'npm ERR 401');
+
+    [, $task] = runPublicSetup(['github_visibility' => GitHubVisibility::Public], $sandbox);
+
+    expect($task->status)->toBe(TaskStatus::Failed)->and($task->error_log)->toContain('Build credentials are not used for public repos');
+});
+
+it('asks GitHub first when the visibility is unknown, so a private repo keeps its credentials', function (): void {
+    fakeVisibilityAnswer('private');
+
+    [$repository, , $sandbox] = runPublicSetup(['github_visibility' => null]);
+
+    expect(publicSetupEnvironment($sandbox))->toBe(['NPM_TOKEN' => 'tok-secret-1'])->and($repository->github_visibility)->toBe(GitHubVisibility::Private);
+});
+
+it('keeps the credentials away when the visibility stays unknown', function (): void {
+    fakeVisibilityAnswer(500);
+
+    [$repository, , $sandbox] = runPublicSetup(['github_visibility' => null]);
+
+    expect(publicSetupEnvironment($sandbox))->toBe([])->and($repository->sandbox_built_limited)->toBeTrue();
+});
+
+it('does not use a template of a public repo that was not built limited', function (?bool $marker, string $visibility, bool $isCurrent): void {
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => $marker, 'github_visibility' => $visibility === 'unknown' ? null : $visibility]);
+
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repository))->toBe($isCurrent);
+})->with([
+    'public, built before the limits' => [null, 'public', false],
+    'public, built not limited' => [false, 'public', false],
+    'unknown, built not limited' => [false, 'unknown', false],
+    'public, built limited' => [true, 'public', true],
+    'private, built not limited' => [false, 'private', true],
+    'private, no mark' => [null, 'private', true],
+]);
+
+it('invalidates the template of a repo that became public and sets it up once, also when the event comes twice', function (): void {
+    Queue::fake();
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => false, 'setup_status' => 'ready']);
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $listener = app(InvalidateTemplateOfPublicRepo::class);
+
+    $listener->handle(new RepositoryBecamePublic($repository));
+    $listener->handle(new RepositoryBecamePublic($repository->fresh()));
+
+    expect($repository->fresh()->sandbox_snapshot)->toBeNull()
+        ->and(YakTask::query()->where('repo', 'acme/api')->where('mode', TaskMode::Setup)->count())->toBe(1);
+});
+
+it('makes a thread wait while the template of a public repo is not built limited', function (): void {
+    Queue::fake();
+    app()->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => null]);
+
+    expect(app(RepositoryTemplateDrift::class)->mustWait($repository))->toBeTrue()
+        ->and(YakTask::query()->where('repo', 'acme/api')->where('mode', TaskMode::Setup)->count())->toBe(1);
+});

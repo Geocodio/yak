@@ -234,6 +234,7 @@ class FakeSandboxManager extends IncusSandboxManager
         $repository->update([
             'sandbox_snapshot' => null,
             'sandbox_base_version' => null,
+            'sandbox_built_limited' => null,
             'setup_status' => 'pending',
         ]);
     }

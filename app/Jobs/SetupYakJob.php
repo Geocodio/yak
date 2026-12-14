@@ -23,6 +23,7 @@ use App\Models\TaskLog;
 use App\Models\YakTask;
 use App\Services\ConfigPullRequests;
 use App\Services\IncusSandboxManager;
+use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
@@ -199,6 +200,11 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
                 $sandbox->destroyTemplate($repository);
             }
 
+            // A repo whose visibility is unknown counts as public, so GitHub is asked first: a private repo must not lose its credentials to a slow sync.
+            if ($repository->github_visibility === null && app(RepositoryVisibility::class)->refresh($repository) !== null) {
+                $repository->refresh();
+            }
+
             $isLimited = $repository->isPublicOnGitHub();
             $containerName = $sandbox->create($this->task, $repository, $isLimited);
             $recorder->mark('sandbox_create');
@@ -250,7 +256,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            $this->handleSuccess($repository, $result, $sandbox, $containerName);
+            $this->handleSuccess($repository, $result, $sandbox, $containerName, $isLimited);
             $recorder->mark('post_agent');
         } catch (AccountSlotUnavailable) {
             // Every turn slot of the account is taken: back to Pending, so the retry claims the task again.
@@ -326,7 +332,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         }
     }
 
-    private function handleSuccess(Repository $repository, AgentRunResult $result, IncusSandboxManager $sandbox, string $containerName): void
+    private function handleSuccess(Repository $repository, AgentRunResult $result, IncusSandboxManager $sandbox, string $containerName, bool $isLimited): void
     {
         TaskMetricsAccumulator::record($this->task, $result);
 
@@ -340,7 +346,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         // Promote the setup container to a repo template with snapshot.
         // Future tasks for this repo will clone from this snapshot (instant CoW).
         // This also bumps current_template_version to 1+ so DeployBranchJob can proceed.
-        $this->runSetupScript($repository, $sandbox, $containerName);
+        $this->runSetupScript($repository, $sandbox, $containerName, $isLimited);
         $setupScriptHash = app(SetupScriptHash::class)->forSandbox($containerName);
         $snapshotRef = $sandbox->promoteToTemplate($containerName, $repository);
 
@@ -357,6 +363,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         $repository->update([
             'setup_status' => 'ready',
             'sandbox_snapshot' => $snapshotRef,
+            'sandbox_built_limited' => $isLimited,
             'setup_script_hash' => $setupScriptHash,
             'test_command' => ClaudeCodeOutputParser::extractTestCommand($result->resultSummary) ?? $repository->test_command,
         ]);
@@ -375,10 +382,11 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
     /**
      * Runs the repository's `.yak/setup.sh` in the template sandbox so the
      * promoted template carries what the script installs. Build credentials
-     * reach it through the exec environment only. A failing script throws, which
+     * reach it through the exec environment only, and never in a limited sandbox:
+     * the template of a public repo is copied by every limited thread. A failing script throws, which
      * fails the setup before the sandbox is promoted.
      */
-    private function runSetupScript(Repository $repository, IncusSandboxManager $sandbox, string $containerName): void
+    private function runSetupScript(Repository $repository, IncusSandboxManager $sandbox, string $containerName, bool $isLimited): void
     {
         $workspacePath = IncusSandboxManager::workspacePath();
 
@@ -386,7 +394,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $credentials = array_map('strval', $repository->build_credentials ?? []);
+        $configured = array_map('strval', $repository->build_credentials ?? []);
+        $credentials = $isLimited ? [] : $configured;
         $result = $sandbox->run($containerName, "cd {$workspacePath} && bash .yak/setup.sh", timeout: 900, env: $credentials);
 
         if ($result->failed()) {
@@ -400,7 +409,9 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
 
             $output = (string) preg_replace('#(://)[^/@\s]+@#', '$1[redacted]@', $output);
 
-            throw new \RuntimeException(".yak/setup.sh failed (exit {$result->exitCode()}): " . mb_strcut($output, 0, 4000));
+            $hint = $isLimited && $configured !== [] ? ' Build credentials are not used for public repos.' : '';
+
+            throw new \RuntimeException(".yak/setup.sh failed (exit {$result->exitCode()}):{$hint} " . mb_strcut($output, 0, 4000));
         }
     }
 

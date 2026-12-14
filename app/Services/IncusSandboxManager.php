@@ -652,6 +652,10 @@ class IncusSandboxManager implements SandboxShell
      * that DO have a template but a null version predate the versioning
      * system, so they are treated as drifted and re-provisioned on the
      * next task run.
+     *
+     * A repo that counts as public never uses a template that was not built
+     * in a limited sandbox: setup of a template made while its repo was
+     * private ran with private access.
      */
     public function isTemplateUpToDate(Repository $repository): bool
     {
@@ -660,7 +664,8 @@ class IncusSandboxManager implements SandboxShell
         }
 
         return (int) $repository->sandbox_base_version === (int) config('yak.sandbox.base_version', 1)
-            && (string) $repository->sandbox_base_extras_hash === (string) config('yak.sandbox.base_extras_hash', '');
+            && (string) $repository->sandbox_base_extras_hash === (string) config('yak.sandbox.base_extras_hash', '')
+            && ($repository->sandbox_built_limited === true || ! $repository->isPublicOnGitHub());
     }
 
     /**
@@ -685,6 +690,7 @@ class IncusSandboxManager implements SandboxShell
             'sandbox_snapshot' => null,
             'sandbox_base_version' => null,
             'sandbox_base_extras_hash' => null,
+            'sandbox_built_limited' => null,
             'setup_status' => 'pending',
         ]);
     }

@@ -20,6 +20,7 @@ use App\Services\Telemetry\Telemetry;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\PublicRepos\DemoteExtrasOfPublicRepo;
 use App\Services\Threads\PublicRepos\DestroyPreviewsOfPublicRepo;
+use App\Services\Threads\PublicRepos\InvalidateTemplateOfPublicRepo;
 use App\Services\Threads\PublicRepos\RenewTokensOfPrivateThreads;
 use App\Services\Threads\PublicRepos\StartQueuesOfKnownRepo;
 use App\Services\Threads\PublicRepos\StopThreadsOfPublicRepo;
@@ -126,6 +127,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(RepositoryBecamePublic::class, DemoteExtrasOfPublicRepo::class);
         Event::listen(RepositoryBecamePublic::class, RenewTokensOfPrivateThreads::class);
         Event::listen(RepositoryBecamePublic::class, DestroyPreviewsOfPublicRepo::class);
+        Event::listen(RepositoryBecamePublic::class, InvalidateTemplateOfPublicRepo::class);
         Event::listen(RepositoryKnownNotPublic::class, StartQueuesOfKnownRepo::class);
 
         // Listeners in app/Listeners are auto-discovered. Registering
