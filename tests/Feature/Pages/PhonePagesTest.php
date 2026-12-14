@@ -107,6 +107,9 @@ function phoneWithoutPullRequest(array $attributes = []): array
 
 beforeEach(function (): void {
     SavedPage::start();
+    // The skills page reads installed plugins and bundled skills from these directories; missing ones keeps the saved page the same on every machine.
+    config()->set('yak.plugins_dir', sys_get_temp_dir() . '/yak-no-plugins');
+    config()->set('yak.skills_dir', sys_get_temp_dir() . '/yak-no-skills');
     app()->instance(ThreadEventWindow::class, new InMemoryThreadEventWindow);
     $this->jane = User::factory()->withGitHub(4242, 'janecooper')->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     $this->actingAs($this->jane);
