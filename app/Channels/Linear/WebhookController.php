@@ -30,6 +30,7 @@ use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
+use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\YakPersonality;
 use App\Support\ChannelCard;
 use Illuminate\Http\JsonResponse;
@@ -288,7 +289,7 @@ class WebhookController extends Controller
             timeoutSeconds: 2,
         );
         app(NotificationDriver::class)
-            ->send($task, NotificationType::Acknowledgment, $ackMessage);
+            ->send($task, NotificationType::Acknowledgment, PublicRepoSentence::appendTo($ackMessage, PublicRepoSentence::for($task)));
         app(NotificationDriver::class)->setSessionDashboardUrl($task);
 
         $this->moveIssueToStartedState($task, (string) ($description->metadata['linear_issue_id'] ?? ''));

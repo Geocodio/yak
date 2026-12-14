@@ -309,6 +309,7 @@
         "hasRepository": false,
         "id": "<volatile:string>",
         "isOwner": false,
+        "isPublicRepo": false,
         "isStarred": false,
         "kind": "general",
         "lastActivityAt": null,

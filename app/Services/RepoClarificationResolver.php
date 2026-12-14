@@ -13,6 +13,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Validation\ValidationException;
@@ -146,6 +147,12 @@ class RepoClarificationResolver
         $dispatcher = app(AgentJobDispatcher::class);
 
         $dispatcher->dispatch($task, $mode === TaskMode::Research ? ResearchYakJob::class : RunYakJob::class);
+
+        $sentence = PublicRepoSentence::for($task->fresh() ?? $task, array_column($extras, 'repo'));
+
+        if ($sentence !== null) {
+            SendNotificationJob::dispatch($task, NotificationType::Progress, $sentence, personalize: false);
+        }
 
         return true;
     }

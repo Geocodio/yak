@@ -18,6 +18,7 @@ use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\DirectMessageRecipients;
 use App\Services\Tasks\StopMessage;
+use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\ThreadNotificationGuard;
 use App\Services\YakPersonality;
 use App\Support\TaskContext;
@@ -47,6 +48,7 @@ class SendNotificationJob implements ShouldQueue
      * @param  User|null  $actingUser  Who caused the event; a Cancelled notice names them.
      * @param  bool  $directMessagesOnly  True when the source channel was already told directly, as Linear's webhook does within its ten-second limit.
      * @param  TaskStop|null  $stop  Why the task stopped; when set, each destination gets its own verbatim stop message.
+     * @param  string|null  $publicRepoSentence  Fixed text that goes after the message as its own paragraph, never rewritten by the personality.
      */
     public function __construct(
         public readonly YakTask $task,
@@ -56,6 +58,7 @@ class SendNotificationJob implements ShouldQueue
         public readonly ?User $actingUser = null,
         public readonly bool $directMessagesOnly = false,
         public readonly ?TaskStop $stop = null,
+        public readonly ?string $publicRepoSentence = null,
     ) {
         $this->onQueue('default');
     }
@@ -100,6 +103,7 @@ class SendNotificationJob implements ShouldQueue
             $personalizedMessage = $this->personalize && $this->stop === null
                 ? $this->keepNumberedOptions(YakPersonality::generate($this->type, $this->message))
                 : $this->message;
+            $personalizedMessage = PublicRepoSentence::appendTo($personalizedMessage, $this->publicRepoSentence);
             $sourceMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : $personalizedMessage;
             $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : $personalizedMessage;
 

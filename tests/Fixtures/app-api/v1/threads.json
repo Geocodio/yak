@@ -39,6 +39,8 @@
             "id": "<volatile:string>",
             "isFailed": false,
             "isPrivate": false,
+            "isPublic": false,
+            "isPublicRepo": false,
             "isQueued": false,
             "isShared": false,
             "isStarred": false,
