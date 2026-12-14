@@ -11,6 +11,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -102,6 +103,28 @@ class EnsurePushedBranch
     }
 
     /**
+     * The other remote branches whose work the checkout of the primary repository builds on: their last commit is part of
+     * HEAD and the default branch lacks it.
+     *
+     * @return list<string>
+     */
+    public function otherBranchesInPrimary(Thread $thread): array
+    {
+        $primary = $thread->repositories()->where('role', RepositoryRole::Primary)->first();
+
+        if ($primary === null || blank($primary->sandbox_path) || $thread->isWorkspaceOnly()) {
+            return [];
+        }
+
+        $defaultBranch = Repository::query()->where('slug', $thread->repo)->value('default_branch') ?: 'main';
+        $references = $this->sandboxes->exec($thread, ['git', '-C', $primary->sandbox_path, 'for-each-ref', '--merged=HEAD', "--no-merged=origin/{$defaultBranch}", '--format=%(refname:lstrip=3)', 'refs/remotes/origin']);
+
+        return $references->successful()
+            ? array_values(array_diff(array_filter(explode("\n", trim($references->output()))), [$thread->branch, $defaultBranch, 'HEAD']))
+            : [];
+    }
+
+    /**
      * A thread that made commits without ever naming a branch (a research thread that grew changes) gets `yak/thread-{id}`
      * on the thread, its primary row, the task that owns the pull request and its extra repositories.
      *
@@ -134,7 +157,7 @@ class EnsurePushedBranch
      *
      * @return bool Whether a push happened.
      *
-     * @throws SandboxCommandFailed With a message that carries no remote URL.
+     * @throws SandboxCommandFailed When GitHub cannot be reached or refuses the push, with a message that carries no remote URL.
      */
     public function pushIfBehind(Thread $thread, string $path, string $branch): bool
     {
@@ -156,10 +179,17 @@ class EnsurePushedBranch
 
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
-        $remote = $this->sandboxes->exec($thread, ['git', '-C', $path, 'ls-remote', '--exit-code', '--heads', 'origin', $branch]);
+        $remote = $this->lookUpRemote($thread, $path, $branch);
 
-        if ($remote->exitCode() !== 0 && $remote->exitCode() !== 2) {
-            return false;
+        if (! $this->hasAnswered($remote)) {
+            // The sandbox may have lost its GitHub login while Yak still counts it as fresh.
+            app(ThreadGitHubCredentials::class)->expire($thread);
+            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+            $remote = $this->lookUpRemote($thread, $path, $branch);
+        }
+
+        if (! $this->hasAnswered($remote)) {
+            throw new SandboxCommandFailed("Could not reach GitHub (exit {$remote->exitCode()}): {$this->errorWithoutUrl($thread, $path, $remote)}", (int) $remote->exitCode());
         }
 
         $remoteHead = $remote->exitCode() === 0 ? (string) strtok(trim($remote->output()), "\t ") : '';
@@ -231,17 +261,31 @@ class EnsurePushedBranch
         if ($push->failed()) {
             app(ThreadGitHubCredentials::class)->expire($thread);
 
-            $stderr = trim($push->errorOutput());
-            $remote = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'remote', 'get-url', 'origin'])->output());
-
-            if ($remote !== '') {
-                $stderr = str_replace($remote, '[remote]', $stderr);
-            }
-
-            $stderr = mb_substr((string) preg_replace('#[a-z][a-z0-9+.-]*://\S+#i', '[url]', $stderr), 0, 500);
-
-            throw new SandboxCommandFailed("WIP push failed (exit {$push->exitCode()}): {$stderr}", (int) $push->exitCode());
+            throw new SandboxCommandFailed("WIP push failed (exit {$push->exitCode()}): {$this->errorWithoutUrl($thread, $path, $push)}", (int) $push->exitCode());
         }
+    }
+
+    private function lookUpRemote(Thread $thread, string $path, string $branch): ProcessResult
+    {
+        return $this->sandboxes->exec($thread, ['git', '-C', $path, 'ls-remote', '--exit-code', '--heads', 'origin', $branch]);
+    }
+
+    /** Exit 0 means the remote has the branch and exit 2 that it lacks it; with anything else the remote said nothing. */
+    private function hasAnswered(ProcessResult $lookup): bool
+    {
+        return in_array($lookup->exitCode(), [0, 2], true);
+    }
+
+    private function errorWithoutUrl(Thread $thread, string $path, ProcessResult $failed): string
+    {
+        $stderr = trim($failed->errorOutput());
+        $remote = trim($this->sandboxes->exec($thread, ['git', '-C', $path, 'remote', 'get-url', 'origin'])->output());
+
+        if ($remote !== '') {
+            $stderr = str_replace($remote, '[remote]', $stderr);
+        }
+
+        return mb_substr((string) preg_replace('#[a-z][a-z0-9+.-]*://\S+#i', '[url]', $stderr), 0, 500);
     }
 
     /**
@@ -249,6 +293,6 @@ class EnsurePushedBranch
      */
     public function existsOnRemote(Thread $thread, string $path, string $branch): bool
     {
-        return $this->sandboxes->exec($thread, ['git', '-C', $path, 'ls-remote', '--exit-code', '--heads', 'origin', $branch])->exitCode() !== 2;
+        return $this->lookUpRemote($thread, $path, $branch)->exitCode() !== 2;
     }
 }
