@@ -26,7 +26,7 @@ class ThreadRepositoryRoles
         }
 
         $thread = $repository->thread()->firstOrFail();
-        $repository->update(['role' => RepositoryRole::Changes, 'branch' => $thread->branch]);
+        $repository->update(['role' => RepositoryRole::Changes, 'branch' => blank($thread->branch) ? null : ThreadRepositoryBranches::extraBranchFor($thread)]);
 
         $this->syncStoredDiff($repository);
         ThreadRepositoryChanged::dispatch($thread, $repository);

@@ -82,7 +82,6 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:scan-ci` | every 2 hours | Scan CI logs for flaky tests and create fix tasks. |
 | `yak:cleanup` | hourly | Expire unanswered clarifications and remind about open ones. |
 | `yak:cleanup-sandboxes` | hourly | Delete leftover sandbox containers from aborted runs. |
-| `yak:close-idle-threads` | hourly | Close threads that are idle past `YAK_THREADS_DESTROY_DAYS`, or whose non-PR work ended `YAK_THREADS_TERMINAL_CLOSE_HOURS` ago. Threads with an open PR, or with work that is not finished in any sub-thread, stay open. |
 | `yak:reconcile-pr-state` | hourly | Record merged and closed state of Yak's PRs. |
 | `yak:co-owner:sweep` | hourly | Expire and remind co-owner requests. |
 | `yak:preview-repair:sweep` | hourly | Remind people about open preview repair PRs. |
@@ -107,7 +106,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:dataset-fetch {repository} {--dataset-version=}` | Fetch a repository's dataset now, instead of waiting for a thread to need it. | `php artisan yak:dataset-fetch acme-storefront` |
 | `yak:setup-repo {slug}` | Re-run a repository's setup task. | `php artisan yak:setup-repo acme-storefront` |
 | `yak:thread-sandboxes` | Run the sandbox lifecycle now, for example after raising a cap. | `php artisan yak:thread-sandboxes` |
-| `yak:close-idle-threads`, `yak:reap-account-slots`, `yak:ssh-sweep`, `yak:prune-session-store` | Run a scheduled sweep by hand. | `php artisan yak:reap-account-slots` |
+| `yak:reap-account-slots`, `yak:ssh-sweep`, `yak:prune-session-store` | Run a scheduled sweep by hand. | `php artisan yak:reap-account-slots` |
 | `yak:thread-drivers {--once}` | The supervised consumer loop. Run `--once` to do one read and exit while debugging. Do not start a second loop next to the supervised one. | `php artisan yak:thread-drivers --once` |
 | `yak:credential-socket` | The supervised socket server. Not run by hand. | |
 | `yak:video:rerender {--task=} {--failed-since=} {--dry-run}` | Re-dispatch video renders that never finished. | `php artisan yak:video:rerender --dry-run` |
@@ -132,8 +131,6 @@ Set any of these in `yak_extra_env` in the vault (see [Setup](setup.md#other-set
 | Minutes from paused to stopped | 30 | `YAK_THREADS_PAUSE_TO_STOP_MINUTES` | `threads.pause_to_stop_minutes` |
 | Hours from stopped to destroyed | 72 | `YAK_THREADS_STOP_TO_DESTROY_HOURS` | `threads.stop_to_destroy_hours` |
 | Longest a thread may ask to keep its stopped sandbox (hours) | 168 | `YAK_THREADS_MAX_DESTROY_AFTER_HOURS` | `threads.max_destroy_after_hours` |
-| Days without activity before an open thread is closed | 30 | `YAK_THREADS_DESTROY_DAYS` | `threads.destroy_days` |
-| Hours after the last task ends before a thread with no PR and no branch is closed | 24 | `YAK_THREADS_TERMINAL_CLOSE_HOURS` | `threads.terminal_close_hours` |
 | Seconds a sandbox gets to stop cleanly | 60 | `YAK_THREADS_STOP_TIMEOUT_SECONDS` | `threads.stop_timeout_seconds` |
 | CPU cores per sandbox | 4 | `YAK_SANDBOX_CPU_LIMIT` | `sandbox.cpu_limit` |
 | Memory per sandbox | 8GB | `YAK_SANDBOX_MEMORY_LIMIT` | `sandbox.memory_limit` |

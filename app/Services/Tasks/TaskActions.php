@@ -355,7 +355,7 @@ class TaskActions
 
         /** @var array{thread: ?Thread, from: string, to: string, statusBefore: TaskStatus, wasInFlight: bool}|null $moved */
         $moved = $this->locked($task, function (YakTask $locked) use ($repoSlug): ?array {
-            $canReroute = ! in_array($locked->mode, [TaskMode::Setup, TaskMode::Review], true) && $locked->pr_url === null;
+            $canReroute = ! in_array($locked->mode, [TaskMode::Setup, TaskMode::Review], true) && $locked->pr_url === null && ! $locked->buildsOnExistingBranch();
 
             if (! $canReroute) {
                 throw ThreadActionRefused::because(ThreadActionRefused::TASK_NOT_REROUTABLE, 'This task cannot be moved to another repo.');
@@ -448,7 +448,7 @@ class TaskActions
     private function stopTurnBeforeMove(YakTask $task, string $repoSlug): void
     {
         $thread = $task->thread;
-        $canMove = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null;
+        $canMove = ! in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true) && $task->pr_url === null && ! $task->buildsOnExistingBranch();
 
         if (! $canMove || $thread === null || ! $thread->hasRepository() || $repoSlug === (string) $task->repo || ! $thread->isOpen()) {
             return;
@@ -768,13 +768,15 @@ class TaskActions
      * CI only reports on a branch Yak pushed, so a recorded CI result means
      * the commits are on the remote. Starting over would discard them and
      * cut a new `-2` branch, so these tasks resume on the branch instead.
+     * A branch that existed before the thread is always on the remote and is
+     * kept by a fresh run too, so only a CI result shows that Yak pushed.
      */
     private function hasPushedBranch(YakTask $task): bool
     {
         return $task->mode === TaskMode::Fix
             && ! $task->targets_external_pr
             && $task->branch_name !== null
-            && ($task->logs()->where('message', ProcessCIResultJob::RESULT_LOG_MESSAGE)->exists() || $this->remoteHasBranch($task));
+            && ($task->logs()->where('message', ProcessCIResultJob::RESULT_LOG_MESSAGE)->exists() || (! $task->buildsOnExistingBranch() && $this->remoteHasBranch($task)));
     }
 
     /**

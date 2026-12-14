@@ -141,8 +141,8 @@ class RecordPullRequestOutcome
 
     /**
      * Records the outcome on the matching repo rows and closes each thread
-     * once none of its pull requests is still open. A thread whose task has
-     * no repo row (older data) closes straight away.
+     * once none of its pull requests is still open and one was merged. A
+     * thread whose task has no repo row (older data) closes on the merge.
      *
      * @param  Collection<int, YakTask>  $tasks
      * @param  Collection<int, ThreadRepository>  $rows
@@ -166,7 +166,9 @@ class RecordPullRequestOutcome
                 return;
             }
 
-            $closer->close($thread, $merged ? 'pr_merged' : 'pr_closed');
+            if ($merged) {
+                $closer->close($thread, 'pr_merged');
+            }
         });
     }
 }

@@ -220,7 +220,8 @@ class ThreadGitHubCredentials
             }
         }
 
-        $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
+        // `gh auth setup-git` leaves several entries under this key, and a plain `git config` refuses to replace more than one.
+        $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', '--replace-all', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
 
         if ($configured->failed()) {
             throw new RuntimeException('Could not configure the git credential helper in the sandbox');

@@ -30,13 +30,12 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   }
   if (start.agents) options.agents = start.agents;
   if (options.permissionMode === 'bypassPermissions') options.allowDangerouslySkipPermissions = true;
-  if (start.appendSystemPrompt) {
-    options.systemPrompt = { type: 'preset', preset: 'claude_code', append: start.appendSystemPrompt };
-  }
-  // A resumed session would otherwise keep sending the system prompt it recorded first: for a thread
-  // teleported from a computer that is the local prompt, without Yak's rules. Rendered fresh, Yak's
-  // current instructions reach every request.
-  options.systemPromptSnapshot = false;
+  // `snapshot: false` makes a resumed session render the system prompt again instead of replaying the one it
+  // recorded first: for a thread teleported from a computer that is the local prompt, without Yak's rules, and for
+  // any thread it is the instructions of the earlier start. Yak's current instructions reach every request. A start
+  // without an append still sets the preset, so the session carries no append from an earlier start.
+  options.systemPrompt = { type: 'preset', preset: 'claude_code', snapshot: false };
+  if (start.appendSystemPrompt) options.systemPrompt.append = start.appendSystemPrompt;
   if (start.resume) options.resume = start.resume;
   // The MCP servers may hold secrets, so the start line carries only the path of a file in the sandbox.
   const fileServers = start.mcpConfigPath ? JSON.parse(readFileSync(start.mcpConfigPath, 'utf8')).mcpServers ?? {} : {};

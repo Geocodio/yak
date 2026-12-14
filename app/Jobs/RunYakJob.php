@@ -196,7 +196,12 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
                     $shell->run('', 'cd ' . IncusSandboxManager::workspacePath() . ' && git reset --hard && git clean -fd', timeout: 60);
                 }
 
-                if ($resuming && $this->task->branch_name !== null) {
+                $existingBranch = $thread->builds_on_existing_branch ? ($this->task->branch_name ?? $thread->branch) : null;
+
+                if ($existingBranch !== null) {
+                    $this->checkOutExistingWork($shell, $repository, $existingBranch);
+                    app(ThreadRepositoryBranches::class)->assign($thread);
+                } elseif ($resuming && $this->task->branch_name !== null) {
                     $this->prepareExistingBranch($shell, '', $repository, $this->task->branch_name);
                 } else {
                     $this->prepareBranch($shell, $thread, $repository);

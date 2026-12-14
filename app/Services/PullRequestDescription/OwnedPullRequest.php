@@ -4,6 +4,7 @@ namespace App\Services\PullRequestDescription;
 
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Support\Str;
@@ -26,6 +27,9 @@ final readonly class OwnedPullRequest
             ->where('pr_number', $prNumber)
             ->where('targets_external_pr', false)
             ->where('mode', '!=', TaskMode::Review)
+            // A thread that a person started from the pull request works on it, but did not open it.
+            ->where(fn ($query) => $query->whereNull('thread_id')
+                ->orWhereNotIn('thread_id', Thread::query()->withoutGlobalScopes()->where('started_from_pull_request', $prNumber)->select('id')))
             ->latest('id')
             ->first();
 

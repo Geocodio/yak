@@ -109,6 +109,7 @@ class ThreadCommands
             'runner_model' => $thread->model,
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,
+            'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
         ])->save();
     }
 

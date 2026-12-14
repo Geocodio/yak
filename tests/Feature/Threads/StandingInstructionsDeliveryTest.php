@@ -2,10 +2,13 @@
 
 use App\Enums\ThreadLockHolder;
 use App\Http\Resources\ThreadMessagesData;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Threads\ThreadTurns;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -120,3 +123,20 @@ it('redelivers the clash rule to open threads', function () {
     expect($open->refresh()->standing_instructions_delivered_at)->toBeNull()
         ->and($closed->refresh()->standing_instructions_delivered_at)->not->toBeNull();
 });
+
+it('never puts a direct push permission into the block, even when everyone who asked has write access', function (string $access) {
+    [$thread, $task] = threadStartedOnComputer();
+    $thread->forceFill(['repo' => 'acme/app'])->save();
+    $repository = Repository::factory()->create(['github_full_name' => 'acme/app', 'slug' => 'acme/app']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $repository->slug]);
+    $task->forceFill(['author_user_id' => User::factory()->create()->id])->save();
+    $writeAccess = Mockery::mock(GitHubWriteAccess::class);
+    $writeAccess->shouldReceive('hasWriteAccess')->andReturn($access === 'write');
+    app()->instance(GitHubWriteAccess::class, $writeAccess);
+
+    $prompt = startTurnAndCapturePrompt($task, 'push the tag');
+
+    expect($prompt)->toContain('Never push a default branch or a tag, even when asked')
+        ->and($prompt)->toContain('only the system prompt of this session decides')
+        ->and($prompt)->not->toContain('may explicitly ask you');
+})->with(['write access' => 'write', 'no write access' => 'read']);

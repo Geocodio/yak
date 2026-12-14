@@ -10,6 +10,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\ThreadBuilder;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadMessageSender;
@@ -26,7 +27,7 @@ use Throwable;
  * Questions a reply ends with when the agent did not use the question tool. After a completed turn a small
  * model reads the end of the reply and the questions it finds are stored on the thread, one entry per asked
  * person: `{id, userId, runId, questions}`, with no `userId` for a sender without an account. They never hold the queue. The next completed turn of the same
- * person replaces that person's entry, answering sends the answer as that person's message.
+ * person replaces that person's entry, answering sends the answer as that person's message, which the conversation shows as a card with the questions.
  *
  * @phpstan-type Question array{text: string, options: list<string>}
  * @phpstan-type Entry array{id: string, userId: ?int, runId: ?int, questions: list<Question>}
@@ -97,7 +98,7 @@ class ThreadOpenQuestions
         // Taking the entry first means two people who answer at the same moment both know who came first.
         if ($entry !== null && $this->claim($thread, $entry['id'], $user, 'answered', $text)) {
             try {
-                $this->send($thread, $user, $text);
+                $this->send($thread, $user, $text, self::cardOf($questions, $answers));
             } catch (Throwable $exception) {
                 Cache::forget(self::endKey($entry['id']));
                 $this->change($thread, fn (array $entries): array => [...$entries, $entry]);
@@ -117,7 +118,7 @@ class ThreadOpenQuestions
             return ['isSent' => true, 'message' => 'Sent.'];
         }
 
-        $this->send($thread, $user, self::textOf($questions, $answers, isWithQuestion: true));
+        $this->send($thread, $user, self::textOf($questions, $answers, isWithQuestion: true), self::cardOf($questions, $answers));
 
         return ['isSent' => true, 'message' => self::whoCameFirst($end, $user) . ' Yak got your answer as a message.'];
     }
@@ -143,9 +144,12 @@ class ThreadOpenQuestions
         }
     }
 
-    private function send(Thread $thread, User $user, string $text): void
+    /**
+     * @param  array<string, mixed>|null  $card
+     */
+    private function send(Thread $thread, User $user, string $text, ?array $card): void
     {
-        $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true));
+        $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true, answeredQuestions: $card));
     }
 
     /**
@@ -181,11 +185,36 @@ class ThreadOpenQuestions
             $question = $questions[$index]['text'] ?? null;
 
             if ($answer !== '') {
-                $lines[] = $isWithQuestion && $question !== null ? "{$question} {$answer}" : $answer;
+                $lines[] = $isWithQuestion && $question !== null ? "**{$question}**\n{$answer}" : $answer;
             }
         }
 
-        return implode("\n", $lines);
+        return implode("\n\n", $lines);
+    }
+
+    /**
+     * The card that the conversation shows in place of the text, or null when the questions are no longer known.
+     *
+     * @param  list<Question>  $questions
+     * @param  list<string>  $answers
+     * @return array<string, mixed>|null
+     */
+    private static function cardOf(array $questions, array $answers): ?array
+    {
+        if ($questions === []) {
+            return null;
+        }
+
+        $round = ['questions' => [], 'answers' => []];
+
+        foreach ($questions as $index => $question) {
+            $answer = trim($answers[$index] ?? '');
+            $isOption = in_array($answer, $question['options'], true);
+            $round['questions'][] = ['id' => $index, 'header' => '', 'question' => $question['text'], 'options' => array_map(fn (string $option): array => ['label' => $option], $question['options'])];
+            $round['answers'][$index] = ['choices' => $isOption ? [$answer] : [], 'other' => $isOption ? null : $answer];
+        }
+
+        return ThreadBuilder::answeredQuestions($round);
     }
 
     /**

@@ -284,7 +284,7 @@ class IncusSandboxManager implements SandboxShell
 
             $this->run(
                 $containerName,
-                'git config --global credential.https://github.com.helper '
+                'git config --global --replace-all credential.https://github.com.helper '
                 . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
                 timeout: 10,
             );

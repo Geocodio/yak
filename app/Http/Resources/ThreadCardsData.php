@@ -201,6 +201,7 @@ final class ThreadCardsData
     private static function actions(Thread $thread, YakTask $head, ?CoOwnerRequest $coOwnerRequest, bool $isWorking): array
     {
         $hasRepository = $thread->hasRepository();
+        $head->setRelation('thread', $thread);
         $headActions = TaskDetailData::actions($head, $head, $coOwnerRequest, $head->parent_task_id !== null);
         $pullRequestTask = ThreadTasks::pullRequestTask($thread);
         $pullRequestActions = $pullRequestTask === null ? null : ($pullRequestTask->is($head) ? $headActions : TaskDetailData::actions($pullRequestTask, $pullRequestTask, $coOwnerRequest, $pullRequestTask->parent_task_id !== null));

@@ -127,6 +127,21 @@ it('records a green primary result on the repo row once no run waits on it', fun
     expect($this->api->refresh()->ci_status)->toBe('passing');
 });
 
+it('records the checks of a person\'s branch only when a thread has its pull request', function () {
+    $this->task->update(['status' => TaskStatus::Success]);
+    $payload = checkSuite('acme/api', 'success');
+    $payload['check_suite']['head_branch'] = 'fix/sign-up';
+
+    sendGitHub('check_suite', $payload)->assertOk()->assertJson(['skipped' => 'not a yak branch']);
+
+    $this->api->forceFill(['branch' => 'fix/sign-up'])->save();
+    YakTask::factory()->create(['repo' => $this->api->repo, 'branch_name' => 'fix/sign-up', 'status' => TaskStatus::Running, 'answer_only' => false]);
+    sendGitHub('check_suite', $payload)->assertOk()->assertJson(['dispatched' => true]);
+
+    expect($this->api->refresh()->ci_status)->toBe('passing');
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
 it('starts a turn naming the repo for a sibling comment', function () {
     permitSiblingFeedback();
     config()->set('yak.followup.github_prefixes', '/yak');

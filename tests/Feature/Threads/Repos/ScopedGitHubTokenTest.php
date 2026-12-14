@@ -163,6 +163,27 @@ it('mints new tokens on the next push once expired', function () {
     $credentials->ensureFresh($thread);
 });
 
+it('takes the git login back after `gh auth setup-git` replaced it with two entries', function () {
+    $config = tempnam(sys_get_temp_dir(), 'yak-gitconfig-');
+    file_put_contents($config, "[credential \"https://github.com\"]\n\thelper = \n\thelper = !/usr/bin/gh auth git-credential\n");
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
+    $sandboxes->shouldReceive('exec')->andReturnUsing(fn (Thread $thread, array $command) => $command[0] === 'git'
+        ? Process::env(['GIT_CONFIG_GLOBAL' => $config])->run($command)
+        : Process::result());
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationPermissions')->andReturn([]);
+    $github->shouldReceive('getScopedInstallationToken')->andReturn('ghs_write');
+    $github->shouldReceive('getAgentInstallationToken')->andReturn('ghs_agent');
+
+    (new ThreadGitHubCredentials($github, $sandboxes))->install($thread);
+
+    $helpers = Process::run(['git', 'config', '--file', $config, '--get-all', 'credential.https://github.com.helper'])->output();
+    unlink($config);
+
+    expect(explode("\n", trim($helpers)))->toHaveCount(1)->and($helpers)->toContain('git-token')->not->toContain('gh auth');
+});
+
 it('fails closed instead of minting a wide token when GitHub widens the scope', function () {
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);

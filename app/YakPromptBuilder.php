@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
+use App\Services\CoOwner\CoOwnerGate;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -23,8 +24,10 @@ class YakPromptBuilder
     /**
      * Build the system prompt with channel-conditional sections. A run without a thread (review, deep review, setup)
      * reports and has no Yak tools, so it gets none of the rules about people, plans, questions and pull requests.
+     *
+     * @param  list<string>|null  $pushableRepositories  the list from {@see pushableRepositories()} when the caller has it already
      */
-    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null): string
+    public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null, ?array $pushableRepositories = null): string
     {
         $isLimited = $thread?->hasPublicRepoLimits() === true;
         $channelRules = $isLimited ? '' : self::buildChannelRules();
@@ -41,6 +44,7 @@ class YakPromptBuilder
             'opensPullRequest' => $thread?->opens_pull_request === true,
             'isLimited' => $isLimited,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
+            'pushableRepositories' => $thread === null ? [] : $pushableRepositories ?? self::pushableRepositories($task, $thread),
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
@@ -49,6 +53,39 @@ class YakPromptBuilder
         }
 
         return $isLimited ? $prompt : $prompt . self::installationTools();
+    }
+
+    /**
+     * The repositories of a thread where a direct push of the default branch or a tag may be requested: every person
+     * who shaped the thread family has GitHub write access, whatever the repository's gate mode. Any failure leaves
+     * the repository out, and a thread whose work waits for its owner has none.
+     *
+     * @return list<string>
+     */
+    public static function pushableRepositories(YakTask $task, Thread $thread): array
+    {
+        if (ThreadPublishGuard::waitsForOwner($thread)) {
+            return [];
+        }
+
+        $slugs = array_values(array_unique(array_filter(
+            $thread->repositories()->pluck('repo')->all() ?: [$thread->repo],
+            fn (?string $slug): bool => $slug !== null && $slug !== Repository::WORKSPACE_SLUG,
+        )));
+        $gate = app(CoOwnerGate::class);
+        $open = [];
+
+        foreach (Repository::query()->whereIn('slug', $slugs)->get() as $repository) {
+            try {
+                if ($gate->requestersHaveWriteAccess($task, $repository)) {
+                    $open[] = (string) $repository->github_full_name;
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $open;
     }
 
     /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
@@ -71,10 +108,16 @@ class YakPromptBuilder
         return ClaudeCodeOutputParser::isSafeTestCommand($command) ? $command : '';
     }
 
-    /** The standing instructions of a thread's runner: the system prompt plus the thread's repository section. */
-    public static function threadSystemPrompt(YakTask $task, Thread $thread): string
+    /**
+     * The standing instructions of a thread's runner: the system prompt plus the thread's repository section.
+     *
+     * @param  list<string>|null  $pushableRepositories  the repositories open to direct pushes; null works them out
+     */
+    public static function threadSystemPrompt(YakTask $task, Thread $thread, ?array $pushableRepositories = null): string
     {
-        $prompt = self::systemPrompt($task, thread: $thread) . "\n\n" . ThreadRepositoryPrompt::section($thread);
+        $pushable = $pushableRepositories ?? self::pushableRepositories($task, $thread);
+        $thread->forceFill(['prompt_pushable_repositories' => $pushable]);
+        $prompt = self::systemPrompt($task, thread: $thread, pushableRepositories: $pushable) . "\n\n" . ThreadRepositoryPrompt::section($thread);
 
         if (ThreadConnectionUse::query()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->whereHas('connection', fn ($connections) => $connections->where('is_sensitive', true))->exists()) {
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
@@ -102,11 +145,12 @@ class YakPromptBuilder
     /**
      * Re-renders a top-level thread's standing instructions so a runner always starts with the current ones.
      * The text is deterministic, so an unchanged template keeps the prompt cache warm. Sub-threads keep the
-     * instructions they were given. The caller saves the thread.
+     * instructions they were given, unless `$task` is passed: then every thread is rendered again for that task. The
+     * caller saves the thread.
      */
-    public static function refreshThreadSystemPrompt(Thread $thread): string
+    public static function refreshThreadSystemPrompt(Thread $thread, ?YakTask $task = null): string
     {
-        $task = $thread->isChild() ? null : $thread->pullRequestTask();
+        $task ??= $thread->isChild() ? null : $thread->pullRequestTask();
 
         if ($task !== null) {
             $thread->forceFill(['append_system_prompt' => self::threadSystemPrompt($task, $thread)]);
@@ -150,7 +194,7 @@ class YakPromptBuilder
         }
 
         // The round awaiting a resume is sent by the resume prompt, so it is left out here.
-        $answeredRounds = self::answeredRoundsSection($task, includesAwaitingResume: false);
+        $answeredRounds = self::existingWorkSection($task) . self::answeredRoundsSection($task, includesAwaitingResume: false);
 
         // An automation's own text says what its run may do, so no other prompt is put around it.
         if ($task->source === ThreadSource::Automation->value) {
@@ -209,7 +253,7 @@ class YakPromptBuilder
      */
     private static function otherRepositories(YakTask $task): array
     {
-        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->hasPublicRepoLimits() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->hasPublicRepoLimits() || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
             return [];
         }
 
@@ -287,6 +331,16 @@ class YakPromptBuilder
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * The rules for a branch that a person made, for a thread that continues it. Empty for every other task.
+     */
+    private static function existingWorkSection(YakTask $task): string
+    {
+        return $task->buildsOnExistingBranch()
+            ? "\n\n" . trim(view('prompts.tasks.existing-work', ['branch' => $task->branch_name, 'pullRequestNumber' => $task->pr_number, 'isResearch' => $task->mode === TaskMode::Research])->render())
+            : '';
     }
 
     /**

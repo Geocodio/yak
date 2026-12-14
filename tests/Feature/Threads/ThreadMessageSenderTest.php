@@ -258,3 +258,14 @@ it('queues the second of two messages sent at once to an idle thread', function 
     expect($result->status)->toBe('queued')
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('text')->all())->toBe(['Second message']);
 });
+
+it('keeps the questions of an answer on its message, on an idle thread and in a running turn', function (bool $isRunning) {
+    $card = ['questions' => [['header' => '', 'question' => 'Use the new endpoint?', 'options' => [], 'other' => 'Yes', 'skipped' => false]], 'note' => null, 'leftToClaude' => false, 'cancelled' => false];
+    [$thread, $user] = $isRunning ? runningThreadForSender() : [threadWithTask()[0], User::factory()->create()];
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'steer');
+
+    $result = app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Yes', null, null, null, MessageDelivery::Steer, null, answeredQuestions: $card));
+
+    expect($result->status)->toBe('sent')
+        ->and(ThreadTurnMessage::where('uuid', $result->uuid)->sole()->answered_questions)->toBe($card);
+})->with(['idle' => false, 'running' => true]);

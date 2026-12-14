@@ -9,6 +9,7 @@ use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ConcernCheck;
@@ -179,6 +180,16 @@ it('deletes the branch on reject and on withdraw', function (string $method) {
     Http::assertSent(fn ($r): bool => $r->method() === 'DELETE' && str_ends_with($r->url(), '/git/refs/heads/yak/x'));
     Bus::assertDispatched(SendCoOwnerMessagesJob::class, fn ($job): bool => $job->event === 'resolved');
 })->with(['reject', 'withdraw']);
+
+it('keeps a branch that existed before the thread', function () {
+    $thread = Thread::factory()->create(['builds_on_existing_branch' => true, 'branch' => 'yak/x']);
+    $this->task->update(['thread_id' => $thread->id]);
+
+    app(CoOwnerDecisions::class)->reject($this->request, $this->approver);
+
+    expect($this->task->fresh()->status)->toBe(TaskStatus::Cancelled);
+    Http::assertNotSent(fn ($r): bool => $r->method() === 'DELETE');
+});
 
 it('lets only the requester withdraw', function () {
     expect(fn () => app(CoOwnerDecisions::class)->withdraw($this->request, $this->approver))

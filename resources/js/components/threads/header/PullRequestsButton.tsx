@@ -1,11 +1,15 @@
 import { Popover } from '@base-ui/react/popover';
 import { Button, Kbd, cn, toast } from '@geocodio/console-ui';
-import { ChevronDown, Copy, ExternalLink, GitMerge, GitPullRequest } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { ChevronDown, ChevronRight, Copy, ExternalLink, GitMerge, GitPullRequest } from 'lucide-react';
 import { useState } from 'react';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import { isMacPlatform } from '@/commandPalette/platform';
 import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatusText, pullRequestSummary } from '@/lib/pullRequests';
-import type { PullRequestLink } from '@/types/redesign';
+import { StateIcon } from '@/components/threads/board/StateIcon';
+import { readableName } from '@/components/threads/conversation/stackLine';
+import { show } from '@/routes/threads';
+import type { BoardRow, PullRequestLink } from '@/types/redesign';
 
 const DOT_CLASS: Record<PullRequestLink['state'], string> = {
     open: 'bg-ok',
@@ -20,21 +24,33 @@ function StateDot({ pullRequest }: { pullRequest: PullRequestLink }) {
     return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-pill', checks === 'failing' || checks === 'no_answer' ? 'bg-fail' : checks === 'pending' ? 'bg-info' : DOT_CLASS[pullRequest.state])} />;
 }
 
+const SUB_THREAD_LINE = 'flex items-center gap-2 rounded-control px-2 py-1.5';
+
+function SubThreadLine({ row }: { row: Pick<BoardRow, 'name' | 'state' | 'stateText'> }) {
+    return (
+        <>
+            <StateIcon state={row.state} size={14} />
+            <span className="min-w-0 flex-1 truncate">{readableName(row.name)}</span>
+            <span className="max-w-[45%] shrink-0 truncate text-[12px] text-muted">{row.stateText}</span>
+        </>
+    );
+}
+
 /**
  * The header button of a family with several pull requests: the count, one dot for each, and a list in merge order
  * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
- * `missingCount` is how many parts of the work have no pull request yet.
+ * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
-export function PullRequestsButton({ pullRequests, missingCount = 0, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; missingCount?: number; className?: string; testId?: string }) {
+export function PullRequestsButton({ pullRequests, withoutPullRequest = [], className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const [isBlocked, setIsBlocked] = useState(false);
     const liveCount = pullRequests.filter(isPullRequestLive).length;
     const repositories = new Set(pullRequests.map((pullRequest) => pullRequest.repo));
     const firstLiveUrl = pullRequests.find(isPullRequestLive)?.url ?? null;
 
-    const total = pullRequests.length + missingCount;
-    const isAllMerged = missingCount === 0 && pullRequests.every((pullRequest) => pullRequest.state === 'merged');
-    const count = isAllMerged ? `${total} merged` : missingCount > 0 ? `${pullRequests.length} of ${total} pull requests` : `${total} pull requests`;
-    const [number, noun] = count.split(/ (?=pull requests$)/);
+    const total = pullRequests.length;
+    const isAllMerged = withoutPullRequest.length === 0 && pullRequests.every((pullRequest) => pullRequest.state === 'merged');
+    const count = isAllMerged ? `${total} merged` : total === 1 ? '1 pull request' : `${total} pull requests`;
+    const [number, noun] = count.split(/ (?=pull requests?$)/);
     const Icon = isAllMerged ? GitMerge : GitPullRequest;
 
     const openAll = () => {
@@ -65,9 +81,6 @@ export function PullRequestsButton({ pullRequests, missingCount = 0, className, 
                     {pullRequests.slice(0, 8).map((pullRequest) => (
                         <StateDot key={pullRequest.url} pullRequest={pullRequest} />
                     ))}
-                    {Array.from({ length: Math.min(missingCount, 4) }, (_, index) => (
-                        <span key={index} className="inline-block size-2 shrink-0 rounded-pill border border-idle" />
-                    ))}
                 </span>
                 <ChevronDown size={13} aria-hidden className="text-muted" />
             </Popover.Trigger>
@@ -76,7 +89,7 @@ export function PullRequestsButton({ pullRequests, missingCount = 0, className, 
                     <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
                         <div className="flex items-baseline gap-2 px-3.5 pb-2 pt-3">
                             <Popover.Title className="m-0 text-[13px] font-semibold" data-testid="pull-requests-heading">
-                                {isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} pull requests open`}
+                                {isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} ${total === 1 ? 'pull request' : 'pull requests'} open`}
                             </Popover.Title>
                             <span className="ml-auto text-[12px] text-muted">In merge order</span>
                         </div>
@@ -106,7 +119,27 @@ export function PullRequestsButton({ pullRequests, missingCount = 0, className, 
                                 </li>
                             ))}
                         </ol>
-                        {missingCount > 0 && <p className="m-0 px-3.5 pb-2.5 text-[12px] text-muted">{missingCount === 1 ? '1 part has no pull request yet.' : `${missingCount} parts have no pull request yet.`}</p>}
+                        {withoutPullRequest.length > 0 && (
+                            <div className="border-t border-hair px-1.5 pb-1.5 pt-2.5" data-testid="without-pull-request">
+                                <p className="m-0 px-2 pb-1 text-[12px] text-muted">Sub-threads without their own pull request</p>
+                                <ul className="m-0 flex list-none flex-col p-0">
+                                    {withoutPullRequest.map((row) => (
+                                        <li key={row.key}>
+                                            {row.threadId === null ? (
+                                                <span className={SUB_THREAD_LINE}>
+                                                    <SubThreadLine row={row} />
+                                                </span>
+                                            ) : (
+                                                <Link href={show.url(row.threadId)} className={cn(SUB_THREAD_LINE, 'text-body no-underline hover:bg-panel-2')} data-testid={`without-pull-request-${row.threadId}`}>
+                                                    <SubThreadLine row={row} />
+                                                    <ChevronRight size={13} aria-hidden className="shrink-0 text-faint" />
+                                                </Link>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                         {isBlocked ? (
                             <p className="m-0 border-t border-hair px-3.5 py-2 text-[12px] text-warn" role="status" data-testid="pull-requests-blocked">
                                 Your browser blocked some tabs. Allow pop-ups for Yak and press the button again, or open the links one by one.

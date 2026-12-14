@@ -49,7 +49,7 @@ final class SubThreadState
             return [];
         }
 
-        (new EloquentCollection($children->all()))->loadMissing(['root', 'repositories', 'tasks:id,thread_id,status,completed_at', 'takenOverBy:id,name']);
+        (new EloquentCollection($children->all()))->loadMissing(['root', 'repositories', 'tasks:id,thread_id,status,completed_at,clarification_rounds', 'takenOverBy:id,name']);
         $waits ??= ThreadWaits::for($children, $viewer);
         ThreadRepository::loadChecksSettings($children->flatMap(fn (Thread $child) => $child->repositories));
         $stackStates = StackListing::states($children);
@@ -90,6 +90,8 @@ final class SubThreadState
             $stackState === 'closed' => ['closed', 'Closed'],
             $wait !== null && $wait['isForViewer'] => ['needs_you', $wait['text']],
             $isQueued, $stackState === 'queued' => ['waiting', 'Waits for a free place'],
+            // The turn stands still until somebody answers the question that it holds open.
+            $wait !== null && $headTask?->hasOpenQuestion() === true => ['waiting', $wait['text']],
             $isWorking => ['working', $child->current_step ?: 'Working'],
             ! $isHeld && ThreadRequestStatus::isFailedTask($child, $headTask) => ['failed', 'Failed'],
             $stackState === 'failed' => ['failed', match (true) {

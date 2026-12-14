@@ -16,6 +16,7 @@ use App\Services\FollowUpTaskFactory;
 use App\Services\ReviewFeedbackFormatter;
 use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -40,7 +41,7 @@ class HandlePullRequestSummonJob implements ShouldQueue
     private const string NO_DESCRIPTION_RULE = 'The PR has no description. Under the PR description heading in your summary, write `Unchanged.`';
 
     /** Branch names are used in sandbox shell commands: only safe characters, no leading dash (git option injection), no `..`, no trailing newline. `prepareExistingBranch`, `hasNewCommits`, and `GitOperations::changeStats` interpolate the branch into shell commands unescaped and rely on this pattern. */
-    private const string SAFE_BRANCH_PATTERN = '#^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+\z#';
+    private const string SAFE_BRANCH_PATTERN = ExistingWorkResolver::SAFE_BRANCH_PATTERN;
 
     public function __construct(
         public readonly string $repoFullName,

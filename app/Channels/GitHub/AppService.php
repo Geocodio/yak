@@ -869,6 +869,17 @@ class AppService
     }
 
     /**
+     * Throws when GitHub does not answer, so an outage never reads as "not protected".
+     */
+    public function isBranchProtected(int $installationId, string $repoSlug, string $branch): bool
+    {
+        return $this->installationClient($installationId)
+            ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch))
+            ->throw()
+            ->json('protected') !== false;
+    }
+
+    /**
      * The commit SHA a branch points at, or null only when GitHub says the
      * branch does not exist. Any other failure throws, so a caller never
      * mistakes an outage or a missing permission for a missing branch.
@@ -1619,9 +1630,9 @@ GRAPHQL;
      *
      * @return array<string, mixed>|null
      */
-    public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber): ?array
+    public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber, bool $isTimeBounded = false): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}");
 
         if ($response->status() === 404) {

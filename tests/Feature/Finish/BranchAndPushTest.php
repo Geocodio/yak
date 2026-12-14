@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
@@ -152,3 +153,58 @@ it('after the owner confirms, the branch is pushed and the pull request opens', 
         ->and($this->git->git(['rev-parse', "refs/heads/{$branch}"]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
     Queue::assertPushed(CreatePullRequestJob::class);
 });
+
+it('reports an error and opens no pull request when GitHub cannot be reached', function () {
+    [, $run, $thread] = researchThreadWithoutBranch($this);
+    commitOnDefaultBranch($this, 'change.txt');
+    $this->git->git(['remote', 'set-url', 'origin', "{$this->tempDir}/missing.git"], $this->git->workspace);
+
+    runFinisher($run, FinishResearchTurnJob::class);
+
+    expect($thread->fresh()->unpushed_commits_error)->toContain('Could not reach GitHub')->not->toContain("{$this->tempDir}/missing.git");
+    expect(ThreadNoticeData::for($thread->fresh()))->toMatchArray(['kind' => 'push_failed']);
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+});
+
+it('repairs the GitHub login of the sandbox and pushes when the first try cannot reach GitHub', function () {
+    [, $run, $thread] = researchThreadWithoutBranch($this);
+    commitOnDefaultBranch($this, 'change.txt');
+    $this->git->git(['remote', 'set-url', 'origin', "{$this->tempDir}/missing.git"], $this->git->workspace);
+
+    $credentials = Mockery::mock(ThreadGitHubCredentials::class);
+    $isExpired = false;
+    $credentials->shouldReceive('expire')->andReturnUsing(function () use (&$isExpired): void {
+        $isExpired = true;
+    });
+    $credentials->shouldReceive('ensureFresh')->andReturnUsing(function () use (&$isExpired): void {
+        if ($isExpired) {
+            $this->git->git(['remote', 'set-url', 'origin', $this->git->bare], $this->git->workspace);
+        }
+    });
+    app()->instance(ThreadGitHubCredentials::class, $credentials);
+
+    runFinisher($run, FinishResearchTurnJob::class);
+
+    expect($thread->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($this->git->git(['rev-parse', "refs/heads/yak/thread-{$thread->id}"]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
+    Queue::assertPushed(CreatePullRequestJob::class);
+});
+
+it('pushes commits made on top of another branch, and opens a second pull request only when that branch has none', function (?array $openPullRequest) {
+    [, $run, $thread] = researchThreadWithoutBranch($this);
+    $this->git->branch = 'fix/sign-up';
+    $this->git->pushFromElsewhere('theirs.txt', 'theirs');
+    $this->git->git(['fetch', 'origin'], $this->git->workspace);
+    $this->git->git(['checkout', 'main'], $this->git->workspace);
+    $this->git->git(['reset', '--hard', 'origin/fix/sign-up'], $this->git->workspace);
+    commitOnDefaultBranch($this, 'change.txt');
+
+    $gitHub = Mockery::mock(AppService::class)->shouldIgnoreMissing();
+    $gitHub->shouldReceive('findOpenPullRequestForBranch')->once()->with(Mockery::any(), Mockery::any(), 'fix/sign-up')->andReturn($openPullRequest);
+    app()->instance(AppService::class, $gitHub);
+
+    runFinisher($run, FinishResearchTurnJob::class);
+
+    expect($this->git->git(['rev-parse', "refs/heads/yak/thread-{$thread->id}"]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
+    $openPullRequest === null ? Queue::assertPushed(CreatePullRequestJob::class) : Queue::assertNotPushed(CreatePullRequestJob::class);
+})->with(['an open pull request' => [['number' => 7]], 'no open pull request' => [null]]);

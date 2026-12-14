@@ -231,7 +231,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1a8a8325-fd20-4681-9dd5-03789b5f3158",
+                "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -257,7 +257,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "f08b0a7d-5914-412f-9a92-b266035ba044",
+                "sendKey": "2c88a182-10d3-4033-9f1d-3847dc1b054a",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -267,9 +267,10 @@
             },
             {
                 "id": "queued-message-1",
+                "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "95420dd4-a36e-4864-b77c-aca6b4316895",
+                "uuid": "44f8af3e-4538-432b-a7f9-774f02563fb0",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -290,7 +291,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "c2f28a31-a4c6-4795-a7b7-c8907c7cf3ac",
+                "sendKey": "e66e45ed-03bb-408a-ab3c-87b6e78b8c08",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -300,9 +301,10 @@
             },
             {
                 "id": "queued-message-2",
+                "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "672dbb06-1e97-4b21-b403-f94544109e18",
+                "uuid": "13553801-6dc5-48b6-aed9-73a73d74637f",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -323,7 +325,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "768b31b2-08b7-4c4f-9786-93b9ba983ff2",
+                "sendKey": "37f3a592-96be-4bb0-8fa8-c6a6b084233d",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -545,7 +547,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "z0zgw96f": "message-1a8a8325-fd20-4681-9dd5-03789b5f3158"
+            "js534ymt": "message-fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -651,7 +653,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
@@ -738,7 +740,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1a8a8325-fd20-4681-9dd5-03789b5f3158",
+                        "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T13:31:00+00:00"

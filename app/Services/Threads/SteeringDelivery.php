@@ -78,6 +78,7 @@ class SteeringDelivery
                 'text' => $message->text,
                 'pending_steering_message_id' => $message->id,
                 'send_key' => $message->send_key,
+                'answered_questions' => $message->answered_questions,
                 ...$message->conversationAuthor(),
             ]);
             ThreadTurns::trackUuid($run, $uuid);

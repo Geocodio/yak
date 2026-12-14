@@ -33,7 +33,8 @@ trait HandlesWrongRepository
      */
     private function handleWrongRepository(Repository $repository, AgentRunResult $result, bool $countsAsNewTask = true): bool
     {
-        if ($this->task->pr_url !== null) {
+        // A person chose the branch, and with it the repository.
+        if ($this->task->pr_url !== null || $this->task->buildsOnExistingBranch()) {
             return false;
         }
 

@@ -4,7 +4,7 @@ import { ArrowUpRight, CornerDownRight, Search, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
-import { useStartField, type StartExample } from '@/components/start/StartFieldContext';
+import { useStartField, type StartExample, type StartWork } from '@/components/start/StartFieldContext';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
@@ -12,11 +12,16 @@ import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
 import { StartErrorBanner } from './StartErrorBanner';
 import { BrokenDefaultNote, NoOwnAccountNote, resolveAccountNote } from './accountNotes';
-import { MAX_REPOSITORIES, RepositoryPicker, checkRepositoryAccess, type PickerRepository } from './RepositoryPicker';
+import { ExistingThreadPanel } from './ExistingThreadPanel';
+import { MAX_REPOSITORIES, NO_REPOSITORY, RepositoryPicker, checkRepositoryAccess, type PickerRepository } from './RepositoryPicker';
 import { RepositoryProgress } from './RepositoryProgress';
+import { WorkPicker } from './WorkPicker';
 import { CONTOUR } from '@/lib/contour';
-import { show, store } from '@/routes/threads';
+import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
+import { existingWork, show, store } from '@/routes/threads';
 import { claudeAccounts } from '@/routes/settings';
+import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
+import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData } from '@/types/threads';
 
@@ -43,6 +48,7 @@ export function StartThreadForm({
     isQueueing = false,
     isRepoBlocked = false,
     example,
+    startWork,
     initialDescription = '',
     isEmbedded = false,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
@@ -58,6 +64,8 @@ export function StartThreadForm({
     isRepoBlocked?: boolean;
     /** A request an example chip dropped in: it replaces the description and mode, and the composer takes focus. */
     example?: StartExample;
+    /** A pull request picked outside the composer, which the thread continues. */
+    startWork?: StartWork;
     /** Text the description starts with. */
     initialDescription?: string;
 }) {
@@ -75,6 +83,12 @@ export function StartThreadForm({
         repositories: [],
     });
     const [isBlocked, setIsBlocked] = useState(false);
+    const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
+    /** The person saw that the picked work has a thread, and starts another one. */
+    const [isStartingAnyway, setIsStartingAnyway] = useState(false);
+    const [findingNumber, setFindingNumber] = useState<number | null>(null);
+    const [linkProblem, setLinkProblem] = useState<string | null>(null);
+    const lookups = useRef(0);
     const [startedThreadId, setStartedThreadId] = useState<string | null>(null);
     useEffect(() => onRepoChange?.(form.data.repo), [form.data.repo, onRepoChange]);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
@@ -97,12 +111,15 @@ export function StartThreadForm({
     const chosenAccount = picker.accounts.find((account) => String(account.id) === form.data.claude_account_id);
     const effectiveModel = form.data.model ?? chosenAccount?.defaultModel ?? defaults?.model ?? null;
     const effectiveEffort = form.data.effort ?? chosenAccount?.defaultEffort ?? defaults?.effort ?? null;
-    const canSubmit = !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked;
+    // Work belongs to one repository, so another primary repository puts it aside.
+    const work = pickedWork?.repo === form.data.repo ? pickedWork : null;
+    const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
+    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked;
 
     const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
-    const expectedPullRequests = 1 + extras.filter((extra) => extra.role === 'changes').length;
+    const expectedPullRequests = (work?.pullRequest ? 0 : 1) + extras.filter((extra) => extra.role === 'changes').length;
     const isStarting = form.processing || startedThreadId !== null;
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {
@@ -134,6 +151,63 @@ export function StartThreadForm({
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(caret, caret);
     }, [form.data.description]);
+
+    const pickWork = (next: PickedWork | null) => {
+        lookups.current += 1;
+        setFindingNumber(null);
+        setLinkProblem(null);
+        setIsStartingAnyway(false);
+        setPickedWork(next);
+        form.clearErrors();
+        if (next !== null) {
+            form.setData((data) => ({ ...data, repo: next.repo, repositories: data.repositories.filter((extra) => extra.repo !== next.repo) }));
+        }
+    };
+
+    useEffect(() => {
+        if (startWork !== undefined) {
+            pickWork(startWork.work);
+            textareaRef.current?.focus();
+            field?.wave();
+        }
+        // Only a new id is a new pick.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [startWork?.id]);
+
+    /** Picks the pull request of a link, and gives the reason when the thread cannot continue it. A later pick wins. */
+    const pickLink = async ({ repo: linkedRepo, number }: PullRequestLink): Promise<string | null> => {
+        const repo = repos.find(({ slug }) => slug.toLowerCase() === linkedRepo.toLowerCase())?.slug;
+
+        if (repo === undefined) {
+            return `${linkedRepo} is not a repository in Yak.`;
+        }
+
+        const lookup = ++lookups.current;
+        setFindingNumber(number);
+        try {
+            const list = await fetchJsonWithRetry<OpenWorkList>(existingWork.url({ query: { repo, number } }), { retryDelaysMs: [] });
+            const pullRequest = list.pullRequests.find((candidate) => candidate.number === number);
+
+            if (lookup !== lookups.current) {
+                return null;
+            }
+            if (pullRequest === undefined) {
+                return `Pull request #${number} is not open in ${repo}.`;
+            }
+            if (pullRequest.isFork) {
+                return `#${number} comes from a fork, and Yak cannot push to a fork.`;
+            }
+            pickWork(workOfPullRequest(pullRequest));
+
+            return null;
+        } catch {
+            return lookup === lookups.current ? `GitHub did not answer, so #${number} is not picked. Try again.` : null;
+        } finally {
+            if (lookup === lookups.current) {
+                setFindingNumber(null);
+            }
+        }
+    };
 
     const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
     const [activeIndex, setActiveIndex] = useState(0);
@@ -174,6 +248,12 @@ export function StartThreadForm({
     };
 
     const changeDescription = (value: string) => {
+        // A link to a repository that Yak does not know is only a reference.
+        const link = value.length - lastLength.current > 1 && pickedWork === null ? addedPullRequestLink(form.data.description, value) : null;
+        if (link !== null && repos.some(({ slug }) => slug.toLowerCase() === link.repo.toLowerCase())) {
+            setLinkProblem(null);
+            void pickLink(link).then((problem) => problem !== null && setLinkProblem(`${problem} Yak starts a new branch.`));
+        }
         form.setData('description', value);
         const nextMention = findAtMention(value, textareaRef.current?.selectionStart ?? value.length);
         if (nextMention?.query !== mention?.query) {
@@ -197,6 +277,7 @@ export function StartThreadForm({
             attachments: draft.files,
             attachment_refs: draft.refs,
             ...(follows === null ? {} : { follows: follows.id }),
+            ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
         form.post(store.url(), {
             onSuccess: (page) => {
@@ -237,9 +318,9 @@ export function StartThreadForm({
         }
     };
 
-    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
+    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
-    const startLabel = `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
+    const startLabel = work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;
 
     return (
@@ -266,7 +347,7 @@ export function StartThreadForm({
                         mentions={repositoryMentions}
                         rows={3}
                         autoFocus={autoFocus}
-                        placeholder="What should Yak do? Say what is wrong or what you want, and where to look if you know."
+                        placeholder={work !== null ? 'What should Yak do next on this work?' : 'What should Yak do? Say what is wrong or what you want, and where to look if you know.'}
                         value={form.data.description}
                         onValueChange={changeDescription}
                         onFocus={() => field?.wave()}
@@ -305,11 +386,15 @@ export function StartThreadForm({
                     </div>
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
-                        <PromptKeys />
-                        <PromptButton onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-label={isStarting ? 'Starting' : startLabel} data-testid="start-thread-submit">
-                            <span className="max-sm:hidden">{isStarting ? 'Starting...' : startLabel}</span>
-                            <span className="sm:hidden">{isStarting ? 'Starting' : isQueueing ? 'Queue' : 'Start'}</span>
-                        </PromptButton>
+                        {existingThread === null && (
+                            <>
+                                <PromptKeys />
+                                <PromptButton onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-label={isStarting ? 'Starting' : startLabel} data-testid="start-thread-submit">
+                                    <span className="max-sm:hidden">{isStarting ? 'Starting...' : startLabel}</span>
+                                    <span className="sm:hidden">{isStarting ? 'Starting' : isQueueing ? 'Queue' : 'Start'}</span>
+                                </PromptButton>
+                            </>
+                        )}
                     </div>
                 </div>
                 <RunsOnStrip
@@ -349,16 +434,24 @@ export function StartThreadForm({
                                 isResearch={isResearch}
                                 disabled={form.processing}
                                 onChange={(next) => form.setData('repositories', next)}
+                                branchChip={form.data.repo !== '' && form.data.repo !== NO_REPOSITORY && (
+                                    <WorkPicker repo={form.data.repo} work={work} findingNumber={findingNumber} disabled={form.processing} onChange={pickWork} onLink={pickLink} />
+                                )}
                             />
                         </div>
                     )
+                )}
+                {linkProblem !== null && work === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
+                {startedThreadId === null && work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
+                {startedThreadId === null && work !== null && existingThread !== null && (
+                    <ExistingThreadPanel key={existingThread.id} work={work} thread={existingThread} text={form.data.description} hasFiles={draft.items.length > 0} onStartAnyway={() => setIsStartingAnyway(true)} onOpened={onStarted} />
                 )}
                 {error && <StartErrorBanner message={error} />}
             </div>
 
             {startedThreadId === null && !noRepos && extras.length > 0 && (
                 <p className="mt-3 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5 px-3 text-center text-[12px] text-muted" data-testid="repo-note">
-                    {!isResearch && <span data-testid="expected-pr-count">{expectedPullRequests} pull {expectedPullRequests === 1 ? 'request' : 'requests'} expected.</span>}
+                    {!isResearch && expectedPullRequests > 0 && <span data-testid="expected-pr-count">{expectedPullRequests} {work?.pullRequest ? 'new ' : ''}pull {expectedPullRequests === 1 ? 'request' : 'requests'} expected.</span>}
                     {contextRepos.length > 0 && <span>Yak only reads {contextRepos.map((extra) => extra.repo).join(', ')}.</span>}
                     <a href={docs.baseUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2">
                         How multi-repo threads work <ArrowUpRight size={12} aria-hidden="true" />

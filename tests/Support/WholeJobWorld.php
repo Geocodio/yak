@@ -614,7 +614,7 @@ class WholeJobWorld
             $due = ['yak:thread-sandboxes', 'yak:deliver-stack-results', 'yak:reap-account-slots'];
             $this->minutesPassed % 5 === 0 && array_push($due, 'yak:reap-orphaned-tasks', 'yak:reap-lost-pending', 'yak:check-stack-usage');
             $this->minutesPassed % 15 === 0 && array_push($due, 'yak:timeout-ci', 'yak:recover-stopped-tasks');
-            $this->minutesPassed % 60 === 0 && array_push($due, 'yak:reconcile-pr-state', 'yak:close-idle-threads', 'yak:co-owner:sweep');
+            $this->minutesPassed % 60 === 0 && array_push($due, 'yak:reconcile-pr-state', 'yak:co-owner:sweep');
             array_map(Artisan::call(...), $due);
             $this->settle();
         }

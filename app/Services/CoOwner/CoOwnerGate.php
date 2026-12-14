@@ -101,7 +101,7 @@ class CoOwnerGate
      * is judged by its original requester. Each person is checked once. A thread is read past the visibility scope;
      * a task whose thread row cannot be read does not pass.
      */
-    private function requestersHaveWriteAccess(YakTask $task, Repository $repository): bool
+    public function requestersHaveWriteAccess(YakTask $task, Repository $repository): bool
     {
         $starter = $this->requesters->for($task);
         $checked = [];

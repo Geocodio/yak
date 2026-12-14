@@ -6,6 +6,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateThreadDraftRequest extends FormRequest
 {
+    /** The same limit a sent message has. */
+    public const MAX_LENGTH = 20000;
+
     public function authorize(): bool
     {
         return true;
@@ -17,8 +20,8 @@ class UpdateThreadDraftRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // The same limit a sent message has.
-            'body' => ['present', 'nullable', 'string', 'max:20000'],
+            'body' => ['present', 'nullable', 'string', 'max:' . self::MAX_LENGTH],
+            'append' => ['sometimes', 'boolean'],
         ];
     }
 }

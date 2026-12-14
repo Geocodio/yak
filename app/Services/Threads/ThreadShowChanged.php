@@ -113,7 +113,8 @@ class ThreadShowChanged
         return [
             ...$facts,
             'children' => $children->values()->map(fn (object $child): array => [$child->id, $child->status, $child->blocked_reason, md5((string) $child->open_questions), $child->taken_over_at, $child->unpushed_commits_error !== null]),
-            'tasks' => DB::table('tasks')->whereIn('id', DB::table('tasks')->whereIn('thread_id', $ids)->groupBy('thread_id')->selectRaw('max(id)'))->orderBy('id')->get(['id', 'status']),
+            'tasks' => DB::table('tasks')->whereIn('id', DB::table('tasks')->whereIn('thread_id', $ids)->groupBy('thread_id')->selectRaw('max(id)'))->orderBy('id')->get(['id', 'status', 'clarification_rounds'])
+                ->map(fn (object $task): array => [$task->id, $task->status, md5((string) $task->clarification_rounds)]),
             'turns' => DB::table('task_runs')->whereIn('id', DB::table('task_runs')->whereIn('thread_id', $ids)->groupBy('thread_id')->selectRaw('max(id)'))->orderBy('thread_id')->get(['thread_id', 'turn_state'])
                 ->map(fn (object $run): array => [$run->thread_id, in_array(TurnState::tryFrom((string) $run->turn_state), ThreadTurns::ACTIVE_STATES, true) ? 'active' : $run->turn_state]),
             'coOwners' => DB::table('co_owner_requests')->join('tasks', 'tasks.id', '=', 'co_owner_requests.task_id')->whereIn('tasks.thread_id', $ids)->orderBy('co_owner_requests.id')->get(['co_owner_requests.id', 'co_owner_requests.status', 'co_owner_requests.asked_user_ids']),

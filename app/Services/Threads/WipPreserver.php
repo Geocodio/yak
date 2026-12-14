@@ -77,7 +77,7 @@ class WipPreserver
                 return new WipResult(false, false, null, isHeld: true);
             }
 
-            $row->forceFill(['branch' => $thread->branch ?? ThreadRepositoryBranches::nameFor($thread)])->save();
+            $row->forceFill(['branch' => ThreadRepositoryBranches::extraBranchFor($thread)])->save();
         }
 
         return $this->repositoryWip->preserve($thread, $row);
