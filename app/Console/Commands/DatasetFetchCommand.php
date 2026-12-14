@@ -3,52 +3,43 @@
 namespace App\Console\Commands;
 
 use App\Console\Concerns\ReadsTypedInput;
-use App\Exceptions\DatasetFetchRefused;
 use App\Models\Repository;
-use App\Services\Datasets\DatasetFetcher;
+use App\Services\Datasets\DatasetConfig;
+use App\Services\Datasets\DatasetUpdates;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Cache;
 
-#[Signature('yak:dataset-fetch {repository : Repository slug} {--dataset-version= : Version string}')]
-#[Description('Fetch a repository dataset from the S3 source into its volume; runs inline for as long as the sync takes')]
+#[Signature('yak:dataset-fetch {repository : Repository slug or GitHub name, such as acme/app}')]
+#[Description('Turn on updates for a repository dataset when needed, and start an update now')]
 class DatasetFetchCommand extends Command
 {
     use ReadsTypedInput;
 
-    /**
-     * Runs outside any queue worker because a large fetch outlives every worker timeout.
-     */
-    public function handle(DatasetFetcher $fetcher): int
+    public function handle(DatasetUpdates $updates): int
     {
-        $repository = Repository::where('slug', $this->stringArgument('repository'))->first();
+        $name = $this->stringArgument('repository');
+        $repository = Repository::where('slug', $name)->orWhere('github_full_name', $name)->first();
+        $dataset = $repository === null ? null : $updates->sync($repository);
+        $config = $repository === null ? null : DatasetConfig::fromRepository($repository);
 
-        if ($repository === null) {
-            $this->error('Unknown repository.');
-
-            return self::FAILURE;
-        }
-
-        $lock = Cache::lock('yak:dataset-fetch:' . $repository->id, (int) config('yak.datasets.fetch_timeout_minutes') * 60);
-
-        if (! $lock->get()) {
-            $this->error('A fetch for this repository is already running.');
+        if ($dataset === null || $config === null) {
+            $this->error($repository === null ? 'Unknown repository.' : "{$name} declares no data.");
 
             return self::FAILURE;
         }
 
-        try {
-            $version = $fetcher->fetch($repository, $this->stringOption('dataset-version') ?: null);
-            $this->info("Dataset version {$version->version} is {$version->status->value}.");
-
-            return self::SUCCESS;
-        } catch (DatasetFetchRefused $refused) {
-            $this->error($refused->getMessage());
-
-            return self::FAILURE;
-        } finally {
-            $lock->release();
+        if ($dataset->needsApproval($config)) {
+            $updates->enable($dataset, null);
+            $logins = $config->loginNames() === [] ? 'no logins' : 'the logins ' . implode(', ', $config->loginNames());
+            $size = $config->sizeGb === null ? 'no size limit' : "{$config->sizeGb} GB";
+            $this->info("Turned on for {$name} with {$logins} and {$size}.");
+        } else {
+            $updates->retryNow($dataset);
         }
+
+        $this->info('An update is queued. Watch it in the repository settings.');
+
+        return self::SUCCESS;
     }
 }

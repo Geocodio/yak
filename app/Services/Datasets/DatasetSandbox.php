@@ -50,7 +50,7 @@ class DatasetSandbox
 
     private const STOP_SECONDS = 60;
 
-    private const FINGERPRINT_TIMEOUT = 3600;
+    private const FINGERPRINT_TIMEOUT = 480;
 
     private const TAIL_BYTES = 65536;
 

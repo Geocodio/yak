@@ -60,6 +60,20 @@ class DatasetVolumes
     }
 
     /**
+     * Whole gibibytes free in the pool, or null when Incus gives no answer.
+     */
+    public function poolFreeGigabytes(): ?int
+    {
+        $result = $this->process(['incus', 'storage', 'info', $this->pool(), '--bytes']);
+
+        if ($result->failed() || ! preg_match('/space used:\s*"?(\d+)"?/i', $result->output(), $used) || ! preg_match('/total space:\s*"?(\d+)"?/i', $result->output(), $total)) {
+            return null;
+        }
+
+        return max(0, intdiv((int) $total[1] - (int) $used[1], 1024 ** 3));
+    }
+
+    /**
      * Makes the sandbox's `yak` user the owner of a path inside the container.
      */
     public function giveToSandboxUser(string $container, string $path): void
@@ -67,9 +81,12 @@ class DatasetVolumes
         $this->run('give volume to sandbox user', ['incus', 'exec', $container, '--', 'chown', 'yak:yak', $path]);
     }
 
-    public function snapshot(string $volume, string $version): void
+    /**
+     * @param  bool  $mayExist  a snapshot of that name is fine: an earlier run took it and then stopped
+     */
+    public function snapshot(string $volume, string $version, bool $mayExist = false): void
     {
-        $this->run('snapshot', ['incus', 'storage', 'volume', 'snapshot', 'create', $this->pool(), $volume, $version]);
+        $this->run('snapshot', ['incus', 'storage', 'volume', 'snapshot', 'create', $this->pool(), $volume, $version], tolerate: $mayExist ? 'already in use' : null);
     }
 
     public function deleteSnapshot(string $volume, string $version): void

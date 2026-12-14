@@ -165,7 +165,6 @@ return [
         ],
         'fetch_timeout_minutes' => (int) env('YAK_DATASETS_FETCH_TIMEOUT_MINUTES', 720),
         'extra_versions' => (int) env('YAK_DATASETS_EXTRA_VERSIONS', 2),
-        'cli' => env('YAK_DATASETS_CLI', 'aws'),
     ],
 
     /*

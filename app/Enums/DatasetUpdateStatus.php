@@ -9,6 +9,8 @@ enum DatasetUpdateStatus: string
     case Changed = 'changed';
     case Unchanged = 'unchanged';
     case Failed = 'failed';
+    case TimedOut = 'timed_out';
+    case Lost = 'lost';
 
     public function isActive(): bool
     {
