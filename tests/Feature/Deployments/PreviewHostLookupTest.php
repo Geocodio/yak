@@ -2,10 +2,10 @@
 
 use App\Models\BranchDeployment;
 use App\Models\Thread;
-use App\Models\User;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Support\PreviewHost;
+use Tests\Support\VisibilityWorld;
 
 beforeEach(function () {
     config(['yak.deployments.hostname_suffix' => 'yak.example.com']);
@@ -41,11 +41,35 @@ it('treats an app host as a thread host with access rules intact', function () {
     expect(app(ThreadPreviewHosts::class)->isThreadHost($host))->toBeTrue();
     expect(app(ThreadPreviewHosts::class)->threadForHost($host)?->is($thread))->toBeTrue();
     expect(app(PreviewAccess::class)->targetKind($host))->toBe('thread');
-    expect(app(PreviewAccess::class)->mayEnter($host, User::factory()->create()->id))->toBeBool();
 });
 
 it('recognises a deployment app host', function () {
     BranchDeployment::factory()->create(['hostname' => 'repo-main.yak.example.com']);
 
     expect(app(PreviewAccess::class)->targetKind('repo-main--api.yak.example.com'))->toBe('deployment');
+});
+
+it('answers mayEnter and cookieIsHidden for an app host exactly like its base host', function () {
+    $world = VisibilityWorld::build();
+    $world->thread->update(['preview_hostname' => 't-hidden1234.yak.example.com']);
+    $access = app(PreviewAccess::class);
+
+    $hosts = [
+        'thread' => ['t-hidden1234.yak.example.com', 't-hidden1234--api.yak.example.com'],
+        'deployment' => [VisibilityWorld::HOSTNAME, 'private-preview--api.test'],
+    ];
+
+    foreach ($hosts as [$base, $appHost]) {
+        foreach (['owner' => true, 'other' => false, 'admin' => false] as $person => $allowed) {
+            $userId = $world->{$person}->id;
+
+            expect($access->mayEnter($base, $userId))->toBe($allowed)
+                ->and($access->mayEnter($appHost, $userId))->toBe($allowed)
+                ->and($access->cookieIsHidden($appHost, previewCookie($appHost, $userId)))->toBe(! $allowed)
+                ->and($access->cookieIsHidden($base, previewCookie($base, $userId)))->toBe(! $allowed)
+                ->and($access->verifyCookie($appHost, previewCookie($appHost, $userId)))->toBe($allowed);
+        }
+
+        expect($access->refusesShareCredentials($appHost))->toBe($access->refusesShareCredentials($base))->toBeTrue();
+    }
 });
