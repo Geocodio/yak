@@ -209,3 +209,20 @@ it('reports no_manifest and runs nothing when the file is missing', function () 
         ->and(sandboxCommands())->toHaveCount(1);
     Queue::assertNothingPushed();
 });
+
+it('replaces the cached manifest when the checkout changes preview.yml', function () {
+    $thread = previewSandboxThread();
+    $devServer = app(ThreadPreviewDevServer::class);
+    queueSandboxOutput("port: 80\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    $devServer->refreshManifest($thread);
+
+    queueSandboxOutput("port: 80\nhealth_probe_path: /up\ncold_start: bin/serve\napps:\n  - name: dashboard\n    default: true\n  - name: api\n");
+    $devServer->refreshManifest($thread);
+
+    expect(array_map(fn ($app) => $app->name, $devServer->cachedManifest($thread)->apps))->toBe(['dashboard', 'api']);
+
+    queueSandboxOutput('cat: .yak/preview.yml: No such file or directory', 1);
+    $devServer->refreshManifest($thread);
+
+    expect($devServer->cachedManifest($thread))->toBeNull();
+});

@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
+    fakeSlackReplyCheck();
     config()->set('yak.channels.slack', [
         'driver' => 'slack',
         'bot_token' => 'xoxb-test-token',

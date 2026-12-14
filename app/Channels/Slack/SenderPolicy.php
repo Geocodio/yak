@@ -42,6 +42,29 @@ class SenderPolicy
             && ($user['deleted'] ?? false) !== true;
     }
 
+    /**
+     * Yak's own Slack user id, from `auth.test`. Cached for good: it only changes when the app is reinstalled.
+     */
+    public function botUserId(): ?string
+    {
+        /** @var string|null $cached */
+        $cached = Cache::get('slack-bot-user-id');
+
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $botUserId = $this->call('auth.test', [])['user_id'];
+
+        if (! is_string($botUserId) || $botUserId === '') {
+            return null;
+        }
+
+        Cache::forever('slack-bot-user-id', $botUserId);
+
+        return $botUserId;
+    }
+
     private function workspaceTeamId(): ?string
     {
         /** @var string|null $cached */
@@ -93,12 +116,12 @@ class SenderPolicy
 
     /**
      * @param  array<string, string>  $query
-     * @return array{team_id: mixed, user: mixed}
+     * @return array{team_id: mixed, user: mixed, user_id: mixed}
      */
     private function call(string $method, array $query): array
     {
         $token = (string) config('yak.channels.slack.bot_token');
-        $empty = ['team_id' => null, 'user' => null];
+        $empty = ['team_id' => null, 'user' => null, 'user_id' => null];
 
         if ($token === '') {
             return $empty;
@@ -118,6 +141,6 @@ class SenderPolicy
             return $empty;
         }
 
-        return ['team_id' => $response->json('team_id'), 'user' => $response->json('user')];
+        return ['team_id' => $response->json('team_id'), 'user' => $response->json('user'), 'user_id' => $response->json('user_id')];
     }
 }

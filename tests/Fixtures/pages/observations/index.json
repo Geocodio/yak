@@ -49,7 +49,7 @@
             "repositories": [
                 {
                     "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "QI",
+                    "initials": "FD",
                     "status": "Quiet"
                 }
             ]
@@ -152,7 +152,7 @@
                     "source": "flaky-test",
                     "sourceLabel": "CI",
                     "kind": "flaky_test.task_created",
-                    "kindLabel": "Task opened",
+                    "kindLabel": "Opened a thread",
                     "outcome": "acted",
                     "summary": "Flaky test Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest failed on commit a1b2c3d4e5f60718293a4b5c6d7e8f90",
                     "subject": "Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest::test_it_posts_the_alert_with_the_customer_timezone",
@@ -160,8 +160,49 @@
                     "createdAgo": "0s ago",
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "createdTooltip": "Mon, Mar 2, 2026 9:30 AM",
+                    "sourceGroup": "ci",
                     "taskId": null,
-                    "taskUrl": null
+                    "title": "SendMonthlyReportByEmailTest is failing",
+                    "reason": "opened-a-thread",
+                    "why": "It fails on the default branch, and nothing else covers it.",
+                    "checks": [
+                        {
+                            "label": "Fails on the default branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No thread yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No pull request yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Opened a thread",
+                            "state": "acted"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Test",
+                            "values": [
+                                "Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Run",
+                            "values": [
+                                "View the run"
+                            ],
+                            "isCode": false,
+                            "url": "https://github.com/acme/api/actions/runs/10000000001/job/20000000001"
+                        }
+                    ],
+                    "error": null,
+                    "thread": null
                 },
                 {
                     "id": 1,
@@ -169,16 +210,49 @@
                     "source": "flaky-test",
                     "sourceLabel": "CI",
                     "kind": "flaky_test.task_created",
-                    "kindLabel": "Task opened",
+                    "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Quia pariatur distinctio vero molestiae.",
+                    "summary": "Voluptas laborum quibusdam excepturi delectus et.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
                     "createdAt": "2026-03-02T09:30:00+00:00",
                     "createdTooltip": "Mon, Mar 2, 2026 9:30 AM",
+                    "sourceGroup": "ci",
                     "taskId": null,
-                    "taskUrl": null
+                    "title": "UserTest is failing",
+                    "reason": "opened-a-thread",
+                    "why": "It fails on the default branch, and nothing else covers it.",
+                    "checks": [
+                        {
+                            "label": "Fails on the default branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No thread yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No pull request yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Opened a thread",
+                            "state": "acted"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Test",
+                            "values": [
+                                "Tests\\Feature\\UserTest"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        }
+                    ],
+                    "error": null,
+                    "thread": null
                 }
             ],
             "first_page_url": "/observations?page=1",
@@ -212,18 +286,54 @@
             "to": 2,
             "total": 2
         },
+        "week": {
+            "hours": [
+                {
+                    "at": "2026-03-02T09:00:00+00:00",
+                    "acted": 2,
+                    "declined": 0
+                }
+            ],
+            "acted": 2,
+            "declined": 0,
+            "reasons": [],
+            "threads": []
+        },
         "filters": {
             "repo": "",
             "outcome": "",
+            "source": "",
+            "reason": "",
+            "thread": "",
+            "until": "",
+            "search": "",
             "options": {
                 "repos": [
                     "a-repository-with-a-deliberately-long-slug-name"
+                ],
+                "sources": [
+                    {
+                        "value": "ci",
+                        "label": "CI"
+                    },
+                    {
+                        "value": "previews",
+                        "label": "Previews"
+                    },
+                    {
+                        "value": "sentry",
+                        "label": "Sentry"
+                    },
+                    {
+                        "value": "email",
+                        "label": "Email"
+                    }
                 ]
             }
         }
     },
     "url": "/observations",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "9296640c5352d750e550820ab7e95a9b",
     "sharedProps": [
         "errors",
         "auth",

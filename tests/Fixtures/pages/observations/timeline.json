@@ -1,0 +1,1074 @@
+{
+    "component": "Observations/Index",
+    "props": {
+        "errors": [],
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": []
+            }
+        },
+        "nav": {
+            "activeTaskCount": 2,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 1,
+                "prReviews": 0,
+                "observations": 10
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 8,
+            "repositories": [
+                {
+                    "slug": "est-et",
+                    "initials": "EE",
+                    "status": "Quiet"
+                }
+            ]
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "observations": {
+            "current_page": 1,
+            "data": [
+                {
+                    "id": 10,
+                    "repo": "acme/app",
+                    "source": "ci-failure",
+                    "sourceLabel": "CI",
+                    "kind": "ci_failure.task_created",
+                    "kindLabel": "Opened a thread",
+                    "outcome": "acted",
+                    "summary": "Voluptatem modi quaerat aut veritatis impedit ut est.",
+                    "subject": "Static analysis",
+                    "referenceUrl": null,
+                    "createdAgo": "15m ago",
+                    "createdAt": "2026-03-02T09:15:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 9:15 AM",
+                    "sourceGroup": "ci",
+                    "taskId": 4,
+                    "title": "Static analysis fails on several branches",
+                    "reason": "opened-a-thread",
+                    "why": "No single branch causes it, and nothing else covers it.",
+                    "checks": [
+                        {
+                            "label": "Trusted run",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Still failing",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Not tied to one branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No thread yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Opened a thread",
+                            "state": "acted"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "feature/search"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Run the analyser"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/working1",
+                        "state": "working",
+                        "pullRequest": null,
+                        "finding": null,
+                        "openedAt": "2026-03-02T09:15:00+00:00",
+                        "pullRequestOpenedAt": null,
+                        "mergedAt": null,
+                        "finishedAt": null
+                    }
+                },
+                {
+                    "id": 9,
+                    "repo": "acme/site",
+                    "source": "preview-repair",
+                    "sourceLabel": "Previews",
+                    "kind": "preview_repair.capped",
+                    "kindLabel": "Daily limit reached",
+                    "outcome": "declined",
+                    "summary": "Alias quidem voluptas atque.",
+                    "subject": "deployment:1",
+                    "referenceUrl": "https://yak.example.com/deployments/1",
+                    "createdAgo": "40m ago",
+                    "createdAt": "2026-03-02T08:50:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 8:50 AM",
+                    "sourceGroup": "previews",
+                    "taskId": null,
+                    "title": "The preview of feature/footer-links failed",
+                    "reason": "daily-limit-reached",
+                    "why": "Yak investigates at most 3 failed previews per repository each day.",
+                    "checks": [
+                        {
+                            "label": "Not a repair branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "New cause",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "New commit",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Limit reached",
+                            "state": "stopped"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "feature/footer-links"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "c0ffee12a"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Lifecycle"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Pull request",
+                            "values": [
+                                "#90"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Preview",
+                            "values": [
+                                "Open the preview"
+                            ],
+                            "isCode": false,
+                            "url": "https://yak.example.com/deployments/1"
+                        }
+                    ],
+                    "error": "npm error Missing script: \"build:preview\"",
+                    "thread": null
+                },
+                {
+                    "id": 8,
+                    "repo": "acme/site",
+                    "source": "preview-repair",
+                    "sourceLabel": "Previews",
+                    "kind": "preview_repair.capped",
+                    "kindLabel": "Daily limit reached",
+                    "outcome": "declined",
+                    "summary": "Commodi ab doloremque quos perspiciatis tempora.",
+                    "subject": "deployment:1",
+                    "referenceUrl": "https://yak.example.com/deployments/1",
+                    "createdAgo": "1h ago",
+                    "createdAt": "2026-03-02T08:30:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 8:30 AM",
+                    "sourceGroup": "previews",
+                    "taskId": null,
+                    "title": "The preview of feature/new-header failed",
+                    "reason": "daily-limit-reached",
+                    "why": "Yak investigates at most 3 failed previews per repository each day.",
+                    "checks": [
+                        {
+                            "label": "Not a repair branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "New cause",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "New commit",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Limit reached",
+                            "state": "stopped"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "feature/new-header"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "c0ffee12a"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Lifecycle"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Pull request",
+                            "values": [
+                                "#90"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Preview",
+                            "values": [
+                                "Open the preview"
+                            ],
+                            "isCode": false,
+                            "url": "https://yak.example.com/deployments/1"
+                        }
+                    ],
+                    "error": "npm error Missing script: \"build:preview\"",
+                    "thread": null
+                },
+                {
+                    "id": 6,
+                    "repo": "acme/app",
+                    "source": "ci-failure",
+                    "sourceLabel": "CI",
+                    "kind": "ci_failure.already_claimed",
+                    "kindLabel": "Already on it",
+                    "outcome": "declined",
+                    "summary": "Suscipit consectetur aut repellat qui alias et ad.",
+                    "subject": "Security audit",
+                    "referenceUrl": "https://github.com/acme/app/actions/runs/2",
+                    "createdAgo": "1h ago",
+                    "createdAt": "2026-03-02T08:15:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 8:15 AM",
+                    "sourceGroup": "ci",
+                    "taskId": 2,
+                    "title": "Security audit is still failing",
+                    "reason": "already-on-it",
+                    "why": "Earlier work already covers this job.",
+                    "checks": [
+                        {
+                            "label": "Trusted run",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Still failing",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Not tied to one branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Already covered",
+                            "state": "stopped"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "main"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "17d0aa3e5"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Run composer audit"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Run",
+                            "values": [
+                                "View the run"
+                            ],
+                            "isCode": false,
+                            "url": "https://github.com/acme/app/actions/runs/2"
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/answer01",
+                        "state": "answer",
+                        "pullRequest": null,
+                        "finding": "One package has a known problem and no fixed release yet.",
+                        "openedAt": "2026-03-01T08:00:00+00:00",
+                        "pullRequestOpenedAt": null,
+                        "mergedAt": null,
+                        "finishedAt": null
+                    }
+                },
+                {
+                    "id": 7,
+                    "repo": "acme/site",
+                    "source": "sentry",
+                    "sourceLabel": "Sentry",
+                    "kind": "sentry.task_created",
+                    "kindLabel": "Opened a thread",
+                    "outcome": "acted",
+                    "summary": "Corrupti eius optio nihil voluptas et ea repellat.",
+                    "subject": "8123",
+                    "referenceUrl": "https://sentry.example.com/issues/8123",
+                    "createdAgo": "1h ago",
+                    "createdAt": "2026-03-02T07:40:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 7:40 AM",
+                    "sourceGroup": "sentry",
+                    "taskId": 3,
+                    "title": "TypeError: Cannot read properties of undefined (reading \"price\")",
+                    "reason": "opened-a-thread",
+                    "why": "The cart page read the price before the plan had loaded. It now waits for the plan.",
+                    "checks": [
+                        {
+                            "label": "Fixable in code",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Linked to a repository",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "New issue",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Opened a thread",
+                            "state": "acted"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Issue",
+                            "values": [
+                                "View in Sentry"
+                            ],
+                            "isCode": false,
+                            "url": "https://sentry.example.com/issues/8123"
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/review01",
+                        "state": "review",
+                        "pullRequest": {
+                            "number": 88,
+                            "url": "https://github.com/acme/site/pull/88"
+                        },
+                        "finding": "The cart page read the price before the plan had loaded. It now waits for the plan.",
+                        "openedAt": "2026-03-02T07:40:00+00:00",
+                        "pullRequestOpenedAt": "2026-03-02T08:05:00+00:00",
+                        "mergedAt": null,
+                        "finishedAt": "2026-03-02T08:05:00+00:00"
+                    }
+                },
+                {
+                    "id": 5,
+                    "repo": "acme/app",
+                    "source": "ci-failure",
+                    "sourceLabel": "CI",
+                    "kind": "ci_failure.already_claimed",
+                    "kindLabel": "Already on it",
+                    "outcome": "declined",
+                    "summary": "Veniam odit ducimus consequuntur voluptatem id quod pariatur distinctio.",
+                    "subject": "Security audit",
+                    "referenceUrl": "https://github.com/acme/app/actions/runs/2",
+                    "createdAgo": "2h ago",
+                    "createdAt": "2026-03-02T07:15:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 7:15 AM",
+                    "sourceGroup": "ci",
+                    "taskId": 2,
+                    "title": "Security audit is still failing",
+                    "reason": "already-on-it",
+                    "why": "Earlier work already covers this job.",
+                    "checks": [
+                        {
+                            "label": "Trusted run",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Still failing",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Not tied to one branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Already covered",
+                            "state": "stopped"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "main"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "17d0aa3e5"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Run composer audit"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Run",
+                            "values": [
+                                "View the run"
+                            ],
+                            "isCode": false,
+                            "url": "https://github.com/acme/app/actions/runs/2"
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/answer01",
+                        "state": "answer",
+                        "pullRequest": null,
+                        "finding": "One package has a known problem and no fixed release yet.",
+                        "openedAt": "2026-03-01T08:00:00+00:00",
+                        "pullRequestOpenedAt": null,
+                        "mergedAt": null,
+                        "finishedAt": null
+                    }
+                },
+                {
+                    "id": 4,
+                    "repo": "acme/app",
+                    "source": "ci-failure",
+                    "sourceLabel": "CI",
+                    "kind": "ci_failure.already_claimed",
+                    "kindLabel": "Already on it",
+                    "outcome": "declined",
+                    "summary": "Voluptatem et eveniet nemo voluptatibus necessitatibus.",
+                    "subject": "Security audit",
+                    "referenceUrl": "https://github.com/acme/app/actions/runs/2",
+                    "createdAgo": "3h ago",
+                    "createdAt": "2026-03-02T06:15:00+00:00",
+                    "createdTooltip": "Mon, Mar 2, 2026 6:15 AM",
+                    "sourceGroup": "ci",
+                    "taskId": 2,
+                    "title": "Security audit is still failing",
+                    "reason": "already-on-it",
+                    "why": "Earlier work already covers this job.",
+                    "checks": [
+                        {
+                            "label": "Trusted run",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Still failing",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Not tied to one branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Already covered",
+                            "state": "stopped"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "main"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "17d0aa3e5"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Run composer audit"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Run",
+                            "values": [
+                                "View the run"
+                            ],
+                            "isCode": false,
+                            "url": "https://github.com/acme/app/actions/runs/2"
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/answer01",
+                        "state": "answer",
+                        "pullRequest": null,
+                        "finding": "One package has a known problem and no fixed release yet.",
+                        "openedAt": "2026-03-01T08:00:00+00:00",
+                        "pullRequestOpenedAt": null,
+                        "mergedAt": null,
+                        "finishedAt": null
+                    }
+                },
+                {
+                    "id": 3,
+                    "repo": "acme/site",
+                    "source": "email",
+                    "sourceLabel": "Email",
+                    "kind": "email.wrong_recipient",
+                    "kindLabel": "Not sent to Yak",
+                    "outcome": "declined",
+                    "summary": "Ignored email \"Invoice for February\" (wrong recipient).",
+                    "subject": "<1@example.com>",
+                    "referenceUrl": null,
+                    "createdAgo": "21h ago",
+                    "createdAt": "2026-03-01T12:20:00+00:00",
+                    "createdTooltip": "Sun, Mar 1, 2026 12:20 PM",
+                    "sourceGroup": "email",
+                    "taskId": null,
+                    "title": "Email: Invoice for February",
+                    "reason": "not-sent-to-yak",
+                    "why": "The message was not addressed to Yak.",
+                    "checks": [
+                        {
+                            "label": "From a person",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Known sender",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Another address",
+                            "state": "stopped"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "From",
+                            "values": [
+                                "billing@example.com"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        }
+                    ],
+                    "error": null,
+                    "thread": null
+                },
+                {
+                    "id": 2,
+                    "repo": "acme/app",
+                    "source": "ci-failure",
+                    "sourceLabel": "CI",
+                    "kind": "ci_failure.task_created",
+                    "kindLabel": "Opened a thread",
+                    "outcome": "acted",
+                    "summary": "Officiis minima et consequatur earum aut consectetur.",
+                    "subject": "Security audit",
+                    "referenceUrl": "https://github.com/acme/app/actions/runs/1",
+                    "createdAgo": "1d ago",
+                    "createdAt": "2026-03-01T08:00:00+00:00",
+                    "createdTooltip": "Sun, Mar 1, 2026 8:00 AM",
+                    "sourceGroup": "ci",
+                    "taskId": 2,
+                    "title": "Security audit failed on main",
+                    "reason": "opened-a-thread",
+                    "why": "One package has a known problem and no fixed release yet.",
+                    "checks": [
+                        {
+                            "label": "Trusted run",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Still failing",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Not tied to one branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No thread yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Opened a thread",
+                            "state": "acted"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Branch",
+                            "values": [
+                                "main"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "9ab20f41c"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Step",
+                            "values": [
+                                "Run composer audit"
+                            ],
+                            "isCode": false,
+                            "url": null
+                        },
+                        {
+                            "label": "Run",
+                            "values": [
+                                "View the run"
+                            ],
+                            "isCode": false,
+                            "url": "https://github.com/acme/app/actions/runs/1"
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/answer01",
+                        "state": "answer",
+                        "pullRequest": null,
+                        "finding": "One package has a known problem and no fixed release yet.",
+                        "openedAt": "2026-03-01T08:00:00+00:00",
+                        "pullRequestOpenedAt": null,
+                        "mergedAt": null,
+                        "finishedAt": null
+                    }
+                },
+                {
+                    "id": 1,
+                    "repo": "acme/app",
+                    "source": "flaky-test",
+                    "sourceLabel": "CI",
+                    "kind": "flaky_test.task_created",
+                    "kindLabel": "Opened a thread",
+                    "outcome": "acted",
+                    "summary": "Ipsum possimus consequuntur aliquam fugiat sit ratione.",
+                    "subject": "Tests\\Feature\\MapTest",
+                    "referenceUrl": null,
+                    "createdAgo": "1d ago",
+                    "createdAt": "2026-03-01T07:10:00+00:00",
+                    "createdTooltip": "Sun, Mar 1, 2026 7:10 AM",
+                    "sourceGroup": "ci",
+                    "taskId": 1,
+                    "title": "MapTest and PinTest are failing",
+                    "reason": "opened-a-thread",
+                    "why": "Both tests waited for a tile server that answers slowly. They now use a saved tile.",
+                    "checks": [
+                        {
+                            "label": "Fails on the default branch",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No thread yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "No pull request yet",
+                            "state": "passed"
+                        },
+                        {
+                            "label": "Opened a thread",
+                            "state": "acted"
+                        }
+                    ],
+                    "facts": [
+                        {
+                            "label": "Tests",
+                            "values": [
+                                "Tests\\Feature\\MapTest",
+                                "Tests\\Feature\\PinTest"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        },
+                        {
+                            "label": "Commit",
+                            "values": [
+                                "4be1c09d7"
+                            ],
+                            "isCode": true,
+                            "url": null
+                        }
+                    ],
+                    "error": null,
+                    "thread": {
+                        "url": "/threads/merged01",
+                        "state": "merged",
+                        "pullRequest": {
+                            "number": 41,
+                            "url": "https://github.com/acme/app/pull/41"
+                        },
+                        "finding": "Both tests waited for a tile server that answers slowly. They now use a saved tile.",
+                        "openedAt": "2026-03-01T07:10:00+00:00",
+                        "pullRequestOpenedAt": "2026-03-01T07:32:00+00:00",
+                        "mergedAt": "2026-03-01T11:05:00+00:00",
+                        "finishedAt": "2026-03-01T07:32:00+00:00"
+                    }
+                }
+            ],
+            "first_page_url": "/observations?page=1",
+            "from": 1,
+            "last_page": 1,
+            "last_page_url": "/observations?page=1",
+            "links": [
+                {
+                    "url": null,
+                    "label": "&laquo; Previous",
+                    "page": null,
+                    "active": false
+                },
+                {
+                    "url": "/observations?page=1",
+                    "label": "1",
+                    "page": 1,
+                    "active": true
+                },
+                {
+                    "url": null,
+                    "label": "Next &raquo;",
+                    "page": null,
+                    "active": false
+                }
+            ],
+            "next_page_url": null,
+            "path": "/observations",
+            "per_page": 50,
+            "prev_page_url": null,
+            "to": 10,
+            "total": 10
+        },
+        "week": {
+            "hours": [
+                {
+                    "at": "2026-03-01T07:00:00+00:00",
+                    "acted": 1,
+                    "declined": 0
+                },
+                {
+                    "at": "2026-03-01T08:00:00+00:00",
+                    "acted": 1,
+                    "declined": 0
+                },
+                {
+                    "at": "2026-03-01T12:00:00+00:00",
+                    "acted": 0,
+                    "declined": 1
+                },
+                {
+                    "at": "2026-03-02T06:00:00+00:00",
+                    "acted": 0,
+                    "declined": 1
+                },
+                {
+                    "at": "2026-03-02T07:00:00+00:00",
+                    "acted": 1,
+                    "declined": 1
+                },
+                {
+                    "at": "2026-03-02T08:00:00+00:00",
+                    "acted": 0,
+                    "declined": 3
+                },
+                {
+                    "at": "2026-03-02T09:00:00+00:00",
+                    "acted": 1,
+                    "declined": 0
+                }
+            ],
+            "acted": 4,
+            "declined": 6,
+            "reasons": [
+                {
+                    "reason": "already-on-it",
+                    "label": "Already on it",
+                    "count": 3
+                },
+                {
+                    "reason": "daily-limit-reached",
+                    "label": "Daily limit reached",
+                    "count": 2
+                },
+                {
+                    "reason": "not-sent-to-yak",
+                    "label": "Not sent to Yak",
+                    "count": 1
+                }
+            ],
+            "threads": [
+                {
+                    "state": "merged",
+                    "count": 1
+                },
+                {
+                    "state": "answer",
+                    "count": 1
+                },
+                {
+                    "state": "review",
+                    "count": 1
+                },
+                {
+                    "state": "working",
+                    "count": 1
+                }
+            ]
+        },
+        "filters": {
+            "repo": "",
+            "outcome": "",
+            "source": "",
+            "reason": "",
+            "thread": "",
+            "until": "",
+            "search": "",
+            "options": {
+                "repos": [
+                    "acme/app",
+                    "acme/site"
+                ],
+                "sources": [
+                    {
+                        "value": "ci",
+                        "label": "CI"
+                    },
+                    {
+                        "value": "previews",
+                        "label": "Previews"
+                    },
+                    {
+                        "value": "sentry",
+                        "label": "Sentry"
+                    },
+                    {
+                        "value": "email",
+                        "label": "Email"
+                    }
+                ]
+            }
+        }
+    },
+    "url": "/observations",
+    "version": "70ad3ec10515450de46522fe5db7e17b",
+    "sharedProps": [
+        "errors",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "mergeProps": [
+        "observations.data"
+    ],
+    "matchPropsOn": [
+        "observations.data.id"
+    ],
+    "scrollProps": {
+        "observations": {
+            "pageName": "page",
+            "previousPage": null,
+            "nextPage": null,
+            "currentPage": 1,
+            "reset": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}
