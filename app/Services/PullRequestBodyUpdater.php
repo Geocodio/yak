@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use Illuminate\Support\Facades\Cache;
@@ -189,7 +190,7 @@ class PullRequestBodyUpdater
             $prNumber,
             // The tile and the player link belong to the same task, so the image is used only when `$task` owns the cut the blocks show.
             fn (): array => app(PullRequestBodyBuilder::class)->mediaBlocks($task, app(ChainMediaResolver::class)->newestWithRole($task, 'cut')?->is($task) === true ? $imageUrl : null),
-            WalkthroughPrSection::ready($imageUrl, WalkthroughPrSection::playerUrl($task), $durationSeconds),
+            Repository::isPublicByName($repoFullName) ? WalkthroughPrSection::unavailable() : WalkthroughPrSection::ready($imageUrl, WalkthroughPrSection::playerUrl($task), $durationSeconds),
         );
     }
 

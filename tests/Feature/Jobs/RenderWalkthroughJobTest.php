@@ -79,6 +79,7 @@ function walkthroughTimelineFixture(array $captionOverflow = [], float $duration
  */
 function walkthroughTaskFixture(bool $withManifest = true): YakTask
 {
+    Repository::query()->firstOrCreate(['slug' => 'acme/web'], Repository::factory()->make(['slug' => 'acme/web'])->getAttributes());
     $task = YakTask::factory()->success()->create([
         'thread_id' => Thread::factory()->create()->id,
         'repo' => 'acme/web',

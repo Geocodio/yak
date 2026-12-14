@@ -4,6 +4,7 @@ namespace App\Services\PullRequestDescription;
 
 use App\DataTransferObjects\AgentSummaryParts;
 use App\Models\Artifact;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -32,6 +33,10 @@ class PullRequestBodyBuilder
             ? CiFailureOutcome::withoutLine($task->result_summary)
             : $task->result_summary;
         $parts ??= AgentSummaryParts::fromMarkdown($summary);
+
+        if (Repository::isPublicByName((string) $task->repo)) {
+            $coOwnerName = null;
+        }
 
         $blocks = [
             DescriptionSections::header($task),
@@ -87,18 +92,19 @@ class PullRequestBodyBuilder
         $resolver = app(ChainMediaResolver::class);
         $cutOwner = $resolver->newestWithRole($task, 'cut');
         $screenshotOwner = $resolver->newestWithRole($task, 'screenshot');
+        $isPublic = Repository::isPublicByName((string) $task->repo);
         $blocks = [];
 
         if ($cutOwner !== null) {
             $posterUrl ??= $this->images->existingPoster($cutOwner)['light'] ?? null;
-            $blocks[PullRequestBodySections::WALKTHROUGH] = WalkthroughPrSection::readyFor($cutOwner, $posterUrl);
+            $blocks[PullRequestBodySections::WALKTHROUGH] = WalkthroughPrSection::readyFor($cutOwner, $posterUrl, $isPublic);
         } elseif (! $onlyReady) {
             $blocks[PullRequestBodySections::WALKTHROUGH] = $this->hasRenderableCapture($task) || $task->thread?->walkthrough_requested_at !== null ? WalkthroughPrSection::pending() : WalkthroughPrSection::unavailable();
         }
 
         $blocks[PullRequestBodySections::SCREENSHOTS] = DescriptionSections::screenshots(
             $screenshotOwner === null ? [] : $this->screenshotEntries($screenshotOwner),
-            $cutOwner === null ? null : WalkthroughPrSection::posterTile($cutOwner, $posterUrl),
+            $cutOwner === null ? null : WalkthroughPrSection::posterTile($cutOwner, $posterUrl, ! $isPublic),
         );
 
         return $blocks;

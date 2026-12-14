@@ -121,11 +121,12 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             throw new \RuntimeException('The concern classifier failed, so the description sync is retried.');
         }
 
+        $isPublic = Repository::isPublicByName($this->repoSlug);
         $context = [
             'changeReport' => PullRequestChangeReport::fromFiles($files),
             'riskReport' => $riskReport,
-            'coOwnerName' => $this->coOwnerName($owned),
-            'concernsUrl' => route('repos.approvals.show', $repository),
+            'coOwnerName' => $isPublic ? null : $this->coOwnerName($owned),
+            'concernsUrl' => $isPublic ? null : route('repos.approvals.show', $repository),
         ];
         $body = (string) ($pullRequest['body'] ?? '');
         $cutOwner = $owned->task !== null && PullRequestBodySections::has($body, PullRequestBodySections::HEADER) && PullRequestBodySections::has($body, PullRequestBodySections::WALKTHROUGH)
@@ -166,7 +167,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
     /**
      * The images of the sections the body has markers for. With `$render` false they are only looked up.
      *
-     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: string}  $context
+     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: ?string}  $context
      * @return array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}
      */
     private function images(DescriptionImages $images, OwnedPullRequest $owned, ?YakTask $cutOwner, string $body, string $headSha, array $context, bool $render): array
@@ -180,7 +181,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
         $has = fn (string $name): bool => PullRequestBodySections::has($body, $name);
 
         return [
-            'header' => $has(PullRequestBodySections::HEADER) ? $images->header($owned->task ?? $owned->imageOwner, $render) : null,
+            'header' => $has(PullRequestBodySections::HEADER) && ! Repository::isPublicByName($this->repoSlug) ? $images->header($owned->task ?? $owned->imageOwner, $render) : null,
             'changes' => $has(PullRequestBodySections::RISK) ? $images->changes($owned->imageOwner, $headSha, $context['changeReport'], $render) : null,
             'poster' => match (true) {
                 $cutOwner === null => null,
@@ -196,7 +197,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
      * risk block holds the files changed map.
      *
      * @param  array{header: array{light: string, dark: ?string, narrow: array{light: string, dark: ?string}|null, isCard: bool}|null, changes: array{light: string, dark: ?string}|null, poster: array{light: string, dark: ?string}|null}  $images
-     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: string}  $context
+     * @param  array{changeReport: PullRequestChangeReport, riskReport: PullRequestRiskReport, coOwnerName: ?string, concernsUrl: ?string}  $context
      * @return array<string, string>
      */
     private function sections(OwnedPullRequest $owned, array $images, array $context, string $liveBody): array

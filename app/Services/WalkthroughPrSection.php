@@ -53,24 +53,24 @@ final class WalkthroughPrSection
      * The walkthrough image linked to the player, the first tile of the screenshots block's media rows; null
      * when the walkthrough has no image.
      */
-    public static function posterTile(YakTask $cutOwner, ?string $posterUrl): ?string
+    public static function posterTile(YakTask $cutOwner, ?string $posterUrl, bool $isLinked = true): ?string
     {
         $url = self::imageUrl($cutOwner, $posterUrl);
 
         return $url === null
             ? null
-            : DescriptionSections::picture(['light' => $url, 'dark' => null], 'Walkthrough, ' . self::timestamp(self::durationSeconds($cutOwner)), self::playerUrl($cutOwner));
+            : DescriptionSections::picture(['light' => $url, 'dark' => null], 'Walkthrough, ' . self::timestamp(self::durationSeconds($cutOwner)), $isLinked ? self::playerUrl($cutOwner) : null);
     }
 
     /**
      * The walkthrough block of a finished walkthrough, in a body with the media layout. The image is a tile of
      * the screenshots block, so this block is empty; without an image it is the plain link.
      */
-    public static function readyFor(YakTask $cutOwner, ?string $posterUrl): string
+    public static function readyFor(YakTask $cutOwner, ?string $posterUrl, bool $isPublic = false): string
     {
-        return self::imageUrl($cutOwner, $posterUrl) === null
-            ? self::ready(null, self::playerUrl($cutOwner), self::durationSeconds($cutOwner))
-            : self::unavailable();
+        return $isPublic || self::imageUrl($cutOwner, $posterUrl) !== null
+            ? self::unavailable()
+            : self::ready(null, self::playerUrl($cutOwner), self::durationSeconds($cutOwner));
     }
 
     public static function pending(): string

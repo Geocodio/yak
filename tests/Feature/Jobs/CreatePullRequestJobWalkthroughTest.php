@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Artifact;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\PullRequestBodySections;
@@ -22,7 +23,10 @@ function walkthroughNewPrBody(YakTask $task): string
 
 function walkthroughBodyTask(array $attributes = []): YakTask
 {
-    return YakTask::factory()->create(['thread_id' => Thread::factory()->create()->id, ...$attributes]);
+    $task = YakTask::factory()->make($attributes);
+    Repository::factory()->create(['slug' => $task->repo]);
+
+    return YakTask::factory()->create(['thread_id' => Thread::factory()->create()->id, ...$attributes, 'repo' => $task->repo]);
 }
 
 it('writes the rendering placeholder when a capture is waiting on its render', function (): void {
@@ -122,6 +126,7 @@ it('lays five screenshots out in three rows, the last with one tile', function (
 
 it('links the player page when the task has no thread', function (): void {
     $task = YakTask::factory()->create(['thread_id' => null]);
+    Repository::factory()->create(['slug' => $task->repo]);
     Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 1]);
 
     expect(walkthroughNewPrBody($task))->toContain('[Watch the walkthrough (0:00)](')->toContain(route('walkthroughs.show', $task) . ')');
@@ -133,7 +138,7 @@ it('takes the walkthrough and the screenshots from the newest task in the chain 
     $thumbnail = Artifact::create(['yak_task_id' => $root->id, 'type' => 'screenshot', 'role' => 'thumbnail', 'filename' => 'walkthrough.jpg', 'disk_path' => "{$root->id}/walkthrough.jpg", 'size_bytes' => 1]);
     Artifact::create(['yak_task_id' => $root->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'a.png', 'disk_path' => "{$root->id}/screenshots/a.png", 'size_bytes' => 1, 'caption' => 'First shot']);
     Artifact::create(['yak_task_id' => $root->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'b.png', 'disk_path' => "{$root->id}/screenshots/b.png", 'size_bytes' => 1, 'caption' => 'Second shot']);
-    $followUp = YakTask::factory()->create(['thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'created_at' => now()->addMinute()]);
+    $followUp = YakTask::factory()->create(['thread_id' => $root->thread_id, 'repo' => $root->repo, 'parent_task_id' => $root->id, 'created_at' => now()->addMinute()]);
 
     $body = walkthroughNewPrBody($followUp);
 

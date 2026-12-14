@@ -1,0 +1,161 @@
+<?php
+
+use App\DataTransferObjects\PullRequestChangeReport;
+use App\DataTransferObjects\PullRequestRiskReport;
+use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\PullRequestBodySections;
+use App\Services\PullRequestDescription\DescriptionImages;
+use App\Services\PullRequestDescription\DescriptionSections;
+use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\PullRequestDescription\PullRequestBodyBuilder;
+use App\Services\Threads\PullRequests\SiblingBlock;
+use App\Services\WalkthroughPrSection;
+use App\Support\TaskPageUrl;
+
+function publicPullRequestTask(string $repo, string $source, array $attributes = []): YakTask
+{
+    $author = User::query()->where('github_login', 'jcooper')->first() ?? User::factory()->withGitHub(77, 'jcooper')->create(['name' => 'Jane Cooper', 'email' => 'jane.cooper@example.com']);
+    $thread = Thread::factory()->create(['repo' => $repo, 'title' => 'Secret roadmap rename']);
+
+    return YakTask::factory()->create([
+        'repo' => $repo,
+        'source' => $source,
+        'thread_id' => $thread->id,
+        'author_user_id' => $author->id,
+        'author_name' => 'Jane Cooper',
+        'external_id' => $source === 'linear' ? 'LINEAR-ENG-4711' : 'ENG-4711',
+        'external_url' => 'https://linear.example.com/acme/issue/ENG-4711',
+        'slack_channel' => 'C0SECRET01',
+        'branch_name' => 'yak/rename-widget',
+        'result_summary' => "Renamed the widget.\n\nMore detail.",
+        ...$attributes,
+    ]);
+}
+
+function publicPullRequestForbiddenTexts(): array
+{
+    return ['Yak thread', 'Jane Cooper', 'jane.cooper', 'ENG-4711', 'linear.example.com', 'Slack', 'Sentry', 'C0SECRET01', 'Secret roadmap rename', 'Preview', 'started', '/threads/', 'approvals', '<picture>'];
+}
+
+it('keeps the thread, the channel, the ticket and the name out of a public pull request', function (string $source) {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', $source);
+
+    $body = app(PullRequestBodyBuilder::class)->build($task, coOwnerName: 'Jane Cooper');
+
+    expect($body)->toContain('Opened by Yak for @jcooper.');
+
+    foreach (publicPullRequestForbiddenTexts() as $text) {
+        expect($body)->not->toContain($text);
+    }
+})->with(['slack', 'linear', 'sentry', 'email', 'automation']);
+
+it('writes the header without a login when the person linked no GitHub account', function () {
+    Repository::factory()->unknownVisibility()->create(['slug' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', 'slack');
+    $task->author->update(['github_login' => null]);
+
+    expect(DescriptionSections::header($task->fresh()))->toContain('Opened by Yak.')->not->toContain('Jane');
+});
+
+it('treats a repository that Yak does not know as public', function () {
+    $task = publicPullRequestTask('acme/unknown', 'slack');
+
+    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain('Opened by Yak for @jcooper.')->not->toContain('Yak thread');
+});
+
+it('leaves the walkthrough player link and the dashboard out of the media of a public pull request', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', 'slack');
+
+    $tile = WalkthroughPrSection::posterTile($task, 'https://yak.example.com/artifacts/abc', isLinked: false);
+
+    expect($tile)->toContain('https://yak.example.com/artifacts/abc')->not->toContain('<a href');
+    expect(WalkthroughPrSection::readyFor($task, null, isPublic: true))->toBe(WalkthroughPrSection::unavailable());
+});
+
+it('words the risk block of a public pull request without a link to the dashboard', function () {
+    $report = PullRequestRiskReport::withoutReport('no-concerns', 0);
+
+    expect(DescriptionSections::risk($report, null))->not->toContain('](');
+});
+
+it('links no private pull request from a public one, and still links the public one from the private one', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    $thread = Thread::factory()->create(['repo' => 'acme/secret', 'title' => 'Secret roadmap rename']);
+    $private = ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/secret', 'pull_request_number' => 3, 'pull_request_title' => 'Secret title', 'merge_position' => 1]);
+    $public = ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/open', 'pull_request_number' => 9, 'pull_request_title' => 'Open title', 'merge_position' => 2]);
+    ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/secret-context']);
+
+    expect(app(SiblingBlock::class)->render($thread, $public))->toBeNull();
+
+    $fromPrivate = app(SiblingBlock::class)->render($thread, $private);
+
+    expect($fromPrivate)->toContain('acme/open#9')->toContain('acme/secret#3');
+});
+
+it('lists only public pull requests in a public one', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    Repository::factory()->public()->create(['slug' => 'acme/open-two', 'github_full_name' => 'acme/open-two']);
+    Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    $thread = Thread::factory()->create(['repo' => 'acme/open', 'title' => 'Secret roadmap rename']);
+    $first = ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/open', 'pull_request_number' => 1, 'pull_request_title' => 'Open title', 'merge_position' => 1]);
+    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/secret', 'pull_request_number' => 2, 'pull_request_title' => 'Secret title', 'merge_position' => 2]);
+    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/open-two', 'pull_request_number' => 3, 'pull_request_title' => 'Other open title', 'merge_position' => 3]);
+
+    $text = app(SiblingBlock::class)->render($thread, $first);
+
+    expect($text)->toContain('acme/open#1')->toContain('acme/open-two#3')
+        ->not->toContain('acme/secret')->not->toContain('Secret')->not->toContain('Open title')->not->toContain('/threads/');
+});
+
+it('keeps the same body on a later sync', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', 'slack');
+    $images = Mockery::mock(DescriptionImages::class);
+    $images->shouldNotReceive('header');
+    $images->shouldReceive('changes')->andReturn(null);
+    $job = new SyncPullRequestDescriptionJob('acme/open', 1);
+    $owned = new OwnedPullRequest($task, $task);
+    $liveBody = app(PullRequestBodyBuilder::class)->build($task);
+    $context = [
+        'changeReport' => PullRequestChangeReport::fromFiles([]),
+        'riskReport' => PullRequestRiskReport::withoutReport('no-concerns', 0),
+        'coOwnerName' => null,
+        'concernsUrl' => null,
+    ];
+
+    $found = (fn () => $this->images($images, $owned, null, $liveBody, 'abc', $context, false))->call($job);
+    $sections = (fn () => $this->sections($owned, $found, $context, $liveBody))->call($job);
+
+    expect($found['header'])->toBeNull()
+        ->and($sections)->not->toHaveKey(PullRequestBodySections::HEADER)
+        ->and($liveBody)->toContain('Opened by Yak for @jcooper.')
+        ->and(implode($sections))->not->toContain('](');
+});
+
+it('keeps the header of a private pull request as it is', function () {
+    Repository::factory()->create(['slug' => 'acme/secret']);
+    $task = publicPullRequestTask('acme/secret', 'slack');
+
+    $header = DescriptionSections::header($task);
+
+    expect($header)->toBe("<!-- yak:header -->\n**[Yak thread](" . TaskPageUrl::for($task) . ')** started by **@jcooper** from [a Slack message](https://linear.example.com/acme/issue/ENG-4711).' . "\n<!-- /yak:header -->");
+});
+
+it('leaves the dashboard link out of what Yak writes to a public repo, and keeps it in a private one', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    Repository::factory()->create(['slug' => 'acme/secret']);
+
+    expect(TaskPageUrl::forGitHub(publicPullRequestTask('acme/open', 'slack')))->toBeNull();
+
+    $private = publicPullRequestTask('acme/secret', 'slack');
+
+    expect(TaskPageUrl::forGitHub($private))->toBe(TaskPageUrl::for($private));
+});

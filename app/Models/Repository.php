@@ -380,6 +380,17 @@ class Repository extends Model
         return $this->github_visibility === null || $this->github_visibility === GitHubVisibility::Public;
     }
 
+    /**
+     * Whether a pull request in the repository named by slug or GitHub name is public. A repository that Yak
+     * does not know counts as public.
+     */
+    public static function isPublicByName(string $slugOrFullName): bool
+    {
+        $repository = self::query()->where('slug', $slugOrFullName)->orWhere('github_full_name', $slugOrFullName)->first();
+
+        return $repository === null || $repository->isPublicOnGitHub();
+    }
+
     public function githubUrl(): ?string
     {
         if (! $this->git_url) {

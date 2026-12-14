@@ -50,7 +50,7 @@ class CommentOnBrokenConfigJob implements ShouldQueue
             'fileName' => $this->fileName,
             'validSha' => $file->valid_commit_sha,
             'error' => $file->error,
-            'settingsUrl' => route('repos.edit', $repository),
+            'settingsUrl' => $repository->isPublicOnGitHub() ? null : route('repos.edit', $repository),
         ])->render();
 
         $key = "yak-config:broken-comment:{$this->repositoryId}:{$this->fileName}:{$this->errorCommitSha}";

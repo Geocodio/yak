@@ -57,7 +57,7 @@ class PullRequestSummonReplier
 
     public static function taskLink(YakTask $task): string
     {
-        $url = TaskPageUrl::for($task);
+        $url = TaskPageUrl::forGitHub($task);
 
         return $url === null ? '' : '[' . TaskPageUrl::buttonText($task) . '](' . $url . ')';
     }

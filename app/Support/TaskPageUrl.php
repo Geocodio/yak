@@ -21,6 +21,15 @@ final class TaskPageUrl
     private const array ANCHORS = ['questions' => 'card-question', 'co-owner' => 'card-co-owner'];
 
     /**
+     * The page of the task for a text that Yak writes to GitHub: null in a public repository, where the reader
+     * needs no Yak account and the page needs one.
+     */
+    public static function forGitHub(YakTask $task): ?string
+    {
+        return Repository::isPublicByName((string) $task->repo) ? null : self::for($task);
+    }
+
+    /**
      * The page of the task, or null when it has none: a work task whose thread is gone, a review with no pull
      * request, a setup or research run whose repository is gone. Query keys are the old names (`t`, `repo`,
      * `log`); a key the target cannot use is dropped.

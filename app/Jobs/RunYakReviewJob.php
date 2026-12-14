@@ -1366,7 +1366,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // The re-request-review endpoint is a POST action (dashboard button),
         // so a PR-body link can't hit it directly — send reviewers to the
         // review page instead, where the button is one click away.
-        $url = TaskPageUrl::for($this->task);
+        $url = TaskPageUrl::forGitHub($this->task);
 
         return $url === null ? '' : "---\n\n_Made an update? [Request a re-review →]({$url})_";
     }
