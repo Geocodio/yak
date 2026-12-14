@@ -16,13 +16,13 @@ test.describe("Yak's questions", () => {
         });
 
         await expect(form(page)).toContainText('Your answers are sent as your next message.');
-        await expect(page.getByTestId('questions-submit')).toBeDisabled();
         await page.getByTestId('question-scope').getByText('Small').click();
-        await expect(page.getByTestId('questions-submit')).toBeEnabled();
+        await expect(page.getByTestId('questions-submit')).toHaveCount(0);
         await page.getByTestId('questions-next').click();
         await page.getByTestId('question-data').getByText('Other').click();
         await page.getByTestId('question-data-other').fill('Use staging');
         await page.getByTestId('questions-note').fill('Thanks');
+        await page.getByTestId('questions-next').click();
         await expect(page.getByText('2 of 3 answered')).toBeVisible();
         await page.getByTestId('questions-submit').click();
 
@@ -52,9 +52,8 @@ test.describe("Claude's live question", () => {
     test('shows a stepper through the questions, keeps earlier answers and takes the keyboard focus along', async ({ yak, page }) => {
         await yak.open('thread/questions/live');
         await expect(page.getByTestId('questions-live')).toContainText('Yak is waiting for your answer · 2 questions');
-        await expect(form(page)).toContainText('Let Yak decide');
         await expect(page.getByTestId('questions-note')).toHaveCount(0);
-        await expect(page.getByTestId('questions-submit')).toBeDisabled();
+        await expect(page.getByTestId('questions-submit')).toHaveCount(0);
         await expect(page.getByTestId('questions-stepper')).toBeVisible();
         await expect(page.getByTestId('question-q2')).toBeHidden();
         await expect(page.getByTestId('questions-back')).toHaveCount(0);
@@ -71,6 +70,7 @@ test.describe("Claude's live question", () => {
         await expect(page.locator('#question-q1-label')).toBeFocused();
         await page.getByTestId('questions-step-q1').click();
         await expect(page.getByTestId('question-q1').getByRole('checkbox').first()).toHaveAttribute('aria-checked', 'true');
+        await page.getByTestId('questions-next').click();
         await page.getByTestId('questions-submit').click();
 
         expect((await yak.waitForSent('POST', answers)).body).toEqual({
@@ -114,16 +114,31 @@ test.describe("Claude's live question", () => {
         expect((await yak.waitForSent('POST', answers)).body.answers.q2).toEqual({ choices: ['Desktop'], other: null });
     });
 
-    test('lets Claude decide', async ({ yak, page }) => {
+    test('leads to a question that was jumped over before the answers can be sent', async ({ yak, page }) => {
+        await yak.open('thread/questions/clarification');
+
+        await page.getByTestId('questions-step-demo').click();
+        await expect(page.getByTestId('questions-submit')).toHaveCount(0);
+        await page.getByTestId('questions-next').click();
+        await expect(page.getByTestId('question-data')).toBeVisible();
+        await page.getByTestId('questions-next').click();
+
+        await expect(page.getByTestId('question-demo')).toBeVisible();
+        await expect(page.getByTestId('questions-submit')).toBeDisabled();
+    });
+
+    test('does not send on a double click on Next', async ({ yak, page }) => {
         await yak.open('thread/questions/live');
-        yak.answer('POST', answers, () => {
-            yak.props.question = null;
-        });
+        await page.getByTestId('question-q1').getByRole('checkbox').first().click();
 
-        await page.getByTestId('questions-decide').click();
+        // The mouse stays in place, as a person's does, so the second click lands on Send answers.
+        await page.getByTestId('questions-next').scrollIntoViewIfNeeded();
+        const box = (await page.getByTestId('questions-next').boundingBox())!;
+        await page.mouse.dblclick(box.x + box.width - 20, box.y + box.height / 2);
 
-        expect((await yak.waitForSent('POST', answers)).body).toEqual({ decide: true });
-        await expect(form(page)).toHaveCount(0);
+        await expect(page.getByTestId('question-q2')).toBeVisible();
+        await expect(page.getByTestId('questions-submit')).toBeEnabled();
+        expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
     });
 
     test('cancels the questions', async ({ yak, page }) => {

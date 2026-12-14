@@ -73,7 +73,7 @@ While a turn runs, its steps are one line that shows the current step and a cloc
 
 A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
 
-- **Yak stopped to ask.** The turn waits for your answer. Answer the questions one by one, or select **Let Yak decide**.
+- **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. **Cancel questions** closes the card without an answer.
 - **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
 - **A sub-thread asked.** The card on the main thread names the sub-thread, for example "Website asks". Your answer goes to that sub-thread, and the others keep working.
 

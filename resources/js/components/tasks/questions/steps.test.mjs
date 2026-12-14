@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { firstQuestionWithError, visibleStep } from './steps.ts';
+import { firstQuestionWithError, nextStep, visibleStep } from './steps.ts';
 
 test('keeps the chosen step while it exists', () => {
     assert.equal(visibleStep(1, 3), 1);
@@ -9,6 +9,18 @@ test('keeps the chosen step while it exists', () => {
 test('falls back to the last question when a newer round has fewer questions', () => {
     assert.equal(visibleStep(2, 1), 0);
     assert.equal(visibleStep(3, 2), 1);
+});
+
+test('leads to the next question until the last one', () => {
+    assert.equal(nextStep(0, 3, [0]), 1);
+    assert.equal(nextStep(0, 3, [0, 1, 2]), 1);
+    assert.equal(nextStep(2, 3, [0, 1, 2]), null);
+    assert.equal(nextStep(0, 1, [0]), null);
+});
+
+test('leads from the last question back to one that was not shown yet', () => {
+    assert.equal(nextStep(2, 3, [0, 2]), 1);
+    assert.equal(nextStep(2, 3, [0]), 1);
 });
 
 test('finds the first question with any answer error, choices included', () => {
