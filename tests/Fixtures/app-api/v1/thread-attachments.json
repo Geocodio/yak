@@ -191,6 +191,7 @@
             "via": null
         },
         {
+            "answeredQuestions": null,
             "attachmentIds": [
                 "<volatile:int>"
             ],

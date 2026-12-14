@@ -16,12 +16,16 @@ use App\Models\ThreadPlanPart;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Plans\ChoiceOffers;
+use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\DB;
 
+require_once __DIR__ . '/../../Support/LiveQuestionHelpers.php';
 require_once __DIR__ . '/../../Support/WaitHelpers.php';
 
 function needsYouThread(User $requester, array $attributes = []): Thread
@@ -228,4 +232,31 @@ it('asks the person who wrote the brief of a sub-thread anew, and tells that per
         ->and(listRowOf($parent, $this->requester)['children'][0]['needsYouReason'])->toBeNull()
         ->and(NeedsYouCount::for($this->other))->toBe(1)
         ->and(NeedsYouCount::for($this->requester))->toBe(0);
+});
+
+it('shows the question that a later turn of a finished sub-thread holds open, until it is answered', function () {
+    [$child, , $task] = threadWithRunningTurn();
+    $parent = needsYouThread($this->requester);
+    $child->update(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'brief_by_user_id' => $this->requester->id, 'result_summary' => 'Done before.']);
+    $task->update(['status' => TaskStatus::Success]);
+    $this->requester->update(['name' => 'Priya Shah']);
+    $stateFor = fn (User $viewer): array => array_intersect_key(SubThreadState::for(collect([$child->fresh()]), $viewer)[$child->id], ['state' => 0, 'text' => 0]);
+    $keyBefore = ThreadShowChanged::key($parent->id);
+
+    questionLineFor($child, [colourQuestion()]);
+
+    $keyWhileOpen = ThreadShowChanged::key($parent->id);
+    expect($task->fresh()->status)->toBe(TaskStatus::Success)
+        ->and(waitReason($child->fresh(), $this->requester))->toBe('question')
+        ->and($stateFor($this->requester))->toBe(['state' => 'needs_you', 'text' => 'Asks you'])
+        ->and($stateFor($this->other))->toBe(['state' => 'waiting', 'text' => 'Asks Priya'])
+        ->and(listRowOf($parent, $this->requester)['needsYouReason'])->toBe('question')
+        ->and($keyWhileOpen)->not->toBe($keyBefore)
+        ->and(DB::table('thread_events')->where('thread_id', $parent->id)->where('type', 'thread')->where('payload', 'like', "%{$keyWhileOpen}%")->exists())->toBeTrue();
+
+    app(ThreadLiveQuestions::class)->decide($task->fresh(), 'Priya', $this->requester);
+
+    expect(waitReason($child->fresh(), $this->requester))->toBeNull()
+        ->and($stateFor($this->requester)['state'])->toBe('working')
+        ->and(ThreadShowChanged::key($parent->id))->not->toBe($keyWhileOpen);
 });

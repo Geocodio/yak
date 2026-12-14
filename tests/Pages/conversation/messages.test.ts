@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 test.describe('a message that Claude has not read', () => {
     test('is greyed and says it is queued', async ({ yak, page }) => {
@@ -130,4 +130,34 @@ test('a thread that closed says why, and opens again', async ({ yak, page }) => 
     await page.getByTestId('thread-reopen').click();
 
     await expect(page.getByTestId('thread-closed-card')).toHaveCount(0);
+});
+
+test('the closing summary of new work is a folded card, also before the person has read it', async ({ yak, page }) => {
+    const events = savedPage('thread/conversation/solo').answers!['/threads/thread01/events'];
+    const reply = events.events.findLast((event: { data: { blocks?: { type: string }[] } }) => event.data.blocks?.some((block) => block.type === 'text'));
+    reply.data.blocks = [{
+        type: 'text', text: '## Summary', html: '<h2>Summary</h2>',
+        workSummary: {
+            summaryHtml: '<p>Guests who press a sign-up link now reach the sign-up page.</p>',
+            checks: ['One', 'Two', 'Three', 'Four'].map((name) => `<p><strong>${name}.</strong> Something to look at.</p>`),
+            restHtml: '<h2>Verified</h2><p>Ran the tests for sign-up.</p>',
+        },
+    }];
+    yak.answer('GET', '/threads/thread01/events', { json: events });
+    await yak.open('thread/conversation/solo');
+    const card = page.getByTestId('work-summary');
+
+    await expect(card).toContainText('Guests who press a sign-up link');
+    await expect(card).toContainText('4 points');
+    await expect(card.getByTestId('work-summary-checks')).toContainText('and 1 more');
+    await expect(card).not.toContainText('Ran the tests for sign-up.');
+
+    await card.getByRole('button', { name: 'Show the full summary' }).click();
+
+    await expect(card).toContainText('Four.');
+    await expect(card).toContainText('Ran the tests for sign-up.');
+
+    await card.getByRole('button', { name: 'Show less' }).click();
+
+    await expect(card).not.toContainText('Ran the tests for sign-up.');
 });

@@ -89,7 +89,7 @@ While a turn runs, its steps are one line that shows the current step and a cloc
 A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
 
 - **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. **Cancel questions** closes the card without an answer.
-- **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
+- **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message, and the conversation shows it as a card with the questions. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
 - **A sub-thread asked.** The card on the main thread names the sub-thread, for example "Website asks". Your answer goes to that sub-thread, and the others keep working.
 
 With several cards you move between them with the arrows. When several people work in the thread, each of them can answer.
@@ -217,6 +217,8 @@ Yak opens pull requests for review. You decide when.
 3. If the thread is private, a dialog asks first (see below).
 
 Anyone who can see the thread can open the pull request. Yak never merges a pull request. Review and merge on GitHub.
+
+A thread can also continue a pull request that a person opened. When the commits of the thread build on the last commit of an open pull request in the same repository, Yak links that pull request to the thread after the turn. It then shows with the other pull requests, Yak pushes new commits to its branch, and a failed check starts a turn to fix it. Yak never pushes by force to that branch. It keeps the description, and only adds the list of related pull requests at the end when the thread has more than one. A pull request from a fork, or one that belongs to another thread, is not linked.
 
 ## Sharing and private threads
 

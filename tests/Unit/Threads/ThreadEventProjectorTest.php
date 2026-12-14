@@ -211,3 +211,45 @@ it('removes internal lines from html that was stored before', function () {
 
     expect($data['blocks'][0]['html'])->not->toContain('Visual capture');
 });
+
+it('splits the closing summary of work without a pull request, and keeps every section', function () {
+    $text = <<<'MD'
+    Both parts are done.
+
+    ## Summary
+
+    Guests reach the sign-up page.
+
+    ## What to check
+
+    - **Merge order.** Website first,
+      then docs.
+    - **Login.** Unchanged.
+
+    ## Verified
+
+    Ran the tests.
+
+    ## Changes
+
+    ### Website
+    - **Redirect.** Added.
+    MD;
+
+    $block = (new ThreadEventProjector)->withHtml(['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => $text, 'html' => '<p>stored</p>']]])['blocks'][0];
+
+    expect($block)->not->toHaveKey('summary')
+        ->and($block['workSummary']['summaryHtml'])->toContain('Both parts are done.', 'Guests reach the sign-up page.')
+        ->and($block['workSummary']['checks'])->toHaveCount(2)
+        ->and($block['workSummary']['checks'][0])->toContain('<strong>Merge order.</strong>', 'then docs.')
+        ->and($block['workSummary']['restHtml'])->toContain('Verified', 'Ran the tests.', 'Website', 'Added.')->not->toContain('What to check');
+});
+
+it('keeps plain replies and the summary of a follow-up run out of the work summary', function (string $text) {
+    $block = (new ThreadEventProjector)->withHtml(['role' => 'assistant', 'blocks' => [['type' => 'text', 'text' => $text]]])['blocks'][0];
+
+    expect($block)->not->toHaveKey('workSummary');
+})->with([
+    'a reply with one heading' => "## Summary\n\nIt is blue.",
+    'a follow-up run that rewrote the description' => "## What changed in this run\n\n- One\n\n## PR description\n\n## Summary\n\nNew.\n\n## Verified\n\nTests.",
+]);

@@ -99,6 +99,9 @@ class ThreadLiveQuestions
         // Claude is blocked on the person, so the task reads as awaiting an answer: needs-you lists, counts and the status line follow.
         if ($task->status === TaskStatus::Running) {
             $task->update(['status' => TaskStatus::AwaitingClarification, 'clarification_expires_at' => null, 'clarification_reminder_at' => null]);
+        } else {
+            // A later turn of a finished task keeps its status, so no status change refreshes the pages.
+            ThreadShowChanged::publish($thread->id);
         }
         $this->events->opened($task);
         $this->notify($thread, $task, count($questions));
@@ -498,6 +501,7 @@ class ThreadLiveQuestions
             return;
         }
 
+        ThreadShowChanged::publish($task->thread_id);
         $this->events->closed($task);
     }
 

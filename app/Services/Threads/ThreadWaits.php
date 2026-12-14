@@ -113,7 +113,7 @@ final class ThreadWaits
         $tasks = YakTask::query()->withoutGlobalScopes()
             ->whereIn('thread_id', $ids)
             ->orderBy('id')
-            ->get(['id', 'status', 'thread_id', 'parent_task_id', 'started_by_user_id', 'slack_user_id', 'early_warning', 'tagged_co_owner_user_id', 'repo', 'session_id', 'clarification_options'])
+            ->get(['id', 'status', 'thread_id', 'parent_task_id', 'started_by_user_id', 'slack_user_id', 'early_warning', 'tagged_co_owner_user_id', 'repo', 'session_id', 'clarification_options', 'clarification_rounds'])
             ->groupBy('thread_id');
         $connections = ThreadConnectionRequest::query()->with('connection:id,name')->whereIn('thread_id', $ids)->where('state', 'open')->orderBy('id')->get()->groupBy('thread_id');
         // A choice is between two shared pages, so a thread without any has none to make.
@@ -133,7 +133,7 @@ final class ThreadWaits
                 $latestRequest?->status === CoOwnerRequestStatus::Pending ? self::candidate(NeedsYouReason::CoOwner, $latestRequest->asked_user_ids, $viewer, isForEveryone: false) : null,
                 $latestRequest === null ? self::earlyWarning($threadTasks, $viewer) : null,
                 self::repositoryQuestion($thread, $threadTasks, $viewer, $activeSlugs),
-                $threadTasks->last()?->status === TaskStatus::AwaitingClarification ? self::candidate(NeedsYouReason::Question, [$asker], $viewer) : null,
+                $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer) : null,
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
                 ...array_values($connections->get($thread->id, collect())->map(fn (ThreadConnectionRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->user_id], $viewer, ($request->kind === 'sign_in' ? 'sign in to ' : 'decide about ') . $request->connection?->name))->all()),
                 $choice === null ? null : self::candidate(NeedsYouReason::Choice, [$choice->raised_by_user_id ?? $asker], $viewer),

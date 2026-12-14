@@ -9,6 +9,7 @@ use App\Models\ThreadDraft;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\OwnedPullRequest;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -43,6 +44,8 @@ function startOnExistingWork(array $input): TestResponse
 }
 
 it('makes a pull request the thread\'s own', function () {
+    // Nothing is done yet, so there is nothing to show in a walkthrough.
+    $this->mock(WalkthroughTurn::class)->shouldNotReceive('startAfterPullRequest');
     Http::fake(['api.github.com/repos/acme/website/pulls/482' => Http::response(existingPullRequest())]);
 
     startOnExistingWork(['pull_request' => 482])->assertSessionHasNoErrors()->assertRedirect();

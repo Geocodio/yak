@@ -301,10 +301,6 @@ class WebhookController extends Controller
 
         $repository = $this->resolveRepositoryFromPayload($request);
 
-        if (! str_starts_with($branch, 'yak/') && ! $this->isContinuedBranch($repository, $branch)) {
-            return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
-        }
-
         $routed = $this->routeThreadRepository(
             $request,
             $this->checkSuitePullRequestNumbers($request),
@@ -312,6 +308,14 @@ class WebhookController extends Controller
             (string) $request->input('check_suite.head_sha', ''),
             (string) $request->input('check_suite.head_repository.full_name', ''),
         );
+
+        // A person's branch counts only when a thread continues it, or when its pull request belongs to an open thread. In
+        // the second case the result goes to the repo row: the tasks that name such a branch are reviews and comments.
+        $isLinked = $routed?->row->pull_request_url !== null && $routed->row->branch === $branch && $routed->thread->isOpen();
+
+        if (! str_starts_with($branch, 'yak/') && ! $isLinked && ! $this->isContinuedBranch($repository, $branch)) {
+            return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
+        }
 
         // GitHub names the commit of every check suite; one that does not cannot be about the pushed commit.
         $hasNoCommit = blank($request->input('check_suite.head_sha')) && $routed?->row?->last_pushed_sha !== null;

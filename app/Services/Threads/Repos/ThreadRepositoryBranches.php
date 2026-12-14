@@ -21,10 +21,12 @@ class ThreadRepositoryBranches
         return 'yak/thread-' . $thread->id;
     }
 
-    /** The branch a Changes extra of the thread gets. */
+    /**
+     * The branch of a person belongs to the primary repository only, so the other repositories get a name of Yak's own.
+     */
     public static function extraBranchFor(Thread $thread): string
     {
-        return $thread->builds_on_existing_branch || blank($thread->branch) ? self::nameFor($thread) : (string) $thread->branch;
+        return ! $thread->builds_on_existing_branch && str_starts_with((string) $thread->branch, 'yak/') ? (string) $thread->branch : self::nameFor($thread);
     }
 
     public function assign(Thread $thread): void
@@ -41,7 +43,7 @@ class ThreadRepositoryBranches
 
     public function branchFor(Thread $thread, ThreadRepository $row): ?string
     {
-        if ($row->branch === null && $row->isExtra() && $thread->builds_on_existing_branch) {
+        if ($row->branch === null && $row->isExtra() && filled($thread->branch)) {
             return self::extraBranchFor($thread);
         }
 

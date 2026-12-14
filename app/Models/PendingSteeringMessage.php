@@ -272,11 +272,11 @@ class PendingSteeringMessage extends Model
     /**
      * Only the signed-in person who wrote a message can change its text, and not for a message from a channel: the
      * text of a Slack, Linear or GitHub reply belongs to its channel, whoever it maps to. A request that carries a
-     * decision card is fixed: the team decided on the text the card showed.
+     * decision card is fixed: the team decided on the text the card showed. So is an answer to questions: its card shows it.
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->author_user_id === $user->id;
+        return $user !== null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
     }
 
     /**

@@ -187,10 +187,8 @@ class ThreadStarter
     /** The pull request is the thread's own from the start, so its page shows it and its CI results and reviews arrive here. */
     private function recordPullRequest(Thread $thread, ExistingWork $existingWork): void
     {
-        $pullRequest = (array) $existingWork->pullRequest;
-
         try {
-            app(ThreadPullRequestSync::class)->recordOpened($thread->primaryRepository()->firstOrFail(), (int) $pullRequest['number'], (string) $pullRequest['html_url'], (string) $pullRequest['title'], $pullRequest);
+            app(ThreadPullRequestSync::class)->recordLinked($thread->primaryRepository()->firstOrFail(), (array) $existingWork->pullRequest);
         } catch (Throwable $exception) {
             // The row is saved before its refresh jobs are queued; a queue failure must not fail the request.
             report($exception);
