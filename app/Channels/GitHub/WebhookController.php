@@ -45,7 +45,6 @@ use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\PullRequests\RoutedPullRequest;
-use App\Services\Threads\PullRequests\SiblingFeedbackGate;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use Illuminate\Database\Eloquent\Builder;
@@ -334,6 +333,22 @@ class WebhookController extends Controller
         // an older one waits on CI, and it has not pushed yet, so the result
         // belongs to the newest run waiting on CI; ProcessCIResultJob hands it
         // on to the newer run. With no run waiting, the newest run gets it.
+        if ($repository === null) {
+            return response()->json(['ok' => true, 'skipped' => 'repo not registered']);
+        }
+
+        if ($repository->settings()->ciSystem() !== 'github_actions') {
+            return response()->json(['ok' => true, 'skipped' => 'wrong CI system']);
+        }
+
+        // A branch name proves nothing about whose commit ran: the commit must be the head of that branch on the
+        // base repository. A result GitHub cannot confirm is dropped; yak:timeout-ci asks GitHub again later.
+        $headSha = (string) $request->input('check_suite.head_sha', '');
+
+        if ($headSha === '' || ($routed?->row?->last_pushed_sha !== $headSha && ! $this->isBranchHead($github, $repository, $branch, $headSha))) {
+            return response()->json(['ok' => true, 'skipped' => 'commit is not the head of the branch on the repository']);
+        }
+
         $codeRuns = $this->codeRunsOn($repository, $branch);
         $task = (clone $codeRuns)->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Retrying])->latest('id')->first()
             ?? $codeRuns->latest('id')->first();
@@ -345,12 +360,6 @@ class WebhookController extends Controller
         // The run has pushed nothing yet, so the result is about a commit that a person pushed before.
         if ($task->status === TaskStatus::Running && $task->buildsOnExistingBranch()) {
             return response()->json(['ok' => true, 'skipped' => 'the run has not pushed yet']);
-        }
-
-        $repository = Repository::where('slug', $task->repo)->first();
-
-        if (! $repository || $repository->settings()->ciSystem() !== 'github_actions') {
-            return response()->json(['ok' => true, 'skipped' => 'wrong CI system']);
         }
 
         /** @var string $conclusion */
@@ -371,8 +380,6 @@ class WebhookController extends Controller
             }
         }
 
-        $headSha = (string) $request->input('check_suite.head_sha', '');
-
         if ($task->thread_id !== null) {
             ThreadRepository::query()
                 ->where('thread_id', $task->thread_id)
@@ -380,9 +387,20 @@ class WebhookController extends Controller
                 ->update(['ci_checks' => json_encode(CiCheckDetails::collect($github, $repository->github_full_name, $headSha, $output))]);
         }
 
-        ProcessCIResultJob::dispatch($task, $passed, $output, $headSha !== '' ? $headSha : null);
+        ProcessCIResultJob::dispatch($task, $passed, $output, $headSha);
 
         return response()->json(['ok' => true, 'dispatched' => true]);
+    }
+
+    private function isBranchHead(AppService $github, Repository $repository, string $branch, string $headSha): bool
+    {
+        try {
+            return $github->getBranchHeadSha((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $branch) === $headSha;
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
     }
 
     /**
@@ -463,6 +481,7 @@ class WebhookController extends Controller
     {
         return YakTask::query()
             ->where('branch_name', $branch)
+            ->where('repo', $repository?->slug)
             ->where('answer_only', false)
             ->when(! str_starts_with($branch, 'yak/'), fn (Builder $query) => $query->whereIn('thread_id', $this->threadsContinuing($repository, $branch)));
     }
@@ -558,8 +577,8 @@ class WebhookController extends Controller
 
         $repoFullName = (string) $request->input('repository.full_name');
 
-        if (! app(SiblingFeedbackGate::class)->permits($repoFullName, [...$author, 'id' => (int) ($request->input('sender.id') ?? $author['id'] ?? 0)])) {
-            return response()->json(['ok' => true, 'skipped' => 'commenter lacks write access']);
+        if (! $this->mayStartYak($request, $author)) {
+            return response()->json(['ok' => true, 'skipped' => 'commenter is not allowed to start yak']);
         }
 
         $installationId = (int) config('yak.channels.github.installation_id');
@@ -685,7 +704,7 @@ class WebhookController extends Controller
 
         $repo = $this->resolveRepositoryFromPayload($request);
 
-        if ($repo !== null && $repo->is_active) {
+        if ($repo !== null && $repo->is_active && ! $repo->opensFromFork((array) $request->input('pull_request', []))) {
             RunConfigCheckJob::dispatch(
                 $repo->id,
                 (int) $request->input('pull_request.number'),
@@ -698,7 +717,7 @@ class WebhookController extends Controller
     {
         $repo = $this->resolveRepositoryFromPayload($request);
 
-        if ($repo === null || ! $repo->deployments_enabled) {
+        if ($repo === null || ! $repo->deployments_enabled || $repo->opensFromFork((array) $request->input('pull_request', []))) {
             return;
         }
 
@@ -719,15 +738,11 @@ class WebhookController extends Controller
             $sha = (string) $request->input('pull_request.head.sha');
             $prNumber = (int) $request->input('pull_request.number');
 
-            $headRepository = (string) $request->input('pull_request.head.repo.full_name', '');
-
-            // A deleted fork sends no head repo; the sentinel keeps it unlinked.
             $deployment = app(BranchDeploymentProvisioner::class)->provision(
                 $repo,
                 $branch,
                 $prNumber,
-                $headRepository !== '' ? $headRepository : 'unknown/unknown',
-                $sha,
+                headSha: $sha,
             );
             $deployment->update([
                 'pr_number' => $prNumber,
@@ -860,8 +875,18 @@ class WebhookController extends Controller
             return false;
         }
 
-        return (string) ($commenter['login'] ?? '') === (string) $request->input('issue.user.login', '')
-            || in_array((string) $request->input('comment.author_association', ''), ['OWNER', 'MEMBER', 'COLLABORATOR'], true);
+        return $this->mayStartYak($request, $commenter);
+    }
+
+    /**
+     * Whether the person behind a comment or review may start or steer Yak:
+     * a linked Yak user or someone with write access to the repository.
+     *
+     * @param  array<string, mixed>  $user  the `user` object of the comment or review, or the webhook `sender`
+     */
+    private function mayStartYak(Request $request, array $user): bool
+    {
+        return app(AllowedPeople::class)->permits((string) $request->input('repository.full_name', ''), $user);
     }
 
     private function handleReviewThread(Request $request, AppService $github): JsonResponse
@@ -875,6 +900,10 @@ class WebhookController extends Controller
 
         if ($repository === null || ! $repository->is_active) {
             return response()->json(['ok' => true, 'skipped' => 'repo not found']);
+        }
+
+        if (! $this->mayStartYak($request, (array) $request->input('sender', []))) {
+            return response()->json(['ok' => true, 'skipped' => 'resolver is not allowed to start yak']);
         }
 
         $yakCommentIds = PrReviewComment::query()
@@ -985,6 +1014,10 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'no yak prefix']);
         }
 
+        if (! $this->mayStartYak($request, $author)) {
+            return response()->json(['ok' => true, 'skipped' => 'commenter is not allowed to start yak']);
+        }
+
         HandlePullRequestSummonJob::dispatch(
             repoFullName: (string) $request->input('repository.full_name', ''),
             prNumber: (int) $request->input('issue.number'),
@@ -1043,6 +1076,10 @@ class WebhookController extends Controller
 
         if ($routed !== null) {
             return $this->handleSiblingFeedback($request, $github, $routed, $review, isReview: true, isReviewComment: false);
+        }
+
+        if (! $this->mayStartYak($request, $reviewer)) {
+            return response()->json(['ok' => true, 'skipped' => 'reviewer is not allowed to start yak']);
         }
 
         $prUrl = (string) $request->input('pull_request.html_url', '');
@@ -1110,6 +1147,10 @@ class WebhookController extends Controller
 
         if ($task === null) {
             return response()->json(['ok' => true, 'skipped' => 'no yak task for pr']);
+        }
+
+        if (! $this->mayStartYak($request, $author)) {
+            return response()->json(['ok' => true, 'skipped' => 'commenter is not allowed to start yak']);
         }
 
         $installationId = (int) config('yak.channels.github.installation_id');

@@ -40,7 +40,7 @@ it('pull_request.opened on a deployments-enabled repo dispatches DeployBranchJob
             'html_url' => 'https://github.com/example-org/example-repo/pull/42',
             'number' => 42, 'title' => '', 'body' => '', 'draft' => false,
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234'],
+            'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234', 'repo' => ['full_name' => 'example-org/example-repo']],
             'base' => ['ref' => 'main', 'sha' => 'base'],
             'state' => 'open',
         ],
@@ -74,7 +74,7 @@ it('pull_request.opened on a deployments-disabled repo is a deployment no-op', f
             'html_url' => 'https://github.com/example-org/example-repo/pull/1',
             'number' => 1, 'title' => '', 'body' => '', 'draft' => false,
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'abc'],
+            'head' => ['ref' => 'feat/x', 'sha' => 'abc', 'repo' => ['full_name' => 'example-org/example-repo']],
             'base' => ['ref' => 'main', 'sha' => 'b'],
             'state' => 'open',
         ],
@@ -131,7 +131,7 @@ it('pull_request.closed dispatches DestroyDeploymentJob', function () {
             'html_url' => 'https://github.com/example-org/example-repo/pull/1',
             'number' => 1, 'state' => 'closed', 'merged' => false, 'draft' => false,
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'abc'],
+            'head' => ['ref' => 'feat/x', 'sha' => 'abc', 'repo' => ['full_name' => 'example-org/example-repo']],
             'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
         'repository' => ['full_name' => 'example-org/example-repo'],
@@ -165,7 +165,7 @@ it('pull_request.closed during a teardown records the closed state without queui
             'html_url' => 'https://github.com/example-org/example-repo/pull/1',
             'number' => 1, 'state' => 'closed', 'merged' => false, 'draft' => false,
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'abc'],
+            'head' => ['ref' => 'feat/x', 'sha' => 'abc', 'repo' => ['full_name' => 'example-org/example-repo']],
             'base' => ['ref' => 'main', 'sha' => 'b'],
         ],
         'repository' => ['full_name' => 'example-org/example-repo'],
@@ -241,7 +241,7 @@ it('skips deployment when repo has no versioned template (current_template_versi
             'html_url' => 'https://github.com/example-org/example-repo/pull/99',
             'number' => 99, 'title' => '', 'body' => '', 'draft' => false,
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/needs-setup', 'sha' => 'abc'],
+            'head' => ['ref' => 'feat/needs-setup', 'sha' => 'abc', 'repo' => ['full_name' => 'example-org/example-repo']],
             'base' => ['ref' => 'main', 'sha' => 'b'],
             'state' => 'open',
         ],
@@ -257,3 +257,37 @@ it('skips deployment when repo has no versioned template (current_template_versi
     Bus::assertNotDispatched(DeployBranchJob::class);
     $this->assertDatabaseCount('branch_deployments', 0);
 });
+
+it('a fork pull request with the branch name of a live deployment leaves it untouched', function (string $action) {
+    $repo = Repository::factory()->create([
+        'slug' => 'example-org/example-repo',
+        'is_active' => true,
+        'deployments_enabled' => true,
+        'current_template_version' => 1,
+    ]);
+    $deployment = BranchDeployment::factory()->for($repo)->running()->create(['branch_name' => 'feat/x', 'pr_state' => 'open']);
+
+    $payload = [
+        'action' => $action,
+        'number' => 2,
+        'pull_request' => [
+            'html_url' => 'https://github.com/example-org/example-repo/pull/2',
+            'number' => 2, 'state' => 'open', 'merged' => false, 'draft' => false,
+            'user' => ['login' => 'dev'],
+            'head' => ['ref' => 'feat/x', 'sha' => 'fork-sha', 'repo' => ['full_name' => 'someone/example-repo']],
+            'base' => ['ref' => 'main', 'sha' => 'b'],
+        ],
+        'repository' => ['full_name' => 'example-org/example-repo'],
+    ];
+
+    $this->postJson('/webhooks/ci/github', $payload, [
+        'X-GitHub-Event' => 'pull_request',
+        'X-Hub-Signature-256' => signGitHubWebhook(json_encode($payload)),
+    ])->assertOk();
+
+    Bus::assertNotDispatched(DeployBranchJob::class);
+    Bus::assertNotDispatched(UpdateDeploymentJob::class);
+    Bus::assertNotDispatched(DestroyDeploymentJob::class);
+    expect($deployment->fresh()->pr_state)->toBe('open')
+        ->and(BranchDeployment::count())->toBe(1);
+})->with(['opened', 'reopened', 'synchronize', 'closed']);

@@ -46,10 +46,11 @@ function repoFanOutChild(Thread $root, string $repo, int $number, string $name):
 }
 
 it('starts a turn in the child, not the parent, for a comment on a child pull request', function () {
+    linkGitHubPerson();
     $payload = [
         'action' => 'created',
         'issue' => ['number' => 9, 'pull_request' => ['html_url' => 'https://github.com/acme-web/pull/9']],
-        'comment' => ['id' => 5, 'body' => '/yak tighten the copy', 'user' => ['login' => 'sam', 'type' => 'User']],
+        'comment' => ['id' => 5, 'body' => '/yak tighten the copy', 'user' => ['login' => 'sam', 'id' => TEST_GITHUB_PERSON_ID, 'type' => 'User']],
         'repository' => ['full_name' => 'acme/web'],
     ];
     YakTask::query()->where('thread_id', $this->web->id)->update(['pr_url' => 'https://github.com/acme-web/pull/9']);

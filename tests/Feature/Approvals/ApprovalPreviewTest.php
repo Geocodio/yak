@@ -24,7 +24,7 @@ function previewPullRequest(int $number = 7, string $sha = 'sha7', array $overri
 {
     return array_replace_recursive([
         'number' => $number, 'title' => "PR {$number}", 'html_url' => "https://github.com/acme/api/pull/{$number}",
-        'state' => 'open', 'draft' => false, 'auto_merge' => null, 'changed_files' => 1, 'user' => ['login' => 'alice'],
+        'state' => 'open', 'draft' => false, 'auto_merge' => null, 'changed_files' => 1, 'user' => ['login' => 'alice', 'id' => TEST_GITHUB_PERSON_ID],
         'head' => ['sha' => $sha, 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'repo' => ['full_name' => 'acme/api']],
     ], $overrides);
 }
@@ -278,6 +278,7 @@ it('refuses to review a closed pull request', function () {
 
 it('requests a review through the same path as the review-open-prs action and dispatches it', function () {
     Queue::fake();
+    linkGitHubPerson();
     $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest(7, 'sha7', ['head' => ['ref' => 'feature'], 'base' => ['sha' => 'base'], 'html_url' => 'https://github.com/acme/api/pull/7']));
     $user = User::factory()->create();
 

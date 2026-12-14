@@ -298,6 +298,7 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 12345);
+    linkGitHubPerson();
 
     $task = YakTask::factory()->create([
         'mode' => TaskMode::Review,
@@ -314,9 +315,9 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
         ]),
         '*' => Http::response([
             'number' => 7,
-            'head' => ['sha' => 'abc123', 'ref' => 'feature/x'],
+            'head' => ['sha' => 'abc123', 'ref' => 'feature/x', 'repo' => ['full_name' => 'acme/api']],
             'base' => ['sha' => 'def456', 'ref' => 'main'],
-            'user' => ['login' => 'octocat'],
+            'user' => ['login' => 'octocat', 'id' => TEST_GITHUB_PERSON_ID],
             'title' => 'A PR',
             'body' => 'Body',
         ]),

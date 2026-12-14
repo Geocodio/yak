@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     config()->set('yak.channels.github.installation_id', 12345);
     config()->set('yak.channels.github.app_bot_login', 'yak-bot[bot]');
     config()->set('yak.pr_review.self_review_enabled', false);
@@ -57,7 +59,7 @@ test('review open prs enqueues retroactive review tasks', function () {
     $github = mock(GitHubAppService::class);
     $github->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
     $github->shouldReceive('listOpenPullRequests')->andReturn([
-        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria'], 'head' => ['ref' => 'h', 'sha' => 's1'], 'base' => ['ref' => 'main', 'sha' => 'b1']],
+        ['number' => 1, 'html_url' => 'u1', 'title' => '', 'body' => '', 'draft' => false, 'user' => ['login' => 'maria', 'id' => TEST_GITHUB_PERSON_ID], 'head' => ['ref' => 'h', 'sha' => 's1', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b1']],
     ]);
     app()->instance(GitHubAppService::class, $github);
 
@@ -88,8 +90,8 @@ function fakeOpenPulls(array $pulls): void
         'title' => '',
         'body' => '',
         'draft' => $pull['draft'] ?? false,
-        'user' => ['login' => $pull['author'] ?? 'maria'],
-        'head' => ['ref' => 'h', 'sha' => "s{$pull['number']}"],
+        'user' => ['login' => $pull['author'] ?? 'maria', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['ref' => 'h', 'sha' => "s{$pull['number']}", 'repo' => ['full_name' => 'acme/planner']],
         'base' => ['ref' => 'main', 'sha' => 'b'],
     ], $pulls));
     app()->instance(GitHubAppService::class, $github);
@@ -124,6 +126,6 @@ test('review open prs says what happened for each case', function (array $pulls,
     'queued and already reviewing' => [[['number' => 1], ['number' => 2], ['number' => 3], ['number' => 4]], [4], 'Queued reviews for 3 open PRs. 1 more is already being reviewed.', true],
     'queued only' => [[['number' => 1], ['number' => 2], ['number' => 3]], [], 'Queued reviews for 3 open PRs.', true],
     'one queued' => [[['number' => 1]], [], 'Queued a review for 1 open PR.', true],
-    'nothing reviewable' => [[['number' => 1, 'draft' => true], ['number' => 2, 'author' => 'yak-bot[bot]']], [], 'No PRs to review. 2 open PRs are drafts or opened by Yak.', false],
+    'nothing reviewable' => [[['number' => 1, 'draft' => true], ['number' => 2, 'author' => 'yak-bot[bot]']], [], 'No PRs to review. 2 open PRs are drafts, forks or opened by Yak.', false],
     'no open prs' => [[], [], 'Acme/planner has no open pull requests.', false],
 ]);

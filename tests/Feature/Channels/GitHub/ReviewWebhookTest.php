@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     config()->set('yak.channels.github', [
         'app_id' => '123',
         'private_key' => 'key',
@@ -47,7 +49,7 @@ function postReview(array $overrides = []): TestResponse
             'id' => 500,
             'state' => 'commented',
             'body' => 'A few thoughts.',
-            'user' => ['login' => 'alice'],
+            'user' => ['login' => 'alice', 'id' => TEST_GITHUB_PERSON_ID],
         ],
         'pull_request' => [
             'number' => 9,
@@ -121,7 +123,7 @@ it('skips a review from any bot account, regardless of login', function () {
 it('skips a review from the bot login without its [bot] suffix', function () {
     reviewedYakTask();
 
-    postReview(['review' => ['user' => ['login' => 'yak-bot']]])
+    postReview(['review' => ['user' => ['login' => 'yak-bot', 'id' => TEST_GITHUB_PERSON_ID]]])
         ->assertOk()->assertJsonPath('skipped', 'yak authored review');
 
     Bus::assertNotDispatched(TriageReviewJob::class);

@@ -58,7 +58,7 @@ function fakeSiblingPermission(string $login, int $status, array $body = []): vo
 {
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
-        "api.github.com/repos/acme/web/collaborators/{$login}/permission" => Http::response($body, $status),
+        "api.github.com/repos/*/collaborators/{$login}/permission" => Http::response($body, $status),
         'api.github.com/*' => Http::response([], 200),
     ]);
 }
@@ -96,7 +96,7 @@ beforeEach(function () {
 it('starts nothing for an outsider on any sibling feedback shape', function (string $shape) {
     fakeSiblingPermission('sam', 200, ['role_name' => 'read', 'user' => ['permissions' => ['push' => false]]]);
 
-    sendSiblingGitHub(siblingEvent($shape), siblingFeedbackPayload($shape))->assertOk()->assertJson(['skipped' => 'commenter lacks write access']);
+    sendSiblingGitHub(siblingEvent($shape), siblingFeedbackPayload($shape))->assertOk()->assertJson(['skipped' => 'commenter is not allowed to start yak']);
 
     Queue::assertNotPushed(StartRepositoryTurnJob::class);
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/reactions') || str_contains($request->url(), '/comments'));
@@ -171,7 +171,7 @@ it('checks again when the same login has a different user id', function () {
     ]);
 
     sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 1001))->assertOk()->assertJson(['dispatched' => true]);
-    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 2002))->assertOk()->assertJson(['skipped' => 'commenter lacks write access']);
+    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 2002))->assertOk()->assertJson(['skipped' => 'commenter is not allowed to start yak']);
 
     expect(siblingPermissionRequests())->toBe(2);
 });
@@ -181,7 +181,7 @@ it('is false without a numeric user id', function () {
 
     $payload = siblingFeedbackPayload('comment', userId: 0);
 
-    sendSiblingGitHub('issue_comment', $payload)->assertOk()->assertJson(['skipped' => 'commenter lacks write access']);
+    sendSiblingGitHub('issue_comment', $payload)->assertOk()->assertJson(['skipped' => 'commenter is not allowed to start yak']);
 
     expect(siblingPermissionRequests())->toBe(0);
 });

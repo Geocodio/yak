@@ -91,6 +91,8 @@ it('hears the CI of a branch that a thread continues, and of no other branch of 
     YakTask::factory()->awaitingCi()->create(['repo' => 'acme/website', 'branch_name' => 'pricing-table', 'targets_external_pr' => true]);
     YakTask::factory()->awaitingCi()->create(['repo' => 'acme/website', 'branch_name' => 'other']);
 
+    confirmBranchHead('acme/website', 'pricing-table', 'abc123');
+
     checkSuiteOn('pricing-table')->assertJson(['dispatched' => true]);
     checkSuiteOn('other')->assertJson(['skipped' => 'not a yak branch']);
 
@@ -102,6 +104,8 @@ it('leaves the CI of an earlier commit alone while the first run works', functio
     Repository::factory()->create(['slug' => 'acme/website', 'ci_system' => 'github_actions']);
     $thread = Thread::factory()->create(['repo' => 'acme/website', 'builds_on_existing_branch' => true]);
     YakTask::factory()->running()->create(['repo' => 'acme/website', 'branch_name' => 'pricing-table', 'thread_id' => $thread->id]);
+
+    confirmBranchHead('acme/website', 'pricing-table', 'abc123');
 
     checkSuiteOn('pricing-table')->assertJson(['skipped' => 'the run has not pushed yet']);
 

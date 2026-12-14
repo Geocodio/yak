@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -17,6 +18,10 @@ class EnqueuePrReview
      */
     public function __invoke(Repository $repository, array $prPayload, string $reviewScope, ?string $incrementalBaseSha = null): ?YakTask
     {
+        if ($this->originSkipReason($repository, $prPayload) !== null) {
+            return null;
+        }
+
         if ($repository->approvalLevel() >= 2) {
             $reviewScope = 'full';
             $incrementalBaseSha = null;
@@ -77,6 +82,29 @@ class EnqueuePrReview
 
         if (! config('yak.pr_review.self_review_enabled') && (string) ($pr['user']['login'] ?? '') === app(AppService::class)->appBotLogin()) {
             return 'yak-authored PR';
+        }
+
+        return $this->originSkipReason($repository, $pr);
+    }
+
+    /**
+     * A pull request is reviewed only when its head is a branch of the base
+     * repository and its author is a bot or a person allowed to start Yak.
+     *
+     * @param  array<string, mixed>  $pr
+     */
+    public function originSkipReason(Repository $repository, array $pr): ?string
+    {
+        if ($repository->opensFromFork($pr)) {
+            return 'pull requests from forks are not reviewed';
+        }
+
+        $author = (array) ($pr['user'] ?? []);
+        $login = (string) ($author['login'] ?? '');
+        $isBot = ($author['type'] ?? null) === 'Bot' || str_ends_with($login, '[bot]');
+
+        if (! $isBot && ! app(AllowedPeople::class)->permits($repository->github_full_name, $author)) {
+            return 'the author is not a linked Yak user and has no write access';
         }
 
         return null;

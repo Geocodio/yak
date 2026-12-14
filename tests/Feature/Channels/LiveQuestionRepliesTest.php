@@ -96,7 +96,7 @@ it('answers a live question from a Linear comment and tells the session when it 
         'action' => 'prompted',
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-live'],
-        'agentActivity' => ['content' => ['body' => 'Contacts first']],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'Contacts first']],
     ]);
 
     $this->call('POST', '/webhooks/linear', content: $body, server: [

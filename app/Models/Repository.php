@@ -286,6 +286,31 @@ class Repository extends Model
     }
 
     /**
+     * Whether a pull request payload comes from a head repository other than
+     * this one, by repository id when the payload carries both and by name otherwise.
+     * A pull request without a head repository (a deleted fork) counts as a fork.
+     *
+     * @param  array<string, mixed>  $pullRequest
+     */
+    public function opensFromFork(array $pullRequest): bool
+    {
+        $headRepository = (string) data_get($pullRequest, 'head.repo.full_name', '');
+
+        if ($headRepository === '') {
+            return true;
+        }
+
+        $headId = (int) data_get($pullRequest, 'head.repo.id', 0);
+        $baseId = (int) data_get($pullRequest, 'base.repo.id', 0);
+
+        if ($headId > 0 && $baseId > 0) {
+            return $headId !== $baseId;
+        }
+
+        return strcasecmp($headRepository, (string) $this->github_full_name) !== 0;
+    }
+
+    /**
      * Map an internal repo slug to that repository's current GitHub name.
      *
      * For the call sites that only carry a slug string (`tasks.repo`,

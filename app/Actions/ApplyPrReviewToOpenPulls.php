@@ -13,7 +13,7 @@ use App\Models\Repository;
 class ApplyPrReviewToOpenPulls
 {
     /**
-     * `skipped` counts drafts and pull requests opened by Yak; `alreadyReviewing` counts those that have a review queued or running at the same head.
+     * `skipped` counts drafts, pull requests opened by Yak, pull requests from forks and pull requests from people who may not start Yak; `alreadyReviewing` counts those that have a review queued or running at the same head.
      *
      * @return Outcome
      */
@@ -30,7 +30,8 @@ class ApplyPrReviewToOpenPulls
         $skipped = 0;
 
         foreach ($prs as $pr) {
-            if ((bool) ($pr['draft'] ?? false) || (string) ($pr['user']['login'] ?? '') === $yakBot) {
+            if ((bool) ($pr['draft'] ?? false) || (string) ($pr['user']['login'] ?? '') === $yakBot
+                || app(EnqueuePrReview::class)->originSkipReason($repository, $pr) !== null) {
                 $skipped++;
 
                 continue;

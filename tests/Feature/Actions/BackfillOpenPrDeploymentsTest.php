@@ -35,6 +35,7 @@ function pr(string $ref, string $sha, int $number, bool $draft = false, string $
 function eligibleRepo(): Repository
 {
     return Repository::factory()->create([
+        'github_full_name' => 'acme/widgets',
         'deployments_enabled' => true,
         'setup_status' => 'ready',
         'current_template_version' => 1,
@@ -140,4 +141,14 @@ it('leaves a fork pull request deployment unlinked', function () {
     app(BackfillOpenPrDeployments::class)($repo);
 
     expect(BranchDeployment::withoutGlobalScopes()->where('branch_name', 'feature-fork')->value('yak_task_id'))->toBeNull();
+});
+
+it('creates no deployment for a fork pull request', function () {
+    $repo = eligibleRepo();
+    fakeGitHubReturning([pr('feature-fork', 'abc123', 9, repo: 'forker/widgets')]);
+
+    $created = app(BackfillOpenPrDeployments::class)($repo);
+
+    expect($created)->toBe(0)
+        ->and(BranchDeployment::withoutGlobalScopes()->count())->toBe(0);
 });

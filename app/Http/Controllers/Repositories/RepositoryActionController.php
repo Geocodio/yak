@@ -75,7 +75,7 @@ class RepositoryActionController extends Controller
             $queued > 0 && $already > 0 => "{$queuedSentence} {$already} more " . ($already === 1 ? 'is' : 'are') . ' already being reviewed.',
             $queued > 0 => $queuedSentence,
             $already > 0 => self::openPrs($already) . ($already === 1 ? ' is' : ' are') . ' already being reviewed. Nothing new to queue.',
-            default => 'No PRs to review. ' . self::openPrs($skipped) . ($skipped === 1 ? ' is a draft or opened by Yak.' : ' are drafts or opened by Yak.'),
+            default => 'No PRs to review. ' . self::openPrs($skipped) . ($skipped === 1 ? ' is a draft, a fork or opened by Yak.' : ' are drafts, forks or opened by Yak.'),
         });
 
         if ($queued + $already > 0) {

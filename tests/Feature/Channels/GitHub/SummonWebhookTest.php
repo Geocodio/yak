@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     config()->set('yak.channels.github', [
         'app_id' => '123',
         'private_key' => 'key',
@@ -49,7 +51,7 @@ function postSummonReview(array $overrides = []): TestResponse
             'id' => 500,
             'state' => 'commented',
             'body' => 'A few thoughts.',
-            'user' => ['login' => 'michael'],
+            'user' => ['login' => 'michael', 'id' => TEST_GITHUB_PERSON_ID],
         ],
         'pull_request' => [
             'number' => 9,
@@ -76,7 +78,7 @@ function postSummonIssueComment(string $body): TestResponse
         ],
         'comment' => [
             'id' => 42,
-            'user' => ['login' => 'michael'],
+            'user' => ['login' => 'michael', 'id' => TEST_GITHUB_PERSON_ID],
             'body' => $body,
         ],
         'repository' => ['full_name' => 'acme/web'],

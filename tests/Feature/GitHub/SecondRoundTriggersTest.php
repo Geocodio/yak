@@ -21,13 +21,14 @@ function roundPullRequest(string $headSha = 'sha-new'): array
         'state' => 'open',
         'html_url' => ROUND_PR_URL,
         'title' => 'Change',
-        'user' => ['login' => 'dev'],
-        'head' => ['sha' => $headSha, 'ref' => 'feature'],
+        'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['sha' => $headSha, 'ref' => 'feature', 'repo' => ['full_name' => 'acme/app']],
         'base' => ['sha' => 'base-sha', 'ref' => 'main'],
     ];
 }
 
 beforeEach(function () {
+    linkGitHubPerson();
     configureFakeGitHubApp();
     config()->set('yak.channels.github.webhook_secret', 'secret');
     config()->set('yak.channels.github.installation_id', 12345);
@@ -56,6 +57,8 @@ function fakeRoundGitHub(array $threads = [], string $headSha = 'sha-new', array
     Http::fake(gitHubTokenFake() + [
         'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => $threads]]]]]),
         'api.github.com/repos/acme/app/pulls/7' => Http::response(roundPullRequest($headSha)),
+        'api.github.com/repos/acme/app/collaborators/writer/permission' => Http::response(['role_name' => 'write', 'user' => ['id' => 3003]]),
+        'api.github.com/repos/acme/app/collaborators/*/permission' => Http::response(['role_name' => 'read'], 200),
         'api.github.com/repos/acme/app/commits/*/check-runs*' => Http::response(['check_runs' => $checkRuns]),
         'api.github.com/*' => Http::response([]),
     ]);
@@ -81,9 +84,9 @@ function thread(bool $resolved, int $commentId): array
     return ['id' => "t{$commentId}", 'isResolved' => $resolved, 'comments' => ['nodes' => [['databaseId' => $commentId]]]];
 }
 
-function resolveThread(): void
+function resolveThread(int $resolverId = TEST_GITHUB_PERSON_ID): void
 {
-    postRoundEvent('pull_request_review_thread', ['action' => 'resolved', 'pull_request' => roundPullRequest()]);
+    postRoundEvent('pull_request_review_thread', ['action' => 'resolved', 'pull_request' => roundPullRequest(), 'sender' => ['login' => 'resolver', 'id' => $resolverId]]);
 }
 
 it('starts a review when the last Yak thread is resolved', function () {
@@ -92,6 +95,14 @@ it('starts a review when the last Yak thread is resolved', function () {
     resolveThread();
 
     expect(roundReviews())->toBe(1);
+});
+
+it('starts no review when someone without access resolves the last Yak thread', function () {
+    fakeRoundGitHub([thread(true, 900)]);
+
+    resolveThread(4004);
+
+    expect(roundReviews())->toBe(0);
 });
 
 it('does not start a review while a Yak thread is unresolved', function () {
@@ -108,7 +119,7 @@ it('starts a review on a /yak review comment', function (string $body, int $expe
     postRoundEvent('issue_comment', [
         'action' => 'created',
         'issue' => ['number' => 7, 'user' => ['login' => 'dev'], 'pull_request' => ['html_url' => ROUND_PR_URL]],
-        'comment' => ['body' => $body, 'user' => ['login' => 'dev', 'type' => 'User'], 'author_association' => 'NONE'],
+        'comment' => ['body' => $body, 'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID, 'type' => 'User'], 'author_association' => 'NONE'],
     ]);
 
     expect(roundReviews())->toBe($expected);
@@ -117,21 +128,23 @@ it('starts a review on a /yak review comment', function (string $body, int $expe
     'other text' => ['/yak reviewing this', 0],
 ]);
 
-it('only accepts /yak review from the PR author or a collaborator', function (string $login, string $type, string $association, int $expected) {
+it('only accepts /yak review from a linked Yak user or a writer, not from the PR author alone', function (string $login, int $id, string $type, int $expected) {
     fakeRoundGitHub();
 
     postRoundEvent('issue_comment', [
         'action' => 'created',
-        'issue' => ['number' => 7, 'user' => ['login' => 'dev'], 'pull_request' => ['html_url' => ROUND_PR_URL]],
-        'comment' => ['body' => '/yak review', 'user' => ['login' => $login, 'type' => $type], 'author_association' => $association],
+        'issue' => ['number' => 7, 'user' => ['login' => 'dev', 'id' => 2002], 'pull_request' => ['html_url' => ROUND_PR_URL]],
+        'comment' => ['body' => '/yak review', 'user' => ['login' => $login, 'id' => $id, 'type' => $type], 'author_association' => 'OWNER'],
     ]);
 
     expect(roundReviews())->toBe($expected);
 })->with([
-    'stranger' => ['rando', 'User', 'NONE', 0],
-    'bot' => ['helper[bot]', 'Bot', 'COLLABORATOR', 0],
-    'collaborator' => ['rando', 'User', 'COLLABORATOR', 1],
-    'pr author' => ['dev', 'User', 'NONE', 1],
+    'stranger with read access' => ['rando', 4004, 'User', 0],
+    'pr author without write access' => ['dev', 2002, 'User', 0],
+    'bot' => ['helper[bot]', 5005, 'Bot', 0],
+    'writer' => ['writer', 3003, 'User', 1],
+    'linked Yak user' => ['someone', TEST_GITHUB_PERSON_ID, 'User', 1],
+    'reused login with another id' => ['writer', 9999, 'User', 0],
 ]);
 
 it('starts no second round when the shared review gates refuse the PR', function (string $gate) {
@@ -161,7 +174,7 @@ it('starts a second round for out-of-diff findings that have no comment rows', f
     postRoundEvent('issue_comment', [
         'action' => 'created',
         'issue' => ['number' => 7, 'user' => ['login' => 'dev'], 'pull_request' => ['html_url' => ROUND_PR_URL]],
-        'comment' => ['body' => '/yak review', 'user' => ['login' => 'dev', 'type' => 'User'], 'author_association' => 'NONE'],
+        'comment' => ['body' => '/yak review', 'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID, 'type' => 'User'], 'author_association' => 'NONE'],
     ]);
 
     expect(roundReviews())->toBe(1);

@@ -87,7 +87,15 @@ class PrReviewForPrController extends Controller
                 ->with('error', 'Repository not found.');
         }
 
-        $task = app(EnqueuePrReview::class)->dispatch($repository, $prPayload, 'full');
+        $enqueue = app(EnqueuePrReview::class);
+        $originSkipReason = $enqueue->originSkipReason($repository, $prPayload);
+
+        if ($originSkipReason !== null) {
+            return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber])
+                ->with('error', 'Yak will not review this pull request: ' . $originSkipReason . '.');
+        }
+
+        $task = $enqueue->dispatch($repository, $prPayload, 'full');
 
         if ($task === null) {
             return redirect()->route('pr-reviews.for-pr', [$repoSlug, $prNumber])

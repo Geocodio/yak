@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
+    linkGitHubPerson();
+
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
     openssl_pkey_export($keyPair, $privateKey);
 
@@ -52,8 +54,8 @@ function fakeOpenPr(array $overrides = []): void
         'body' => '',
         'state' => 'open',
         'draft' => false,
-        'user' => ['login' => 'alex'],
-        'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha'],
+        'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['ref' => 'feat/x', 'sha' => 'new-head-sha', 'repo' => ['full_name' => 'acme/api']],
         'base' => ['ref' => 'main', 'sha' => 'base-sha'],
     ], $overrides);
 

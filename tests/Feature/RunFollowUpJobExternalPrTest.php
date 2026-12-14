@@ -20,14 +20,15 @@ use Tests\Support\FakeSandboxManager;
 require_once __DIR__ . '/../Support/FinishTurnHelpers.php';
 
 beforeEach(function () {
+    linkGitHubPerson();
     Queue::fake();
     Process::fake(['*' => Process::result('')]);
     Http::fake([
         'api.github.com/repos/acme/web/pulls/9' => Http::response([
             'html_url' => 'https://github.com/acme/web/pull/9', 'number' => 9, 'state' => 'open', 'draft' => false, 'title' => 'Split warnings',
-            'head' => ['ref' => 'feature/warnings', 'sha' => str_repeat('0', 40)],
+            'head' => ['ref' => 'feature/warnings', 'sha' => str_repeat('0', 40), 'repo' => ['full_name' => 'acme/web']],
             'base' => ['ref' => 'main', 'sha' => str_repeat('b', 40)],
-            'user' => ['login' => 'michael'],
+            'user' => ['login' => 'michael', 'id' => TEST_GITHUB_PERSON_ID],
         ]),
         'api.github.com/*' => Http::response(['id' => 1], 201),
     ]);
