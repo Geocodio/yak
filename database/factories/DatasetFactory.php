@@ -44,10 +44,9 @@ class DatasetFactory extends Factory
 
     public function enabled(): static
     {
-        return $this->state(fn (array $attributes): array => [
-            'enabled_at' => now(),
-            'approved_secret_names' => $attributes['secret_names'] ?? ["S3 store ({$attributes['source_prefix']})"],
-        ]);
+        return $this->state(['enabled_at' => now()])->afterMaking(function (Dataset $dataset): void {
+            $dataset->approved_secret_names ??= $dataset->secret_names ?? ["S3 store ({$dataset->source_prefix})"];
+        });
     }
 
     public function running(): static

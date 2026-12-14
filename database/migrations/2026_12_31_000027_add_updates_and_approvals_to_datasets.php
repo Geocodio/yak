@@ -9,41 +9,50 @@ return new class extends Migration
 {
     /**
      * Datasets that exist before this runs were fetched by hand by an operator, so they count as
-     * enabled and approved. The backfill only runs when the columns are added, never on a second run.
+     * enabled and approved. Every step checks what exists, so a run that stopped half way finishes on the next run.
      */
     public function up(): void
     {
-        if (! Schema::hasColumn('datasets', 'command')) {
-            Schema::table('datasets', function (Blueprint $table): void {
-                $table->string('source_prefix', 500)->nullable()->change();
-                $table->string('version_key', 500)->nullable()->change();
-            });
+        $this->makeSourceColumnsNullable();
 
-            Schema::table('datasets', function (Blueprint $table): void {
-                $table->text('command')->nullable();
-                $table->string('version_file')->nullable();
-                $table->json('secret_names')->nullable();
-                $table->unsignedSmallInteger('check_every_hours')->default(24);
-                $table->timestamp('enabled_at')->nullable();
-                $table->foreignId('enabled_by_user_id')->nullable()->constrained('users')->nullOnDelete();
-                $table->json('approved_secret_names')->nullable();
-                $table->timestamp('checked_at')->nullable();
-                $table->timestamp('next_check_at')->nullable();
-                $table->unsignedSmallInteger('failed_attempts')->default(0);
-                $table->string('pause_reason')->nullable();
-                $table->timestamp('admins_notified_at')->nullable();
-            });
+        $columns = [
+            'command' => fn (Blueprint $table) => $table->text('command')->nullable(),
+            'version_file' => fn (Blueprint $table) => $table->string('version_file')->nullable(),
+            'secret_names' => fn (Blueprint $table) => $table->json('secret_names')->nullable(),
+            'check_every_hours' => fn (Blueprint $table) => $table->unsignedSmallInteger('check_every_hours')->default(24),
+            'enabled_at' => fn (Blueprint $table) => $table->timestamp('enabled_at')->nullable(),
+            'enabled_by_user_id' => fn (Blueprint $table) => $table->foreignId('enabled_by_user_id')->nullable()->constrained('users')->nullOnDelete(),
+            'approved_secret_names' => fn (Blueprint $table) => $table->json('approved_secret_names')->nullable(),
+            'checked_at' => fn (Blueprint $table) => $table->timestamp('checked_at')->nullable(),
+            'next_check_at' => fn (Blueprint $table) => $table->timestamp('next_check_at')->nullable(),
+            'failed_attempts' => fn (Blueprint $table) => $table->unsignedSmallInteger('failed_attempts')->default(0),
+            'pause_reason' => fn (Blueprint $table) => $table->string('pause_reason')->nullable(),
+            'admins_notified_at' => fn (Blueprint $table) => $table->timestamp('admins_notified_at')->nullable(),
+        ];
 
-            foreach (DB::table('datasets')->get(['id', 'source_prefix', 'declared_size_gb', 'size_cap_gb', 'created_at']) as $row) {
-                $names = json_encode(["S3 store ({$row->source_prefix})"]);
-
-                DB::table('datasets')->where('id', $row->id)->update([
-                    'enabled_at' => $row->created_at,
-                    'secret_names' => $names,
-                    'approved_secret_names' => $names,
-                    'size_cap_gb' => $row->size_cap_gb ?? $row->declared_size_gb,
-                ]);
+        foreach ($columns as $column => $add) {
+            if (! Schema::hasColumn('datasets', $column)) {
+                Schema::table('datasets', $add);
             }
+        }
+
+        // A row with no enabled_at, secret_names and approved_secret_names that still has a source prefix
+        // predates this migration. Code that creates or syncs a row always writes secret_names, so a row
+        // that was declared but not approved is never mistaken for one.
+        $rows = DB::table('datasets')
+            ->whereNull('enabled_at')->whereNull('secret_names')->whereNull('approved_secret_names')
+            ->whereNotNull('source_prefix')
+            ->get(['id', 'source_prefix', 'declared_size_gb', 'size_cap_gb', 'created_at']);
+
+        foreach ($rows as $row) {
+            $names = json_encode(["S3 store ({$row->source_prefix})"], JSON_UNESCAPED_SLASHES);
+
+            DB::table('datasets')->where('id', $row->id)->update([
+                'enabled_at' => $row->created_at ?? now(),
+                'secret_names' => $names,
+                'approved_secret_names' => $names,
+                'size_cap_gb' => $row->size_cap_gb ?? $row->declared_size_gb,
+            ]);
         }
 
         if (! Schema::hasColumn('dataset_versions', 'held_versions')) {
@@ -102,6 +111,18 @@ return new class extends Migration
             Schema::table('datasets', function (Blueprint $table): void {
                 $table->string('source_prefix', 500)->nullable(false)->change();
                 $table->string('version_key', 500)->nullable(false)->change();
+            });
+        }
+    }
+
+    private function makeSourceColumnsNullable(): void
+    {
+        $isNullable = fn (string $column): bool => collect(Schema::getColumns('datasets'))->firstWhere('name', $column)['nullable'];
+
+        if (! $isNullable('source_prefix') || ! $isNullable('version_key')) {
+            Schema::table('datasets', function (Blueprint $table): void {
+                $table->string('source_prefix', 500)->nullable()->change();
+                $table->string('version_key', 500)->nullable()->change();
             });
         }
     }

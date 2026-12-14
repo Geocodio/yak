@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Datasets\DatasetConfig;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 it('creates a dataset with versions and clones through factories', function () {
     $dataset = Dataset::factory()->for(Repository::factory())->create();
@@ -69,12 +70,31 @@ it('applies the migration twice without enabling an unapproved dataset', functio
     expect($dataset->refresh()->enabled_at)->toBeNull()->and($dataset->size_cap_gb)->toBeNull();
 });
 
+it('finishes a migration that stopped half way and leaves declared rows alone', function () {
+    $migration = require database_path('migrations/2026_12_31_000027_add_updates_and_approvals_to_datasets.php');
+    $dataset = Dataset::factory()->create(['source_prefix' => 'data/acme']);
+    $declared = Dataset::factory()->command()->create();
+    DB::table('datasets')->where('id', $dataset->id)->update(['enabled_at' => null, 'secret_names' => null, 'approved_secret_names' => null, 'created_at' => null]);
+    Schema::table('datasets', fn ($table) => $table->dropColumn('pause_reason'));
+
+    $migration->up();
+
+    expect(Schema::hasColumn('datasets', 'pause_reason'))->toBeTrue()
+        ->and($dataset->refresh()->approved_secret_names)->toBe(['S3 store (data/acme)'])
+        ->and($dataset->enabled_at)->not->toBeNull()
+        ->and(DB::table('datasets')->where('id', $dataset->id)->value('secret_names'))->toBe('["S3 store (data/acme)"]')
+        ->and($declared->refresh()->enabled_at)->toBeNull();
+});
+
 it('needs approval until enabled', function () {
     $dataset = Dataset::factory()->command()->create();
     expect($dataset->needsApproval(datasetConfig()))->toBeTrue();
 });
 
 it('needs approval for each reason only', function () {
+    expect(Dataset::factory()->enabled()->command()->create()->approved_secret_names)->toBe(['DATA_TOKEN'])
+        ->and(Dataset::factory()->command()->enabled()->create()->approved_secret_names)->toBe(['DATA_TOKEN']);
+
     $dataset = Dataset::factory()->command()->enabled()->create([
         'approved_secret_names' => ['OTHER', 'DATA_TOKEN'], 'size_cap_gb' => 10,
     ]);
