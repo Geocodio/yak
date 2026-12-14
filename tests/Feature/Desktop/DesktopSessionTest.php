@@ -350,7 +350,7 @@ it('refuses what hands out access that outlives the Mac, only in a Mac session',
 
     asDesktopWebView();
     $this->{$method}($uri, [])->assertForbidden();
-    expect((string) file_get_contents($file))->toContain('desktop_session.refused')->toContain('"route"');
+    expect((string) file_get_contents($file))->toContain('desktop_session.action_refused')->toContain('"route"');
 
     $this->flushSession();
     app('auth')->forgetGuards();
@@ -400,7 +400,7 @@ it('refuses a changed sign-in email in a Mac session and keeps the database as i
     $this->patch('/settings/profile', ['name' => $user->name, 'email' => 'someone-else@example.test'])->assertForbidden()->assertSee(EnsureNotDesktopSession::MESSAGE);
 
     expect($user->fresh()->email)->toBe($user->email)
-        ->and((string) file_get_contents($file))->toContain('desktop_session.refused')->toContain('profile.update');
+        ->and((string) file_get_contents($file))->toContain('desktop_session.action_refused')->toContain('profile.update');
 });
 
 it('refuses the same sign-in email in another letter case in a Mac session', function () {

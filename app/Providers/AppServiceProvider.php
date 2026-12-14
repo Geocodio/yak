@@ -240,6 +240,12 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by($device instanceof Device ? 'search:user:' . $device->user_id : 'search-ip:' . $request->ip());
         });
 
+        RateLimiter::for('app-existing-work', function (Request $request): Limit {
+            $device = $request->attributes->get('device');
+
+            return Limit::perMinute(60)->by($device instanceof Device ? 'existing-work:device:' . $device->id : 'existing-work-ip:' . $request->ip());
+        });
+
         RateLimiter::for('app-embed-redeem', fn (Request $request): Limit => Limit::perMinute(30)->by('embed-redeem:' . $request->ip()));
 
         RateLimiter::for('app-desktop-redeem', fn (Request $request): Limit => Limit::perMinute(30)->by('desktop-redeem:' . $request->ip()));

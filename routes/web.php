@@ -639,7 +639,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
         Route::get('threads', AppThreadListController::class)->name('app.threads.index');
         Route::get('threads/new', [AppNewThreadController::class, 'create'])->name('app.threads.new');
         Route::get('threads/new/repository-access', RepositoryAccessController::class)->middleware('throttle:30,1')->name('app.threads.repository-access');
-        Route::get('threads/new/existing-work', [ExistingWorkController::class, 'index'])->middleware('throttle:60,1')->name('app.threads.existing-work');
+        Route::get('threads/new/existing-work', [ExistingWorkController::class, 'index'])->middleware('throttle:app-existing-work')->name('app.threads.existing-work');
         Route::post('threads', [AppNewThreadController::class, 'store'])->name('app.threads.store');
         Route::get('threads/{thread}', [AppThreadController::class, 'show'])->name('app.threads.show');
         Route::post('threads/{thread}/messages', [AppThreadMessageController::class, 'store'])->name('app.threads.messages.store');

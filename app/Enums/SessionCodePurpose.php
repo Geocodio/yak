@@ -38,7 +38,7 @@ enum SessionCodePurpose: string
     }
 
     /**
-     * Embed keeps its first key prefix so a code minted during a deployment still works.
+     * Each purpose has its own key space, so a code of one purpose is unknown to the other.
      */
     public function cacheKeyPrefix(): string
     {
