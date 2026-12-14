@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Agents\ClaudeCodeOutputParser;
 use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\FollowUpSummaryParser;
+use App\Services\WorkSummaryParser;
 use App\Support\Markdown;
 use App\Support\ReplyTrailers;
 
@@ -131,7 +132,7 @@ class ThreadEventProjector
      */
     private static function holdsMachineMarkup(string $text): bool
     {
-        return self::hasInternalLines($text) || str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:') || ReplyTrailers::holds($text) || FollowUpSummaryParser::isSummary($text);
+        return self::hasInternalLines($text) || str_contains($text, '```ci_diagnosis') || str_contains($text, 'CI-FAILURE-OUTCOME:') || ReplyTrailers::holds($text) || FollowUpSummaryParser::isSummary($text) || WorkSummaryParser::isSummary($text);
     }
 
     /**
@@ -147,12 +148,23 @@ class ThreadEventProjector
 
     /**
      * A follow-up run's summary split for the run summary card: each change, each reply to a review comment
-     * by the comment's id, and the rewritten PR description, under a `summary` key. Empty for any other text.
+     * by the comment's id, and the rewritten PR description, under a `summary` key. The closing
+     * summary of work without a pull request goes under a `workSummary` key. Empty for any other text.
      *
-     * @return array{summary?: array{changes: list<string>, introHtml: string, replies: list<array{commentId: int, html: string}>, descriptionHtml: string|null}}
+     * @return array{summary?: array{changes: list<string>, introHtml: string, replies: list<array{commentId: int, html: string}>, descriptionHtml: string|null}, workSummary?: array{summaryHtml: string, checks: list<string>, restHtml: string}}
      */
     private static function summary(string $text): array
     {
+        if (WorkSummaryParser::isSummary($text)) {
+            $work = WorkSummaryParser::parse($text);
+
+            return ['workSummary' => [
+                'summaryHtml' => Markdown::toHtml($work['summary']),
+                'checks' => array_map(fn (string $item): string => Markdown::toHtml($item), $work['checks']),
+                'restHtml' => Markdown::toHtml($work['rest']),
+            ]];
+        }
+
         if (! FollowUpSummaryParser::isSummary($text)) {
             return [];
         }

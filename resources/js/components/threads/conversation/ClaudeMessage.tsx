@@ -5,6 +5,7 @@ import { Prose } from '@/components/Prose';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { Timestamp } from './Timestamp';
 import { RunSummaryCard } from '@/components/threads/conversation/RunSummaryCard';
+import { WorkSummaryCard } from '@/components/threads/conversation/WorkSummaryCard';
 import type { PersonRef } from '@/types/people';
 import type { ConversationItem } from './conversationItem';
 import { plainText, replyLine, splitReply } from './foldConversation';
@@ -40,7 +41,7 @@ export function ClaudeMessage({ onToggle, ...props }: MessageProps & { onToggle?
         wasToggled.current = true;
         onToggle?.();
     };
-    const conclusion = useMemo(() => (item.fold === 'conclusion' && !item.summary && item.html ? splitReply(item.html) : null), [item.fold, item.summary, item.html]);
+    const conclusion = useMemo(() => (item.fold === 'conclusion' && !item.summary && !item.workSummary && item.html ? splitReply(item.html) : null), [item.fold, item.summary, item.workSummary, item.html]);
 
     if (item.fold === 'line' && !isOpen) {
         return (
@@ -116,6 +117,8 @@ function Message({ item, modelLabels = {}, requester = null, showsModel = true, 
                 {/* A streaming text block always renders as Prose, so it never shows raw Markdown at a smaller size first. */}
                 {item.summary && streamedHtml === null ? (
                     <RunSummaryCard summary={item.summary} />
+                ) : item.workSummary && streamedHtml === null ? (
+                    <WorkSummaryCard summary={item.workSummary} />
                 ) : html || streamedHtml !== null ? (
                     <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
                 ) : (

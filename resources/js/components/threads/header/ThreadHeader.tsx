@@ -76,10 +76,10 @@ const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, board, openQuestions, question } = page;
     const parent = breadcrumbParent(thread, stackParent);
-    // The parts that still get a pull request; a part that ended without one is not missing it.
-    const missingPullRequests = board === null || !(board.isPlan || familyPullRequests.length > 0) ? 0 : board.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)).length;
+    // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
+    const withoutPullRequest = board?.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)) ?? [];
     // A sub-thread shows its own pull request; the whole family stands on the main thread.
-    const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + missingPullRequests > 1;
+    const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + withoutPullRequest.length > 1;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
@@ -299,7 +299,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
-                {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} missingCount={missingPullRequests} className="max-sm:hidden" />}
+                {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} className="max-sm:hidden" />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
                     canDrive && thread.status === 'open' && pullRequest.state === 'open' ? (
@@ -345,7 +345,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 </div>
             </div>
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
-            {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} missingCount={missingPullRequests} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             <ConfirmDialog
                 open={confirming === 'close'}
                 onOpenChange={(open) => !open && setConfirming(null)}

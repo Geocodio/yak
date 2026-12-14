@@ -33,7 +33,7 @@ const FOLD_FROM_CHARACTERS = 900;
 const isStep = (item: ConversationItem): boolean => item.kind === 'tools' || item.kind === 'edits' || item.kind === 'agent';
 const isReply = (item: ConversationItem): boolean => item.kind === 'text' || item.kind === 'result';
 const isLongReply = (item: ConversationItem): boolean => isReply(item) && (item.text ?? '').length >= FOLD_FROM_CHARACTERS;
-const isShortText = (item: ConversationItem): boolean => item.kind === 'text' && !isLongReply(item) && item.summary === undefined && item.cutOff !== true;
+const isShortText = (item: ConversationItem): boolean => item.kind === 'text' && !isLongReply(item) && item.summary === undefined && item.workSummary === undefined && item.cutOff !== true;
 const lastIndexWhere = <T,>(list: ReadonlyArray<T>, test: (value: T) => boolean): number => list.reduce((found, value, index) => (test(value) ? index : found), -1);
 const runKeyOf = (runs: ReadonlyArray<Run>, sequence: number): string => runOfReply(runs as ThreadRunSummary[], sequence)?.runId ?? 'next';
 
