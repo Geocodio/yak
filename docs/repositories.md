@@ -25,6 +25,8 @@ Under the header, a strip reports on `.yak/` config. A field that a `.yak/` file
 
 Text fields save together with the section's save bar, which appears once something changes. Switches and menus save the moment you change them and show a "Saved" message. Leaving a section with unsaved text asks first.
 
+A public repo shows a list of what Yak can use there and what is off. The limits have no setting. See [Public repos](public-repos.md).
+
 ### General
 
 | Field | What it does |

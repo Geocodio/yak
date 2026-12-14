@@ -4,6 +4,8 @@ A multi-repo thread works in several repositories inside one sandbox and opens o
 
 This is different from repository routing, where Yak picks the one repository for an incoming task. See [Repositories](repositories.md) for that.
 
+A public repo never shares a thread's changes with another repo. It joins a private thread as Context, and its work goes to a limited sub-thread. See [Public repos](public-repos.md).
+
 ## Choose repositories when you start a thread
 
 On the new thread form, the repository picker shows one chip for the primary repository and one chip per extra repository.
