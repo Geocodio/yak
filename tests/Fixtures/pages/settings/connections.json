@@ -128,7 +128,7 @@
         },
         "connections": [
             {
-                "id": "szjkd8d7",
+                "id": "pwdw5nb9",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -164,7 +164,7 @@
                 "uses": []
             },
             {
-                "id": "n6z3pa7s",
+                "id": "m8kcqpq7",
                 "name": "A connection with a long name that goes on and on",
                 "slug": "long",
                 "description": "Reads numbers from a dashboard.",
@@ -224,7 +224,7 @@
         ]
     },
     "url": "/settings/connections",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

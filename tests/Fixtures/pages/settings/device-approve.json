@@ -127,7 +127,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "5PXT-Q332",
+        "code": "5D38-TBGB",
         "name": "work-mac",
         "kind": "computer",
         "model": null,
@@ -138,8 +138,8 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=5PXT-Q332",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "url": "/device?code=5D38-TBGB",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

@@ -49,7 +49,7 @@
             "repositories": [
                 {
                     "slug": "a-repository-with-a-deliberately-long-slug-name",
-                    "initials": "AV",
+                    "initials": "QI",
                     "status": "Quiet"
                 }
             ]
@@ -171,7 +171,7 @@
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Task opened",
                     "outcome": "acted",
-                    "summary": "Quia cum tempore inventore expedita consequatur asperiores.",
+                    "summary": "Quia pariatur distinctio vero molestiae.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
@@ -223,7 +223,7 @@
         }
     },
     "url": "/observations",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",

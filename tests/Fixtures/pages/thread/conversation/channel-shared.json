@@ -128,7 +128,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "et-consequuntur-ducimus-qui",
+            "name": "qui-itaque-voluptatem-quis",
             "title": "Remove the old importer",
             "repo": "acme/app",
             "kind": "general",
@@ -179,6 +179,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -186,13 +192,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -235,7 +235,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "83509c44-874c-3b56-b477-e93a8a7d9ae8",
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
                 "text": "Remove the importer that nobody uses any more.",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -243,7 +243,7 @@
                     "key": "linear",
                     "label": "Linear",
                     "reference": "ENG-42",
-                    "url": "http://www.carroll.net/tempore-nobis-temporibus-necessitatibus"
+                    "url": "http://www.white.com/ipsum-possimus-consequuntur-aliquam-fugiat-sit-ratione"
                 },
                 "isReply": false,
                 "author": {
@@ -424,10 +424,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 1,
-            "stepCount": 35,
+            "stepCount": 56,
             "attempts": null,
-            "durationSeconds": 869,
-            "costUsd": 3.7011,
+            "durationSeconds": 835,
+            "costUsd": 0.4852,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -452,7 +452,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-83509c44-874c-3b56-b477-e93a8a7d9ae8"
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -461,8 +461,8 @@
             {
                 "runId": "1",
                 "afterSequence": 4,
-                "durationSeconds": 869,
-                "stepCount": 35,
+                "durationSeconds": 835,
+                "stepCount": 56,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -512,7 +512,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -595,7 +595,7 @@
             },
             "branch": "yak/LINEAR-ENG-42",
             "pullRequest": {
-                "number": 1205,
+                "number": 3105,
                 "url": "https://github.com/acme/app/pull/1205",
                 "state": "open"
             },

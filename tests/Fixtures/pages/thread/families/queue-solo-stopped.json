@@ -17,7 +17,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "522fc68b-fc28-48c0-9a33-95a400309eb7"
+            "id": "1bc0d063-b2ba-4f2c-8f8c-d40698baec1b"
         },
         "embed": null,
         "threadList": {
@@ -228,6 +228,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -235,13 +241,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -297,7 +297,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "7eb9ced4-6895-4fd1-a132-e5ab41dbfc0d",
+                "uuid": "118bfa5b-3c35-40a6-a4bb-89bc8e1c013e",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -336,7 +336,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5fac7c21-3486-476d-b9b3-91e3d0f935c3",
+                "uuid": "796287d7-b128-42aa-8c60-3040b748350a",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -357,7 +357,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "83927cfe-ee4a-4938-b101-2cbe4a23da6a",
+                "sendKey": "db92e4ea-e852-4bb9-a18a-45c57258dfd3",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -568,7 +568,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "7hy7vq7k": "message-7eb9ced4-6895-4fd1-a132-e5ab41dbfc0d"
+            "0tya961a": "message-118bfa5b-3c35-40a6-a4bb-89bc8e1c013e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -637,7 +637,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
@@ -697,7 +697,7 @@
                     "sequence": 4,
                     "type": "message.state",
                     "data": {
-                        "uuid": "7eb9ced4-6895-4fd1-a132-e5ab41dbfc0d",
+                        "uuid": "118bfa5b-3c35-40a6-a4bb-89bc8e1c013e",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

@@ -228,6 +228,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -235,13 +241,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -424,7 +424,7 @@
                 }
             ],
             "url": "/artifacts/task0002/viewer/research.html",
-            "writtenAt": "2026-12-14T17:05:57+00:00",
+            "writtenAt": "2026-12-14T15:04:20+00:00",
             "runId": "2",
             "afterSequence": 42,
             "earlier": [
@@ -439,7 +439,7 @@
                         }
                     ],
                     "url": "/artifacts/task0001/viewer/research.html",
-                    "writtenAt": "2026-12-14T17:05:57+00:00",
+                    "writtenAt": "2026-12-14T15:04:20+00:00",
                     "runId": "1",
                     "afterSequence": 40
                 }
@@ -568,7 +568,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "517555aac76605eeb418b8b1eeab432c",
     "sharedProps": [
         "errors",
         "auth",

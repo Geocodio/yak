@@ -179,6 +179,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -186,13 +192,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,7 +248,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "48f8d792-5ae8-42b7-97e0-5c49f8ed1415",
+                "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -289,7 +289,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "4813ddae-6079-49a5-8211-f32a1adad67b",
+                "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -528,7 +528,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "5k8qe9zp": "message-48f8d792-5ae8-42b7-97e0-5c49f8ed1415"
+            "d0xpak41": "message-150a0e6c-b695-4fa3-819b-7c443e59f044"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -703,7 +703,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -749,7 +749,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "48f8d792-5ae8-42b7-97e0-5c49f8ed1415",
+                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -810,7 +810,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "48f8d792-5ae8-42b7-97e0-5c49f8ed1415",
+                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -889,7 +889,7 @@
                     "sequence": 14,
                     "type": "message.state",
                     "data": {
-                        "uuid": "4813ddae-6079-49a5-8211-f32a1adad67b",
+                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -935,7 +935,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "4813ddae-6079-49a5-8211-f32a1adad67b",
+                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"

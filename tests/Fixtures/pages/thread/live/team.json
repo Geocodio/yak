@@ -269,6 +269,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -276,13 +282,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -368,15 +368,15 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9TR9E2BQ1JTHE14QT6C5C5Z",
+                "id": "01M9R21V46320FFSD40BR52VRN",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2310,
-                "url": "/files/01M9TR9E2BQ1JTHE14QT6C5C5Z",
+                "url": "/files/01M9R21V46320FFSD40BR52VRN",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
-                "createdAt": "2026-12-14T17:06:01+00:00",
-                "updatedAt": "2026-12-14T17:06:01+00:00",
+                "createdAt": "2026-12-13T15:58:55+00:00",
+                "updatedAt": "2026-12-13T15:58:55+00:00",
                 "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
@@ -384,7 +384,7 @@
                     {
                         "version": 2,
                         "anchorSequence": null,
-                        "createdAt": "2026-12-14T17:06:01+00:00",
+                        "createdAt": "2026-12-13T15:58:55+00:00",
                         "sizeBytes": 2310,
                         "askedBy": []
                     }
@@ -634,7 +634,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
@@ -845,7 +845,7 @@
                     "state": "ready",
                     "surface": "shared_file",
                     "anchor": {
-                        "artifactId": "01M9TR9E2BQ1JTHE14QT6C5C5Z",
+                        "artifactId": "01M9R21V46320FFSD40BR52VRN",
                         "fileName": "board.html",
                         "version": 2,
                         "yakId": null,

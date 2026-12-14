@@ -177,7 +177,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-sed-laboriosam-nemo-a",
+            "name": "qui-itaque-voluptatem-quis",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -228,6 +228,12 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -235,13 +241,7 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ],
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -284,7 +284,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8afadd16-9c24-3735-8fb8-3fc80bb9d012",
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
                 "text": "Fix this tooltip [Image #1]",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -322,7 +322,7 @@
                         "reference": "Image #1",
                         "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
                         "mimeType": "image/png",
-                        "size": 507403,
+                        "size": 557170,
                         "isImage": true,
                         "previewKind": "image",
                         "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
@@ -516,10 +516,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 14,
+            "stepCount": 56,
             "attempts": null,
-            "durationSeconds": 735,
-            "costUsd": 0.2619,
+            "durationSeconds": 835,
+            "costUsd": 0.4852,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -544,7 +544,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-8afadd16-9c24-3735-8fb8-3fc80bb9d012"
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -553,8 +553,8 @@
             {
                 "runId": "1",
                 "afterSequence": 4,
-                "durationSeconds": 735,
-                "stepCount": 14,
+                "durationSeconds": 835,
+                "stepCount": 56,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -604,7 +604,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
     "sharedProps": [
         "errors",
         "auth",
