@@ -5,9 +5,7 @@ namespace App\Mail;
 use App\Jobs\SendEmailAcknowledgmentJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
-use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Mail\Mailables\Headers;
 
@@ -16,7 +14,7 @@ use Illuminate\Mail\Mailables\Headers;
  * automatic reply, so a well-behaved auto-responder does not answer it and
  * Yak drops any answer that comes back as `auto_submitted`.
  */
-class EmailNotHandledMail extends Mailable implements ShouldQueue
+class EmailNotHandledMail extends NoticeMail implements ShouldQueue
 {
     use Queueable;
 
@@ -60,19 +58,39 @@ class EmailNotHandledMail extends Mailable implements ShouldQueue
         );
     }
 
-    public function content(): Content
+    protected function notice(): array
     {
-        return new Content(
-            text: 'mail.email-not-handled-text',
-            with: [
-                'isWrongRecipient' => $this->reason === self::REASON_WRONG_RECIPIENT,
-                'isDuplicateForward' => $this->reason === self::REASON_DUPLICATE_FORWARD,
-                'threadUrl' => $this->threadUrl,
-                'inboundAddress' => $this->inboundAddress,
-                'senderEmail' => $this->senderEmail,
-                'subjectLine' => $this->subjectLine,
-                'sentTo' => $this->sentTo,
+        return match ($this->reason) {
+            self::REASON_WRONG_RECIPIENT => [
+                'tone' => 'warn',
+                'badge' => 'Not started',
+                'title' => "Yak didn't act on \"{$this->subjectLine}\"",
+                'sentence' => "It went to {$this->sentTo}. Yak only reads email sent to {$this->inboundAddress}. Forward it to {$this->inboundAddress} and Yak will start on it.",
+                'buttons' => [],
             ],
-        );
+            self::REASON_DUPLICATE_FORWARD => [
+                'tone' => 'plain',
+                'badge' => 'Already started',
+                'title' => 'Yak already started on this email',
+                'sentence' => 'It did not start another thread. To add something, reply on the thread, or write a new note above the forward and send it again.',
+                'buttons' => array_filter(['Open thread in Yak' => $this->threadUrl]),
+            ],
+            default => [
+                'tone' => 'warn',
+                'badge' => 'Not verified',
+                'title' => 'Yak could not verify an email sent from your address',
+                'sentence' => "Yak got an email from {$this->senderEmail} but could not verify that you sent it, so it did nothing.",
+                'buttons' => [],
+                'sections' => [
+                    'If you sent it, check two things and send it again' => [
+                        ['text' => 'Yak is in To or Cc, not Bcc', 'detail' => 'Yak needs its address in a signed header.'],
+                        ['text' => 'Your mail provider signs your outgoing mail', 'detail' => 'It must use DKIM for your domain.'],
+                    ],
+                    "If you didn't send it" => [
+                        ['text' => "You don't have to do anything", 'detail' => 'Someone may have used your address. Yak ignored the email and nothing else happened.'],
+                    ],
+                ],
+            ],
+        };
     }
 }

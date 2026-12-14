@@ -2,24 +2,29 @@
 
 namespace App\Mail;
 
-use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * Tells a person their Claude account needs attention.
  */
-class AccountProblemMail extends Mailable
+class AccountProblemMail extends NoticeMail
 {
-    public function __construct(public string $notice) {}
+    public function __construct(public string $headline, public string $badge, public string $sentence) {}
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Your Claude account needs attention');
+        return new Envelope(subject: $this->headline);
     }
 
-    public function content(): Content
+    protected function notice(): array
     {
-        return new Content(htmlString: nl2br(e($this->notice)));
+        return [
+            'tone' => 'warn',
+            'badge' => $this->badge,
+            'title' => $this->headline,
+            'sentence' => $this->sentence,
+            'buttons' => ['Open Claude accounts' => route('settings.claude-accounts')],
+            'footer' => 'You get this because you own, manage or use this Claude account.',
+        ];
     }
 }

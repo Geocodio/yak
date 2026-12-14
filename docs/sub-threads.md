@@ -143,7 +143,6 @@ Yak tells the stack's owner when a stack crosses a usage mark. Each mark alerts 
 | Mark | Default | Setting |
 |---|---|---|
 | Turns | Every 50 turns | `YAK_THREADS_STACK_ALERT_TURNS` |
-| Active hours | Every 3 hours | `YAK_THREADS_STACK_ALERT_HOURS` |
 | Sub-threads started | Every 12 sub-threads | `YAK_THREADS_STACK_ALERT_CHILDREN` |
 
 The owner is notified, and gets a push notification when "High usage" is on. See [Notifications](notifications.md).

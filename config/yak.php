@@ -800,7 +800,6 @@ return [
         'child_result_wait_minutes' => (int) env('YAK_THREADS_CHILD_RESULT_WAIT_MINUTES', 10),
         'pair_message_throttle_per_minute' => (int) env('YAK_THREADS_PAIR_MESSAGE_THROTTLE_PER_MINUTE', 6),
         'stack_alert_turns' => (int) env('YAK_THREADS_STACK_ALERT_TURNS', 50),
-        'stack_alert_hours' => (int) env('YAK_THREADS_STACK_ALERT_HOURS', 3),
         'stack_alert_children' => (int) env('YAK_THREADS_STACK_ALERT_CHILDREN', 12),
         // Stream Claude's reply text, thinking and tool input into the thread as it is written. Off sends whole blocks.
         'stream_replies' => (bool) env('YAK_THREADS_STREAM_REPLIES', true),
