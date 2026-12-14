@@ -67,7 +67,7 @@ class StackMessenger
             StackThreadMessageKind::Answer => 'answer',
             default => 'message',
         }, $text);
-        $this->deliver($to, self::frame($from, $text . ($from->hasPublicRepoLimits() && ! $to->hasPublicRepoLimits() ? "\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE : '')), $from, $this->requesters->for($from));
+        $this->deliver($to, self::frame($from, StackResultBatcher::marked($from, $to, $text)), $from, $this->requesters->for($from));
         $message->forceFill(['delivered_at' => now()])->save();
 
         return $message;

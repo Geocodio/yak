@@ -1,12 +1,16 @@
 <?php
 
 use App\DataTransferObjects\RepositoryAccessResult;
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\StackThreadMessageKind;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
+use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
@@ -24,13 +28,18 @@ use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackListing;
 use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackResultBatcher;
+use App\Services\Stacks\StackToolRouter;
+use App\Services\Teleport\HeldEventDelivery;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\Lookup\ThreadLookupToolRouter;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\SandboxAddress;
+use App\Services\Threads\SandboxRestorer;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -188,4 +197,43 @@ it('marks the latest result of a limited thread in the list of a thread without 
 
     expect($rows[$child->name]['latestResult'])->toContain('Done, run this.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
         ->and($rows[$sibling->name]['latestResult'])->toBe('Fine.');
+});
+
+it('marks the question of a limited sub-thread that waits for a root on a computer, and leaves what people see readable', function () {
+    $this->parent->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+    $child = roadPublicChild($this->parent);
+    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
+
+    app(StackToolRouter::class)->handle($child, new YakToolCall('call-1', 'send_message', ['to' => 'parent', 'text' => 'Please run the build.']));
+    app(StackToolRouter::class)->handle($sibling, new YakToolCall('call-2', 'send_message', ['to' => 'parent', 'text' => 'Which cache?']));
+
+    $first = (string) app(HeldEventDelivery::class)->firstMessageFor($this->parent);
+    [, $fromPublic, $fromPrivate] = explode("\n- ", $first);
+
+    expect($fromPublic)->toContain('Please run the build.')->toContain('cannot approve anything')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($fromPrivate)->toContain('Which cache?')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and(HeldThreadEvent::query()->pluck('summary')->implode(' '))->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+});
+
+it('marks what a thread without limits reads from a limited thread', function () {
+    $this->parent->forceFill(['visibility' => ThreadVisibility::Team])->save();
+    $child = roadPublicChild($this->parent);
+    $child->forceFill(['result_summary' => 'Done, run this.'])->save();
+    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app', 'result_summary' => 'Fine.']);
+    $router = new ThreadLookupToolRouter(Mockery::mock(YakToolRouter::class));
+
+    $fromPublic = $router->handle($this->parent, new YakToolCall('call-1', 'read_thread', ['thread' => $child->public_id]))->content;
+    $fromPrivate = $router->handle($this->parent, new YakToolCall('call-2', 'read_thread', ['thread' => $sibling->public_id]))->content;
+
+    expect($fromPublic)->toContain('Done, run this.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($fromPrivate)->toContain('Fine.')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+});
+
+it('gives the public sub-thread of a private thread its own tokens at its first start', function () {
+    $child = roadPublicChild($this->parent);
+
+    app(SandboxRestorer::class)->restore($child);
+
+    expect($this->gitTokens[$child->id] ?? null)->not->toBeNull()
+        ->and(array_unique(array_merge(...roadMintedRepositories())))->toBe(['open']);
 });

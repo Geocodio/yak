@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Stacks\StackListing;
+use App\Services\Stacks\StackResultBatcher;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadList;
@@ -146,11 +147,11 @@ class ThreadLookupToolRouter implements YakToolRouter
             return self::NOT_FOUND;
         }
 
-        return match ($input['part'] ?? 'summary') {
+        return StackResultBatcher::marked($target, $current, match ($input['part'] ?? 'summary') {
             'messages' => $this->messages($target),
             'errors' => $this->errors($target),
             default => $this->summary($target),
-        };
+        });
     }
 
     private function mayRead(?User $person, Thread $currentRoot, Thread $target): bool
