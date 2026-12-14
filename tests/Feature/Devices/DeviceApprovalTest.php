@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\DeviceKind;
 use App\Models\Device;
 use App\Models\DeviceAuthorization;
 use App\Models\User;
@@ -134,3 +135,20 @@ it('lets another user approve a pending code and owns the device', function () {
     expect($this->flow->poll($deviceCode)['device']->user_id)->toBe($other->id)
         ->and(DeviceAuthorization::query()->count())->toBe(1);
 });
+
+it('carries the kind of a Mac in every state that names the device', function (string $state) {
+    ['authorization' => $authorization] = ($this->start)(['name' => 'Test Mac', 'os' => '27.2', 'kind' => DeviceKind::Mac, 'model' => 'Mac16,1', 'app_version' => '1.0.0']);
+    $query = ['code' => $authorization->user_code];
+
+    if ($state === 'expired') {
+        $authorization->update(['expires_at' => now()->subSecond()]);
+    }
+
+    if ($state === 'denied') {
+        $this->flow->deny($authorization);
+        $query['result'] = 'denied';
+    }
+
+    $this->actingAs($this->user)->get(route('device.show', $query))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', $state)->where('kind', 'mac')->where('model', 'Mac16,1')->where('app_version', '1.0.0')->where('os', '27.2'));
+})->with(['confirm', 'expired', 'denied']);

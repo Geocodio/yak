@@ -153,6 +153,8 @@
                 "currentBaseVersion": 12,
                 "isActive": true,
                 "isDefault": false,
+                "isPublic": false,
+                "isVisibilityUnknown": false,
                 "tasksTotal": 0,
                 "tasks7d": 0,
                 "prReviewEnabled": false,

@@ -141,21 +141,6 @@ export default function Log({ rows, counts, filters, facets }: Props) {
                         )}
                     >
                         <ThreadLogTable rows={rows.data} sort={filters.sort} direction={filters.direction} onSort={onSort} />
-                        {loadMoreFailed && (
-                            <div className="flex items-center justify-center gap-3 py-4 text-[12px] text-muted" role="alert" data-testid="thread-log-load-failed">
-                                Could not load more threads.
-                                <Button
-                                    variant="secondary"
-                                    data-testid="thread-log-retry"
-                                    onClick={() => {
-                                        setLoadMoreFailed(false);
-                                        scrollRef.current?.fetchNext();
-                                    }}
-                                >
-                                    Retry
-                                </Button>
-                            </div>
-                        )}
                     </InfiniteScroll>
                 ) : isFiltered ? (
                     <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted" data-testid="thread-log-empty-filtered">
@@ -170,6 +155,21 @@ export default function Log({ rows, counts, filters, facets }: Props) {
                     </div>
                 )}
             </div>
+            {loadMoreFailed && (
+                <div className="flex items-center justify-center gap-3 py-4 text-[12px] text-muted" role="alert" data-testid="thread-log-load-failed">
+                    Could not load more threads.
+                    <Button
+                        variant="secondary"
+                        data-testid="thread-log-retry"
+                        onClick={() => {
+                            setLoadMoreFailed(false);
+                            scrollRef.current?.fetchNext();
+                        }}
+                    >
+                        Retry
+                    </Button>
+                </div>
+            )}
         </>
     );
 }

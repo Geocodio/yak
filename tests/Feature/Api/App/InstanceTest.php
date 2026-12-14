@@ -3,10 +3,12 @@
 use Tests\Support\ContractFixture;
 
 it('describes the instance without auth or a protocol header', function () {
-    config(['yak.instance_name' => 'Example Yak', 'yak.app.protocol' => 1, 'yak.app.min_protocol' => 1]);
+    config(['yak.instance_name' => 'Example Yak', 'yak.app.protocol' => 1, 'yak.app.min_protocol' => 1, 'yak.deployments.hostname_suffix' => 'previews.example.test']);
 
     $response = $this->getJson('/api/app/v1/instance')->assertOk()
-        ->assertExactJson(['yak' => true, 'name' => 'Example Yak', 'api' => ['current' => 1, 'min' => 1], 'pairing' => ['qr' => true, 'address' => true]]);
+        ->assertExactJson(['yak' => true, 'name' => 'Example Yak', 'api' => ['current' => 1, 'min' => 1], 'pairing' => ['qr' => true, 'address' => true], 'macApp' => true]);
+
+    expect($response->getContent())->not->toContain('previews.example.test');
 
     ContractFixture::assertMatches('app', 'instance', $response->json());
 });

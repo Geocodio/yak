@@ -435,3 +435,14 @@ test("Yak's own tools draw no step, and a connected service reads as words", () 
 
     assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'linear: get issue']]);
 });
+
+test('only the newest public_limit card is the latest, and a person, CI or stack prompt after it changes nothing', () => {
+    const first = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
+    const second = { sequence: 3, type: 'public_limit', createdAt: at, data: { source: 'Logs', needed: 'the last line' } };
+    const cards = (...events) => project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), ...events)).items.filter((item) => item.kind === 'publicLimit');
+
+    assert.deepEqual(cards(first).map((item) => [item.key, item.publicLimit, item.isLatest]), [['public-limit:2', first.data, true]]);
+    assert.deepEqual(cards(first, second).map((item) => item.isLatest), [false, true]);
+    assert.deepEqual(cards(first, second, entry(4, { role: 'user', text: 'CI failed on the branch', kind: 'prompt' })).map((item) => item.isLatest), [false, true]);
+    assert.equal(cards(first, { sequence: 3, type: 'message.state', createdAt: at, data: { uuid: 'u1', state: 'cancelled' } })[0].isLatest, true);
+});

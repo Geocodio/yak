@@ -3,6 +3,7 @@
 use App\Enums\RunnerState;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -11,6 +12,10 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\ExtrasGit;
 use Tests\Support\LocalGitSandboxManager;
+
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/lib')->exists() || Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+});
 
 beforeEach(function () {
     config()->set('yak.git_user_email', 'yak@trailer.test');

@@ -34,6 +34,8 @@ export type ThreadListRow = {
     starter: ThreadStarter;
     isPrivate: boolean;
     isShared: boolean;
+    /** The thread works under the limits of a public repo. */
+    isPublic: boolean;
     isUnattended: boolean;
     isStarred: boolean;
     canDelete: boolean;

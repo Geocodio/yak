@@ -13,6 +13,12 @@ use App\Services\Threads\Repos\ExtraRepositorySetup;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/one')->exists() || Repository::factory()->create(['slug' => 'acme/one', 'github_full_name' => 'acme/one']);
+    Repository::query()->where('slug', 'acme/two')->exists() || Repository::factory()->create(['slug' => 'acme/two', 'github_full_name' => 'acme/two']);
+    Repository::query()->where('slug', 'acme/app')->exists() || Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+});
+
 function extrasThread(): Thread
 {
     return Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/app', 'branch' => 'yak/thread-branch']);
@@ -109,7 +115,7 @@ test('a failed clone keeps the row as failed and skips setup', function () {
 test('scrubs build credentials from stored output', function () {
     $thread = extrasThread();
     $row = extraRow($thread, 'acme/one');
-    Repository::factory()->create(['slug' => 'acme/one', 'build_credentials' => ['NPM_TOKEN' => 'sekret-value']]);
+    Repository::query()->where('slug', 'acme/one')->firstOrFail()->update(['build_credentials' => ['NPM_TOKEN' => 'sekret-value']]);
 
     queueExtras(
         cloneOutput([[0, 'cloning from https://x-token:abc123@github.com/acme/one.git']]),

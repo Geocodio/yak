@@ -104,6 +104,7 @@ export type AutomationsPageProps = {
     builtIns: BuiltInAutomationRow[];
     picker: NewThreadPageData['picker'];
     repositories: string[];
+    publicRepositories: string[];
     connections: AutomationConnection[];
     people: { id: number; name: string }[];
     /** Flashed once after turning on a call automation. */

@@ -117,6 +117,15 @@ it('finds a missed change in the hourly run', function (): void {
     Event::assertDispatched(RepositoryBecamePublic::class);
 });
 
+it('asks inactive repos in the hourly run too', function (): void {
+    fakeGitHubVisibility(['visibility' => 'public']);
+    $inactive = Repository::factory()->create(['github_full_name' => 'acme/idle', 'git_url' => 'https://github.com/acme/idle.git', 'is_active' => false]);
+
+    $this->artisan('yak:sync-repository-visibility')->assertSuccessful();
+
+    expect($inactive->fresh()->github_visibility)->toBe(GitHubVisibility::Public);
+});
+
 it('asks only about unknown repos with --unknown', function (): void {
     fakeGitHubVisibility(['visibility' => 'public']);
     $known = Repository::factory()->create(['github_full_name' => 'acme/known', 'git_url' => 'https://github.com/acme/known.git']);

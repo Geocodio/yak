@@ -147,6 +147,8 @@
             "slug": "acme/site",
             "name": "site",
             "githubUrl": "https://github.com/acme/velit-quod-eum",
+            "isPublic": false,
+            "isVisibilityUnknown": false,
             "isActive": true,
             "prReviewEnabled": true,
             "deploymentsEnabled": false,

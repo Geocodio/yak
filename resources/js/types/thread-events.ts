@@ -117,7 +117,7 @@ export type RepositoryCardData = {
     error: string | null;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'decision' | 'public_limit';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -157,6 +157,8 @@ export type ThreadEventDataMap = {
     action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
+    /** What Yak wanted from a connection that is off in a public repo. Plain text written by the agent; never rendered as Markdown or HTML. */
+    public_limit: { source: string; needed: string };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
     decision: ThreadDecision;
 };
@@ -192,6 +194,8 @@ export type ThreadEventState = {
     comments: { sequence: number; at: string; data: ThreadEventDataMap['comment'] }[];
     /** Every decision, in the order its first event arrived, with the latest record and the sequences at which its variants and its pick first showed. */
     decisions: { sequence: number; at: string; data: ThreadDecision; variantsSequence: number | null; pickSequence: number | null }[];
+    /** Every limit card of a public repo thread, in the order it arrived. */
+    limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
     repositories: Record<string, { sequence: number; data: RepositoryCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */

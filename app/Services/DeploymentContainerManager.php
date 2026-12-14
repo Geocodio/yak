@@ -8,6 +8,7 @@ use App\Exceptions\DeploymentStartTimeoutException;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
+use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -36,6 +37,7 @@ class DeploymentContainerManager
     public function createFromTemplate(BranchDeployment $deployment): void
     {
         $deployment->loadMissing('repository');
+        $this->refuseTemplateBuiltWithPrivateAccess($deployment);
         $ref = new TemplateSnapshotRef($deployment->repository->slug, $deployment->template_version);
 
         $result = Process::timeout(self::COPY_TIMEOUT)->run("incus copy {$ref->name()} {$deployment->container_name}");
@@ -67,7 +69,31 @@ class DeploymentContainerManager
             throw $exception;
         }
 
-        $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
+        if (! $deployment->repository->isPublicOnGitHub()) {
+            $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
+        }
+    }
+
+    /**
+     * A preview of a repo that counts as public never starts from a template that was not built in a limited
+     * sandbox: it holds what setup left on the disk with private access. The setup is queued once, unless the last one failed, and the preview
+     * ends with a message; the person starts it again when setup is done.
+     */
+    private function refuseTemplateBuiltWithPrivateAccess(BranchDeployment $deployment): void
+    {
+        $repository = $deployment->repository->fresh();
+
+        if ($repository === null || ! $repository->isPublicOnGitHub() || $repository->sandbox_built_limited === true) {
+            return;
+        }
+
+        if ($repository->setup_status === 'failed') {
+            throw new RuntimeException('The setup of this repo failed, so its sandbox cannot be used for a preview. A person must run the setup again.');
+        }
+
+        app(RepositoryTemplateDrift::class)->invalidateAndSetUp($repository, 'repo is public');
+
+        throw new RuntimeException('The sandbox of this repo is being set up again. Start the preview again when it is ready.');
     }
 
     /**
@@ -177,7 +203,7 @@ class DeploymentContainerManager
         // time we re-fetch. Re-inject a fresh token before each fetch.
         // Routed through IncusSandboxManager (not exec()) so the token
         // never lands in deployment_logs.
-        $this->sandbox->injectGitCredentials($deployment->container_name, $deployment->repository);
+        $this->sandbox->injectGitCredentials($deployment->container_name, $deployment->repository, needsWrite: false);
 
         // cold_start typically runs `docker compose up`, whose inner
         // containers bind-mount /workspace and create directories

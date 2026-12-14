@@ -241,15 +241,23 @@ class YakPromptBuilder
     }
 
     /**
-     * Drops what Yak adds to a request from other systems: the name of the person who asked, links and identifiers of a
-     * private tracker, and links to CI builds. The text of the request itself stays.
-     *
+     * The metadata keys a limited prompt may carry. Everything else Yak adds to a request, such as the name of the
+     * person who asked and the links and identifiers of a private tracker or of CI builds, is dropped. The text of the
+     * request itself stays.
+     */
+    private const LIMITED_METADATA_KEYS = [
+        'advisory_ids', 'branch_name', 'commit_sha', 'context', 'culprit', 'default_branch_last_green_at', 'description', 'error', 'error_excerpt',
+        'failing_command', 'failures', 'head_sha', 'instructions', 'job_name', 'manifest', 'open_ci_failure_prs', 'phase', 'pr_number', 'repo_name',
+        'stacktrace', 'test_names', 'tests', 'title', 'workflow_name', 'workflow_path',
+    ];
+
+    /**
      * @param  array<string, mixed>  $metadata
      * @return array<string, mixed>
      */
     private static function withoutNamesAndLinks(array $metadata): array
     {
-        unset($metadata['requester_name'], $metadata['linear_issue_identifier'], $metadata['linear_issue_url'], $metadata['build_url'], $metadata['build_urls']);
+        $metadata = array_intersect_key($metadata, array_flip(self::LIMITED_METADATA_KEYS));
 
         foreach (['tests', 'failures'] as $key) {
             if (is_array($metadata[$key] ?? null)) {

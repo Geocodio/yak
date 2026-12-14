@@ -23,16 +23,23 @@ class RepositoryMix
     public const AUTOMATION_CHECK = 'An automation on a public repo cannot check a connection.';
 
     /**
-     * Whether a sub-thread was refused because its limited parent works in another repo.
+     * Whether a sub-thread was refused because its limited parent works in another repo. A public sub-thread of a
+     * parent without limits is the road the limits are for, and is not refused.
      */
     public static function isRefusedSubThread(Thread $thread): bool
     {
-        return $thread->isChild() && $thread->hasPublicRepoLimits() && $thread->repo !== Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->value('repo');
+        if (! $thread->isChild() || ! $thread->hasPublicRepoLimits()) {
+            return false;
+        }
+
+        $parent = Thread::query()->withoutGlobalScopes()->find($thread->parent_thread_id);
+
+        return $parent !== null && $parent->hasPublicRepoLimits() && strcasecmp($parent->repo, $thread->repo) !== 0;
     }
 
     public static function publicChanges(string $repo): string
     {
-        return "{$repo} is public on GitHub. Add it with role context to read it, and give its work to a sub-thread.";
+        return "{$repo} counts as public. Add it with role context to read it, and give its work to a sub-thread.";
     }
 
     public static function separateThread(string $repo): string
@@ -41,26 +48,24 @@ class RepositoryMix
     }
 
     /**
-     * Whether the stored visibility of the repository says public. A slug without a row counts as private, as it does
-     * for a thread; an unknown stored value counts as public.
+     * Whether the stored visibility of the repository says public, or is unknown. A name without a repository counts as
+     * public here: nobody registered it, so nothing says it is private. Names are compared
+     * without regard to case. The workspace never counts.
      */
     public function isPublic(string $slug): bool
     {
-        return in_array($slug, $this->publicOf([$slug]), true);
+        return $this->publicOf([$slug]) !== [];
     }
 
     /**
-     * The slugs among `$slugs` that count as public, found with one query.
+     * The names among `$slugs`, as given, that count as public, found with one query.
      *
      * @param  array<int, string>  $slugs
      * @return list<string>
      */
     public function publicOf(array $slugs): array
     {
-        return array_values(Repository::query()->whereIn('slug', array_values(array_unique($slugs)))->get()
-            ->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
-            ->pluck('slug')
-            ->all());
+        return Repository::publicAmongSlugs($slugs);
     }
 
     /**

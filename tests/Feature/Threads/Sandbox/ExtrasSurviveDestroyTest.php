@@ -2,6 +2,7 @@
 
 use App\Enums\RunnerState;
 use App\Enums\ThreadSandboxState;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -13,6 +14,11 @@ use Illuminate\Support\Sleep;
 use Tests\Support\ExtrasGit;
 use Tests\Support\FakeSessionFileSync;
 use Tests\Support\LocalGitSandboxManager;
+
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/lib')->exists() || Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+    Repository::query()->where('slug', 'acme/app')->exists() || Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+});
 
 beforeEach(function () {
     Sleep::fake();

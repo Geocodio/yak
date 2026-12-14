@@ -46,6 +46,16 @@ it('shows the kind, model and app version of a phone', function () {
         ->assertJsonPath('props.devices.0.arch', null);
 });
 
+it('shows the kind, model and app version of a Mac', function () {
+    Device::factory()->forUser($this->user)->mac()->create();
+
+    ($this->partial)()
+        ->assertJsonPath('props.devices.0.kind', 'mac')
+        ->assertJsonPath('props.devices.0.model', 'Mac16,1')
+        ->assertJsonPath('props.devices.0.os', '27.2')
+        ->assertJsonPath('props.devices.0.app_version', '1.0.0');
+});
+
 it('flags a device stale at 90 days', function () {
     Device::factory()->forUser($this->user)->stale()->create();
     Device::factory()->forUser($this->user)->create(['last_seen_at' => now()]);

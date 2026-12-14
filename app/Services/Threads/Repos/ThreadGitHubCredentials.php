@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\ThreadPublishGuard;
 use Closure;
@@ -194,7 +195,8 @@ class ThreadGitHubCredentials
 
             // GitHub rejects a push that touches .github/workflows/ unless the token holds workflows write,
             // and refuses to mint a token asking for a permission the installation has not accepted.
-            if ($access === 'write' && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            // A limited thread never gets it: outside text must not reach a workflow.
+            if ($access === 'write' && ! $isLimited && ($this->github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
                 $gitPermissions['workflows'] = 'write';
             }
 
@@ -374,16 +376,14 @@ class ThreadGitHubCredentials
     }
 
     /**
-     * The one repository a limited thread names in a token: its own, and none for a sub-thread that works in another
-     * repo than its parent.
+     * The one repository a limited thread names in a token: its own, and none for a sub-thread of a limited parent that
+     * works in another repo.
      *
      * @return list<string>
      */
     private function limitedSlugs(Thread $thread): array
     {
-        $parentRepo = $thread->isChild() ? Thread::query()->withoutGlobalScopes()->whereKey($thread->parent_thread_id)->value('repo') : null;
-
-        return $parentRepo !== null && $parentRepo !== $thread->repo ? [] : [$thread->repo];
+        return RepositoryMix::isRefusedSubThread($thread) ? [] : [$thread->repo];
     }
 
     /**

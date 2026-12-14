@@ -5,6 +5,7 @@ namespace App\Channels\Slack;
 use App\Enums\NotificationType;
 use App\Models\YakTask;
 use App\Services\RepoClarificationResolver;
+use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Support\Docs;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Str;
@@ -38,8 +39,9 @@ class BlockFormatter
         bool $firstTimeIntro = false,
     ): array {
         $blocks = [];
+        [$personalityMessage, $publicRepoSentence] = PublicRepoSentence::split($personalityMessage);
 
-        // 1. Personality header — always shown, mrkdwn-rendered.
+        // 1. Personality header — always shown, mrkdwn-rendered. The public-repo sentence has a block of its own, so it never pushes the header past Slack's section limit.
         $blocks[] = [
             'type' => 'section',
             'text' => [
@@ -47,6 +49,10 @@ class BlockFormatter
                 'text' => self::mrkdwn($personalityMessage),
             ],
         ];
+
+        if ($publicRepoSentence !== null) {
+            $blocks[] = ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $publicRepoSentence]];
+        }
 
         // 2. Context chips — repo · mode · #id. Shown on lifecycle
         // milestones (Ack/Result/Error). Skipped for noisy types

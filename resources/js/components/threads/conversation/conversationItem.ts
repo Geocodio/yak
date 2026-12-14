@@ -3,7 +3,7 @@ import type { ThreadDecision } from '@/types/thread-decisions';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'steps';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -45,6 +45,10 @@ export type ConversationItem = {
     comment?: ThreadEventDataMap['comment'];
     /** The decision of a `decision`, `decisionVariants` or `decisionOutcome` item. */
     decision?: ThreadDecision;
+    /** What Yak asked for in a `publicLimit` item. */
+    publicLimit?: ThreadEventDataMap['public_limit'];
+    /** True on the newest `publicLimit` item of the thread; only that one offers Add details. */
+    isLatest?: boolean;
     /** The tool call of an `agent` item; the agent started by it carries the same id. */
     toolUseId?: string;
     /** What a `steps` item holds, in order: the steps of one turn and the short words between them. */

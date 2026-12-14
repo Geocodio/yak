@@ -8,6 +8,9 @@ export type RepositorySettingsHeader = {
     slug: string;
     name: string;
     githubUrl: string | null;
+    /** Yak applies the limits of a public repo: GitHub says public, or Yak does not know yet. */
+    isPublic: boolean;
+    isVisibilityUnknown: boolean;
     isActive: boolean;
     prReviewEnabled: boolean;
     deploymentsEnabled: boolean;

@@ -4,6 +4,7 @@ use App\DataTransferObjects\RepositorySetupResult;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Jobs\RetryRepositorySetupJob;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadRepository;
@@ -13,6 +14,10 @@ use App\Models\YakTask;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
+
+beforeEach(function (): void {
+    Repository::query()->where('slug', 'acme/web')->exists() || Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
+});
 
 beforeEach(function () {
     Queue::fake();

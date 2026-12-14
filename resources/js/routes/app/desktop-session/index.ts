@@ -1,0 +1,40 @@
+import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
+/**
+* @see \App\Http\Controllers\Api\App\DesktopSessionController::__invoke
+* @see app/Http/Controllers/Api/App/DesktopSessionController.php:20
+* @route '/api/app/v1/desktop-session'
+*/
+export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: store.url(options),
+    method: 'post',
+})
+
+store.definition = {
+    methods: ["post"],
+    url: '/api/app/v1/desktop-session',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Api\App\DesktopSessionController::__invoke
+* @see app/Http/Controllers/Api/App/DesktopSessionController.php:20
+* @route '/api/app/v1/desktop-session'
+*/
+store.url = (options?: RouteQueryOptions) => {
+    return store.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Api\App\DesktopSessionController::__invoke
+* @see app/Http/Controllers/Api/App/DesktopSessionController.php:20
+* @route '/api/app/v1/desktop-session'
+*/
+store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: store.url(options),
+    method: 'post',
+})
+
+const desktopSession = {
+    store: Object.assign(store, store),
+}
+
+export default desktopSession

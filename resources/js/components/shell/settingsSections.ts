@@ -38,7 +38,7 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 href: '/settings/devices',
                 label: 'Devices',
                 icon: icon(Monitor),
-                description: 'The computers and phones paired with Yak.',
+                description: 'The computers, phones and Mac apps paired with Yak.',
                 keywords: ['teleport', 'login', 'token', 'phone'],
             },
             {

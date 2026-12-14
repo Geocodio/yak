@@ -1,4 +1,5 @@
 import { cn } from '@geocodio/console-ui';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 
 /** The `@query` the caret sits in: it starts the text or follows whitespace, and holds no whitespace itself. */
@@ -29,7 +30,7 @@ export function filterRepositories(slugs: string[], query: string): string[] {
  * the textarea, which drives `activeIndex` with the arrow keys, so options use
  * `onMouseDown` to keep the caret where it is.
  */
-export function AtRepositoryMenu({ slugs, activeIndex, onPick }: { slugs: string[]; activeIndex: number; onPick: (slug: string) => void }) {
+export function AtRepositoryMenu({ slugs, publicSlugs = [], activeIndex, onPick }: { slugs: string[]; publicSlugs?: string[]; activeIndex: number; onPick: (slug: string) => void }) {
     return (
         <div
             role="listbox"
@@ -53,7 +54,8 @@ export function AtRepositoryMenu({ slugs, activeIndex, onPick }: { slugs: string
                         data-testid="at-repo-option"
                     >
                         <RepositoryAvatar repo={slug} variant="owner" />
-                        {slug}
+                        <span className="min-w-0 truncate">{slug}</span>
+                        {publicSlugs.includes(slug) && <PublicRepoBadge />}
                     </div>
                 ))
             )}

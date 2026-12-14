@@ -12,22 +12,18 @@ import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import type { MediaItem } from '@/types/tasks';
 import { Timestamp } from './Timestamp';
+import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import type { ThreadMessage } from '@/types/threads';
 import type { ThreadNote } from '@/types/thread-notes';
+import { intentCaption } from './intentCaption';
 import { NoteSetCard } from './NoteSetCard';
 
 /** A phone folds a message longer than this many characters behind a button. */
 const LONG_MESSAGE_CHARACTERS = 320;
 
-const INTENT_CAPTIONS: Record<NonNullable<ThreadMessage['intent']>, string> = {
-    add_preview_manifest: 'Sent from the Preview panel: set up the preview',
-    fix_preview: 'Sent from the Preview panel: fix the preview',
-    record_walkthrough: 'Sent from the Open PR menu: record a walkthrough',
-    record_walkthrough_and_open_pr: 'Sent from the Open PR menu: record a walkthrough and open the PR',
-};
-
 export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, showsModel = true, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; showsModel?: boolean; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
     const [isExpanded, setIsExpanded] = useState(false);
+    const isPublicRepo = usePublicRepoLimits() !== undefined;
     const isLong = !message.email && !message.review && !message.answeredQuestions && !message.noteSet && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
 
     const avatarUrl = message.review?.avatarUrl ?? message.channelCard?.avatarUrl ?? null;
@@ -102,7 +98,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                 )}
                 {message.intent !== null && (
                     <p className="mt-1 text-[12px] text-faint" data-testid="thread-message-intent">
-                        {INTENT_CAPTIONS[message.intent]}
+                        {intentCaption(message.intent, isPublicRepo)}
                     </p>
                 )}
             </div>

@@ -6,6 +6,7 @@ use App\DataTransferObjects\AddRepositoryOutcome;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Events\ThreadRepositoryChanged;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -39,7 +40,9 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
         }
 
-        $existing = $thread->repositories()->where('repo', $slug)->first();
+        // The stored spelling of a repo Yak knows is the one every check and the new row use.
+        $slug = Repository::query()->whereRaw('lower(slug) = ?', [mb_strtolower($slug)])->value('slug') ?? $slug;
+        $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
         if ($existing !== null) {
             return new AddRepositoryOutcome('duplicate', $existing->sandbox_path);
