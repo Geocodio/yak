@@ -31,6 +31,16 @@ public struct Hotkey: Codable, Equatable, Sendable {
     @MainActor
     public var label: String { label(keyName: KeyboardLayout.character(forKeyCode:)) }
 
+    /// The modifiers as the flags of `NSEvent` and of the system's own shortcut list.
+    var cocoaModifiers: UInt32 {
+        var flags: UInt32 = 0
+        if modifiers & UInt32(cmdKey) != 0 { flags |= 1 << 20 }
+        if modifiers & UInt32(optionKey) != 0 { flags |= 1 << 19 }
+        if modifiers & UInt32(controlKey) != 0 { flags |= 1 << 18 }
+        if modifiers & UInt32(shiftKey) != 0 { flags |= 1 << 17 }
+        return flags
+    }
+
     /// `keyName` gives the character a key types, or nil when it types none.
     public func label(keyName: (UInt32) -> String?) -> String {
         var symbols = ""
@@ -73,17 +83,57 @@ public enum KeyboardLayout {
     }
 }
 
-/// Ignores the presses a held key repeats. A release ends the hold; a hold also ends by itself when a press comes
-/// more than a second after the last one, so a lost release cannot block the hotkey for good.
+/// One of the keyboard shortcuts of macOS itself (Spotlight, screenshots, Mission Control), from `CopySymbolicHotKeys`.
+/// Carbon does not report these as taken.
+public struct SymbolicHotkey: Equatable, Sendable {
+    public var keyCode: UInt32
+    public var cocoaModifiers: UInt32
+    public var isEnabled: Bool
+
+    public init(keyCode: UInt32, cocoaModifiers: UInt32, isEnabled: Bool) {
+        self.keyCode = keyCode
+        self.cocoaModifiers = cocoaModifiers
+        self.isEnabled = isEnabled
+    }
+
+    private static let modifierMask: UInt32 = 1 << 20 | 1 << 19 | 1 << 18 | 1 << 17
+
+    /// True when an enabled shortcut has the same key code and the same modifiers.
+    public static func isTaken(_ hotkey: Hotkey, by shortcuts: [SymbolicHotkey]) -> Bool {
+        shortcuts.contains {
+            $0.isEnabled && $0.keyCode == hotkey.keyCode
+                && $0.cocoaModifiers & modifierMask == hotkey.cocoaModifiers
+        }
+    }
+
+    /// The shortcuts that macOS has now.
+    public static func system() -> [SymbolicHotkey] {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let entries = list?.takeRetainedValue() as? [[String: Any]] else {
+            return []
+        }
+        return entries.compactMap { entry in
+            guard let code = entry[kHISymbolicHotKeyCode as String] as? Int,
+                let modifiers = entry[kHISymbolicHotKeyModifiers as String] as? Int,
+                let enabled = entry[kHISymbolicHotKeyEnabled as String] as? Bool
+            else { return nil }
+            return SymbolicHotkey(keyCode: UInt32(code), cocoaModifiers: UInt32(modifiers), isEnabled: enabled)
+        }
+    }
+}
+
+/// Ignores the presses a held key repeats. A release ends the hold. A hold also ends when a press comes later than
+/// `maxGap` after the last one (the caller passes the system's key repeat delay with some room), so a lost release
+/// cannot block the hotkey for good.
 public struct HotkeyHoldFilter: Sendable {
     private var lastPress: TimeInterval?
 
     public init() {}
 
-    public mutating func accepts(pressAt time: TimeInterval) -> Bool {
+    public mutating func accepts(pressAt time: TimeInterval, maxGap: TimeInterval) -> Bool {
         defer { lastPress = time }
         guard let lastPress else { return true }
-        return time - lastPress > 1
+        return time - lastPress > maxGap
     }
 
     public mutating func release() { lastPress = nil }

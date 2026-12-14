@@ -63,22 +63,57 @@ struct HotkeyTests {
 struct HotkeyHoldFilterTests {
     @Test func aPressWhileTheKeyIsHeldIsIgnored() {
         var filter = HotkeyHoldFilter()
-        let accepted0 = filter.accepts(pressAt: 0)
+        let accepted0 = filter.accepts(pressAt: 0, maxGap: 1)
         #expect(accepted0)
-        let acceptedWhileHeld = filter.accepts(pressAt: 0.05)
+        let acceptedWhileHeld = filter.accepts(pressAt: 0.05, maxGap: 1)
         #expect(!acceptedWhileHeld)
-        let acceptedLaterWhileHeld = filter.accepts(pressAt: 0.4)
+        let acceptedLaterWhileHeld = filter.accepts(pressAt: 0.4, maxGap: 1)
         #expect(!acceptedLaterWhileHeld)
         filter.release()
-        let acceptedAfterRelease = filter.accepts(pressAt: 0.5)
+        let acceptedAfterRelease = filter.accepts(pressAt: 0.5, maxGap: 1)
         #expect(acceptedAfterRelease)
     }
 
     @Test func aLostReleaseDoesNotBlockTheKeyForLong() {
         var filter = HotkeyHoldFilter()
-        let accepted0 = filter.accepts(pressAt: 0)
+        let accepted0 = filter.accepts(pressAt: 0, maxGap: 1)
         #expect(accepted0)
-        let accepted5 = filter.accepts(pressAt: 5)
+        let accepted5 = filter.accepts(pressAt: 5, maxGap: 1)
         #expect(accepted5)
+    }
+
+    @Test func theLimitIsTheCallers() {
+        var filter = HotkeyHoldFilter()
+        let first = filter.accepts(pressAt: 0, maxGap: 0.2)
+        let second = filter.accepts(pressAt: 0.3, maxGap: 0.2)
+        #expect(first)
+        #expect(second)
+    }
+}
+
+struct SymbolicHotkeyTests {
+    private let command = UInt32(cmdKey)
+    private let option = UInt32(optionKey)
+
+    @Test func carbonModifiersBecomeTheFlagsOfTheSystemList() {
+        let flags = Hotkey(keyCode: 49, modifiers: command | option | UInt32(controlKey) | UInt32(shiftKey))
+            .cocoaModifiers
+        #expect(flags == (1 << 20 | 1 << 19 | 1 << 18 | 1 << 17))
+    }
+
+    @Test func anEnabledSystemShortcutOnTheSameKeyIsTaken() {
+        let spotlight = SymbolicHotkey(keyCode: 49, cocoaModifiers: 1 << 20, isEnabled: true)
+        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: command), by: [spotlight]))
+    }
+
+    @Test func aDisabledOrDifferentShortcutIsNotInTheWay() {
+        let disabled = SymbolicHotkey(keyCode: 49, cocoaModifiers: 1 << 20, isEnabled: false)
+        let other = SymbolicHotkey(keyCode: 49, cocoaModifiers: 1 << 20 | 1 << 19, isEnabled: true)
+        #expect(!SymbolicHotkey.isTaken(Hotkey(keyCode: 49, modifiers: command), by: [disabled, other]))
+    }
+
+    @Test func theFunctionKeyFlagOfTheSystemListIsIgnored() {
+        let entry = SymbolicHotkey(keyCode: 96, cocoaModifiers: 1 << 23, isEnabled: true)
+        #expect(SymbolicHotkey.isTaken(Hotkey(keyCode: 96, modifiers: 0), by: [entry]))
     }
 }

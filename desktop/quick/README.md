@@ -33,26 +33,28 @@ A debug build draws every state of its windows, light and dark, to PNG files and
 
 ## The hotkey window
 
-Option+Command+Y (the default, `QuickSettings.hotkey`) opens `TaskPanel` over any app, also over full-screen apps and on every space. `HotkeyCenter` registers it with Carbon `RegisterEventHotKey`, which asks for no permission (no Accessibility, no Input Monitoring). A new hotkey replaces the old one only after the system accepted it. With no installation, or while the Connect window is open, the hotkey opens the Connect window instead.
+Option+Command+Y (the default, `QuickSettings.hotkey`) opens `TaskPanel` over any app, also over full-screen apps and on every space. `HotkeyCenter` registers it with Carbon `RegisterEventHotKey`, which asks for no permission (no Accessibility, no Input Monitoring). The registration is exclusive, so a key that another app registered exclusively is refused, and so is a key that an enabled shortcut of macOS itself uses (`CopySymbolicHotKeys`). An app that registered the same key without the exclusive option cannot be detected: both then receive the key. A new hotkey replaces the old one only after the system accepted it. The hotkey works as soon as the stored installations are read from disk, not after the Yaks answered; a failed registration is logged (category `hotkey`) until settings show it. With no installation, or while the Connect window is open, the hotkey opens the Connect window instead.
 
-The panel is a `.nonactivatingPanel` that can become key but not main, so the app you came from stays active and has the focus again when the panel closes. It opens with no animation on the display with the pointer, centered, with the card a quarter of the free height from the top. It closes with a 120 ms fade (none with Reduce Motion) by Escape, by the hotkey, or when it stops being the key window. `TaskPanel.keepsOpenWhenResigned` lets a later menu, file dialog or Quick Look of this app keep it open. A held Escape or hotkey does nothing, and an input method that is composing text gets Escape first (`EscapeKey`, shared with the Connect window).
+The panel is a `.nonactivatingPanel` that can become key but not main, so the app you came from stays active and has the focus again when the panel closes. It opens with no animation on the display with the pointer, centered, with the card a quarter of the free height from the top. It closes with a 120 ms fade (none with Reduce Motion) by Escape, by the hotkey, Command-W, Command-Q (the app is quit from the menu bar) or when it stops being the key window. The panel leaves the screen and gives up the keyboard when a close starts; a picture of it fades, so keys typed during the fade go to the former app. `TaskPanel.keepsOpenWhenResigned` lets a later menu, file dialog or Quick Look of this app keep it open. A held Escape or hotkey does nothing, and an input method that is composing text gets Escape first (`EscapeKey`, shared with the Connect window).
 
 ### Measuring
 
-An `OSSignposter` interval named `open` (subsystem is the bundle identifier, category `panel`) runs from the start of `TaskPanel.show()` to the first character the text view accepts; view it in Instruments with the Points of Interest or os_signpost instrument. A release build also measures itself, with no Accessibility permission and no typing into other apps:
+An `OSSignposter` interval named `open` (subsystem is the bundle identifier, category `panel`) starts in the hotkey handler and ends at the first character the text view accepts, or when the panel closes first; read it in Instruments (os_signpost or Points of Interest) to see the real figure with real keys. A release build also measures itself, with no Accessibility permission and no typing into other apps:
 
 ```
 xcodebuild -project YakQuick.xcodeproj -scheme YakQuick -configuration Release -derivedDataPath build -allowProvisioningUpdates build
 YAK_QUICK_MEASURE=1 "build/Build/Products/Release/Yak Quick.app/Contents/MacOS/Yak Quick" --measure-quick-window
 ```
 
-The argument does nothing unless `YAK_QUICK_MEASURE=1` is set or the defaults key `allowQuickMeasurement` is true. It builds the panel, then 20 times calls `TaskPanel.toggle()` (what the hotkey calls when a Yak is connected), sends a key event to the panel and waits until the text view holds the character; it closes the panel, waits 250 ms, prints the first run and the minimum, median and maximum in milliseconds, and quits. The panel is on screen for about 6 seconds. It starts no sessions and reads no Keychain. What it leaves out: the Carbon event delivery before `onPress`, and the time the window server takes to put the pixels on the display (one refresh, 16.7 ms at 60 Hz).
+The argument does nothing unless `YAK_QUICK_MEASURE=1` is set or the defaults key `allowQuickMeasurement` is true. It builds the panel, then 20 times calls `TaskPanel.toggle()` (what the hotkey calls when a Yak is connected), waits until the panel reports `isKeyWindow`, sends a key event to the panel with `sendEvent`, waits until the text view holds the character, and then ends the time after the run loop has turned, `displayIfNeeded` ran and a `CATransaction` completion fired. It then closes the panel, waits 250 ms, prints the first run, the minimum, median and maximum in milliseconds and how often the panel became the key window, and quits. The panel is on screen for about 8 seconds in all. It starts no sessions and reads no Keychain.
+
+What the number leaves out: the Carbon event delivery before `onPress`; key focus as the window server hands it out for a real key press (the panel is asked for `isKeyWindow`, but the key reaches it by `sendEvent`, not through the window server); the keyboard delivery of a real key, an input method and key repeat; and the time until the display shows the new frame (the compositor and one refresh, 16.7 ms at 60 Hz). So it is the cost of showing the panel, becoming key, one insert and one drawing pass. The check with real keys is in "Check by hand".
 
 | Date | Mac | macOS | First run, right after start | Min | Median | Max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-14 | Mac16,6 (Apple M4 Max) | 27.2.1 | 18.9 to 23.1 ms | 2.3 ms | 2.7 to 2.8 ms | 18.9 to 23.1 ms (the first run) |
+| 2026-12-14 | Mac16,6 (Apple M4 Max) | 27.2.1 | 30.9 to 34.3 ms | 10.2 ms | 12.3 to 12.7 ms | 30.9 to 34.3 ms (the first run) |
 
-Three runs of 20 on that Mac, a release build: every run is under 100 ms. The first run after launch is the slowest (about 20 ms); the other 19 are under 3.5 ms. The run an hour after start is made by the person who ships the build: start the app normally, leave it for an hour, then run the command above from a second shell (the measurement ignores the single-instance check) and add the numbers to the table.
+Three runs of 20 on that Mac, a release build, the panel became the key window in all 60 runs: every run is under 100 ms. The first run after launch is the slowest (about 30 ms); the other 19 are between 10 and 15 ms. The run an hour after start is made by the person who ships the build: start the app normally, leave it for an hour, then run the command above from a second shell (the measurement ignores the single-instance check) and add the numbers to the table.
 
 ## Check by hand
 
@@ -64,7 +66,10 @@ These need a person at the Mac; the automated checks cannot show them.
 - The former app has the focus again after closing: type in a text field of another app, press the hotkey, press Escape, and keep typing in the same field with no click.
 - Click outside the panel (on another app, on the desktop): it closes, and the click goes through to what was clicked.
 - Press and hold the hotkey: the panel opens once and stays open; press it again during the fade: it opens again at once.
-- Dark and light appearance against boards W1 and W2 (the debug renderer draws `quick-window-empty-*.png`, without the shadow).
+- Real keys: press the hotkey and type at once, ten times, then read the `open` interval in Instruments (os_signpost): each should be under 100 ms, also the first one after the app has been idle for an hour.
+- Keys typed while the panel fades (right after Escape) arrive in the former app, not in the panel.
+- Command-W and Command-Q in the panel close it and leave the app running.
+- Dark and light appearance against boards W1 and W2 (the debug renderer draws `quick-window-empty-*.png` on the backdrop of the boards, with the shadow).
 
 ## Notes
 

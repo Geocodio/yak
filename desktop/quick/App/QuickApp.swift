@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import QuickCore
 import SwiftUI
 import YakKit
@@ -57,11 +58,19 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in await sessions.wake() }
         }
         Task {
-            await sessions.start()
+            // The stored installations are known after a read from disk, so the hotkey works while the Yaks answer.
+            await sessions.loadInstallations()
+            registerHotkey()
             if sessions.installations.isEmpty { showConnect() }
-            // The hotkey works once the installations are known: with none, it opens the Connect window.
-            _ = hotkeyCenter.register(QuickSettings().hotkey)
+            await sessions.start()
         }
+    }
+
+    private func registerHotkey() {
+        guard let problem = hotkeyCenter.register(QuickSettings().hotkey) else { return }
+        // Settings will show the problem; until then the log is the only place.
+        Logger(subsystem: Bundle.main.bundleIdentifier ?? "quick", category: "hotkey")
+            .error("hotkey not registered: \(String(describing: problem), privacy: .public)")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -72,9 +81,11 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     /// or Connect is open, and the hotkey window when not.
     func hotkeyPressed() {
         guard let panel, let services else { return }
+        panel.beginOpeningInterval()
         if panel.isOpen {
             panel.close()
         } else if services.sessions.installations.isEmpty || connectWindow?.isOpen == true {
+            panel.dropOpeningInterval()
             showConnect()
         } else {
             panel.show()

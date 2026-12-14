@@ -14,15 +14,21 @@ enum PanelMeasurement {
                 || UserDefaults.standard.bool(forKey: "allowQuickMeasurement"))
     }
 
-    /// Opens and closes the panel through `TaskPanel.toggle()`, which the hotkey calls, sends a key to the panel and
-    /// waits until the text view holds it. Prints the minimum, median and maximum in milliseconds.
+    /// Opens and closes the panel through `TaskPanel.toggle()`, which the hotkey calls, waits until the panel is the key
+    /// window, sends a key event to it, waits until the text view holds the character and the layers are committed.
+    /// Prints the minimum, median and maximum in milliseconds.
     static func run(panel: TaskPanel) async {
         var milliseconds: [Double] = []
+        var keyed = 0
         for _ in 0..<runs {
             let start = ContinuousClock.now
             panel.toggle()
+            while !panel.isKeyWindow, ContinuousClock.now - start < .seconds(1) { await Task.yield() }
+            if panel.isKeyWindow { keyed += 1 }
             panel.send(keyEvent(windowNumber: panel.windowNumber))
             while panel.typedText.isEmpty, ContinuousClock.now - start < .seconds(1) { await Task.yield() }
+            // The character is drawn when the run loop has turned and the pending layer changes are committed.
+            await drawn(panel)
             let elapsed = ContinuousClock.now - start
             milliseconds.append(
                 Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000)
@@ -33,9 +39,22 @@ enum PanelMeasurement {
         let sorted = milliseconds.sorted()
         let format = { (value: Double) in String(format: "%.1f", value) }
         let line =
-            "runs \(runs): first \(format(milliseconds[0])) ms, min \(format(sorted[0])) ms, "
+            "runs \(runs), key window reached in \(keyed): first \(format(milliseconds[0])) ms, min \(format(sorted[0])) ms, "
             + "median \(format((sorted[runs / 2 - 1] + sorted[runs / 2]) / 2)) ms, max \(format(sorted[runs - 1])) ms\n"
         FileHandle.standardOutput.write(Data(line.utf8))
+    }
+
+    private static func drawn(_ panel: TaskPanel) async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    panel.drawNow()
+                    CATransaction.begin()
+                    CATransaction.setCompletionBlock { continuation.resume() }
+                    CATransaction.commit()
+                }
+            }
+        }
     }
 
     private static func keyEvent(windowNumber: Int) -> NSEvent {

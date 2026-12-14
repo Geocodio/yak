@@ -28,6 +28,7 @@ public final class QuickSessions {
     private var statuses: [UUID: SessionStatus] = [:]
     private var failedRequests: Set<UUID> = []
     private var hasNetwork = true
+    @ObservationIgnored private var hasLoadedInstallations = false
     private var defaultID: UUID?
 
     public init(
@@ -68,12 +69,18 @@ public final class QuickSessions {
         if failed { failedRequests.insert(id) } else { failedRequests.remove(id) }
     }
 
+    /// Reads the stored installations from disk and nothing else: no network, no session. After this `installations`
+    /// is complete, so the hotkey can work while the Yaks still have to answer.
+    public func loadInstallations() async {
+        installations = Self.ordered(await instances.all())
+        hasLoadedInstallations = true
+        await eraseReplaced()
+    }
+
     /// Starts a session for every stored installation at the same time, watches the network and asks the installations
     /// that are too old again every half hour.
     public func start() async {
-        let stored = await instances.all()
-        installations = Self.ordered(stored)
-        await eraseReplaced()
+        if !hasLoadedInstallations { await loadInstallations() }
         if networkWatcher == nil {
             let updates = networkUpdates()
             networkWatcher = Task { [weak self] in

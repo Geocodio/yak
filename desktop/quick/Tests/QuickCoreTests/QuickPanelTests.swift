@@ -52,4 +52,46 @@ struct QuickPanelTests {
         panel.sendEvent(key(0, in: panel))
         #expect(textView.string == "a")
     }
+
+    @Test func itNeverHidesWithTheApp() {
+        #expect(!makePanel().canHide)
+    }
+
+    private func shortcut(_ character: String, in panel: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: false, keyCode: 0)!
+    }
+
+    @Test(arguments: ["q", "w"])
+    func commandQAndCommandWCloseThePanelOnly(character: String) {
+        let panel = makePanel()
+        var closed = 0
+        panel.onCloseShortcut = { closed += 1 }
+        #expect(panel.performKeyEquivalent(with: shortcut(character, in: panel)))
+        #expect(closed == 1)
+    }
+
+    @Test func otherShortcutsAreNotTaken() {
+        let panel = makePanel()
+        panel.onCloseShortcut = {}
+        #expect(!panel.performKeyEquivalent(with: shortcut("k", in: panel)))
+    }
+
+    @Test func cancelOperationWhileComposingDoesNotAsk() {
+        let panel = makePanel()
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        panel.contentView = textView
+        #expect(panel.makeFirstResponder(textView))
+        var count = 0
+        panel.onEscape = { count += 1 }
+        textView.setMarkedText(
+            "k", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 0, length: 0))
+        panel.cancelOperation(nil)
+        #expect(count == 0)
+        textView.unmarkText()
+        panel.cancelOperation(nil)
+        #expect(count == 1)
+    }
 }

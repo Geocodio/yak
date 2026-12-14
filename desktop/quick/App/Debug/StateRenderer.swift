@@ -9,6 +9,8 @@
         let name: String
         let size: CGSize
         let view: AnyView
+        /// A scene drawn by AppKit itself, as a real window shows it, with no SwiftUI host around it.
+        var appKitView: NSView?
     }
 
     /// Draws every window state, light and dark, to PNG files and quits. It reads no Keychain and uses no network:
@@ -32,7 +34,7 @@
         }
 
         private static func write(_ scene: DebugScene, appearance: NSAppearance, to file: URL) {
-            let host = NSHostingView(rootView: scene.view)
+            let host: NSView = scene.appKitView ?? NSHostingView(rootView: scene.view)
             host.frame = NSRect(origin: .zero, size: scene.size)
             let window = NSWindow(
                 contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -47,20 +49,36 @@
         }
     }
 
-    /// The hotkey window as drawn by AppKit, with the size and frame of board W1.
+    /// The hotkey window as drawn by AppKit, with the whole margin for its shadow, on the backdrop of boards W1 and W2.
     @MainActor private enum PanelScene {
         static var empty: DebugScene {
             DebugScene(
-                name: "quick-window-empty", size: TaskPanel.size,
-                view: AnyView(
-                    PanelContentView(content: QuickPanelContent(frame: NSRect(origin: .zero, size: TaskPanel.size)))))
+                name: "quick-window-empty", size: TaskPanel.size, view: AnyView(EmptyView()),
+                appKitView: BackdropView(content: QuickPanelContent(cardHeight: TaskPanel.cardHeight)))
         }
     }
 
-    private struct PanelContentView: NSViewRepresentable {
-        let content: NSView
-        func makeNSView(context: Context) -> NSView { content }
-        func updateNSView(_ view: NSView, context: Context) {}
+    private final class BackdropView: NSView {
+        init(content: NSView) {
+            super.init(frame: content.frame)
+            wantsLayer = true
+            content.frame = bounds
+            addSubview(content)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                layer?.backgroundColor = Theme.quickBackdrop.cgColor
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            viewDidChangeEffectiveAppearance()
+        }
     }
 
     @MainActor private enum ConnectScenes {

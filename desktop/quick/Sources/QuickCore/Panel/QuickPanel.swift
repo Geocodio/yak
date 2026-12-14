@@ -5,6 +5,8 @@ import AppKit
 /// shows on every space.
 public final class QuickPanel: NSPanel {
     public var onEscape: (() -> Void)?
+    /// Command-Q and Command-W close the panel. Quitting is in the menu bar.
+    public var onCloseShortcut: (() -> Void)?
 
     public init(size: CGSize) {
         super.init(
@@ -13,6 +15,7 @@ public final class QuickPanel: NSPanel {
         isFloatingPanel = true
         level = .floating
         hidesOnDeactivate = false
+        canHide = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         animationBehavior = .none
@@ -28,6 +31,15 @@ public final class QuickPanel: NSPanel {
         if !EscapeKey.consume(event, firstResponder: firstResponder, handler: onEscape) {
             super.sendEvent(event)
         }
+    }
+
+    override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let onCloseShortcut, event.type == .keyDown,
+            event.modifierFlags.intersection([.shift, .control, .option, .command]) == .command,
+            let key = event.charactersIgnoringModifiers, key == "q" || key == "w"
+        else { return super.performKeyEquivalent(with: event) }
+        onCloseShortcut()
+        return true
     }
 
     override public func cancelOperation(_ sender: Any?) {

@@ -228,6 +228,23 @@ private let twoHost = "two.example.test"
         #expect(await harness.sessions.session(one.id)?.composerDraft(.newThread)?.text == "kept text")
     }
 
+    @Test func theStoredInstallationsAreKnownBeforeAnySessionAnswers() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let gate = Gate()
+        harness.transport.setMe(oneHost, .gated(gate, 200, meBody()))
+        let sessions = harness.relaunched()
+        await sessions.loadInstallations()
+        #expect(sessions.installations.map(\.id) == [one.id])
+        #expect(gate.waitingCount == 0)
+        let starting = Task { await sessions.start() }
+        await waitUntil("the silent Yak is asked") { gate.waitingCount == 1 }
+        #expect(sessions.installations.map(\.id) == [one.id])
+        gate.open()
+        await starting.value
+        #expect(sessions.health(one.id) == .ready)
+    }
+
     // MARK: People
 
     @Test func theSamePersonSigningInAgainKeepsTheDraftAndTheWaitingTask() async throws {

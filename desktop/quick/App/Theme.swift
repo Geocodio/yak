@@ -29,6 +29,8 @@ enum Theme {
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(white: 0, alpha: 0.5) : NSColor(srgbRed: 15 / 255, green: 20 / 255, blue: 28 / 255, alpha: 0.24)
     }
+    /// The desktop behind the window in boards W1 and W2, for the debug renderer only.
+    static let quickBackdrop = nsColor(light: 0xDFE5EA, dark: 0x26313B)
     static let quickText = nsColor(light: 0x282A30, dark: 0xE6E7EA)
     static let quickCaret = nsColor(light: 0xB45C35, dark: 0xD58F71)
 
