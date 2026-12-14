@@ -14,7 +14,7 @@ export function AnsweredQuestionsCard({ answered }: { answered: ThreadAnsweredQu
                     <div className="flex items-center gap-2 border-b border-hair px-4 py-2.5 text-[12px] text-muted">
                         <CircleHelp className="size-3.5" aria-hidden />
                         <span className="font-medium text-body">Question</span>
-                        <span className="rounded-pill bg-panel-2 px-2 py-px text-[11px]">{question.header}</span>
+                        {question.header !== '' && <span className="rounded-pill bg-panel-2 px-2 py-px text-[11px]">{question.header}</span>}
                         <span className={cn('ml-auto inline-flex items-center gap-1 font-medium', answered.leftToClaude || answered.cancelled || question.skipped ? 'text-muted' : 'text-ok')}>
                             {answered.cancelled ? (
                                 'Not answered'

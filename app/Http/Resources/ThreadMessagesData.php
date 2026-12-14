@@ -237,6 +237,7 @@ final class ThreadMessagesData
 
             $messages[] = [
                 'id' => 'queued-message-' . $queued->id,
+                'answeredQuestions' => $queued->answered_questions === null ? null : self::answeredQuestions($queued->answered_questions),
                 'noteSet' => self::noteSet($queued->note_set),
                 'decision' => self::decision($queued->decision),
                 'uuid' => $queued->uuid,

@@ -275,9 +275,10 @@
         "messages": [
             {
                 "id": "queued-message-1",
+                "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "eb8c0e06-aff1-4807-a10c-fd0bac579d68",
+                "uuid": "fc697f54-b964-409a-805a-3cfa8d766477",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -539,7 +540,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "44cd6e66f330e592903e69754ef44b8e",
     "sharedProps": [
         "errors",
         "auth",
