@@ -37,6 +37,7 @@ it('runs a dashboard thread from the start screen to a pull request with realtim
         'api.github.com/repos/*/pulls' => Http::response(['number' => 42, 'html_url' => 'https://github.com/org/my-repo/pull/42']),
         'api.github.com/repos/*/issues/*/labels' => Http::response(['ok' => true]),
         'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'pull_requests' => 'write', 'issues' => 'write'], ['org/my-repo'], 99999),
         '*' => Http::response(['message' => 'Not Found'], 404),
     ]);
 

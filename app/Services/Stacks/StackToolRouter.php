@@ -109,8 +109,8 @@ class StackToolRouter implements YakToolRouter
     }
 
     /**
-     * A limited sub-thread sees itself and its parent, by role and never by name. A limited main thread sees the name,
-     * kind and state of each thread of its stack, and no result, repo or pull request.
+     * A limited sub-thread sees itself and its parent, by role and never by name. A limited main thread sees itself
+     * and the name, kind and state of each sub-thread that has limits, and no result, repo or pull request.
      */
     private function listWithinLimits(Thread $thread): YakToolResult
     {
@@ -125,9 +125,14 @@ class StackToolRouter implements YakToolRouter
             return new YakToolResult(false, implode("\n", $lines));
         }
 
-        return new YakToolResult(false, implode("\n", array_map(
-            fn (array $row): string => "- {$row['name']} ({$row['kind']}, {$row['state']})",
-            StackListing::for($thread),
-        )));
+        $lines = ["- this thread ({$thread->kind->value}, " . StackListing::state($thread) . ')'];
+
+        foreach (Thread::query()->where('root_thread_id', $thread->id)->orderBy('id')->get() as $child) {
+            if ($child->hasPublicRepoLimits()) {
+                $lines[] = "- {$child->name} ({$child->kind->value}, " . StackListing::state($child) . ')';
+            }
+        }
+
+        return new YakToolResult(false, implode("\n", $lines));
     }
 }

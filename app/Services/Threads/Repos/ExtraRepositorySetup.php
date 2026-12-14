@@ -80,7 +80,7 @@ class ExtraRepositorySetup
 
         foreach ($work as $index => $plan) {
             if ($plan['hasSetup'] || $plan['commands'] !== []) {
-                $setupBodies[] = $this->setupBody($repositories[$index], $plan);
+                $setupBodies[] = $this->setupBody($thread, $repositories[$index], $plan);
                 $setupIndexes[] = $index;
             }
         }
@@ -204,11 +204,11 @@ class ExtraRepositorySetup
     /**
      * @param  array{hasSetup: bool, commands: list<string>, head: string}  $plan
      */
-    private function setupBody(ThreadRepository $repository, array $plan): string
+    private function setupBody(Thread $thread, ThreadRepository $repository, array $plan): string
     {
         $lines = ['cd ' . escapeshellarg($repository->sandbox_path) . ' || exit $?'];
 
-        foreach ($this->credentialsFor($repository) as $name => $value) {
+        foreach ($thread->hasPublicRepoLimits() ? [] : $this->credentialsFor($repository) as $name => $value) {
             if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) === 1) {
                 $lines[] = "export {$name}=" . escapeshellarg($value);
             }

@@ -178,11 +178,23 @@ class RefreshTriggers
     }
 
     /**
-     * The repository's build credentials, for exec environments only.
+     * The repository's build credentials, for exec environments only. A thread under the limits of a public repo gets none:
+     * its setup and refresh run without them.
      *
      * @return array<string, string>
      */
     public function buildEnvironment(Thread $thread): array
+    {
+        return $thread->hasPublicRepoLimits() ? [] : $this->storedCredentials($thread);
+    }
+
+    /**
+     * The credentials stored for the thread's repository, whether or not the thread may use them. Text that is shown to
+     * people masks these values.
+     *
+     * @return array<string, string>
+     */
+    public function storedCredentials(Thread $thread): array
     {
         $repository = Repository::where('slug', $thread->repo)->first();
 

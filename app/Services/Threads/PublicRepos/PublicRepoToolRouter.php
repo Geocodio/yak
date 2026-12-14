@@ -4,7 +4,9 @@ namespace App\Services\Threads\PublicRepos;
 
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Exceptions\StackRuleViolation;
 use App\Models\Thread;
+use App\Services\Stacks\StackRules;
 use App\Services\Threads\YakToolRouter;
 
 /**
@@ -63,13 +65,28 @@ class PublicRepoToolRouter implements YakToolRouter
         return new YakToolResult(false, 'The person sees your request. End your reply; they answer in this thread.');
     }
 
-    /** A limited sub-thread talks to its parent only, never to a sibling that may have private access. */
+    /**
+     * A limited sub-thread talks to its parent only, never to a sibling that may have private access. A limited main
+     * thread talks only to sub-threads that have limits too.
+     */
     private function sendMessage(Thread $thread, YakToolCall $call): YakToolResult
     {
-        if ($thread->isChild() && trim((string) ($call->input['to'] ?? '')) !== 'parent') {
-            return new YakToolResult(true, 'This thread works in a public repo, so it can message only its parent. Use to: parent.');
+        $to = trim((string) ($call->input['to'] ?? ''));
+
+        if ($thread->isChild()) {
+            return $to === 'parent'
+                ? $this->inner->handle($thread, $call)
+                : new YakToolResult(true, 'This thread works in a public repo, so it can message only its parent. Use to: parent.');
         }
 
-        return $this->inner->handle($thread, $call);
+        try {
+            $target = app(StackRules::class)->resolveTarget($thread, $to);
+        } catch (StackRuleViolation) {
+            return $this->inner->handle($thread, $call);
+        }
+
+        return $target->hasPublicRepoLimits()
+            ? $this->inner->handle($thread, $call)
+            : new YakToolResult(true, 'This thread works in a public repo, so it can message only sub-threads that work in a public repo too.');
     }
 }

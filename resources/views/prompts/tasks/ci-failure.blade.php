@@ -11,7 +11,9 @@ The default branch last passed this job at {{ $defaultBranchLastGreenAt }}.
 
 **Branch:** {{ \App\Support\UntrustedFence::inline((string) $failure['branch']) }}
 **Commit:** {{ $failure['head_sha'] }}
+@if(! empty($failure['job_url']))
 **Job:** {{ $failure['job_url'] }}
+@endif
 @if(! empty($failure['failed_step']))
 **Failed step:** {{ \App\Support\UntrustedFence::inline((string) $failure['failed_step']) }}
 @endif

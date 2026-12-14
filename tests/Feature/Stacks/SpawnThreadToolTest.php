@@ -6,7 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Jobs\StartChildThreadJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
-use App\Services\Stacks\StackToolRouter;
+use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
 
@@ -73,7 +73,7 @@ it('refuses an unknown kind', function () {
 it('passes other tools to the inner router', function () {
     $result = app(YakToolRouter::class)->handle(Thread::factory()->create(), new YakToolCall('c1', 'other_tool', []));
 
-    expect(app(YakToolRouter::class))->toBeInstanceOf(StackToolRouter::class)
+    expect(app(YakToolRouter::class))->toBeInstanceOf(PublicRepoToolRouter::class)
         ->and($result->content)->toBe('The other_tool tool is not available yet.');
 });
 

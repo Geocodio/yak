@@ -257,12 +257,16 @@ class Thread extends Model
     }
 
     /**
-     * A sub-thread in its parent's repo, and a Research sub-thread whatever repo it reads, takes the parent's value:
+     * Any sub-thread of a limited thread is limited, whatever its repo. A sub-thread in its parent's repo, and a Research sub-thread whatever repo it reads, takes the parent's value:
      * it gets a copy of the parent's sandbox or works in it. Any other thread asks the stored visibility of its repo.
      */
     private function limitsFromParentOrRepo(): bool
     {
         $parent = $this->parent_thread_id === null ? null : self::query()->withoutGlobalScopes()->find($this->parent_thread_id);
+
+        if ($parent?->has_public_repo_limits === true) {
+            return true;
+        }
 
         if ($parent !== null && ($this->isResearchChild() || $parent->repo === $this->repo)) {
             return (bool) $parent->has_public_repo_limits;

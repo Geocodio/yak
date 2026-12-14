@@ -48,7 +48,7 @@ class SandboxRestorer
             return false;
         }
 
-        $this->secrets = array_values(array_filter($this->refresh->buildEnvironment($thread), fn (string $value): bool => $value !== ''));
+        $this->secrets = array_values(array_filter($this->refresh->storedCredentials($thread), fn (string $value): bool => $value !== ''));
 
         foreach ($this->stepsFor($thread) as $step) {
             if (in_array($step->status, [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped], true)) {

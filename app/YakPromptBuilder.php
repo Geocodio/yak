@@ -26,7 +26,8 @@ class YakPromptBuilder
      */
     public static function systemPrompt(YakTask $task, string $devEnvironmentInstructions = 'No specific dev environment instructions.', ?Thread $thread = null): string
     {
-        $channelRules = self::buildChannelRules();
+        $isLimited = $thread?->hasPublicRepoLimits() === true;
+        $channelRules = $isLimited ? '' : self::buildChannelRules();
         $repoInstructions = self::resolveRepoInstructions($task);
 
         $prompt = Prompts::render('system', [
@@ -38,7 +39,7 @@ class YakPromptBuilder
             'isThread' => $thread !== null,
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,
-            'isLimited' => $thread?->hasPublicRepoLimits() === true,
+            'isLimited' => $isLimited,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
         ]);
 
@@ -47,7 +48,7 @@ class YakPromptBuilder
             $prompt = str_contains($prompt, $section) ? $prompt : rtrim($prompt) . "\n\n" . $section;
         }
 
-        return $prompt . self::installationTools();
+        return $isLimited ? $prompt : $prompt . self::installationTools();
     }
 
     /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
@@ -162,16 +163,40 @@ class YakPromptBuilder
 
         $otherRepositories = self::otherRepositories($task);
 
+        if ($task->thread?->hasPublicRepoLimits() === true) {
+            $metadata = self::withoutNamesAndLinks($metadata);
+        }
+
         return match ($task->source) {
             'sentry' => self::sentryFixPrompt($metadata, $otherRepositories),
             'flaky-test' => self::flakyTestPrompt($metadata, $otherRepositories),
             'ci-failure' => self::ciFailurePrompt($metadata, $otherRepositories),
             'preview-repair' => self::previewRepairPrompt($metadata),
-            'linear' => self::linearFixPrompt($metadata, $task->description ?? '', $otherRepositories, $task->thread?->hasPublicRepoLimits() === true),
+            'linear' => self::linearFixPrompt($metadata, $task->description ?? '', $otherRepositories),
             'research' => self::researchPrompt($task->description ?? ''),
             'slack' => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
             default => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
         } . $answeredRounds;
+    }
+
+    /**
+     * Drops what Yak adds to a request from other systems: the name of the person who asked, links and identifiers of a
+     * private tracker, and links to CI builds. The text of the request itself stays.
+     *
+     * @param  array<string, mixed>  $metadata
+     * @return array<string, mixed>
+     */
+    private static function withoutNamesAndLinks(array $metadata): array
+    {
+        unset($metadata['requester_name'], $metadata['linear_issue_identifier'], $metadata['linear_issue_url'], $metadata['build_url'], $metadata['build_urls']);
+
+        foreach (['tests', 'failures'] as $key) {
+            if (is_array($metadata[$key] ?? null)) {
+                $metadata[$key] = array_map(fn (mixed $entry): mixed => is_array($entry) ? array_diff_key($entry, ['build_url' => 1, 'build_urls' => 1, 'job_url' => 1]) : $entry, $metadata[$key]);
+            }
+        }
+
+        return $metadata;
     }
 
     /**
@@ -513,7 +538,7 @@ class YakPromptBuilder
      * @param  array<string, mixed>  $metadata
      * @param  list<array{slug: string, description: string}>  $otherRepositories
      */
-    private static function linearFixPrompt(array $metadata, string $fallbackBody = '', array $otherRepositories = [], bool $isLimited = false): string
+    private static function linearFixPrompt(array $metadata, string $fallbackBody = '', array $otherRepositories = []): string
     {
         $title = (string) ($metadata['title'] ?? '');
         $description = (string) ($metadata['description'] ?? '');
@@ -529,8 +554,8 @@ class YakPromptBuilder
         return Prompts::render('tasks-linear-fix', [
             'title' => $title,
             'description' => $description,
-            'identifier' => $isLimited ? '' : (string) ($metadata['linear_issue_identifier'] ?? ''),
-            'url' => $isLimited ? '' : (string) ($metadata['linear_issue_url'] ?? ''),
+            'identifier' => (string) ($metadata['linear_issue_identifier'] ?? ''),
+            'url' => (string) ($metadata['linear_issue_url'] ?? ''),
             'instructions' => (string) ($metadata['instructions'] ?? 'Investigate and fix the issue.'),
             'otherRepositories' => $otherRepositories,
         ]);
