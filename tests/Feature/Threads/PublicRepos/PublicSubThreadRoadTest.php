@@ -3,6 +3,7 @@
 use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\PublicTextCheckKind;
+use App\Enums\StackMessageKind;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
@@ -19,6 +20,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Ssh\SandboxAuthorizedKeys;
@@ -30,6 +32,7 @@ use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackResultBatcher;
 use App\Services\Stacks\StackToolRouter;
 use App\Services\Teleport\HeldEventDelivery;
+use App\Services\Teleport\StackMessageInbox;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -236,4 +239,28 @@ it('gives the public sub-thread of a private thread its own tokens at its first 
 
     expect($this->gitTokens[$child->id] ?? null)->not->toBeNull()
         ->and(array_unique(array_merge(...roadMintedRepositories())))->toBe(['open']);
+});
+
+it('keeps the sentence on a long answer from a limited thread, and the cut on a long inbox text', function () {
+    $this->parent->forceFill(['visibility' => ThreadVisibility::Team])->save();
+    $child = roadPublicChild($this->parent);
+    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
+    $router = new ThreadLookupToolRouter(Mockery::mock(YakToolRouter::class));
+
+    foreach ([$child, $sibling] as $thread) {
+        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $this->parent->tasks()->value('id')]);
+        foreach (range(1, 30) as $number) {
+            ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => str_repeat('é€', 500)]);
+        }
+    }
+
+    $fromPublic = $router->handle($this->parent, new YakToolCall('call-1', 'read_thread', ['thread' => $child->public_id, 'part' => 'messages']))->content;
+    $fromPrivate = $router->handle($this->parent, new YakToolCall('call-2', 'read_thread', ['thread' => $sibling->public_id, 'part' => 'messages']))->content;
+
+    expect($fromPublic)->toContain('[Cut at 32 KB.]')->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($fromPrivate)->toContain('[Cut at 32 KB.]')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+
+    $kept = app(StackMessageInbox::class)->record($this->parent, StackMessageKind::Result, $child, StackResultBatcher::marked($child, $this->parent, str_repeat('é', 30000)));
+
+    expect($kept->text)->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE)->and(mb_strlen($kept->text))->toBeLessThan(20200);
 });

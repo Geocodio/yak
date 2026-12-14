@@ -41,16 +41,29 @@ class ThreadLookupToolRouter implements YakToolRouter
     {
         return match ($call->tool) {
             'find_threads' => $this->answer($this->find($thread, $call->input)),
-            'read_thread' => $this->answer($this->read($thread, $call->input)),
+            'read_thread' => $this->answerRead($thread, $call->input),
             default => $this->inner->handle($thread, $call),
         };
     }
 
-    private function answer(string $text): YakToolResult
+    private function answer(string $text, ?Thread $source = null, ?Thread $reader = null): YakToolResult
     {
         $text = SecretRedactor::redact($text);
+        $text = strlen($text) <= self::MAX_BYTES ? $text : mb_strcut($text, 0, self::MAX_BYTES) . "\n[Cut at 32 KB.]";
 
-        return new YakToolResult(false, strlen($text) <= self::MAX_BYTES ? $text : mb_strcut($text, 0, self::MAX_BYTES) . "\n[Cut at 32 KB.]");
+        return new YakToolResult(false, $source !== null && $reader !== null ? StackResultBatcher::marked($source, $reader, $text) : $text);
+    }
+
+    /**
+     * The sentence of a limited thread is added after the cut, so a long answer keeps it.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function answerRead(Thread $current, array $input): YakToolResult
+    {
+        $target = $this->readable($current, $input);
+
+        return $target === null ? $this->answer(self::NOT_FOUND) : $this->answer($this->read($target, $input), $target, $current);
     }
 
     /**
@@ -137,21 +150,29 @@ class ThreadLookupToolRouter implements YakToolRouter
     /**
      * @param  array<string, mixed>  $input
      */
-    private function read(Thread $current, array $input): string
+    private function readable(Thread $current, array $input): ?Thread
     {
         $person = app(ActiveRequester::class)->for($current);
         $publicId = $input['thread'] ?? null;
         $target = is_string($publicId) ? Thread::query()->withoutGlobalScopes()->where('public_id', $publicId)->first() : null;
 
         if ($target === null || ! $this->mayRead($person, $current->rootThread(), $target) || ! app(ConnectionSensitivity::class)->carryInto($current, $target, $person)) {
-            return self::NOT_FOUND;
+            return null;
         }
 
-        return StackResultBatcher::marked($target, $current, match ($input['part'] ?? 'summary') {
+        return $target;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function read(Thread $target, array $input): string
+    {
+        return match ($input['part'] ?? 'summary') {
             'messages' => $this->messages($target),
             'errors' => $this->errors($target),
             default => $this->summary($target),
-        });
+        };
     }
 
     private function mayRead(?User $person, Thread $currentRoot, Thread $target): bool
