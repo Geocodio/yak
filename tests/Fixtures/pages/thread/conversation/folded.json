@@ -228,12 +228,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -241,7 +235,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -325,7 +325,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "0e57d601-27fb-30bb-a371-467c93981175",
+                "uuid": "abe60fff-e4b2-3d5e-8e9d-9830c2c89fef",
                 "text": "What should we change?",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -546,10 +546,10 @@
         },
         "runDetails": {
             "runCount": 2,
-            "stepCount": 136,
+            "stepCount": 92,
             "attempts": null,
-            "durationSeconds": 1260,
-            "costUsd": 4.8463,
+            "durationSeconds": 1036,
+            "costUsd": 3.173,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -598,8 +598,8 @@
             {
                 "runId": "2",
                 "afterSequence": 32,
-                "durationSeconds": 424,
-                "stepCount": 80,
+                "durationSeconds": 200,
+                "stepCount": 36,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -649,7 +649,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",

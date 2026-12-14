@@ -237,7 +237,7 @@ class PublicTextChecks
                 throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This sub-thread is closed.');
             }
 
-            $locked->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => $text, 'decided_by_user_id' => $person->id, 'decided_at' => now()])->save();
+            $locked->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => $text, 'reason' => null, 'decided_by_user_id' => $person->id, 'decided_at' => now()])->save();
 
             if ($locked->kind === PublicTextCheckKind::Brief) {
                 $this->storeBrief($child, $text, $person);
@@ -517,23 +517,24 @@ class PublicTextChecks
         }
 
         if (self::isStoppedSince($child, $check->decided_at)) {
-            $this->putBack($check, $child, 'This work was stopped. The text waits until you send it again.');
+            $this->putBack($check, $child, 'This work was stopped. The text waits until you send it again.', 'The work was stopped. Send it again.');
 
             return;
         }
 
         if (! app(StackActions::class)->rerun($child, null, errorText: (string) $check->sent_text, speaker: TurnSpeaker::betweenThreads($person), sendKey: self::sendKey($check))) {
-            $this->putBack($check, $child, 'The sub-thread cannot take new work now. Send the text again when it has stopped.');
+            $this->putBack($check, $child, 'The sub-thread cannot take new work now. Send the text again when it has stopped.', 'The sub-thread was busy. Send it again.');
         }
     }
 
     /**
-     * Puts a rerun text back to waiting and refuses with the reason, unless its request exists after all. It holds
+     * Puts a rerun text back to waiting, keeps the text the person sent as the waiting text with a short reason for the
+     * card, and refuses with the refusal, unless its request exists after all. It holds
      * the lock of a rerun, so no rerun that is going on can still write the request.
      *
      * @throws ThreadActionRefused
      */
-    private function putBack(PublicTextCheck $check, Thread $child, string $reason): void
+    private function putBack(PublicTextCheck $check, Thread $child, string $refusal, string $reason): void
     {
         $lock = StackActions::rerunLock($child);
 
@@ -542,14 +543,16 @@ class PublicTextChecks
         }
 
         try {
-            if ($this->requestStored($check) || $this->undelivered($check)->update(['state' => PublicTextCheckState::Waiting, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]) === 0) {
+            if ($this->requestStored($check) || $this->undelivered($check)->update(['state' => PublicTextCheckState::Waiting, 'text' => (string) $check->sent_text, 'reason' => $reason, 'sent_text' => null, 'decided_by_user_id' => null, 'decided_at' => null]) === 0) {
                 return;
             }
         } finally {
             $lock->release();
         }
 
-        throw ThreadActionRefused::because('child_busy', $reason);
+        ThreadPageRevision::bump($check->root_thread_id);
+
+        throw ThreadActionRefused::because('child_busy', $refusal);
     }
 
     private function isBeingDelivered(): ThreadActionRefused

@@ -32,6 +32,9 @@ export type BoardMessage = { id: number; direction: 'sent' | 'received'; kind: s
 
 export type BoardSpan = { kind: 'waiting' | 'working' | 'checks' | 'recording'; from: string; to: string | null };
 
+/** Text for a public repo that waits until a person sends it. */
+export type PublicTextCheck = { id: string; kind: 'brief' | 'message' | 'rerun'; text: string; repo: string; reason: string | null };
+
 export type BoardRow = {
     key: string;
     threadId: string | null;
@@ -54,6 +57,13 @@ export type BoardRow = {
     question: { id: string; text: string } | null;
     /** Who works with the sub-thread directly since somebody took it over, as a sentence. */
     takenOver: string | null;
+    repoIsPublic: boolean;
+    /** The text of this sub-thread that waits for a person, oldest first. */
+    publicTextChecks: PublicTextCheck[];
+    /** A person sent text that has not reached the sub-thread yet. */
+    publicTextIsSentAndWaits: boolean;
+    /** Who decides, when the viewer cannot; null when the viewer can or nothing waits. */
+    publicTextDecider: string | null;
     createdAt: string | null;
     startedAt: string | null;
     finishedAt: string | null;

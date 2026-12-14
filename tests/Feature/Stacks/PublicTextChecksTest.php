@@ -238,9 +238,11 @@ it('goes back to waiting when the sub-thread cannot take the new try', function 
     $busy->shouldReceive('rerun')->andReturnFalse();
     app()->instance(StackActions::class, $busy);
 
-    expect(fn () => app(PublicTextChecks::class)->send($check, 'It failed.', $this->owner))->toThrow(ThreadActionRefused::class)
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'It failed, so fix the flag.', $this->owner))->toThrow(ThreadActionRefused::class)
         ->and($check->fresh()->state)->toBe(PublicTextCheckState::Waiting)
-        ->and($check->fresh()->sent_text)->toBeNull();
+        ->and($check->fresh()->sent_text)->toBeNull()
+        ->and($check->fresh()->text)->toBe('It failed, so fix the flag.')
+        ->and($check->fresh()->reason)->toBe('The sub-thread was busy. Send it again.');
 });
 
 it('needs no check for a note from a person, for a result, for the own failure or between two threads of the same public repo', function () {
@@ -981,4 +983,22 @@ it('starts the request of a rerun whose process stopped before the turn, once', 
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
 
     expect($watch->turns)->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull();
+});
+
+it('tells every open page when a check is asked, sent or left out', function () {
+    $child = publicTextChild($this->parent);
+    $revision = fn (): int => (int) Thread::query()->whereKey($this->parent->id)->value('page_revision');
+    $checks = app(PublicTextChecks::class);
+
+    $before = $revision();
+    $message = $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'First note.');
+    $asked = $revision();
+    $checks->leaveOut($message, $this->owner);
+    $left = $revision();
+    $other = $checks->ask($this->parent, $child, PublicTextCheckKind::Message, 'Second note.');
+    $checks->send($other, 'Second note.', $this->owner);
+
+    expect($asked)->toBeGreaterThan($before)
+        ->and($left)->toBeGreaterThan($asked)
+        ->and($revision())->toBeGreaterThan($left);
 });

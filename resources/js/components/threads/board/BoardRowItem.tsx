@@ -1,8 +1,9 @@
 import { Button, Menu, cn } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, CircleQuestionMark, CircleStop, CircleX, Ellipsis, FileText, Files, ListChecks, Maximize2, PanelRight, Pencil, RotateCcw, type LucideIcon } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
+import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { MergeDecisionFold } from '@/components/threads/conversation/MergeDecisionFold';
 import { Timestamp } from '@/components/threads/conversation/Timestamp';
 import { useEmbed } from '@/embed/useEmbed';
@@ -17,6 +18,7 @@ import type { ChildCardData } from '@/types/thread-events';
 import { BriefDialog } from './BriefDialog';
 import { elapsedOf, roughDuration } from './boardTime';
 import { lastMessage, messageTitle, rowLine, stateWord, stepsWords } from './boardWords';
+import { PublicTextChecks } from './PublicTextCheck';
 import { PullRequestNumber } from './PullRequestNumber';
 import { StateIcon } from './StateIcon';
 import { StepList, StepsRing } from './StepList';
@@ -105,7 +107,9 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
     const isFailedChild = row.state === 'failed' && row.threadId !== null;
     const isFailedStart = row.state === 'failed' && row.threadId === null;
     const files = pullRequest?.changedFiles ?? live?.filesChanged ?? null;
-    const line = rowLine(row, isOpen);
+    const waitsForBrief = row.publicTextChecks.some((check) => check.kind === 'brief');
+    const line = row.publicTextIsSentAndWaits ? 'Sent, waits until the sub-thread can take it' : rowLine(row, isOpen);
+    const toggle = useRef<HTMLButtonElement>(null);
     const threadId = row.threadId;
     const moreItems = [
         ...(threadId !== null && onOpenBeside !== undefined ? [{ key: 'page', label: 'Open as a full page', testId: 'board-open-page', onSelect: () => router.visit(show.url(threadId)) }] : []),
@@ -135,6 +139,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                 <div className="min-w-0">
                     <div className="flex min-w-0 items-baseline gap-2">
                         <button
+                            ref={toggle}
                             type="button"
                             aria-expanded={isOpen}
                             aria-controls={contentId}
@@ -148,6 +153,12 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                             <span className="sr-only">, {stateWord(row)}</span>
                         </button>
                         {row.repo !== null && <span className="min-w-0 shrink-[0.5] truncate font-mono text-[11.5px] text-muted @max-[34rem]:hidden">{row.repo}</span>}
+                        {row.repoIsPublic && (
+                            <>
+                                <PublicRepoBadge className="@max-[34rem]:hidden" />
+                                <PublicRepoBadge iconOnly className="hidden self-center @max-[34rem]:inline-flex" />
+                            </>
+                        )}
                         {isMergeFirst && <span className={cn(PILL, 'self-center bg-panel-2 text-muted', isWorking && '@max-[34rem]:hidden')}>Merge first</span>}
                     </div>
                     <p className="truncate text-[12.5px] leading-[18px] text-muted" title={line} data-testid="board-row-line">
@@ -192,114 +203,119 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
             </div>
             {isOpen && (
                 <div id={contentId} className="board-open px-3.5 pt-0.5 pb-3 pl-[62px] @max-[34rem]:px-3 @max-[34rem]:pl-[42px]" data-testid="board-row-content">
-                    <ol className="m-0 grid list-none gap-2 p-0" aria-label={`${row.name}: what happened`}>
-                        {row.messages.length === 0 ? (
-                            <Entry look="brief" title="Brief">
-                                <p className="whitespace-pre-line text-muted wrap-break-word">{row.brief}</p>
-                            </Entry>
-                        ) : (
-                            sent.map((message) => (
-                                <Entry key={message.id} look="sent" title="Brief sent" at={<Timestamp at={message.at} />}>
-                                    <p className="whitespace-pre-line text-muted wrap-break-word">{message.text || row.brief}</p>
-                                </Entry>
-                            ))
-                        )}
-                        {steps !== null && (
-                            <Entry look="steps" title={steps} at={isWorking ? 'now' : undefined}>
-                                <StepList steps={row.steps} isLive={isWorking} />
-                            </Entry>
-                        )}
-                        {later.map((message) => (
-                            <Entry key={message.id} look={messageLook(message)} title={messageTitle(message, message.id === result?.id ? took : null)} at={<Timestamp at={message.at} />}>
-                                <p className="whitespace-pre-line text-muted wrap-break-word">{message.text}</p>
-                            </Entry>
-                        ))}
-                        {row.question !== null && !later.some((message) => message.kind === 'question' && message.text === row.question?.text) && (
-                            <Entry look="question" title={row.state === 'needs_you' ? 'Asks you a question' : row.stateText.startsWith('Asks ') ? `${row.stateText} a question` : 'Asked a question'} at="now">
-                                <p className="whitespace-pre-line text-muted wrap-break-word">{row.question.text}</p>
-                            </Entry>
-                        )}
-                        {row.state === 'failed' && lastMessage(row, 'failure') === null && (
-                            <Entry look="failure" title={isFailedStart ? 'Could not start' : row.stateText}>
-                                {isFailedStart && <p className="text-muted wrap-break-word">{row.stateText}</p>}
-                            </Entry>
-                        )}
-                    </ol>
-                    {live?.mergedAt != null && (
-                        <div className="mt-2 pl-7 text-[12.5px] text-muted" data-testid="board-row-merged">
-                            Merged into this branch at {new Date(live.mergedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                            <MergeDecisionFold decision={live.decision} conflictResolved={live.conflictResolved} />
-                        </div>
-                    )}
-                    {live?.messagesPaused === true && <p className="mt-2 pl-7 text-[12.5px] text-muted" data-testid="board-row-paused">Messages paused for a minute</p>}
-                    {row.why !== null && number !== null && number > 1 && <p className="mt-2 pl-7 text-[12.5px] text-muted">Merge order: {row.why}</p>}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-7 @max-[34rem]:pl-0" data-testid="board-row-actions">
-                        {isFailedChild && actions.canRerun && (
-                            <>
-                                <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} pending={action.pending === 'rerun' && dialog === null} disabled={action.pending !== null} onClick={() => action.run('rerun', 'post', rerunUrl)} data-testid="board-try-again">
-                                    Try again
-                                </Button>
-                                <Button variant="secondary" className={ACTION} icon={<Pencil aria-hidden />} disabled={action.pending !== null} onClick={() => setDialog('rerun')} data-testid="board-change-brief">
-                                    Change the brief
-                                </Button>
-                            </>
-                        )}
-                        {isFailedStart && canDrive && (
-                            <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} pending={action.pending === 'retry'} disabled={action.pending !== null} onClick={() => action.run('retry', 'post', retry.url(part))} data-testid="board-retry-start">
-                                Try again
-                            </Button>
-                        )}
-                        {row.threadId !== null && onOpenBeside !== undefined && (
-                            <Button variant="secondary" className={ACTION} icon={<PanelRight aria-hidden />} onClick={() => onOpenBeside(row.threadId as string)} data-testid="board-open-beside">
-                                Open beside
-                            </Button>
-                        )}
-                        {row.threadId !== null && onOpenBeside === undefined && (
-                            <Link href={show.url(row.threadId)} className={LINK_BUTTON} data-testid="board-open-page">
-                                <Maximize2 size={13} aria-hidden />
-                                Open
-                            </Link>
-                        )}
-                        {row.threadId !== null && files !== null && files > 0 && embed === null && (
-                            <Link href={`${show.url(row.threadId)}${dockHashFor('files')}`} className={LINK_BUTTON} data-testid="board-open-files">
-                                <Files size={13} aria-hidden />
-                                {files} {files === 1 ? 'file' : 'files'}
-                            </Link>
-                        )}
-                        {actions.canEdit && (
-                            <Button variant="secondary" className={ACTION} icon={<Pencil aria-hidden />} disabled={action.pending !== null} onClick={() => setDialog('edit')} data-testid="board-edit-part">
-                                Change the brief
-                            </Button>
-                        )}
-                        {!isFailedChild && actions.canRerun && (
-                            <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} disabled={action.pending !== null} onClick={() => setDialog('rerun')} data-testid="board-run-again">
-                                Run again
-                            </Button>
-                        )}
-                        {actions.canStop && embed === null && row.state === 'working' && (
-                            <Button variant="secondary" className={ACTION} icon={<CircleStop aria-hidden />} pending={action.pending === 'stop'} disabled={action.pending !== null} onClick={() => action.run('stop', 'post', stop.url(row.threadId as string))} data-testid="board-stop">
-                                Stop
-                            </Button>
-                        )}
-                        {actions.canLeaveOut && (
-                            <Button variant="tertiary" className={ACTION} pending={action.pending === 'leave-out'} disabled={action.pending !== null} onClick={() => action.run('leave-out', 'delete', destroy.url(part))} data-testid="board-leave-out">
-                                Leave it out
-                            </Button>
-                        )}
-                        {moreItems.length > 0 && (
-                            <Menu
-                                trigger={<Ellipsis size={14} aria-hidden />}
-                                aria-label={`More for ${row.name}`}
-                                className="grid size-7 cursor-pointer place-items-center rounded-control text-muted hover:bg-panel-2 hover:text-body max-sm:size-9"
-                                data-testid="board-row-more"
-                                items={moreItems}
-                            />
-                        )}
-                    </div>
-                    {action.error !== null && dialog === null && (
-                        <p className="mt-2 pl-7 text-[12.5px] text-fail @max-[34rem]:pl-0" role="alert" data-testid="board-row-error">
-                            {action.error}
-                        </p>
+                    {row.publicTextChecks.length > 0 && <PublicTextChecks checks={row.publicTextChecks} rootId={rootId} canDrive={canDrive} decider={row.publicTextDecider} onDecided={() => toggle.current?.focus()} />}
+                    {!waitsForBrief && (
+                        <>
+                            <ol className={cn('m-0 grid list-none gap-2 p-0', row.publicTextChecks.length > 0 && 'mt-2')} aria-label={`${row.name}: what happened`}>
+                                {row.messages.length === 0 ? (
+                                    <Entry look="brief" title="Brief">
+                                        <p className="whitespace-pre-line text-muted wrap-break-word">{row.brief}</p>
+                                    </Entry>
+                                ) : (
+                                    sent.map((message) => (
+                                        <Entry key={message.id} look="sent" title="Brief sent" at={<Timestamp at={message.at} />}>
+                                            <p className="whitespace-pre-line text-muted wrap-break-word">{message.text || row.brief}</p>
+                                        </Entry>
+                                    ))
+                                )}
+                                {steps !== null && (
+                                    <Entry look="steps" title={steps} at={isWorking ? 'now' : undefined}>
+                                        <StepList steps={row.steps} isLive={isWorking} />
+                                    </Entry>
+                                )}
+                                {later.map((message) => (
+                                    <Entry key={message.id} look={messageLook(message)} title={messageTitle(message, message.id === result?.id ? took : null)} at={<Timestamp at={message.at} />}>
+                                        <p className="whitespace-pre-line text-muted wrap-break-word">{message.text}</p>
+                                    </Entry>
+                                ))}
+                                {row.question !== null && !later.some((message) => message.kind === 'question' && message.text === row.question?.text) && (
+                                    <Entry look="question" title={row.state === 'needs_you' ? 'Asks you a question' : row.stateText.startsWith('Asks ') ? `${row.stateText} a question` : 'Asked a question'} at="now">
+                                        <p className="whitespace-pre-line text-muted wrap-break-word">{row.question.text}</p>
+                                    </Entry>
+                                )}
+                                {row.state === 'failed' && lastMessage(row, 'failure') === null && (
+                                    <Entry look="failure" title={isFailedStart ? 'Could not start' : row.stateText}>
+                                        {isFailedStart && <p className="text-muted wrap-break-word">{row.stateText}</p>}
+                                    </Entry>
+                                )}
+                            </ol>
+                            {live?.mergedAt != null && (
+                                <div className="mt-2 pl-7 text-[12.5px] text-muted" data-testid="board-row-merged">
+                                    Merged into this branch at {new Date(live.mergedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                                    <MergeDecisionFold decision={live.decision} conflictResolved={live.conflictResolved} />
+                                </div>
+                            )}
+                            {live?.messagesPaused === true && <p className="mt-2 pl-7 text-[12.5px] text-muted" data-testid="board-row-paused">Messages paused for a minute</p>}
+                            {row.why !== null && number !== null && number > 1 && <p className="mt-2 pl-7 text-[12.5px] text-muted">Merge order: {row.why}</p>}
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-7 @max-[34rem]:pl-0" data-testid="board-row-actions">
+                                {isFailedChild && actions.canRerun && (
+                                    <>
+                                        <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} pending={action.pending === 'rerun' && dialog === null} disabled={action.pending !== null} onClick={() => action.run('rerun', 'post', rerunUrl)} data-testid="board-try-again">
+                                            Try again
+                                        </Button>
+                                        <Button variant="secondary" className={ACTION} icon={<Pencil aria-hidden />} disabled={action.pending !== null} onClick={() => setDialog('rerun')} data-testid="board-change-brief">
+                                            Change the brief
+                                        </Button>
+                                    </>
+                                )}
+                                {isFailedStart && canDrive && (
+                                    <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} pending={action.pending === 'retry'} disabled={action.pending !== null} onClick={() => action.run('retry', 'post', retry.url(part))} data-testid="board-retry-start">
+                                        Try again
+                                    </Button>
+                                )}
+                                {row.threadId !== null && onOpenBeside !== undefined && (
+                                    <Button variant="secondary" className={ACTION} icon={<PanelRight aria-hidden />} onClick={() => onOpenBeside(row.threadId as string)} data-testid="board-open-beside">
+                                        Open beside
+                                    </Button>
+                                )}
+                                {row.threadId !== null && onOpenBeside === undefined && (
+                                    <Link href={show.url(row.threadId)} className={LINK_BUTTON} data-testid="board-open-page">
+                                        <Maximize2 size={13} aria-hidden />
+                                        Open
+                                    </Link>
+                                )}
+                                {row.threadId !== null && files !== null && files > 0 && embed === null && (
+                                    <Link href={`${show.url(row.threadId)}${dockHashFor('files')}`} className={LINK_BUTTON} data-testid="board-open-files">
+                                        <Files size={13} aria-hidden />
+                                        {files} {files === 1 ? 'file' : 'files'}
+                                    </Link>
+                                )}
+                                {actions.canEdit && (
+                                    <Button variant="secondary" className={ACTION} icon={<Pencil aria-hidden />} disabled={action.pending !== null} onClick={() => setDialog('edit')} data-testid="board-edit-part">
+                                        Change the brief
+                                    </Button>
+                                )}
+                                {!isFailedChild && actions.canRerun && (
+                                    <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} disabled={action.pending !== null} onClick={() => setDialog('rerun')} data-testid="board-run-again">
+                                        Run again
+                                    </Button>
+                                )}
+                                {actions.canStop && embed === null && row.state === 'working' && (
+                                    <Button variant="secondary" className={ACTION} icon={<CircleStop aria-hidden />} pending={action.pending === 'stop'} disabled={action.pending !== null} onClick={() => action.run('stop', 'post', stop.url(row.threadId as string))} data-testid="board-stop">
+                                        Stop
+                                    </Button>
+                                )}
+                                {actions.canLeaveOut && (
+                                    <Button variant="tertiary" className={ACTION} pending={action.pending === 'leave-out'} disabled={action.pending !== null} onClick={() => action.run('leave-out', 'delete', destroy.url(part))} data-testid="board-leave-out">
+                                        Leave it out
+                                    </Button>
+                                )}
+                                {moreItems.length > 0 && (
+                                    <Menu
+                                        trigger={<Ellipsis size={14} aria-hidden />}
+                                        aria-label={`More for ${row.name}`}
+                                        className="grid size-7 cursor-pointer place-items-center rounded-control text-muted hover:bg-panel-2 hover:text-body max-sm:size-9"
+                                        data-testid="board-row-more"
+                                        items={moreItems}
+                                    />
+                                )}
+                            </div>
+                            {action.error !== null && dialog === null && (
+                                <p className="mt-2 pl-7 text-[12.5px] text-fail @max-[34rem]:pl-0" role="alert" data-testid="board-row-error">
+                                    {action.error}
+                                </p>
+                            )}
+                        </>
                     )}
                 </div>
             )}

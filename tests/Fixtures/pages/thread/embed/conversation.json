@@ -88,12 +88,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -101,7 +95,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -231,7 +231,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/mk1y5jxe/walkthrough.mp4?expires=1773050400&signature=7d42e53b351eb5a4f026fdbb4d424654f45ff48d3b5d5c28f89eef666312049c",
+                "url": "/artifacts/rbvx7zpg/walkthrough.mp4?expires=1773050400&signature=b84df6882c17aeb62fd0eee2e94d656255610023bee60d157145f682808679ea",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -248,11 +248,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9T3MPZKHAWCGND2CTS2X2DE",
+                "id": "01M9TR9AGX4Q939KP8SCE2VMTX",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9T3MPZKHAWCGND2CTS2X2DE",
+                "url": "/files/01M9TR9AGX4Q939KP8SCE2VMTX",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -363,7 +363,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "s5q23fqs",
+            "taskId": "z38sczp9",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -503,7 +503,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "mk1y5jxe": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "rbvx7zpg": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -617,7 +617,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",

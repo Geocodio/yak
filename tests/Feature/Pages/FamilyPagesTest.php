@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\MessageDelivery;
+use App\Enums\PublicTextCheckKind;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
@@ -14,6 +15,7 @@ use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\CoOwnerRequest;
 use App\Models\PendingSteeringMessage;
+use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -26,6 +28,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Plans\ChoiceOffers;
 use App\Services\Plans\PlanChecklist;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
@@ -114,6 +117,21 @@ it('saves a main thread with a plan: a part that is ready, one that works, one t
     $parent = familyBoardWorld(test()->jane);
 
     savePage('thread/families/board', $parent);
+});
+
+it('saves a main thread with a plan whose public part waits for a person to check its brief and a message', function (): void {
+    Storage::fake('artifacts');
+    Repository::factory()->public()->create(['slug' => 'acme/cli', 'is_active' => true]);
+    $parent = named(planParent(['title' => 'Retry failed list uploads', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    proposePlan($parent, [planPart('api'), planPart('cli', ['repo' => 'acme/cli', 'title' => 'Retry list uploads'])]);
+    named(Thread::query()->where('name', 'api')->sole(), 'api00001');
+    $cli = named(Thread::query()->where('name', 'cli')->sole(), 'cli00001');
+    $brief = PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole();
+    $brief->forceFill(['public_id' => 'chk00001', 'text' => 'Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.'])->save();
+    $message = app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'Also keep the retry count in the settings file.');
+    $message->forceFill(['public_id' => 'chk00002'])->save();
+
+    savePage('thread/families/public-text-check', $parent);
 });
 
 it('saves a main thread that offers two pages to compare', function (): void {

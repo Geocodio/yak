@@ -152,8 +152,8 @@
             "sharedWorkStartedAt": "2026-03-02T09:30:31+00:00",
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-ur6ejmnwja.yak.example.com/",
-                "host": "t-ur6ejmnwja.yak.example.com",
+                "url": "https://t-6mlkzw4cji.yak.example.com/",
+                "host": "t-6mlkzw4cji.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -162,13 +162,13 @@
                         "threadId": "thread01",
                         "title": "Group the deal board",
                         "kind": "general",
-                        "url": "https://t-ur6ejmnwja.yak.example.com/",
+                        "url": "https://t-6mlkzw4cji.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-ur6ejmnwja.yak.example.com/",
+                                "url": "https://t-6mlkzw4cji.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -179,20 +179,20 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://t-6mlkzw4cji.yak.example.com/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ],
                 "setup": {
                     "intent": null,
                     "isRunning": false,
                     "endedWithoutManifest": false
                 },
-                "teleportCommand": null,
-                "apps": [
-                    {
-                        "name": "default",
-                        "url": "https://t-cofk2dgly3.yak.example.com/",
-                        "path": "/",
-                        "isDefault": true
-                    }
-                ]
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -252,7 +252,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "4926816b-1e76-4f81-a285-01d058fcfc79",
+                "uuid": "b561e677-81bc-4ce6-b784-709ef2d3481f",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -293,7 +293,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a6b3dc39-0584-4add-80f6-2a8e398fa88e",
+                "uuid": "007eadc6-983b-4a91-98af-cde9bbb66e85",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -314,7 +314,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "eb3c6a4d-3059-4030-9ca8-a74bdbd4c04b",
+                "sendKey": "2425648e-d57d-4144-9cc3-fa4680faf54a",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 11,
@@ -332,7 +332,7 @@
                     "id": 1,
                     "role": "both"
                 },
-                "uuid": "744ff86b-8b87-4260-ae0d-a135f81bd2a2",
+                "uuid": "7193146e-68b7-4eed-93d1-32c4c0ecdd49",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -368,14 +368,14 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21GJV0WP9CD30GSKXJ9AJ",
+                "id": "01M9TR94A1CABKQ1VZWNF9GHST",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9R21GJV0WP9CD30GSKXJ9AJ",
+                "url": "/files/01M9TR94A1CABKQ1VZWNF9GHST",
                 "sharedWithTeam": false,
                 "anchorSequence": 11,
-                "createdAt": "2026-12-13T15:58:44+00:00",
+                "createdAt": "2026-12-14T17:05:51+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [],
@@ -383,14 +383,14 @@
                 "versions": []
             },
             {
-                "id": "01M9R21GSMGDS5DR4DPE7ZXVBG",
+                "id": "01M9TR94G6W586E1WFM6X2JPNV",
                 "name": "board.variant-a.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9R21GSMGDS5DR4DPE7ZXVBG",
+                "url": "/files/01M9TR94G6W586E1WFM6X2JPNV",
                 "sharedWithTeam": false,
                 "anchorSequence": 27,
-                "createdAt": "2026-12-13T15:58:45+00:00",
+                "createdAt": "2026-12-14T17:05:52+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -584,7 +584,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "task0001": "message-4926816b-1e76-4f81-a285-01d058fcfc79"
+            "task0001": "message-b561e677-81bc-4ce6-b784-709ef2d3481f"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -750,7 +750,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",
@@ -796,7 +796,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "4926816b-1e76-4f81-a285-01d058fcfc79",
+                        "uuid": "b561e677-81bc-4ce6-b784-709ef2d3481f",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -857,7 +857,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "4926816b-1e76-4f81-a285-01d058fcfc79",
+                        "uuid": "b561e677-81bc-4ce6-b784-709ef2d3481f",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -889,7 +889,7 @@
                     "sequence": 11,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a6b3dc39-0584-4add-80f6-2a8e398fa88e",
+                        "uuid": "007eadc6-983b-4a91-98af-cde9bbb66e85",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -928,7 +928,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21GJV0WP9CD30GSKXJ9AJ",
+                            "artifactId": "01M9TR94A1CABKQ1VZWNF9GHST",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1040,7 +1040,7 @@
                     "sequence": 20,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a6b3dc39-0584-4add-80f6-2a8e398fa88e",
+                        "uuid": "007eadc6-983b-4a91-98af-cde9bbb66e85",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1085,7 +1085,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21GJV0WP9CD30GSKXJ9AJ",
+                            "artifactId": "01M9TR94A1CABKQ1VZWNF9GHST",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1202,7 +1202,7 @@
                     "sequence": 29,
                     "type": "message.state",
                     "data": {
-                        "uuid": "744ff86b-8b87-4260-ae0d-a135f81bd2a2",
+                        "uuid": "7193146e-68b7-4eed-93d1-32c4c0ecdd49",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1211,7 +1211,7 @@
                     "sequence": 30,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8a5a238d-20e3-45b6-9e93-8763f76152d2",
+                        "uuid": "8c745fa8-1d0c-477b-a4f3-cbc8dfcc2d85",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1250,7 +1250,7 @@
                     "sequence": 34,
                     "type": "message.state",
                     "data": {
-                        "uuid": "744ff86b-8b87-4260-ae0d-a135f81bd2a2",
+                        "uuid": "7193146e-68b7-4eed-93d1-32c4c0ecdd49",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"
@@ -1259,7 +1259,7 @@
                     "sequence": 35,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8a5a238d-20e3-45b6-9e93-8763f76152d2",
+                        "uuid": "8c745fa8-1d0c-477b-a4f3-cbc8dfcc2d85",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"

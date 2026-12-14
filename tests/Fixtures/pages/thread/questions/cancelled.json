@@ -17,7 +17,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "823c0178-42a5-4c59-b49b-90fd83798e3d"
+            "id": "ceb1d1da-d3d2-454b-8bfe-4f9cef73e89a"
         },
         "embed": null,
         "threadList": {
@@ -228,12 +228,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -241,7 +235,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -339,7 +339,7 @@
                 },
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
+                "uuid": "d13e6c75-c198-4a00-9e6b-771695902bf4",
                 "text": "Cancelled the questions",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -643,7 +643,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",
@@ -688,7 +688,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
+                        "uuid": "d13e6c75-c198-4a00-9e6b-771695902bf4",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

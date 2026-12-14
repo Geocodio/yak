@@ -1,4 +1,4 @@
-import type { BoardMessage, BoardRow, BoardRowState, Step, ThreadBoard } from '@/types/redesign';
+import type { BoardMessage, BoardRow, BoardRowState, PublicTextCheck, Step, ThreadBoard } from '@/types/redesign';
 
 /** The colours of the board; each one always stands next to an icon or words. */
 export type BoardTone = 'idle' | 'info' | 'accent' | 'ok' | 'fail' | 'merged';
@@ -199,4 +199,33 @@ export function visibleSteps(steps: Step[], limit = 8): { steps: Step[]; hidden:
     const start = Math.min(Math.max(0, (active === -1 ? steps.length : active) - 2), steps.length - limit);
 
     return { steps: steps.slice(start, start + limit), hidden: steps.length - limit };
+}
+
+/** The most characters one text for a public repo may have; the server refuses more. */
+export const PUBLIC_TEXT_LIMIT = 20000;
+
+/** The words around one check: what it is called, what the buttons say, and what leaving it out does. */
+export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { title: string; intro: string; send: string; consequence: string } {
+    const intro = 'This sub-thread sees only the text below. Remove anything private, because it can end up in the pull request.';
+
+    if (check.kind === 'brief') {
+        return { title: 'Check what goes to the public repo', intro, send: 'Send and start', consequence: 'Leaving it out stops this part of the plan.' };
+    }
+    if (check.kind === 'rerun') {
+        return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
+    }
+
+    return { title: `Check the message for ${check.repo}`, intro, send: 'Send', consequence: 'Leaving it out only drops this message.' };
+}
+
+/** Why the text cannot be sent yet, in words; null when it can. */
+export function publicTextProblem(text: string): string | null {
+    if (text.trim() === '') {
+        return 'Write the text to send, or leave it out.';
+    }
+    if (text.length > PUBLIC_TEXT_LIMIT) {
+        return `${(text.length - PUBLIC_TEXT_LIMIT).toLocaleString('en-US')} characters over the limit of ${PUBLIC_TEXT_LIMIT.toLocaleString('en-US')}. Shorten it.`;
+    }
+
+    return null;
 }

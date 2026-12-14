@@ -234,12 +234,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -247,7 +241,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -389,7 +389,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "d7657265-c9b3-4af4-83a8-e87392df0bf3",
+                "uuid": "f81b6907-ab43-4b71-8803-9331be9a4f8a",
                 "text": "Notes for Yak\n1. board.html, “Meridian Clinics”: Make this card wider.\n2. Running app /, “Call with Marta Visser”: Add the call date here.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -851,7 +851,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",

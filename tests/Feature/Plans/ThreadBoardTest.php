@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\PublicTextCheckKind;
+use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
@@ -10,6 +12,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
+use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -19,6 +22,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\ChildOverrides;
+use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackListing;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
@@ -26,6 +30,7 @@ use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadList;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -371,4 +376,49 @@ it('a question the main thread left open asks the person, until somebody answers
     $answeredInTheSubThread->delete();
     $message(StackThreadMessageKind::Answer, $parent, $child, 'The one for teams.', 1);
     expect($row()['question'])->toBeNull();
+});
+
+it('the row of a public part shows the text that waits for a person, oldest first, and the viewer who cannot drive sees who decides', function () {
+    $owner = User::factory()->create(['name' => 'Jane Cooper']);
+    $parent = planParent(['owner_user_id' => $owner->id]);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open']), planPart('api')]);
+    $cli = Thread::query()->where('name', 'cli')->sole();
+    $brief = PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole();
+    $message = app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'Please also retry on 503.');
+    $message->forceFill(['reason' => 'The sub-thread was busy. Send it again.'])->save();
+
+    $rows = collect(ThreadBoardData::for($parent->refresh(), $owner)['rows'])->keyBy('key');
+
+    expect($rows['api']['repoIsPublic'])->toBeFalse()
+        ->and($rows['api']['publicTextChecks'])->toBe([])
+        ->and($rows['cli']['repoIsPublic'])->toBeTrue()
+        ->and($rows['cli']['state'])->toBe('needs_you')
+        ->and($rows['cli']['stateText'])->toBe('Waits for you')
+        ->and($rows['cli']['actions']['canStop'])->toBeFalse()
+        ->and($rows['cli']['publicTextChecks'])->toBe([
+            ['id' => $brief->public_id, 'kind' => 'brief', 'text' => $brief->text, 'repo' => 'acme/open', 'reason' => null],
+            ['id' => $message->public_id, 'kind' => 'message', 'text' => 'Please also retry on 503.', 'repo' => 'acme/open', 'reason' => 'The sub-thread was busy. Send it again.'],
+        ])
+        ->and($rows['cli']['publicTextDecider'])->toBeNull();
+
+    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
+    $asViewer = collect(ThreadBoardData::for($parent->refresh(), $owner)['rows'])->keyBy('key');
+
+    expect($asViewer['cli']['publicTextDecider'])->toBe('Jane Cooper');
+});
+
+it('marks a row whose sent text has not arrived yet', function () {
+    $owner = User::factory()->create();
+    $parent = planParent(['owner_user_id' => $owner->id]);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
+    $cli = Thread::query()->where('name', 'cli')->sole();
+    $check = app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'Note.');
+    $check->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => 'Note.'])->save();
+
+    $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
+
+    expect(array_column($row['publicTextChecks'], 'kind'))->toBe(['brief'])
+        ->and($row['publicTextIsSentAndWaits'])->toBeTrue();
 });

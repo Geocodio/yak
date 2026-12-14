@@ -228,12 +228,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -241,7 +235,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -301,7 +301,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "44182387-da30-4fc8-b0af-81e01b874cb9",
+                "uuid": "781733d9-be0a-4b15-9259-3b994e5752a5",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -380,7 +380,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "a53a7eb7-e547-4ff1-a75a-ff580d9ae79a",
+                "uuid": "849adc76-a8bf-4127-83ad-7a6151b5a40b",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -401,7 +401,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "6d3edd22-9fbc-4ff0-a7dc-3c36e7317e1a",
+                "sendKey": "8c0613f1-6966-4a24-ab76-eeb723b9ebf5",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 16,
@@ -619,7 +619,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "rnhe0mx9": "message-44182387-da30-4fc8-b0af-81e01b874cb9"
+            "zpk7pgaz": "message-781733d9-be0a-4b15-9259-3b994e5752a5"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -742,7 +742,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",
@@ -788,7 +788,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "44182387-da30-4fc8-b0af-81e01b874cb9",
+                        "uuid": "781733d9-be0a-4b15-9259-3b994e5752a5",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -849,7 +849,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "44182387-da30-4fc8-b0af-81e01b874cb9",
+                        "uuid": "781733d9-be0a-4b15-9259-3b994e5752a5",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -909,7 +909,7 @@
                     "sequence": 16,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a53a7eb7-e547-4ff1-a75a-ff580d9ae79a",
+                        "uuid": "849adc76-a8bf-4127-83ad-7a6151b5a40b",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -942,7 +942,7 @@
                     "sequence": 21,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a53a7eb7-e547-4ff1-a75a-ff580d9ae79a",
+                        "uuid": "849adc76-a8bf-4127-83ad-7a6151b5a40b",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -978,8 +978,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "35c148b272c6142abecc88231bb89316561d6777",
-                "headSha": "d18bbd311912eb8c6c339fc9d0c238d131751583",
+                "baseSha": "fdc6c28df55eb00587da4647a90498170d334578",
+                "headSha": "c860a23995012ebcec422d5779f2def6974ba1f2",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -992,8 +992,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "35c148b272c6142abecc88231bb89316561d6777",
-                        "headSha": "d18bbd311912eb8c6c339fc9d0c238d131751583",
+                        "baseSha": "fdc6c28df55eb00587da4647a90498170d334578",
+                        "headSha": "c860a23995012ebcec422d5779f2def6974ba1f2",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -1151,7 +1151,7 @@
                         "avatarUrl": null,
                         "colour": 2
                     },
-                    "sendKey": "6d3edd22-9fbc-4ff0-a7dc-3c36e7317e1a",
+                    "sendKey": "8c0613f1-6966-4a24-ab76-eeb723b9ebf5",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "done",
@@ -1184,7 +1184,7 @@
                         "avatarUrl": null,
                         "colour": 1
                     },
-                    "sendKey": "6d3edd22-9fbc-4ff0-a7dc-3c36e7317e1a",
+                    "sendKey": "8c0613f1-6966-4a24-ab76-eeb723b9ebf5",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "not_done",

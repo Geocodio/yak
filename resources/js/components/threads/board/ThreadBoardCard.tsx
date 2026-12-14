@@ -70,7 +70,7 @@ export function ThreadBoardCard({ board, threadId, canDrive, models, liveChildre
     const card = useRef<HTMLElement>(null);
     const embed = useEmbed();
     const rows = useMemo(() => inMergeOrder(board.rows), [board.rows]);
-    const [view, setView] = useState<BoardView>(() => rememberedView(threadId) ?? { open: rows.filter((row) => row.state === 'failed').map((row) => row.key), timeline: null });
+    const [view, setView] = useState<BoardView>(() => rememberedView(threadId) ?? { open: rows.filter((row) => row.state === 'failed' || row.publicTextChecks.length > 0).map((row) => row.key), timeline: null });
     const action = useBoardAction();
     const [blocked, setBlocked] = useState(0);
     const hasLive = rows.some(isLive) || board.jointTest?.state === 'running';

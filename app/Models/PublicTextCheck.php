@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property PublicTextCheckKind $kind
  * @property string $text What the agent wrote.
  * @property string|null $sent_text What the person sent.
+ * @property string|null $reason Why a text that a person sent waits again; the card shows it.
  * @property PublicTextCheckState $state
  * @property int|null $decided_by_user_id
  * @property CarbonImmutable|null $decided_at

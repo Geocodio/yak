@@ -146,7 +146,7 @@
         "header": {
             "slug": "acme/site",
             "name": "Site",
-            "githubUrl": "https://github.com/acme/et-adipisci-ut",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "isActive": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
@@ -203,8 +203,8 @@
             "name": "Site",
             "description": null,
             "agentInstructions": null,
-            "gitUrl": "https://github.com/acme/et-adipisci-ut.git",
-            "path": "/home/yak/repos/et-adipisci-ut",
+            "gitUrl": "https://github.com/acme/quibusdam-itaque-ut.git",
+            "path": "/home/yak/repos/quibusdam-itaque-ut",
             "defaultBranch": "main",
             "publicSiteUrl": null,
             "isActive": true,
@@ -214,7 +214,7 @@
             "sentryProject": null,
             "prReviewEnabled": false,
             "githubFullName": "acme/site",
-            "githubUrl": "https://github.com/acme/et-adipisci-ut",
+            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
             "githubNameDiverged": false
         },
         "options": {
@@ -275,10 +275,10 @@
             "setupStatus": "ready",
             "setupRunUrl": null,
             "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/et-adipisci-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commitUrl": "https://github.com/acme/quibusdam-itaque-ut/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "readAt": "2026-03-02T09:30:00+00:00",
             "readError": null,
-            "directoryUrl": "https://github.com/acme/et-adipisci-ut/tree/main/.yak",
+            "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
             "configPullRequest": null,
             "files": [],
             "values": {
@@ -297,7 +297,7 @@
         }
     },
     "url": "/repos/acme/site/edit",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",

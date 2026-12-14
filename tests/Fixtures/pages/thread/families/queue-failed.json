@@ -179,12 +179,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +186,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,7 +248,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
+                "uuid": "5e2df151-1e4d-4816-8807-a084f415c7a6",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -274,7 +274,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "2c88a182-10d3-4033-9f1d-3847dc1b054a",
+                "sendKey": "bee7c11a-a7a0-449a-9c6f-dde2528c32d1",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -287,7 +287,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "44f8af3e-4538-432b-a7f9-774f02563fb0",
+                "uuid": "ea2403e3-3d48-414e-8b5a-69e22db6da1e",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -308,7 +308,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "e66e45ed-03bb-408a-ab3c-87b6e78b8c08",
+                "sendKey": "05982012-5124-4d6a-83a9-573f03866852",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -321,7 +321,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "13553801-6dc5-48b6-aed9-73a73d74637f",
+                "uuid": "d4516d05-9ccc-4ac8-8496-f3541e1bf44c",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -342,7 +342,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "37f3a592-96be-4bb0-8fa8-c6a6b084233d",
+                "sendKey": "bf230fc1-d869-4238-9994-96d1e167704e",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -564,7 +564,7 @@
         "accessRequests": null,
         "ciChecks": null,
         "turnAnchors": {
-            "js534ymt": "message-fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372"
+            "sz2geegz": "message-5e2df151-1e4d-4816-8807-a084f415c7a6"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -670,7 +670,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",
@@ -758,7 +758,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
+                        "uuid": "5e2df151-1e4d-4816-8807-a084f415c7a6",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T13:31:00+00:00"

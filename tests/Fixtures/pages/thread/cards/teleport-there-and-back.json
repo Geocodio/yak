@@ -90,7 +90,7 @@
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": true,
-            "latestDeviceName": "ratione-laptop",
+            "latestDeviceName": "rerum-laptop",
             "needsYakAccount": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
@@ -177,7 +177,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "fugiat-debitis-voluptatum",
+            "name": "at-rem-soluta",
             "title": "Add rate limit headers",
             "repo": "acme/app",
             "kind": "general",
@@ -228,12 +228,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -241,7 +235,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -571,7 +571,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
     "sharedProps": [
         "errors",
         "auth",

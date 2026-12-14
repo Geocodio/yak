@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boardTitle, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
+import { PUBLIC_TEXT_LIMIT, boardTitle, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
 
 const pullRequest = (extra = {}) => ({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 30, deletions: 4, changedFiles: 3, ...extra });
-const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, ...extra });
+const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, repoIsPublic: false, publicTextChecks: [], publicTextIsSentAndWaits: false, publicTextDecider: null, ...extra });
 const board = (rows, extra = {}) => ({ isPlan: true, isWaitingForStart: false, rows, ...extra });
 
 test('rows stand in merge order, and rows without a place keep their order at the end', () => {
@@ -102,4 +102,20 @@ test('steps are counted, and a long list keeps the part around the active step',
     assert.deepEqual(visibleSteps(steps(12, 30)).steps.map(({ title }) => title), ['Step 11', 'Step 12', 'Step 13', 'Step 14', 'Step 15', 'Step 16', 'Step 17', 'Step 18']);
     assert.equal(visibleSteps(steps(12, 30)).hidden, 22);
     assert.equal(visibleSteps(steps(30, 30)).steps.at(-1).title, 'Step 30');
+});
+
+test('each kind of check says what the buttons do and what leaving it out costs', () => {
+    assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).send, 'Send and start');
+    assert.match(checkWords({ kind: 'brief', repo: 'acme/cli' }).consequence, /stops this part of the plan/);
+    assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).send, 'Send');
+    assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).title, 'Check the message for acme/cli');
+    assert.match(checkWords({ kind: 'message', repo: 'acme/cli' }).consequence, /only drops this message/);
+    assert.equal(checkWords({ kind: 'rerun', repo: 'acme/cli' }).send, 'Send and run again');
+});
+
+test('the text can be sent unless it is empty or over the limit', () => {
+    assert.equal(publicTextProblem('Retry on 503.'), null);
+    assert.equal(publicTextProblem('x'.repeat(PUBLIC_TEXT_LIMIT)), null);
+    assert.match(publicTextProblem('  \n '), /Write the text/);
+    assert.match(publicTextProblem('x'.repeat(PUBLIC_TEXT_LIMIT + 5)), /^5 characters over the limit of 20,000/);
 });
