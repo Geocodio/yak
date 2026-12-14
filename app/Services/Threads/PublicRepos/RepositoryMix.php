@@ -34,7 +34,7 @@ class RepositoryMix
 
         $parent = Thread::query()->withoutGlobalScopes()->find($thread->parent_thread_id);
 
-        return $parent !== null && $parent->hasPublicRepoLimits() && $parent->repo !== $thread->repo;
+        return $parent !== null && $parent->hasPublicRepoLimits() && strcasecmp($parent->repo, $thread->repo) !== 0;
     }
 
     public static function publicChanges(string $repo): string
@@ -48,26 +48,24 @@ class RepositoryMix
     }
 
     /**
-     * Whether the stored visibility of the repository says public. A slug without a row counts as private, as it does
-     * for a thread; an unknown stored value counts as public.
+     * Whether the stored visibility of the repository says public, or is unknown. A name without a repository counts as
+     * private here, as a repo that an installation reaches and nobody registered works in a thread. Names are compared
+     * without regard to case. The workspace never counts.
      */
     public function isPublic(string $slug): bool
     {
-        return in_array($slug, $this->publicOf([$slug]), true);
+        return $this->publicOf([$slug]) !== [];
     }
 
     /**
-     * The slugs among `$slugs` that count as public, found with one query.
+     * The names among `$slugs`, as given, that count as public, found with one query.
      *
      * @param  array<int, string>  $slugs
      * @return list<string>
      */
     public function publicOf(array $slugs): array
     {
-        return array_values(Repository::query()->whereIn('slug', array_values(array_unique($slugs)))->get()
-            ->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
-            ->pluck('slug')
-            ->all());
+        return Repository::publicAmongSlugs($slugs, unknownIsPublic: false);
     }
 
     /**

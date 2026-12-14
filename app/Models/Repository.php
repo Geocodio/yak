@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -391,32 +392,35 @@ class Repository extends Model
     }
 
     /**
-     * Whether a pull request in the repository named by slug or GitHub name is public. A repository that Yak
-     * does not know counts as public. A name that fits several repositories (a slug of one, the GitHub name of
-     * another) counts as public when any of them is.
+     * Whether a pull request in the repository named by slug or GitHub name is public. Names are compared without
+     * regard to case. A repository that Yak does not know counts as public. A name that fits several repositories
+     * (a slug of one, the GitHub name of another) counts as public when any of them is.
      */
     public static function isPublicByName(string $slugOrFullName): bool
     {
-        $repositories = self::query()->where('slug', $slugOrFullName)->orWhere('github_full_name', $slugOrFullName)->get();
+        $name = mb_strtolower($slugOrFullName);
+        $repositories = self::query()->whereRaw('lower(slug) = ?', [$name])->orWhereRaw('lower(github_full_name) = ?', [$name])->get();
 
         return $repositories->isEmpty() || $repositories->contains(fn (self $repository): bool => $repository->isPublicOnGitHub());
     }
 
     /**
-     * The slugs among `$slugs` of public repositories, found with one query. A slug without a repository counts as public.
+     * The names among `$slugs`, as given, of public repositories, found with one query. Names are compared without
+     * regard to case. A name without a repository counts as public unless `$unknownIsPublic` is false; the workspace
+     * never counts.
      *
      * @param  array<int, string>  $slugs
      * @return list<string>
      */
-    public static function publicAmongSlugs(array $slugs): array
+    public static function publicAmongSlugs(array $slugs, bool $unknownIsPublic = true): array
     {
         $slugs = array_values(array_unique($slugs));
-        $private = self::query()->whereIn('slug', $slugs)->get()
-            ->reject(fn (self $repository): bool => $repository->isPublicOnGitHub())
-            ->pluck('slug')
-            ->all();
+        $lowered = array_map('mb_strtolower', $slugs);
+        $rows = self::query()->whereIn(DB::raw('lower(slug)'), $lowered)->get();
+        $known = $rows->map(fn (self $repository): string => mb_strtolower($repository->slug))->all();
+        $public = $rows->filter(fn (self $repository): bool => $repository->isPublicOnGitHub())->map(fn (self $repository): string => mb_strtolower($repository->slug))->all();
 
-        return array_values(array_diff($slugs, $private));
+        return array_values(array_filter($slugs, fn (string $slug): bool => $slug !== self::WORKSPACE_SLUG && (in_array(mb_strtolower($slug), $public, true) || ($unknownIsPublic && ! in_array(mb_strtolower($slug), $known, true)))));
     }
 
     public function githubUrl(): ?string
