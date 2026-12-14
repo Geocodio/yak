@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskMode;
 use App\Models\BranchDeployment;
@@ -119,12 +120,13 @@ class BranchDeploymentProvisioner
     private function uniqueHostname(Repository $repository, string $branchName): string
     {
         $suffix = (string) config('yak.deployments.hostname_suffix');
-        $natural = BranchHostname::build($repository->slug, $branchName, $suffix);
+        $reserve = PreviewManifest::fromArray($repository->settings()->previewManifest())->longestAppSuffixLength();
+        $natural = BranchHostname::build($repository->slug, $branchName, $suffix, $reserve);
 
         $exists = BranchDeployment::where('hostname', $natural)->exists();
 
         return $exists
-            ? BranchHostname::withCollisionSuffix($repository->slug, $branchName, $suffix)
+            ? BranchHostname::withCollisionSuffix($repository->slug, $branchName, $suffix, $reserve)
             : $natural;
     }
 }

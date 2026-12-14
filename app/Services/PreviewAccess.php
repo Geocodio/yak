@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadAccess;
+use App\Support\PreviewHost;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -113,7 +114,7 @@ class PreviewAccess
             return 'thread';
         }
 
-        return BranchDeployment::withoutGlobalScopes()->where('hostname', strtolower($host))->exists() ? 'deployment' : null;
+        return $this->deploymentIdentity($host) === null ? null : 'deployment';
     }
 
     public function threadFor(string $host): ?Thread
@@ -162,9 +163,16 @@ class PreviewAccess
         return $thread === null || app(ThreadAccess::class)->canSee($user, $thread);
     }
 
+    private function deploymentIdentity(string $host): ?BranchDeployment
+    {
+        $resolved = PreviewHost::resolve($host);
+
+        return $resolved === null ? null : BranchDeployment::withoutGlobalScopes()->where('hostname', $resolved->baseHostname)->first();
+    }
+
     private function threadForDeployment(string $host): ?Thread
     {
-        $taskId = BranchDeployment::withoutGlobalScopes()->where('hostname', strtolower($host))->value('yak_task_id');
+        $taskId = $this->deploymentIdentity($host)?->yak_task_id;
         $threadId = $taskId === null ? null : YakTask::withoutGlobalScopes()->whereKey($taskId)->value('thread_id');
 
         return $threadId === null ? null : Thread::withoutGlobalScopes()->whereKey($threadId)->first();

@@ -6,6 +6,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Models\BranchDeployment;
 use App\Models\Thread;
+use App\Support\PreviewHost;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 
@@ -48,12 +49,13 @@ class ThreadPreviewHosts
 
     public function threadForHost(string $host): ?Thread
     {
-        $host = strtolower($host);
         if (! $this->isThreadHost($host)) {
             return null;
         }
 
-        return Thread::withoutGlobalScopes()->where('preview_hostname', $host)->first();
+        $resolved = PreviewHost::resolve($host);
+
+        return $resolved === null ? null : Thread::withoutGlobalScopes()->where('preview_hostname', $resolved->baseHostname)->first();
     }
 
     public function isThreadHost(string $host): bool
