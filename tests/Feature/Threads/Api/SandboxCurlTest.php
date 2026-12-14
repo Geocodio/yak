@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\ApiTestKeyConfig;
+use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\SandboxCommandFailed;
 use App\Models\Thread;
 use App\Services\Threads\Api\SandboxCurl;
@@ -415,6 +416,25 @@ it('fails the call when the body cannot be put in place or the answer cannot be 
     expect(fn () => ($this->send)($port, '/echo', 'POST', 'body'))->toThrow(SandboxCommandFailed::class)
         ->and(glob("{$this->callRoot}/*"))->toBe([]);
 })->with(['prepare', 'read']);
+
+it('ends as not sent, not as a timeout, when the body step times out', function (): void {
+    $port = ($this->server)();
+    $sandbox = new class extends LocalCurlSandbox
+    {
+        public function exec(Thread $thread, array $command, #[SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResultContract
+        {
+            if (($command[3] ?? '') === 'yak-api-prepare') {
+                throw new ProcessTimedOutException(Mockery::mock(SymfonyTimeout::class), ProcessFacade::result());
+            }
+
+            return parent::exec($thread, $command, $stdin, $env, $timeout);
+        }
+    };
+    $curl = new SandboxCurl($sandbox, $this->callRoot);
+
+    expect(fn () => ($this->send)($port, '/echo', 'POST', 'body', curl: $curl))->toThrow(ApiRequestNotSent::class)
+        ->and(file_exists($this->visits))->toBeFalse();
+});
 
 it('fails the call when the read answer has no sections', function (): void {
     $port = ($this->server)();

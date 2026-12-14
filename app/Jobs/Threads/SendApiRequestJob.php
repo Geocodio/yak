@@ -7,6 +7,7 @@ use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ApiRequestSender;
 use App\Enums\ApiResponseState;
+use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\ApiRequestRefused;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
@@ -79,6 +80,8 @@ class SendApiRequestJob implements ShouldQueue
 
         try {
             $outcome = $this->send($requests, $thread, $response, $startedAt);
+        } catch (ApiRequestNotSent) {
+            $outcome = ['The sandbox could not take the request, so nothing was sent.', false];
         } catch (SandboxCommandFailed) {
             $outcome = ['The sandbox went away while the request was sent.', true];
         } catch (TestKeyUnavailable $exception) {

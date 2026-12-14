@@ -183,6 +183,18 @@ it('never breaks the state of the dev server when the waiting rows cannot follow
     expect($response->fresh()->state)->toBe(ApiResponseState::Failed);
 });
 
+it('ends every row and still stops curl when closing cannot broadcast', function () {
+    $thread = apiThread();
+    $queued = apiRow($thread, ApiResponseState::Queued);
+    $sending = apiRow($thread, ApiResponseState::Sending);
+    $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andThrow(new RuntimeException('redis down'));
+    $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id);
+
+    app(ApiRequests::class)->failForClosedThread($thread);
+
+    expect($queued->fresh()->state)->toBe(ApiResponseState::Failed)->and($sending->fresh()->state)->toBe(ApiResponseState::Failed);
+});
+
 it('drops the result of a send that was canceled and does nothing for a final row', function () {
     $thread = apiThread();
     $mock = $this->mock(SandboxCurl::class);

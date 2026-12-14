@@ -6,7 +6,7 @@ use RuntimeException;
 
 /**
  * A test key could not be made or read. The message is a sentence for a person,
- * redacted, at most 300 characters, and never holds the key.
+ * at most 300 characters, and never holds the key or any output of the command.
  */
 class TestKeyUnavailable extends RuntimeException
 {

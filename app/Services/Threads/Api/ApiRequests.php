@@ -126,7 +126,7 @@ class ApiRequests
             ->update(['state' => ApiResponseState::Failed->value, 'error' => $sentence, 'finished_at' => now(), 'updated_at' => now()]);
 
         if ($count > 0) {
-            $this->publish($thread);
+            $this->publishQuietly($thread);
         }
     }
 
@@ -136,14 +136,16 @@ class ApiRequests
      */
     public function failForClosedThread(Thread $thread): void
     {
-        $this->failWaiting($thread, 'This thread was closed before the request was sent.');
+        $this->inItsOwnTry(fn () => $this->failWaiting($thread, 'This thread was closed before the request was sent.'));
 
         $stopped = [];
 
         foreach (ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Sending->value)->get() as $response) {
-            if ($this->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $this->withMaybeDone('This thread was closed while the request was being sent.', $response)])) {
-                $stopped[] = $response->public_id;
-            }
+            $this->inItsOwnTry(function () use ($response, &$stopped): void {
+                if ($this->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $this->withMaybeDone('This thread was closed while the request was being sent.', $response)], trim: false)) {
+                    $stopped[] = $response->public_id;
+                }
+            });
         }
 
         foreach ($stopped as $callId) {
@@ -233,11 +235,11 @@ class ApiRequests
      */
     public static function previewStateChanged(Thread $thread, string $state): void
     {
-        if (! ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->exists()) {
-            return;
-        }
-
         try {
+            if (! ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Waiting->value)->exists()) {
+                return;
+            }
+
             $requests = app(self::class);
 
             match ($state) {

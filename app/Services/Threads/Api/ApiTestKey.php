@@ -7,7 +7,6 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Support\SecretRedactor;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
@@ -131,7 +130,8 @@ class ApiTestKey
         $result = $this->run($thread, $key->command, self::COMMAND_TIMEOUT_SECONDS, true);
 
         if ($result->failed()) {
-            throw TestKeyUnavailable::because($this->describeFailure($result->errorOutput(), $this->lastLine($result->output()), $result->exitCode()));
+            // Nothing the command printed is shown or stored: a key can stand in any form on stdout, stderr or a trace.
+            throw TestKeyUnavailable::because("The command exited with code {$result->exitCode()}.");
         }
 
         $value = $this->clean($result->output());
@@ -178,22 +178,6 @@ class ApiTestKey
             preg_match('/[^\x21-\x7E]/', $value) === 1 => 'The key has characters outside plain ASCII.',
             default => null,
         };
-    }
-
-    /**
-     * The last non-empty stderr line, redacted and cut. Stdout is never the source of the sentence: a
-     * command can print the key and then fail, so its last stdout line is also removed from stderr's.
-     */
-    private function describeFailure(#[\SensitiveParameter] string $errorOutput, #[\SensitiveParameter] string $lastOutputLine, ?int $exitCode): string
-    {
-        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', mb_scrub((string) preg_replace('/\e\[[0-9;?]*[A-Za-z]/', '', $errorOutput))) ?: []), fn (string $line): bool => $line !== ''));
-        $line = (string) preg_replace('/[\p{Cc}]/u', ' ', end($lines) ?: '');
-
-        if ($line === '') {
-            return "The command exited with code {$exitCode}.";
-        }
-
-        return SecretRedactor::redact(SecretRedactor::redactExact($line, [$lastOutputLine]));
     }
 
     /** Writes through stdin to a temporary name and renames it, so a reader never sees half a key. */

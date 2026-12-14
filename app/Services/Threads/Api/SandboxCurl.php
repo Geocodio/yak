@@ -5,6 +5,7 @@ namespace App\Services\Threads\Api;
 use App\DataTransferObjects\ApiCallResult;
 use App\DataTransferObjects\ApiRequestInput;
 use App\DataTransferObjects\ApiTestKeyConfig;
+use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\SandboxCommandFailed;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -103,6 +104,7 @@ BASH;
      *
      * @param  list<string>  $secrets  every value to remove from the answer; the key sent is added
      *
+     * @throws ApiRequestNotSent when the request body could not be put in the sandbox: nothing was sent
      * @throws SandboxCommandFailed when the sandbox cannot run the scripts
      */
     public function send(
@@ -140,10 +142,14 @@ BASH;
 
         try {
             if ($input->body !== '') {
-                $prepared = $this->run($thread, 'prepare', 'umask 077; mkdir -p "$1" "$1/$2" && cat > "$1/$2/request-body"', [$this->directory, $callId], $input->body);
+                try {
+                    $prepared = $this->run($thread, 'prepare', 'umask 077; mkdir -p "$1" "$1/$2" && cat > "$1/$2/request-body"', [$this->directory, $callId], $input->body);
+                } catch (ProcessTimedOutException|SandboxCommandFailed) {
+                    throw new ApiRequestNotSent('Sandbox prepare request failed: the sandbox did not take the body.');
+                }
 
                 if ($prepared->failed()) {
-                    throw SandboxCommandFailed::for('prepare request', $prepared);
+                    throw ApiRequestNotSent::notTaken('prepare request', $prepared);
                 }
             }
 

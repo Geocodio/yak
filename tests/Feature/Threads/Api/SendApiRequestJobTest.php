@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ApiCallResult;
 use App\Enums\ApiResponseState;
+use App\Exceptions\ApiRequestNotSent;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
 use App\Jobs\Threads\SendApiRequestJob;
@@ -152,6 +153,7 @@ it('ends a failure of the sandbox or the key as a sentence without a key, a comm
 })->with([
     'sandbox gone' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(SandboxCommandFailed::for('send request', Process::result(errorOutput: TEST_KEY . ' make-key', exitCode: 1))), 'The sandbox went away while the request was sent. The app may still have done the work.'],
     'key unavailable' => [fn ($test) => $test->keys->shouldReceive('value')->andThrow(TestKeyUnavailable::because('The command printed nothing.')), 'The test key could not be made. The command printed nothing.'],
+    'body not taken' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(new ApiRequestNotSent('Sandbox prepare request failed: x')), 'The sandbox could not take the request, so nothing was sent.'],
     'stored keys unreadable' => [fn ($test) => $test->keys->shouldReceive('allStored')->andThrow(TestKeyUnavailable::because('The sandbox did not answer in time.')), 'Yak could not read the stored test keys, so the request was not sent.'],
     'bad argument' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(new InvalidArgumentException('key ' . TEST_KEY)), 'Yak could not send this request as written.'],
 ]);

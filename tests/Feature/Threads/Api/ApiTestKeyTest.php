@@ -83,14 +83,19 @@ it('never shows the value in a refusal', function (): void {
         ->toThrow(fn (TestKeyUnavailable $exception) => expect($exception->getMessage())->not->toContain('secret'));
 });
 
-it('does not leak a key a failing command printed to stdout and stderr', function (): void {
-    foreach ([$this->absent, $this->absent, Process::result("key-abcdef123\n", "oops key-abcdef123\n", 1)] as $result) {
+it('shows nothing the failed command printed, whichever stream or trace holds the key', function (string $output, string $errorOutput): void {
+    foreach ([$this->absent, $this->absent, Process::result($output, $errorOutput, 3)] as $result) {
         $this->sandboxes->queueExecResult($result);
     }
 
     expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
-        ->toThrow(fn (TestKeyUnavailable $exception) => expect($exception->getMessage())->not->toContain('key-abcdef123')->toContain('oops'));
-});
+        ->toThrow(fn (TestKeyUnavailable $exception) => expect($exception->getMessage())->toBe('The test key could not be made. The command exited with code 3.'));
+})->with([
+    'only in stderr' => ['', "boom key-abcdef123\n"],
+    'only in stdout' => ["key-abcdef123\n", ''],
+    'in a set -x trace' => ['', "+ echo key-abcdef123\n+ exit 3\n"],
+    'encoded in stderr' => ['', "failed for a2V5LWFiY2RlZjEyMw== and key%2Dabcdef123\n"],
+]);
 
 it('says only the exit code when a failed command printed nothing on stderr', function (): void {
     foreach ([$this->absent, $this->absent, Process::result("last words\n", '', 2)] as $result) {
@@ -144,20 +149,12 @@ it('runs its own scripts without a login shell', function (): void {
     expect(($this->exec)()[0]['arguments']['command'][1])->toBe('-c');
 });
 
-it('tells why a failed command failed, redacted and cut, and tries again next time', function (): void {
-    $stderr = "noise\nboom ghp_" . str_repeat('a', 30) . ' ' . str_repeat('x', 400);
-    foreach ([$this->absent, $this->absent, Process::result('not-a-key', $stderr, 1)] as $result) {
+it('tries again next time after a failed command', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result('not-a-key', 'boom', 1)] as $result) {
         $this->sandboxes->queueExecResult($result);
     }
 
-    try {
-        app(ApiTestKey::class)->value($this->thread, $this->key);
-        $this->fail('expected a refusal');
-    } catch (TestKeyUnavailable $exception) {
-        expect($exception->getMessage())->toStartWith('The test key could not be made. boom [redacted]')
-            ->and(mb_strlen($exception->getMessage()))->toBeLessThanOrEqual(300)
-            ->and($exception->getMessage())->not->toContain('not-a-key');
-    }
+    expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))->toThrow(TestKeyUnavailable::class);
 
     foreach ([$this->absent, $this->absent, Process::result('fresh'), Process::result()] as $result) {
         $this->sandboxes->queueExecResult($result);
