@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Channels\Sentry\Service as SentryService;
+use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\RepositorySettings;
 use App\Enums\TaskMode;
 use App\Models\PrReview;
@@ -260,7 +261,7 @@ final class RepositorySettingsData
         $manifest = $repository->preview_manifest ?? [];
 
         return [
-            'port' => (int) ($manifest['port'] ?? config('yak.deployments.default_port')),
+            'port' => PreviewManifest::fromArray($manifest)->defaultPort(),
             'healthProbePath' => (string) ($manifest['health_probe_path'] ?? '/'),
             'coldStart' => (string) ($manifest['cold_start'] ?? ''),
             'checkoutRefresh' => (string) ($manifest['checkout_refresh'] ?? ''),

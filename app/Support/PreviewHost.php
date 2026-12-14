@@ -51,6 +51,12 @@ final readonly class PreviewHost
         return $label . self::APP_SEPARATOR . $app . ($rest === '' ? '' : '.' . $rest);
     }
 
+    /** Whether the app's hostname keeps its first label within the 63 characters DNS allows. */
+    public static function appHostnameFits(string $baseHostname, ?string $app): bool
+    {
+        return strlen(explode('.', self::appHostname($baseHostname, $app))[0]) <= 63;
+    }
+
     private static function isStored(string $host): bool
     {
         return Thread::withoutGlobalScopes()->where('preview_hostname', $host)->exists()

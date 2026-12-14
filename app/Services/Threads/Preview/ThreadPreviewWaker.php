@@ -2,6 +2,8 @@
 
 namespace App\Services\Threads\Preview;
 
+use App\DataTransferObjects\PreviewApp;
+use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\PreviewWakeOutcome;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
@@ -106,6 +108,20 @@ class ThreadPreviewWaker
      */
     public function portForApp(Thread $thread, ?string $app): ?int
     {
+        $manifest = $this->manifestFor($thread);
+        $declared = $manifest?->app($app);
+
+        return $declared === null ? null : $manifest->portFor($declared);
+    }
+
+    /** The declared app for a name (null is the default app), or null when the manifest does not declare it. */
+    public function appFor(Thread $thread, ?string $app): ?PreviewApp
+    {
+        return $this->manifestFor($thread)?->app($app);
+    }
+
+    private function manifestFor(Thread $thread): ?PreviewManifest
+    {
         $manifest = $this->devServer->cachedManifest($thread);
 
         if ($manifest === null) {
@@ -116,9 +132,7 @@ class ThreadPreviewWaker
             }
         }
 
-        $declared = $manifest?->app($app);
-
-        return $declared === null ? null : $manifest->portFor($declared);
+        return $manifest;
     }
 
     /** @param list<string> $steps */

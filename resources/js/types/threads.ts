@@ -91,7 +91,16 @@ export type ThreadPreviewData = {
     teleportCommand: string | null;
     port: number | null;
     coldStartCommand: string | null;
+    apps: ThreadPreviewApp[];
     setup: ThreadPreviewSetup;
+};
+
+/** One app of the preview, default first; `url` is null when its hostname would not fit a DNS label. */
+export type ThreadPreviewApp = {
+    name: string;
+    url: string | null;
+    path: string;
+    isDefault: boolean;
 };
 
 /** The latest request the Preview card made of Claude. */

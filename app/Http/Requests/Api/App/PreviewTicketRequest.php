@@ -21,6 +21,7 @@ class PreviewTicketRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'app' => ['nullable', 'string', 'max:63'],
             'path' => [
                 'nullable',
                 'string',
@@ -40,6 +41,13 @@ class PreviewTicketRequest extends FormRequest
     public function messages(): array
     {
         return ['path.string' => self::PATH_MESSAGE];
+    }
+
+    public function previewApp(): ?string
+    {
+        $app = $this->validated('app');
+
+        return is_string($app) && $app !== '' ? $app : null;
     }
 
     public function previewPath(): string

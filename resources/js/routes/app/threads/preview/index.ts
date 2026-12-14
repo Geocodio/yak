@@ -185,7 +185,7 @@ heartbeat.post = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewTicketController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:21
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:24
 * @route '/api/app/v1/threads/{thread}/preview/ticket'
 */
 export const ticket = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -200,7 +200,7 @@ ticket.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewTicketController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:21
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:24
 * @route '/api/app/v1/threads/{thread}/preview/ticket'
 */
 ticket.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -233,7 +233,7 @@ ticket.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\Preview\PreviewTicketController::__invoke
-* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:21
+* @see app/Http/Controllers/Api/App/Threads/Preview/PreviewTicketController.php:24
 * @route '/api/app/v1/threads/{thread}/preview/ticket'
 */
 ticket.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

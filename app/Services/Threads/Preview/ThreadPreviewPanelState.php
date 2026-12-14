@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\Preview;
 
+use App\DataTransferObjects\PreviewApp;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Services\Teleport\TeleportPageState;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
+use App\Support\PreviewHost;
 
 /**
  * Props for the Preview dock panel. Reads recorded state only and never wakes
@@ -26,7 +28,7 @@ class ThreadPreviewPanelState
     ) {}
 
     /**
-     * @return array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}}
+     * @return array{state: 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', url: ?string, host: ?string, repoLabel: string, canRestore: bool, safariFallback: bool, targets: list<array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool}>, awakeCap: int, personAwakeCap: int, teleportCommand: ?string, port: ?int, coldStartCommand: ?string, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>, setup: array{intent: ?string, isRunning: bool, endedWithoutManifest: bool}}
      */
     public function build(Thread $thread, ?User $viewer): array
     {
@@ -57,9 +59,35 @@ class ThreadPreviewPanelState
             'personAwakeCap' => (int) config('yak.threads.person_awake_cap'),
             'port' => $hint['port'],
             'coldStartCommand' => $hint['coldStart'],
+            'apps' => $this->appsFor($thread, $url),
             'setup' => $this->setupFor($thread, $state),
             'teleportCommand' => $state === 'local_machine' ? (app(TeleportPageState::class)->for($thread, $viewer)['command'] ?: null) : null,
         ];
+    }
+
+    /**
+     * The apps of the cached manifest, default first; one default app when none is cached or declared. An app
+     * whose hostname would not fit a DNS label has no url.
+     *
+     * @return list<array{name: string, url: ?string, path: string, isDefault: bool}>
+     */
+    private function appsFor(Thread $thread, ?string $url): array
+    {
+        $apps = $this->devServer->cachedManifest($thread)?->apps ?? [new PreviewApp('default', null, '/', true)];
+        usort($apps, fn (PreviewApp $left, PreviewApp $right): int => $right->isDefault <=> $left->isDefault);
+        $base = $url === null ? null : $this->hosts->hostnameFor($thread);
+
+        return array_map(function (PreviewApp $app) use ($base): array {
+            $appName = $app->isDefault ? null : $app->name;
+            $isReachable = $base !== null && PreviewHost::appHostnameFits($base, $appName);
+
+            return [
+                'name' => $app->name,
+                'url' => $isReachable ? 'https://' . PreviewHost::appHostname($base, $appName) . '/' : null,
+                'path' => $app->path,
+                'isDefault' => $app->isDefault,
+            ];
+        }, $apps);
     }
 
     /**

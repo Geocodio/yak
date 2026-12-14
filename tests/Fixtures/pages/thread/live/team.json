@@ -265,7 +265,15 @@
                     "isRunning": false,
                     "endedWithoutManifest": false
                 },
-                "teleportCommand": null
+                "teleportCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": "https://app.example.test/",
+                        "path": "/",
+                        "isDefault": true
+                    }
+                ]
             },
             "pullRequestOpening": null,
             "hasRepository": true
