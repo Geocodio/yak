@@ -73,7 +73,7 @@ class ThreadPreviewPanelState
      */
     private function appsFor(Thread $thread, ?string $url): array
     {
-        $apps = $this->devServer->cachedManifest($thread)?->apps ?? [new PreviewApp('default', null, '/', true)];
+        $apps = $this->devServer->cachedManifest($thread)->apps ?? [new PreviewApp('default', null, '/', true)];
         usort($apps, fn (PreviewApp $left, PreviewApp $right): int => $right->isDefault <=> $left->isDefault);
         $base = $url === null ? null : $this->hosts->hostnameFor($thread);
 

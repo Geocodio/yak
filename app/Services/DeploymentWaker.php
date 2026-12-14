@@ -32,12 +32,14 @@ class DeploymentWaker
     {
         $deployment->loadMissing('repository');
 
-        if ($app !== null && $this->manifest($deployment)->appForHostSuffix($app) === null) {
+        $manifest = $this->manifest($deployment);
+        $previewApp = $app === null ? null : $manifest->appForHostSuffix($app);
+        if ($app !== null && $previewApp === null) {
             return ['state' => 'unknown_app'];
         }
 
         return match ($deployment->status) {
-            DeploymentStatus::Running => $this->ready($deployment, $app),
+            DeploymentStatus::Running => $this->ready($deployment, $previewApp === null ? $manifest->defaultPort() : $manifest->portFor($previewApp)),
 
             // A destroyed row of an open PR rebuilds on this hit.
             DeploymentStatus::Destroyed => $deployment->isRedeployable()
@@ -128,24 +130,17 @@ class DeploymentWaker
     /**
      * @return array{state: 'ready', host: string, port: int}
      */
-    private function ready(BranchDeployment $deployment, ?string $app): array
+    private function ready(BranchDeployment $deployment, int $port): array
     {
         return [
             'state' => 'ready',
             'host' => $this->manager->resolveContainerIp($deployment->container_name),
-            'port' => $this->portFor($deployment, $app),
+            'port' => $port,
         ];
     }
 
     private function manifest(BranchDeployment $deployment): PreviewManifest
     {
         return PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest());
-    }
-
-    private function portFor(BranchDeployment $deployment, ?string $app): int
-    {
-        $manifest = $this->manifest($deployment);
-
-        return $app === null ? $manifest->defaultPort() : $manifest->portFor($manifest->appForHostSuffix($app));
     }
 }

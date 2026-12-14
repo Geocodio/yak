@@ -134,6 +134,30 @@ it('serves on the port of the recipe the deployment last ran, without asking Git
     expect(app(DeploymentWaker::class)->ensureReady($deployment)['port'])->toBe(9100);
 });
 
+it('serves each declared app on its port and refuses an app the recipe does not declare', function () {
+    $deployment = BranchDeployment::factory()->running()->create([
+        'preview_manifest' => [
+            'port' => 80,
+            'health_probe_path' => '/up',
+            'apps' => [
+                ['name' => 'web', 'default' => true],
+                ['name' => 'api', 'port' => 5173],
+            ],
+        ],
+    ]);
+
+    $manager = Mockery::mock(DeploymentContainerManager::class);
+    $manager->shouldReceive('resolveContainerIp')->andReturn('10.0.0.5');
+    $this->app->instance(DeploymentContainerManager::class, $manager);
+
+    $waker = app(DeploymentWaker::class);
+
+    expect($waker->ensureReady($deployment)['port'])->toBe(80)
+        ->and($waker->ensureReady($deployment, 'api')['port'])->toBe(5173)
+        ->and($waker->ensureReady($deployment, 'admin'))->toBe(['state' => 'unknown_app'])
+        ->and($waker->ensureReady($deployment, 'web'))->toBe(['state' => 'unknown_app']);
+});
+
 it('redeploys a destroyed deployment of an open PR on first hit', function () {
     Queue::fake();
     $deployment = BranchDeployment::factory()->destroyed()->create(['pr_state' => 'open']);
