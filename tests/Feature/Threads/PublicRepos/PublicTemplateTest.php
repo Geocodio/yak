@@ -170,3 +170,17 @@ it('refuses a template of a setup that started while the repo was private and fi
     expect($repository->fresh()->sandbox_built_limited)->toBeFalse()
         ->and(app(IncusSandboxManager::class)->isTemplateUpToDate($repository->fresh()))->toBeFalse();
 });
+
+it('rebuilds a template built limited once the repo is known as private, and keeps the others', function (?bool $builtLimited, ?GitHubVisibility $visibility, bool $isUpToDate): void {
+    $repository = Repository::factory()->create(['github_visibility' => $visibility, 'sandbox_built_limited' => $builtLimited]);
+
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repository))->toBe($isUpToDate);
+})->with([
+    'limited and private' => [true, GitHubVisibility::Private, false],
+    'unmarked and private' => [null, GitHubVisibility::Private, true],
+    'full and private' => [false, GitHubVisibility::Private, true],
+    'limited and unknown' => [true, null, true],
+    'limited and public' => [true, GitHubVisibility::Public, true],
+    'full and public' => [false, GitHubVisibility::Public, false],
+    'unmarked and unknown' => [null, null, false],
+]);

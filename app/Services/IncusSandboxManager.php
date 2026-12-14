@@ -665,7 +665,7 @@ class IncusSandboxManager implements SandboxShell
 
         return (int) $repository->sandbox_base_version === (int) config('yak.sandbox.base_version', 1)
             && (string) $repository->sandbox_base_extras_hash === (string) config('yak.sandbox.base_extras_hash', '')
-            && ($repository->sandbox_built_limited === true || ! $repository->isPublicOnGitHub());
+            && ($repository->sandbox_built_limited ?? false) === $repository->isPublicOnGitHub();
     }
 
     /**
