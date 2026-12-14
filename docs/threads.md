@@ -203,6 +203,8 @@ Yak opens pull requests for review. You decide when.
 
 Anyone who can see the thread can open the pull request. Yak never merges a pull request. Review and merge on GitHub.
 
+A thread can also continue a pull request that a person opened. When the commits of the thread build on the last commit of an open pull request in the same repository, Yak links that pull request to the thread after the turn. It then shows with the other pull requests, Yak pushes new commits to its branch, and a failed check starts a turn to fix it. Yak never pushes by force to that branch. It keeps the description, and only adds the list of related pull requests at the end when the thread has more than one. A pull request from a fork, or one that belongs to another thread, is not linked.
+
 ## Sharing and private threads
 
 A thread started on Yak is visible to the team by default. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent.

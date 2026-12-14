@@ -29,6 +29,32 @@ class ThreadPullRequestSync
      */
     public function recordOpened(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest = []): void
     {
+        $this->recordOpen($row, $number, $url, $title, $pullRequest);
+
+        try {
+            if ($row->thread !== null) {
+                app(WalkthroughTurn::class)->startAfterPullRequest($row->thread);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * A person opened this pull request, so Yak records it and starts no walkthrough for its description.
+     *
+     * @param  array<string, mixed>  $pullRequest  the GitHub API response
+     */
+    public function recordLinked(ThreadRepository $row, array $pullRequest): void
+    {
+        $this->recordOpen($row, (int) $pullRequest['number'], (string) $pullRequest['html_url'], (string) ($pullRequest['title'] ?? ''), $pullRequest);
+    }
+
+    /**
+     * @param  array<string, mixed>  $pullRequest
+     */
+    private function recordOpen(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest): void
+    {
         $row->forceFill([
             'pull_request_is_draft' => (bool) ($pullRequest['draft'] ?? false),
             'pull_request_head_sha' => $pullRequest['head']['sha'] ?? $row->pull_request_head_sha,
@@ -44,14 +70,6 @@ class ThreadPullRequestSync
 
         RefreshSiblingBlocksJob::dispatch($row->thread_id);
         RefreshPullRequestMergeabilityJob::dispatch(Repository::githubNameFor($row->repo), $number);
-
-        try {
-            if ($row->thread !== null) {
-                app(WalkthroughTurn::class)->startAfterPullRequest($row->thread);
-            }
-        } catch (\Throwable $exception) {
-            report($exception);
-        }
     }
 
     /**
