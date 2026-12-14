@@ -15,8 +15,11 @@ use App\Models\ThreadApiResponse;
 use App\Models\User;
 use App\Services\Threads\Preview\ThreadPreviewWaker;
 use App\Services\Threads\ThreadEventPublisher;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Creates, resumes, cancels and ends the responses of a thread's API client. A row is created in one transaction
@@ -127,16 +130,31 @@ class ApiRequests
         }
     }
 
-    /** Ends every row of a closed thread, the ones that were sending too. */
+    /**
+     * Ends every row of a closing thread, the ones that were sending too, then stops the curl of those, best
+     * effort: the sandbox may be going away and nothing here may fail or slow the close.
+     */
     public function failForClosedThread(Thread $thread): void
     {
         $this->failWaiting($thread, 'This thread was closed before the request was sent.');
 
+        $stopped = [];
+
         foreach (ThreadApiResponse::query()->where('thread_id', $thread->id)->where('state', ApiResponseState::Sending->value)->get() as $response) {
-            $this->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $this->withMaybeDone('This thread was closed while the request was being sent.', $response)]);
+            if ($this->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $this->withMaybeDone('This thread was closed while the request was being sent.', $response)])) {
+                $stopped[] = $response->public_id;
+            }
         }
 
-        $this->publish($thread);
+        foreach ($stopped as $callId) {
+            try {
+                $this->curl->cancel($thread, $callId);
+            } catch (Throwable $exception) {
+                Log::warning('An API request could not be stopped while its thread closed.', ['exception' => $exception::class]);
+            }
+        }
+
+        $this->publishQuietly($thread);
     }
 
     /**
@@ -172,14 +190,35 @@ class ApiRequests
         }
     }
 
-    /** Cancels what is still going and deletes the request with its responses. */
+    /**
+     * Cancels what is still going and deletes the request with its responses. The delete runs under the thread's
+     * row lock and only when nothing is still going; a row added meanwhile is canceled in the next round. The
+     * sandbox is called outside the lock, in cancel().
+     */
     public function delete(ThreadApiRequest $request): void
     {
-        foreach ($request->responses()->get() as $response) {
-            $this->cancel($response);
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            foreach ($request->responses()->get() as $response) {
+                $this->cancel($response);
+            }
+
+            $isDeleted = DB::transaction(function () use ($request, $attempt): bool {
+                Thread::withoutGlobalScopes()->whereKey($request->thread_id)->lockForUpdate()->value('id');
+
+                if ($attempt < 2 && $request->responses()->get()->contains(fn (ThreadApiResponse $response): bool => ! $response->state->isFinal())) {
+                    return false;
+                }
+
+                $request->delete();
+
+                return true;
+            });
+
+            if ($isDeleted) {
+                break;
+            }
         }
 
-        $request->delete();
         $this->publishFor($request->thread_id);
     }
 
@@ -198,15 +237,19 @@ class ApiRequests
             return;
         }
 
-        $requests = app(self::class);
+        try {
+            $requests = app(self::class);
 
-        match ($state) {
-            'ready' => $requests->resumeWaiting($thread),
-            'failing' => $requests->failWaiting($thread, 'The app did not start, so the request was not sent.'),
-            'no_manifest' => $requests->failWaiting($thread, 'This branch has no preview settings, so the request was not sent.'),
-            'invalid_manifest' => $requests->failWaiting($thread, 'The preview settings are not valid, so the request was not sent.'),
-            default => null,
-        };
+            match ($state) {
+                'ready' => $requests->resumeWaiting($thread),
+                'failing' => $requests->failWaiting($thread, 'The app did not start, so the request was not sent.'),
+                'no_manifest' => $requests->failWaiting($thread, 'This branch has no preview settings, so the request was not sent.'),
+                'invalid_manifest' => $requests->failWaiting($thread, 'The preview settings are not valid, so the request was not sent.'),
+                default => null,
+            };
+        } catch (Throwable $exception) {
+            Log::warning('Waiting API requests could not follow the preview state.', ['exception' => $exception::class]);
+        }
     }
 
     /**
@@ -250,8 +293,11 @@ class ApiRequests
     }
 
     /**
-     * Takes the row for sending in one conditional update, under the thread's row lock so the limit of 3 holds
-     * when sends start together. A queued row only starts when it is among the oldest that fit.
+     * Takes a queued row for sending in one conditional update, under the thread's row lock so the limit of 3
+     * holds when sends start together. A waiting row is never claimed: nothing dispatches a job for it, the
+     * app becoming ready queues it first. A queued row only starts when it is among the oldest that fit; the
+     * rest wait in order, stay visible as queued and can be canceled. They are not checked against the 60
+     * seconds of a changing request: that rule applies only at the moment the app becomes ready.
      */
     public function claim(ThreadApiResponse $response): bool
     {
@@ -267,7 +313,7 @@ class ApiRequests
 
             return ThreadApiResponse::query()
                 ->whereKey($response->id)
-                ->whereIn('state', [ApiResponseState::Waiting->value, ApiResponseState::Queued->value])
+                ->where('state', ApiResponseState::Queued->value)
                 ->update(['state' => ApiResponseState::Sending->value, 'sent_at' => now(), 'updated_at' => now()]) === 1;
         }, 3);
     }
@@ -302,22 +348,42 @@ class ApiRequests
             ->get();
 
         foreach ($lost as $response) {
-            if ($this->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => 'Yak lost the connection. ' . self::MAYBE_DONE])) {
-                $threadIds[$response->thread_id] = true;
-            }
+            $this->inItsOwnTry(function () use ($response, &$threadIds): void {
+                if ($this->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => 'Yak lost the connection. ' . self::MAYBE_DONE])) {
+                    $threadIds[$response->thread_id] = true;
+                }
+            });
         }
 
         $waiting = ThreadApiResponse::query()->where('state', ApiResponseState::Waiting->value)->distinct()->pluck('thread_id');
         $queued = ThreadApiResponse::query()->where('state', ApiResponseState::Queued->value)->distinct()->pluck('thread_id');
 
         foreach (Thread::withoutGlobalScopes()->whereIn('id', $waiting)->get() as $thread) {
-            $this->advance($thread);
+            $this->inItsOwnTry(fn () => $this->advance($thread));
         }
 
         foreach (Thread::withoutGlobalScopes()->whereIn('id', [...$queued, ...array_keys($threadIds)])->get() as $thread) {
-            $this->startNext($thread);
-            $this->publish($thread);
+            $this->inItsOwnTry(function () use ($thread): void {
+                $this->startNext($thread);
+                $this->publish($thread);
+            });
         }
+    }
+
+    /** One thread that fails must not stop the others: only the class name is logged. */
+    private function inItsOwnTry(Closure $work): void
+    {
+        try {
+            $work();
+        } catch (Throwable $exception) {
+            Log::warning('The API request sweep failed for a thread.', ['exception' => $exception::class]);
+        }
+    }
+
+    /** A failed broadcast never stops the work that called it; only the class name is logged. */
+    public function publishQuietly(Thread $thread): void
+    {
+        $this->inItsOwnTry(fn () => $this->publish($thread));
     }
 
     public function publish(Thread $thread): void

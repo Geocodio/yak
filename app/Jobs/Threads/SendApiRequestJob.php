@@ -72,14 +72,14 @@ class SendApiRequestJob implements ShouldQueue
             return;
         }
 
-        $requests->publish($thread);
+        $requests->publishQuietly($thread);
 
         try {
             $outcome = $this->send($requests, $thread, $response, $startedAt);
         } catch (SandboxCommandFailed) {
             $outcome = ['The sandbox went away while the request was sent.', true];
-        } catch (TestKeyUnavailable) {
-            $outcome = ['The test key could not be made.', false];
+        } catch (TestKeyUnavailable $exception) {
+            $outcome = [$exception->getMessage(), false];
         } catch (ApiRequestRefused|InvalidArgumentException) {
             $outcome = ['Yak could not send this request as written.', false];
         } catch (Throwable $exception) {
@@ -87,15 +87,34 @@ class SendApiRequestJob implements ShouldQueue
             $outcome = ['Yak could not send this request.', true];
         }
 
-        if ($outcome instanceof ApiCallResult) {
-            $this->store($requests, $response, $outcome);
-        } elseif ($outcome !== null) {
-            $sentence = $outcome[1] ? $requests->withMaybeDone($outcome[0], $response) : $outcome[0];
-            $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $sentence]);
+        try {
+            if ($outcome instanceof ApiCallResult) {
+                $this->store($requests, $response, $outcome);
+            } elseif ($outcome !== null) {
+                $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $outcome[1] ? $requests->withMaybeDone($outcome[0], $response) : $outcome[0]]);
+            }
+        } catch (Throwable $exception) {
+            Log::warning('An API request answer could not be stored.', ['exception' => $exception::class, 'responseId' => $response->id]);
+            $this->failQuietly($requests, $response, $requests->withMaybeDone('Yak could not store the answer.', $response));
         }
 
-        $requests->startNext($thread);
-        $requests->publish($thread);
+        try {
+            $requests->startNext($thread);
+        } catch (Throwable $exception) {
+            Log::warning('The next API request could not be started.', ['exception' => $exception::class, 'responseId' => $response->id]);
+        }
+
+        $requests->publishQuietly($thread);
+    }
+
+    /** The row must not stay sending: a second failure is left to the sweep. */
+    private function failQuietly(ApiRequests $requests, ThreadApiResponse $response, string $sentence): void
+    {
+        try {
+            $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $sentence], trim: false);
+        } catch (Throwable $exception) {
+            Log::warning('An API request could not be ended.', ['exception' => $exception::class, 'responseId' => $response->id]);
+        }
     }
 
     /**
@@ -124,7 +143,13 @@ class SendApiRequestJob implements ShouldQueue
             $key = app(ApiTestKey::class)->value($thread, $keyConfig);
         }
 
-        $secrets = $manifest->hasTestKeys() ? app(ApiTestKey::class)->allStored($thread) : [];
+        // A branch switch can leave key files behind, so the stored keys are read whether or not this manifest names keys.
+        try {
+            $secrets = app(ApiTestKey::class)->allStored($thread);
+        } catch (TestKeyUnavailable|SandboxCommandFailed) {
+            return ['Yak could not read the stored test keys, so the request was not sent.', false];
+        }
+
         $seconds = $this->seconds = $this->secondsFor($response, $startedAt);
 
         if ($seconds < self::MINIMUM_SECONDS) {
@@ -184,7 +209,8 @@ class SendApiRequestJob implements ShouldQueue
             'timeout' => $requests->withMaybeDone('No answer after ' . $this->duration($this->seconds) . '.', $response),
             'unreachable' => 'Yak could not reach the app.',
             'canceled' => $requests->withMaybeDone('Canceled.', $response),
-            'too_large' => 'The request or the answer was too large to handle.',
+            'too_large' => $requests->withMaybeDone('The answer was too large to handle.', $response),
+            'url_too_large' => 'The address is too long to send.',
             'incomplete' => $requests->withMaybeDone('The answer is not complete: the connection broke before it ended.', $response),
             default => 'Yak could not read the answer.',
         };

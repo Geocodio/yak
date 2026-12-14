@@ -5,7 +5,8 @@ namespace App\DataTransferObjects;
 /**
  * What one request to the app gave back, already redacted. `body` is null when the answer is not
  * text, `bodyBytes` is the size the app sent, and `error` is one of `timeout`, `unreachable`,
- * `canceled`, `too_large` or null.
+ * `canceled`, `too_large`, `url_too_large` (nothing was sent), `incomplete` or null. Only curl exits 6 and 7
+ * are `unreachable`: any other failure without a status may have reached the app.
  */
 final readonly class ApiCallResult
 {

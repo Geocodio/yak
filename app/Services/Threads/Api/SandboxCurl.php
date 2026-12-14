@@ -48,11 +48,20 @@ ulimit -f "$3" || exit 125
 exec curl -q -K - --stderr "$d/stderr"
 BASH;
 
-    /** Arguments: base directory, call id, `cancel` or `clean`. Stops the curl of this call, and `clean` removes the directory. */
+    /**
+     * Arguments: base directory, call id, `cancel` or `clean`. Stops the curl of this call. `cancel` makes the
+     * directory when it is not there yet (as the send script does) and leaves the `canceled` marker the send
+     * script honours; `clean` removes the directory and does nothing for a call it does not know.
+     */
     private const STOP_SCRIPT = <<<'BASH'
 d="$1/$2"
-[ -d "$d" ] || exit 0
-[ "$3" = cancel ] && : > "$d/canceled"
+if [ "$3" = cancel ]; then
+  umask 077
+  mkdir -p "$1" "$d" || exit 0
+  : > "$d/canceled"
+else
+  [ -d "$d" ] || exit 0
+fi
 pid=
 [ -r "$d/pid" ] && read -r pid < "$d/pid"
 case "$pid" in ''|*[!0-9]*) pid= ;; esac
@@ -113,7 +122,7 @@ BASH;
         $url = $input->url($port, $keyParameter);
 
         if (strlen($url) > self::MAXIMUM_URL_BYTES) {
-            return ApiCallResult::failed('too_large');
+            return ApiCallResult::failed('url_too_large');
         }
 
         $config = $this->config($url, $input, $keyConfig, $key, $seconds, $host, "{$this->directory}/{$callId}");
@@ -152,7 +161,7 @@ BASH;
         }
     }
 
-    /** Marks the call as canceled and stops its curl. A call that has no directory is not known and nothing happens. */
+    /** Marks the call as canceled and stops its curl. A cancel that comes before the send made its directory makes it, so the send then does not run. */
     public function cancel(Thread $thread, string $callId): void
     {
         $this->assertCallId($callId);
@@ -281,7 +290,7 @@ BASH;
             $result->exitCode() === 0 => null,
             $result->exitCode() === 28 => 'timeout',
             in_array($result->exitCode(), [23, 63, 153], true) => 'too_large',
-            $status === null => 'unreachable',
+            $status === null && in_array($result->exitCode(), [6, 7], true) => 'unreachable',
             default => 'incomplete',
         };
 

@@ -222,6 +222,12 @@ it('gives timeout for a route that hangs and unreachable for a closed port', fun
         ->and(($this->send)($closed)->error)->toBe('unreachable');
 });
 
+it('gives incomplete, not unreachable, when the app took a POST and closed without answering', function (): void {
+    $result = ($this->send)(($this->start)(['php', 'raw.php', '{port}', 'nothing']), '/echo', 'POST', '{"a":1}');
+
+    expect($result->status)->toBeNull()->and($result->error)->toBe('incomplete');
+});
+
 it('places the key in the query, a header or a bearer token without it being an argument', function (): void {
     $port = ($this->server)();
     $key = 'tk_' . bin2hex(random_bytes(12));
@@ -294,8 +300,8 @@ it('counts the last header block and handles answers that end early or are not H
         ->and(array_column($interim->headers, 'value', 'name'))->toHaveKey('X-A')
         ->and(array_column($interim->headers, 'name'))->toBe(['X-A', 'X-A', 'Content-Length', 'Connection'])
         ->and($early->status)->toBe(200)->and($early->body)->toBe('abc')->and($early->error)->toBe('incomplete')
-        ->and($garbage->status)->toBeNull()->and($garbage->error)->toBe('unreachable')
-        ->and($nothing->error)->toBe('unreachable');
+        ->and($garbage->status)->toBeNull()->and($garbage->error)->toBe('incomplete')
+        ->and($nothing->error)->toBe('incomplete');
 });
 
 it('gives too_large when the app sends more than the download limit, with or without a length', function (string $path): void {
@@ -317,7 +323,7 @@ it('refuses a URL over 64 KB with the key in it without sending', function (): v
 
     $result = $this->curl->send($this->thread, 'long-url', $port, $input, new ApiTestKeyConfig('K', 'c', 'query', 'k'), str_repeat('~', 4000), [], 10);
 
-    expect($result->error)->toBe('too_large')->and($this->sandbox->commands)->toBeEmpty();
+    expect($result->error)->toBe('url_too_large')->and($this->sandbox->commands)->toBeEmpty();
 });
 
 it('removes the call directory after success, a timeout and an exception', function (): void {
@@ -364,17 +370,24 @@ it('cancels a running call within 2 seconds', function (): void {
     expect($result->error)->toBe('canceled')->and(microtime(true) - $canceledAt)->toBeLessThan(2);
 });
 
-it('honours a cancel that came before curl started, and ignores an unknown call', function (): void {
+it('honours a cancel that came before the call directory existed', function (): void {
     $port = ($this->server)();
-    $this->curl->cancel($this->thread, 'never-sent');
-    mkdir("{$this->callRoot}/early-call", 0700, true);
     $this->curl->cancel($this->thread, 'early-call');
 
-    $result = ($this->send)($port, '/echo', callId: 'early-call');
+    expect(is_dir("{$this->callRoot}/early-call"))->toBeTrue()
+        ->and(substr(sprintf('%o', fileperms("{$this->callRoot}/early-call")), -3))->toBe('700');
 
-    expect(file_exists("{$this->callRoot}/never-sent"))->toBeFalse()
-        ->and($result->error)->toBe('canceled')
-        ->and(file_exists($this->visits))->toBeFalse();
+    $result = ($this->send)($port, '/echo', method: 'POST', body: 'x', callId: 'early-call');
+
+    expect($result->error)->toBe('canceled')
+        ->and(file_exists($this->visits))->toBeFalse()
+        ->and(file_exists("{$this->callRoot}/early-call"))->toBeFalse();
+});
+
+it('does nothing when a call it does not know is cleaned', function (): void {
+    $this->sandbox->exec($this->thread, ['bash', '-c', 'x', 'yak-api-stop', $this->callRoot, 'unknown', 'clean']);
+
+    expect(file_exists("{$this->callRoot}/unknown"))->toBeFalse();
 });
 
 it('refuses a call id that is not letters, digits and hyphens', function (string $callId): void {

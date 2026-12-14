@@ -51,3 +51,19 @@ it('starts queued rows that have a free place and a lost send frees one', functi
 
     Queue::assertPushed(SendApiRequestJob::class, fn (SendApiRequestJob $job): bool => $job->responseId === $queued->id);
 });
+
+it('keeps sweeping the other threads when one fails', function () {
+    $broken = apiThread();
+    $fine = apiThread();
+    $first = apiRow($broken, ApiResponseState::Waiting);
+    $second = apiRow($fine, ApiResponseState::Waiting);
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000), function ($thread) use ($broken): void {
+        if ($thread->id === $broken->id) {
+            throw new RuntimeException('sandbox exploded');
+        }
+    });
+
+    $this->artisan('yak:sweep-api-requests')->assertSuccessful();
+
+    expect($first->fresh()->state)->toBe(ApiResponseState::Waiting)->and($second->fresh()->state)->toBe(ApiResponseState::Queued);
+});

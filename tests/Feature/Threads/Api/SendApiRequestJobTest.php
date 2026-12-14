@@ -10,6 +10,7 @@ use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
+use App\Services\Threads\ThreadEventPublisher;
 use App\Support\PreviewHost;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -124,7 +125,9 @@ it('says in plain words how a send went wrong', function (string $error, string 
     'timeout of a POST' => ['timeout', 'POST', 'No answer after 5 minutes. The app may still have done the work.', ApiResponseState::Failed],
     'unreachable' => ['unreachable', 'POST', 'Yak could not reach the app.', ApiResponseState::Failed],
     'canceled' => ['canceled', 'GET', 'Canceled.', ApiResponseState::Canceled],
-    'too large' => ['too_large', 'GET', 'The request or the answer was too large to handle.', ApiResponseState::Failed],
+    'too large for a GET' => ['too_large', 'GET', 'The answer was too large to handle.', ApiResponseState::Failed],
+    'too large after a DELETE' => ['too_large', 'DELETE', 'The answer was too large to handle. The app may still have done the work.', ApiResponseState::Failed],
+    'address too long before sending' => ['url_too_large', 'POST', 'The address is too long to send.', ApiResponseState::Failed],
     'incomplete' => ['incomplete', 'PUT', 'The answer is not complete: the connection broke before it ended. The app may still have done the work.', ApiResponseState::Failed],
 ]);
 
@@ -148,9 +151,43 @@ it('ends a failure of the sandbox or the key as a sentence without a key, a comm
         ->and(json_encode(ThreadApiResponse::all()))->not->toContain(TEST_KEY)->not->toContain('make-key');
 })->with([
     'sandbox gone' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(SandboxCommandFailed::for('send request', Process::result(errorOutput: TEST_KEY . ' make-key', exitCode: 1))), 'The sandbox went away while the request was sent. The app may still have done the work.'],
-    'key unavailable' => [fn ($test) => $test->keys->shouldReceive('value')->andThrow(TestKeyUnavailable::because('make-key printed ' . TEST_KEY)), 'The test key could not be made.'],
+    'key unavailable' => [fn ($test) => $test->keys->shouldReceive('value')->andThrow(TestKeyUnavailable::because('The command printed nothing.')), 'The test key could not be made. The command printed nothing.'],
+    'stored keys unreadable' => [fn ($test) => $test->keys->shouldReceive('allStored')->andThrow(TestKeyUnavailable::because('The sandbox did not answer in time.')), 'Yak could not read the stored test keys, so the request was not sent.'],
     'bad argument' => [fn ($test) => $test->curl->shouldReceive('send')->andThrow(new InvalidArgumentException('key ' . TEST_KEY)), 'Yak could not send this request as written.'],
 ]);
+
+it('reads the stored keys even when the manifest names none', function () {
+    $thread = apiThread(['api' => null]);
+    $response = apiRow($thread, ApiResponseState::Queued);
+    $this->keys->shouldReceive('allStored')->once()->andReturn([TEST_KEY]);
+    $this->curl->shouldReceive('send')->once()->withArgs(fn ($t, $id, $port, $input, $config, $key, $secrets) => $secrets === [TEST_KEY])->andReturn(answered());
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Answered);
+});
+
+it('ends the row when storing the answer fails and never leaves it sending', function (string $method, string $sentence) {
+    $response = apiRow($this->thread, ApiResponseState::Queued, ['method' => $method]);
+    $this->curl->shouldReceive('send')->once()->andReturn(answered());
+    $requests = Mockery::mock(ApiRequests::class, [app(ThreadEventPublisher::class), $this->curl])->makePartial();
+    $requests->shouldReceive('conclude')->withArgs(fn ($row, $from, $to) => $to === ApiResponseState::Answered)->once()->andThrow(new RuntimeException('disk full ' . TEST_KEY));
+    $requests->shouldReceive('conclude')->passthru();
+
+    (new SendApiRequestJob($response->id))->handle($requests);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Failed)->and($response->fresh()->error)->toBe($sentence);
+})->with([['GET', 'Yak could not store the answer.'], ['POST', 'Yak could not store the answer. The app may still have done the work.']]);
+
+it('sends and ends the row although a broadcast or the next start fails', function () {
+    $response = apiRow($this->thread, ApiResponseState::Queued);
+    $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andThrow(new RuntimeException('redis down'));
+    $this->curl->shouldReceive('send')->once()->andReturn(answered());
+
+    ($this->run)($response);
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Answered);
+});
 
 it('fails a request whose key label is not in the manifest of this branch', function () {
     $response = apiRow($this->thread, ApiResponseState::Queued, ['key_label' => 'Lists key']);

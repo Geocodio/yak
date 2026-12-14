@@ -13,6 +13,7 @@ use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../../Support/ThreadPreviewHelpers.php';
@@ -162,11 +163,24 @@ it('fails waiting and sending rows when the thread closes', function () {
     $waiting = $this->requests->send($thread, apiInput(), $this->person, 'waiting');
     $sending = apiRow($thread, ApiResponseState::Sending, ['method' => 'POST']);
 
+    $this->mock(SandboxCurl::class)->shouldReceive('cancel')->once()->with(Mockery::type(Thread::class), $sending->public_id)->andThrow(new RuntimeException('sandbox gone'));
+
     app(ThreadCloser::class)->close($thread->fresh(), 'manual');
 
     expect($waiting->fresh()->state)->toBe(ApiResponseState::Failed)
         ->and($sending->fresh()->state)->toBe(ApiResponseState::Failed)
         ->and($sending->fresh()->error)->toContain('The app may still have done the work.');
+});
+
+it('never breaks the state of the dev server when the waiting rows cannot follow it', function () {
+    wakerAnswers(PreviewWakeOutcome::waking());
+    $thread = apiThread();
+    $response = $this->requests->send($thread, apiInput(), $this->person, 'key');
+    $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andThrow(new RuntimeException('redis down'));
+
+    ApiRequests::previewStateChanged($thread, 'failing');
+
+    expect($response->fresh()->state)->toBe(ApiResponseState::Failed);
 });
 
 it('drops the result of a send that was canceled and does nothing for a final row', function () {

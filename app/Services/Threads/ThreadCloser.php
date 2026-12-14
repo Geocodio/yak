@@ -40,6 +40,12 @@ class ThreadCloser
             $this->stackCloser->closeChildren($thread);
         }
 
+        try {
+            app(ApiRequests::class)->failForClosedThread($thread);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
         $this->sandbox->destroy($thread);
 
         $thread->forceFill([
@@ -48,7 +54,6 @@ class ThreadCloser
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
         app(PublicTextChecks::class)->closeWaitingFor($thread);
-        app(ApiRequests::class)->failForClosedThread($thread);
 
         try {
             app(LiveActivities::class)->threadClosed($thread);
